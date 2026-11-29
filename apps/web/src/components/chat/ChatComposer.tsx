@@ -288,7 +288,10 @@ import { hasProviderSetup } from "./ProviderStatusBanner";
 import { type AppModelOption, getAppModelOptionsForInstance } from "../../modelSelection";
 import type { UnifiedSettings } from "@t3tools/contracts/settings";
 import { isVideoAttachment, type SessionPhase, type Thread } from "../../types";
-import { type ComposerPromptHistoryPosition } from "./composerPromptHistory";
+import {
+  type ComposerPromptHistoryMessage,
+  type ComposerPromptHistoryPosition,
+} from "./composerPromptHistory";
 import { usePendingUserInputDraft } from "./usePendingThreadRequests";
 import type {
   LatestProposedPlanState,
@@ -452,6 +455,10 @@ export interface ChatComposerProps {
   activeThread: Thread | undefined;
   activeThreadRuns: ReadonlyArray<OrchestrationV2Run>;
   promptHistoryEntries: ReadonlyArray<TimelineEntry>;
+  /** Loads one older history page and resolves to every loaded message; absent when none is left. */
+  loadEarlierPromptHistory?:
+    | (() => Promise<ReadonlyArray<ComposerPromptHistoryMessage> | null>)
+    | undefined;
   forceExpandedOnMobile: boolean;
   projectSelectionRequired: boolean;
 
@@ -614,6 +621,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     activeThread,
     activeThreadRuns,
     promptHistoryEntries,
+    loadEarlierPromptHistory,
     forceExpandedOnMobile,
     projectSelectionRequired,
     phase,
@@ -1209,6 +1217,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     targetKey: string;
     position: ComposerPromptHistoryPosition;
   } | null>(null);
+  const promptHistoryLoadingRef = useRef(false);
   const [composerHighlightedSearchKey, setComposerHighlightedSearchKey] = useState<string | null>(
     null,
   );
@@ -2605,6 +2614,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       pendingUserInputs,
       promptHistoryEntries,
       promptHistoryPositionRef,
+      loadEarlierPromptHistory,
+      promptHistoryLoadingRef,
+      composerDraftTargetKeyRef,
       composerDraftTarget,
       promptRef,
       composerImagesRef,

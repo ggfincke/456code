@@ -10,8 +10,10 @@ import { type ComposerPromptEditorHandle } from "../ComposerPromptEditorTiptap";
 import {
   type ComposerPromptHistoryMentions,
   type ComposerPromptHistoryPosition,
+  type ComposerPromptHistoryStep,
   buildComposerPromptHistoryEntries,
   stepComposerPromptHistory,
+  stepComposerPromptHistoryIntoEarlierPages,
 } from "./composerPromptHistory";
 import {
   type ComposerSubmissionIntent,
@@ -58,6 +60,10 @@ export function composerCommandKeyHandler(input: {
     targetKey: string;
     position: ComposerPromptHistoryPosition;
   } | null>;
+  readonly loadEarlierPromptHistory: ChatComposerProps["loadEarlierPromptHistory"];
+  readonly promptHistoryLoadingRef: RefObject<boolean>;
+  /** The committed draft target, checked once an older page loads. */
+  readonly composerDraftTargetKeyRef: RefObject<string>;
   readonly composerDraftTarget: ChatComposerProps["composerDraftTarget"];
   readonly promptRef: ChatComposerProps["promptRef"];
   readonly composerImagesRef: ChatComposerProps["composerImagesRef"];
@@ -118,6 +124,9 @@ export function composerCommandKeyHandler(input: {
     pendingUserInputs,
     promptHistoryEntries,
     promptHistoryPositionRef,
+    loadEarlierPromptHistory,
+    promptHistoryLoadingRef,
+    composerDraftTargetKeyRef,
     composerDraftTarget,
     promptRef,
     composerImagesRef,
@@ -164,6 +173,13 @@ export function composerCommandKeyHandler(input: {
     setComposerHighlightedItemId(null);
   };
 
+  const applyPromptHistoryStep = (step: ComposerPromptHistoryStep) => {
+    promptHistoryPositionRef.current = step.position
+      ? { targetKey: promptHistoryTargetKey, position: step.position }
+      : null;
+    replacePromptFromHistory(step.prompt, step.mentions);
+  };
+
   const navigatePromptHistory = (
     direction: "backward" | "forward",
     event: KeyboardEvent,
@@ -199,11 +215,33 @@ export function composerCommandKeyHandler(input: {
       position,
       currentPrompt: promptRef.current,
     });
-    if (!step) return false;
-    promptHistoryPositionRef.current = step.position
-      ? { targetKey: promptHistoryTargetKey, position: step.position }
-      : null;
-    replacePromptFromHistory(step.prompt, step.mentions);
+    if (step) {
+      applyPromptHistoryStep(step);
+      return true;
+    }
+    if (direction === "forward" || loadEarlierPromptHistory === undefined) return false;
+    if (promptHistoryLoadingRef.current) return true;
+    promptHistoryLoadingRef.current = true;
+    const currentPrompt = promptRef.current;
+    void stepComposerPromptHistoryIntoEarlierPages({
+      loadEarlier: loadEarlierPromptHistory,
+      position,
+      currentPrompt,
+    })
+      .then((earlier) => {
+        // Typing or switching threads while the page loaded wins over the recall.
+        if (
+          earlier === null ||
+          composerDraftTargetKeyRef.current !== promptHistoryTargetKey ||
+          promptRef.current !== currentPrompt
+        ) {
+          return;
+        }
+        applyPromptHistoryStep(earlier);
+      })
+      .finally(() => {
+        promptHistoryLoadingRef.current = false;
+      });
     return true;
   };
 

@@ -318,6 +318,7 @@ import {
   useThreadHistory,
   useQuietThreadShell,
   useThreadCheckpointSummaries,
+  readThreadTurnItems,
 } from "../state/entities";
 import { useEnvironmentShellHasSnapshot } from "../state/shell";
 import { ChatComposer, type ChatComposerHandle } from "./chat/ChatComposer";
@@ -440,6 +441,7 @@ import {
 import { useDraftHeroLayoutTransition } from "./chat/useDraftHeroLayoutTransition";
 import { useLocalDispatchState } from "./chat/useLocalDispatchState";
 import { draftFanoutSelectionsAtom, draftSendState } from "./chat/chatViewSend";
+import { composerPromptHistoryMessages } from "./chat/composerPromptHistory";
 import {
   isCompactCommandMessage,
   type LocalThreadErrorEntry,
@@ -648,6 +650,15 @@ export default function ChatView(props: ChatViewProps) {
         }),
     };
   })() as MessagesTimelineHistoryControls | undefined;
+  const loadEarlierPromptHistory = useStableCallback(async () => {
+    if (routeThreadDetailRef === null) return null;
+    const result = await loadEarlierThreadHistory({
+      environmentId: routeThreadDetailRef.environmentId,
+      input: { threadId: routeThreadDetailRef.threadId },
+    });
+    if (!AsyncResult.isSuccess(result) || result.value._tag !== "loaded") return null;
+    return composerPromptHistoryMessages(readThreadTurnItems(routeThreadDetailRef));
+  });
   const committedServerMessageIds = deriveCommittedServerUserMessageIds(serverVisibleTurnItems);
   // Queued messages have no turn item until starting, so cancellation must retire their optimistic rows
   // separately.
@@ -4008,6 +4019,11 @@ export default function ChatView(props: ChatViewProps) {
                                 activeThread={activeThread}
                                 activeThreadRuns={serverProjection?.runs ?? EMPTY_RUNS}
                                 promptHistoryEntries={timelineEntries}
+                                loadEarlierPromptHistory={
+                                  serverThreadHistory.hasMoreHistory
+                                    ? loadEarlierPromptHistory
+                                    : undefined
+                                }
                                 forceExpandedOnMobile={
                                   forceExpandedMobileComposer && isDraftHeroState
                                 }

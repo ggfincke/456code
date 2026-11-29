@@ -9,6 +9,7 @@ import {
   buildComposerPromptHistoryEntries,
   recallableComposerPrompt,
   stepComposerPromptHistory,
+  stepComposerPromptHistoryIntoEarlierPages,
   type ComposerPromptHistoryPosition,
 } from "./composerPromptHistory";
 import { environmentContextRecord } from "../../lib/composerContextRecords";
@@ -222,5 +223,36 @@ describe("stepComposerPromptHistory", () => {
       currentPrompt: "A",
     });
     expect(step?.prompt).toBe("first");
+  });
+});
+
+describe("stepComposerPromptHistoryIntoEarlierPages", () => {
+  const fromAgent = { role: "user", createdBy: "agent", creationSource: "mcp" } as const;
+
+  it("loads earlier pages until one holds a prompt the user typed", async () => {
+    const pages = [
+      [{ id: "m9", text: "delegate report", ...fromAgent }],
+      [
+        { id: "m1", role: "user", text: "keep at it" },
+        { id: "m9", text: "delegate report", ...fromAgent },
+      ],
+    ];
+    let loads = 0;
+    const step = await stepComposerPromptHistoryIntoEarlierPages({
+      loadEarlier: async () => pages[loads++] ?? null,
+      position: null,
+      currentPrompt: "",
+    });
+    expect(step?.prompt).toBe("keep at it");
+    expect(loads).toBe(2);
+  });
+
+  it("stops when no earlier page loads", async () => {
+    const step = await stepComposerPromptHistoryIntoEarlierPages({
+      loadEarlier: async () => null,
+      position: { entryId: "m1", recalled: "oldest" },
+      currentPrompt: "oldest",
+    });
+    expect(step).toBeNull();
   });
 });
