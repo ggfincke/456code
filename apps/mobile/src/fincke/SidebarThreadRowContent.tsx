@@ -117,9 +117,7 @@ export function SidebarThreadRowContent(props: {
       <View className="relative">
         {props.selected ? <SidebarSelectionBar ocean={ocean} theme={theme} hue={hue} /> : null}
         <View className="h-9 flex-row items-center gap-2.5 px-2.5">
-          {props.projectIcon ? (
-            <View style={{ opacity: props.selected ? 1 : 0.4 }}>{props.projectIcon}</View>
-          ) : null}
+          {props.projectIcon}
           {title}
           {pin}
           {props.leading}
@@ -169,9 +167,7 @@ export function SidebarThreadRowContent(props: {
     <View className="relative flex-row gap-2.5 px-2.5 py-1.5">
       {props.selected ? <SidebarSelectionBar ocean={ocean} theme={theme} hue={hue} /> : null}
       {props.projectIcon ? (
-        <View className="h-[38px] justify-center" style={{ opacity: props.selected ? 1 : 0.4 }}>
-          {props.projectIcon}
-        </View>
+        <View className="h-[38px] justify-center">{props.projectIcon}</View>
       ) : null}
       <View className="min-w-0 flex-1">
         <View className="h-5 flex-row items-center gap-1.5">

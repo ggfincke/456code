@@ -1917,17 +1917,15 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
             )}
           >
             {props.project ? (
-              <View className="opacity-40">
-                <ProjectFavicon
-                  environmentId={thread.environmentId}
-                  faviconPath={props.project.faviconPath}
-                  projectIcon={props.project.projectIcon}
-                  projectId={props.project.id}
-                  size={projectIconSize}
-                  projectTitle={props.project.title}
-                  workspaceRoot={props.project.workspaceRoot}
-                />
-              </View>
+              <ProjectFavicon
+                environmentId={thread.environmentId}
+                faviconPath={props.project.faviconPath}
+                projectIcon={props.project.projectIcon}
+                projectId={props.project.id}
+                size={projectIconSize}
+                projectTitle={props.project.title}
+                workspaceRoot={props.project.workspaceRoot}
+              />
             ) : null}
             <View className="min-w-0 flex-1">
               <Text
