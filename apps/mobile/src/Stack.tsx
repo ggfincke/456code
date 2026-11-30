@@ -539,7 +539,11 @@ const RootStackConfig = createWorkspaceStackNavigator({
   UNSTABLE_router: workspaceDetailRouter,
   // React Navigation calls layouts inline; compiled components would share the navigator's memo cache.
   layout: (props) => <RootStackLayout {...props} />,
-  screenOptions: { headerShown: false },
+  // fincke: left unset, the status bar follows the system appearance instead of the app theme's
+  screenOptions: ({ theme }) => ({
+    headerShown: false,
+    statusBarStyle: theme.dark ? "light" : "dark",
+  }),
   screens: {
     ...(__DEV__
       ? {

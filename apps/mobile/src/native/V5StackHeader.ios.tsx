@@ -7,7 +7,11 @@ import { useGT } from "gt-react-native";
 import { isValidElement, useEffect, useRef } from "react";
 import { StyleSheet } from "react-native";
 import { KeyboardController, useKeyboardState } from "react-native-keyboard-controller";
-import { DUO_MORE_ACTIONS_IDENTIFIER } from "../components/ui/AppBar.types";
+import {
+  DUO_MORE_ACTIONS_IDENTIFIER,
+  DUO_RAIL_TOOL_IDENTIFIER,
+} from "../components/ui/AppBar.types";
+import { duoRailButtons, duoRailFitsMore, duoRailRoom } from "../fincke/duo-rail";
 import { isDuoDevice } from "../lib/device-type";
 import { useMobileNavigationTheme } from "../lib/useMobileNavigationTheme";
 import { useDeviceType, useNativeLayoutMetrics } from "./native-layout-metrics";
@@ -28,6 +32,8 @@ import {
 // UIKit's bar margins, and the width of a glass bar button.
 const BAR_MARGINS = 32;
 const BAR_BUTTON_WIDTH = 44;
+// four sections plus Settings
+const MAX_RAIL_TABS = 5;
 
 type HeaderItem = NonNullable<NonNullable<StackHeaderConfigProps["ios"]>["leadingItems"]>[number];
 type ToolbarItem =
@@ -156,10 +162,14 @@ export function V5StackHeader(props: {
   readonly canGoBack: boolean;
   /** Workspace split columns share the vertical bar with the workspace tab bar. */
   readonly column?: "primary" | "detail";
-  /** The workspace's compose action, shown in this column's More menu. */
+  /** The workspace's compose action, shown in this column's bar or its More menu. */
   readonly onCompose?: () => void;
-  // fincke: the Duo's bar pairs a sidebar button with a More menu holding compose & search
+  // fincke: the Duo's bar adds sidebar & search, as buttons or in its More menu as space allows
   readonly onToggleSidebar?: () => void;
+  /** Whether UIKit draws a back button above this column's items. */
+  readonly railBack?: boolean;
+  /** How many workspace tabs share the Duo's rail. */
+  readonly railTabCount?: number;
   readonly onSearch?: () => void;
   /** UIKit morphs search items that share an identifier between bars as columns change. */
   readonly searchIdentifier?: string;
@@ -249,67 +259,118 @@ export function V5StackHeader(props: {
     bottom.length = 0;
   }
   if (props.onCompose || props.onToggleSidebar || props.onSearch) {
-    // fincke: a Live Activity leaves the Duo rail room for back plus two buttons, so new task &
-    // search join the screen's More menu and only sidebar & More stay as buttons
-    const workspaceActions: StackHeaderMenuElementIOS[] = [];
-    if (props.onCompose)
-      workspaceActions.push({
-        id: "workspace-compose",
-        type: "menuItem",
-        itemType: "action",
-        title: gt("New task"),
-        icon: { type: "sfSymbol", name: "square.and.pencil" },
-        onPress: props.onCompose,
-      });
-    if (props.onSearch)
-      workspaceActions.push({
-        id: "workspace-search",
-        type: "menuItem",
-        itemType: "action",
-        title: gt("Search"),
-        icon: { type: "sfSymbol", name: "magnifyingglass" },
-        onPress: props.onSearch,
-      });
-    const moreIndex = trailing.findIndex((item) => item.id === DUO_MORE_ACTIONS_IDENTIFIER);
-    const screenMore = moreIndex === -1 ? undefined : trailing.splice(moreIndex, 1)[0];
-    const more: HeaderItem | undefined =
-      screenMore?.type === "item" && screenMore.menu
-        ? {
-            ...screenMore,
-            menu: {
-              ...screenMore.menu,
-              children: [
-                {
-                  id: "workspace-actions",
-                  type: "menu",
-                  displayInline: true,
-                  children: workspaceActions,
-                },
-                ...screenMore.menu.children,
-              ],
+    // fincke: the rail slides what doesn't fit under the workspace tabs, so only what fits stays
+    // a button & the rest joins the screen's More menu
+    const take = (id: string) => {
+      const index = trailing.findIndex((item) => item.id === id);
+      const item = index === -1 ? undefined : trailing.splice(index, 1)[0];
+      return item?.type === "item" && "title" in item ? item : undefined;
+    };
+    const screenMore = take(DUO_MORE_ACTIONS_IDENTIFIER);
+    const tool = take(DUO_RAIL_TOOL_IDENTIFIER);
+    const backGroups = props.railBack && options.headerBackVisible !== false ? 1 : 0;
+    const room = duoRailRoom(nativeMetrics, props.railTabCount ?? MAX_RAIL_TABS);
+    const otherGroups = () =>
+      backGroups +
+      (keyboardVisible ? 1 : 0) +
+      leading.filter((item) => item.type === "item" && item.axisBehavior !== "horizontalOnly")
+        .length +
+      trailing.filter((item) => item.type === "item").length;
+    const foldedItems: StackHeaderMenuElementIOS[] = [];
+    while (!duoRailFitsMore(room, otherGroups())) {
+      const item = trailing.find(
+        (candidate) =>
+          candidate.type === "item" &&
+          "title" in candidate &&
+          (candidate.menu !== undefined || candidate.onPress !== undefined),
+      );
+      const folded = item && take(item.id);
+      if (!folded) break;
+      foldedItems.push(
+        folded.menu
+          ? { ...folded.menu, title: folded.title, icon: folded.icon }
+          : {
+              id: folded.id,
+              type: "menuItem",
+              itemType: "action",
+              title: folded.title,
+              icon: folded.icon,
+              disabled: folded.disabled,
+              onPress: folded.onPress,
             },
-          }
-        : workspaceActions.length
-          ? {
-              type: "item",
-              id: DUO_MORE_ACTIONS_IDENTIFIER,
-              title: gt("More actions"),
-              icon: { type: "sfSymbol", name: "ellipsis" },
-              menu: { id: "workspace-more", type: "menu", children: workspaceActions },
-            }
-          : screenMore;
+      );
+    }
+    const onRail = duoRailButtons({
+      room,
+      otherGroups: otherGroups(),
+      candidates: [
+        ...(props.onToggleSidebar ? ["sidebar" as const] : []),
+        ...(props.onCompose ? ["compose" as const] : []),
+        ...(props.onSearch ? ["search" as const] : []),
+        ...(tool ? ["tool" as const] : []),
+      ],
+    });
+    const sidebar = props.onToggleSidebar && {
+      id: "workspace-sidebar",
+      title: gt("Sidebar"),
+      icon: { type: "sfSymbol" as const, name: "sidebar.left" },
+      onPress: props.onToggleSidebar,
+    };
+    const compose = props.onCompose && {
+      id: "workspace-compose",
+      title: gt("New task"),
+      icon: { type: "sfSymbol" as const, name: "square.and.pencil" },
+      onPress: props.onCompose,
+    };
+    const search = props.onSearch && {
+      id: "workspace-search",
+      title: gt("Search"),
+      icon: { type: "sfSymbol" as const, name: "magnifyingglass" },
+      onPress: props.onSearch,
+    };
+    const foldedActions: StackHeaderMenuElementIOS[] = [
+      ...(sidebar && !onRail.has("sidebar") ? [sidebar] : []),
+      ...(compose && !onRail.has("compose") ? [compose] : []),
+      ...(search && !onRail.has("search") ? [search] : []),
+    ].map((action) => ({ ...action, type: "menuItem", itemType: "action" }));
+    const moreChildren: StackHeaderMenuElementIOS[] = [
+      ...foldedItems,
+      ...(foldedActions.length && screenMore?.menu
+        ? [
+            {
+              id: "workspace-actions",
+              type: "menu" as const,
+              displayInline: true,
+              children: foldedActions,
+            },
+          ]
+        : foldedActions),
+      ...(screenMore?.menu?.children ?? []),
+      ...(tool?.menu && !onRail.has("tool")
+        ? [{ ...tool.menu, title: tool.title, icon: tool.icon }]
+        : []),
+    ];
     if (trailing.length)
       trailing.push({ type: "spacer", id: "compose-group", sizing: "fixed", width: 8 });
-    // items stack from the bar's edge inward, so this reads sidebar, then More, downward
-    if (more) trailing.push(more);
-    if (props.onToggleSidebar)
+    // items stack from the bar's edge inward, so this reads sidebar down to More
+    if (moreChildren.length)
       trailing.push({
-        type: "item",
-        id: "workspace-sidebar",
-        title: gt("Sidebar"),
-        icon: { type: "sfSymbol", name: "sidebar.left" },
-        onPress: props.onToggleSidebar,
+        ...(screenMore ?? {
+          type: "item",
+          id: DUO_MORE_ACTIONS_IDENTIFIER,
+          title: gt("More actions"),
+          icon: { type: "sfSymbol", name: "ellipsis" },
+        }),
+        menu: {
+          ...(screenMore?.menu ?? { id: "workspace-more", type: "menu" }),
+          children: moreChildren,
+        },
       });
+    if (tool && onRail.has("tool"))
+      trailing.push(tool, { type: "spacer", id: "tool-group", sizing: "fixed", width: 8 });
+    if (search && onRail.has("search")) trailing.push({ type: "item", ...search });
+    if (compose && onRail.has("compose")) trailing.push({ type: "item", ...compose });
+    if (sidebar && onRail.has("sidebar")) trailing.push({ type: "item", ...sidebar });
   }
   // The vertical bar has no keyboard accessory row, so it carries its own dismiss. A regular-width
   // primary column draws a horizontal bar beside the detail column's vertical one. The first

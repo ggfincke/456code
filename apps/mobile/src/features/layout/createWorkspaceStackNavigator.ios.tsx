@@ -46,6 +46,7 @@ import { WorkspaceTabsProvider, useWorkspaceTabs } from "./workspace/WorkspaceTa
 import { WorkspaceNativeTabs } from "./workspace/WorkspaceNativeTabs.ios";
 import { WorkspaceTabDock } from "./workspace/WorkspaceTabDock";
 import { NAVIGATION_TAB_ORDER } from "./workspace/navigation-tab-order";
+import { useEnabledNavigationTabs } from "./workspace/navigation-tabs";
 import { workspaceUsesColumns } from "./workspace/workspace-tabs-state";
 import { useWorkspaceCompose } from "./workspace/useWorkspaceCompose";
 import { selectedIssueKeyOf } from "../issues/issueParams";
@@ -129,6 +130,8 @@ function ColumnScreen(props: {
   readonly onCompose?: () => void;
   readonly onToggleSidebar?: () => void;
   readonly onSearch?: () => void;
+  readonly railBack?: boolean;
+  readonly railTabCount?: number;
   readonly navigation: ViewProps["navigation"];
   readonly footer?: ReactNode;
 }) {
@@ -188,6 +191,8 @@ function ColumnScreen(props: {
               onCompose={isNewTaskRoute(descriptor.route) ? undefined : props.onCompose}
               onToggleSidebar={props.onToggleSidebar}
               onSearch={props.onSearch}
+              railBack={props.railBack}
+              railTabCount={props.railTabCount}
             />
             <ColumnContent
               primary={sidebar}
@@ -213,6 +218,7 @@ function EmptyDetailHeader(props: {
   readonly onCompose: (() => void) | undefined;
   readonly onToggleSidebar: (() => void) | undefined;
   readonly onSearch: (() => void) | undefined;
+  readonly railTabCount: number;
 }) {
   const sidebarItem = useWorkspaceSidebarHeaderItem();
   return (
@@ -227,6 +233,7 @@ function EmptyDetailHeader(props: {
       onCompose={props.onCompose}
       onToggleSidebar={props.onToggleSidebar}
       onSearch={props.onSearch}
+      railTabCount={props.railTabCount}
     />
   );
 }
@@ -295,6 +302,8 @@ function WorkspaceColumns(
   const detailSearch = isDuoDevice(deviceType)
     ? () => dispatchHardwareKeyboardCommand("commandPalette")
     : undefined;
+  // up to four sections, then Settings
+  const railTabCount = Math.min(4, useEnabledNavigationTabs().length) + 1;
   // Pages a hidden tab opens as it's shown belong to the tab, so they appear in place.
   const headerOnly = use(NativeWorkspaceTabActivityContext)?.headerOnly === true;
   const [shownPages, setShownPages] = useState({ headerOnly, keys: new Set<string>() });
@@ -467,6 +476,7 @@ function WorkspaceColumns(
                 onCompose={detailCompose}
                 onToggleSidebar={detailSidebarToggle}
                 onSearch={detailSearch}
+                railTabCount={railTabCount}
               />
             </PaneContext>
             <ColumnContent column="empty-detail">
@@ -495,6 +505,9 @@ function WorkspaceColumns(
                 onCompose={isPullRequestRoute(route) ? undefined : detailCompose}
                 onToggleSidebar={detailSidebarToggle}
                 onSearch={detailSearch}
+                // expanded, the first page has only the empty column beneath it
+                railBack={!layout.usesSplitView || props.detail[0]?.key !== route.key}
+                railTabCount={railTabCount}
                 navigation={props.navigation}
               />
             ) : null;
@@ -571,7 +584,7 @@ function WorkspaceStackView(props: ViewProps & { readonly nativeColumns: boolean
     navigation: props.descriptors[visibleRoute.key]!.navigation,
     // Identify the real visible route under the stable envelope key, or useIsFocused closes media viewers.
     route: visibleRoute,
-    options: { headerShown: false },
+    options: { headerShown: false, statusBarStyle: primaryDescriptor.options.statusBarStyle },
     render: () => (
       <WorkspaceNativeTabs
         tabsInSidebarColumn={props.nativeColumns && !workspacePage && deviceType === "pad"}

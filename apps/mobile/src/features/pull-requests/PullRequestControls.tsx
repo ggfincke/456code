@@ -15,7 +15,11 @@ import { Button } from "../../components/ui/Button";
 import { IconButton } from "../../components/ui/IconButton";
 import { Toolbar } from "../../components/ui/Toolbar";
 import { Menu } from "../../components/ui/Menu";
-import type { AppBarMenu, AppBarMenuItem } from "../../components/ui/AppBar.types";
+import {
+  DUO_MORE_ACTIONS_IDENTIFIER,
+  type AppBarMenu,
+  type AppBarMenuItem,
+} from "../../components/ui/AppBar.types";
 import { createNativeHeaderMenu } from "../../components/ui/nativeHeaderMenu.ios";
 
 import { useNativeLayoutMetrics } from "../../native/native-layout-metrics";
@@ -165,7 +169,9 @@ export function PullRequestActionToolbar(props: {
     props.onOpenFiles ?? (() => navigation.navigate("PullRequestFiles", props.params));
   if (!props.pr)
     return verticalControls ? (
-      <Toolbar placement="bottom">{createNativeHeaderMenu(props.menu)}</Toolbar>
+      <Toolbar placement="bottom">
+        {createNativeHeaderMenu({ ...props.menu, identifier: DUO_MORE_ACTIONS_IDENTIFIER })}
+      </Toolbar>
     ) : null;
   const primaryDisabled = pendingReview ? false : agent.disabled;
   const showPrimary = pendingReview || canOpenThread;
@@ -311,6 +317,8 @@ export function PullRequestActionToolbar(props: {
         {primaryControl}
         {createNativeHeaderMenu({
           ...props.menu,
+          // fincke: the rail's search joins this menu instead of adding a second one
+          identifier: DUO_MORE_ACTIONS_IDENTIFIER,
           items: [
             {
               id: "changed-files",
