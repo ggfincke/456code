@@ -1936,6 +1936,133 @@ it.effect("a missing thread worktree gets its project's skills in the cwd snapsh
   ),
 );
 
+it.effect("one provider failing its model refresh still refreshes the ones after it", () =>
+  Effect.gen(function* () {
+    const makeProvider = (id: string, driver: string): ServerProvider => ({
+      instanceId: ProviderInstanceId.make(id),
+      driver: ProviderDriverKind.make(driver),
+      enabled: true,
+      installed: true,
+      version: "1.0.0",
+      status: "ready",
+      auth: { status: "authenticated" },
+      checkedAt: "2026-11-30T00:00:00.000Z",
+      models: [],
+      slashCommands: [],
+      skills: [],
+    });
+    const signedOut = makeProvider("antigravity", "antigravity");
+    const renamed = { ...makeProvider("claude_work", "claudeAgent"), displayName: "Claude Work" };
+    const healthy = makeProvider("coral", "coral");
+    const providers = [signedOut, renamed, healthy];
+    const refreshed: string[] = [];
+    const failing = (instanceId: ProviderInstanceId, detail: string) => ({
+      instanceId,
+      refreshModels: () => Effect.fail({ detail }),
+    });
+    const responses = yield* Queue.unbounded<unknown>();
+    const services = Layer.mergeAll(
+      layerUnusedConfigRpcServices,
+      Layer.mock(HostAppUpdates.HostAppUpdates)({
+        available: false,
+        streamChanges: Stream.make(null),
+      }),
+      Layer.mock(ProviderRegistry.ProviderRegistry)({
+        getProviders: Effect.succeed(providers),
+        invalidateModelCaches: () => Effect.void,
+        refresh: () => Effect.succeed(providers),
+        refreshInstance: (instanceId) =>
+          Effect.sync(() => {
+            refreshed.push(instanceId);
+            return providers;
+          }),
+      }),
+      Layer.mock(ProviderInstanceRegistry.ProviderInstanceRegistry)({
+        listInstances: Effect.succeed([
+          failing(signedOut.instanceId, "Sign in first."),
+          failing(renamed.instanceId, "Timed out."),
+          { instanceId: healthy.instanceId, refreshModels: () => Effect.void },
+        ] as never),
+      }),
+      Layer.mock(ProjectService.ProjectService)({}),
+      Layer.mock(UsageLimitSources.UsageLimitSources)({
+        current: Effect.succeed([]),
+        refresh: Effect.void,
+      }),
+      Layer.mock(ExternalLauncher.ExternalLauncher)({}),
+      Layer.mock(RemoteOpenTargets.RemoteOpenTargets)({}),
+      Layer.mock(DirectEndpoints.DirectEndpoints)({}),
+      Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({
+        scratchRoot: Effect.succeedNone,
+        namedProjectsRoot: process.cwd(),
+      }),
+      Layer.mock(ScratchThreadPromotion.ScratchThreadPromotion)({}),
+      Layer.mock(ServerEnvironment.ServerEnvironment)({}),
+      Layer.mock(EnvironmentAuth.EnvironmentAuth)({}),
+    );
+    const server = yield* RpcServer.makeNoSerialization(
+      RpcGroup.make(WsServerRefreshProvidersRpc),
+      {
+        ...WS_RPC_SERVER_OPTIONS,
+        onFromServer: (response) =>
+          response._tag === "Exit"
+            ? Queue.offer(
+                responses,
+                response.exit._tag === "Failure"
+                  ? Cause.squash(response.exit.cause)
+                  : response.exit.value,
+              )
+            : Effect.void,
+      },
+    ).pipe(
+      Effect.provide(
+        layerWsRpc(
+          {
+            sessionId: AuthSessionId.make("refresh-models-test"),
+            subject: "refresh-models-test",
+            method: "browser-session-cookie",
+            scopes: [],
+          },
+          {},
+          yield* ServerBrowser.ServerBrowser,
+          () => Effect.void,
+          { secretReferences: true },
+        ).pipe(Layer.provide(services)),
+      ),
+    );
+    const request = (id: string, payload: { readonly instanceId?: ProviderInstanceId }) =>
+      server.write(0, {
+        _tag: "Request",
+        id: RpcMessage.RequestId(id),
+        tag: WS_METHODS.serverRefreshProviders,
+        payload: { ...payload, refreshModels: true },
+        headers: Headers.empty,
+      });
+
+    yield* request("refresh-all", {});
+    assert.include((yield* Queue.take(responses)) as object, {
+      _tag: "ProviderSetupError",
+      instanceId: signedOut.instanceId,
+      operation: "refresh-models",
+      detail: "Antigravity: Sign in first.\nClaude Work: Timed out.",
+    });
+    assert.deepEqual(refreshed, [healthy.instanceId]);
+
+    // Its own settings page already names the provider.
+    yield* request("refresh-one", { instanceId: signedOut.instanceId });
+    assert.include((yield* Queue.take(responses)) as object, { detail: "Sign in first." });
+  }).pipe(
+    Effect.provide(
+      Layer.mergeAll(
+        Layer.fresh(layerConfigSources),
+        Layer.mock(PreviewAutomationBroker.PreviewAutomationBroker)({}),
+        Layer.mock(ServerBrowser.ServerBrowser)({}),
+        Layer.mock(HostAppUpdates.HostAppUpdates)({ available: false }),
+      ),
+    ),
+  ),
+);
+
 it.effect(
   "worktree requests run a project's layout commands only for a session that may run commands",
   () =>
