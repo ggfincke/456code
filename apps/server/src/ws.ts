@@ -27,6 +27,7 @@ import * as Path from "effect/Path";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
+import * as Result from "effect/Result";
 import * as Stream from "effect/Stream";
 import { rpcInitialItems } from "./rpcInitialItems.ts";
 import { subscribeChatGptHandoff } from "./provider/CodexChatGptHandoff.ts";
@@ -87,6 +88,8 @@ import {
   ProjectWriteFileError,
   ProjectMutationError,
   ProviderUploadFeedbackError,
+  PROVIDER_DISPLAY_NAMES,
+  type ProviderInstanceId,
   ProviderSetupError,
   type ServerConfig as ClientServerConfig,
   type ServerConfigStreamEvent,
@@ -2513,6 +2516,8 @@ export const layerWsRpc = (
                   : providerRegistry.refresh();
             if (input.refreshModels) {
               const instances = yield* providerInstances.listInstances;
+              // One signed-out or broken provider must not stop the ones after it.
+              const failures: Array<{ instanceId: ProviderInstanceId; detail: string }> = [];
               for (const instance of instances) {
                 if (
                   !instance.refreshModels ||
@@ -2525,17 +2530,31 @@ export const layerWsRpc = (
                   )
                 )
                   continue;
-                yield* instance.refreshModels().pipe(
-                  Effect.mapError(
-                    (error) =>
-                      new ProviderSetupError({
-                        instanceId: instance.instanceId,
-                        operation: "refresh-models",
-                        detail: error.detail,
-                      }),
-                  ),
-                );
+                const refreshed = yield* Effect.result(instance.refreshModels());
+                if (Result.isFailure(refreshed)) {
+                  failures.push({
+                    instanceId: instance.instanceId,
+                    detail: refreshed.failure.detail,
+                  });
+                  continue;
+                }
                 providers = yield* providerRegistry.refreshInstance(instance.instanceId);
+              }
+              const [firstFailure] = failures;
+              if (firstFailure !== undefined) {
+                const named = failures.map(({ instanceId, detail }) => {
+                  const provider = providers.find((entry) => entry.instanceId === instanceId);
+                  const name =
+                    provider?.displayName ??
+                    (provider && PROVIDER_DISPLAY_NAMES[provider.driver]) ??
+                    instanceId;
+                  return `${name}: ${detail}`;
+                });
+                return yield* new ProviderSetupError({
+                  instanceId: firstFailure.instanceId,
+                  operation: "refresh-models",
+                  detail: input.instanceId === undefined ? named.join("\n") : firstFailure.detail,
+                });
               }
             }
             const { instanceId, cwd } = input;
