@@ -22,6 +22,9 @@ import {
   formatTokens,
   formatUsd,
   makeWindow,
+  shownSinceDay,
+  spansYears,
+  type UsageWindowDays,
 } from "@t3tools/shared/usageFormat";
 import { formatUsageContractMismatch, usageSourceMessages } from "@t3tools/shared/usageFormatCopy";
 import { msg, T, useGT, useLocale, useMessages, Var } from "gt-react-native";
@@ -77,6 +80,11 @@ const WINDOW_OPTIONS = [
     label: msg("90d", { $context: "short label for the past 90 days" }),
     accessibilityLabel: msg("Past 90 days"),
   },
+  {
+    value: "all",
+    label: msg("All", { $context: "short label for all time" }),
+    accessibilityLabel: msg("All time"),
+  },
 ] as const;
 
 const CHART_HEIGHT = 180;
@@ -122,7 +130,7 @@ function UsageScreen(props: {
   const width = useWorkspaceSettledContentWidth() ?? measuredWidth;
   const wide = width >= WIDE_WIDTH;
   const [windowSelection, setWindowSelection] = useState(() => ({
-    days: 30,
+    days: 30 as UsageWindowDays,
     window: makeWindow(30),
   }));
   const { days: windowDays, window } = windowSelection;
@@ -147,7 +155,8 @@ function UsageScreen(props: {
     (environment) => environment.canReadDiagnostics,
   );
 
-  const days = enumerateDays(window.sinceDay, window.untilDay);
+  const sinceDay = shownSinceDay(window, merged.daily);
+  const days = enumerateDays(sinceDay, window.untilDay);
   const chartDays =
     isPast24Hours && window.sinceTime !== undefined && window.untilTime !== undefined
       ? enumerateHourStarts(window.sinceTime, window.untilTime)
@@ -173,7 +182,7 @@ function UsageScreen(props: {
     },
     m,
   );
-  const selectWindow = (days: number) => {
+  const selectWindow = (days: UsageWindowDays) => {
     setWindowSelection({
       days,
       window: makeWindow(days, undefined, days === 1 ? "hour" : "day"),
@@ -203,7 +212,7 @@ function UsageScreen(props: {
     days: chartDays,
     daily: chartTotals,
     metric,
-    sinceDay: window.sinceDay,
+    sinceDay,
     untilDay: window.untilDay,
     isPast24Hours,
     timeZone: window.timeZone,
@@ -468,6 +477,7 @@ function ChartCard(props: {
   const colors = useProviderColors();
   const locale = useLocale();
   const hasActivity = props.daily.some((period) => period.totalTokens > 0);
+  const withYear = spansYears(props.sinceDay, props.untilDay);
   const [fillHeight, setFillHeight] = useState(0);
   const height = props.fill ? Math.max(fillHeight, props.height) : props.height;
   const chart = hasActivity ? (
@@ -508,12 +518,12 @@ function ChartCard(props: {
           <Text className="text-xs text-foreground-tertiary">
             {props.isPast24Hours
               ? usageAxisHourLabel(props.days[0] ?? "", locale, props.timeZone)
-              : usageAxisDayLabel(props.sinceDay, locale)}
+              : usageAxisDayLabel(props.sinceDay, locale, withYear)}
           </Text>
           <Text className="text-xs text-foreground-tertiary">
             {props.isPast24Hours
               ? usageAxisHourLabel(props.days[props.days.length - 1] ?? "", locale, props.timeZone)
-              : usageAxisDayLabel(props.untilDay, locale)}
+              : usageAxisDayLabel(props.untilDay, locale, withYear)}
           </Text>
         </View>
         <View className="flex-row flex-wrap items-center gap-x-4 gap-y-1">

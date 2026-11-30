@@ -17,11 +17,14 @@ export function UsageDailyChart({ days, daily, metric, height }: UsageDailyChart
   const colors = useProviderColors();
 
   const data: ChartDataPoint[] = buildChartDays(days, daily, metric).flatMap((day) =>
-    day.values.map((entry) => ({
-      x: day.day,
-      y: entry.value,
-      color: colors[entry.provider],
-    })),
+    day.values
+      // One zero holds the day's place; the rest would multiply an all-time chart's marks.
+      .filter((entry, index) => entry.value > 0 || index === 0)
+      .map((entry) => ({
+        x: day.day,
+        y: entry.value,
+        color: colors[entry.provider],
+      })),
   );
 
   return (

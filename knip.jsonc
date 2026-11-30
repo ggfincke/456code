@@ -52,6 +52,8 @@
         "src/process-launcher.ts!",
         "scripts/cli.ts",
         "scripts/fetch-expo-schema.ts",
+        // builds usage-archive.json by hand (docs/operations/thin-fork.md)
+        "scripts/fincke-import-usage.ts",
         "scripts/probe-claude-fork-local-rollback-replay.ts",
         "scripts/update-test-shard-weights.ts",
         "scripts/verify-background-live.ts",

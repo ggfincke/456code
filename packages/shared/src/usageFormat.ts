@@ -116,7 +116,12 @@ export function formatPercent(share: number, digits = 1): string {
   return `${percent.toFixed(digits)}%`;
 }
 
-export function formatDayShort(day: string, locale?: string): string {
+/** Whether a range crosses into another year, so its day labels need one. */
+export function spansYears(sinceDay: string, untilDay: string): boolean {
+  return sinceDay.slice(0, 4) !== untilDay.slice(0, 4);
+}
+
+export function formatDayShort(day: string, locale?: string, withYear = false): string {
   const [year, month, dayOfMonth] = day.split("-").map((part) => Number(part));
   if (year === undefined || month === undefined || dayOfMonth === undefined) return day;
   const intlLocale = formatLocale(locale);
@@ -124,9 +129,12 @@ export function formatDayShort(day: string, locale?: string): string {
     const date = new Date(Date.UTC(year, month - 1, dayOfMonth));
     return Number.isNaN(date.getTime())
       ? day
-      : dateTimeFormatter(intlLocale, { timeZone: "UTC", month: "short", day: "numeric" }).format(
-          date,
-        );
+      : dateTimeFormatter(intlLocale, {
+          timeZone: "UTC",
+          month: "short",
+          day: "numeric",
+          ...(withYear ? { year: "numeric" } : {}),
+        }).format(date);
   }
   const MONTHS = [
     "Jan",
@@ -142,7 +150,8 @@ export function formatDayShort(day: string, locale?: string): string {
     "Nov",
     "Dec",
   ];
-  return `${MONTHS[month - 1] ?? ""} ${dayOfMonth}`;
+  const label = `${MONTHS[month - 1] ?? ""} ${dayOfMonth}`;
+  return withYear ? `${label}, ${year}` : label;
 }
 
 export function enumerateDays(sinceDay: string, untilDay: string): readonly string[] {
@@ -288,8 +297,23 @@ export function formatRelativeHourShort(
   return formatDateTimeShort(hourStart, timeZone, hour12, locale);
 }
 
+/** Older than any provider's history; servers answer it like any other first day. */
+const ALL_TIME_SINCE_DAY = "2020-01-01";
+
+export type UsageWindowDays = 1 | 7 | 30 | 90 | "all";
+
+/** The window's first day to show: an all-time window starts at its first recorded day. */
+export function shownSinceDay(
+  window: Pick<UsageSummaryInput, "sinceDay" | "untilDay">,
+  daily: readonly { readonly day: string }[],
+): string {
+  return window.sinceDay === ALL_TIME_SINCE_DAY
+    ? (daily[0]?.day ?? window.untilDay)
+    : window.sinceDay;
+}
+
 export function makeWindow(
-  days: number,
+  days: UsageWindowDays,
   now = new Date(),
   resolution: UsageResolution = "day",
 ): UsageSummaryInput {
@@ -324,6 +348,14 @@ export function makeWindow(
       resolution,
       sinceTime: sinceTime.toISOString(),
       untilTime: untilTime.toISOString(),
+    };
+  }
+  if (days === "all") {
+    return {
+      sinceDay: UsageDay.make(ALL_TIME_SINCE_DAY),
+      untilDay: UsageDay.make(untilDay),
+      timeZone,
+      resolution,
     };
   }
   // Use calendar arithmetic in UTC; fixed millisecond subtraction crosses DST days incorrectly.
