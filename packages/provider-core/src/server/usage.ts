@@ -24,6 +24,8 @@ export interface UsageRecord {
   readonly speed: UsageSpeed;
   readonly unresolvedServiceTierTurnId?: string;
   readonly dedupeKey: string | null;
+  /** Set when one record sums several requests, whose largest prompt picks their price tier. */
+  readonly summed?: { readonly requests: number; readonly promptTokens: number };
 }
 
 export const EMPTY_TOTALS: UsageTokenTotals = {

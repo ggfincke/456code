@@ -30,6 +30,14 @@ import { HttpClient, HttpClientResponse } from "effect/http";
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import { formatMalformedUsageWarning } from "@t3tools/shared/usageFormat";
 import * as ServerConfig from "../config.ts";
+import {
+  decodeUsageArchiveFile,
+  openUsageArchive,
+  USAGE_ARCHIVE_FILE_NAME,
+  USAGE_ARCHIVE_HOST_ID,
+  USAGE_ARCHIVE_PATH,
+  type UsageArchive,
+} from "../fincke/usageArchive.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { BUILT_IN_USAGE_DRIVERS, type BuiltInUsageReadersEnv } from "../provider/builtInDrivers.ts";
 import type { ProviderDriver } from "@t3tools/provider-core/server/driver";
@@ -485,6 +493,27 @@ export const make = Effect.gen(function* () {
         }
       }
     }),
+  );
+
+  const archivePath = path.join(config.stateDir, USAGE_ARCHIVE_FILE_NAME);
+  let openedArchive: { readonly stamp: string; readonly archive: UsageArchive } | null = null;
+  // Reopened when the file is replaced, so an import shows without a restart.
+  const readArchive = Effect.gen(function* () {
+    const info = yield* fileSystem.stat(archivePath);
+    const stamp = `${info.size}:${Option.getOrUndefined(info.mtime)?.getTime()}`;
+    if (openedArchive?.stamp === stamp) return openedArchive.archive;
+    const contents = yield* fileSystem.readFileString(archivePath);
+    const archive = openUsageArchive(yield* decodeUsageArchiveFile(contents));
+    openedArchive = { stamp, archive };
+    return archive;
+  }).pipe(
+    Effect.catchIf(
+      (error) => error._tag === "PlatformError" && error.reason._tag === "NotFound",
+      () => Effect.succeed(null),
+    ),
+    Effect.tapError((cause) => Effect.logWarning("could not read imported usage", { cause })),
+    Effect.orElseSucceed(() => "unreadable" as const),
+    Effect.withSpan("UsageService.readArchive"),
   );
 
   const writeScanCache = makeScanCacheWriter();
@@ -1071,6 +1100,56 @@ export const make = Effect.gen(function* () {
     }
     const crossFileSessions = sharedSessions(filesByDir.flat());
 
+    const readableArchive = yield* readArchive;
+    if (readableArchive === "unreadable") {
+      sources.push({
+        fingerprint: {
+          hostId: USAGE_ARCHIVE_HOST_ID,
+          provider: "claude",
+          resolvedHomePath: USAGE_ARCHIVE_PATH,
+          volumeId: "",
+        },
+        status: "failed",
+        scannedFiles: 0,
+        skippedFiles: 0,
+        malformedRecords: 0,
+        distinctSessions: 0,
+        message: "Imported usage history could not be read.",
+      });
+    }
+    const archive =
+      readableArchive !== "unreadable" &&
+      readableArchive !== null &&
+      readableArchive.untilMs >= windowStartMs
+        ? readableArchive
+        : null;
+    if (archive !== null) {
+      const sessions = new Map<UsageProviderKind, Set<string>>();
+      for (const record of archive.records) {
+        if (!aggregator.add(record, USAGE_ARCHIVE_PATH)) continue;
+        const counted = sessions.get(record.provider);
+        if (counted === undefined) sessions.set(record.provider, new Set([record.sessionId]));
+        else counted.add(record.sessionId);
+      }
+      for (const [provider, { size }] of sessions) {
+        sources.push({
+          // Not this host's: environments holding the same archive count it once.
+          fingerprint: {
+            hostId: USAGE_ARCHIVE_HOST_ID,
+            provider,
+            resolvedHomePath: USAGE_ARCHIVE_PATH,
+            volumeId: archive.id,
+          },
+          status: "ok",
+          scannedFiles: 1,
+          skippedFiles: 0,
+          malformedRecords: 0,
+          distinctSessions: size,
+          message: null,
+        });
+      }
+    }
+
     for (const [
       index,
       {
@@ -1101,7 +1180,9 @@ export const make = Effect.gen(function* () {
         }
         scannedFiles += 1;
         const eventOccurrences = new Map<string, number>();
+        const isArchived = archive?.makeFileFilter();
         for (const rawRecord of file.records) {
+          if (isArchived?.(rawRecord)) continue;
           const record = correctedRecord(rawRecord);
           let usageRecord = record;
           if (

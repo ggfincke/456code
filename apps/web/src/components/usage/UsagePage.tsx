@@ -53,6 +53,8 @@ import {
   formatTokens,
   formatUsd,
   makeWindow,
+  shownSinceDay,
+  spansYears,
 } from "@t3tools/shared/usageFormat";
 import { formatUsageContractMismatch, usageSourceMessages } from "@t3tools/shared/usageFormatCopy";
 import { Button, InlineButton } from "../ui/button";
@@ -112,8 +114,8 @@ function isUsageMetric(value: string | null | undefined): value is UsageMetric {
   return METRIC_OPTIONS.some((option) => option.value === value);
 }
 
-function isUsageWindowDays(value: number): value is UsagePagePreferences["windowDays"] {
-  return WINDOW_OPTIONS.some((option) => option.days === value);
+function usageWindowDays(value: string | null): UsagePagePreferences["windowDays"] | undefined {
+  return WINDOW_OPTIONS.find((option) => String(option.days) === value)?.days;
 }
 
 const providerLabel = (provider: UsageProviderKind) => PROVIDER_PRESENTATION[provider].label;
@@ -242,8 +244,8 @@ export function UsagePage() {
     setPreferences(nextPreferences);
     saveUsagePagePreferences(nextPreferences);
   };
-  const selectWindow = (days: number) => {
-    if (!isUsageWindowDays(days)) return;
+  const selectWindow = (days: UsagePagePreferences["windowDays"] | undefined) => {
+    if (days === undefined) return;
     updatePreferences({ windowDays: days });
     setWindowSelection({
       days,
@@ -352,7 +354,8 @@ export function UsagePage() {
     if (showingLimits && connectedLimitsEnvironments) autoRefreshLimits();
   }, [showingLimits, connectedLimitsEnvironments]);
 
-  const days = enumerateDays(shownWindow.sinceDay, shownWindow.untilDay);
+  const sinceDay = shownSinceDay(shownWindow, merged.daily);
+  const days = enumerateDays(sinceDay, shownWindow.untilDay);
   const hours =
     shownWindow.sinceTime === undefined || shownWindow.untilTime === undefined
       ? []
@@ -372,8 +375,12 @@ export function UsagePage() {
           end: formatDateTimeShort(shownWindow.untilTime, shownWindow.timeZone, hour12, locale),
         })
       : gt("{start} to {end}", {
-          start: formatDayShort(shownWindow.sinceDay, locale),
-          end: formatDayShort(shownWindow.untilDay, locale),
+          start: formatDayShort(sinceDay, locale, spansYears(sinceDay, shownWindow.untilDay)),
+          end: formatDayShort(
+            shownWindow.untilDay,
+            locale,
+            spansYears(sinceDay, shownWindow.untilDay),
+          ),
         });
   const windowOptionLabel = WINDOW_OPTIONS.find((option) => option.days === windowDays)?.label;
   const metricOptionLabel = METRIC_OPTIONS.find((option) => option.value === metric)?.label;
@@ -423,7 +430,7 @@ export function UsagePage() {
             value={[String(windowDays)]}
             onValueChange={(next) => {
               const value = next[0];
-              if (value) selectWindow(Number(value));
+              if (value) selectWindow(usageWindowDays(value));
             }}
           >
             {WINDOW_OPTIONS.map((option) => (
@@ -461,7 +468,10 @@ export function UsagePage() {
       </div>
       <div className="ms-auto flex shrink-0 items-center justify-end gap-1 @4xl/usage-header:hidden">
         {showingLimits ? null : (
-          <Select value={String(windowDays)} onValueChange={(value) => selectWindow(Number(value))}>
+          <Select
+            value={String(windowDays)}
+            onValueChange={(value) => selectWindow(usageWindowDays(value))}
+          >
             <SelectTrigger
               aria-label={gt("Usage period")}
               size="compact"
@@ -1054,7 +1064,11 @@ function UsageOverview({
                       <td className="py-2 pl-2 text-foreground">
                         {"hourStart" in period
                           ? formatHourShort(period.hourStart, shownWindow.timeZone, hour12, locale)
-                          : formatDayShort(period.day, locale)}
+                          : formatDayShort(
+                              period.day,
+                              locale,
+                              spansYears(days[0] ?? "", days.at(-1) ?? ""),
+                            )}
                       </td>
                       {activeProviders.map((provider) => (
                         <td

@@ -346,16 +346,17 @@ export class UsageAggregator {
       record,
       this.#options.priceOverrides,
     );
-    bucket.records += 1;
+    const requests = record.summed?.requests ?? 1;
+    bucket.records += requests;
     if (priced.costSource === "unpriced") {
-      bucket.unpricedRecords += 1;
+      bucket.unpricedRecords += requests;
       bucket.unpricedTokens +=
         record.totals.uncachedInputTokens +
         record.totals.cachedInputTokens +
         record.totals.cacheCreationTokens +
         record.totals.outputTokens;
     }
-    if (priced.costSource === "providerReported") bucket.providerReportedRecords += 1;
+    if (priced.costSource === "providerReported") bucket.providerReportedRecords += requests;
   }
 
   // Aliases use the target's rate. Only an unpriced target goes through the provider's own rate naming.

@@ -46,6 +46,14 @@ Analysis captures the selected task's actual worktree, resolves comparison commi
 
 The extension cache is `userdata/cartographer` beneath that backend home. Work is limited to 8,000 source/config files, 2 MiB/file, 64 MiB/capture, two concurrent analyses and a 90-second worker deadline. Responses cap graph, edge, dependency and source sizes. Captured source is project data. The newest two generations per comparison are kept, plus any generation a pointer still names; the cache is rebuildable and may be removed while the app is stopped. There is no periodic analysis or automatic turn-completion analysis.
 
+**Usage import:** server `src/fincke/usageArchive.ts` and `scripts/fincke-import-usage.ts`. Usage reads `userdata/usage-archive.json` as one more source, identified by its contents rather than its host, so machines that both read the same transcripts must hold the same file; otherwise All environments counts them twice. Live records found in the archive are skipped. Run the script from `apps/server` with every archived directory at once, since it rebuilds the whole file:
+
+```sh
+node --max-old-space-size=12000 scripts/fincke-import-usage.ts --claude <dir> --codex <dir> --opencode <dir> --out usage-archive.json
+```
+
+Leave out directories from a machine whose own transcripts are still live and complete. After a rebuild, replace the file on every machine together.
+
 ## November 1 removals
 
 Hosted, relay and upstream-update flows left after the T3 Connect removal were taken out (principles §4, §6). Removed:
