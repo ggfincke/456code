@@ -112,6 +112,15 @@ const knownRecords: Record<(typeof COMPOSER_CONTEXT_KINDS)[number], Record<strin
     threadId: "thread-1",
     title: "Fix login flow",
   },
+  crosscheck: {
+    ...base,
+    kind: "crosscheck",
+    label: "/crosscheck",
+    environmentId: "environment-vps",
+    threadId: "thread-1",
+    title: "Audit the gate",
+    model: "GPT-6.2-Astra",
+  },
   environment: {
     ...base,
     kind: "environment",

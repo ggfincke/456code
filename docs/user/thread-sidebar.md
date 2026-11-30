@@ -373,6 +373,26 @@ side chats.
 On mobile, a thread lists its side chats above the composer. Tap one to open it and
 answer its questions.
 
+## Cross-checks
+
+A cross-check forks a thread onto another model and asks it to check the work: what
+holds up, what is wrong or overstated, and what got missed. Continue in the fork when
+you want to act on it. The original thread does not change.
+
+Send `/crosscheck`, optionally followed by what to focus on, then pick a model. Use
+**Cross-check up to this response** beside **Fork** to check an earlier point instead.
+On web and desktop, **Cross-check this thread** is also in the command palette. The
+picker starts on the model you last checked with, and the fork uses the permissions
+shown there.
+
+While the thread is still working, the fork starts from its last finished turn, and the
+checker reads the original for anything newer. Switching providers carries only
+[part of the history](./portable-handoffs.md), so the checker reads the original thread
+for the rest. Coral cannot read other threads and sees only that part.
+
+The checker is asked not to change anything until you say so. That is an instruction,
+not a permission: to enforce it, pick **Supervised** in the picker.
+
 ## Snooze until later
 
 To change the choices in the snooze menu, open **Settings → Threads → Snooze options**.

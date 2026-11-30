@@ -87,6 +87,10 @@ export interface TimelineRowSharedState {
   onForkFromRun:
     | ((input: { readonly sourceThreadId: ThreadId; readonly runId: RunId }) => Promise<void>)
     | undefined;
+  /** Absent hides "Cross-check up to this response". */
+  onCrossCheckRun:
+    | ((run: { readonly sourceThreadId: ThreadId; readonly runId: RunId }, anchor: Element) => void)
+    | undefined;
   onToggleTurnFold: (runId: RunId) => void;
   onToggleAttemptFold: (attemptId: RunAttemptId) => void;
   onFileOpen: (attachment: ChatFileAttachment) => void;

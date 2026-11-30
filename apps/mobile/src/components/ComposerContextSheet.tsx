@@ -389,6 +389,15 @@ export function ComposerContextSheet(props: {
                 ) : null}
               </View>
             ) : null}
+            {record.kind === "crosscheck" ? (
+              <>
+                <ContextField label={gt("Cross-checks")} value={record.title} />
+                <ContextField
+                  label={gt("Done by", { $context: "which AI model did the work" })}
+                  value={record.model}
+                />
+              </>
+            ) : null}
             {record.kind === "environment" ? (
               <ContextField label={gt("Machine", { $context: "computer" })} value={record.label} />
             ) : null}

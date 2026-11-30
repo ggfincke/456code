@@ -324,6 +324,9 @@ import { ProviderSubagentBar } from "./chat/ProviderSubagentBar";
 import { getTriggerDisplayModelName } from "./chat/providerIconUtils";
 import { resolveScrollToEndClearance } from "./composerFooterLayout";
 import { ChatHeader } from "./chat/ChatHeader";
+import { type CrossCheckPick, hasCrossCheckableRun } from "@t3tools/client-runtime/cross-check";
+import { parseCrossCheckCommand } from "@t3tools/shared/composerTrigger";
+import { crossCheckSourceModel, useCrossCheck } from "../fincke/useCrossCheck";
 import { useSideChat } from "./chat/useSideChat";
 import { sideThreadComposer, sideThreadKindOf } from "@t3tools/client-runtime/side-thread";
 import { useOpenSurfaceInMainView } from "../hooks/useOpenSurfaceInMainView";
@@ -3093,6 +3096,35 @@ export default function ChatView(props: ChatViewProps) {
                 ? gt("Available once the thread's worktree is set up.")
                 : null;
   const openSideChatStable = useStableCallback(() => void sideChat.open());
+  // A fork would promote a side chat, as Fork would, and older servers drop the prompt.
+  const crossCheckOffered =
+    !embedded &&
+    canOperateThread &&
+    isServerThread &&
+    activeThread?.lineage.sideChat !== true &&
+    !isSubagentThread &&
+    serverConfig?.environment.capabilities.crossCheck === true &&
+    !orchestrationV2WorktreePending(
+      activeThread?.worktreePath ?? null,
+      serverProjection?.runs ?? [],
+    ) &&
+    hasCrossCheckableRun(serverProjection?.runs ?? []);
+  const crossCheck = useCrossCheck({
+    threadRef: crossCheckOffered ? activeThreadRef : null,
+    title: activeThread?.title ?? "",
+    model: crossCheckSourceModel(
+      providerStatuses as ServerProvider[],
+      activeThread?.modelSelection,
+    ),
+    onError: (message) => {
+      if (activeThread) setThreadError(activeThread.id, message);
+    },
+  });
+  const openCrossCheckForRunStable = useStableCallback(
+    (run: NonNullable<CrossCheckPick["run"]>, anchor: Element) => {
+      composerRef.current?.openCrossCheck({ run, anchor });
+    },
+  );
   const openSurfaceInMainView = useOpenSurfaceInMainView(activeThreadRef);
   const sendSideChatStable = useStableCallback(sideChat.open);
   const { onConfirmRevertStable, onForkFromRunStable, onRevertTimelineTurnStable } =
@@ -3263,6 +3295,7 @@ export default function ChatView(props: ChatViewProps) {
     handleInteractionModeChange,
     onSideChat: sideChat.available ? sendSideChatStable : undefined,
     sideChatDisabledReason,
+    onCrossCheck: crossCheck.available ? crossCheck.start : undefined,
     handleNewThreadInActiveProject,
     persistThreadSettingsForNextTurn,
     linkCheckoutPullRequest,
@@ -3279,6 +3312,14 @@ export default function ChatView(props: ChatViewProps) {
   };
   const onWorktreeSetupWorkLocallyStable = useStableCallback(onWorktreeSetupWorkLocally);
   const onComposerSendStable = useStableCallback(onSend);
+  // The response button ignores the draft; `/crosscheck` in it sends what follows as the note.
+  const onCrossCheckPickStable = useStableCallback((pick: CrossCheckPick) => {
+    if (pick.run === null && parseCrossCheckCommand(promptRef.current) !== null) {
+      void onSend(undefined, "auto", "foreground", undefined, undefined, pick);
+      return;
+    }
+    void crossCheck.start(pick);
+  });
   const sendPreviewAnnotation = (
     annotation: PreviewAnnotationPayload,
     image: ComposerImageAttachment | null,
@@ -3753,6 +3794,7 @@ export default function ChatView(props: ChatViewProps) {
                   onOpenToolDiff={parentPanel?.openToolDiff ?? onOpenToolDiffStable}
                   // A fork would promote the side chat.
                   {...(embedded ? {} : { onForkFromRun: onForkFromRunStable })}
+                  {...(crossCheck.available ? { onCrossCheckRun: openCrossCheckForRunStable } : {})}
                   onOpenThread={onOpenRelatedThreadStable}
                   parentThreadLink={parentThreadLink}
                   workflowOpening={workflowOpening}
@@ -3947,6 +3989,9 @@ export default function ChatView(props: ChatViewProps) {
                                 onToggleKeepFullHistory={toggleKeepFullHistoryStable}
                                 sideChatAvailable={sideChat.available}
                                 sideChatDisabledReason={sideChatDisabledReason}
+                                onCrossCheckPick={
+                                  crossCheck.available ? onCrossCheckPickStable : undefined
+                                }
                                 onFreshSession={
                                   freshSessionCommandAvailable ? armFreshSessionStable : undefined
                                 }

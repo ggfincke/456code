@@ -175,6 +175,12 @@ export function isClearComposerCommand(text: string): boolean {
   return /^\/clear\s*$/i.test(text.trim());
 }
 
+/** `/crosscheck [note]` as the whole message. */
+export function parseCrossCheckCommand(text: string): { note: string } | null {
+  const match = /^\/cross-?check(?:\s+([\s\S]*))?$/i.exec(text.trim());
+  return match ? { note: match[1]?.trim() ?? "" } : null;
+}
+
 /** `/side [prompt]`, or its alias `/btw [prompt]`, as the whole message. */
 export function parseSideChatCommand(text: string): { prompt: string } | null {
   const match = /^\/(?:side|btw)(?:\s+([\s\S]*))?$/i.exec(text.trim());

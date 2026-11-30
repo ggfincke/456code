@@ -300,6 +300,14 @@ type ThreadSettingsSubmenuPage =
   | { readonly kind: "descriptor"; readonly id: string }
   | { readonly kind: "runtime" };
 
+// fincke: a sheet that acts on the picked model instead of saving it to the thread
+type ThreadSettingsConfirm = {
+  readonly title: string;
+  readonly label: string;
+  readonly notice: (selection: ModelSelection) => string | null;
+  readonly onConfirm: (selection: ModelSelection, runtimeMode: RuntimeMode) => void;
+};
+
 type ThreadSettingsSessionProps = {
   readonly initialDescriptorId?: string | undefined;
   readonly optionsDisabled?: boolean;
@@ -1174,7 +1182,14 @@ function ThreadSettingsMainContent(props: {
     session.favoritesOnly ||
     session.providerFilter !== null ||
     session.searchQuery.trim().length > 0;
+  const confirm = useThreadSettingsPickerPresentation().confirm;
+  const confirmNotice = session.displayedModelSelection
+    ? (confirm?.notice(session.displayedModelSelection) ?? null)
+    : null;
   const listItems = [
+    ...(confirmNotice === null
+      ? []
+      : ([{ kind: "notice", key: "confirm-notice", text: confirmNotice }] as const)),
     ...(catalogItems.length === 0 ? ([{ kind: "empty", key: "empty" }] as const) : catalogItems),
     { kind: "options", key: "options" },
   ] satisfies ReadonlyArray<ThreadSettingsCatalogItem>;
@@ -1530,6 +1545,7 @@ type ThreadSettingsPickerStackParams = {
 
 type ThreadSettingsPickerPresentation = {
   readonly onClose: () => void;
+  readonly confirm?: ThreadSettingsConfirm | undefined;
 };
 
 const ThreadSettingsPickerStack = createNativeStackNavigator<ThreadSettingsPickerStackParams>();
@@ -1555,6 +1571,10 @@ function ThreadSettingsModelsScreen() {
     session.favoritesOnly || session.providerFilter !== null || session.showLegacy;
   const commitAndClose = useEffectEvent(() => {
     if (!session.commitPendingModel()) return;
+    if (presentation.confirm && session.displayedModelSelection) {
+      presentation.confirm.onConfirm(session.displayedModelSelection, session.runtimeMode);
+      return;
+    }
     presentation.onClose();
   });
   const search: AppBarSearch = {
@@ -1578,9 +1598,11 @@ function ThreadSettingsModelsScreen() {
   return (
     <>
       <AppBar
-        title={gt("Thread settings")}
+        title={presentation.confirm?.title ?? gt("Thread settings")}
         onClose={presentation.onClose}
-        closeAccessibilityLabel={gt("Cancel thread settings")}
+        closeAccessibilityLabel={
+          presentation.confirm ? gt("Cancel cross-check") : gt("Cancel thread settings")
+        }
         search={search}
         menus={[
           {
@@ -1626,9 +1648,11 @@ function ThreadSettingsModelsScreen() {
           session.hasLegacyModels,
         ]}
         confirm={{
-          label: session.pendingModel
-            ? gt("Save", { $context: "verb, button" })
-            : gt("Done", { $context: "button that closes the sheet" }),
+          label:
+            presentation.confirm?.label ??
+            (session.pendingModel
+              ? gt("Save", { $context: "verb, button" })
+              : gt("Done", { $context: "button that closes the sheet" })),
           onPress: commitAndClose,
         }}
         hideBottomBorder
@@ -1706,6 +1730,7 @@ function ThreadSettingsPickerNavigator(
       session.cancelOptionEdits();
       props.onClose();
     },
+    confirm: props.confirm,
   };
 
   return (
@@ -1717,7 +1742,10 @@ function ThreadSettingsPickerNavigator(
         <ThreadSettingsPickerStack.Screen
           name="ThreadSettingsModels"
           component={ThreadSettingsModelsScreen}
-          options={{ headerBackVisible: false, title: gt("Thread settings") }}
+          options={{
+            headerBackVisible: false,
+            title: props.confirm?.title ?? gt("Thread settings"),
+          }}
         />
         <ThreadSettingsPickerStack.Screen
           name="ThreadSettingsChoice"
@@ -1731,12 +1759,13 @@ function ThreadSettingsPickerNavigator(
 }
 
 export function ThreadSettingsPickerScreen(
-  props: ThreadSettingsSessionProps & { readonly onClose: () => void },
+  props: ThreadSettingsSessionProps & ThreadSettingsPickerPresentation,
 ) {
   return (
     <ThreadSettingsSessionProvider {...props}>
       <ThreadSettingsPickerNavigator
         onClose={props.onClose}
+        confirm={props.confirm}
         initialDescriptorId={props.initialDescriptorId}
       />
     </ThreadSettingsSessionProvider>

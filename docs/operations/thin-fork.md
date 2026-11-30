@@ -46,6 +46,8 @@ Analysis captures the selected task's actual worktree, resolves comparison commi
 
 The extension cache is `userdata/cartographer` beneath that backend home. Work is limited to 8,000 source/config files, 2 MiB/file, 64 MiB/capture, two concurrent analyses and a 90-second worker deadline. Responses cap graph, edge, dependency and source sizes. Captured source is project data. The newest two generations per comparison are kept, plus any generation a pointer still names; the cache is rebuildable and may be removed while the app is stopped. There is no periodic analysis or automatic turn-completion analysis.
 
+**Cross-check:** `packages/client-runtime/src/crossCheck.ts`, `packages/shared/src/crossCheck.ts`, web `src/fincke/CrossCheck*` and `useCrossCheck.ts`, mobile `src/fincke/CrossCheckSheet.tsx`, `useCrossCheck.ts` and `crossCheckOffered.ts`. It is an ordinary `thread.fork` followed by a message on another model, so it adds no commands, events or migrations. The message carries a `crosscheck` composer context record that `projectComposerContextForProvider` expands into the prompt. The text must not begin with a literal `/crosscheck`: the server would treat it as a provider command and hold the fork's history back.
+
 **Usage import:** server `src/fincke/usageArchive.ts` and `scripts/fincke-import-usage.ts`. Usage reads `userdata/usage-archive.json` as one more source, identified by its contents rather than its host, so machines that both read the same transcripts must hold the same file; otherwise All environments counts them twice. Live records found in the archive are skipped. Run the script from `apps/server` with every archived directory at once, since it rebuilds the whole file:
 
 ```sh

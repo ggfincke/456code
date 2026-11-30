@@ -30,6 +30,7 @@ export const COMPOSER_CONTEXT_KINDS = [
   "thread",
   "environment",
   "response",
+  "crosscheck",
 ] as const;
 export type KnownComposerContextKind = (typeof COMPOSER_CONTEXT_KINDS)[number];
 
@@ -254,6 +255,20 @@ export const ResponseContextRecord = Schema.Struct({
 });
 export type ResponseContextRecord = typeof ResponseContextRecord.Type;
 
+/**
+ * Marks the first message of a cross-check fork. The server expands it into the cross-check
+ * prompt, so clients hold only which thread is checked and which model did its work.
+ */
+export const CrossCheckContextRecord = Schema.Struct({
+  ...recordBase,
+  kind: Schema.Literal("crosscheck"),
+  environmentId: EnvironmentId,
+  threadId: ThreadId,
+  title: ContextLabel,
+  model: ContextLabel,
+});
+export type CrossCheckContextRecord = typeof CrossCheckContextRecord.Type;
+
 const isJson = Schema.is(Schema.Json);
 
 /** Excludes known discriminators so malformed known records fail their own schema. */
@@ -286,6 +301,7 @@ export const KnownComposerContextRecord = Schema.Union([
   ThreadContextRecord,
   EnvironmentContextRecord,
   ResponseContextRecord,
+  CrossCheckContextRecord,
 ]);
 export type KnownComposerContextRecord = typeof KnownComposerContextRecord.Type;
 

@@ -320,6 +320,8 @@ import { ComposerControlsBar } from "./ComposerControlsBar";
 import { composerCommandKeyHandler } from "./composerCommandKey";
 import { promptSuggestionToAccept, usePromptSuggestion } from "./usePromptSuggestion";
 import { useFreshSessionArmed } from "./freshSessionArms";
+import type { CrossCheckPick } from "@t3tools/client-runtime/cross-check";
+import { CrossCheckPicker, type CrossCheckPickerTarget } from "../../fincke/CrossCheckPicker";
 
 function consumePasteAsTextShortcut(deadline: { current: number }): boolean {
   const armed = Date.now() <= deadline.current;
@@ -346,6 +348,8 @@ export interface ChatComposerHandle {
   openModelPicker: () => void;
   stepReasoningEffort: (direction: 1 | -1) => void;
   toggleModelPicker: () => void;
+  /** Opens the checker picker, over the model control by default; false where none can start. */
+  openCrossCheck: (target?: CrossCheckPickerTarget) => boolean;
   openControl: (command: KeybindingCommand) => void;
   isModelPickerOpen: () => boolean;
   isCaretAtStart: () => boolean;
@@ -425,6 +429,8 @@ export interface ChatComposerProps {
   onUsageLimitsCommand?: (() => void) | undefined;
   sideChatAvailable?: boolean;
   sideChatDisabledReason?: string | null;
+  /** Runs the picked cross-check; absent where none can start. */
+  onCrossCheckPick?: ((pick: CrossCheckPick) => void) | undefined;
   /** Arms a fresh session for the next message; absent where `/clear` is unavailable. */
   onFreshSession?: (() => void) | undefined;
   environmentUnavailable: {
@@ -1147,6 +1153,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const [isComposerFooterCompact, setIsComposerFooterCompact] = useState(false);
   const [isComposerPrimaryActionsCompact, setIsComposerPrimaryActionsCompact] = useState(false);
   const [isComposerModelPickerOpen, setIsComposerModelPickerOpen] = useState(false);
+  const [crossCheckTarget, setCrossCheckTarget] = useState<CrossCheckPickerTarget | null>(null);
   const isMobileViewport = useMediaQuery("max-sm");
   const isSoftwareKeyboardOpen = useSoftwareKeyboardOpen();
   const [isComposerFocused, setIsComposerFocused] = useState(false);
@@ -1276,6 +1283,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     planModeUiEnabled,
     sideChatAvailable: props.sideChatAvailable === true,
     sideChatDisabledReason: props.sideChatDisabledReason ?? null,
+    crossCheckAvailable: props.onCrossCheckPick !== undefined,
     freshSessionAvailable: props.onFreshSession !== undefined,
     compactSlashCommandAvailable,
     selectedProvider,
@@ -2021,8 +2029,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         }
         return;
       }
-      if (item.command === "side" || item.command === "btw") {
-        if (props.sideChatDisabledReason) return;
+      if (item.command === "side" || item.command === "btw" || item.command === "crosscheck") {
+        if (item.command !== "crosscheck" && props.sideChatDisabledReason) return;
         const applied = applyPromptReplacement(
           trigger.rangeStart,
           trigger.rangeEnd,
@@ -2566,6 +2574,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const composerControlsHidden = showInlineRestingControls && !restingControlsVisible;
   // Popovers and menus stack above app modals, so one left open would cover Settings or Usage.
   const composerMenusClosed = composerControlsHidden || hiddenThread;
+  if (hiddenThread && crossCheckTarget !== null) {
+    setCrossCheckTarget(null);
+  }
   if (composerMenusClosed && isComposerModelPickerOpen) {
     setIsComposerModelPickerOpen(false);
   }
@@ -2666,6 +2677,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       composerEnvironmentContexts.length === 0 &&
       replyTo === null,
     sideChat: props.sideChatAvailable === true || (props.sideChatDisabledReason ?? null) !== null,
+    crossCheck: props.onCrossCheckPick !== undefined,
     usageLimits: props.onUsageLimitsCommand !== undefined,
     codexFeedback: selectedProvider === "codex" && multipleModelSelections === null,
     freshSession: props.onFreshSession !== undefined,
@@ -3186,6 +3198,19 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     setIsComposerModelPickerOpen(true);
   };
   const openModelPickerStable = useStableCallback(openModelPicker);
+  const closeCrossCheckStable = useStableCallback(() => setCrossCheckTarget(null));
+  const openCrossCheckStable = useStableCallback((target?: CrossCheckPickerTarget) => {
+    if (props.onCrossCheckPick === undefined) return false;
+    setCrossCheckTarget(
+      target ?? {
+        run: null,
+        anchor:
+          composerFormRef.current?.querySelector("[data-chat-provider-model-picker]") ??
+          composerFormRef.current,
+      },
+    );
+    return true;
+  });
 
   useImperativeHandle(
     composerRef,
@@ -3274,6 +3299,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           openModelPickerStable();
         }
       },
+      openCrossCheck: openCrossCheckStable,
       openControl: (command) => {
         if (composerBlurFrameRef.current !== null) {
           window.cancelAnimationFrame(composerBlurFrameRef.current);
@@ -3436,6 +3462,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       applyPromptReplacementStable,
       isComposerModelPickerOpen,
       openModelPickerStable,
+      openCrossCheckStable,
       readComposerSnapshotStable,
       resetComposerTrigger,
       setComposerTrigger,
@@ -3569,6 +3596,24 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       data-chat-composer-form="true"
       {...threadContextDropTargetProps()}
     >
+      {props.onCrossCheckPick ? (
+        <CrossCheckPicker
+          target={crossCheckTarget}
+          onClose={closeCrossCheckStable}
+          environmentId={environmentId}
+          workspaceCwd={gitCwd}
+          instanceEntries={providerInstanceEntries}
+          modelOptionsByInstance={modelOptionsByInstance}
+          keybindings={keybindings}
+          terminalOpen={terminalOpen}
+          planModeEnabled={settings.planModeEnabled}
+          threadSelection={selectedModelSelection}
+          threadRuntimeMode={runtimeMode}
+          onOpenProviderSetup={onOpenProviderSetup}
+          getModelDisabledReason={getModelDisabledReason}
+          onPick={props.onCrossCheckPick}
+        />
+      ) : null}
       <ComposerBanner.Dock>
         <ComposerBanner.Column>
           <ComposerBannerStack items={shelfItems} />

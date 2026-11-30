@@ -3,6 +3,7 @@ import {
   type ComposerContextId,
   type ComposerContextKind,
   type ComposerContextRecord,
+  type CrossCheckContextRecord,
   type ElementContextDetails,
   type EnvironmentId,
   type KnownComposerContextRecord,
@@ -11,6 +12,7 @@ import {
 } from "@t3tools/contracts";
 
 import { expandAssistantCitationsForProvider } from "./assistantCitations.ts";
+import { crossCheckPrompt, crossCheckRequest } from "./crossCheck.ts";
 import { replaceThreadLinks, threadLinkCandidates } from "./threadLinks.ts";
 
 const CONTEXT_PROTOCOL = "t3-context:";
@@ -368,6 +370,8 @@ function formatComposerContextProviderPayload(record: KnownComposerContextRecord
       );
       return lines.join("\n");
     }
+    case "crosscheck":
+      return crossCheckPrompt(record);
     case "environment":
       return [
         `label: ${record.label}`,
@@ -401,21 +405,30 @@ export function projectComposerContextForProvider(input: {
   for (const record of input.records) {
     recordsById.set(record.contextId, recordsById.has(record.contextId) ? undefined : record);
   }
-  const body = expandAssistantCitationsForProvider(
-    replaceComposerContextReferences(input.text, (occurrence) =>
-      formatComposerContextProviderMarker(
-        recordsById.get(occurrence.contextId)?.kind ?? occurrence.kind,
+  // A cross-check is the user's request, not reference material, so its prompt leads the message.
+  let crossCheck: CrossCheckContextRecord | undefined;
+  const note = expandAssistantCitationsForProvider(
+    replaceComposerContextReferences(input.text, (occurrence) => {
+      const record = recordsById.get(occurrence.contextId);
+      if (record?.kind === "crosscheck" && "threadId" in record) {
+        crossCheck ??= record;
+        return "";
+      }
+      return formatComposerContextProviderMarker(
+        record?.kind ?? occurrence.kind,
         occurrence.label,
         occurrence.contextId,
-      ),
-    ),
+      );
+    }),
   );
+  const body = crossCheck === undefined ? note : crossCheckRequest(crossCheck, note);
   const seen = new Set<ComposerContextId>();
   const entries: string[] = [];
   for (const occurrence of occurrences) {
     if (seen.has(occurrence.contextId)) continue;
     seen.add(occurrence.contextId);
     const record = recordsById.get(occurrence.contextId);
+    if (record?.kind === "crosscheck") continue;
     const entry = formatEnvelopeEntry(
       record?.kind ?? occurrence.kind,
       occurrence.contextId,

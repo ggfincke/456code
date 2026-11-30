@@ -310,6 +310,10 @@ interface MessagesTimelineProps {
     readonly sourceThreadId: ThreadId;
     readonly runId: RunId;
   }) => Promise<void>;
+  onCrossCheckRun?: (
+    run: { readonly sourceThreadId: ThreadId; readonly runId: RunId },
+    anchor: Element,
+  ) => void;
   supportsConversationRollback: boolean;
   threadStartCheckpointAvailable?: boolean;
   availableRevertTurnCounts?: ReadonlySet<number> | undefined;
@@ -413,6 +417,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   parentThreadLink = null,
   workflowOpening = null,
   onForkFromRun,
+  onCrossCheckRun,
   supportsConversationRollback,
   threadStartCheckpointAvailable = false,
   availableRevertTurnCounts,
@@ -1164,6 +1169,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     turnItemSource,
     workflowOpening,
     onForkFromRun,
+    onCrossCheckRun,
     onToggleTurnFold,
     onToggleAttemptFold,
     onToggleWorkGroup,

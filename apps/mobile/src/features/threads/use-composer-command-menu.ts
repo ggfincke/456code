@@ -116,6 +116,7 @@ export function buildComposerSlashCommandItems(
     /** T3's `/clear` replaces the provider's, which would clear a session T3 still treats as live. */
     readonly offersFreshSession?: boolean;
     readonly offersSideChat?: boolean;
+    readonly offersCrossCheck?: boolean;
     readonly allowInteractionMode?: boolean;
     readonly selectedProviderStatus: Pick<
       ServerProvider,
@@ -165,6 +166,15 @@ export function buildComposerSlashCommandItems(
         description,
       });
     }
+  }
+  if (input.offersCrossCheck && "crosscheck".includes(query)) {
+    items.push({
+      id: "cmd:crosscheck",
+      type: "slash-command",
+      command: "crosscheck",
+      label: "/crosscheck",
+      description: resolve(msg("Fork this thread and have another model check it")),
+    });
   }
   if (input.offersFreshSession && "clear".includes(query)) {
     items.push({
@@ -306,6 +316,7 @@ export function useComposerCommandMenu({
   modelProviders,
   onFreshSession,
   offersSideChat = false,
+  offersCrossCheck = false,
 }: {
   readonly draftMessage: string;
   readonly ownerKey: string | null;
@@ -335,6 +346,7 @@ export function useComposerCommandMenu({
   /** Arms a fresh session for the next message; absent where `/clear` is unavailable. */
   readonly onFreshSession?: () => void;
   readonly offersSideChat?: boolean;
+  readonly offersCrossCheck?: boolean;
 }) {
   const gt = useGT();
   const messages = useMessages();
@@ -444,6 +456,7 @@ export function useComposerCommandMenu({
           offersUsageLimits,
           offersFreshSession: onFreshSession !== undefined,
           offersSideChat,
+          offersCrossCheck,
           allowInteractionMode: onUpdateInteractionMode !== undefined,
           selectedProviderStatus: selectedProviderStatus
             ? {

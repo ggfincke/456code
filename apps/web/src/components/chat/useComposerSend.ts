@@ -4,7 +4,13 @@ import { canSendToProvider, prepareComposerTargets } from "../../fincke/coralSen
 import { msg } from "gt-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { m } from "~/i18n/messages";
-import { isClearComposerCommand, parseSideChatCommand } from "@t3tools/shared/composerTrigger";
+import {
+  isClearComposerCommand,
+  parseCrossCheckCommand,
+  parseSideChatCommand,
+} from "@t3tools/shared/composerTrigger";
+import type { CrossCheckPick } from "@t3tools/client-runtime/cross-check";
+import type { CrossCheckNote } from "../../fincke/useCrossCheck";
 import { readWorktreeBaseBranch } from "../../worktreeRepositoryChoiceStore";
 import { armFreshSession, disarmFreshSession, readFreshSessionArm } from "./freshSessionArms";
 import {
@@ -295,6 +301,10 @@ interface ComposerSendInput {
   readonly onSideChat?: ((message: SideChatMessage | undefined) => Promise<boolean>) | undefined;
   /** Refuses `/side` with this reason and keeps the draft. */
   readonly sideChatDisabledReason: string | null;
+  /** Resolves true once the cross-check fork got its message; absent where none can start. */
+  readonly onCrossCheck?:
+    | ((pick: CrossCheckPick, note: CrossCheckNote) => Promise<boolean>)
+    | undefined;
   readonly handleNewThreadInActiveProject: () => void;
   readonly persistThreadSettingsForNextTurn: (input: {
     threadId: ThreadId;
@@ -387,6 +397,7 @@ export function useComposerSend(input: ComposerSendInput) {
     handleInteractionModeChange,
     onSideChat,
     sideChatDisabledReason,
+    onCrossCheck,
     handleNewThreadInActiveProject,
     persistThreadSettingsForNextTurn,
     linkCheckoutPullRequest,
@@ -470,6 +481,8 @@ export function useComposerSend(input: ComposerSendInput) {
       readonly prompt: string;
       readonly sendContext: ReturnType<NonNullable<ComposerHandleRef["current"]>["getSendContext"]>;
     },
+    /** The picker's choice for a `/crosscheck` draft, which sends it. */
+    crossCheckPick?: CrossCheckPick,
   ) => {
     e?.preventDefault();
     // What the user pressed send on; uploads below can take a while, and a redirect must not
@@ -502,6 +515,10 @@ export function useComposerSend(input: ComposerSendInput) {
     const sideChatCommand =
       sendCtx && !directAnnotation && !queuedRunEdit.isEditing
         ? parseSideChatCommand(promptAtSend)
+        : null;
+    const crossCheckCommand =
+      sendCtx && !directAnnotation && !queuedRunEdit.isEditing
+        ? parseCrossCheckCommand(promptAtSend)
         : null;
 
     const notifyDirectAnnotationAttached = () => {
@@ -580,6 +597,20 @@ export function useComposerSend(input: ComposerSendInput) {
       );
       return;
     }
+    if (crossCheckCommand && onCrossCheck === undefined) {
+      toastManager.add(
+        stackedThreadToast({
+          type: "warning",
+          title: m(msg("Cross-check not started")),
+          description: m(msg("A cross-check needs a thread with a finished turn.")),
+        }),
+      );
+      return;
+    }
+    if (crossCheckCommand && crossCheckPick === undefined) {
+      composerRef.current?.openCrossCheck();
+      return;
+    }
     const heldForImages = directAnnotation ? null : holdComposerSend(composerDraftTarget);
     if (heldForImages) {
       if ((await heldForImages).status === "cancelled") return;
@@ -647,10 +678,23 @@ export function useComposerSend(input: ComposerSendInput) {
       );
       return true;
     };
-    if (onSideChat && sendCtx && sideChatCommand && sideChatDisabledReason === null) {
+    // Both start another thread with this draft; only where it goes differs.
+    const threadCommand =
+      crossCheckCommand && crossCheckPick && onCrossCheck
+        ? ({ kind: "cross-check", prompt: crossCheckCommand.note } as const)
+        : onSideChat && sideChatCommand && sideChatDisabledReason === null
+          ? ({ kind: "side-chat", prompt: sideChatCommand.prompt } as const)
+          : null;
+    if (sendCtx && threadCommand) {
+      const isCrossCheck = threadCommand.kind === "cross-check";
+      const startThread = async (message: SideChatMessage | undefined) => {
+        if (!isCrossCheck) return onSideChat?.(message) ?? false;
+        if (!onCrossCheck || !crossCheckPick) return false;
+        return onCrossCheck(crossCheckPick, message ?? { text: "", attachments: [] });
+      };
       const replyTo =
         useComposerDraftStore.getState().getComposerDraft(composerDraftTarget)?.replyTo ?? null;
-      const prompt = withReplyReference(sideChatCommand.prompt, replyTo);
+      const prompt = withReplyReference(threadCommand.prompt, replyTo);
       const { sendableTerminalContexts, hasSendableContent } = deriveComposerSendState({
         prompt,
         imageCount: sendCtx.images.length + sendCtx.files.length,
@@ -674,7 +718,8 @@ export function useComposerSend(input: ComposerSendInput) {
         setThreadError(activeThread.id, capabilities.fileBlockReason);
         return;
       }
-      const sendsDraft = hasSendableContent;
+      // A cross-check leaves this thread, so even a bare command clears before it navigates.
+      const sendsDraft = hasSendableContent || isCrossCheck;
       sendInFlightRef.current = true;
       if (capabilities.supportsAttachmentUploads) startDraftAttachmentUploads(snapshot.attachments);
       // Cleared at send, like a regular message, so nothing in it can change or vanish mid-start.
@@ -686,20 +731,20 @@ export function useComposerSend(input: ComposerSendInput) {
         }
       }
       const started = await settlePromise(async () => {
-        if (!hasSendableContent) return onSideChat(undefined);
+        if (!hasSendableContent) return startThread(undefined);
         const attachments = await prepareTurnAttachments({
           environmentId,
           attachments: snapshot.attachments,
           usesAttachmentUploads: capabilities.supportsAttachmentUploads,
           draftTarget: composerDraftTarget,
         });
-        // `onSideChat` forks the thread on screen, which may have changed during the upload.
+        // `startThread` forks the thread on screen, which may have changed during the upload.
         if (currentRouteThreadKeyRef.current !== routeThreadKey) return false;
         const attachmentIds = boundAttachmentIds(attachments, snapshot.attachments);
-        return onSideChat({
+        return startThread({
           attachments,
           ...withMessageContext({
-            text: snapshot.messageText || ATTACHMENT_ONLY_BOOTSTRAP_PROMPT,
+            text: snapshot.messageText || (isCrossCheck ? "" : ATTACHMENT_ONLY_BOOTSTRAP_PROMPT),
             context: buildMessageContext({
               ...snapshot,
               attachments: snapshot.attachments.map((attachment, index) => ({
@@ -725,7 +770,11 @@ export function useComposerSend(input: ComposerSendInput) {
         const error = squashAtomCommandFailure(started);
         setThreadError(
           activeThread.id,
-          error instanceof Error ? error.message : m(msg("Could not start a side chat.")),
+          error instanceof Error
+            ? error.message
+            : isCrossCheck
+              ? m(msg("Could not start the cross-check."))
+              : m(msg("Could not start a side chat.")),
         );
       }
       if (sendsDraft) {
@@ -858,6 +907,18 @@ export function useComposerSend(input: ComposerSendInput) {
             title: m(msg("Queued message not updated")),
             description: m(
               msg("A queued message can't move to a side chat. Remove /side or /btw to save it."),
+            ),
+          }),
+        );
+        return;
+      }
+      if (!directAnnotation && parseCrossCheckCommand(promptAtSend)) {
+        toastManager.add(
+          stackedThreadToast({
+            type: "warning",
+            title: m(msg("Queued message not updated")),
+            description: m(
+              msg("A queued message can't start a cross-check. Remove /crosscheck to save it."),
             ),
           }),
         );

@@ -6,7 +6,7 @@ import { T, useGT, useMessages } from "gt-react";
 import { use, useState } from "react";
 import { type ChatMessage } from "../../types";
 import ChatMarkdown from "../ChatMarkdown";
-import { GitForkIcon, ReplyIcon } from "lucide-react";
+import { GitForkIcon, ReplyIcon, SearchCheckIcon } from "lucide-react";
 import { captureAssistantMessageOpening } from "~/lib/assistantTextSelection";
 import { responseContextRecord } from "~/lib/composerContextRecords";
 import { Button } from "../ui/button";
@@ -142,35 +142,62 @@ function AssistantForkButton({
     capabilities: support.providerSession?.capabilities,
   });
 
-  const onForkFromRun = ctx.onForkFromRun;
+  const { onForkFromRun, onCrossCheckRun } = ctx;
   if (!canFork || onForkFromRun === undefined || projectedItem.item.runId === null) return null;
   const runId = projectedItem.item.runId;
 
   return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <Button
-            type="button"
-            size="xs"
-            variant="ghost"
-            disabled={busy}
-            onClick={() => {
-              setBusy(true);
-              void onForkFromRun({ sourceThreadId: projectedItem.sourceThreadId, runId }).finally(
-                () => setBusy(false),
-              );
-            }}
-            aria-label={gt("Fork from this response")}
-          />
-        }
-      >
-        <GitForkIcon className={cn("size-3", busy && "animate-pulse")} />
-      </TooltipTrigger>
-      <TooltipPopup side="top">
-        <T>Fork from this response</T>
-      </TooltipPopup>
-    </Tooltip>
+    <>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Button
+              type="button"
+              size="xs"
+              variant="ghost"
+              disabled={busy}
+              onClick={() => {
+                setBusy(true);
+                void onForkFromRun({ sourceThreadId: projectedItem.sourceThreadId, runId }).finally(
+                  () => setBusy(false),
+                );
+              }}
+              aria-label={gt("Fork from this response")}
+            />
+          }
+        >
+          <GitForkIcon className={cn("size-3", busy && "animate-pulse")} />
+        </TooltipTrigger>
+        <TooltipPopup side="top">
+          <T>Fork from this response</T>
+        </TooltipPopup>
+      </Tooltip>
+      {onCrossCheckRun ? (
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button
+                type="button"
+                size="xs"
+                variant="ghost"
+                onClick={(event) =>
+                  onCrossCheckRun(
+                    { sourceThreadId: projectedItem.sourceThreadId, runId },
+                    event.currentTarget,
+                  )
+                }
+                aria-label={gt("Cross-check up to this response")}
+              />
+            }
+          >
+            <SearchCheckIcon className="size-3" />
+          </TooltipTrigger>
+          <TooltipPopup side="top">
+            <T>Cross-check up to this response</T>
+          </TooltipPopup>
+        </Tooltip>
+      ) : null}
+    </>
   );
 }
 
