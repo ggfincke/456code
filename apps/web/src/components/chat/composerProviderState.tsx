@@ -1,6 +1,8 @@
+import { resolveFastModeCommand, withFastMode } from "@t3tools/client-runtime/fast-mode";
 import {
   type ModelCapabilities,
   type ModelSelection,
+  type OrchestrationV2ReportedFastMode,
   type ProviderDriverKind,
   type ProviderInstanceId,
   type ProviderOptionSelection,
@@ -54,6 +56,7 @@ type ComposerTraitsTarget = {
   models: ReadonlyArray<ServerProviderModel>;
   modelOptions: ReadonlyArray<ProviderOptionSelection> | undefined;
   reportedModelSelection?: ModelSelection | null | undefined;
+  reportedFastMode?: OrchestrationV2ReportedFastMode | null | undefined;
   promptUltrathink: PromptUltrathink;
   onPromptEdit: (edit: (prompt: string) => string) => void;
   planModeEnabled: boolean;
@@ -178,6 +181,29 @@ export function getComposerReasoningStep(input: {
     cursor: Math.max(0, cursor + step.prompt.length - prompt.length),
     modelOptions: step.modelOptions,
   };
+}
+
+/** The options a `/fast` command leaves, or null when the model has no fast toggle. */
+export function getComposerFastModeChange(input: {
+  provider: ProviderDriverKind;
+  model: string;
+  models: ReadonlyArray<ServerProviderModel>;
+  modelOptions: ReadonlyArray<ProviderOptionSelection> | null | undefined;
+  planModeEnabled: boolean;
+  command: "toggle" | "on" | "off";
+}): ReadonlyArray<ProviderOptionSelection> | null {
+  const { caps, selections } = resolveComposerOptionSelections(
+    input.models,
+    input.model,
+    input.provider,
+    input.modelOptions,
+    input.planModeEnabled,
+  );
+  const fastMode = resolveFastModeCommand(
+    getProviderOptionDescriptors({ caps, selections }),
+    input.command,
+  );
+  return fastMode === null ? null : withFastMode(selections, fastMode);
 }
 
 /**

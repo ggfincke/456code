@@ -1212,6 +1212,13 @@ export const OrchestrationV2PendingBackgroundTask = kindUnionWithFallback(
 );
 export type OrchestrationV2PendingBackgroundTask = typeof OrchestrationV2PendingBackgroundTask.Type;
 
+/** The speed a provider last reported running. Strings, so a client can meet a value it does not know. */
+export const OrchestrationV2ReportedFastMode = Schema.Struct({
+  state: TrimmedNonEmptyString,
+  disabledReason: Schema.optional(TrimmedNonEmptyString),
+});
+export type OrchestrationV2ReportedFastMode = typeof OrchestrationV2ReportedFastMode.Type;
+
 export const OrchestrationV2ProviderThreadNativeMetadata = Schema.Struct({
   cursorStoreCwd: Schema.optional(TrimmedNonEmptyString),
   modelSelection: Schema.optional(ModelSelection),
@@ -1222,6 +1229,7 @@ export const OrchestrationV2ProviderThreadNativeMetadata = Schema.Struct({
   claudeAttachmentBudget: Schema.optional(
     Schema.Struct({ bytesUsed: NonNegativeInt, pagesUsed: NonNegativeInt }),
   ),
+  fastMode: Schema.optional(OrchestrationV2ReportedFastMode),
 });
 export type OrchestrationV2ProviderThreadNativeMetadata =
   typeof OrchestrationV2ProviderThreadNativeMetadata.Type;

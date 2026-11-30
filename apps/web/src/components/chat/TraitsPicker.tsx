@@ -8,6 +8,7 @@ import {
 } from "@t3tools/client-runtime/model-traits";
 import {
   type ModelSelection,
+  type OrchestrationV2ReportedFastMode,
   type ProviderDriverKind,
   type ProviderInstanceId,
   type ProviderOptionDescriptor,
@@ -301,6 +302,7 @@ export interface TraitsMenuContentProps {
   onPromptEdit?: (edit: (prompt: string) => string) => void;
   modelOptions?: ProviderOptions | null | undefined;
   reportedModelSelection?: ModelSelection | null | undefined;
+  reportedFastMode?: OrchestrationV2ReportedFastMode | null | undefined;
   allowPromptInjectedEffort?: boolean;
   planModeEnabled: boolean;
   triggerClassName?: string;
@@ -321,6 +323,7 @@ export function useTraitsSelection({
   allowPromptInjectedEffort = true,
   planModeEnabled,
   triggerClassName: _triggerClassName,
+  reportedFastMode: _reportedFastMode,
   ...persistence
 }: TraitsSelectionInput) {
   const modelSelection =
@@ -528,6 +531,7 @@ export const TraitsPicker = memo(function TraitsPicker({
           ? { instanceId: props.instanceId, model: props.model, options: props.modelOptions ?? [] }
           : null,
       reportedModelSelection: props.reportedModelSelection,
+      reportedFastMode: props.reportedFastMode,
     },
     resolve,
   );

@@ -1,3 +1,4 @@
+import { withFastMode } from "@t3tools/client-runtime/fast-mode";
 import { T, useGT, useMessages, Var } from "gt-react-native";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { DraftEnvironmentControl } from "./DraftEnvironmentControl";
@@ -1145,6 +1146,9 @@ export function NewTaskDraftScreen(props: {
         onSendCommand={async () => null}
         onReconnectEnvironment={() => onReconnectEnvironment(selectedProject.environmentId)}
         canSwitchThreadProvider
+        onSetThreadFastMode={(fastMode) =>
+          flow.setSelectedModelOptions(withFastMode(flow.selectedModel?.options, fastMode))
+        }
         onUpdateThreadInteractionMode={flow.planModeEnabled ? flow.setInteractionMode : undefined}
         onRespondToApproval={async () => {}}
         onSelectUserInputOption={() => {}}

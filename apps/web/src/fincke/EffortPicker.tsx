@@ -1,5 +1,6 @@
 // apps/web/src/fincke/EffortPicker.tsx
 // composer effort chip whose popover picks a level by segments or slider, w/ fast mode & other options
+import { formatFastModeStatus, resolveFastModeStatus } from "@t3tools/client-runtime/fast-mode";
 import {
   buildTraitsTriggerDisplay,
   getDescriptorStringValue,
@@ -18,6 +19,7 @@ import {
   buildProviderOptionSelectionsFromDescriptors,
   normalizeModelSlug,
 } from "@t3tools/shared/model";
+import { useMessages } from "gt-react";
 // oxlint-disable-next-line t3code/no-sparkles-icon -- preserves the fork's approved ultra effort indicator
 import { RotateCcwIcon, SparklesIcon, ZapIcon } from "lucide-react";
 import { type ComponentProps, memo, type ReactNode, useRef, useState } from "react";
@@ -95,6 +97,7 @@ export const EffortPicker = memo(function EffortPicker(
     onPromptEdit,
     modelOptions,
     reportedModelSelection,
+    reportedFastMode,
     allowPromptInjectedEffort = true,
     planModeEnabled,
     triggerClassName,
@@ -105,6 +108,7 @@ export const EffortPicker = memo(function EffortPicker(
   } = props;
   const composerMenuProps = useComposerMenuProps();
   const [open, setOpen] = useComposerMenuState(hidden || disabled);
+  const resolve = useMessages();
   const [previewIndex, setPreviewIndex] = useState<number | null>(null);
   const trackRef = useRef<HTMLDivElement | null>(null);
   const segmentRef = useRef<HTMLButtonElement | null>(null);
@@ -202,6 +206,13 @@ export const EffortPicker = memo(function EffortPicker(
   const fastOn = fastMode
     ? fastMode.currentValue === true
     : speedTier !== null && (serviceTierLabel === "Fast" || ultrafastOn);
+  // the bolt lights for the speed that is running, not the one asked for
+  const fastStatus = fastMode
+    ? resolveFastModeStatus(fastMode, reportedFastMode)
+    : fastOn
+      ? "on"
+      : "off";
+  const fastNote = formatFastModeStatus(fastStatus, reportedFastMode, resolve);
   const toggleFast =
     fastMode !== null
       ? () => setBoolean(fastMode, !fastOn)
@@ -225,6 +236,7 @@ export const EffortPicker = memo(function EffortPicker(
     ultrathinkPromptControlled: selected.ultrathinkPromptControlled,
     modelSelection,
     reportedModelSelection,
+    reportedFastMode,
   });
   const modelName =
     models.find((candidate) => candidate.slug === normalizeModelSlug(model, provider))?.name ??
@@ -272,7 +284,11 @@ export const EffortPicker = memo(function EffortPicker(
               <ComposerControlIcon
                 icon={ultrafastOn ? UltrafastIcon : ZapIcon}
                 size={size}
-                className="fill-current text-(--fincke-yellow,var(--warning))"
+                className={
+                  fastStatus === "on"
+                    ? "fill-current text-(--fincke-yellow,var(--warning))"
+                    : "text-muted-foreground opacity-60"
+                }
               />
             ) : null}
             {/* ultra levels sit above the scale, so they keep their sparkle */}
@@ -286,7 +302,9 @@ export const EffortPicker = memo(function EffortPicker(
             </span>
           </span>
         </TooltipTrigger>
-        <TooltipPopup side="top">{triggerLabel}</TooltipPopup>
+        <TooltipPopup side="top">
+          {fastNote === null ? triggerLabel : `${triggerLabel} · ${fastNote}`}
+        </TooltipPopup>
       </Tooltip>
       <PopoverPopup
         {...(isComposerOwned ? composerMenuProps : {})}
@@ -304,15 +322,23 @@ export const EffortPicker = memo(function EffortPicker(
         >
           <div className="flex items-center gap-2">
             {toggleFast ? (
-              <button
-                type="button"
-                data-slot="effort-fast"
-                aria-pressed={fastOn}
-                aria-label="Fast mode"
-                onClick={toggleFast}
-              >
-                <ZapIcon aria-hidden="true" className="size-4" />
-              </button>
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <button
+                      type="button"
+                      data-slot="effort-fast"
+                      data-fast-status={fastStatus}
+                      aria-pressed={fastOn}
+                      aria-label={fastNote ?? "Fast mode"}
+                      onClick={toggleFast}
+                    />
+                  }
+                >
+                  <ZapIcon aria-hidden="true" className="size-4" />
+                </TooltipTrigger>
+                <TooltipPopup side="top">{fastNote ?? "Fast mode"}</TooltipPopup>
+              </Tooltip>
             ) : (
               <span aria-hidden="true" className="size-7 shrink-0" />
             )}

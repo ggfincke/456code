@@ -54,6 +54,7 @@ export function ComposerControlsBar(props: {
   selectedProviderModels: ServerProvider["models"];
   composerModelOptions: ReturnType<typeof useComposerProviderModel>["composerModelOptions"];
   reportedModelSelection: ChatComposerProps["reportedModelSelection"];
+  reportedFastMode: ChatComposerProps["reportedFastMode"];
   promptUltrathink: PromptUltrathink;
   onPromptEdit: (edit: (prompt: string) => string) => void;
   planModeEnabled: boolean;
@@ -105,6 +106,7 @@ export function ComposerControlsBar(props: {
     selectedProviderModels,
     composerModelOptions,
     reportedModelSelection,
+    reportedFastMode,
     promptUltrathink,
     onPromptEdit,
     planModeEnabled,
@@ -171,6 +173,7 @@ export function ComposerControlsBar(props: {
     models: selectedProviderModels,
     modelOptions: composerModelOptions?.[selectedInstanceId],
     reportedModelSelection,
+    reportedFastMode,
     promptUltrathink,
     onPromptEdit,
     planModeEnabled,
