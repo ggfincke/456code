@@ -19,6 +19,7 @@ import {
 import {
   applyCoralAcpModelSelection,
   applyCoralAcpRuntimeMode,
+  CORAL_EFFORT_CONFIG_ID,
   coralModelsFromSessionSetup,
   currentCoralModelFromSessionSetup,
   isCoralRuntimeMode,
@@ -76,11 +77,15 @@ const coralRuntimeMode = (
 ): CoralRuntimeMode =>
   isCoralRuntimeMode(policy.runtimeMode) ? policy.runtimeMode : "approval-required";
 
-// coral only supports selecting a model; its permission mode comes from the runtime policy
-const nativeCoralModelSelection = ({ instanceId, model }: ModelSelection): ModelSelection => ({
+// coral takes a model and a hosted reasoning effort; its permission mode comes from the runtime policy
+const nativeCoralModelSelection = ({
   instanceId,
   model,
-});
+  options,
+}: ModelSelection): ModelSelection => {
+  const effort = options?.find((option) => option.id === CORAL_EFFORT_CONFIG_ID);
+  return { instanceId, model, ...(effort ? { options: [effort] } : {}) };
+};
 
 export const makeCoralAdapter = Effect.fn("makeCoralAdapter")(function* (
   coralSettings: CoralSettings,

@@ -128,7 +128,10 @@ export const CoralDriver: ProviderDriver<CoralSettings, CoralDriverEnv> = {
       environment: processEnv,
       instanceId,
       onSessionSetup: Effect.fn("CoralDriver.onSessionSetup")(function* (sessionSetupResult) {
-        const sessionModels = coralProviderModelsFromSessionSetup(sessionSetupResult);
+        const sessionModels = coralProviderModelsFromSessionSetup(
+          sessionSetupResult,
+          yield* Ref.get(sessionModelsRef),
+        );
         if (sessionModels.length === 0) return;
         yield* Ref.set(sessionModelsRef, sessionModels);
         const publisher = yield* Ref.get(snapshotPublisherRef);

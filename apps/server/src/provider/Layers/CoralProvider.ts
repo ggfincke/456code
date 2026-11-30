@@ -24,6 +24,7 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 import {
   buildCoralAcpEnvironment,
+  CORAL_EFFORT_CONFIG_ID,
   coralModelsFromSessionSetup,
   CORAL_SUPPORTED_RUNTIME_MODES,
   DEFAULT_CORAL_MODEL,
@@ -51,6 +52,39 @@ const EMPTY_CAPABILITIES: ModelCapabilities = createModelCapabilities({
   optionDescriptors: [],
 });
 
+const CORAL_EFFORT_LABELS: Readonly<Record<string, string>> = {
+  low: "Low",
+  medium: "Medium",
+  high: "High",
+  xhigh: "Extra High",
+  max: "Max",
+};
+
+interface CoralModelEffort {
+  readonly default: string;
+  readonly levels: ReadonlyArray<string>;
+}
+
+// coral reports effort for hosted models only, so local models keep no reasoning control
+function coralModelCapabilities(effort: CoralModelEffort | undefined): ModelCapabilities {
+  if (effort === undefined || effort.levels.length === 0) return EMPTY_CAPABILITIES;
+  return createModelCapabilities({
+    optionDescriptors: [
+      {
+        id: CORAL_EFFORT_CONFIG_ID,
+        label: "Reasoning",
+        type: "select",
+        role: "reasoning",
+        options: effort.levels.map((level) => ({
+          id: level,
+          label: CORAL_EFFORT_LABELS[level] ?? level,
+          ...(level === effort.default ? { isDefault: true } : {}),
+        })),
+      },
+    ],
+  });
+}
+
 const CORAL_PROBE_TIMEOUT_MS = 4_000;
 
 const CORAL_FALLBACK_MODELS: ReadonlyArray<ServerProviderModel> = [
@@ -69,14 +103,18 @@ const CORAL_VENDORS = [
 ] as const;
 
 // the vendor heading replaces the prefix in the name; the slug keeps it for coral
-function coralModel(slug: string, name: string): ServerProviderModel {
+function coralModel(
+  slug: string,
+  name: string,
+  capabilities: ServerProviderModel["capabilities"],
+): ServerProviderModel {
   const vendor = CORAL_VENDORS.find((candidate) => slug.startsWith(candidate.prefix));
   return {
     slug,
     name: vendor && name.startsWith(vendor.prefix) ? name.slice(vendor.prefix.length) : name,
     ...(vendor ? { subProvider: vendor.name } : {}),
     isCustom: false,
-    capabilities: EMPTY_CAPABILITIES,
+    capabilities,
   };
 }
 
@@ -87,11 +125,14 @@ const coralSubProviders = (
     (vendor) => ({ name: vendor.name }),
   );
 
+// a session lists model names only, so each keeps the capabilities the last probe found
 export function coralProviderModelsFromSessionSetup(
   sessionSetupResult: Parameters<typeof coralModelsFromSessionSetup>[0],
+  knownModels: ReadonlyArray<ServerProviderModel> = [],
 ): ReadonlyArray<ServerProviderModel> {
+  const knownCapabilities = new Map(knownModels.map((model) => [model.slug, model.capabilities]));
   return coralModelsFromSessionSetup(sessionSetupResult).map((model) =>
-    coralModel(model.slug, model.name),
+    coralModel(model.slug, model.name, knownCapabilities.get(model.slug) ?? EMPTY_CAPABILITIES),
   );
 }
 
@@ -138,9 +179,19 @@ export const buildInitialCoralProviderSnapshot = Effect.fn("CoralProvider.buildI
   },
 );
 
+const EffortLevel = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(64));
 const OllamaModels = Schema.Struct({
   models: Schema.Array(
-    Schema.Struct({ name: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(512)) }),
+    Schema.Struct({
+      name: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(512)),
+      // only `coral models --json` sets this, and only on hosted models
+      effort: Schema.optional(
+        Schema.Struct({
+          default: EffortLevel,
+          levels: Schema.Array(EffortLevel).check(Schema.isMaxLength(16)),
+        }),
+      ),
+    }),
   ).check(Schema.isMaxLength(512)),
 });
 const decodeCoralModelInventory = Schema.decodeEffect(Schema.fromJsonString(OllamaModels));
@@ -274,8 +325,8 @@ export const checkCoralProviderStatus = Effect.fn("checkCoralProviderStatus")(fu
       message:
         "Cannot read Coral's local or configured hosted models. Check provider credentials or Ollama and refresh; the last known model list is retained.",
     });
-  const names = [...new Set(inventory.value.models.map((model) => model.name))];
-  if (names.length === 0)
+  const models = [...new Map(inventory.value.models.map((model) => [model.name, model])).values()];
+  if (models.length === 0)
     return snapshot({
       version,
       models: [],
@@ -283,7 +334,9 @@ export const checkCoralProviderStatus = Effect.fn("checkCoralProviderStatus")(fu
     });
   return snapshot({
     version,
-    models: names.map((name) => coralModel(name, name)),
+    models: models.map((model) =>
+      coralModel(model.name, model.name, coralModelCapabilities(model.effort)),
+    ),
   });
 });
 

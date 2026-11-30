@@ -16,6 +16,8 @@ import { collectSessionConfigOptionValues } from "@t3tools/provider-acp/server/r
 const DEFAULT_CORAL_OLLAMA_HOST = "http://localhost:11434";
 export const DEFAULT_CORAL_MODEL = "qwen3.8:27b-mlx";
 const CORAL_RUNTIME_MODE_CONFIG_ID = "coral.runtime-mode";
+// coral advertises this option only while the session's model is hosted
+export const CORAL_EFFORT_CONFIG_ID = "coral.effort";
 
 // coral enforces these modes itself and has no auto mode
 export const CORAL_SUPPORTED_RUNTIME_MODES = [
