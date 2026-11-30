@@ -28,6 +28,7 @@ const contextChipVariants = cva(
         skill: "[--context-chip-accent:var(--context-chip-skill)]",
         model: "[--context-chip-accent:var(--context-chip-model)]",
         thread: "[--context-chip-accent:var(--context-chip-thread)]",
+        crosscheck: "[--context-chip-accent:var(--fincke-purple,var(--context-chip-skill))]",
         environment: "[--context-chip-accent:var(--context-chip-environment)]",
         citation: "[--context-chip-accent:var(--context-chip-citation)]",
         // PDF red reads as the invalid state, so only the icon carries it.

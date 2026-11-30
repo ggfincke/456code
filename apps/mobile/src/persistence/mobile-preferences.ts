@@ -13,6 +13,7 @@ import {
   IssueInvolvement,
   IssueListSort,
   IssueListState,
+  ModelSelection,
   PullRequestInvolvement,
   PullRequestListFilters,
   PullRequestListState,
@@ -138,6 +139,7 @@ const ThreadProject = Schema.Struct({
   projectId: Schema.NonEmptyString,
 });
 const isThreadProject = Schema.is(ThreadProject);
+const isModelSelection = Schema.is(ModelSelection);
 
 export interface Preferences {
   readonly navigationTabOrder?: readonly string[];
@@ -177,6 +179,8 @@ export interface Preferences {
   readonly workflowQuestionKind?: string;
   readonly useLastProjectForNewThreads?: boolean;
   readonly lastThreadProject?: typeof ThreadProject.Type;
+  /** The model the last cross-check ran on, preselected for the next one. */
+  readonly crossCheckModel?: ModelSelection;
   readonly modelFavorites?: ReadonlyArray<{
     readonly provider: ProviderInstanceId;
     readonly model: string;
@@ -267,6 +271,7 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     workflowQuestionKind?: string;
     useLastProjectForNewThreads?: boolean;
     lastThreadProject?: typeof ThreadProject.Type;
+    crossCheckModel?: ModelSelection;
     modelFavorites?: Preferences["modelFavorites"];
     threadListSettledShelfExpanded?: boolean;
     threadListSnoozedShelfExpanded?: boolean;
@@ -402,6 +407,9 @@ function sanitizePreferences(parsed: Preferences): Preferences {
   }
   if (isThreadProject(parsed.lastThreadProject)) {
     preferences.lastThreadProject = parsed.lastThreadProject;
+  }
+  if (isModelSelection(parsed.crossCheckModel)) {
+    preferences.crossCheckModel = parsed.crossCheckModel;
   }
   if (Array.isArray(parsed.modelFavorites)) {
     preferences.modelFavorites = parsed.modelFavorites.filter(

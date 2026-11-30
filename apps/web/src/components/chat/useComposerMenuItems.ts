@@ -76,6 +76,7 @@ export function useComposerMenuItems({
   planModeUiEnabled,
   sideChatAvailable,
   sideChatDisabledReason,
+  crossCheckAvailable,
   freshSessionAvailable,
   compactSlashCommandAvailable,
   selectedProvider,
@@ -97,6 +98,7 @@ export function useComposerMenuItems({
   readonly planModeUiEnabled: boolean;
   readonly sideChatAvailable: boolean;
   readonly sideChatDisabledReason: string | null;
+  readonly crossCheckAvailable: boolean;
   readonly freshSessionAvailable: boolean;
   readonly compactSlashCommandAvailable: boolean;
   readonly selectedProvider: ProviderDriverKind;
@@ -294,6 +296,17 @@ export function useComposerMenuItems({
                 command: "btw",
                 label: "/btw",
                 description: sideChatDisabledReason ?? gt("Same as /side"),
+              },
+            ] as const)
+          : []),
+        ...(crossCheckAvailable
+          ? ([
+              {
+                id: "slash:crosscheck",
+                type: "slash-command",
+                command: "crosscheck",
+                label: "/crosscheck",
+                description: gt("Fork this thread and have another model check it"),
               },
             ] as const)
           : []),

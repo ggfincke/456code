@@ -105,7 +105,12 @@ import {
   useComposerDraft,
   useComposerDraftSettings,
 } from "./use-composer-drafts";
-import { isClearComposerCommand, parseSideChatCommand } from "@t3tools/shared/composerTrigger";
+import {
+  isClearComposerCommand,
+  parseCrossCheckCommand,
+  parseSideChatCommand,
+} from "@t3tools/shared/composerTrigger";
+import { crossCheckOffered } from "../fincke/crossCheckOffered";
 import { orchestrationV2WorktreePending } from "@t3tools/shared/orchestrationV2ThreadError";
 import {
   compactionBlocksSteering,
@@ -229,6 +234,8 @@ export function useThreadComposerState(input: {
     message: SideChatMessage,
     settings: { readonly runtimeMode: RuntimeMode; readonly modelSelection: ModelSelection },
   ) => Promise<boolean>;
+  /** Opens the checker sheet, which sends the `/crosscheck` draft itself. */
+  readonly openCrossCheck?: (source: ScopedThreadRef) => void;
 }) {
   const {
     selectedThread: selectedThreadShell,
@@ -548,6 +555,17 @@ export function useThreadComposerState(input: {
       );
       return;
     }
+    if (parseCrossCheckCommand(text)) {
+      Dialog.alert(
+        m(msg("Queued message not updated")),
+        m(
+          msg("A queued message can't start a cross-check. Remove {command} to save it.", {
+            command: "/crosscheck",
+          }),
+        ),
+      );
+      return;
+    }
     const finishSave = startQueuedRunEditSave(threadKey);
     if (finishSave === null) return;
     savingQueuedEditRef.current = true;
@@ -622,6 +640,14 @@ export function useThreadComposerState(input: {
     }
     scheduleUnusedComposerAttachmentCleanup(draft.attachments);
   };
+
+  const { openCrossCheck } = input;
+  const offersCrossCheck =
+    openCrossCheck !== undefined &&
+    crossCheckOffered(
+      { selectedThread: selectedThreadShell, selectedThreadCreation, selectedEnvironmentRuntime },
+      selectedThreadProjection?.projection.runs ?? [],
+    );
 
   const onSendMessage = async (
     followUpOverride?: ActiveTurnComposerAction,
@@ -701,6 +727,19 @@ export function useThreadComposerState(input: {
     const contextBlockReason = composerContextSendBlockReason(draft.context);
     if (contextBlockReason) {
       Dialog.alert(m(msg("Too much context")), contextBlockReason);
+      return null;
+    }
+
+    // Before the thread's own model checks, since another model does the checking.
+    if (beforeDispatch === undefined && parseCrossCheckCommand(text)) {
+      if (offersCrossCheck) {
+        openCrossCheck({ environmentId: thread.environmentId, threadId: thread.id });
+      } else {
+        Dialog.alert(
+          m(msg("Cross-check not started")),
+          m(msg("A cross-check needs a thread with a finished turn.")),
+        );
+      }
       return null;
     }
 
@@ -1068,6 +1107,7 @@ export function useThreadComposerState(input: {
   };
 
   return {
+    offersCrossCheck,
     feedbackSubmissions,
     dismissFeedback,
     selectedThreadFeed,

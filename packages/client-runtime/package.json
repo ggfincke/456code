@@ -119,6 +119,10 @@
       "types": "./src/linkedThread.ts",
       "default": "./src/linkedThread.ts"
     },
+    "./cross-check": {
+      "types": "./src/crossCheck.ts",
+      "default": "./src/crossCheck.ts"
+    },
     "./side-thread": {
       "types": "./src/sideThread.ts",
       "default": "./src/sideThread.ts"

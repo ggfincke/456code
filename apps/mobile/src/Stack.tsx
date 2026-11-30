@@ -92,6 +92,7 @@ import {
   ExistingThreadSettingsRouteScreen,
   NewTaskThreadSettingsRouteScreen,
 } from "./features/threads/ThreadSettingsSheet";
+import { CrossCheckSheet } from "./fincke/CrossCheckSheet";
 import { NewTaskFlowProvider } from "./features/threads/new-task-flow-provider";
 import { newTaskFlowKey } from "./features/threads/new-task-flow-state";
 import { NewTaskRouteScreen } from "./features/threads/NewTaskRouteScreen";
@@ -764,6 +765,10 @@ const RootStackConfig = createWorkspaceStackNavigator({
     ThreadSettingsSheet: createNativeStackScreen({
       screen: ExistingThreadSettingsRouteScreen,
       options: threadSettingsRoute,
+    }),
+    CrossCheck: createNativeStackScreen({
+      screen: CrossCheckSheet,
+      options: THREAD_SETTINGS_ROUTE,
     }),
     ThreadQueue: createNativeStackScreen({
       screen: ThreadQueueSheet,

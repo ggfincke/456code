@@ -1,0 +1,31 @@
+// apps/mobile/src/fincke/crossCheckOffered.ts
+// whether the selected thread can start a cross-check
+import { hasCrossCheckableRun } from "@t3tools/client-runtime/cross-check";
+import type { OrchestrationV2Run } from "@t3tools/contracts";
+import { orchestrationV2WorktreePending } from "@t3tools/shared/orchestrationV2ThreadError";
+
+import type { useThreadSelection } from "../state/use-thread-selection";
+
+type ThreadSelection = ReturnType<typeof useThreadSelection>;
+
+// a fork would promote a side chat, & a server w/o the capability drops the prompt
+export function crossCheckOffered(
+  selection: Pick<
+    ThreadSelection,
+    "selectedThread" | "selectedThreadCreation" | "selectedEnvironmentRuntime"
+  >,
+  runs?: ReadonlyArray<OrchestrationV2Run>,
+): boolean {
+  const thread = selection.selectedThread;
+  return (
+    thread !== null &&
+    selection.selectedThreadCreation === null &&
+    selection.selectedEnvironmentRuntime?.serverConfig?.environment.capabilities.crossCheck ===
+      true &&
+    thread.lineage.sideChat !== true &&
+    thread.lineage.relationshipToParent !== "subagent" &&
+    (runs === undefined ||
+      (!orchestrationV2WorktreePending(thread.worktreePath ?? null, runs) &&
+        hasCrossCheckableRun(runs)))
+  );
+}

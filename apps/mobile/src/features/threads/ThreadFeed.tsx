@@ -118,7 +118,12 @@ import { imageMimeType } from "@t3tools/shared/image";
 import { videoMimeType } from "@t3tools/shared/video";
 import { SymbolView, type AppSymbolName } from "../../components/ui/AppSymbol";
 import { textDirection } from "@t3tools/shared/textDirection";
-import { useFocusEffect, useIsFocused, useNavigation } from "@react-navigation/native";
+import {
+  StackActions,
+  useFocusEffect,
+  useIsFocused,
+  useNavigation,
+} from "@react-navigation/native";
 import { useNativeWorkspaceColumnsSupported } from "../../native/NativeWorkspaceColumns";
 import { useDeviceType } from "../../native/native-layout-metrics";
 import { isDuoDevice } from "../../lib/device-type";
@@ -315,6 +320,7 @@ import {
   resolveWorkspaceFilePath,
   resolveWorkspaceRelativeFilePath,
 } from "../files/filePath";
+import { crossCheckOffered } from "../../fincke/crossCheckOffered";
 import { waitForThreadShell } from "./threadForkNavigation";
 import { resolveUserMessageIntentBadge } from "./userMessageIntentBadge";
 import { fileChipClipboardPath, fileChipMenu, resolveFileChipTarget } from "./fileChipMenu";
@@ -503,6 +509,59 @@ function AssistantForkButton(props: {
           type="monochrome"
         />
       )}
+    </Pressable>
+  );
+}
+
+function AssistantCrossCheckButton(props: {
+  readonly environmentId: EnvironmentId;
+  readonly threadId: ThreadId;
+  readonly iconColor: ColorValue;
+  readonly iconSize: number;
+  readonly projectedItem: OrchestrationV2ProjectedTurnItem;
+}) {
+  const gt = useGT();
+  const navigation = useNavigation();
+  const selection = useThreadSelection();
+  const { sourceThreadId, sourceItemId, item } = props.projectedItem;
+  const support = useV2ItemSupport({
+    environmentId: props.environmentId,
+    sourceThreadId,
+    sourceItemId,
+  });
+  const { runId } = item;
+  if (
+    runId === null ||
+    !crossCheckOffered(selection) ||
+    !canForkProjectedAssistantItem({
+      projectedItem: props.projectedItem,
+      capabilities: support.providerSession?.capabilities,
+    })
+  ) {
+    return null;
+  }
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={gt("Cross-check up to this response")}
+      onPress={() => {
+        void Haptics.selectionAsync();
+        navigation.dispatch(
+          StackActions.push("CrossCheck", {
+            environmentId: props.environmentId,
+            threadId: props.threadId,
+            run: { sourceThreadId, runId },
+          }),
+        );
+      }}
+      className="h-7 w-7 items-center justify-center"
+    >
+      <SymbolView
+        name="cross-check"
+        size={props.iconSize}
+        tintColor={props.iconColor}
+        type="monochrome"
+      />
     </Pressable>
   );
 }
@@ -2668,6 +2727,15 @@ function renderFeedEntry(
                 iconSize={props.replyActionSize.icon}
                 projectedItem={message.projectedItem}
                 sourceTitle={props.threadTitle}
+              />
+            ) : null}
+            {message.projectedItem ? (
+              <AssistantCrossCheckButton
+                environmentId={props.environmentId}
+                threadId={props.threadId}
+                iconColor={iconSubtleColor}
+                iconSize={props.replyActionSize.icon}
+                projectedItem={message.projectedItem}
               />
             ) : null}
             <Text className="font-t3-medium text-xs tabular-nums text-foreground-secondary">

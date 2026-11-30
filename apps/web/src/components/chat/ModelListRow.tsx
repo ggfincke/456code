@@ -33,6 +33,8 @@ export const ModelListRow = memo(function ModelListRow(props: {
   unavailable?: boolean;
   jumpLabel?: string | null;
   disabledReason?: string | null;
+  /** A short trailing label, such as who used this model last. */
+  note?: string | null;
   onToggleFavorite: (instanceId: ProviderInstanceId, slug: string) => void;
 }) {
   const gt = useGT();
@@ -103,6 +105,7 @@ export const ModelListRow = memo(function ModelListRow(props: {
       </div>
 
       <div className="flex shrink-0 items-center gap-1.5">
+        {props.note ? <span className="text-2xs text-muted-foreground">{props.note}</span> : null}
         <Tooltip>
           <TooltipTrigger
             render={

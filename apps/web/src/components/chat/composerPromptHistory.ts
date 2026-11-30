@@ -126,6 +126,11 @@ export function recallableComposerPrompt(
   for (const reference of collectComposerContextReferences(prompt).toReversed()) {
     if (keptContextIds.has(reference.contextId)) continue;
     let { start, end } = reference;
+    if (reference.kind === "crosscheck") {
+      // as it was typed, so sending it again starts another check
+      prompt = `${prompt.slice(0, start)}/crosscheck${prompt.slice(end)}`;
+      continue;
+    }
     if (prompt[end] === " ") end += 1;
     else if (prompt[start - 1] === " ") start -= 1;
     prompt = prompt.slice(0, start) + prompt.slice(end);

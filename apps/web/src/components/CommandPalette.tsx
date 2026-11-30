@@ -75,6 +75,7 @@ import {
   MessageSquareIcon,
   PaletteIcon,
   RotateCcwIcon,
+  SearchCheckIcon,
   SettingsIcon,
   MonitorIcon,
   PinIcon,
@@ -425,6 +426,10 @@ function OpenCommandPaletteDialog(props: {
   const gt = useGT();
   const messages = useMessages();
   const navigate = useNavigate();
+  const composerHandleRef = useComposerHandleContext();
+  const openCrossCheck = useStableCallback(
+    () => composerHandleRef?.current?.openCrossCheck() === true,
+  );
   const pathname = useLocation({ select: (location) => location.pathname });
   const { openChildSearch, setOpen } = props;
   // Keyed by palette session: the intent and restored search only seed this
@@ -1443,6 +1448,29 @@ function OpenCommandPaletteDialog(props: {
       icon: <PullRequestGlyph.link className={ITEM_ICON_CLASS} />,
       run: async () => {
         useRightPanelStore.getState().open(threadRef, "pull-requests");
+      },
+    });
+  }
+
+  if (
+    activeThread &&
+    activeThread.lineage.sideChat !== true &&
+    activeThread.lineage.relationshipToParent !== "subagent" &&
+    activeThreadServerConfig?.environment.capabilities.crossCheck === true
+  ) {
+    actionItems.push({
+      kind: "action",
+      value: "action:cross-check",
+      searchTerms: ["cross-check", "crosscheck", "check", "verify", "review", "model", "fork"],
+      title: gt("Cross-check this thread"),
+      icon: <SearchCheckIcon className={ITEM_ICON_CLASS} />,
+      run: async () => {
+        if (openCrossCheck()) return;
+        toastManager.add({
+          type: "warning",
+          title: gt("Cross-check not started"),
+          description: gt("A cross-check needs a thread with a finished turn."),
+        });
       },
     });
   }
