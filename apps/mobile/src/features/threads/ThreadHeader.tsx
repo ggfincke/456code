@@ -1,7 +1,11 @@
 import { useGT, useMessages } from "gt-react-native";
 
 import { AppBar } from "../../components/ui/AppBar";
-import type { AppBarAction, AppBarMenu } from "../../components/ui/AppBar.types";
+import {
+  DUO_RAIL_TOOL_IDENTIFIER,
+  type AppBarAction,
+  type AppBarMenu,
+} from "../../components/ui/AppBar.types";
 import {
   useAdaptiveWorkspaceLayout,
   useWorkspacePaneState,
@@ -63,7 +67,12 @@ export function ThreadHeader(props: {
       ]
     : [];
   const actions = [...duoActions, ...fileActions];
-  const menus = [gitMenu, terminalMenu].filter((menu): menu is AppBarMenu => menu !== null);
+  const menus = [
+    gitMenu,
+    terminalMenu && usesDuoHeader
+      ? { ...terminalMenu, identifier: DUO_RAIL_TOOL_IDENTIFIER }
+      : terminalMenu,
+  ].filter((menu): menu is AppBarMenu => menu !== null);
 
   return (
     <AppBar

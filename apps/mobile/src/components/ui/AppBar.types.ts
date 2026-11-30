@@ -42,8 +42,10 @@ export type AppBarMenuItem =
       readonly items: ReadonlyArray<AppBarMenuItem>;
     };
 
-// fincke: the Duo rail folds new task & search into the menu carrying this identifier
+// fincke: the Duo rail folds whatever doesn't fit into the menu carrying this identifier
 export const DUO_MORE_ACTIONS_IDENTIFIER = "duo-more-actions";
+// fincke: a menu carrying this identifier gets its own rail button when there's room
+export const DUO_RAIL_TOOL_IDENTIFIER = "duo-rail-tool";
 
 export interface AppBarMenu {
   readonly title: string;

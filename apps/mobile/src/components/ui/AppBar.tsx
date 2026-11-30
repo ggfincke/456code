@@ -22,6 +22,7 @@ import {
 import { useAppearancePreferences } from "../../features/settings/appearance/AppearancePreferencesProvider";
 import {
   DUO_MORE_ACTIONS_IDENTIFIER,
+  DUO_RAIL_TOOL_IDENTIFIER,
   type AppBarMenu,
   type AppBarMenuItem,
   type AppBarProps,
@@ -128,8 +129,14 @@ export function AppBar(props: AppBarProps) {
     props.onClose === undefined &&
     (props.actions?.length ?? 0) + trailingMenus.length > (paneRole === "content" ? 0 : 1);
   const actions = groupTrailing ? [] : (props.actions ?? []);
+  // fincke: the detail column's rail decides whether this one is a button or joins the menu
+  const railTool =
+    groupTrailing && paneRole === "content"
+      ? trailingMenus.find((menu) => menu.identifier === DUO_RAIL_TOOL_IDENTIFIER)
+      : undefined;
   const visibleMenus: ReadonlyArray<AppBarMenu> = groupTrailing
     ? [
+        ...(railTool ? [railTool] : []),
         {
           title: gt("More actions"),
           icon: "ellipsis",
@@ -145,12 +152,14 @@ export function AppBar(props: AppBarProps) {
               destructive: action.destructive,
               onPress: action.onPress,
             })),
-            ...trailingMenus.map((menu) => ({
-              id: menu.title,
-              title: menu.title,
-              icon: iosIcon(menu.icon),
-              items: menu.items,
-            })),
+            ...trailingMenus
+              .filter((menu) => menu !== railTool)
+              .map((menu) => ({
+                id: menu.title,
+                title: menu.title,
+                icon: iosIcon(menu.icon),
+                items: menu.items,
+              })),
           ],
         },
       ]
