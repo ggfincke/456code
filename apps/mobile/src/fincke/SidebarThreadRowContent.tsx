@@ -164,42 +164,50 @@ export function SidebarThreadRowContent(props: {
     ) : (
       props.timeLabel
     );
+  // the project icon spans both lines, centered on them; a footer stays under the text column
   return (
-    <View className="relative px-2.5 py-1.5">
+    <View className="relative flex-row gap-2.5 px-2.5 py-1.5">
       {props.selected ? <SidebarSelectionBar ocean={ocean} theme={theme} hue={hue} /> : null}
-      <View className="h-5 flex-row items-center gap-1.5">
-        {pin}
-        {title}
-        {props.leading}
-        {statusGlyph}
+      {props.projectIcon ? (
+        <View className="h-[38px] justify-center" style={{ opacity: props.selected ? 1 : 0.4 }}>
+          {props.projectIcon}
+        </View>
+      ) : null}
+      <View className="min-w-0 flex-1">
+        <View className="h-5 flex-row items-center gap-1.5">
+          {pin}
+          {title}
+          {props.leading}
+          {statusGlyph}
+        </View>
+        <View className="mt-0.5 h-4 flex-row items-center gap-1.5">
+          {props.metaLeading}
+          <Text
+            className="min-w-0 flex-1 text-xs tabular-nums text-drawer-foreground-muted"
+            numberOfLines={1}
+            style={ocean ? { color: OCEAN_DIM } : undefined}
+          >
+            {props.projectTitle ? (
+              <Text
+                className="text-xs text-drawer-foreground-muted"
+                style={
+                  ocean
+                    ? {
+                        color: hue ?? OCEAN_MUTED,
+                      }
+                    : undefined
+                }
+              >
+                {props.projectTitle}
+              </Text>
+            ) : null}
+            {props.projectTitle && timeText ? " · " : null}
+            {timeText}
+          </Text>
+          {props.trailing}
+        </View>
+        {props.footer ? <View className="mt-1">{props.footer}</View> : null}
       </View>
-      <View className="mt-0.5 h-4 flex-row items-center gap-1.5">
-        {props.metaLeading}
-        <Text
-          className="min-w-0 flex-1 text-xs tabular-nums text-drawer-foreground-muted"
-          numberOfLines={1}
-          style={ocean ? { color: OCEAN_DIM } : undefined}
-        >
-          {props.projectTitle ? (
-            <Text
-              className="text-xs text-drawer-foreground-muted"
-              style={
-                ocean
-                  ? {
-                      color: hue ?? OCEAN_MUTED,
-                    }
-                  : undefined
-              }
-            >
-              {props.projectTitle}
-            </Text>
-          ) : null}
-          {props.projectTitle && timeText ? " · " : null}
-          {timeText}
-        </Text>
-        {props.trailing}
-      </View>
-      {props.footer ? <View className="mt-1">{props.footer}</View> : null}
     </View>
   );
 }
