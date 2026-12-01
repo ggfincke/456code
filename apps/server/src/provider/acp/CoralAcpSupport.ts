@@ -240,9 +240,9 @@ export function applyCoralAcpModelSelection<E>(input: {
   readonly mapError: (cause: EffectAcpErrors.AcpError) => E;
 }): Effect.Effect<string | undefined, E> {
   const requestedModel = input.requestedModel?.trim();
-  if (!requestedModel || requestedModel === input.currentModel) {
-    return Effect.succeed(input.currentModel);
-  }
+  if (!requestedModel) return Effect.succeed(input.currentModel);
+  // currentModel is the model at session start, so the runtime decides from the
+  // live option whether the request already matches
   return input.runtime
     .setModel(requestedModel)
     .pipe(Effect.mapError(input.mapError), Effect.as(requestedModel));

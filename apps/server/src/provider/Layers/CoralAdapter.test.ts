@@ -199,11 +199,16 @@ it.effect("uses multi-turn ACP, model selection, native resume, and isolated ses
     const f = yield* fixture();
     const threadId = ThreadId.make("coral-turns");
     const active = yield* f.open(threadId);
-    for (const [index, model] of ["default", "coral-alt"].entries()) {
+    // the last switch goes back to the model the session started on
+    const models = ["default", "coral-alt", "default"];
+    for (const [index, model] of models.entries()) {
       yield* active.session.startTurn(yield* active.turn(index + 1, "Hello", model));
       expect(yield* active.waitFor(terminal)).toMatchObject({ status: "completed" });
     }
-    expect(yield* f.log).toContain('"value":"coral-alt"');
+    const switches = [...(yield* f.log).matchAll(/"configId":"model","value":"([^"]*)"/g)].map(
+      (match) => match[1],
+    );
+    expect(switches).toEqual(["coral-alt", "default"]);
     yield* active.close;
     const resumed = yield* f.open(threadId, active.providerThread);
     yield* resumed.session.startTurn(yield* resumed.turn(3, "Continue"));
