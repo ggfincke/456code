@@ -97,6 +97,7 @@ import {
   canResumeThread,
   deriveProviderSubagentStatus,
   deriveProviderExtensionStatuses,
+  deriveReportedFastMode,
   deriveReportedModelSelection,
   deriveResumableRunId,
   formatModelSelectionEffort,
@@ -579,6 +580,7 @@ export default function ChatView(props: ChatViewProps) {
   const reportedModelSelection = serverProjection
     ? deriveReportedModelSelection(serverProjection)
     : null;
+  const reportedFastMode = serverProjection ? deriveReportedFastMode(serverProjection) : null;
   const threadStatus = useThreadStatus(routeThreadDetailRef);
   const threadSyncError = useThreadError(routeThreadDetailRef);
   const threadSyncPhase = resolveThreadSyncPhase({
@@ -3925,6 +3927,7 @@ export default function ChatView(props: ChatViewProps) {
                               <ChatComposer
                                 canOperateThread={canOperateThread}
                                 reportedModelSelection={reportedModelSelection}
+                                reportedFastMode={reportedFastMode}
                                 multipleModelSelections={multipleModelSelections}
                                 supportsMultipleModels={
                                   serverConfig?.environment.capabilities

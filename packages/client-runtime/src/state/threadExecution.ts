@@ -18,6 +18,7 @@ import {
   type OrchestrationV2PendingBackgroundTask,
   type OrchestrationV2ProviderGoal,
   type OrchestrationV2ProviderSession,
+  type OrchestrationV2ReportedFastMode,
   type ProviderOptionDescriptor,
   type ServerProvider,
   type ServerProviderModel,
@@ -296,13 +297,23 @@ export function deriveProviderSubagentStatus(
   };
 }
 
-export function deriveReportedModelSelection(projection: ThreadStructure): ModelSelection | null {
+function activeNativeMetadata(projection: ThreadStructure) {
   const providerThread = projection.providerThreads.find(
     (candidate) =>
       candidate.id === projection.thread.activeProviderThreadId &&
       candidate.providerInstanceId === projection.thread.modelSelection.instanceId,
   );
-  return providerThread?.nativeMetadata?.modelSelection ?? null;
+  return providerThread?.nativeMetadata;
+}
+
+export function deriveReportedModelSelection(projection: ThreadStructure): ModelSelection | null {
+  return activeNativeMetadata(projection)?.modelSelection ?? null;
+}
+
+export function deriveReportedFastMode(
+  projection: ThreadStructure,
+): OrchestrationV2ReportedFastMode | null {
+  return activeNativeMetadata(projection)?.fastMode ?? null;
 }
 
 export const REASONING_EFFORT_OPTION_IDS: ReadonlyArray<string> = [

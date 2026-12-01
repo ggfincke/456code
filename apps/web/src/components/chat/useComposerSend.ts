@@ -29,6 +29,7 @@ import {
   withMessageContext,
   makeThreadErrorSetter,
 } from "../ChatView.logic";
+import { parseFastModeCommand } from "@t3tools/client-runtime/fast-mode";
 import { isUsageLimitsCommand } from "@t3tools/shared/usageLimits";
 import {
   AuthOrchestrationOperateScope,
@@ -1126,6 +1127,20 @@ export function useComposerSend(input: ComposerSendInput) {
       ) {
         handleNewThreadInActiveProject();
       }
+      return;
+    }
+    const fastModeCommand =
+      composerHoldsOnlyText && multipleModelSelections === null
+        ? parseFastModeCommand(trimmed)
+        : null;
+    if (
+      fastModeCommand &&
+      isCurrentRouteThread() &&
+      composerRef.current?.runFastModeCommand(fastModeCommand)
+    ) {
+      clearComposerDraftContent(composerDraftTarget);
+      promptRef.current = "";
+      composerRef.current?.resetCursorState();
       return;
     }
     const standaloneSlashCommand =

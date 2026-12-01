@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-11-20T23:50:00Z",
+  "updatedAt": "2026-11-30T18:30:00Z",
   "compatibility": [
     {
       "driver": "codex",
@@ -234,7 +234,8 @@
               {
                 "id": "fastMode",
                 "label": "Fast Mode",
-                "type": "boolean"
+                "type": "boolean",
+                "reportsState": true
               }
             ]
           },
@@ -323,7 +324,7 @@
                 ],
                 "promptInjectedValues": ["ultrathink"]
               },
-              { "id": "fastMode", "label": "Fast Mode", "type": "boolean" }
+              { "id": "fastMode", "label": "Fast Mode", "type": "boolean", "reportsState": true }
             ]
           },
           "adapter": {
@@ -377,7 +378,8 @@
               {
                 "id": "fastMode",
                 "label": "Fast Mode",
-                "type": "boolean"
+                "type": "boolean",
+                "reportsState": true
               }
             ]
           },
@@ -435,7 +437,8 @@
               {
                 "id": "fastMode",
                 "label": "Fast Mode",
-                "type": "boolean"
+                "type": "boolean",
+                "reportsState": true
               }
             ]
           },
@@ -488,7 +491,8 @@
               {
                 "id": "fastMode",
                 "label": "Fast Mode",
-                "type": "boolean"
+                "type": "boolean",
+                "reportsState": true
               }
             ]
           },
@@ -537,7 +541,8 @@
               {
                 "id": "fastMode",
                 "label": "Fast Mode",
-                "type": "boolean"
+                "type": "boolean",
+                "reportsState": true
               },
               {
                 "id": "contextWindow",
@@ -604,7 +609,8 @@
               {
                 "id": "fastMode",
                 "label": "Fast Mode",
-                "type": "boolean"
+                "type": "boolean",
+                "reportsState": true
               }
             ]
           },

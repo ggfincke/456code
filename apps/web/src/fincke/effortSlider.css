@@ -64,9 +64,14 @@
   background: color-mix(in srgb, var(--foreground) 6%, transparent);
 }
 
-[data-slot="effort-fast"][aria-pressed="true"] {
+[data-slot="effort-fast"][data-fast-status="on"] {
   background: var(--fincke-yellow, var(--warning));
   color: #0f111a;
+}
+
+/* asked for but not running */
+[data-slot="effort-fast"][aria-pressed="true"]:not([data-fast-status="on"]) {
+  background: color-mix(in srgb, var(--foreground) 10%, transparent);
 }
 
 [data-slot="effort-fast"]:focus-visible {

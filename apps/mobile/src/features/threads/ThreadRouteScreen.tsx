@@ -1,4 +1,5 @@
 import * as Dialog from "../../components/ui/Dialog";
+import { withFastMode } from "@t3tools/client-runtime/fast-mode";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { useRememberThreadProject } from "./useRememberThreadProject";
 import { useOpenPullRequest } from "../../native/useOpenPullRequest";
@@ -90,6 +91,8 @@ import { draftRouteIdentity } from "./thread-route-state";
 import { NewTaskDraftRouteScreen, type NewTaskDraftRouteParams } from "./NewTaskDraftRouteScreen";
 import { GitOverviewSheet } from "./git/GitOverviewSheet";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { selectThreadModel } from "../../state/thread-model-selection";
+import { rememberModelOptions } from "../../state/use-model-option-memory";
 import { useSelectedThreadGitActions } from "../../state/use-selected-thread-git-actions";
 import { useSelectedThreadGitState } from "../../state/use-selected-thread-git-state";
 import { useSelectedThreadRequests } from "../../state/use-selected-thread-requests";
@@ -702,6 +705,17 @@ function ThreadRouteContent(
     });
   };
 
+  const handleSetFastMode = (fastMode: boolean) => {
+    if (!selectedThread) return;
+    const modelSelection = composer.modelSelection ?? selectedThread.modelSelection;
+    const options = withFastMode(modelSelection.options, fastMode);
+    rememberModelOptions(modelSelection.instanceId, modelSelection.model, options);
+    selectThreadModel(
+      { environmentId: selectedThread.environmentId, threadId: selectedThread.id },
+      { ...modelSelection, options },
+    );
+  };
+
   const handleResumeQueue = async () => {
     if (!selectedThread) return;
     const result = await resumeThread({
@@ -1130,6 +1144,7 @@ function ThreadRouteContent(
           onReconnectEnvironment={handleReconnectEnvironment}
           canSwitchThreadProvider={composer.canSwitchThreadProvider}
           onUpdateThreadInteractionMode={composer.onUpdateInteractionMode}
+          onSetThreadFastMode={handleSetFastMode}
           onRespondToApproval={requests.onRespondToApproval}
           onSelectUserInputOption={requests.onSelectUserInputOption}
           onChangeUserInputCustomAnswer={requests.onChangeUserInputCustomAnswer}

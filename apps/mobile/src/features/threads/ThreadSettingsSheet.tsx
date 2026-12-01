@@ -1,3 +1,4 @@
+import { formatFastModeStatus, resolveFastModeStatus } from "@t3tools/client-runtime/fast-mode";
 // apps/mobile/src/features/threads/ThreadSettingsSheet.tsx
 // presents native model runtime and reasoning settings
 
@@ -18,6 +19,7 @@ import {
 import type {
   EnvironmentId,
   ModelSelection,
+  OrchestrationV2ReportedFastMode,
   ProjectId,
   ProviderOptionDescriptor,
   ProviderOptionSelection,
@@ -92,7 +94,7 @@ import { ChatGptSharingStatus } from "./ChatGptSharingStatus";
 import { environmentCatalog } from "../../connection/catalog";
 import { useEnvironmentQuery } from "../../state/query";
 import { scopedThreadKey } from "../../lib/scopedEntities";
-import { useThreadReportedModelSelection } from "../../state/entities";
+import { useThreadReportedFastMode, useThreadReportedModelSelection } from "../../state/entities";
 import {
   setComposerDraftText,
   updateComposerDraftSettings,
@@ -275,6 +277,7 @@ function DisclosureRow(props: {
 
 function SwitchRow(props: {
   readonly label: string;
+  readonly detail?: string | null;
   readonly value: boolean;
   readonly onValueChange: (value: boolean) => void;
   readonly isLast?: boolean;
@@ -286,7 +289,12 @@ function SwitchRow(props: {
         !props.isLast && "border-b border-border-subtle",
       )}
     >
-      <Text className="text-sm font-t3-medium text-foreground">{props.label}</Text>
+      <View className="min-w-0 shrink">
+        <Text className="text-sm font-t3-medium text-foreground">{props.label}</Text>
+        {props.detail ? (
+          <Text className="text-xs text-foreground-muted">{props.detail}</Text>
+        ) : null}
+      </View>
       <ThemedSwitch
         accessibilityLabel={props.label}
         onValueChange={props.onValueChange}
@@ -321,6 +329,7 @@ type ThreadSettingsSessionProps = {
   readonly prompt: string;
   readonly onPromptChange: (prompt: string) => void;
   readonly reportedModelSelection?: ModelSelection | null;
+  readonly reportedFastMode?: OrchestrationV2ReportedFastMode | null;
   readonly onSelectModel: (option: ModelOption) => void;
   readonly restoreSelection?: (selection: ModelSelection) => ModelSelection;
   readonly optionDescriptors: ReadonlyArray<ProviderOptionDescriptor>;
@@ -360,6 +369,7 @@ type ThreadSettingsSessionValue = {
   readonly promptTraits: ReturnType<typeof getPromptControlledTraits>;
   readonly displayedModelSelection: ModelSelection | null;
   readonly reportedModelSelection: ModelSelection | null;
+  readonly reportedFastMode: OrchestrationV2ReportedFastMode | null;
   readonly providerExpansionOverrides: ReadonlySet<string>;
   readonly hasLegacyModels: boolean;
   readonly pendingModel: ModelOption | null;
@@ -714,6 +724,7 @@ function ThreadSettingsSessionProvider(
       ? (displayedModel?.selection ?? null)
       : props.selectedModel,
     reportedModelSelection: pendingModel ? null : (props.reportedModelSelection ?? null),
+    reportedFastMode: pendingModel ? null : (props.reportedFastMode ?? null),
     favoriteKeys,
     favoritesLoaded,
     providerExpansionOverrides,
@@ -1087,6 +1098,15 @@ function ThreadSettingsOptionsItem(props: {
             >
               <SwitchRow
                 label={descriptor.label}
+                detail={
+                  descriptor.id === "fastMode"
+                    ? formatFastModeStatus(
+                        resolveFastModeStatus(descriptor, session.reportedFastMode),
+                        session.reportedFastMode,
+                        m,
+                      )
+                    : null
+                }
                 value={descriptor.currentValue ?? false}
                 onValueChange={(value) => session.applyOptionChange(descriptor.id, value)}
               />
@@ -1783,6 +1803,7 @@ export function ExistingThreadSettingsRouteScreen({
   // Streamed text would otherwise re-render the whole model picker on every delta.
   const structure = useQuietThreadStructure(selectedThreadDetailRef);
   const reportedModelSelection = useThreadReportedModelSelection(selectedThreadDetailRef);
+  const reportedFastMode = useThreadReportedFastMode(selectedThreadDetailRef);
   const threadKey = scopedThreadKey(route.params.environmentId, route.params.threadId);
   const queuedRunEdit = useQueuedRunEdit(threadKey);
   // A queued edit can end while the sheet is open; the prompt then belongs to the thread's draft.
@@ -1835,6 +1856,7 @@ export function ExistingThreadSettingsRouteScreen({
       prompt={prompt}
       onPromptChange={(text) => setComposerDraftText(draftKey, text)}
       reportedModelSelection={reportedModelSelection}
+      reportedFastMode={reportedFastMode}
       onSelectModel={(option) =>
         updateModelSelection(
           withStoredThreadModelOptions(

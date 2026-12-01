@@ -38,6 +38,8 @@ export const BooleanProviderOptionDescriptor = Schema.Struct({
   ...ProviderOptionDescriptorBase,
   type: Schema.Literal("boolean"),
   currentValue: Schema.optional(Schema.Boolean),
+  /** The provider reports whether the option took effect, so a client can wait for that. */
+  reportsState: Schema.optional(Schema.Boolean),
 });
 export type BooleanProviderOptionDescriptor = typeof BooleanProviderOptionDescriptor.Type;
 

@@ -31,6 +31,7 @@ import type {
   ChatFileAttachment,
   EnvironmentId,
   ModelSelection,
+  OrchestrationV2ReportedFastMode,
   ProjectId,
   PreviewAnnotationPayload,
   ThreadContextRecord,
@@ -239,7 +240,11 @@ import { ComposerPendingUserInputPanel } from "./ComposerPendingUserInputPanel";
 import { ComposerPlanFollowUpBanner } from "./ComposerPlanFollowUpBanner";
 import { resolveComposerMenuActiveItemId } from "./composerMenuHighlight";
 import { buildPullRequestReferenceContext } from "../pullRequest/pullRequestDetail.logic";
-import { getComposerPromptInjectionState, getComposerReasoningStep } from "./composerProviderState";
+import {
+  getComposerFastModeChange,
+  getComposerPromptInjectionState,
+  getComposerReasoningStep,
+} from "./composerProviderState";
 import { readPromptUltrathink } from "./TraitsPicker";
 import { useApplyThreadModelPick } from "./useApplyThreadModelPick";
 import {
@@ -347,6 +352,8 @@ export interface ChatComposerHandle {
   replyToResponse: (response: ResponseContextRecord) => boolean;
   openModelPicker: () => void;
   stepReasoningEffort: (direction: 1 | -1) => void;
+  /** Runs a `/fast` command on the toggle; false when the model has none to change. */
+  runFastModeCommand: (command: "toggle" | "on" | "off") => boolean;
   toggleModelPicker: () => void;
   /** Opens the checker picker, over the model control by default; false where none can start. */
   openCrossCheck: (target?: CrossCheckPickerTarget) => boolean;
@@ -462,6 +469,7 @@ export interface ChatComposerProps {
   activeProjectDefaultModelSelection: ModelSelection | null | undefined;
   activeThreadModelSelection: ModelSelection | null | undefined;
   reportedModelSelection?: ModelSelection | null;
+  reportedFastMode?: OrchestrationV2ReportedFastMode | null;
   activeProjectId: ProjectId | null;
   projectName?: string | undefined;
 
@@ -597,6 +605,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     activeProjectDefaultModelSelection,
     activeThreadModelSelection,
     reportedModelSelection,
+    reportedFastMode,
     activeProjectId,
     projectName,
     compactThreadUnavailable,
@@ -2623,6 +2632,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       selectedProviderModels={selectedProviderModels}
       composerModelOptions={composerModelOptions}
       reportedModelSelection={reportedModelSelection}
+      reportedFastMode={reportedFastMode}
       promptUltrathink={promptUltrathink}
       onPromptEdit={editPromptFromTraitsStable}
       planModeEnabled={settings.planModeEnabled}
@@ -3291,6 +3301,29 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
             expandedCursorAfterReplace: change.cursor,
           });
         }
+      },
+      runFastModeCommand: (command) => {
+        if (noProviderAvailable || pendingUserInputs.length > 0 || isEditingQueuedMessage) {
+          return false;
+        }
+        const modelOptions = getComposerFastModeChange({
+          provider: selectedProvider,
+          model: selectedModel,
+          models: selectedProviderModels,
+          modelOptions: composerModelOptions?.[selectedInstanceId],
+          planModeEnabled: settings.planModeEnabled,
+          command,
+        });
+        if (!modelOptions) return false;
+        useComposerDraftStore
+          .getState()
+          .setProviderModelOptions(composerDraftTarget, selectedProvider, modelOptions, {
+            instanceId: selectedInstanceId,
+            model: selectedModel,
+            persistSticky: true,
+          });
+        applyThreadModelPick(composerDraftTarget);
+        return true;
       },
       toggleModelPicker: () => {
         if (isComposerModelPickerOpen) {

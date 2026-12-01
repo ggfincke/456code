@@ -1,4 +1,8 @@
-import type { ModelSelection, ProviderDriverKind } from "@t3tools/contracts";
+import type {
+  ModelSelection,
+  OrchestrationV2ReportedFastMode,
+  ProviderDriverKind,
+} from "@t3tools/contracts";
 import { useGT, useMessages } from "gt-react-native";
 import {
   buildTraitsTriggerDisplay,
@@ -15,6 +19,7 @@ export function ComposerModelControl(props: {
   readonly selection: ModelSelection | null;
   readonly provider: ProviderDriverKind | undefined;
   readonly reportedSelection?: ModelSelection | null | undefined;
+  readonly reportedFastMode?: OrchestrationV2ReportedFastMode | null | undefined;
   readonly prompt: string;
   readonly surfaceColor: string;
   readonly disabled?: boolean;
@@ -37,6 +42,7 @@ export function ComposerModelControl(props: {
           ultrathinkPromptControlled: promptTraits.ultrathinkPromptControlled,
           modelSelection: props.selection,
           reportedModelSelection: props.reportedSelection,
+          reportedFastMode: props.reportedFastMode,
         },
         m,
       ).label

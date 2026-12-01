@@ -1,5 +1,8 @@
 import { useAtomValue } from "@effect/atom-react";
-import { deriveReportedModelSelection } from "@t3tools/client-runtime/state/thread-execution";
+import {
+  deriveReportedFastMode,
+  deriveReportedModelSelection,
+} from "@t3tools/client-runtime/state/thread-execution";
 
 import { appAtomRegistry } from "./atom-registry";
 import type {
@@ -329,6 +332,16 @@ export function useServerConfigs(): ReadonlyMap<EnvironmentId, ServerConfig> {
 
 const selectReportedModelSelection = (thread: EnvironmentThread | null) =>
   thread === null ? null : deriveReportedModelSelection(thread.projection);
+
+const selectReportedFastMode = (thread: EnvironmentThread | null) =>
+  thread === null ? null : deriveReportedFastMode(thread.projection);
+
+export function useThreadReportedFastMode(ref: ScopedThreadRef | null) {
+  return useAtomValue(
+    ref === null ? EMPTY_THREAD_ATOM : environmentThreadDetails.threadAtom(ref),
+    selectReportedFastMode,
+  );
+}
 
 export function useThreadReportedModelSelection(ref: ScopedThreadRef | null) {
   return useAtomValue(

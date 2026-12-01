@@ -1,10 +1,15 @@
-import type { ModelSelection, ProviderOptionDescriptor } from "@t3tools/contracts";
+import type {
+  ModelSelection,
+  OrchestrationV2ReportedFastMode,
+  ProviderOptionDescriptor,
+} from "@t3tools/contracts";
 import {
   buildProviderOptionSelectionsFromDescriptors,
   getProviderOptionCurrentLabel,
   getProviderOptionCurrentValue,
   isClaudeUltrathinkPrompt,
 } from "@t3tools/shared/model";
+import { resolveFastModeStatus } from "./fastMode.ts";
 import { REASONING_EFFORT_OPTION_IDS } from "./state/threadExecution.ts";
 import { mFallback, msg } from "gt-i18n";
 import type { MFunctionType } from "gt-i18n/types";
@@ -114,6 +119,7 @@ export function buildTraitsTriggerDisplay(
     ultrathinkPromptControlled: boolean;
     modelSelection?: ModelSelection | null;
     reportedModelSelection?: ModelSelection | null | undefined;
+    reportedFastMode?: OrchestrationV2ReportedFastMode | null | undefined;
   },
   resolve: MFunctionType = mFallback,
 ): {
@@ -129,7 +135,8 @@ export function buildTraitsTriggerDisplay(
   const labels: Array<string> = [];
   for (const descriptor of input.descriptors) {
     if (descriptor.id === "fastMode" && descriptor.type === "boolean") {
-      speedLabel = descriptor.currentValue === true ? "Fast" : null;
+      speedLabel =
+        resolveFastModeStatus(descriptor, input.reportedFastMode) === "on" ? "Fast" : null;
       fastModeFallbackLabel =
         speedLabel ?? resolve(msg("Normal", { $context: "model speed tier" }));
       continue;

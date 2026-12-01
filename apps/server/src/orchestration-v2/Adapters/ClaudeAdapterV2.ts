@@ -114,6 +114,7 @@ import {
   type OrchestrationV2ProviderRetry,
   type OrchestrationV2ProviderSession,
   type OrchestrationV2ProviderThread,
+  OrchestrationV2ReportedFastMode,
   type OrchestrationV2ProviderTurn,
   type OrchestrationV2RuntimeRequest,
   type OrchestrationV2UserInputQuestion,
@@ -3006,6 +3007,26 @@ function isClaudeGoalAcknowledgement(message: SDKMessage): boolean {
 }
 
 const providerGoalsEqual = Schema.toEquivalence(Schema.NullOr(OrchestrationV2ProviderGoal));
+
+// Reasons that mean nobody asked for fast mode yet, so nothing is blocking it.
+const CLAUDE_FAST_MODE_UNREQUESTED: ReadonlySet<string> = new Set([
+  "sdk_opt_in_required",
+  "pending",
+]);
+
+function claudeReportedFastMode(message: SDKMessage): OrchestrationV2ReportedFastMode | undefined {
+  if (message.type !== "result" && !isClaudeTurnStartMessage(message)) return undefined;
+  const { fast_mode_state: state, fast_mode_disabled_reason: reason } = message as Pick<
+    SDKResultMessage,
+    "fast_mode_state" | "fast_mode_disabled_reason"
+  >;
+  if (state === undefined) return undefined;
+  return reason === undefined || CLAUDE_FAST_MODE_UNREQUESTED.has(reason)
+    ? { state }
+    : { state, disabledReason: reason };
+}
+
+const reportedFastModesEqual = Schema.toEquivalence(OrchestrationV2ReportedFastMode);
 
 function normalizeClaudeResultText(text: string): string {
   return text.replace(/\s+/g, " ").trim();
@@ -6715,6 +6736,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
         const heldProposedPlansByToolUseId = new Map<string, string>();
         // /clear moves a live process to a new native session; persist that one so a reopen resumes it.
         const clearedNativeSessions = new Map<string, string>();
+        const reportedFastModes = new Map<string, OrchestrationV2ReportedFastMode>();
         const runtimeContext = yield* Effect.context<never>();
         const runPromise = Effect.runPromiseWith(runtimeContext);
 
@@ -6726,7 +6748,13 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           const budget = pdfBudgets.get(nativeThreadId);
           const hasAppliedTitle = appliedSessionTitles.has(nativeThreadId);
           const recordedTitle = providerThread.nativeMetadata?.title;
-          if (budget === undefined && !hasAppliedTitle && recordedTitle === undefined) {
+          const fastMode = reportedFastModes.get(nativeThreadId);
+          if (
+            budget === undefined &&
+            !hasAppliedTitle &&
+            recordedTitle === undefined &&
+            fastMode === undefined
+          ) {
             return providerThread;
           }
           return {
@@ -6741,6 +6769,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                       pagesUsed: budget.committed.pages,
                     },
                   }),
+              ...(fastMode === undefined ? {} : { fastMode }),
               // A cleared title makes the next turn after a restart retry a rename that failed.
               ...(hasAppliedTitle
                 ? { title: normalizeClaudeSessionTitle(appliedSessionTitles.get(nativeThreadId)) }
@@ -6797,7 +6826,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
         const requestedQueries = new WeakSet<ClaudeAgentSdkQuerySession>();
         let connectingTurn: ActiveClaudeTurnContext | undefined;
 
-        const persistAttachmentBudget = Effect.fnUntraced(function* (nativeThreadId: string) {
+        const persistAdapterNativeMetadata = Effect.fnUntraced(function* (nativeThreadId: string) {
           const providerThread = (yield* Ref.get(lastProviderThreadByNativeThread)).get(
             nativeThreadId,
           );
@@ -9864,7 +9893,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           }
           if (dropped.pdfReservation.delivered && !dropped.pdfReservation.refunded) {
             dropped.pdfReservation.refund();
-            yield* persistAttachmentBudget(context.nativeThreadId);
+            yield* persistAdapterNativeMetadata(context.nativeThreadId);
           }
           if (context.pendingSteers.size === 0 && context.heldResult !== undefined) {
             yield* finalizeActiveTurn({
@@ -11729,7 +11758,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                 budget.committed.bytes -= compacted.bytes;
               }
               budget.compacting = null;
-              yield* persistAttachmentBudget(context.nativeThreadId);
+              yield* persistAdapterNativeMetadata(context.nativeThreadId);
             }
             deliveredAppContext.delete(context.nativeThreadId);
             context.appContextOffered = undefined;
@@ -13940,6 +13969,13 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                   ) {
                     context.permissionMode = message.permissionMode;
                   }
+                  const fastMode = claudeReportedFastMode(message);
+                  const previousFastMode = reportedFastModes.get(context.nativeThreadId);
+                  const fastModeChanged =
+                    fastMode !== undefined &&
+                    (previousFastMode === undefined ||
+                      !reportedFastModesEqual(previousFastMode, fastMode));
+                  if (fastModeChanged) reportedFastModes.set(context.nativeThreadId, fastMode);
                   if (message.type === "result") {
                     const ledger = claudeModelLedger(message.modelUsage);
                     const growth = claudeLedgerDelta(context.modelLedger, ledger);
@@ -13957,7 +13993,12 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                       resultsReportingNewContextWindow.add(message);
                     }
                   }
-                  const handled = handleSdkMessage({ query: querySession, message });
+                  // Before the message settles its turn, so this update cannot revive an ended one.
+                  const handled = (
+                    fastModeChanged
+                      ? persistAdapterNativeMetadata(context.nativeThreadId)
+                      : Effect.void
+                  ).pipe(Effect.andThen(handleSdkMessage({ query: querySession, message })));
                   const reportedCwd = turnInput.runtimePolicy.cwd;
                   if (!firstInit || reportedCwd === null || !adapterOptions.onSessionInit) {
                     return handled;
@@ -14091,7 +14132,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             );
             const pdfReservation = yield* reserveClaudePdfBudget(
               pdfBudgets.get(nativeThreadId)!,
-              persistAttachmentBudget(nativeThreadId),
+              persistAdapterNativeMetadata(nativeThreadId),
             );
             const promptText = applyClaudePromptEffortPrefix(
               turnInput.message.text,
@@ -14656,7 +14697,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                   pagesUsed: CLAUDE_ATTACHMENT_MAX_PAGES,
                   bytesUsed: CLAUDE_ATTACHMENT_MAX_BYTES,
                 }),
-              persistAttachmentBudget(existing.nativeThreadId),
+              persistAdapterNativeMetadata(existing.nativeThreadId),
             );
             // A selection sent with the steer applies to the running turn when the live process can switch to it.
             const steerSelection =

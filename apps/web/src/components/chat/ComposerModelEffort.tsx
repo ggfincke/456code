@@ -1,6 +1,7 @@
+import { formatFastModeStatus, resolveFastModeStatus } from "@t3tools/client-runtime/fast-mode";
 import { selectableProviderOptionChoices } from "@t3tools/client-runtime/model-traits";
 import type { ProviderOptionDescriptor, RuntimeMode } from "@t3tools/contracts";
-import { useGT } from "gt-react";
+import { useGT, useMessages } from "gt-react";
 import { ChevronUpIcon, WorkflowIcon } from "lucide-react";
 import { type ReactNode, useRef } from "react";
 
@@ -72,6 +73,7 @@ function SpeedSegment(props: {
 
 function SpeedControl(props: { traits: TraitsSelectionInput }) {
   const gt = useGT();
+  const resolve = useMessages();
   const traits = useTraitsSelection(props.traits);
   const { speedSelect, fastToggle } = splitSpeed(
     traits.selectDescriptors,
@@ -104,6 +106,15 @@ function SpeedControl(props: { traits: TraitsSelectionInput }) {
                   value
                     ? gt("Fast", { $context: "response speed" })
                     : gt("Standard", { $context: "response speed" })
+                }
+                description={
+                  value
+                    ? (formatFastModeStatus(
+                        resolveFastModeStatus(fastToggle, props.traits.reportedFastMode),
+                        props.traits.reportedFastMode,
+                        resolve,
+                      ) ?? undefined)
+                    : undefined
                 }
                 onPick={() => traits.changeBoolean(fastToggle.id, value)}
               />
