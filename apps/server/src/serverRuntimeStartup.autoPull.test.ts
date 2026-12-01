@@ -14,7 +14,6 @@ import { HttpServer } from "effect/http";
 import * as NetAddress from "effect/net/NetAddress";
 
 import * as EnvironmentAuth from "./auth/EnvironmentAuth.ts";
-import * as ServiceLauncherClient from "./cloud/serviceLauncherClient.ts";
 import * as ServerConfig from "./config.ts";
 import * as ServerEnvironment from "./environment/ServerEnvironment.ts";
 import * as Keybindings from "./keybindings.ts";
@@ -39,7 +38,7 @@ it.effect("parks automatic pull until activation without delaying command readin
   Effect.gen(function* () {
     const activation = yield* Deferred.make<void>();
     const prepared = yield* Deferred.make<void>();
-    const commitTrial = yield* Deferred.make<void>();
+    const releaseActivation = yield* Deferred.make<void>();
     const statusCalled = yield* Deferred.make<string>();
     const statusInterrupted = yield* Deferred.make<void>();
     const cwd = "/auto-pull-project";
@@ -138,13 +137,6 @@ it.effect("parks automatic pull until activation without delaying command readin
       Layer.mock(ProjectService.ProjectService)({ snapshot: Effect.succeed(snapshot) }),
       Layer.mock(ThreadManagement.ThreadManagementService)({}),
       Layer.mock(ThreadLaunch.ThreadLaunchService)({}),
-      Layer.mock(ServiceLauncherClient.ServiceLauncherClient)({
-        managed: true,
-        prepareTrial: Deferred.succeed(prepared, undefined).pipe(
-          Effect.andThen(Deferred.await(commitTrial)),
-          Effect.as(undefined),
-        ),
-      }),
       Layer.mock(GitVcsDriver.GitVcsDriver)({
         statusDetails: (root) =>
           Deferred.succeed(statusCalled, root).pipe(
@@ -173,14 +165,18 @@ it.effect("parks automatic pull until activation without delaying command readin
       expect(yield* Deferred.isDone(statusCalled)).toBe(false);
       expect(yield* Deferred.isDone(prepared)).toBe(true);
 
-      yield* Deferred.succeed(commitTrial, undefined);
+      yield* Deferred.succeed(releaseActivation, undefined);
       yield* Deferred.await(activation);
       expect(yield* Deferred.await(statusCalled)).toBe(cwd);
       yield* startup.awaitCommandReady;
     }).pipe(
       Effect.provide(
         ServerRuntimeStartup.layerWithOptions({
-          activate: Deferred.succeed(activation, undefined).pipe(Effect.asVoid),
+          activate: Deferred.succeed(prepared, undefined).pipe(
+            Effect.andThen(Deferred.await(releaseActivation)),
+            Effect.andThen(Deferred.succeed(activation, undefined)),
+            Effect.asVoid,
+          ),
           awaitAuxiliaryParked: Effect.void,
         }).pipe(Layer.provide(dependencies)),
       ),
