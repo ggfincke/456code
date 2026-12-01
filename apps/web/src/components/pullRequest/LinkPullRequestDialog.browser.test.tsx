@@ -1,5 +1,4 @@
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
-import { getTranslationsSnapshot, GTProvider } from "gt-react";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
@@ -23,7 +22,6 @@ vi.mock(import("~/state/entities"), async (original) => ({
 
 import { RegistryContext } from "@effect/atom-react";
 
-import { initializeI18n } from "~/i18n/initializeI18n";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { act, render } from "../../../test/render";
 import { LinkPullRequestDialogHost, openLinkPullRequestDialog } from "./LinkPullRequestDialog";
@@ -110,37 +108,16 @@ it.each([{ isComposing: true }, { keyCode: 229 }, { repeat: true }])(
   },
 );
 
-it("shows the number error in the UI language when the thread has no repository", async () => {
-  // GTProvider leaves its locale in a cookie; this sets it back to English.
-  initializeI18n(() => {});
-  linking.changeLink.mockReset().mockResolvedValue(undefined);
-  appAtomRegistry.reset();
-  const translations = await getTranslationsSnapshot("de");
-  await using _screen = await render(
-    <RegistryContext.Provider value={appAtomRegistry}>
-      <GTProvider locale="de" translations={translations}>
-        <LinkPullRequestDialogHost />
-      </GTProvider>
-    </RegistryContext.Provider>,
-  );
-  await act(() =>
-    openLinkPullRequestDialog({
-      environmentId: EnvironmentId.make("environment"),
-      threadId: ThreadId.make("thread"),
-    }),
-  );
-
-  await page.getByRole("textbox").fill("123");
+it("explains why a pull request number cannot be linked without a repository", async () => {
+  await using dialog = await openDialog();
+  await dialog.input.fill("123");
   await userEvent.keyboard("{Enter}");
-
   await expect
     .element(
       page.getByText(
-        "Füge die vollständige Pull-Request-URL ein. Dieser Thread hat kein Repository, in dem die Nummer aufgelöst werden kann.",
+        "Paste the full pull request URL; this thread has no repository to resolve the number against.",
       ),
     )
     .toBeVisible();
-  expect(page.getByText(/this thread has no repository/).query()).toBeNull();
-  initializeI18n(() => {});
-  appAtomRegistry.reset();
+  expect(linking.changeLink).not.toHaveBeenCalled();
 });

@@ -51,9 +51,10 @@ const INPUT: UsageSummaryInput = {
 };
 
 const CONFIG = {
+  providers: [],
   settings: DEFAULT_SERVER_SETTINGS,
   environment: { serverVersion: "0.0.1", capabilities: {} },
-} as ServerConfig;
+} as unknown as ServerConfig;
 
 const PRICING = { status: "unavailable" as const, source: "test", fetchedAt: null, knownModels: 0 };
 

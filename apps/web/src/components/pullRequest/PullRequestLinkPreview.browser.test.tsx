@@ -1,5 +1,4 @@
 import { EnvironmentId, ProjectId, type PullRequestSummary } from "@t3tools/contracts";
-import { getTranslationsSnapshot, GTProvider } from "gt-react";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
@@ -49,14 +48,11 @@ vi.mock(import("~/state/pullRequests"), async (original) => {
   };
 });
 
-import { initializeI18n } from "~/i18n/initializeI18n";
 import { render } from "../../../test/render";
 import { PullRequestLinkPreview } from "./PullRequestLinkPreview";
 
 function setup(next: Partial<typeof state> = {}) {
   Object.assign(state, { restoredPreview: null, activity: null }, next);
-  // GTProvider leaves its locale in a cookie; this sets it back to English.
-  initializeI18n(() => {});
 }
 
 function renderPreview() {
@@ -113,7 +109,7 @@ it("shows the known summary while the preview loads", async () => {
   await expect.element(page.getByText("Known title")).toBeVisible();
 });
 
-it("shows who commented on a linked comment in the active language", async () => {
+it("shows who commented on a linked comment", async () => {
   const commentUrl = `${known.url}#issuecomment-2`;
   setup({
     activity: {
@@ -133,26 +129,23 @@ it("shows who commented on a linked comment in the active language", async () =>
       commits: [],
     },
   });
-  const translations = await getTranslationsSnapshot("ja");
   await using screen = await render(
-    <GTProvider locale="ja" translations={translations}>
-      <PullRequestLinkPreview
-        link={<a href={commentUrl}>#1</a>}
-        originalUrl={commentUrl}
-        target={{
-          environmentId: EnvironmentId.make("environment"),
-          input: { projectId: ProjectId.make("project"), repository: "owner/repo", number: 1 },
-        }}
-      />
-    </GTProvider>,
+    <PullRequestLinkPreview
+      link={<a href={commentUrl}>#1</a>}
+      originalUrl={commentUrl}
+      target={{
+        environmentId: EnvironmentId.make("environment"),
+        input: { projectId: ProjectId.make("project"), repository: "owner/repo", number: 1 },
+      }}
+    />,
   );
 
   await userEvent.hover(screen.getByRole("link"));
 
-  await expect.element(page.getByText(/octocat\s*がコメントしました/)).toBeVisible();
+  await expect.element(page.getByText(/octocat\s*commented/)).toBeVisible();
 });
 
-it("shows when a pull request was opened in the active language", async () => {
+it("shows when a pull request was opened", async () => {
   setup({
     restoredPreview: {
       projectId: "project",
@@ -166,23 +159,19 @@ it("shows when a pull request was opened in the active language", async () => {
       createdAt: "2026-08-01T00:00:00Z",
     },
   });
-  const translations = await getTranslationsSnapshot("de");
   using _now = vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-08-03T00:00:00Z"));
   await using screen = await render(
-    <GTProvider locale="de" translations={translations}>
-      <PullRequestLinkPreview
-        link={<a href={known.url}>#1</a>}
-        originalUrl={known.url}
-        target={{
-          environmentId: EnvironmentId.make("environment"),
-          input: { projectId: ProjectId.make("project"), repository: "owner/repo", number: 1 },
-        }}
-      />
-    </GTProvider>,
+    <PullRequestLinkPreview
+      link={<a href={known.url}>#1</a>}
+      originalUrl={known.url}
+      target={{
+        environmentId: EnvironmentId.make("environment"),
+        input: { projectId: ProjectId.make("project"), repository: "owner/repo", number: 1 },
+      }}
+    />,
   );
 
   await userEvent.hover(screen.getByRole("link"));
 
-  await expect.element(page.getByText("eröffnet vor 2 T.", { exact: true })).toBeVisible();
-  expect(page.getByText(/\bopened\b/i).query()).toBeNull();
+  await expect.element(page.getByText("opened 2d ago", { exact: true })).toBeVisible();
 });

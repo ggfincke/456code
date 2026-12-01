@@ -30,12 +30,13 @@ vi.mock("../../../../packages/client-runtime/src/connection/driver.ts", async (i
   return { ...actual, layer: Layer.succeed(actual.ConnectionDriver, fakeDriver) };
 });
 
-it("keeps the search query and results after opening a result", async () => {
+it("keeps the Activity sidebar search query and results after opening a result", async () => {
   const first = threadWithHistory("search-first", 1);
   const second = threadWithHistory("search-second", 1);
   using _environment = installFakeEnvironment([first, second]);
   __setClientSettingsForTests({
     ...DEFAULT_CLIENT_SETTINGS,
+    legacySidebarEnabled: false,
     onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
   });
   using _auth = vi

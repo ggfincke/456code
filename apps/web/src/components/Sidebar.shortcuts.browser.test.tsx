@@ -104,7 +104,7 @@ it("leaves thread shortcuts and their hints to the preview when their rules excl
 });
 
 it("waits on thread navigation shortcuts while a confirmation dialog is open", async () => {
-  const [first, second] = [threadWithHistory("thread-a", 1), threadWithHistory("thread-b", 1)];
+  const [first, second] = [threadWithHistory("thread-b", 1), threadWithHistory("thread-a", 1)];
   using _environment = installFakeEnvironment([first, second]);
   using _platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("Linux x86_64");
   __setClientSettingsForTests({

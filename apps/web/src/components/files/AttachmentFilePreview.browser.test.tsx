@@ -681,7 +681,7 @@ describe("bounded binary previews", () => {
     }
   });
 
-  it("formats archive and SQLite counts and dates in the app language, not the browser's", async () => {
+  it("keeps archive and SQLite counts and dates in English with a saved German locale", async () => {
     const { persistence } = ensureLocalApi();
     let savedSettings: ClientSettings | null = null;
     using _readSettings = vi
@@ -728,12 +728,12 @@ describe("bounded binary previews", () => {
           </I18nProvider>,
         );
         await vi.waitFor(() => {
-          expect(screen.container.textContent).toContain("1.000 Einträge");
+          expect(screen.container.textContent).toContain("1,000 entries");
           expect(
             [...screen.container.querySelectorAll("tbody td")].map((cell) =>
               cell.textContent?.trim(),
             ),
-          ).toContain("25.11.2026");
+          ).toContain("11/25/2026");
         }, 10_000);
       }
       {
@@ -743,9 +743,9 @@ describe("bounded binary previews", () => {
           </I18nProvider>,
         );
         await vi.waitFor(() => {
-          expect(screen.container.textContent).toContain("items (1.050 Zeilen)");
-          expect(screen.container.textContent).toContain("1–50 von 1.050");
-          expect(screen.container.textContent).toContain("1.050 Zeilen · 1 Spalte");
+          expect(screen.container.textContent).toContain("items (1,050 rows)");
+          expect(screen.container.textContent).toContain("1–50 of 1,050");
+          expect(screen.container.textContent).toContain("1,050 rows · 1 column");
         }, 10_000);
       }
     } finally {
@@ -1331,7 +1331,7 @@ describe("large text preview recovery", () => {
     },
   );
 
-  it("formats the line count in the app language, not the browser's", async () => {
+  it("keeps line counts in English with a saved German locale", async () => {
     const { persistence } = ensureLocalApi();
     let savedSettings: ClientSettings | null = null;
     using _readSettings = vi
@@ -1358,7 +1358,7 @@ describe("large text preview recovery", () => {
         </I18nProvider>,
       );
       const status = () => screen.container.querySelector('[role="status"]')?.textContent ?? "";
-      await vi.waitFor(() => expect(status()).toMatch(/^1\.234 Zeilen/), 10_000);
+      await vi.waitFor(() => expect(status()).toMatch(/^1,234 lines/), 10_000);
     } finally {
       await setLanguage("en");
       __resetClientSettingsPersistenceForTests();
@@ -1700,7 +1700,7 @@ it("keeps an attachment URL when the parent passes a fresh asset object for the 
   }
 });
 
-it("groups a truncated attachment's byte count in the app language, not the browser's", async () => {
+it("keeps truncated attachment sizes in English with a saved German locale", async () => {
   const { persistence } = ensureLocalApi();
   let savedSettings: ClientSettings | null = null;
   using _readSettings = vi
@@ -1732,8 +1732,8 @@ it("groups a truncated attachment's byte count in the app language, not the brow
         />
       </I18nProvider>,
     );
-    const byteCount = () => /Datei mit (\S+) Byte/.exec(screen.container.textContent ?? "")?.[1];
-    await vi.waitFor(() => expect(byteCount()).toBe("2.345.678"), 10_000);
+    const byteCount = () => /a (\S+) byte file/.exec(screen.container.textContent ?? "")?.[1];
+    await vi.waitFor(() => expect(byteCount()).toBe("2,345,678"), 10_000);
   } finally {
     await setLanguage("en");
     __resetClientSettingsPersistenceForTests();

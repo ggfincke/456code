@@ -596,7 +596,7 @@ describe("sidebar thread menu on a phone", () => {
     await expect.element(screen.getByRole("button", { name: "Sheet closed" })).toBeInTheDocument();
   });
 
-  it("closes the sheet when Add project opens the picker, as New thread does", async () => {
+  it("closes the sheet when the empty sidebar opens the Add project picker", async () => {
     await using _viewport = await usePhoneViewport();
     vi.mocked(useProjects).mockReturnValue([]);
     vi.mocked(useQuietThreadShells).mockReturnValue([]);
@@ -618,14 +618,15 @@ describe("sidebar thread menu on a phone", () => {
       </SidebarProvider>,
     );
     await userEvent.click(screen.getByRole("button", { name: "Sheet closed" }));
-    await userEvent.click(screen.getByRole("button", { name: "Add project" }));
+    await expect.element(screen.getByRole("button", { name: "Sheet open" })).toBeInTheDocument();
+    await userEvent.click(screen.getByText("Add project", { exact: true }));
     expect(openCommandPalette).toHaveBeenCalledExactlyOnceWith({ open: "add-project" });
     await expect.element(screen.getByRole("button", { name: "Sheet closed" })).toBeInTheDocument();
   });
 });
 
 describe("sidebar selection menu", () => {
-  it("counts only the selected threads Settle will settle", async () => {
+  it("counts only the selected threads Archive will archive", async () => {
     const activeProject = project("active");
     const activeThread = threadShell(activeProject.id, 0);
     const settledThread = makeThreadFixture({
@@ -669,7 +670,7 @@ describe("sidebar selection menu", () => {
     await userEvent.click(screen.getByText("Thread 0").first(), { button: "right" });
     await vi.waitFor(() => expect(show).toHaveBeenCalledTimes(1));
     const settleItem = show.mock.lastCall?.[0].find((item: { id: string }) => item.id === "settle");
-    expect(settleItem?.label).toBe("Settle (1)");
+    expect(settleItem?.label).toBe("Archive (1)");
     selection.clearSelection();
   });
 });

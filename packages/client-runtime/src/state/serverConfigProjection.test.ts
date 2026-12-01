@@ -150,8 +150,8 @@ describe("applyServerConfigProjection hostPressureUpdated", () => {
       ({
         type: "snapshot",
         version: 1,
-        config: { environment: { capabilities: { hostPressure } } },
-      }) as ServerConfigStreamEvent;
+        config: { providers: [], environment: { capabilities: { hostPressure } } },
+      }) as unknown as ServerConfigStreamEvent;
     const snapshot = snapshotFrom(true);
     // Kept, not dropped: a session that drops it cannot replay the calm to a client still holding severe.
     const fresh = applyServerConfigProjection(Option.none(), snapshot);

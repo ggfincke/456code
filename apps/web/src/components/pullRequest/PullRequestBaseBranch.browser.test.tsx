@@ -12,7 +12,7 @@ import { startI18n, whenLocaleReady } from "~/i18n/runtime";
 import { ensureLocalApi } from "~/localApi";
 import { PullRequestBaseBranch } from "./PullRequestBaseBranch";
 
-it("groups the commits-behind count in the app language, not the browser's", async () => {
+it("groups the commits-behind count in the host locale for an unsupported saved language", async () => {
   const { persistence } = ensureLocalApi();
   let savedSettings: ClientSettings | null = null;
   using _readSettings = vi
@@ -30,12 +30,10 @@ it("groups the commits-behind count in the app language, not the browser's", asy
       await whenLocaleReady();
     });
   };
-  // Pick an app language whose grouping differs from the browser's, so the browser locale cannot pass.
-  const [language, expected] =
-    new Intl.NumberFormat().format(1234) === "1.234" ? ["en", "1,234"] : ["de", "1.234"];
+  const expected = new Intl.NumberFormat().format(1234);
   try {
     startI18n();
-    await setLanguage(language);
+    await setLanguage("de");
     await using screen = await render(
       <I18nProvider>
         <PullRequestBaseBranch

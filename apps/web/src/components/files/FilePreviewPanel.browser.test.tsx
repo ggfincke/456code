@@ -2166,7 +2166,7 @@ it("highlights Jupyter kernel languages while keeping labels and raw cells plain
   }
 });
 
-it("groups a truncated preview's byte count in the app language, not the browser's", async () => {
+it("keeps English byte grouping for a truncated preview with a saved German language preference", async () => {
   using _settings = setup();
   const { persistence } = ensureLocalApi();
   let savedSettings: ClientSettings | null = null;
@@ -2195,8 +2195,9 @@ it("groups a truncated preview's byte count in the app language, not the browser
       truncated: true,
     };
     await using screen = await render(<I18nProvider>{filePreview("flow.mmd")}</I18nProvider>);
-    const byteCount = () => /einer (\S+) Byte/.exec(screen.container.textContent ?? "")?.[1];
-    await vi.waitFor(() => expect(byteCount()).toBe("2.345.678"));
+    await expect
+      .element(screen.getByText("Preview limited to the first 1 MB of a 2,345,678 byte file."))
+      .toBeVisible();
   } finally {
     await setLanguage("en");
     __resetClientSettingsPersistenceForTests();

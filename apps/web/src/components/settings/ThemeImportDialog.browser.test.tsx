@@ -95,7 +95,7 @@ describe("ThemeImportDialog", () => {
     await expect.element(page.getByText("acme · 1 download", { exact: true })).toBeVisible();
   });
 
-  it("reformats the shown download count when the app language changes", async () => {
+  it("keeps the English download count when switching to an unsupported language", async () => {
     searchOpenVsxThemes.mockReset();
     searchOpenVsxThemes.mockResolvedValue([{ ...extension, downloadCount: 1_200_000 }]);
     const { persistence } = ensureLocalApi();
@@ -133,7 +133,7 @@ describe("ThemeImportDialog", () => {
       await expect.element(page.getByText("acme · 1.2M downloads", { exact: true })).toBeVisible();
 
       await setLanguage("ru");
-      await expect.element(page.getByText(/^acme · Скачиваний: 1,2\s+млн$/)).toBeVisible();
+      await expect.element(page.getByText("acme · 1.2M downloads", { exact: true })).toBeVisible();
     } finally {
       await setLanguage("en");
       __resetClientSettingsPersistenceForTests();

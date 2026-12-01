@@ -64,7 +64,7 @@ it("keeps a cached image out of view until it is fitted", async () => {
   await vi.waitFor(() => expect(image()?.getBoundingClientRect().width).toBeGreaterThan(400));
 });
 
-it("groups the image size in the app language, not the browser's", async () => {
+it("uses the host's number format for image dimensions with an unsupported saved language", async () => {
   const { persistence } = ensureLocalApi();
   let savedSettings: ClientSettings | null = null;
   using _readSettings = vi
@@ -93,7 +93,9 @@ it("groups the image size in the app language, not the browser's", async () => {
       </I18nProvider>,
       { container: host },
     );
-    await vi.waitFor(() => expect(host.textContent).toContain("1.600 × 900"));
+    await vi.waitFor(() =>
+      expect(host.textContent).toContain(`${new Intl.NumberFormat().format(1600)} × 900`),
+    );
   } finally {
     await setLanguage("en");
     __resetClientSettingsPersistenceForTests();
