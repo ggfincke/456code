@@ -27,21 +27,22 @@ describe("custom snooze calendar conversion", () => {
     expect(date.getDate()).toBe(16);
   });
 
-  it.each([
-    { language: SYSTEM_LANGUAGE, catalog: "en", dateLabel: "5 May" },
-    { language: "fr", catalog: "fr", dateLabel: "5 mai" },
-  ])("labels the picked date and time for the $language preference", (test) => {
-    const date = new Date(2027, 4, 5, 14, 30);
-    const { catalogLocale, formattingLocale } = resolveLocaleSelection(
-      test.language,
-      ["it-IT", "en-GB"],
-      SUPPORTED_LOCALES,
-      DEFAULT_LOCALE,
-    );
-    expect(catalogLocale).toBe(test.catalog);
-    expect(snoozePickerLabels(date, formattingLocale, true)).toEqual({
-      date: test.dateLabel,
-      time: "14:30",
-    });
-  });
+  it.each([SYSTEM_LANGUAGE, "fr"])(
+    "uses the supported device locale for the %s preference",
+    (language) => {
+      const date = new Date(2027, 4, 5, 14, 30);
+      const { catalogLocale, formattingLocale } = resolveLocaleSelection(
+        language,
+        ["it-IT", "en-GB"],
+        SUPPORTED_LOCALES,
+        DEFAULT_LOCALE,
+      );
+      expect(catalogLocale).toBe("en");
+      expect(formattingLocale).toBe("en-GB");
+      expect(snoozePickerLabels(date, formattingLocale, true)).toEqual({
+        date: "5 May",
+        time: "14:30",
+      });
+    },
+  );
 });
