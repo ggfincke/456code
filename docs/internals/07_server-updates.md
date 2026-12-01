@@ -1,10 +1,9 @@
 # Server updates
 
-456code removed upstream's background service and its launcher-driven updates. A server updates
+456code removed upstream's background service, its launcher and launcher-driven updates. A server updates
 only with the desktop app hosting it, from a build staged on the same machine
 ([staged updates](../operations/release.md#staged-updates));
-[ReleaseUpdates](../../apps/server/src/fincke/ReleaseUpdates.ts) refuses every other request. The
-upstream service launcher remains in the tree, dormant.
+[ReleaseUpdates](../../apps/server/src/fincke/ReleaseUpdates.ts) refuses every other request.
 
 ## Client acknowledgement
 

@@ -1,6 +1,6 @@
 // apps/server/src/bin.ts
-// starts the service launcher or loads the cli outside its module graph
-// @effect-diagnostics nodeBuiltinImport:off -- The service launcher starts before the CLI runtime.
+// starts the process launcher or loads the cli outside its module graph
+// @effect-diagnostics nodeBuiltinImport:off -- The process launcher starts before the CLI runtime.
 import * as NodeModule from "node:module";
 import * as NodeSea from "node:sea";
 import * as NodeURL from "node:url";
@@ -47,12 +47,7 @@ if (
   process.stdout.on("error", ignoreOutputError);
   process.stderr.on("error", ignoreOutputError);
 
-  // The launcher owns shutdown until its child exits, so it bypasses the Effect CLI runtime.
-  // The service unit passes no arguments; flags and help go through the full CLI.
-  if (process.argv[2] === "__service-launcher" && process.argv.length === 3) {
-    const { runServiceLauncherCli } = await import("./cli/serviceLauncher.ts");
-    await runServiceLauncherCli();
-  } else if (process.argv[2] === "__process-launcher") {
+  if (process.argv[2] === "__process-launcher") {
     // Single executables host the launcher here; other builds start process-launcher.mjs directly.
     const { runProcessLauncher } = await import("./process/processLauncherWorker.ts");
     runProcessLauncher();

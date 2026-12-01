@@ -44,7 +44,7 @@
       "ignore": [".knip-test-*/**"],
     },
     "apps/server": {
-      // Vite+ pack entries and the launcher used by installed background services.
+      // Vite+ pack entries, including the process launcher.
       "entry": [
         "src/bin.ts!",
         "src/claude-history-worker.ts!",
