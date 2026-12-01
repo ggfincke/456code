@@ -9,8 +9,6 @@
     "dev:client:reset": "APP_VARIANT=development expo start --dev-client --scheme t3code-dev --clear --lan",
     "dev:client:preview-env": "eas env:exec preview 'EXPO_NO_DOTENV=1 APP_VARIANT=development expo start --dev-client --scheme t3code-dev --lan --port 0'",
     "dev:client:preview": "eas env:exec preview 'EXPO_NO_DOTENV=1 APP_VARIANT=preview expo start --dev-client --scheme t3code-preview --lan'",
-    "i18n:generate": "gt generate",
-    "i18n:translate": "gt translate",
     "start": "expo start",
     "start:dev": "APP_VARIANT=development expo start",
     "start:preview": "APP_VARIANT=preview expo start",
@@ -137,7 +135,6 @@
     "@types/react-dom": "catalog:",
     "aws4fetch": "1.0.20",
     "babel-preset-expo": "~58.0.26",
-    "gt": "2.27.0",
     "jsdom": "^30.0.1",
     "nitrogen": "0.37.2",
     "tailwindcss": "^4.0.0"
