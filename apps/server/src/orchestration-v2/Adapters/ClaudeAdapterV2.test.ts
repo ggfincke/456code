@@ -9162,18 +9162,17 @@ describe("ClaudeAdapterV2 background wake turns", () => {
   );
 
   it.effect.each([
-    { runtimeMode: "auto", modelHasAuto: true, changes: ["auto", "plan"], asks: false },
+    { runtimeMode: "auto", modelHasAuto: true, changes: ["auto", "plan"] },
     {
       runtimeMode: "full-access",
       modelHasAuto: true,
       changes: ["bypassPermissions", "plan"],
-      asks: true,
     },
     // Like the CLI at launch, a model without Auto runs in default, which asks.
-    { runtimeMode: "auto", modelHasAuto: false, changes: ["auto", "default", "plan"], asks: true },
+    { runtimeMode: "auto", modelHasAuto: false, changes: ["auto", "default", "plan"] },
   ] as const)(
     "switches $runtimeMode Plan in and out on a process running a background shell (Auto: $modelHasAuto)",
-    ({ runtimeMode, modelHasAuto, changes, asks }) =>
+    ({ runtimeMode, modelHasAuto, changes }) =>
       Effect.scoped(
         Effect.gen(function* () {
           const harness = yield* makeWakeHarnessWithOptions({
@@ -9239,14 +9238,12 @@ describe("ClaudeAdapterV2 background wake turns", () => {
             ),
             Fiber.join(decision).pipe(Effect.map(() => ({ type: "decision" }) as const)),
           );
-          assert.equal(first.type, asks ? "request" : "decision");
-          if (first.type === "request") {
-            yield* harness.runtime.respondToRuntimeRequest({
-              requestId: first.event.runtimeRequest.id,
-              decision: "decline",
-            });
-            yield* Fiber.join(decision);
-          }
+          if (first.type !== "request") assert.fail("Claude forwarded this tool for user approval");
+          yield* harness.runtime.respondToRuntimeRequest({
+            requestId: first.event.runtimeRequest.id,
+            decision: "decline",
+          });
+          assert.equal((yield* Fiber.join(decision))?.behavior, "deny");
           yield* settle;
           yield* harness.runtime.startTurn(turn(3, "plan"));
           yield* settle;
