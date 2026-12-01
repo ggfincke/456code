@@ -290,6 +290,18 @@ it.effect("cancels a dispatched native prompt and accepts the next turn", () =>
   }).pipe(Effect.scoped, Effect.provide(testLayer), TestClock.withLive),
 );
 
+it.effect("reports why Coral failed a prompt", () =>
+  Effect.gen(function* () {
+    const f = yield* fixture({ T3_ACP_FAIL_PROMPT: "1" });
+    const active = yield* f.open(ThreadId.make("coral-prompt-failure"));
+    yield* active.session.startTurn(yield* active.turn(1, "Hello"));
+    expect(yield* active.waitFor(terminal)).toMatchObject({
+      status: "failed",
+      failure: { class: "provider_error", code: "-32603", message: "Mock prompt failure" },
+    });
+  }).pipe(Effect.scoped, Effect.provide(testLayer), TestClock.withLive),
+);
+
 it.effect("fails required authentication before creating a session", () =>
   Effect.gen(function* () {
     const f = yield* fixture({ T3_ACP_CORAL_REQUIRE_AUTH: "1" });
