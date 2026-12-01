@@ -118,8 +118,6 @@ const defaultClaudeSettings: ClaudeSettings = Schema.decodeSync(ClaudeSettings)(
 const decodeCodexSettings = Schema.decodeSync(CodexSettings);
 const defaultCodexSettings: CodexSettings = Schema.decodeSync(CodexSettings)({});
 
-process.env.T3CODE_CURSOR_ENABLED = "1";
-
 const encoder = new TextEncoder();
 const TEST_EPOCH = DateTime.makeUnsafe("1970-01-01T00:00:00.000Z");
 const withBundledCompatibility = (snapshot: ServerProvider) =>
@@ -1251,8 +1249,8 @@ it.layer(
 
     it("preserves previously discovered provider models when a refresh returns none", () => {
       const previousProvider = {
-        instanceId: ProviderInstanceId.make("cursor"),
-        driver: ProviderDriverKind.make("cursor"),
+        instanceId: ProviderInstanceId.make("muse"),
+        driver: ProviderDriverKind.make("muse"),
         status: "ready",
         enabled: true,
         installed: true,
@@ -1431,7 +1429,7 @@ it.layer(
     });
 
     it.each([
-      ["cursor", "error"],
+      ["opencode", "error"],
       ["muse", "error"],
       ["fx", "warning"],
     ] as const)("drops %s models a completed listing no longer returns", (driver, failedStatus) => {
@@ -2454,8 +2452,8 @@ it.layer(
 
     it("fills missing capabilities from the previous provider snapshot", () => {
       const previousProvider = {
-        instanceId: ProviderInstanceId.make("cursor"),
-        driver: ProviderDriverKind.make("cursor"),
+        instanceId: ProviderInstanceId.make("opencode"),
+        driver: ProviderDriverKind.make("opencode"),
         status: "ready",
         enabled: true,
         installed: true,
@@ -3869,11 +3867,11 @@ it.layer(
 
     it.effect("persists the merged snapshot when a live update has empty models", () =>
       Effect.gen(function* () {
-        const cursorDriver = ProviderDriverKind.make("cursor");
-        const cursorInstanceId = ProviderInstanceId.make("cursor");
+        const openCodeDriver = ProviderDriverKind.make("opencode");
+        const openCodeInstanceId = ProviderInstanceId.make("opencode");
         const initialProvider = {
-          instanceId: cursorInstanceId,
-          driver: cursorDriver,
+          instanceId: openCodeInstanceId,
+          driver: openCodeDriver,
           status: "ready",
           enabled: true,
           installed: true,
@@ -3905,11 +3903,11 @@ it.layer(
         } satisfies ServerProvider;
         const changes = yield* PubSub.unbounded<ServerProvider>();
         const instance = {
-          instanceId: cursorInstanceId,
-          driverKind: cursorDriver,
+          instanceId: openCodeInstanceId,
+          driverKind: openCodeDriver,
           continuationIdentity: {
-            driverKind: cursorDriver,
-            continuationKey: "cursor:instance:cursor",
+            driverKind: openCodeDriver,
+            continuationKey: "opencode:instance:opencode",
           },
           displayName: undefined,
           enabled: true,
@@ -3917,7 +3915,7 @@ it.layer(
             resolveMaintenance: () =>
               Effect.succeed(
                 makeManualOnlyProviderMaintenanceCapabilities({
-                  provider: cursorDriver,
+                  provider: openCodeDriver,
                   packageName: null,
                 }),
               ),
@@ -3933,7 +3931,7 @@ it.layer(
           ProviderInstanceRegistry.ProviderInstanceRegistry,
           {
             getInstance: (instanceId) =>
-              Effect.succeed(instanceId === cursorInstanceId ? instance : undefined),
+              Effect.succeed(instanceId === openCodeInstanceId ? instance : undefined),
             listInstances: Effect.succeed([instance]),
             listUnavailable: Effect.succeed([]),
             streamChanges: Stream.empty,
@@ -3963,7 +3961,7 @@ it.layer(
           const config = yield* ServerConfig.ServerConfig;
           const filePath = yield* resolveProviderStatusCachePath({
             cacheDir: config.providerStatusCacheDir,
-            instanceId: cursorInstanceId,
+            instanceId: openCodeInstanceId,
           });
 
           assert.deepStrictEqual((yield* registry.getProviders)[0]?.models, [
@@ -4442,7 +4440,7 @@ it.layer(
           decodeServerSettings(
             deepMerge(encodedDefaultServerSettings, {
               providerInstances: {
-                ...disabledDefaultSlots("claudeAgent", "cursor", "grok", "opencode"),
+                ...disabledDefaultSlots("claudeAgent", "opencode"),
                 [ProviderInstanceId.make("codex")]: {
                   driver: ProviderDriverKind.make("codex"),
                   enabled: true,
@@ -4545,7 +4543,7 @@ it.layer(
           );
           yield* serverSettings.updateSettings({
             providerInstances: {
-              ...disabledDefaultSlots("claudeAgent", "cursor", "grok", "opencode"),
+              ...disabledDefaultSlots("claudeAgent", "opencode"),
               [ProviderInstanceId.make("codex")]: {
                 driver: ProviderDriverKind.make("codex"),
                 enabled: true,
@@ -4575,7 +4573,7 @@ it.layer(
           decodeServerSettings(
             deepMerge(encodedDefaultServerSettings, {
               providerInstances: {
-                ...disabledDefaultSlots("codex", "claudeAgent", "cursor", "opencode"),
+                ...disabledDefaultSlots("codex", "claudeAgent", "opencode"),
                 grok_work: { driver: "grok", enabled: true, config: { binaryPath: "/opt/grok" } },
                 ghost_main: {
                   driver: "ghostDriver",
@@ -4651,13 +4649,7 @@ it.layer(
               availability: "unavailable",
             },
           );
-          assert.include(
-            providers.find((provider) => provider.instanceId === "cursor"),
-            {
-              driver: ProviderDriverKind.make("cursor"),
-              displayName: "Cursor",
-            },
-          );
+          assert.isFalse(providers.some((provider) => provider.instanceId === "cursor"));
         }).pipe(Effect.provide(runtimeServices));
       }),
     );
@@ -4666,16 +4658,7 @@ it.layer(
       decodeServerSettings({
         ...encodedDefaultServerSettings,
         providerInstances: {
-          ...disabledDefaultSlots(
-            "codex",
-            "claudeAgent",
-            "cursor",
-            "grok",
-            "opencode",
-            "antigravity",
-            "pi",
-            "muse",
-          ),
+          ...disabledDefaultSlots("codex", "claudeAgent", "opencode", "antigravity", "pi", "muse"),
           ...(instanceId ? { [instanceId]: { driver: "ghostDriver" } } : {}),
         },
       });

@@ -1,6 +1,7 @@
 import {
   worstHostPressureLevel,
   applyServerProviderDeltas,
+  isRetiredProviderDriver,
   type ServerConfig,
   type ServerConfigStreamEvent,
 } from "@t3tools/contracts";
@@ -77,6 +78,26 @@ export function reuseUnchanged<T>(previous: unknown, next: T): T {
 
 type ServerProviders = ServerConfig["providers"];
 
+/** Older servers and caches can still advertise retired drivers as installed and enabled. */
+export function withoutRetiredProviders<
+  T extends { readonly providers: ReadonlyArray<{ readonly driver: string }> },
+>(snapshot: T): T {
+  if (!snapshot.providers.some((provider) => isRetiredProviderDriver(provider.driver))) {
+    return snapshot;
+  }
+  return {
+    ...snapshot,
+    providers: snapshot.providers.filter((provider) => !isRetiredProviderDriver(provider.driver)),
+  };
+}
+
+function currentProviderStatusEvent<
+  T extends Extract<ServerConfigStreamEvent, { type: "providerStatuses" | "providerStatusDeltas" }>,
+>(event: T): T {
+  const payload = withoutRetiredProviders(event.payload);
+  return payload === event.payload ? event : { ...event, payload };
+}
+
 /**
  * A provider sent with a catalog digest comes without its slash commands and skills. Keep the
  * lists this client holds, stale ones too, until it loads the lists the digest stands for.
@@ -109,6 +130,7 @@ export function applyServerConfigProjection(
 ): Option.Option<ServerConfigProjection> {
   switch (event.type) {
     case "snapshot": {
+      const incoming = withoutRetiredProviders(event.config);
       // Wire snapshots never contain published themes. Keep the previous set
       // until the server sends its authoritative theme event.
       const carriedThemes = Option.isSome(current)
@@ -120,14 +142,14 @@ export function applyServerConfigProjection(
       // A server without the event would never clear carried pressure.
       const heldPressure = Option.isSome(current) ? current.value.config.hostPressure : undefined;
       const carriedPressure =
-        heldPressure !== undefined && event.config.environment.capabilities.hostPressure === true
+        heldPressure !== undefined && incoming.environment.capabilities.hostPressure === true
           ? heldPressure
           : undefined;
       const config: ServerConfig = {
-        ...event.config,
+        ...incoming,
         providers: withHeldProviderCatalogs(
           Option.getOrUndefined(current)?.config.providers,
-          event.config.providers,
+          incoming.providers,
         ),
         ...(carriedThemes === undefined ? {} : { environmentThemes: carriedThemes }),
         ...(carriedSources === undefined ? {} : { usageLimitSources: carriedSources }),
@@ -136,7 +158,7 @@ export function applyServerConfigProjection(
       return Option.some({
         // Every reconnect re-sends the whole config, usually unchanged apart from timestamps.
         config: Option.isSome(current) ? reuseUnchanged(current.value.config, config) : config,
-        latestEvent: event,
+        latestEvent: incoming === event.config ? event : { ...event, config: incoming },
         source: "live" as const,
       });
     }
@@ -151,22 +173,24 @@ export function applyServerConfigProjection(
         source: "live",
       }));
     case "providerStatuses":
-    case "providerStatusDeltas":
+    case "providerStatusDeltas": {
+      const status = currentProviderStatusEvent(event);
       return Option.map(current, (projection) => {
         const previous = projection.config.providers;
         const providers =
-          event.type === "providerStatuses"
-            ? event.payload.providers
-            : applyServerProviderDeltas(previous, event.payload.providers);
+          status.type === "providerStatuses"
+            ? status.payload.providers
+            : applyServerProviderDeltas(previous, status.payload.providers);
         return {
           config: {
             ...projection.config,
             providers: reuseUnchanged(previous, withHeldProviderCatalogs(previous, providers)),
           },
-          latestEvent: event,
+          latestEvent: status,
           source: "live",
         };
       });
+    }
     case "settingsUpdated":
       return Option.map(current, (projection) => {
         const settings = reuseUnchanged(projection.config.settings, event.payload.settings);

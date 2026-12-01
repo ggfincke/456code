@@ -108,9 +108,9 @@ The fork integrates `v0.1.14-nightly.20261201.5550` from `1af2eb8b198641023171fd
 
 The update preserves the fork's Projects and Activity sidebar views, native iPhone client and Mac hosting choice. Private connections, approvals and reconnects continue to use the environment server. Device-panel Android emulators remain available. Product analytics, activity publishing, feedback submission to T3, hosted pairing, Android client delivery and upstream release feeds remain excluded. Desktop and iPhone updates continue to use fork-staged builds.
 
-Codex, Claude, Coral, Copilot and Antigravity retain their existing integration paths. Coral keeps hosted model options. The standalone Grok ACP driver is retired. Cursor retains its public name, instance IDs and SDK. The server gates local usage-history reads and eligible account metadata reads behind per-instance permission. MCP OAuth and user-directed thread handoffs communicate with the configured provider or linked host.
+Codex, Claude, Coral, Copilot and Antigravity retain their existing integration paths. Coral keeps hosted model options. The standalone Grok ACP and Cursor SDK providers are retired. Saved threads remain readable. The server gates local usage-history reads and eligible account metadata reads behind per-instance permission. MCP OAuth and user-directed thread handoffs communicate with the configured provider or linked host.
 
-The server and affected ACP, core, Cursor and OpenCode packages passed scoped typechecks. Focused tests covered provider discovery, Coral queues, Cursor auth, MCP tool exposure, startup and pricing. These checks used disposable state. Native Mac, iPhone, iPad, browser and live host-to-host handoff acceptance were outside this source verification.
+The server and affected ACP, core and OpenCode packages passed scoped typechecks. Focused tests covered provider discovery, Coral queues, MCP tool exposure, startup and pricing. These checks used disposable state. Native Mac, iPhone, iPad, browser and live host-to-host handoff acceptance were outside this source verification.
 
 ## November 25 update (v0.1.12)
 

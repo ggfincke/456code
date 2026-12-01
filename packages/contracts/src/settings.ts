@@ -1713,7 +1713,7 @@ export const providerInstanceConfigEnabledFlag = (config: unknown): boolean | un
 
 // Must match each driver's enabled decoding default.
 const DEFAULT_DISABLED_PROVIDER_DRIVERS: ReadonlySet<ProviderDriverKind> = new Set(
-  ["cursor", "coral", "fx", "kiro", "muse", "pi", "opencode", "antigravity"].map((driver) =>
+  ["coral", "fx", "kiro", "muse", "pi", "opencode", "antigravity"].map((driver) =>
     ProviderDriverKind.make(driver),
   ),
 );
@@ -1728,10 +1728,13 @@ export const isUnconfiguredDefaultInstanceEnabled = (instanceId: ProviderInstanc
 const defaultEnabledForDriver = (driver: ProviderDriverKind): boolean =>
   !DEFAULT_DISABLED_PROVIDER_DRIVERS.has(driver);
 
+export const isRetiredProviderDriver = (driver: string): boolean =>
+  driver === "cursor" || driver === "grok";
+
 export const resolveProviderInstanceEnabled = (
   instance: Pick<ProviderInstanceConfig, "driver" | "enabled" | "config">,
 ): boolean => {
-  if (instance.driver === "grok") return false;
+  if (isRetiredProviderDriver(instance.driver)) return false;
   const configEnabled = providerInstanceConfigEnabledFlag(instance.config);
   if (instance.enabled === false || configEnabled === false) {
     return false;
@@ -1747,7 +1750,7 @@ export const resolveProjectProviderInstanceEnabled = (
   const instanceConfig = Object.hasOwn(settings.providerInstances, instanceId)
     ? settings.providerInstances[instanceId]
     : undefined;
-  if (instanceConfig?.driver === "grok") return false;
+  if (isRetiredProviderDriver(instanceConfig?.driver ?? instanceId)) return false;
   const override =
     projectId === null
       ? undefined

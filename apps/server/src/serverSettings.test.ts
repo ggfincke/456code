@@ -1036,15 +1036,13 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
       assert.deepEqual(settings.providerInstances[ProviderInstanceId.make("cursor_work")], {
         driver: ProviderDriverKind.make("cursor"),
         displayName: "Cursor",
-        enabled: true,
         config: { customModels: ["saved-sdk-model"] },
       });
       assert.equal(
         settings.providerInstances[ProviderInstanceId.make("cursor_custom")]?.displayName,
         "Work account",
       );
-      assert.equal(settings.defaultModelSelection?.instanceId, "cursor_work");
-      assert.equal(settings.defaultModelSelection?.model, "auto");
+      assert.isNull(settings.defaultModelSelection);
       assert.equal(settings.textGenerationModelSelection.instanceId, "codex");
       const legacy = settings.providerInstances[ProviderInstanceId.make("grok_work")];
       assert.deepEqual(legacy, {
@@ -1054,7 +1052,11 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
       });
       assert.isFalse(resolveProviderInstanceEnabled(legacy!));
 
-      assert.isTrue(settings.providerInstances[ProviderInstanceId.make("cursor")]?.enabled);
+      assert.isFalse(
+        resolveProviderInstanceEnabled(
+          settings.providerInstances[ProviderInstanceId.make("cursor_work")]!,
+        ),
+      );
       const unused = settings.providerInstances[ProviderInstanceId.make("opencode_unused")];
       assert.isDefined(unused);
       assert.isFalse(resolveProviderInstanceEnabled(unused));
@@ -3504,7 +3506,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
   (it) => {
     const claude = ProviderDriverKind.make("claudeAgent");
     const codex = ProviderDriverKind.make("codex");
-    const cursor = ProviderDriverKind.make("cursor");
+    const opencode = ProviderDriverKind.make("opencode");
     const bedrock = { name: "CLAUDE_CODE_USE_BEDROCK", value: "1", sensitive: false };
     const policy: ManagedPolicyDocument = {
       schemaVersion: 1,
@@ -3529,40 +3531,43 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
         const service = yield* ServerSettingsModule.ServerSettingsService;
         const config = yield* ServerConfig.ServerConfig;
         const fs = yield* FileSystem.FileSystem;
-        const cursorId = ProviderInstanceId.make("cursor_work");
+        const opencodeId = ProviderInstanceId.make("opencode_work");
         yield* fs.writeFileString(
           config.settingsPath,
           JSON.stringify({
             providerInstances: {
-              [cursorId]: { driver: cursor, enabled: true },
+              [opencodeId]: { driver: opencode, enabled: true },
               // A default instance id is no proof of its driver.
-              codex: { driver: cursor, enabled: true },
+              codex: { driver: opencode, enabled: true },
             },
-            textGenerationModelSelection: { instanceId: cursorId, model: "auto" },
+            textGenerationModelSelection: { instanceId: opencodeId, model: "auto" },
           }),
         );
 
         const settings = yield* service.getSettings;
         // Never deleted: the instance stays for its threads, and the registry shows it unavailable.
-        assert.equal(settings.providerInstances[cursorId]?.driver, cursor);
+        assert.equal(settings.providerInstances[opencodeId]?.driver, opencode);
         // Built-in text generation does not fall back onto a disallowed driver either.
         assert.equal(settings.textGenerationModelSelection.instanceId, "claudeAgent");
 
         const rejected = yield* service
           .updateProviderInstance({
             operation: "create",
-            instanceId: ProviderInstanceId.make("cursor_new"),
-            instance: { driver: cursor, enabled: true },
+            instanceId: ProviderInstanceId.make("opencode_new"),
+            instance: { driver: opencode, enabled: true },
           })
           .pipe(Effect.flip);
         assert.equal(rejected.operation, "use-disallowed-provider");
-        assert.equal(rejected.message, "Example Corp's policy does not allow the Cursor provider.");
+        assert.equal(
+          rejected.message,
+          "Example Corp's policy does not allow the OpenCode provider.",
+        );
         // Switching it on for one project is enabling it too.
         const perProject = yield* service
           .updateSettings({
             projectSettingsOverrides: {
               [ProjectId.make("project-a")]: {
-                providerInstances: { [cursorId]: { enabled: true } },
+                providerInstances: { [opencodeId]: { enabled: true } },
               },
             },
           })
@@ -3572,18 +3577,18 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
         // The client echoes a default instance that was running before it was configured.
         yield* service.updateProviderInstance({
           operation: "upsert",
-          instanceId: ProviderInstanceId.make("cursor"),
-          instance: { driver: cursor, enabled: true },
+          instanceId: ProviderInstanceId.make("opencode"),
+          instance: { driver: opencode, enabled: true },
         });
 
         // Turning it off, or removing it, is still the user's call.
         yield* service.updateProviderInstance({
           operation: "upsert",
-          instanceId: cursorId,
-          instance: { driver: cursor, enabled: false },
+          instanceId: opencodeId,
+          instance: { driver: opencode, enabled: false },
         });
-        yield* service.updateProviderInstance({ operation: "remove", instanceId: cursorId });
-        assert.isUndefined((yield* service.getSettings).providerInstances[cursorId]);
+        yield* service.updateProviderInstance({ operation: "remove", instanceId: opencodeId });
+        assert.isUndefined((yield* service.getSettings).providerInstances[opencodeId]);
       }).pipe(Effect.provide(layerServerSettings(policy))),
     );
 

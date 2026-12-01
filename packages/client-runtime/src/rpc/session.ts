@@ -378,7 +378,11 @@ export const make = Effect.fn("RpcSessionFactory.make")(function* (
                   : Option.getOrUndefined(current)?.pressureEvent,
             } satisfies ServerConfigReplayState;
             return [
-              Option.some({ event, replay: next, revision: next.revision }),
+              Option.some({
+                event: projection.value.latestEvent,
+                replay: next,
+                revision: next.revision,
+              }),
               Option.some(next),
             ] as const;
           });
@@ -386,7 +390,7 @@ export const make = Effect.fn("RpcSessionFactory.make")(function* (
           if (!isInitialConfig && Option.isSome(buffered)) {
             yield* PubSub.publish(serverConfigUpdates, buffered.value);
           }
-          if (event.type === "snapshot") {
+          if (event.type === "snapshot" && Option.isSome(buffered)) {
             // Later snapshots may repeat the first one's serverTime. Record
             // before readiness so the first timers already use its clock.
             if (isInitialConfig) {
@@ -397,7 +401,7 @@ export const make = Effect.fn("RpcSessionFactory.make")(function* (
                 receivedAtMs: yield* Clock.currentTimeMillis,
               });
             }
-            yield* Deferred.succeed(initialConfigDeferred, event.config);
+            yield* Deferred.succeed(initialConfigDeferred, buffered.value.replay.projection.config);
           }
         }),
       ),

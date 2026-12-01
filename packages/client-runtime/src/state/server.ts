@@ -77,6 +77,7 @@ import {
   reuseUnchanged,
   type ServerConfigProjection,
   withoutEnvironmentThemes,
+  withoutRetiredProviders,
 } from "./serverConfigProjection.ts";
 import { mFallback, msg } from "gt-i18n";
 import type { MFunctionType } from "gt-i18n/types";
@@ -599,11 +600,10 @@ export const makeEnvironmentServerConfigState = Effect.fn("EnvironmentServerConf
       ),
     );
     const state = yield* SubscriptionRef.make<Option.Option<ServerConfigProjection>>(
-      Option.map(cachedConfig, (cached) => ({
-        config: withoutEnvironmentThemes(cached),
-        latestEvent: cachedConfigSnapshotEvent(withoutEnvironmentThemes(cached)),
-        source: "cache" as const,
-      })),
+      Option.map(cachedConfig, (cached) => {
+        const config = withoutRetiredProviders(withoutEnvironmentThemes(cached));
+        return { config, latestEvent: cachedConfigSnapshotEvent(config), source: "cache" as const };
+      }),
     );
     const persistence = yield* Queue.sliding<ServerConfig>(1);
     const pendingPersistence = yield* Ref.make<Option.Option<ServerConfig>>(Option.none());

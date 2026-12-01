@@ -35,7 +35,7 @@ The Mac app connects to furnace by default. You can enable a local Mac environme
 
 ## Providers
 
-Configure an authenticated provider on the host that will run your threads. The provider guides cover [Codex](./providers-codex.md), [Claude](./providers-claude.md), [Coral](../operations/coral-setup.md), [Antigravity](./providers-antigravity.md), [Cursor](./cursor.md) and [ACP providers](./providers-acp.md), including GitHub Copilot.
+Configure an authenticated provider on the host that will run your threads. The provider guides cover [Codex](./providers-codex.md), [Claude](./providers-claude.md), [Coral](../operations/coral-setup.md), [Antigravity](./providers-antigravity.md) and [ACP providers](./providers-acp.md), including GitHub Copilot.
 
 ### Provider check timeouts
 
@@ -63,7 +63,6 @@ greater than 2147483647; unset or invalid values keep the defaults.
 | ------------------- | -------------------------------------- |
 | Codex               | `T3CODE_CODEX_PROBE_TIMEOUT_MS`        |
 | Claude              | `T3CODE_CLAUDE_PROBE_TIMEOUT_MS`       |
-| Cursor              | `T3CODE_CURSOR_PROBE_TIMEOUT_MS`       |
 | Antigravity         | `T3CODE_ANTIGRAVITY_PROBE_TIMEOUT_MS`  |
 | Kiro                | `T3CODE_KIRO_PROBE_TIMEOUT_MS`         |
 | fx                  | `T3CODE_FX_PROBE_TIMEOUT_MS`           |

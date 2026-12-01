@@ -64,7 +64,7 @@ Set `"enabled": false` on a server to switch it off without removing it. The nam
 `t3-code-direct` are taken by 456code's own servers.
 
 These servers come on top of the ones each agent loads from its own config, which 456code never
-edits. Claude, Codex, Cursor, OpenCode and the ACP agents (such as Kiro and Antigravity) get
+edits. Claude, Codex, OpenCode and the ACP agents (such as Kiro and Antigravity) get
 them; an ACP agent that doesn't support URL servers gets only the command ones. OpenCode 1.x gets
 them only when 456code starts the OpenCode server, not on one set by URL. Muse Code and Pi aren't
 supported yet.

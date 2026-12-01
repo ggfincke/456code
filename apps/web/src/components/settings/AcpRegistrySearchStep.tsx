@@ -1,6 +1,7 @@
 import { pipe } from "effect/Function";
 import {
   ACP_REGISTRY_MAX_AGENTS,
+  isRetiredProviderDriver,
   ACP_REGISTRY_SEARCH_QUERY_MAX_LENGTH,
   AuthProvidersManageScope,
 } from "@t3tools/contracts";
@@ -41,9 +42,10 @@ function errorMessage(error: unknown): string {
 }
 
 const ACP_REGISTRY_SEARCH_DEBOUNCE_MS = 300;
-const FIRST_CLASS_REGISTRY_AGENT_IDS = new Set(
-  providerClients.definitions.flatMap((definition) => definition.acpRegistryAgentIds ?? []),
-);
+const HIDDEN_REGISTRY_AGENT_IDS = new Set([
+  "grok-build",
+  ...providerClients.definitions.flatMap((definition) => definition.acpRegistryAgentIds ?? []),
+]);
 
 function applyAcpRegistryPrepareResult(
   agent: AcpRegistrySearchAgent,
@@ -162,7 +164,9 @@ export function AcpRegistrySearchStep({
   };
 
   const results =
-    search.data?.agents.filter((agent) => !FIRST_CLASS_REGISTRY_AGENT_IDS.has(agent.id)) ?? null;
+    search.data?.agents.filter(
+      (agent) => !isRetiredProviderDriver(agent.id) && !HIDDEN_REGISTRY_AGENT_IDS.has(agent.id),
+    ) ?? null;
   const isInitialSearch = search.isPending && results === null;
   const isRefreshing = search.isPending && results !== null;
   const resultCount = results?.length ?? 0;

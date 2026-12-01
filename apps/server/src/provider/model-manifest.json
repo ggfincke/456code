@@ -33,16 +33,6 @@
       ]
     },
     {
-      "driver": "cursor",
-      "t3CodeRange": ">=0.0.42",
-      "versionPattern": "^(\\d{4}\\.\\d{2}\\.\\d{2})-[a-f0-9]+$",
-      "recommendedRange": ">=2026.05.09",
-      "ranges": [
-        { "range": ">=2026.05.09", "status": "supported" },
-        { "range": "<2026.05.09", "status": "unknown" }
-      ]
-    },
-    {
       "driver": "opencode",
       "t3CodeRange": ">=0.0.42 <0.0.46",
       "recommendedRange": ">=1.14.19 <2.0.0",

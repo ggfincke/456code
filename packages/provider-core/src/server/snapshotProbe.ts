@@ -272,21 +272,6 @@ export function buildSelectOptionDescriptor(input: {
   };
 }
 
-export function buildBooleanOptionDescriptor(input: {
-  readonly id: string;
-  readonly label: string;
-  readonly currentValue?: boolean;
-  readonly description?: string;
-}) {
-  return {
-    id: input.id,
-    label: input.label,
-    type: "boolean" as const,
-    ...(input.description ? { description: input.description } : {}),
-    ...(typeof input.currentValue === "boolean" ? { currentValue: input.currentValue } : {}),
-  };
-}
-
 export function buildServerProvider(input: {
   driver?: ProviderDriverKind;
   presentation: ServerProviderPresentation;

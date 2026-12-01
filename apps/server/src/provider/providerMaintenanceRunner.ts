@@ -603,7 +603,7 @@ export const make = Effect.fn("ProviderMaintenanceRunner.make")(function* () {
               instanceId,
               "post-update",
             );
-            // Cursor about probes can fail transiently; missing versions alone do not imply failure.
+            // a transient probe failure can leave the version unknown
             const couldNotVerify =
               verifiedProviders.length === 0 ||
               verifiedProviders.some((verifiedProvider) => {

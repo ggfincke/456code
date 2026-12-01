@@ -16,6 +16,7 @@ import type {
 import {
   isManagedDriverAllowed,
   isProviderDriverKind,
+  isRetiredProviderDriver,
   resolveProjectProviderInstanceEnabled,
 } from "@t3tools/contracts";
 import {
@@ -201,7 +202,10 @@ export function isModelSelectionUnavailable(
   }
   const driver =
     provider?.driver ?? config.settings?.providerInstances[selection.instanceId]?.driver;
-  if (isDriverDisallowed(config, driver)) {
+  if (
+    isRetiredProviderDriver(driver ?? selection.instanceId) ||
+    isDriverDisallowed(config, driver)
+  ) {
     return true;
   }
   return (
@@ -223,6 +227,12 @@ export function describeUnavailableModelSelection(
     (candidate) => candidate.instanceId === selection.instanceId,
   );
   const driver = selectionDriver(config, selection.instanceId);
+  if (isRetiredProviderDriver(driver ?? selection.instanceId)) {
+    return {
+      title: m(msg("Provider unavailable")),
+      detail: m(msg("Choose another model.")),
+    };
+  }
   if (isDriverDisallowed(config, driver)) {
     const label = providerDisplayLabel({
       driver: driver ?? selection.instanceId,
@@ -450,6 +460,10 @@ export function buildModelOptions(
 
   if (
     fallbackModelSelection &&
+    !isRetiredProviderDriver(
+      selectionDriver(config, fallbackModelSelection.instanceId) ??
+        fallbackModelSelection.instanceId,
+    ) &&
     (providerInstanceId === undefined ||
       fallbackModelSelection.instanceId === providerInstanceId) &&
     (!config?.settings?.providerModelPreferences?.[

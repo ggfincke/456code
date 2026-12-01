@@ -11,6 +11,7 @@ import {
   type ProviderInstanceMutation,
   defaultInstanceIdForDriver,
   isProviderDriverKind,
+  isRetiredProviderDriver,
   ProviderDriverKind,
   ProviderInstanceId,
   resolveProviderInstanceEnabled,
@@ -124,12 +125,17 @@ const normalizeProviderInstances = (settings: ServerSettings): ServerSettings =>
       config: restConfig,
     } satisfies ProviderInstanceConfig;
   }
-  if (!changed) {
-    return settings;
-  }
+  const selection = settings.defaultModelSelection;
+  const retiredDefault =
+    selection !== null &&
+    isRetiredProviderDriver(
+      providerInstances[selection.instanceId]?.driver ?? selection.instanceId,
+    );
+  if (!changed && !retiredDefault) return settings;
   return {
     ...settings,
-    providerInstances: providerInstances as ServerSettings["providerInstances"],
+    defaultModelSelection: retiredDefault ? null : selection,
+    providerInstances,
   };
 };
 
@@ -591,9 +597,9 @@ function migrateLegacySourceControlSettings(
   return { settings: { ...settings, sourceControlHosts }, secretMoves };
 }
 
-const HISTORY_RESTORED_DRIVERS: ReadonlySet<ProviderDriverKind> = new Set(
-  ["cursor", "opencode"].map((driver) => ProviderDriverKind.make(driver)),
-);
+const HISTORY_RESTORED_DRIVERS: ReadonlySet<ProviderDriverKind> = new Set([
+  ProviderDriverKind.make("opencode"),
+]);
 
 function migrateLegacyProviderSettings(
   settings: ServerSettings,
@@ -987,13 +993,13 @@ const make = Effect.gen(function* () {
         provider_name AS "providerName",
         provider_instance_id AS "providerInstanceId"
       FROM projection_thread_sessions
-      WHERE provider_name IN ('cursor', 'opencode')
+      WHERE provider_name = 'opencode'
       UNION
       SELECT DISTINCT
         provider_name AS "providerName",
         provider_instance_id AS "providerInstanceId"
       FROM provider_session_runtime
-      WHERE provider_name IN ('cursor', 'opencode')
+      WHERE provider_name = 'opencode'
     `.pipe(
       NodeSqliteClient.readOnly,
       Effect.mapError(
