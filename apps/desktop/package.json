@@ -7,8 +7,7 @@
   "scripts": {
     "ensure:electron": "node scripts/ensure-electron-runtime.mjs",
     "start": "node scripts/start-electron.mjs",
-    "test": "vp test run --passWithNoTests",
-    "i18n:generate": "node scripts/i18n-generate.mjs"
+    "test": "vp test run --passWithNoTests"
   },
   "dependencies": {
     "@crowecawcaw/xa11y": "0.15.4",
@@ -35,7 +34,6 @@
     "acorn": "8.16.0",
     "cross-env": "^10.1.0",
     "electron-builder": "26.16.1",
-    "gt": "2.27.0",
     "jsdom": "^30.0.1",
     "tailwindcss": "^4.0.0",
     "vite-plus": "catalog:"
