@@ -95,12 +95,7 @@ export default mergeConfig(
         ? ["src/bin.ts"]
         : packExecutable
           ? ["src/binMain.ts"]
-          : [
-              "src/bin.ts",
-              "src/claude-history-worker.ts",
-              "src/cartographerWorker.ts",
-              "src/process-launcher.ts",
-            ],
+          : ["src/bin.ts", "src/claude-history-worker.ts", "src/cartographerWorker.ts"],
       outDir: packBootstrap ? "dist-exe" : packExecutable ? cliAssetDir : "dist",
       // Cartographer's bundled TypeScript parser reads CommonJS file globals.
       // Use the bundler's ESM shims for the Node/desktop worker output.

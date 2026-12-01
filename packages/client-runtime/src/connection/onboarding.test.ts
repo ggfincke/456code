@@ -2,6 +2,7 @@ import {
   AuthStandardClientScopes,
   EnvironmentId,
   type AuthEnvironmentScope,
+  type DpopFailureReason,
   ORCHESTRATION_PROTOCOL_VERSION,
 } from "@t3tools/contracts";
 import { assert, describe, expect, it } from "@effect/vitest";
@@ -54,6 +55,7 @@ function layerPairingHttp(
   options?: {
     readonly failDescriptor?: boolean;
     readonly failExchange?: boolean;
+    readonly failExchangeDpopReason?: DpopFailureReason;
     readonly protocolVersion?: number;
     readonly selfUpdate?: boolean;
     readonly grantScopes?: ReadonlyArray<AuthEnvironmentScope>;
@@ -100,6 +102,9 @@ function layerPairingHttp(
               _tag: "EnvironmentAuthInvalidError",
               code: "auth_invalid",
               reason: "invalid_credential",
+              ...(options.failExchangeDpopReason !== undefined
+                ? { dpopFailureReason: options.failExchangeDpopReason }
+                : {}),
               traceId: "trace-pairing-test",
             },
             { status: 401 },
@@ -162,6 +167,7 @@ function layerPairingHttp(
 function layerPairingOnboarding(
   options?: Parameters<typeof layerPairingHttp>[1],
   calls: Array<{ readonly url: string; readonly init: RequestInit }> = [],
+  savedCredential?: BearerConnectionCredential,
 ) {
   const dependencies = Layer.mergeAll(
     layerClientPresentation,
@@ -177,7 +183,7 @@ function layerPairingOnboarding(
     Layer.mock(Persistence.EnvironmentCacheStore)({}),
     Layer.mock(ConnectionProfileStore.ConnectionProfileStore)({}),
     Layer.mock(ConnectionCredentialStore.ConnectionCredentialStore)({
-      get: () => Effect.succeedNone,
+      get: () => Effect.succeed(Option.fromUndefinedOr(savedCredential)),
       put: () => Effect.void,
     }),
     Layer.succeed(
@@ -279,7 +285,7 @@ describe("connection onboarding", () => {
     }),
   );
 
-  it.effect("turns a switched-off environment back on when it is paired again", () =>
+  it.effect("turns a switched-off environment back on, keeping its label, when paired again", () =>
     Effect.gen(function* () {
       const registry = yield* EnvironmentRegistry.EnvironmentRegistry;
       const onboarding = yield* Onboarding.ConnectionOnboarding;
@@ -298,7 +304,7 @@ describe("connection onboarding", () => {
         new BearerConnectionTarget({
           environmentId,
           connectionId: PAIRED_PROFILE.connectionId,
-          label: PAIRED_PROFILE.label,
+          label: "Old label",
         }),
       );
     }).pipe(Effect.provide(layerPairingOnboarding())),
@@ -350,6 +356,33 @@ describe("connection onboarding", () => {
       expect(yield* SubscriptionRef.get(registry.entries)).toEqual(before);
     }).pipe(Effect.provide(layerPairingOnboarding({ exchangeGate })));
   });
+
+  it.effect("an edited label replaces the saved one", () =>
+    Effect.gen(function* () {
+      const registry = yield* EnvironmentRegistry.EnvironmentRegistry;
+      const onboarding = yield* Onboarding.ConnectionOnboarding;
+      yield* registerSwitchedOffEnvironment;
+
+      yield* onboarding.updateBearer({
+        environmentId: PAIRED_ENVIRONMENT_ID,
+        label: "Studio",
+        httpBaseUrl: PAIRED_PROFILE.httpBaseUrl,
+      });
+
+      const entry = (yield* SubscriptionRef.get(registry.entries)).get(PAIRED_ENVIRONMENT_ID);
+      expect(entry === undefined ? [] : connectionRoutes(entry).map((r) => r.target.label)).toEqual(
+        ["Studio"],
+      );
+    }).pipe(
+      Effect.provide(
+        layerPairingOnboarding(
+          undefined,
+          [],
+          new BearerConnectionCredential({ token: "old-token" }),
+        ),
+      ),
+    ),
+  );
 
   it.effect("adds a new address as a route when pairing targets that environment", () =>
     Effect.gen(function* () {
@@ -550,6 +583,59 @@ describe("connection onboarding", () => {
         ),
       ),
     ),
+  );
+
+  const layerDpopPairing = (failExchangeDpopReason?: DpopFailureReason) =>
+    Layer.merge(
+      layerPairingOnboarding({
+        accessTokenRenewal: true,
+        failExchange: true,
+        ...(failExchangeDpopReason !== undefined ? { failExchangeDpopReason } : {}),
+      }),
+      Layer.succeed(
+        DpopProof.DpopSigner,
+        DpopProof.DpopSigner.of({
+          createProof: (proof) => Effect.succeed(`proof:${proof.url}`),
+        }),
+      ),
+    );
+
+  it.effect("preserves DPoP clock-skew diagnostics during direct pairing", () =>
+    Effect.gen(function* () {
+      const error = yield* preparePairingRegistration({
+        host: "remote.example.test",
+        pairingCode: "pairing-token",
+      }).pipe(Effect.flip);
+
+      expect(error).toMatchObject({
+        _tag: "ConnectionBlockedError",
+        reason: "authentication",
+        failureCause: "clock_skew",
+        hop: "server",
+        via: "direct",
+        traceId: "trace-pairing-test",
+      });
+      expect(error.message).toContain(
+        "Hint: Check that automatic date and time is enabled on both devices, then try again.",
+      );
+    }).pipe(Effect.provide(layerDpopPairing("time_window"))),
+  );
+
+  it.effect("does not blame the clock for a rejected pairing code", () =>
+    Effect.gen(function* () {
+      const error = yield* preparePairingRegistration({
+        host: "remote.example.test",
+        pairingCode: "pairing-token",
+      }).pipe(Effect.flip);
+
+      expect(error).toMatchObject({
+        _tag: "ConnectionBlockedError",
+        reason: "authentication",
+        traceId: "trace-pairing-test",
+      });
+      expect(error).not.toHaveProperty("failureCause");
+      expect(error.message).not.toContain("clock skew");
+    }).pipe(Effect.provide(layerDpopPairing())),
   );
 
   it.effect("refuses to add a route that reaches a different machine, keeping the code", () =>

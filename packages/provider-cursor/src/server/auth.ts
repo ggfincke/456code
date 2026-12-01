@@ -391,7 +391,7 @@ export const makeCursorAuth = Effect.fn("makeCursorAuth")(function* (options: Cu
         new ProviderSetupError({
           instanceId: options.instanceId,
           operation: "complete",
-          detail: "Finish signing in on the Cursor website. No redirect URL is needed.",
+          detail: "Finish signing in on the page that opened. No redirect URL is needed.",
         }),
       ),
     cancel: (owner, id) =>

@@ -12,6 +12,7 @@ import { ChevronDownIcon } from "lucide-react";
 import { cn } from "~/lib/utils";
 import { Collapsible, CollapsibleTrigger, CollapsiblePanel } from "../ui/collapsible";
 import { EnvironmentSubagentAvatar, SubagentElapsed, V2LifecycleRow } from "./V2LifecycleRow";
+import { HandoffRequestCard } from "./HandoffRequestCard";
 import { LinkRequestCard } from "./LinkRequestCard";
 import { SecretRequestCard } from "./SecretRequestCard";
 import { TimelineRowCtx, type TimelineRow } from "./timelineRowContext";
@@ -20,12 +21,28 @@ import { subagentGroupTiming } from "./TimelineV2EventRow.logic";
 export function V2EventTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "event" }> }) {
   const ctx = use(TimelineRowCtx);
   const { item, visibility } = row.projectedItem;
+  const retryRunId =
+    visibility === "local" &&
+    item.type === "run_interrupt_result" &&
+    item.runId !== null &&
+    ctx.retryableWorkspacePreparationRunIds.has(item.runId)
+      ? item.runId
+      : null;
   if (item.type === "subagent" && (row.subagents?.length ?? 1) > 1) {
     return <V2SubagentGroup key={row.id} row={row} />;
   }
   if (item.type === "secret_request") {
     return (
       <SecretRequestCard
+        environmentId={ctx.activeThreadEnvironmentId}
+        item={item}
+        visibility={visibility}
+      />
+    );
+  }
+  if (item.type === "handoff_request") {
+    return (
+      <HandoffRequestCard
         environmentId={ctx.activeThreadEnvironmentId}
         item={item}
         visibility={visibility}
@@ -48,6 +65,9 @@ export function V2EventTimelineRow({ row }: { row: Extract<TimelineRow, { kind: 
       resourceSummary={row.resourceSummary}
       runs={ctx.runs}
       onOpenThread={ctx.onOpenThread}
+      onRetryWorkspacePreparation={
+        retryRunId === null ? undefined : () => ctx.onRetryWorkspacePreparation?.(retryRunId)
+      }
     />
   );
 }
@@ -91,7 +111,7 @@ const V2SubagentGroup = memo(function V2SubagentGroup({
     m,
   );
   const toggleExpanded = (open: boolean) => {
-    ctx.onToggleWorkEntry(row.id, expanded);
+    ctx.onToggleWorkEntry(row.id);
     if (open) ctx.workGroupViewState.expandedEntries.add(groupId);
     else ctx.workGroupViewState.expandedEntries.delete(groupId);
     setExpanded(open);

@@ -25,10 +25,18 @@ import {
   isManagedDriverAllowed,
   ProviderDriverKind,
   ThreadId,
+  withProviderUsageAccess,
 } from "@t3tools/contracts";
 import { Link, useBlocker } from "@tanstack/react-router";
 import * as Schema from "effect/Schema";
-import { CheckIcon, ChevronDownIcon, ChevronRightIcon, PlusIcon, TerminalIcon } from "lucide-react";
+import {
+  CheckIcon,
+  ChevronDownIcon,
+  ChevronRightIcon,
+  FolderSearchIcon,
+  PlusIcon,
+  TerminalIcon,
+} from "lucide-react";
 import { msg, T, useGT, useLocale, useMessages, Var } from "gt-react";
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 
@@ -93,13 +101,13 @@ import { ACPRegistryIcon } from "../Icons";
 import { Button } from "../ui/button";
 import { Checkbox } from "../ui/checkbox";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
-import { Tooltip, TooltipTrigger, TooltipPopup } from "../ui/tooltip";
 import { ScrollArea } from "../ui/scroll-area";
 import { SidebarInset } from "../ui/sidebar";
 import { toastManager } from "../ui/toast";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { cn } from "../../lib/utils";
 import { formatRelativeTime } from "../../timestampFormat";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 const AGENT_ONBOARDING_THREAD_ID = ThreadId.make("onboarding-agent-setup");
 const SCAN_LIMIT_MESSAGE = msg(
@@ -113,9 +121,11 @@ const SCAN_LIMIT_MESSAGE = msg(
 export function WelcomePage({
   environmentId,
   onDone,
+  reviewProjects = false,
 }: {
   readonly environmentId: EnvironmentId;
   readonly onDone: (projectRef?: ScopedProjectRef) => void | Promise<void>;
+  readonly reviewProjects?: boolean;
 }) {
   const { environments } = useEnvironments();
   const gt = useGT();
@@ -125,12 +135,16 @@ export function WelcomePage({
   const agentReady = useWelcomeAgents(environmentId).readyCount > 0;
   // `t3` on PATH belongs to the primary computer, so only it offers that.
   const isPrimary = usePrimaryEnvironmentId() === environmentId;
-  const scans = useProjectScans([environmentId]);
   const [storedSelection, storeSelection] = useLocalStorage(
     welcomeImportSelectionKey(environmentId),
     null,
     StoredWelcomeImportSelection,
   );
+  // Agent history is read only after the user asks: a saved selection or the Settings import shortcut.
+  const [scanRequested, setScanRequested] = useState(
+    () => storedSelection !== null || reviewProjects,
+  );
+  const scans = useProjectScans(scanRequested ? [environmentId] : []);
   // The page keeps its own copy, so a failed write (a full quota) cannot undo a choice.
   const [importSelection, setImportSelectionState] = useState(storedSelection);
   const setImportSelection = (next: WelcomeImportSelection | null) => {
@@ -275,11 +289,23 @@ export function WelcomePage({
                 isPrimary={isPrimary}
                 onImportSourceEnabled={() => scans[0]?.refresh()}
               />
-              <ProjectsSection
-                scan={scans[0]}
-                projectImport={projectImport}
-                isImporting={isImporting}
-              />
+              <div id={`projects:${environmentId}`}>
+                {scanRequested ? (
+                  <ProjectsSection
+                    environmentId={environmentId}
+                    scan={scans[0]}
+                    projectImport={projectImport}
+                    isImporting={isImporting}
+                    initiallyReviewing={reviewProjects}
+                  />
+                ) : (
+                  <FindProjectsSection
+                    environmentId={environmentId}
+                    disabled={isImporting}
+                    onFind={() => setScanRequested(true)}
+                  />
+                )}
+              </div>
             </div>
             <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
               {agentReady ? (
@@ -737,19 +763,103 @@ function AgentLogoStack({
   );
 }
 
+/** Asks before reading agent history: one click finds projects and can also allow usage stats. */
+function FindProjectsSection({
+  environmentId,
+  disabled,
+  onFind,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly disabled: boolean;
+  readonly onFind: () => void;
+}) {
+  const gt = useGT();
+  const { label: importSourcesLabel, count: importSourceCount } =
+    useImportSourcesLabel(environmentId);
+  const { providers, serverConfig } = useWelcomeAgents(environmentId);
+  const persistProviderInstance = usePersistEnvironmentProviderInstanceMutation(environmentId);
+  const [includeUsage, setIncludeUsage] = useState(true);
+  const usageCheckboxId = `welcome-usage-access-${environmentId}`;
+  const find = async () => {
+    onFind();
+    if (!includeUsage || !serverConfig) return;
+    const results = await Promise.all(
+      (providers ?? []).flatMap((provider) => {
+        if (!provider.enabled || !isImportSource(provider.driver)) return [];
+        const instance = serverConfig.settings.providerInstances[provider.instanceId];
+        if (instance?.usageAccess !== undefined) return [];
+        return [
+          persistProviderInstance({
+            operation: "upsert",
+            instanceId: provider.instanceId,
+            instance: withProviderUsageAccess(instance, provider.driver, "allowed"),
+          }),
+        ];
+      }),
+    );
+    // Discovery goes ahead either way; Usage asks again for any agent that did not save.
+    if (results.some((result) => result._tag === "Failure" && !isAtomCommandInterrupted(result))) {
+      toastManager.add({ type: "error", title: gt("Could not save usage access") });
+    }
+  };
+  if (importSourceCount === 0) return null;
+  return (
+    <WelcomeSection title={gt("Projects")}>
+      <div className="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-2 py-1">
+        <RowIcon>
+          <FolderSearchIcon className="size-4" />
+        </RowIcon>
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-medium text-foreground">
+            <T>Bring in your projects</T>
+          </span>
+          <span className="block text-xs text-muted-foreground">
+            <T>
+              <Var>{APP_BASE_NAME}</Var> can read your <Var>{importSourcesLabel}</Var> session
+              history to find the folders you worked in, and their git remotes.
+            </T>
+          </span>
+        </span>
+        <Button size="sm" variant="outline" disabled={disabled} onClick={() => void find()}>
+          <T>Find my projects</T>
+        </Button>
+      </div>
+      <label htmlFor={usageCheckboxId} className="flex items-center gap-3 py-1 ps-8 text-xs">
+        <RowIcon>
+          <Checkbox
+            id={usageCheckboxId}
+            checked={includeUsage}
+            disabled={disabled}
+            onCheckedChange={(checked) => setIncludeUsage(Boolean(checked))}
+          />
+        </RowIcon>
+        <span className="text-muted-foreground">
+          <T>
+            Also show my usage stats from these agents, which can read their sign-in to check limits
+          </T>
+        </span>
+      </label>
+    </WelcomeSection>
+  );
+}
+
 function ProjectsSection({
+  environmentId,
   scan,
   projectImport,
   isImporting,
+  initiallyReviewing,
 }: {
+  readonly environmentId: EnvironmentId;
   readonly scan: ReturnType<typeof useProjectScans>[number] | undefined;
   readonly projectImport: ReturnType<typeof useProjectImport>;
   readonly isImporting: boolean;
+  readonly initiallyReviewing: boolean;
 }) {
   const gt = useGT();
   const m = useMessages();
-  const importSourcesLabel = useImportSourcesLabel();
-  const [reviewing, setReviewing] = useState(false);
+  const { label: importSourcesLabel } = useImportSourcesLabel(environmentId);
+  const [reviewing, setReviewing] = useState(initiallyReviewing);
   const {
     canWrite,
     candidates,
@@ -1717,22 +1827,19 @@ function ImportCandidateRow({
       )}
     >
       <Checkbox checked={checked} onCheckedChange={(value) => onCheckedChange(value === true)} />
-      <Tooltip>
-        <TooltipTrigger
-          render={<span className="flex min-w-0 flex-1 items-baseline gap-2 truncate" />}
-        >
-          {label !== undefined ? (
-            <span className="truncate text-sm font-medium">{label}</span>
-          ) : null}
-          {path !== undefined ? (
-            <ProjectPathText
-              path={path}
-              className={label === undefined ? "text-xs" : "text-2xs text-muted-foreground"}
-            />
-          ) : null}
-        </TooltipTrigger>
-        <TooltipPopup variant="code">{candidate.path}</TooltipPopup>
-      </Tooltip>
+      <SharedTooltipTrigger
+        render={<span className="flex min-w-0 flex-1 items-baseline gap-2 truncate" />}
+        label={candidate.path}
+        variant="code"
+      >
+        {label !== undefined ? <span className="truncate text-sm font-medium">{label}</span> : null}
+        {path !== undefined ? (
+          <ProjectPathText
+            path={path}
+            className={label === undefined ? "text-xs" : "text-2xs text-muted-foreground"}
+          />
+        ) : null}
+      </SharedTooltipTrigger>
       <ImportRowMeta
         sources={nested ? null : candidate.sources}
         threadCount={candidate.threadCount}
@@ -1747,10 +1854,18 @@ const IMPORT_SOURCE_NAMES: Record<AgentSessionSource, string> = {
   codex: "Codex",
   pi: "Pi",
 };
-function useImportSourcesLabel() {
-  return new Intl.ListFormat(useLocale(), { type: "conjunction" }).format(
-    AgentSessionSource.literals.map((source) => IMPORT_SOURCE_NAMES[source]),
+// The scan reads only agents that are turned on, so name only those.
+function useImportSourcesLabel(environmentId: EnvironmentId) {
+  const providers = useAtomValue(serverEnvironment.providersValueAtom(environmentId));
+  const sources = AgentSessionSource.literals.filter((source) =>
+    providers?.some((provider) => provider.enabled && provider.driver === source),
   );
+  return {
+    count: sources.length,
+    label: new Intl.ListFormat(useLocale(), { type: "conjunction" }).format(
+      sources.map((source) => IMPORT_SOURCE_NAMES[source]),
+    ),
+  };
 }
 
 function ImportRowMeta({

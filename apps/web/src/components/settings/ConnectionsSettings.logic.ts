@@ -1,4 +1,5 @@
 import * as DateTime from "effect/DateTime";
+import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { msg } from "gt-react";
 
 import { resolveDesktopPairingUrl } from "./pairingUrls";
@@ -8,6 +9,7 @@ import {
   setPairingTokenOnUrl,
 } from "@t3tools/shared/remote";
 import { m, type MessageResolver } from "../../i18n/messages";
+import { formatDateTimeTimestamp } from "../../timestampFormat";
 import {
   isLoopbackHostname,
   type ServerClientSessionRecord,
@@ -135,7 +137,7 @@ export function resolveLocalVersionStatusLabel(
 
 export type QrEndpointOption = {
   readonly id: string;
-  /** Stable per endpoint type, not unique; used only to match the saved default. */
+  /** Unique for VPN addresses, shared by type otherwise; used only to match the saved default. */
   readonly preferenceKey: string;
   readonly qrShareable: boolean;
 };
@@ -172,17 +174,8 @@ export async function applyWslEnableSelection(input: {
   return await bridge.setWslBackendEnabled(true);
 }
 
-const accessTimestampFormatter = new Intl.DateTimeFormat(undefined, {
-  dateStyle: "medium",
-  timeStyle: "short",
-});
-
-export function formatAccessTimestamp(value: string): string {
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) {
-    return value;
-  }
-  return accessTimestampFormatter.format(parsed);
+export function formatAccessTimestamp(value: string, timestampFormat: TimestampFormat): string {
+  return formatDateTimeTimestamp(value, timestampFormat) || value;
 }
 
 export function parsePairingUrlFields(
@@ -346,6 +339,9 @@ export function endpointDefaultPreferenceKey(endpoint: AdvertisedEndpoint): stri
   }
   if (endpoint.id.startsWith("tailscale-ip:")) {
     return "tailscale:ip:http";
+  }
+  if (endpoint.id.startsWith("vpn-ip:")) {
+    return endpoint.id;
   }
   if (isTailscaleHttpsEndpoint(endpoint)) {
     return "tailscale:magicdns:https";

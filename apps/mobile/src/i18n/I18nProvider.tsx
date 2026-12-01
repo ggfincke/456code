@@ -2,18 +2,13 @@ import { resolveLocaleSelection } from "@t3tools/client-runtime/locales";
 import { useAtomValue } from "@effect/atom-react";
 import { AsyncResult } from "effect/reactivity";
 import { GTProvider, initializeGT, useLocale } from "gt-react-native";
-import { createContext, use, useDeferredValue, useEffect, useMemo, type ReactNode } from "react";
+import { useDeferredValue, useEffect, useMemo, type ReactNode } from "react";
 import { Platform, TurboModuleRegistry, View, type TurboModule } from "react-native";
 
 import { mobilePreferencesAtom } from "../state/preferences";
+import { FormattingLocaleContext } from "./formattingLocale";
 import { DEFAULT_LOCALE } from "./locales";
 import { setActiveLocale } from "./messages";
-
-const FormattingLocaleContext = createContext(DEFAULT_LOCALE);
-
-export function useFormattingLocale(): string {
-  return use(FormattingLocaleContext);
-}
 
 // 456code ships English only: no catalog is bundled, and neither the device locale nor a saved
 // language can switch the UI away from the English source.

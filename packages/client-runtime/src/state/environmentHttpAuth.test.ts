@@ -27,6 +27,7 @@ import {
 } from "../connection/model.ts";
 import { type RemoteEnvironmentRequestError } from "../rpc/http.ts";
 import * as RpcHttp from "../rpc/http.ts";
+import { resolveDeviceHubAccess } from "./deviceHubAccess.ts";
 import * as PullRequestDiffLoader from "./pullRequestDiffHttp.ts";
 import { fetchEnvironmentSessionState } from "./session.ts";
 import { fetchEnvironmentShellSnapshot } from "./shellSnapshotHttp.ts";
@@ -172,14 +173,7 @@ const LOADERS: ReadonlyArray<{
     path: "/api/orchestration/shell",
     response: SHELL,
     expected: SHELL,
-    load: (input: HttpInput) =>
-      fetchEnvironmentShellSnapshot(input).pipe(
-        Effect.map((answer) => {
-          if ("resumable" in answer) return answer;
-          const { loadPullRequests: _links, ...snapshot } = answer;
-          return snapshot;
-        }),
-      ),
+    load: fetchEnvironmentShellSnapshot,
   },
   {
     name: "thread transcript",
@@ -432,5 +426,25 @@ describe("authenticated environment HTTP requests", () => {
           authorization === null ? "include" : undefined,
         );
       }),
+  );
+
+  it.effect("falls back to the bare ticket path for media on an older host", () =>
+    Effect.gen(function* () {
+      const harness = makeHarness((requestNumber) =>
+        requestNumber === 1
+          ? Response.json({ message: "Not Found" }, { status: 404 })
+          : Response.json({ ticket: "bare-ticket", expiresAt: "2026-05-01T12:05:00.000Z" }),
+      );
+      const access = yield* resolveDeviceHubAccess({
+        prepared: PREPARED,
+        hubBasePath: "/api/preview-stream",
+      }).pipe(Effect.provide(harness.httpLayer));
+
+      expect(access.query).toEqual({ wsTicket: "bare-ticket" });
+      expect(harness.calls.map((call) => call.url)).toEqual([
+        `${CURRENT_ORIGIN}/api/auth/websocket-ticket/media`,
+        `${CURRENT_ORIGIN}/api/auth/websocket-ticket`,
+      ]);
+    }),
   );
 });

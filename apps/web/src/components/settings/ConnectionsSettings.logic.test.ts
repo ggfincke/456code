@@ -1,7 +1,10 @@
 import { type AdvertisedEndpoint, type DesktopWslState, EnvironmentId } from "@t3tools/contracts";
+import { createAdvertisedEndpoint } from "@t3tools/shared/advertisedEndpoint";
 import { describe, expect, it, vi } from "vite-plus/test";
 import {
   applyWslEnableSelection,
+  endpointDefaultPreferenceKey,
+  formatAccessTimestamp,
   isServerNetworkAccessible,
   resolveAccessEnvironmentId,
   resolveAdvertisedEndpointPairingUrl,
@@ -22,10 +25,10 @@ describe("togglePairingScopeSelection", () => {
     },
     {
       label: "drops terminal:operate when terminal:read is cleared",
-      current: ["terminal:read", "terminal:operate", "relay:read"],
+      current: ["terminal:read", "terminal:operate", "filesystem:read"],
       scope: "terminal:read",
       checked: false,
-      expected: ["relay:read"],
+      expected: ["filesystem:read"],
     },
     {
       label: "keeps terminal:read when terminal:operate is cleared",
@@ -43,6 +46,19 @@ describe("togglePairingScopeSelection", () => {
     },
   ] as const)("$label", ({ current, scope, checked, expected }) => {
     expect(togglePairingScopeSelection(current, scope, checked)).toEqual(expected);
+  });
+});
+
+describe("formatAccessTimestamp", () => {
+  const afternoon = new Date(2026, 0, 2, 13, 5).toISOString();
+
+  it("follows the Time format setting", () => {
+    expect(formatAccessTimestamp(afternoon, "24-hour")).toContain("13:05");
+    expect(formatAccessTimestamp(afternoon, "12-hour")).toMatch(/1:05\s?PM/);
+  });
+
+  it("keeps a value it cannot parse", () => {
+    expect(formatAccessTimestamp("soon", "24-hour")).toBe("soon");
   });
 });
 
@@ -177,6 +193,24 @@ describe("resolveAdvertisedEndpointPairingUrl", () => {
 
     expect(resolveAdvertisedEndpointPairingUrl(endpoint, "PAIRCODE")).toBe(
       "https://furnace.tail.ts.net/pair#token=PAIRCODE",
+    );
+  });
+});
+
+describe("endpointDefaultPreferenceKey", () => {
+  it("keeps two VPN addresses apart so setting one default does not mark the other", () => {
+    const vpnEndpoint = (address: string) =>
+      createAdvertisedEndpoint({
+        id: `vpn-ip:http://${address}:3773`,
+        label: "VPN IP",
+        provider: { id: "vpn", label: "VPN", kind: "private-network", isAddon: true },
+        httpBaseUrl: `http://${address}:3773`,
+        reachability: "private-network",
+        source: "desktop-addon",
+      });
+
+    expect(endpointDefaultPreferenceKey(vpnEndpoint("100.81.22.33"))).not.toBe(
+      endpointDefaultPreferenceKey(vpnEndpoint("100.82.22.33")),
     );
   });
 });

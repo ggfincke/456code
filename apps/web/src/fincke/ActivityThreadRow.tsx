@@ -718,7 +718,7 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
       isSelected,
     });
   // fincke: the scoped classes recolor statuses to the material palette
-  const topStatus =
+  const runStatus =
     status === "preparing" || status === "working"
       ? {
           label:
@@ -780,6 +780,19 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
                           "text-success-foreground [html[data-theme-id=fincke-ocean]_&]:text-(--fincke-blue)",
                       }
                     : null;
+  const topStatus =
+    status === "connecting" || status === "reconnecting" || status === "offline"
+      ? {
+          label:
+            status === "connecting"
+              ? "Connecting"
+              : status === "reconnecting"
+                ? "Reconnecting"
+                : "Offline",
+          icon: "connection" as const,
+          className: "text-muted-foreground",
+        }
+      : runStatus;
   const isWokeStatus = topStatus?.icon === "woke";
 
   const branchMismatch = resolveLocalCheckoutBranchMismatch({
@@ -1344,13 +1357,15 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
   // fincke: line one carries a glyph instead of the status label, so the
   // working duration (or the usual relative time) moves to line two
   const statusGlyphKind: SidebarStatusKind =
-    topStatus?.icon === "working" || topStatus?.icon === "waiting"
-      ? "working"
-      : topStatus?.icon === "approval" || topStatus?.icon === "input"
-        ? "attention"
-        : topStatus?.icon === "failed"
-          ? "failed"
-          : "unread";
+    topStatus?.icon === "connection"
+      ? "connection"
+      : topStatus?.icon === "working" || topStatus?.icon === "waiting"
+        ? "working"
+        : topStatus?.icon === "approval" || topStatus?.icon === "input"
+          ? "attention"
+          : topStatus?.icon === "failed"
+            ? "failed"
+            : "unread";
   const timeLabel =
     status === "preparing" || status === "working" ? (
       <WorkingDuration

@@ -1,10 +1,17 @@
 // apps/web/src/fincke/SidebarStatusIcon.tsx
 // static status glyphs for the compact sidebar rows
+import { UnplugIcon } from "lucide-react";
 import type { ThreadStatusPill } from "../components/Sidebar.logic";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../components/ui/tooltip";
 import { cn } from "../lib/utils";
 
-export type SidebarStatusKind = "working" | "attention" | "failed" | "unread" | "plan";
+export type SidebarStatusKind =
+  | "working"
+  | "attention"
+  | "failed"
+  | "unread"
+  | "plan"
+  | "connection";
 
 export function sidebarStatusKindForPill(label: ThreadStatusPill["label"]): SidebarStatusKind {
   switch (label) {
@@ -69,6 +76,8 @@ function StatusGlyph({ kind }: { kind: SidebarStatusKind }) {
           />
         </svg>
       );
+    case "connection":
+      return <UnplugIcon aria-hidden className="size-3.5" />;
     case "unread":
     case "plan":
       return <span aria-hidden className="size-1.5 rounded-full bg-current" />;

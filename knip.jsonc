@@ -106,6 +106,7 @@
       // upstream originals of components the fork replaced in src/fincke stay as
       // entries so upstream merges keep applying while nothing imports them.
       "entry": [
+        "src/epubPreviewMain.tsx!",
         "scripts/warm-dep-cache.ts",
         "test/fixtures/**/*.mjs",
         "src/components/LegacySidebar.tsx",

@@ -74,7 +74,7 @@ const registryLayer = Layer.unwrap(
 
 const database = Sqlite.layerMemory;
 const testLayer = Layer.mergeAll(
-  ProjectionStore.layer.pipe(Layer.provide(database)),
+  ProjectionStore.layer.pipe(Layer.provide(NodeCrypto.layerDigest), Layer.provide(database)),
   EffectOutbox.layer.pipe(Layer.provide(database)),
   registryLayer,
   layerWithRegistry({ name: "coral-queued-turns" }, registryLayer, {

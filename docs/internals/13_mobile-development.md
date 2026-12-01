@@ -16,18 +16,7 @@
 
 [`render-counter.ts`](../../apps/mobile/src/features/development/render-counter.ts) loads only when
 `__DEV__` and `EXPO_PUBLIC_T3_RENDER_COUNTER=1` (stripped from release builds).
-[`measure-renders.mts`](../../apps/mobile/scripts/measure-renders.mts) drives measurements through
-Metro's Hermes inspector proxy (works on iOS simulators without `simctl`). Pass the LAN
-URL Metro advertises as `--metro`:
-
-```bash
-EXPO_PUBLIC_T3_RENDER_COUNTER=1 vp run dev:client   # in apps/mobile, then pair the app
-node apps/server/src/bin.ts auth session issue --base-dir <base-dir> --token-only
-node apps/mobile/scripts/measure-renders.mts --server <server-origin> --token <token> \
-  --metro http://<metro-lan-host>:8081 --project-root <scratch-dir>
-```
-
-Compare before and after on the same base and device using the median of three runs.
+For iOS simulator benchmarks, see [mobile switch metrics](./16_performance-regressions.md#mobile-switch-metrics).
 
 ## React Compiler
 
