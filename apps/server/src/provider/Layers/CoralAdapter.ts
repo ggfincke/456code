@@ -7,9 +7,12 @@ import {
   type OrchestrationV2ProviderCapabilities,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import { ChildProcessSpawner } from "effect/process";
+import * as EffectAcpErrors from "effect-acp/errors";
 
+import { makeProviderFailure } from "@t3tools/provider-core/server/failure";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import {
   AcpProviderCapabilitiesV2,
@@ -28,6 +31,7 @@ import {
 } from "../acp/CoralAcpSupport.ts";
 
 const DRIVER = ProviderDriverKind.make("coral");
+const isAcpRequestError = Schema.is(EffectAcpErrors.AcpRequestError);
 const CAPABILITIES = {
   ...AcpProviderCapabilitiesV2,
   sessions: {
@@ -87,6 +91,14 @@ const nativeCoralModelSelection = ({
   return { instanceId, model, ...(effort ? { options: [effort] } : {}) };
 };
 
+// coral words its request errors for the user; other causes may be raw defects
+const coralPromptFailure = (cause: unknown) =>
+  makeProviderFailure({
+    cause,
+    class: "provider_error",
+    ...(isAcpRequestError(cause) ? { message: cause.errorMessage, code: String(cause.code) } : {}),
+  });
+
 export const makeCoralAdapter = Effect.fn("makeCoralAdapter")(function* (
   coralSettings: CoralSettings,
   options: CoralAdapterLiveOptions,
@@ -101,6 +113,7 @@ export const makeCoralAdapter = Effect.fn("makeCoralAdapter")(function* (
       reportsPerTurnPromptUsage: true,
       capabilities: CAPABILITIES,
       sessionModeForPolicy: () => "default",
+      promptFailure: coralPromptFailure,
       makeRuntime: (input) =>
         makeCoralAcpRuntime({
           ...input,
