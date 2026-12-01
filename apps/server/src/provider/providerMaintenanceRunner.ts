@@ -603,7 +603,7 @@ export const make = Effect.fn("ProviderMaintenanceRunner.make")(function* () {
               instanceId,
               "post-update",
             );
-            // Cursor about probes can fail transiently; missing versions alone do not imply failure.
+            // a transient probe failure can leave the version unknown
             const couldNotVerify =
               verifiedProviders.length === 0 ||
               verifiedProviders.some((verifiedProvider) => {
@@ -620,6 +620,10 @@ export const make = Effect.fn("ProviderMaintenanceRunner.make")(function* () {
                     installedVersion?.replace(/^v/, "") !== targetVersion)
                 );
               });
+            const startupFailure = verifiedProviders.find(
+              (verifiedProvider) =>
+                verifiedProvider.status === "error" && verifiedProvider.message?.trim(),
+            )?.message;
             const stillOutdated =
               targetVersion === undefined &&
               verifiedProviders.some((verifiedProvider) => isOutdatedProvider(verifiedProvider));
@@ -629,7 +633,9 @@ export const make = Effect.fn("ProviderMaintenanceRunner.make")(function* () {
                 startedAt,
                 finishedAt,
                 message: couldNotVerify
-                  ? "Update command completed, but 456code could not verify the provider version."
+                  ? startupFailure
+                    ? `Update command completed, but the provider cannot start: ${startupFailure.trim()}`
+                    : "Update command completed, but 456code could not verify the provider version."
                   : stillOutdated
                     ? "Update command completed, but 456code still detects an outdated provider version."
                     : needsOpenCodeServerRestart(verifiedProviders)

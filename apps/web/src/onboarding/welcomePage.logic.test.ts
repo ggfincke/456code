@@ -45,9 +45,9 @@ describe("groupWelcomeAgents", () => {
         provider("Zeta", { auth: { status: "unauthenticated" }, status: "error" }),
         provider("Codex"),
         provider("Pi", { enabled: false, status: "disabled" }),
-        provider("Grok", { installed: false, status: "error", auth: { status: "unknown" } }),
+        provider("Kiro", { installed: false, status: "error", auth: { status: "unknown" } }),
         provider("Claude"),
-        provider("Cursor", { installed: false, status: "warning", auth: { status: "unknown" } }),
+        provider("Muse", { installed: false, status: "warning", auth: { status: "unknown" } }),
       ],
       undefined,
       nameOf,
@@ -55,8 +55,8 @@ describe("groupWelcomeAgents", () => {
     );
 
     expect(names(groups.found)).toEqual(["Claude", "Codex", "Zeta"]);
-    // Cursor is still being checked; it stays listed instead of disappearing.
-    expect(names(groups.available)).toEqual(["Cursor", "Grok", "Pi"]);
+    // Muse is still being checked; it stays listed instead of disappearing.
+    expect(names(groups.available)).toEqual(["Kiro", "Muse", "Pi"]);
     expect(groups.checking).toBe(true);
     expect(groups.readyCount).toBe(2);
   });

@@ -21,7 +21,7 @@ import {
   cursorUsageWindowDetails,
 } from "@t3tools/shared/usageLimitsCopy";
 import { msg, T, useGT, useMessages, Var } from "gt-react-native";
-import { Fragment, type ReactNode, useId, useState } from "react";
+import { Fragment, type ReactNode, use, useId, useState } from "react";
 import { Pressable, View } from "react-native";
 import { useNowMinuteMs } from "../../lib/clock";
 import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
@@ -35,6 +35,8 @@ import { ProviderIcon } from "../../components/ProviderIcon";
 import type { MessageResolver } from "../../i18n/messages";
 import { SettingsScreen } from "../settings/components/SettingsScreen";
 import { environmentPresentations } from "../../state/presentation";
+import { NativeWorkspaceTabActivityContext } from "../../native/v5-workspace-context";
+import { useAtomValueWhileVisible } from "../home/home-route-visibility";
 import { refillLabel, ResetCredits, resetLabels } from "./UsageLimitsSection";
 import { usageProviderKind, useProviderColors, useUsageLimitBarColor } from "./usageProviders";
 
@@ -371,7 +373,7 @@ function PoolWindowCard({
             accessibilityLabel={
               resetsIn && credits
                 ? gt(
-                    "Segment {index}, {account}, {remaining}% left, {resetsIn}, {credits, plural, other {{credits} reset credits banked}}",
+                    "Segment {index}, {account}, {remaining}% left, {resetsIn}, {credits, plural, one {{credits} reset credit banked} other {{credits} reset credits banked}}",
                     {
                       index: index + 1,
                       account: accountName(account, m),
@@ -389,7 +391,7 @@ function PoolWindowCard({
                     })
                   : credits
                     ? gt(
-                        "Segment {index}, {account}, {remaining}% left, {credits, plural, other {{credits} reset credits banked}}",
+                        "Segment {index}, {account}, {remaining}% left, {credits, plural, one {{credits} reset credit banked} other {{credits} reset credits banked}}",
                         {
                           index: index + 1,
                           account: accountName(account, m),
@@ -485,7 +487,10 @@ export function UsageLimitsSection({
   readonly selectedEnvironmentIds: ReadonlySet<EnvironmentId> | null;
   readonly wide?: boolean;
 }) {
-  const presentations = useAtomValue(environmentPresentations.presentationsWithProvidersAtom);
+  const presentations = useAtomValueWhileVisible(
+    environmentPresentations.presentationsWithProvidersAtom,
+    use(NativeWorkspaceTabActivityContext)?.active ?? true,
+  );
   const selected =
     selectedEnvironmentIds === null
       ? presentations

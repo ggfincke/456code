@@ -29,7 +29,6 @@ import {
   parseWslRuntimeArchiveMembers,
   readWorkspaceConfig,
   createBuildConfig,
-  DESKTOP_FILE_EXCLUSIONS,
   UnsupportedDesktopBuildArchitectureError,
   MacPasskeySigningConfigurationResolutionError,
   MissingMacPasskeyProvisioningProfileError,
@@ -55,9 +54,7 @@ import {
   WindowsPrimaryNativeProbeError,
   WindowsDesktopBuildPrerequisitesMissingError,
   WindowsPackagedPayloadValidationError,
-  stageCursorSdkPlatformPackages,
   WINDOWS_PACKAGED_PAYLOAD_FILE_LIMIT,
-  WINDOWS_SERVER_ASAR_IGNORE_GLOBS,
   WINDOWS_SERVER_ASAR_RESOURCE,
   WSL_RUNTIME_ARCHIVE_EXTRA_RESOURCE,
   WSL_RUNTIME_ARCHIVE_HASH_EXTRA_RESOURCE,
@@ -101,16 +98,18 @@ const makeLinuxCliArchiveFixture = Effect.fn("test.makeLinuxCliArchiveFixture")(
     yield* fs.makeDirectory(path.dirname(memberPath), { recursive: true });
     yield* fs.writeFileString(memberPath, member);
   }
-  const archivePath = path.join(input.root, `${input.stem}.tar.gz`);
+  const archiveName = `${input.stem}.tar.gz`;
   const tar = yield* spawner.spawn(
-    ChildProcess.make("tar", ["-czf", archivePath, "-C", contentRoot, "."], {
+    // GNU tar reads a drive letter in an absolute archive path as a remote host.
+    ChildProcess.make("tar", ["-czf", archiveName, "-C", contentRoot, "."], {
+      cwd: input.root,
       stdin: "ignore",
       stdout: "ignore",
       stderr: "pipe",
     }),
   );
   assert.equal(Number(yield* tar.exitCode), 0);
-  return archivePath;
+  return path.join(input.root, archiveName);
 });
 
 function mockProcess(exitCode: number, stdout = "") {
@@ -551,6 +550,37 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
     ),
   );
 
+  it.effect("unpacks web fonts and device models for macOS differential updates", () =>
+    Effect.gen(function* () {
+      for (const [platform, target] of [
+        ["mac", "zip"],
+        ["linux", "AppImage"],
+        ["win", "nsis"],
+      ] as const) {
+        const config = yield* createBuildConfig(
+          platform,
+          target,
+          "1.2.3",
+          false,
+          false,
+          undefined,
+          undefined,
+        );
+        const unpacked = (file: string) =>
+          (config.asarUnpack as string[]).some((glob) => NodePath.matchesGlob(file, glob));
+        for (const ext of ["otf", "ttf", "woff", "woff2", "glb"]) {
+          assert.equal(
+            unpacked(`apps/server/dist/client/assets/example.${ext}`),
+            platform === "mac",
+          );
+        }
+        assert.isFalse(unpacked("apps/server/dist/client/assets/parser.wasm"));
+        assert.isFalse(unpacked("apps/server/dist/client/assets/main.js"));
+        assert.isFalse(unpacked("node_modules/example/font.ttf"));
+      }
+    }),
+  );
+
   it.effect("names the Electron window class in the Linux desktop entry", () =>
     Effect.gen(function* () {
       const linux = yield* createBuildConfig(
@@ -564,6 +594,34 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
       );
 
       assert.nestedPropertyVal(linux, "linux.desktop.entry.StartupWMClass", "com.t3tools.T3Code");
+    }),
+  );
+
+  it.effect("packages every platform with Node inspector flags off and run-as-Node left on", () =>
+    Effect.gen(function* () {
+      const fuses = (platform: "mac" | "linux" | "win", target: string, signed: boolean) =>
+        createBuildConfig(platform, target, "0.0.33", signed, false, undefined, undefined).pipe(
+          Effect.map((config) => config.electronFuses),
+        );
+
+      // The desktop app starts its server and the `t3` shim by running its own binary as Node.
+      assert.deepEqual(yield* fuses("linux", "AppImage", false), {
+        enableNodeCliInspectArguments: false,
+        resetAdHocDarwinSignature: false,
+      });
+      assert.deepEqual(yield* fuses("win", "nsis", false), {
+        enableNodeCliInspectArguments: false,
+        resetAdHocDarwinSignature: false,
+      });
+      // Nothing signs an unsigned macOS build after the flip, so the flip re-signs it ad hoc.
+      assert.deepEqual(yield* fuses("mac", "dmg", false), {
+        enableNodeCliInspectArguments: false,
+        resetAdHocDarwinSignature: true,
+      });
+      assert.deepEqual(yield* fuses("mac", "dmg", true), {
+        enableNodeCliInspectArguments: false,
+        resetAdHocDarwinSignature: false,
+      });
     }),
   );
 
@@ -619,7 +677,6 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
       resolveMergedStageDependencies({
         platform: "mac",
         serverDependencies: {
-          "@cursor/sdk": "1.0.22",
           "@anthropic-ai/claude-agent-sdk": "^0.3.170",
           "@ff-labs/fff-node": "0.9.4",
           "@opencode-ai/sdk": "^1.3.15",
@@ -634,7 +691,6 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
         fffNodeVersion: "0.9.4",
       }),
       {
-        "@cursor/sdk": "1.0.22",
         "@ff-labs/fff-node": "0.9.4",
         "node-pty": "1.1.0",
         "@napi-rs/keyring": "1.3.0",
@@ -660,58 +716,6 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
       },
     );
   });
-
-  it.effect("ships Cursor platform assets outside asar for spawning and native loading", () =>
-    Effect.scoped(
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const path = yield* Path.Path;
-        const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-cursor-helpers-" });
-        const nodeModules = path.join(root, "node_modules");
-        const destination = path.join(root, "resources/node_modules/@cursor");
-        const cursorDirectory = symlinksSupported
-          ? path.join(root, "store/@cursor")
-          : path.join(nodeModules, "@cursor");
-        yield* fs.makeDirectory(path.join(cursorDirectory, "sdk"), { recursive: true });
-        if (symlinksSupported) {
-          yield* fs.makeDirectory(path.join(nodeModules, "@cursor"), { recursive: true });
-          yield* fs.symlink(
-            path.join(cursorDirectory, "sdk"),
-            path.join(nodeModules, "@cursor/sdk"),
-          );
-        }
-        const helpers = [
-          "sdk-darwin-arm64/bin/rg",
-          "sdk-darwin-arm64/bin/cursorsandbox",
-          "sdk-darwin-arm64/vendor/tree-sitter/index.js",
-          "sdk-darwin-arm64/vendor/tree-sitter/binding.node",
-          "sdk-darwin-arm64/vendor/tree-sitter-bash/binding.node",
-          "sdk-darwin-arm64/package.json",
-          "sdk-win32-x64/bin/rg.exe",
-        ];
-        for (const helper of helpers) {
-          const source = path.join(cursorDirectory, helper);
-          yield* fs.makeDirectory(path.dirname(source), { recursive: true });
-          yield* fs.writeFileString(source, "fixture helper", { mode: 0o755 });
-        }
-        yield* stageCursorSdkPlatformPackages(nodeModules, destination);
-        for (const helper of helpers) {
-          assert.equal(yield* fs.readFileString(path.join(destination, helper)), "fixture helper");
-          const packagedPath = `node_modules/@cursor/${helper}`;
-          assert.isTrue(
-            DESKTOP_FILE_EXCLUSIONS.some((glob) =>
-              NodePath.matchesGlob(packagedPath, glob.slice(1)),
-            ),
-          );
-          assert.isTrue(
-            WINDOWS_SERVER_ASAR_IGNORE_GLOBS.some((glob) =>
-              NodePath.matchesGlob(packagedPath, glob),
-            ),
-          );
-        }
-      }),
-    ),
-  );
 
   it("drops the other architecture's Darwin prebuilds from single-architecture Mac builds", () => {
     const excludes = (arch: "arm64" | "x64" | "universal", file: string) =>

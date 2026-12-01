@@ -71,6 +71,24 @@ export function mapRemoteEnvironmentError(
   const via = connectionMethod === "relay" ? "relay" : "direct";
   switch (error._tag) {
     case "EnvironmentAuthInvalidError":
+      if (error.dpopFailureReason !== undefined) {
+        const clockSkew = error.dpopFailureReason === "time_window";
+        return new ConnectionBlockedError({
+          reason: "authentication",
+          ...translatableDetail(
+            msg("The environment credential is invalid."),
+            clockSkew
+              ? msg(
+                  "Hint: Check that automatic date and time is enabled on both devices, then try again.",
+                )
+              : msg("Hint: Try again. If the problem continues, copy the trace ID."),
+          ),
+          traceId: error.traceId,
+          hop: "server",
+          via,
+          ...(clockSkew ? { failureCause: "clock_skew" as const } : {}),
+        });
+      }
       return new ConnectionBlockedError({
         reason: "authentication",
         ...translatableDetail(msg("The environment credential is invalid.")),

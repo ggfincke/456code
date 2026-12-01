@@ -15,7 +15,7 @@ the desktop app, a browser, or the mobile app.
 5. Run `t3 policy show` on the machine to
    [check what the server loaded](#check-what-the-server-loaded).
 
-The desktop app includes the `t3` command; see [The `t3` command](./install.md#the-t3-command).
+The desktop app includes the `t3` command; see [The `t3` command](./install.md#command-line).
 
 ## Write a policy
 
@@ -75,8 +75,7 @@ Administrative Templates > 456code. Set **Organization** whenever you set any ot
 Locks and provider fields go in the two JSON policies, as the same objects a policy file would hold.
 Machines pick up a change at the next Group Policy refresh; run `gpupdate /target:computer /force`
 to apply it now, then restart 456code.
-Setting **Allow T3 Connect**, **Allow webhook tasks**, **Allow importing browser cookies**, or
-**Allow usage data** to **Disabled** turns that feature off. Setting any other 456code policy to
+Setting **Allow webhook tasks** or **Allow importing browser cookies** to **Disabled** turns that feature off. Setting any other 456code policy to
 **Disabled** restricts nothing, the same as **Not Configured**.
 
 **Windows registry value.** Instead of the template, set the `Policy` value (`REG_SZ`) to the whole policy as one line of JSON,
@@ -217,7 +216,7 @@ The limit decides which modes 456code asks the provider for. It is not a sandbox
 `clients` lists how the server may run:
 
 - `desktop`: as the desktop app's own server.
-- `local-browser`: as a server only browsers on this machine reach, such as `npx t3`.
+- `local-browser`: as a server only browsers on this machine reach, such as `t3 serve`.
 - `remote`: reachable from phones and other computers over the network.
 
 `remote` is the line that matters. A server reachable from the network also accepts browsers on
@@ -252,7 +251,7 @@ so restart 456code after that.
   unavailable. This wins over the user's
   [Preview tunnel setting](./remote-access.md#browser-on-a-remote-environment).
 - `worktreeLayoutCommands: false`: 456code does not run the
-  [worktree layout commands](./multi-repo-projects.md#lay-the-folder-out-yourself) a project's
+  [worktree layout commands](./multi-repo-projects.md#custom-worktree-layout) a project's
   `t3.json` declares, whether or not a user approved them. Such a project gets no new worktree
   threads; existing thread folders are restored as plain checkouts and removed without the
   project's `remove` command.
@@ -262,7 +261,7 @@ so restart 456code after that.
 ### Providers
 
 `providers.allowedDrivers` lists the providers that may run, by ID: `codex` (Codex),
-`claudeAgent` (Claude), `cursor` (Cursor), `grok` (Grok), `opencode` (OpenCode), `antigravity`
+`claudeAgent` (Claude), `opencode` (OpenCode), `antigravity`
 (Antigravity), `fx` (fx), `kiro` (Kiro), `pi` (Pi), `muse` (Muse Code), and `acpRegistry` (ACP
 Registry).
 `t3 policy check` rejects an ID this version does not know. Threads on other providers stay,

@@ -171,6 +171,17 @@ const withSavedAge = (days: number) => {
   };
 };
 
+it("labels retention ages with singular and plural days", async () => {
+  setup();
+  setRetentionValues([1], [8]);
+  await using screen = await render(panel());
+  const unitBesideAge = (age: string) =>
+    Array.from(screen.container.querySelectorAll("input")).find((input) => input.value === age)
+      ?.nextElementSibling?.textContent;
+  await expect.poll(() => unitBesideAge("1")).toBe("day");
+  expect(unitBesideAge("8")).toBe("days");
+});
+
 it("saves a newly enabled retention rule only once its age is committed", async () => {
   setup();
   await using screen = await render(panel());

@@ -259,9 +259,9 @@ function promptTokens(totals: UsageTokenTotals): number {
 function ratesAt(
   rate: ModelRate,
   speed: UsageSpeed,
-  { totals, summed }: Pick<UsageRecord, "totals" | "summed">,
+  { totals, summed, modelCalls }: Pick<UsageRecord, "totals" | "summed" | "modelCalls">,
 ): TokenRates {
-  const prompt = summed?.promptTokens ?? promptTokens(totals);
+  const prompt = summed?.promptTokens ?? promptTokens(totals) / Math.max(1, modelCalls ?? 1);
   const tier = rate.contextTiers.find((tier) => prompt > tier.thresholdTokens)?.rate;
   if (speed === "standard") return tier ?? rate;
   return tier?.[speed] ?? rate[speed] ?? tier ?? rate;
@@ -338,6 +338,7 @@ export type PricedRecord = Pick<
   | "speed"
   | "reportedCostUsd"
   | "summed"
+  | "modelCalls"
 >;
 
 function recordRate(table: RateTable, record: PricedRecord): ModelRate | null {

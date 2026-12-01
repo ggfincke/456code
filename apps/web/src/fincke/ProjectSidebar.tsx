@@ -132,6 +132,7 @@ import {
   threadJumpIndexFromCommand,
   threadTraversalDirectionFromCommand,
 } from "../keybindings";
+import { isInsideConfirmation } from "../shortcuts/dispatcher";
 import { isModelPickerOpen } from "../modelPickerVisibility";
 import { ensureLocalApi, readLocalApi } from "../localApi";
 import { useComposerDraftStore } from "../composerDraftStore";
@@ -3602,6 +3603,12 @@ export default function LegacySidebar({ routeReveal }: { routeReveal: SidebarRou
       context: shortcutContext,
     });
     const traversalDirection = threadTraversalDirectionFromCommand(command);
+    const jumpIndex = threadJumpIndexFromCommand(command ?? "");
+    if (traversalDirection === null && jumpIndex === null) return;
+    if (isInsideConfirmation(event.target)) {
+      event.preventDefault();
+      return;
+    }
     if (traversalDirection !== null) {
       const targetThreadKey = resolveAdjacentThreadId({
         threadIds: orderedSidebarThreadKeys,
@@ -3622,7 +3629,6 @@ export default function LegacySidebar({ routeReveal }: { routeReveal: SidebarRou
       return;
     }
 
-    const jumpIndex = threadJumpIndexFromCommand(command ?? "");
     if (jumpIndex === null) {
       return;
     }

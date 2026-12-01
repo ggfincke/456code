@@ -39,6 +39,8 @@ it. Very large code blocks are shown without syntax highlighting.
 
 ## Attach files
 
+On desktop, choose **Folder…** from the attach button to share a folder path with a thread running on the same machine. The agent reads the folder in place.
+
 Attach up to 100 files per message. Each image can be up to 10 MiB, with at most
 80 MiB of images in one message. Other files, including videos, can be up to
 50 MiB each, subject to the environment's upload support and limit. The agent
@@ -54,9 +56,7 @@ before an upload finishes requires you to attach that file again.
 You can drag or paste images into the web or desktop composer. HEIC and HEIF
 photos are converted to JPEG there and when selected from the mobile photo
 library; photos over the image limit are also resized to fit. On mobile, you can
-also send files to T3 Code through another app's system share sheet.
-On Android, you can also drag images from another app into the message input
-in split screen.
+also send files to 456code through another app's system share sheet.
 
 See [images and videos](#images-and-videos-in-messages) for previewing and saving media.
 
@@ -100,8 +100,8 @@ start of the composer to edit the most recently queued message. Change
 Mobile has the same choice under **Settings → Chat**, where Steer is the default. While a turn is
 running the send button shows which action it will take. Long-press it to use the
 other action for a single message. From a hardware keyboard, `Cmd+Return`
-(`Ctrl+Return` on Android) uses the other action, or `Cmd+Shift+Return`
-(`Ctrl+Shift+Return`) when Return inserts a new line. The button only offers
+uses the other action, or `Cmd+Shift+Return`
+when Return inserts a new line. The button only offers
 Steer when the running agent supports it.
 
 ## Queue messages offline on mobile
@@ -133,7 +133,7 @@ instance:
 
 ## Model defaults
 
-T3 Code remembers your provider, model, and model options for new threads. A
+456code remembers your provider, model, and model options for new threads. A
 project's configured model takes precedence; resetting that project setting
 returns to the remembered selection.
 
@@ -190,7 +190,7 @@ Turn on **Suggest next prompt** in Settings > Labs. After a Claude or Codex turn
 empty composer shows a predicted next message. Press `Tab` to fill it in, then edit or send it, or
 press `Escape` to dismiss it. Each suggestion is one extra request that reuses the turn's prompt
 cache, so it uses a little of your plan's usage. Claude skips suggestions on the first turn of a
-thread and near usage limits. Codex needs version 0.165 or later; if T3 Code manages
+thread and near usage limits. Codex needs version 0.165 or later; if 456code manages
 Codex, update it in Settings > Providers. Codex follows a change to the setting at once; open Claude
 threads follow it after they restart. Suggestions show on web and desktop.
 
@@ -238,7 +238,7 @@ inserted where your selection was when recording started, ready for you to revie
 and edit before sending.
 
 By default, audio stays on the phone. Local transcription needs a supported iPhone
-with iOS 26 or later, or Android 12 or later with compatible Google speech services.
+with iOS 26 or later.
 To use a paired environment instead, open **Settings → Voice → Transcribe on**,
 choose the environment, and confirm. Finished recordings go only to that environment,
 even when a draft belongs to another one. This also works on phones without local
@@ -246,14 +246,12 @@ speech recognition. If the chosen environment disconnects, dictation stops; it n
 switches hosts. Choose **This device** to revoke access and discard pending audio.
 For [cloud dictation](./voice-input.md#choose-where-audio-goes), open **Cloud providers**
 under the environment in **Settings → Voice** and confirm which provider may receive recordings.
-On Android, keep T3 Code open while recording and transcribing.
 
 On-device dictation may need a network connection to download a speech model the
 first time. After that it works offline for that language. iPhone dictates in the
 first of your preferred languages (**Settings → General → Language & Region**)
 that Apple’s speech model supports. If none is supported, it tries the app’s
-language. Android transcribes on the device while you
-record and finishes after you stop. Recordings can be up to five
+language. Recordings can be up to five
 minutes long. Canceling or an audio interruption discards the recording and
 preserves your existing draft. Navigating to another screen keeps dictation active;
 use the floating controls to finish or cancel. While recording, the screen stays
@@ -265,11 +263,10 @@ Bluetooth, and CarPlay on iOS) with wired and Bluetooth devices you have dictate
 with, listed by name. Drag to rank them together:
 for example, put **Other Bluetooth** above your AirPods so a new headset is preferred
 while the AirPods microphone stays low. By default, CarPlay comes after the built-in
-microphone on iOS. Swipe a device left to forget it. Android may use another input
-when the preferred microphone cannot be routed. Devices with the same name may share
+microphone on iOS. Swipe a device left to forget it. Devices with the same name may share
 a saved preference, but simultaneous same-name inputs remain separately selectable.
 
-T3 Code deletes the temporary recording from your phone after transcription or
+456code deletes the temporary recording from your phone after transcription or
 cancellation. The transcript stays in your draft until you send the message to the agent.
 
 ## Queued messages
@@ -317,7 +314,7 @@ After you add or change skills, plugins, or MCP servers, use **Restart agent
 session** in the command palette on web and desktop. The conversation continues,
 and your next message starts the agent again with the new setup.
 
-Provider commands must start the message to run. T3 Code commands such as
+Provider commands must start the message to run. 456code commands such as
 `/model` and skill mentions work on any line.
 
 Send `/compact` in an existing conversation to reduce context usage when the
@@ -404,7 +401,7 @@ exist only as chips: deleting a file's last chip removes the file from the messa
 Copy text that holds chips and paste it into another draft, in the same thread or another one,
 and the chips come along with what they point to. Images and files are fetched again from the
 environment they came from; while that happens the chip shows a dashed outline, and if it cannot
-complete T3 Code tells you and leaves the chip for you to remove or replace. A chip whose
+complete 456code tells you and leaves the chip for you to remove or replace. A chip whose
 context is no longer available shows the same dashed outline; hover it for what to do.
 
 Copying a message with the copy button, or copying text out of it, gives other apps readable
@@ -453,7 +450,7 @@ styles, or images from neighboring files.
 
 On web and desktop, HTML and PDF files open as rendered pages. Switch an HTML
 file to source view to read its markup; a link to a specific line opens source
-automatically. HTML previews cannot access your T3 Code session.
+automatically. HTML previews cannot access your 456code session.
 
 The file viewer recognizes images, HTML, and PDF files by their filename extension,
 including filenames or folders containing `#` or `?`.

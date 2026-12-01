@@ -100,10 +100,10 @@ describe("provider compatibility", () => {
     );
   });
 
-  it("compares Cursor build dates without treating semver prereleases as stable", () => {
-    const cursor = ProviderDriverKind.make("cursor");
-    const cursorPolicy: ProviderCompatibilityPolicy = {
-      driver: cursor,
+  it("compares date-based build versions without treating semver prereleases as stable", () => {
+    const datedDriver = ProviderDriverKind.make("dated-driver");
+    const datedPolicy: ProviderCompatibilityPolicy = {
+      driver: datedDriver,
       t3CodeRange: policy.t3CodeRange,
       versionPattern: "^(\\d{4}\\.\\d{2}\\.\\d{2})-[a-f0-9]+$",
       ranges: [
@@ -119,7 +119,7 @@ describe("provider compatibility", () => {
       ["2026.05.09-beta.1", "unknown"],
     ] as const) {
       assert.strictEqual(
-        resolveProviderCompatibility([cursorPolicy], cursor, version)?.status,
+        resolveProviderCompatibility([datedPolicy], datedDriver, version)?.status,
         expected,
       );
     }

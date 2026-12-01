@@ -72,6 +72,8 @@ const SETTINGS_SEARCH_TERMS = {
     msg("overview", { $context: "settings search keyword" }),
     msg("checkouts", { $context: "settings search keyword" }),
     msg("delete project", { $context: "settings search keyword" }),
+    msg("pin", { $context: "settings search keyword" }),
+    msg("pinned projects", { $context: "settings search keyword" }),
   ],
   SettingsOrganization: [
     msg("project grouping", { $context: "settings search keyword" }),
@@ -109,7 +111,6 @@ const SETTINGS_SEARCH_TERMS = {
     msg("provider accounts", { $context: "settings search keyword" }),
     "codex",
     "claude",
-    "cursor",
     "opencode",
     msg("sign in", { $context: "settings search keyword" }),
     msg("login", { $context: "settings search keyword" }),

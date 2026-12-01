@@ -25,7 +25,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { msg, useGT, useMessages } from "gt-react";
-import { memo, useLayoutEffect, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { type ComposerSlashCommand, type ComposerTriggerKind } from "../../composer-logic";
 import { cn } from "~/lib/utils";
@@ -131,6 +131,13 @@ export const ComposerCommandMenu = memo(function ComposerCommandMenu(props: {
   const sections = props.sectioned
     ? slashMenuSections(props.items)
     : [{ kind: null, items: props.items }];
+  const highlightScrollTopRef = useRef<number | null>(null);
+  const [descriptionDismissed, setDescriptionDismissed] = useState(false);
+  const [highlightedItemId, setHighlightedItemId] = useState(props.activeItemId);
+  if (highlightedItemId !== props.activeItemId) {
+    setHighlightedItemId(props.activeItemId);
+    setDescriptionDismissed(false);
+  }
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- scrolls the highlighted menu item's DOM node into view
   useLayoutEffect(() => {
@@ -144,7 +151,24 @@ export const ComposerCommandMenu = memo(function ComposerCommandMenu(props: {
       header.scrollIntoView({ block: "nearest" });
     }
     el?.scrollIntoView({ block: "nearest" });
+    highlightScrollTopRef.current =
+      el?.closest('[data-slot="scroll-area-viewport"]')?.scrollTop ?? null;
   }, [props.activeItemId]);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a modal opened over the menu hides it from the DOM (aria-hidden/inert), which must close the portaled tooltip too
+  useEffect(() => {
+    const list = listRef.current;
+    if (!list) return;
+    const observer = new MutationObserver(() => {
+      if (list.closest('[aria-hidden="true"], [inert]')) setDescriptionDismissed(true);
+    });
+    observer.observe(list.ownerDocument.body, {
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["aria-hidden", "inert"],
+    });
+    return () => observer.disconnect();
+  }, []);
 
   return (
     <Command
@@ -161,6 +185,16 @@ export const ComposerCommandMenu = memo(function ComposerCommandMenu(props: {
         placement="floating"
         className="flex min-h-0 w-full flex-col overflow-hidden pb-(--chat-composer-attachment-overlap) [--glass-opacity:100%] **:data-[slot=command-item]:rounded-lg **:data-[slot=scroll-area-scrollbar]:data-[orientation=vertical]:my-4"
         data-composer-command-drawer="true"
+        onScrollCapture={(event) => {
+          // Keeping the highlighted row in view must not close the tooltip it just opened.
+          if (
+            event.target instanceof HTMLElement &&
+            event.target.scrollTop === highlightScrollTopRef.current
+          ) {
+            return;
+          }
+          setDescriptionDismissed(true);
+        }}
       >
         {props.items.length > 0 ? (
           <CommandList
@@ -168,7 +202,8 @@ export const ComposerCommandMenu = memo(function ComposerCommandMenu(props: {
             aria-label={
               props.triggerKind ? m(LISTBOX_LABEL_BY_TRIGGER[props.triggerKind]) : undefined
             }
-            className="max-h-72 min-h-0 scroll-pb-6"
+            className="min-h-0 scroll-pb-6"
+            scrollAreaClassName="max-h-72"
           >
             {sections.map((section) => (
               <CommandGroup key={section.kind ?? "items"}>
@@ -183,6 +218,7 @@ export const ComposerCommandMenu = memo(function ComposerCommandMenu(props: {
                     triggerKind={props.triggerKind}
                     resolvedTheme={props.resolvedTheme}
                     isActive={props.activeItemId === item.id}
+                    descriptionDismissed={props.activeItemId === item.id && descriptionDismissed}
                     onHighlight={props.onHighlightedItemChange}
                     onSelect={props.onSelect}
                   />
@@ -219,6 +255,7 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
   triggerKind: ComposerTriggerKind | null;
   resolvedTheme: "light" | "dark";
   isActive: boolean;
+  descriptionDismissed: boolean;
   onHighlight: (itemId: string | null) => void;
   onSelect: (item: ComposerCommandItem) => void;
 }) {
@@ -310,7 +347,7 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
             props.item.label
           )}
         </span>
-        <Tooltip open={descriptionTruncated}>
+        <Tooltip open={descriptionTruncated && !props.descriptionDismissed}>
           <TooltipTrigger
             tabIndex={-1}
             render={

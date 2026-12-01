@@ -1,6 +1,4 @@
 import { describe, expect, it } from "@effect/vitest";
-
-import { cursorRateModel } from "@t3tools/provider-cursor/server/accountUsage";
 import type { UsageSpeed } from "@t3tools/provider-core/server/usage";
 import {
   cacheSavingsUsd,
@@ -53,26 +51,6 @@ describe("usage pricing", () => {
       });
     }
     expect(cacheSavingsUsd(table, record("example-model"), overrides)).toBe(1.5);
-  });
-
-  it("prices Cursor cache savings at the base model rate", () => {
-    const table = parseRateTable({
-      "claude-fable-5-1": rate(10e-6, 1e-6),
-      "xai/grok-4.7": rate(2e-6, 0.5e-6),
-      "openrouter/x-ai/grok-4.7": rate(3e-6, 0.5e-6),
-    });
-    const cursorRecord = (model: string) => ({
-      ...record(model, 0.25),
-      rateModel: cursorRateModel(model),
-    });
-
-    expect(cacheSavingsUsd(table, cursorRecord("claude-fable-5-1-thinking-high"))).toBeCloseTo(9);
-    expect(cacheSavingsUsd(table, cursorRecord("cursor-grok-4.7-high-fast"))).toBeCloseTo(1.5);
-    expect(cacheSavingsUsd(table, cursorRecord("default"))).toBe(0);
-    expect(priceUsage(table, cursorRecord("grok-4.7-xhigh-fast"))).toMatchObject({
-      costUsd: 0.25,
-      costSource: "providerReported",
-    });
   });
 
   it("falls back to the display model when the rate model is unlisted", () => {
@@ -280,10 +258,11 @@ describe("usage pricing", () => {
         input_cost_per_token_above_272k_tokens: 4e-6,
       },
     });
-    const cost = (prompt: number, speed: UsageSpeed = "standard") =>
+    const cost = (prompt: number, speed: UsageSpeed = "standard", modelCalls?: number) =>
       priceUsage(table, {
         model: "gpt-6-sol",
         speed,
+        ...(modelCalls === undefined ? {} : { modelCalls }),
         reportedCostUsd: null,
         totals: {
           uncachedInputTokens: prompt - 200_000,
@@ -299,6 +278,15 @@ describe("usage pricing", () => {
     expect(cost(272_001)).toBeCloseTo(72_001 * 4e-6 + 200_000 * 4e-7 + 1_000 * 1e-5, 12);
     // Without a priority long-context rate, priority requests keep the priority rate.
     expect(cost(272_001, "fast")).toBeCloseTo(72_001 * 4e-6 + 200_000 * 4e-7 + 1_000 * 2e-5, 12);
+    // A turn summing several calls compares the average prompt per call to the threshold.
+    expect(cost(544_000, "standard", 2)).toBeCloseTo(
+      344_000 * 2e-6 + 200_000 * 2e-7 + 1_000 * 1e-5,
+      12,
+    );
+    expect(cost(544_002, "standard", 2)).toBeCloseTo(
+      344_002 * 4e-6 + 200_000 * 4e-7 + 1_000 * 1e-5,
+      12,
+    );
   });
 
   it("keeps the canonical Fable rate separate from DeepInfra in either order", () => {

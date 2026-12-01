@@ -8,6 +8,7 @@
 - First rehearsed upstream base: `d1d15c67f4a5fb82fd8d5e01e5e3b288296789c3`.
 - Previous upstream base: `9375c779707fb95c06670db6da87441720b2d2e2` (83 further commits).
 - September 14 upstream base: `5ea6439816470288d3f2b6b43635fea41fbbb101`.
+- December 1 upstream base: nightly tag `v0.1.14-nightly.20261201.5550`, `eca5cb0c0f51c33faeb75d7fc7115729a7f20e28` (1,873 commits after v0.1.12).
 - November 25 upstream base: stable tag `v0.1.12`, `ca81b7b97a1c4b91e5ac25768d0f6629f37732fd` (1,735 commits after v0.1.10).
 - November 17 upstream base: stable tag `v0.1.10`, `7d32075e3757ded707914e2450c3e392a9665765` (1,924 commits after v0.1.9).
 - November 9 upstream base: stable tag `v0.1.8`, `bf469bb19669671d0df2efda74ed73867a7137c0` (510 commits after v0.1.7).
@@ -100,6 +101,16 @@ Kept: `build-desktop-artifact.ts` with its Windows internals, `update-release-pa
 - Android build, e2e, showcase and Kotlin lint tooling, the `android*`, `eas:android:*` and `icons:export:android` scripts, the EAS Android profiles, and the Android fingerprint check.
 
 Remaining: the Device panel's Android emulator support for agent testing (`DevicePlatform` `"android"`, the server's adb/AVD code, fold controls and the iOS app's display of remote Android streams), `ClientOs` `"Android"` for Android browsers, the inline `Platform.OS === "android"` ternaries in shared mobile files (kept to limit upstream conflicts), and mixed patches such as `expo-audio`, `expo-video`, `expo-sharing` and `react-native-image-viewing`. Upstream updates must not restore the removed Android client files. The iOS native fingerprint changed, so the next OTA needs a fresh `ios:release` build first.
+
+## December 1 nightly integration
+
+The fork integrates `v0.1.14-nightly.20261201.5550` from `1af2eb8b198641023171fd6ed82a14c3e923c72a`. Furnace owns work by default. Moving an idle thread to a linked machine takes a user action. An agent can request a move, and the user chooses the destination and confirms. The destination starts a new worktree and the source thread becomes read-only. Switching clients continues to use the same host.
+
+The update preserves the fork's Projects and Activity sidebar views, native iPhone client and Mac hosting choice. Private connections, approvals and reconnects continue to use the environment server. Device-panel Android emulators remain available. Product analytics, activity publishing, feedback submission to T3, hosted pairing, Android client delivery and upstream release feeds remain excluded. Desktop and iPhone updates continue to use fork-staged builds.
+
+Codex, Claude, Coral, Copilot and Antigravity retain their existing integration paths. Coral keeps hosted model options. The standalone Grok ACP and Cursor SDK providers are retired. Saved threads remain readable. The server gates local usage-history reads and eligible account metadata reads behind per-instance permission. MCP OAuth and user-directed thread handoffs communicate with the configured provider or linked host.
+
+The server and affected ACP, core and OpenCode packages passed scoped typechecks. Focused tests covered provider discovery, Coral queues, MCP tool exposure, startup and pricing. These checks used disposable state. Native Mac, iPhone, iPad, browser and live host-to-host handoff acceptance were outside this source verification.
 
 ## November 25 update (v0.1.12)
 

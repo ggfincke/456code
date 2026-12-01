@@ -1,6 +1,7 @@
 import { pipe } from "effect/Function";
 import {
   ACP_REGISTRY_MAX_AGENTS,
+  isRetiredProviderDriver,
   ACP_REGISTRY_SEARCH_QUERY_MAX_LENGTH,
   AuthProvidersManageScope,
 } from "@t3tools/contracts";
@@ -28,11 +29,11 @@ import { Alert, AlertDescription } from "../ui/alert";
 import { Button } from "../ui/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "../ui/input-group";
 import { ScrollArea } from "../ui/scroll-area";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { isConfiguredAcpRegistryAgent } from "./AddProviderInstanceDialog.logic";
 import { ProviderDriverKind } from "@t3tools/contracts";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { providerClients } from "./providerDriverMeta";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 function errorMessage(error: unknown): string {
   return error instanceof Error && error.message.trim()
@@ -41,9 +42,10 @@ function errorMessage(error: unknown): string {
 }
 
 const ACP_REGISTRY_SEARCH_DEBOUNCE_MS = 300;
-const FIRST_CLASS_REGISTRY_AGENT_IDS = new Set(
-  providerClients.definitions.flatMap((definition) => definition.acpRegistryAgentIds ?? []),
-);
+const HIDDEN_REGISTRY_AGENT_IDS = new Set([
+  "grok-build",
+  ...providerClients.definitions.flatMap((definition) => definition.acpRegistryAgentIds ?? []),
+]);
 
 function applyAcpRegistryPrepareResult(
   agent: AcpRegistrySearchAgent,
@@ -162,7 +164,9 @@ export function AcpRegistrySearchStep({
   };
 
   const results =
-    search.data?.agents.filter((agent) => !FIRST_CLASS_REGISTRY_AGENT_IDS.has(agent.id)) ?? null;
+    search.data?.agents.filter(
+      (agent) => !isRetiredProviderDriver(agent.id) && !HIDDEN_REGISTRY_AGENT_IDS.has(agent.id),
+    ) ?? null;
   const isInitialSearch = search.isPending && results === null;
   const isRefreshing = search.isPending && results !== null;
   const resultCount = results?.length ?? 0;
@@ -318,25 +322,25 @@ function AcpRegistryAgentRow({
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
           {aboutUrl ? (
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <Button
-                    size="icon-xs"
-                    variant="ghost-muted"
-                    aria-label={gt("About {name}", { name: agent.name })}
-                    render={<a href={aboutUrl} target="_blank" rel="noreferrer" />}
-                  >
-                    <ExternalLinkIcon />
-                  </Button>
-                }
-              />
-              <TooltipPopup>
-                <T>
-                  About <Var>{agent.name}</Var>
-                </T>
-              </TooltipPopup>
-            </Tooltip>
+            <SharedTooltipTrigger
+              render={
+                <Button
+                  size="icon-xs"
+                  variant="ghost-muted"
+                  aria-label={gt("About {name}", { name: agent.name })}
+                  render={<a href={aboutUrl} target="_blank" rel="noreferrer" />}
+                >
+                  <ExternalLinkIcon />
+                </Button>
+              }
+              label={
+                <>
+                  <T>
+                    About <Var>{agent.name}</Var>
+                  </T>
+                </>
+              }
+            />
           ) : null}
           <Button
             aria-label={

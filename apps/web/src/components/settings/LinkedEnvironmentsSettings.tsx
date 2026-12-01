@@ -688,7 +688,7 @@ function useForgetPeerLink(environmentId: EnvironmentId, link: PeerLinkSummary) 
           type: "warning",
           title: gt("{label} did not answer", { label: link.label }),
           description: gt(
-            "Revoke \"T3 Code · …\" in {label}''s Sharing & access to end the session there too.",
+            "Revoke this machine’s session in Sharing & access on {label} to end it there too.",
             { label: link.label },
           ),
         });

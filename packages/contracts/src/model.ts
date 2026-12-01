@@ -29,8 +29,11 @@ export const SelectProviderOptionDescriptor = Schema.Struct({
   options: Schema.Array(ProviderOptionChoice),
   currentValue: Schema.optional(TrimmedNonEmptyString),
   promptInjectedValues: Schema.optional(Schema.Array(TrimmedNonEmptyString)),
-  /** Marks the reasoning control when its id is an agent's own, such as an ACP `thought_level`. */
-  role: Schema.optional(Schema.Literal("reasoning")),
+  /**
+   * `reasoning` marks the reasoning control when its id is an agent's own, such as an ACP
+   * `thought_level`. `mode` marks the agent's own session mode, which can skip approvals.
+   */
+  role: Schema.optional(Schema.Literals(["reasoning", "mode"])),
 });
 export type SelectProviderOptionDescriptor = typeof SelectProviderOptionDescriptor.Type;
 
@@ -40,6 +43,7 @@ export const BooleanProviderOptionDescriptor = Schema.Struct({
   currentValue: Schema.optional(Schema.Boolean),
   /** The provider reports whether the option took effect, so a client can wait for that. */
   reportsState: Schema.optional(Schema.Boolean),
+  role: Schema.optional(Schema.Literal("mode")),
 });
 export type BooleanProviderOptionDescriptor = typeof BooleanProviderOptionDescriptor.Type;
 
@@ -148,9 +152,6 @@ export const MUSE_DEFAULT_MODEL = "default";
 export const DEFAULT_MODEL_BY_PROVIDER: Partial<Record<ProviderDriverKind, string>> = {
   [CODEX_DRIVER_KIND]: DEFAULT_MODEL,
   [CLAUDE_DRIVER_KIND]: "claude-opus-5-5",
-  [CURSOR_DRIVER_KIND]: "auto",
-  // Product slug meaning the current session model, never an ACP model id.
-  [GROK_DRIVER_KIND]: "grok-build",
   [ProviderDriverKind.make("coral")]: "qwen3.8:27b-mlx",
   [FX_DRIVER_KIND]: "default",
   // Keeps the Kiro session's current model; real models come from its `model` config option.
@@ -169,7 +170,6 @@ export const DEFAULT_TEXT_GENERATION_MODEL_BY_PROVIDER: Partial<
   [CODEX_DRIVER_KIND]: DEFAULT_TEXT_GENERATION_MODEL,
   [ProviderDriverKind.make("antigravity")]: ANTIGRAVITY_DEFAULT_MODEL,
   [CLAUDE_DRIVER_KIND]: "claude-haiku-5-5",
-  [CURSOR_DRIVER_KIND]: "composer-2",
   [OPENCODE_DRIVER_KIND]: "opencode/big-pickle",
 };
 
@@ -185,17 +185,6 @@ export const MODEL_SLUG_ALIASES_BY_PROVIDER: Partial<
     "gpt-5.3-spark": "gpt-5.3-codex-spark",
   },
   [CLAUDE_DRIVER_KIND]: {},
-  [CURSOR_DRIVER_KIND]: {
-    composer: "composer-2",
-    "composer-1.5": "composer-1.5",
-    "composer-1": "composer-1.5",
-    "opus-4.6-thinking": "claude-opus-4-6",
-    "opus-4.6": "claude-opus-4-6",
-    "sonnet-4.6-thinking": "claude-sonnet-4-6",
-    "sonnet-4.6": "claude-sonnet-4-6",
-    "opus-4.5-thinking": "claude-opus-4-5",
-    "opus-4.5": "claude-opus-4-5",
-  },
   [OPENCODE_DRIVER_KIND]: {},
 };
 
@@ -203,8 +192,8 @@ export const PROVIDER_DISPLAY_NAMES: Partial<Record<ProviderDriverKind, string>>
   [ProviderDriverKind.make("antigravity")]: "Antigravity",
   [CODEX_DRIVER_KIND]: "Codex",
   [CLAUDE_DRIVER_KIND]: "Claude",
-  [CURSOR_DRIVER_KIND]: "Cursor",
-  [GROK_DRIVER_KIND]: "Grok",
+  [CURSOR_DRIVER_KIND]: "Cursor (retired)",
+  [GROK_DRIVER_KIND]: "Grok (legacy ACP)",
   [FX_DRIVER_KIND]: "fx",
   [KIRO_DRIVER_KIND]: "Kiro",
   [MUSE_DRIVER_KIND]: "Muse Code",

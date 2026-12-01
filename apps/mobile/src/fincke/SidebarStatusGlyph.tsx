@@ -22,6 +22,9 @@ const STATUS_LABEL: Record<SidebarStatusTone, string> = {
   input: "Input",
   limited: "Limited",
   failed: "Failed",
+  offline: "Offline",
+  connecting: "Connecting",
+  reconnecting: "Reconnecting",
   done: "Done",
 };
 
@@ -33,6 +36,9 @@ const STATUS_PRIORITY: Record<SidebarStatusTone, number> = {
   limited: 4,
   working: 3,
   waiting: 2,
+  offline: 1,
+  connecting: 1,
+  reconnecting: 1,
   done: 1,
 };
 
@@ -67,6 +73,9 @@ const OCEAN_STATUS_COLOR: Record<SidebarStatusTone, string> = {
   input: "#ffcb6b",
   limited: "#f78c6c",
   failed: "#f07178",
+  offline: "#8f93a2",
+  connecting: "#8f93a2",
+  reconnecting: "#8f93a2",
   done: "#82aaff",
 };
 
@@ -79,6 +88,9 @@ export function sidebarStatusColor(
   switch (tone) {
     case "working":
       return theme["--color-primary"];
+    case "offline":
+    case "connecting":
+    case "reconnecting":
     case "waiting":
       return theme["--color-foreground-muted"];
     case "approval":
@@ -103,6 +115,9 @@ function glyphKind(tone: SidebarStatusTone): SidebarGlyphKind {
     case "limited":
     case "failed":
       return "failed";
+    case "offline":
+    case "connecting":
+    case "reconnecting":
     case "done":
       return "dot";
   }

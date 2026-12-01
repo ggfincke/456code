@@ -107,3 +107,17 @@ it.each([{ isComposing: true }, { keyCode: 229 }, { repeat: true }])(
     await expect.element(dialog.input).not.toBeInTheDocument();
   },
 );
+
+it("explains why a pull request number cannot be linked without a repository", async () => {
+  await using dialog = await openDialog();
+  await dialog.input.fill("123");
+  await userEvent.keyboard("{Enter}");
+  await expect
+    .element(
+      page.getByText(
+        "Paste the full pull request URL; this thread has no repository to resolve the number against.",
+      ),
+    )
+    .toBeVisible();
+  expect(linking.changeLink).not.toHaveBeenCalled();
+});

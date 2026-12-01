@@ -1,5 +1,6 @@
 import {
   ProviderInstanceId,
+  isRetiredProviderDriver,
   ProviderSetupError,
   type OrchestrationV2ProviderCapabilities,
   type ServerProvider,
@@ -25,6 +26,9 @@ export class ProviderAdapterRegistryLookupError extends Schema.TaggedError<Provi
   },
 ) {
   override get message(): string {
+    if (isRetiredProviderDriver(this.instanceId)) {
+      return "This provider was retired. Choose another provider to continue.";
+    }
     return `No orchestration provider adapter is registered for ${this.instanceId}.`;
   }
 }
