@@ -1,4 +1,4 @@
-import { applyOrchestrationV2ThreadVisit } from "@t3tools/contracts";
+import { applyOrchestrationV2ThreadVisit, currentLinkLabel } from "@t3tools/contracts";
 import { applyThreadPullRequestLinkUpdate } from "../sourceControl/threadPullRequests.ts";
 import { projectTurnItemForWire } from "./WireProjection.ts";
 import * as Digest from "effect/crypto/Digest";
@@ -8,6 +8,7 @@ import { makeThreadFind } from "./ThreadFind.ts";
 import { unsentManualContinuationSource } from "@t3tools/shared/orchestrationV2ManualContinuation";
 import { truncatedCommandNotificationPrefix } from "@t3tools/shared/toolActivity";
 import type {
+  OrchestrationV2LinkOrigin,
   OrchestrationV2ThreadLinkMetadata,
   OrchestrationV2SearchThreadInput,
   OrchestrationV2SearchThreadResult,
@@ -948,6 +949,11 @@ export const writeThreadTouches = Effect.fnUntraced(function* (
 });
 
 export const ORCHESTRATION_V2_PROJECTION_SCHEMA_VERSION = 2;
+
+const currentLinkOrigin = (origin: OrchestrationV2LinkOrigin): OrchestrationV2LinkOrigin => ({
+  ...origin,
+  label: currentLinkLabel(origin.label),
+});
 
 function upsertById<T extends { readonly id: string }>(items: ReadonlyArray<T>, next: T): Array<T> {
   const index = items.findIndex((item) => item.id === next.id);
@@ -1991,7 +1997,7 @@ export function threadShellFromProjection(
       : { historyOrigin: projection.thread.historyOrigin }),
     ...(projection.thread.linkOrigin === undefined
       ? {}
-      : { linkOrigin: projection.thread.linkOrigin }),
+      : { linkOrigin: currentLinkOrigin(projection.thread.linkOrigin) }),
     ...(projection.thread.delegatedFrom === undefined
       ? {}
       : { delegatedFrom: projection.thread.delegatedFrom }),
@@ -2318,7 +2324,7 @@ function shellFromState(input: {
       : { historyOrigin: input.state.thread.historyOrigin }),
     ...(input.state.thread.linkOrigin === undefined
       ? {}
-      : { linkOrigin: input.state.thread.linkOrigin }),
+      : { linkOrigin: currentLinkOrigin(input.state.thread.linkOrigin) }),
     ...(input.state.thread.delegatedFrom === undefined
       ? {}
       : { delegatedFrom: input.state.thread.delegatedFrom }),
