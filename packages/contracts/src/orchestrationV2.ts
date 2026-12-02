@@ -132,6 +132,16 @@ export type OrchestrationV2LinkOrigin = typeof OrchestrationV2LinkOrigin.Type;
 export const linkOriginIsFenced = (origin: OrchestrationV2LinkOrigin) =>
   origin.access !== "full-access" && origin.adopted !== true;
 
+/** What a link's session is called in the peer's Connections, before the linking environment's label. */
+export const LINK_CLIENT_NAME_PREFIX = "456code · ";
+const LEGACY_LINK_CLIENT_NAME_PREFIX = "T3 Code · ";
+
+/** Links made before the 456code rename stored their labels under the old name, so reads rename them. */
+export const currentLinkLabel = (label: string) =>
+  label.startsWith(LEGACY_LINK_CLIENT_NAME_PREFIX)
+    ? `${LINK_CLIENT_NAME_PREFIX}${label.slice(LEGACY_LINK_CLIENT_NAME_PREFIX.length)}`
+    : label;
+
 /** Whether a thread arrived here through a move from a linked environment. */
 export const isMovedThreadId = (threadId: string) => threadId.startsWith("thread:import:");
 

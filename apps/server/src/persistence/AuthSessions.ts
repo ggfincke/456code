@@ -11,6 +11,7 @@ import {
   AuthClientMetadataDeviceType,
   AuthEnvironmentScopes,
   AuthSessionId,
+  currentLinkLabel,
   ServerAuthSessionMethod,
 } from "@t3tools/contracts";
 
@@ -182,7 +183,7 @@ function toAuthSessionRecord(row: typeof AuthSessionDbRow.Type): AuthSessionReco
     scopes: row.scopes,
     method: row.method,
     client: {
-      label: row.clientLabel,
+      label: row.clientLabel === null ? null : currentLinkLabel(row.clientLabel),
       ipAddress: row.clientIpAddress,
       userAgent: row.clientUserAgent,
       deviceType: row.clientDeviceType,
