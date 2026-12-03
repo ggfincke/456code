@@ -10,9 +10,16 @@ import {
   type UsageProviderKind,
   type UsageSummaryInput,
 } from "@t3tools/contracts";
-import { CircleAlertIcon, ChevronDownIcon, InfoIcon, SlidersHorizontalIcon } from "lucide-react";
+import {
+  ArrowDownIcon,
+  ArrowUpIcon,
+  CircleAlertIcon,
+  ChevronDownIcon,
+  InfoIcon,
+  SlidersHorizontalIcon,
+} from "lucide-react";
 import { T, useGT, useLocale, useMessages, Var } from "gt-react";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Cause from "effect/Cause";
@@ -89,9 +96,12 @@ import {
   breakdownHourLabel,
   costTypeSegments,
   modelShare,
-  sortModelsByTokens,
+  nextModelSort,
+  sortModels,
   speedCostSegments,
   tokenTypeSegments,
+  type ModelSort,
+  type ModelSortColumn,
 } from "./usageBreakdown";
 import {
   METRIC_OPTIONS,
@@ -662,6 +672,7 @@ function UsageOverview({
   const locale = useLocale();
   const m = useMessages();
   const [breakdown, setBreakdown] = useState<"model" | "time">("model");
+  const [pickedModelSort, setPickedModelSort] = useState<ModelSort | null>(null);
   const shownHourly = shownWindow.resolution === "hour";
   const loading = usageLoading(showingKept, selectedEnvironments, refreshingUsage, hiddenProviders);
   // Copy the primitive; JSX reads of loading.partial would merge all derivations into one compiler cache
@@ -691,10 +702,10 @@ function UsageOverview({
   const breakdownPeriods: readonly (DailyTotals | HourlyTotals)[] = (
     shownHourly ? merged.hourly : merged.daily
   ).toReversed();
-  const breakdownModels =
-    breakdown === "model" && metric === "tokens"
-      ? sortModelsByTokens(merged.models)
-      : merged.models;
+  // Until a header is clicked, the table follows the headline metric.
+  const modelSort = pickedModelSort ?? { column: metric, descending: true };
+  const breakdownModels = sortModels(merged.models, modelSort, metric);
+  const sortBy = (column: ModelSortColumn) => setPickedModelSort(nextModelSort(modelSort, column));
   const breakdownPeak = breakdownModels.reduce(
     (peak, model) => Math.max(peak, metric === "tokens" ? model.totalTokens : model.costUsd),
     0,
@@ -952,18 +963,38 @@ function UsageOverview({
             <thead>
               <tr className="border-b border-border text-right text-xs text-muted-foreground">
                 <th className="py-2 pr-3 pl-2 text-left font-normal">#</th>
-                <th className="w-full py-2 text-left font-normal">
+                <SortableHeader
+                  column="model"
+                  sort={modelSort}
+                  onSort={sortBy}
+                  className="w-full py-2 text-left"
+                >
                   <T>Model</T>
-                </th>
-                <th className="py-2 pl-6 font-normal">
+                </SortableHeader>
+                <SortableHeader
+                  column="cost"
+                  sort={modelSort}
+                  onSort={sortBy}
+                  className="py-2 pl-6"
+                >
                   <T>Cost</T>
-                </th>
-                <th className="hidden py-2 pl-6 font-normal sm:table-cell">
+                </SortableHeader>
+                <SortableHeader
+                  column="share"
+                  sort={modelSort}
+                  onSort={sortBy}
+                  className="hidden py-2 pl-6 sm:table-cell"
+                >
                   <T context="column heading, percentage share">Share</T>
-                </th>
-                <th className="py-2 pr-2 pl-6 font-normal">
+                </SortableHeader>
+                <SortableHeader
+                  column="tokens"
+                  sort={modelSort}
+                  onSort={sortBy}
+                  className="py-2 pr-2 pl-6"
+                >
                   <T>Tokens</T>
-                </th>
+                </SortableHeader>
               </tr>
             </thead>
             <tbody>
@@ -1125,6 +1156,43 @@ function UsageOverview({
         )}
       </section>
     </div>
+  );
+}
+
+function SortableHeader({
+  column,
+  sort,
+  onSort,
+  className,
+  children,
+}: {
+  readonly column: ModelSortColumn;
+  readonly sort: ModelSort;
+  readonly onSort: (column: ModelSortColumn) => void;
+  readonly className: string;
+  readonly children: ReactNode;
+}) {
+  const active = sort.column === column;
+  const ArrowIcon = sort.descending ? ArrowDownIcon : ArrowUpIcon;
+  return (
+    <th
+      aria-sort={active ? (sort.descending ? "descending" : "ascending") : undefined}
+      className={cn("font-normal", className)}
+    >
+      <button
+        type="button"
+        onClick={() => onSort(column)}
+        className={cn(
+          "inline-flex items-center gap-1 underline-offset-4 outline-none hover:text-foreground focus-visible:text-foreground focus-visible:underline",
+          active && "text-foreground",
+          // numeric columns are right-aligned, so the arrow leads to keep the label anchored
+          column !== "model" && "flex-row-reverse",
+        )}
+      >
+        {children}
+        {active ? <ArrowIcon aria-hidden className="size-3" /> : null}
+      </button>
+    </th>
   );
 }
 
