@@ -107,7 +107,7 @@ export function RightPanelSurfaceContent(props: {
               mode={surface.kind === "cartographer-map" ? "map" : "impact"}
             />
           ) : (
-            <p className="p-4 text-sm">{gt("Cartographer is unavailable in this environment.")}</p>
+            <p className="p-4 text-sm">{gt`Cartographer is unavailable in this environment.`}</p>
           )}
         </Suspense>
       );
@@ -151,10 +151,8 @@ export function RightPanelSurfaceContent(props: {
       if (!pullRequest.supported) {
         return (
           <PullRequestsUnavailableState
-            title={gt("Pull requests unavailable")}
-            error={gt("Update this environment's {app} server to browse pull requests.", {
-              app: APP_BASE_NAME,
-            })}
+            title={gt`Pull requests unavailable`}
+            error={gt`Update this environment's ${{ app: APP_BASE_NAME }} server to browse pull requests.`}
           />
         );
       }
@@ -211,10 +209,8 @@ export function RightPanelSurfaceContent(props: {
       if (!props.issuesSupported) {
         return (
           <PullRequestsUnavailableState
-            title={gt("Issues unavailable")}
-            error={gt("Update this environment's {app} server to browse issues.", {
-              app: APP_BASE_NAME,
-            })}
+            title={gt`Issues unavailable`}
+            error={gt`Update this environment's ${{ app: APP_BASE_NAME }} server to browse issues.`}
           />
         );
       }

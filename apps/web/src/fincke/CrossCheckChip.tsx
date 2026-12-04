@@ -11,10 +11,7 @@ export function CrossCheckChip(props: {
   copyMarkdown?: string;
 }) {
   const gt = useGT();
-  const description = gt("Cross-checks {title}, done by {model}", {
-    title: props.record.title,
-    model: props.record.model,
-  });
+  const description = gt`Cross-checks ${{ title: props.record.title }}, done by ${{ model: props.record.model }}`;
   return (
     <Tooltip>
       <TooltipTrigger

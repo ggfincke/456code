@@ -1,7 +1,7 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { m } from "~/i18n/messages";
 import { PlusIcon } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { T, useGT } from "gt-react";
 import {
   isAtomCommandInterrupted,
@@ -48,8 +48,10 @@ export function AddEnvironmentDialog({
   const [savedBackendHost, setSavedBackendHost] = useState(prefill?.host ?? "");
   const [savedBackendPairingCode, setSavedBackendPairingCode] = useState("");
   const [isAddingSavedBackend, setIsAddingSavedBackend] = useState(false);
+  const savedBackendSessionRef = useRef(0);
   const handleOpenChange = (nextOpen: boolean) => {
     if (!nextOpen) {
+      savedBackendSessionRef.current += 1;
       setSavedBackendHost("");
       setSavedBackendPairingCode("");
     }
@@ -58,6 +60,7 @@ export function AddEnvironmentDialog({
   const handleAddSavedBackend = async () => {
     setIsAddingSavedBackend(true);
     onErrorChange(null);
+    const session = savedBackendSessionRef.current;
     let remotePairingInput: ReturnType<typeof parseRemotePairingFields>;
     try {
       remotePairingInput = parseRemotePairingFields({
@@ -68,12 +71,12 @@ export function AddEnvironmentDialog({
       const message =
         error instanceof Error
           ? (thrownErrorMessage(error, m) ?? error.message)
-          : gt("Failed to add backend.");
+          : gt`Failed to add backend.`;
       onErrorChange(message);
       toastManager.add(
         stackedThreadToast({
           type: "error",
-          title: gt("Could not add backend"),
+          title: gt`Could not add backend`,
           description: message,
         }),
       );
@@ -92,12 +95,12 @@ export function AddEnvironmentDialog({
         const message =
           error instanceof Error
             ? (thrownErrorMessage(error, m) ?? error.message)
-            : gt("Failed to add backend.");
+            : gt`Failed to add backend.`;
         onErrorChange(message);
         toastManager.add(
           stackedThreadToast({
             type: "error",
-            title: gt("Could not add backend"),
+            title: gt`Could not add backend`,
             description: message,
           }),
         );
@@ -106,20 +109,22 @@ export function AddEnvironmentDialog({
       return;
     }
 
+    if (session !== savedBackendSessionRef.current) {
+      setIsAddingSavedBackend(false);
+      return;
+    }
     handleOpenChange(false);
     toastManager.add(
       routeTarget
         ? {
             type: "success",
-            title: gt("Route added"),
-            description: gt("{environment} now has another way to connect.", {
-              environment: routeTarget.label,
-            }),
+            title: gt`Route added`,
+            description: gt`${{ environment: routeTarget.label }} now has another way to connect.`,
           }
         : {
             type: "success",
-            title: gt("Backend added"),
-            description: gt("The environment is saved and will reconnect on app startup."),
+            title: gt`Backend added`,
+            description: gt`The environment is saved and will reconnect on app startup.`,
           },
     );
     setIsAddingSavedBackend(false);
@@ -156,7 +161,7 @@ export function AddEnvironmentDialog({
           <Input
             value={savedBackendPairingCode}
             onChange={(event) => setSavedBackendPairingCode(event.target.value)}
-            placeholder={gt("PAIRCODE")}
+            placeholder={gt`PAIRCODE`}
             disabled={isAddingSavedBackend}
             spellCheck={false}
           />
@@ -180,11 +185,7 @@ export function AddEnvironmentDialog({
         onClick={() => void handleAddSavedBackend()}
       >
         <PlusIcon className="size-3.5" />
-        {isAddingSavedBackend
-          ? gt("Adding…")
-          : routeTarget
-            ? gt("Add route")
-            : gt("Add environment")}
+        {isAddingSavedBackend ? gt`Adding…` : routeTarget ? gt`Add route` : gt`Add environment`}
       </Button>
     </div>
   );
@@ -195,7 +196,7 @@ export function AddEnvironmentDialog({
         render={
           <DialogTrigger
             render={
-              <Button size="xs" variant="ghost-muted" aria-label={gt("Add environment")}>
+              <Button size="xs" variant="ghost-muted" aria-label={gt`Add environment`}>
                 <PlusIcon className="size-3" />
                 <span>
                   <T>Add environment</T>
@@ -214,22 +215,17 @@ export function AddEnvironmentDialog({
         <DialogHeader>
           <DialogTitle>
             {routeTarget
-              ? gt("Add a route to {environment}", { environment: routeTarget.label })
+              ? gt`Add a route to ${{ environment: routeTarget.label }}`
               : prefill
-                ? gt("Connect to {environment}", { environment: prefill.label })
-                : gt("Add Environment")}
+                ? gt`Connect to ${{ environment: prefill.label }}`
+                : gt`Add Environment`}
           </DialogTitle>
           <DialogDescription>
             {routeTarget
-              ? gt(
-                  "Pair this machine again over another address, such as its Tailscale name. It joins the existing routes instead of adding a second machine.",
-                )
+              ? gt`Pair this machine again over another address, such as its Tailscale name. It joins the existing routes instead of adding a second machine.`
               : prefill
-                ? gt(
-                    "Create a pairing code on {environment}, in its Settings → Sharing & access or with `t3 auth pairing create`, and enter it here.",
-                    { environment: prefill.label },
-                  )
-                : gt("Pair another environment to this client.")}
+                ? gt`Create a pairing code on ${{ environment: prefill.label }}, in its Settings → Sharing & access or with \`t3 auth pairing create\`, and enter it here.`
+                : gt`Pair another environment to this client.`}
           </DialogDescription>
         </DialogHeader>
         <DialogPanel>{renderRemoteModeBody()}</DialogPanel>

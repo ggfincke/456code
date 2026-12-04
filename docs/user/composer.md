@@ -150,8 +150,8 @@ settings. These controls are available across mobile themes.
 
 ## Quote an assistant response
 
-On web and desktop, select text within one assistant response and choose
-**Cite in composer**. You can add a comment about the quote and write instructions
+On web and desktop, select text within one assistant response or an expanded proposed plan and
+choose **Cite in composer**. You can add a comment about the quote and write instructions
 around it.
 
 Select the quote in a draft or sent message to return to its source. If the source
@@ -164,7 +164,7 @@ delete it like other inline context. Copying, reloading, and restoring a
 with its quote, and sending tells the agent which words were quoted and which comment you wrote.
 The quoted text and comment count toward the message limit.
 
-On mobile, long-press an assistant response, adjust the text selection, and choose
+On mobile, long-press an assistant response or proposed plan, adjust the text selection, and choose
 **Cite** to insert a quote at the composer cursor. If the passage appears more than
 once in that section, choose its source occurrence. Select more surrounding text
 if a short passage appears too often. Tap a quote in a draft to add
@@ -173,11 +173,11 @@ a draft or sent message, then choose **Go to message**.
 
 ## Recall a sent prompt
 
-Press `ArrowUp` in an empty composer to bring back the last prompt you sent in this thread. Press
-`ArrowUp` again to go further back, and `ArrowDown` to come forward. Moving forward past the newest
-prompt clears the composer. Recall walks the prompts loaded in the thread. Attachments, terminal
-context, and other extras from the original message are not restored, only the text you typed. A
-composer that holds an attachment or a picked element does not count as empty.
+On web and desktop, press `ArrowUp` in an empty composer to bring back the last prompt you sent in
+this thread. Press `ArrowUp` again to go further back; older prompts load as you reach them. Press
+`ArrowDown` to come forward. Moving forward past the newest prompt clears the composer. Recall
+restores the prompt text along with thread and machine mentions. Attachments and other extras from
+the original message are not restored.
 
 When the composer has text, the arrow keys move the caret as usual. Recall takes over only while
 the text is an unedited recalled prompt, with the caret on the first visual line for `ArrowUp` or
@@ -388,6 +388,10 @@ environment must be connected and up to date. The transcript includes the visibl
 saved text context at the time of the drop; later messages and the contents of attached files
 are not copied. The agent can read the saved transcript after the source disconnects. Normal
 file attachment limits apply.
+
+Type `@` and part of a project name to insert its folder path. Projects on the thread's machine
+appear with their full paths, even outside the current workspace. This references the project
+folder without changing the thread's workspace; the agent's file access permissions still apply.
 
 Type `@` and part of a model or provider name, such as `@opus`, to name that model for the
 agent, for example when delegating. It does not change the thread's model. Join words with

@@ -24,6 +24,7 @@ export type ThreadActionMenuId =
   | "regenerate-title"
   | "mark-read"
   | "mark-unread"
+  | "move-workspace"
   | "continue-elsewhere"
   | "copy"
   | "copy-path"
@@ -50,7 +51,7 @@ export function buildDraftActionMenuItems(
   return [
     {
       id: "copy",
-      label: resolve(msg("Copy", { $context: "submenu of things to copy" })),
+      label: resolve(msg({ context: "submenu of things to copy" })`Copy`),
       icon: "copy",
       disabled: !options.hasPath && !options.hasBranch,
       children: [
@@ -58,7 +59,7 @@ export function buildDraftActionMenuItems(
           ? [
               {
                 id: "copy-path" as const,
-                label: resolve(msg("Path", { $context: "copy the file path" })),
+                label: resolve(msg({ context: "copy the file path" })`Path`),
                 icon: "folder",
               },
             ]
@@ -67,7 +68,7 @@ export function buildDraftActionMenuItems(
           ? [
               {
                 id: "copy-branch" as const,
-                label: resolve(msg("Branch", { $context: "copy the git branch name" })),
+                label: resolve(msg({ context: "copy the git branch name" })`Branch`),
                 icon: "git-branch",
               },
             ]
@@ -126,6 +127,7 @@ export interface ThreadActionMenuState {
   readonly snoozePresets: ReadonlyArray<SnoozePreset>;
   /** The thread's machine offers links, this client may move threads, and no move is under way. */
   readonly canContinueElsewhere?: boolean;
+  readonly canMoveWorkspace?: boolean;
   /** A No project thread with its own folder, on a server that can promote it. */
   readonly canTurnIntoProject?: boolean;
 }
@@ -178,7 +180,7 @@ export function buildThreadActionMenuItems(
       ? [
           {
             id: "new-thread-on-branch" as const,
-            label: resolve(msg("New thread on {branch}", { branch: state.branch })),
+            label: resolve(msg`New thread on ${{ branch: state.branch }}`),
             icon: "message-square-plus",
           },
         ]
@@ -212,7 +214,7 @@ export function buildThreadActionMenuItems(
             ? { id: "unsnooze" as const, label: resolve(msg("Wake thread")), icon: "clock" }
             : {
                 id: "snooze" as const,
-                label: resolve(msg("Snooze", { $context: "verb, snooze the thread" })),
+                label: resolve(msg({ context: "verb, snooze the thread" })`Snooze`),
                 icon: "clock",
                 disabled: !state.canSnoozeNow,
                 children: [
@@ -254,6 +256,16 @@ export function buildThreadActionMenuItems(
       : state.hasCompletedRun && !state.isRunning
         ? [{ id: "mark-unread" as const, label: resolve(msg("Mark unread")), icon: "mail-open" }]
         : []),
+    ...(state.canMoveWorkspace
+      ? [
+          {
+            id: "move-workspace" as const,
+            label: resolve(msg("Move to project…")),
+            icon: "folder",
+            disabled: state.isRunning,
+          },
+        ]
+      : []),
     ...(state.canContinueElsewhere
       ? [
           {
@@ -271,7 +283,7 @@ export function buildThreadActionMenuItems(
             id: "filter-by-project" as const,
             label: state.projectFilter.isActive
               ? resolve(msg("Show all projects"))
-              : resolve(msg("Filter by {project}", { project: state.projectFilter.label })),
+              : resolve(msg`Filter by ${{ project: state.projectFilter.label }}`),
             icon: "folder-tree",
           },
         ]
@@ -300,7 +312,7 @@ export function buildThreadActionMenuItems(
               },
               {
                 id: "auto-settle:disabled" as const,
-                label: resolve(msg("Never", { $context: "auto-settle never" })),
+                label: resolve(msg({ context: "auto-settle never" })`Never`),
                 checked: !state.autoSettleEnabled,
               },
             ],
@@ -309,27 +321,27 @@ export function buildThreadActionMenuItems(
       : []),
     {
       id: "copy",
-      label: resolve(msg("Copy", { $context: "submenu of things to copy" })),
+      label: resolve(msg({ context: "submenu of things to copy" })`Copy`),
       icon: "copy",
       separatorBefore: true,
       children: [
         {
           id: "copy-path",
-          label: resolve(msg("Path", { $context: "copy the file path" })),
+          label: resolve(msg({ context: "copy the file path" })`Path`),
           icon: "folder",
         },
         ...(state.branch
           ? [
               {
                 id: "copy-branch" as const,
-                label: resolve(msg("Branch", { $context: "copy the git branch name" })),
+                label: resolve(msg({ context: "copy the git branch name" })`Branch`),
                 icon: "git-branch",
               },
             ]
           : []),
         {
           id: "copy-thread",
-          label: resolve(msg("Thread", { $context: "copy the thread contents" })),
+          label: resolve(msg({ context: "copy the thread contents" })`Thread`),
           icon: "message-square",
         },
         { id: "copy-thread-id", label: resolve(msg("Thread ID")), icon: "hash" },
@@ -338,7 +350,7 @@ export function buildThreadActionMenuItems(
     { id: "project-settings", label: resolve(msg("Project settings")), icon: "settings" },
     {
       id: "delete",
-      label: resolve(msg("Delete", { $context: "verb, delete the thread" })),
+      label: resolve(msg({ context: "verb, delete the thread" })`Delete`),
       destructive: true,
       icon: "trash",
       separatorBefore: true,

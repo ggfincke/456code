@@ -18,6 +18,7 @@ import {
   PullRequestUnavailableError,
   PullRequestVisibility,
   PullRequestWatchUntil,
+  SourceControlFailureReason,
   ThreadPullRequestLinkSource,
   TrimmedNonEmptyString,
   ThreadId,
@@ -141,7 +142,11 @@ export class PullRequestGuideFailedError extends Schema.TaggedError<PullRequestG
 
 export class PullRequestForgeError extends Schema.TaggedError<PullRequestForgeError>()(
   "PullRequestForgeError",
-  { detail: Schema.optional(Schema.String), cause: Schema.optional(Schema.Defect()) },
+  {
+    detail: Schema.optional(Schema.String),
+    reason: Schema.optional(SourceControlFailureReason),
+    cause: Schema.optional(Schema.Defect()),
+  },
 ) {
   override get message(): string {
     return this.detail ?? "Could not read this thread's project.";
@@ -629,9 +634,11 @@ export type RespondToPullRequestResult = typeof RespondToPullRequestResult.Type;
 
 export const MergePullRequestResult = Schema.Struct({
   ...PullRequestIdentity,
-  state: PullRequestState.annotate({
-    description: "open while auto-merge or a merge queue waits for checks.",
+  state: Schema.NullOr(PullRequestState).annotate({
+    description:
+      "open while auto-merge or a merge queue waits for checks. null: done, but not read back.",
   }),
+  note: Schema.optional(Schema.String),
 });
 export type MergePullRequestResult = typeof MergePullRequestResult.Type;
 

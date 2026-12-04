@@ -75,7 +75,7 @@ export function useOpenLocalWorkspace() {
           const error = squashAtomCommandFailure(result);
           throw error instanceof Error
             ? error
-            : new Error(m(msg("{app} could not add the project.", { app: APP_BASE_NAME })));
+            : new Error(m(msg`${{ app: APP_BASE_NAME }} could not add the project.`));
         }
         return projectId;
       },

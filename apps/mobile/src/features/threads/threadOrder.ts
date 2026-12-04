@@ -304,12 +304,10 @@ export function threadDragAction(
 ) {
   if (destination === "snoozed") return null;
   if (destination === "settled")
-    return source === "settled"
-      ? null
-      : resolve(msg("Archive", { $context: "verb, thread action" }));
-  if (source === destination) return resolve(msg("Reorder", { $context: "verb, thread action" }));
-  if (destination === "pinned") return resolve(msg("Pin", { $context: "verb, thread action" }));
-  if (source === "pinned") return resolve(msg("Unpin", { $context: "verb, thread action" }));
-  if (source === "settled") return resolve(msg("Unarchive", { $context: "verb, thread action" }));
-  return resolve(msg("Unsnooze", { $context: "verb, thread action" }));
+    return source === "settled" ? null : resolve(msg({ context: "verb, thread action" })`Archive`);
+  if (source === destination) return resolve(msg({ context: "verb, thread action" })`Reorder`);
+  if (destination === "pinned") return resolve(msg({ context: "verb, thread action" })`Pin`);
+  if (source === "pinned") return resolve(msg({ context: "verb, thread action" })`Unpin`);
+  if (source === "settled") return resolve(msg({ context: "verb, thread action" })`Unarchive`);
+  return resolve(msg({ context: "verb, thread action" })`Unsnooze`);
 }

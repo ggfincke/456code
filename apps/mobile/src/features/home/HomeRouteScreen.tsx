@@ -163,13 +163,13 @@ export function HomeRouteScreen() {
   return (
     <>
       <WorkspaceListHeader
-        accessibilityLabel={gt("456code, Threads")}
+        accessibilityLabel={gt`456code, Threads`}
         onOpenEnvironments={() => openSettings(navigation, "SettingsEnvironments")}
         search={{
           value: searchQuery,
           onChangeText: setSearchQuery,
-          placeholder: gt("Search", { $context: "search field placeholder" }),
-          accessibilityLabel: gt("Search threads"),
+          placeholder: gt({ context: "search field placeholder" })`Search`,
+          accessibilityLabel: gt`Search threads`,
         }}
         filter={{
           customized: selectedEnvironmentId !== null || selectedProjectKey !== null,

@@ -103,8 +103,8 @@ function SpeedControl(props: { traits: TraitsSelectionInput }) {
                 speed={value ? "Fast" : "Standard"}
                 label={
                   value
-                    ? gt("Fast", { $context: "response speed" })
-                    : gt("Standard", { $context: "response speed" })
+                    ? gt({ context: "response speed" })`Fast`
+                    : gt({ context: "response speed" })`Standard`
                 }
                 description={
                   value
@@ -170,7 +170,7 @@ function PermissionsMenu(props: {
             ref={triggerRef}
             type="button"
             data-composer-permissions-trigger
-            aria-label={gt("Permissions: {mode}", { mode: current.label })}
+            aria-label={gt`Permissions: ${{ mode: current.label }}`}
             className="ms-auto flex h-7 cursor-pointer items-center gap-1.5 rounded-md px-2 text-muted-foreground text-xs outline-none hover:bg-foreground/[0.09] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset data-popup-open:bg-foreground/[0.09] data-popup-open:text-foreground"
           />
         }
@@ -192,6 +192,14 @@ function PermissionsMenu(props: {
           ) {
             setMenuOpen(false);
           }
+        }}
+        onKeyDown={(event) => {
+          const modified = event.shiftKey || event.altKey || event.ctrlKey || event.metaKey;
+          if (event.key !== "Tab" || modified) return;
+          // Tab past the last footer item hits the popover's guard and focuses its trigger.
+          event.preventDefault();
+          setMenuOpen(false);
+          triggerRef.current?.focus();
         }}
       >
         <ComposerPermissionsSection

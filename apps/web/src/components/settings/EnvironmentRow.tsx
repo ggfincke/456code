@@ -32,7 +32,7 @@ export function environmentTransportLabel(
           );
     return active === undefined
       ? connectionRouteLabelText(routes[0]!, resolve)
-      : resolve(msg("via {route}", { route: connectionRouteLabelText(active, resolve) }));
+      : resolve(msg`via ${{ route: connectionRouteLabelText(active, resolve) }}`);
   }
   if (isDesktopLocalConnectionTarget(entry.target)) return "WSL";
   return environment.displayUrl ?? resolve(msg("Remote link"));

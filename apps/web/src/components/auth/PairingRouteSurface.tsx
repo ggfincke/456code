@@ -18,8 +18,8 @@ export function PairingPendingSurface() {
   return (
     <StandalonePage>
       <StandalonePageHeader
-        title={gt("Pairing with this environment")}
-        description={gt("Validating the pairing link and preparing your session.")}
+        title={gt`Pairing with this environment`}
+        description={gt`Validating the pairing link and preparing your session.`}
       />
     </StandalonePage>
   );
@@ -86,7 +86,7 @@ export function PairingRouteSurface({
   return (
     <StandalonePage>
       <StandalonePageHeader
-        title={gt("Pair with this environment")}
+        title={gt`Pair with this environment`}
         description={describeAuthGate(auth.bootstrapMethods, messages)}
       />
 
@@ -103,7 +103,7 @@ export function PairingRouteSurface({
             disabled={isSubmitting}
             nativeInput
             onChange={(event) => setCredential(event.currentTarget.value)}
-            placeholder={gt("Paste a one-time token or pairing secret")}
+            placeholder={gt`Paste a one-time token or pairing secret`}
             spellCheck={false}
             value={credential}
           />
@@ -117,7 +117,7 @@ export function PairingRouteSurface({
 
         <div className="flex flex-wrap gap-2">
           <Button disabled={isSubmitting} size="sm" type="submit">
-            {isSubmitting ? gt("Pairing...") : gt("Continue")}
+            {isSubmitting ? gt`Pairing...` : gt`Continue`}
           </Button>
           <Button
             disabled={isSubmitting}

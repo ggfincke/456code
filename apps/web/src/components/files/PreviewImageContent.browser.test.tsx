@@ -8,7 +8,6 @@ import {
   updateClientSettings,
 } from "~/hooks/useSettings";
 import { I18nProvider } from "~/i18n/I18nProvider";
-import { initializeI18n } from "~/i18n/initializeI18n";
 import { startI18n, whenLocaleReady } from "~/i18n/runtime";
 import { ensureLocalApi } from "~/localApi";
 import PreviewImageContent from "./PreviewImageContent";
@@ -91,7 +90,7 @@ it("uses the host's number format for image dimensions with an unsupported saved
       <I18nProvider>
         <PreviewImageContent src={png(1600, 900)} name="wide.png" mimeType="image/png" />
       </I18nProvider>,
-      { container: host },
+      { container: host, locale: false },
     );
     await vi.waitFor(() =>
       expect(host.textContent).toContain(`${new Intl.NumberFormat().format(1600)} × 900`),
@@ -99,7 +98,5 @@ it("uses the host's number format for image dimensions with an unsupported saved
   } finally {
     await setLanguage("en");
     __resetClientSettingsPersistenceForTests();
-    // Restore the GT fallback locale for tests that render without an I18nProvider.
-    initializeI18n(() => {});
   }
 });

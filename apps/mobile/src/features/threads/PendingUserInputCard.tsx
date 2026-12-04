@@ -13,7 +13,7 @@ import {
 } from "@t3tools/shared/textDirection";
 import { useCallback, useRef, useState } from "react";
 import { useNavigation } from "@react-navigation/native";
-import { Plural, T, useGT, Var } from "gt-react-native";
+import { Plural, T, useGT, Var, plural, part } from "gt-react-native";
 import { Platform, Pressable, ScrollView, View, type LayoutChangeEvent } from "react-native";
 import Animated, {
   useAnimatedStyle,
@@ -242,7 +242,7 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
 
   const stopButton = props.onStopThread ? (
     <ControlPill
-      accessibilityLabel={gt("Stop", { $context: "verb, stops the thread" })}
+      accessibilityLabel={gt({ context: "verb, stops the thread" })`Stop`}
       icon="stop.fill"
       variant="danger"
       className="h-9 w-9"
@@ -260,10 +260,13 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
     >
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={gt(
-          "{count, plural, one {Expand user input, {count} question} other {Expand user input, {count} questions}}",
+        accessibilityLabel={gt`${plural(
           { count: questionCount },
-        )}
+          {
+            one: part`Expand user input, ${{ count: questionCount }} question`,
+            other: part`Expand user input, ${{ count: questionCount }} questions`,
+          },
+        )}`}
         onPress={props.onToggleCollapsed}
         className="min-h-10 flex-1 flex-row items-center gap-2 active:opacity-70"
       >
@@ -279,12 +282,9 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
                   <Var>{questionCount}</Var> question
                 </>
               }
-              other={
-                <>
-                  <Var>{questionCount}</Var> questions
-                </>
-              }
-            />
+            >
+              <Var>{questionCount}</Var> questions
+            </Plural>
           </T>
         </Text>
         <View className="flex-1" />
@@ -358,7 +358,7 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
         )}
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={gt("Collapse user input")}
+          accessibilityLabel={gt`Collapse user input`}
           onPress={props.onToggleCollapsed}
           className="h-8 w-8 items-center justify-center rounded-full bg-subtle-strong active:opacity-70"
         >
@@ -482,7 +482,7 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
         {activeIndex > 0 ? (
           <View className="flex-1">
             <Button
-              label={gt("Back")}
+              label={gt`Back`}
               fullWidth
               disabled={isResponding}
               onPress={() => goToQuestion(activeIndex - 1)}
@@ -494,9 +494,9 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
             label={
               isLastQuestion
                 ? questionCount > 1
-                  ? gt("Submit answers")
-                  : gt("Submit answer")
-                : gt("Next")
+                  ? gt`Submit answers`
+                  : gt`Submit answer`
+                : gt`Next`
             }
             fullWidth
             loading={isResponding}
@@ -508,7 +508,7 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
       </View>
       {props.pendingUserInput.dismissible ? (
         <Button
-          label={gt("Dismiss without answering")}
+          label={gt`Dismiss without answering`}
           tone="text"
           disabled={isResponding}
           onPress={() => void props.onDismiss()}

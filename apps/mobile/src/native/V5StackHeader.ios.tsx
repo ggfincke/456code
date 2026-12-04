@@ -312,19 +312,19 @@ export function V5StackHeader(props: {
     });
     const sidebar = props.onToggleSidebar && {
       id: "workspace-sidebar",
-      title: gt("Sidebar"),
+      title: gt`Sidebar`,
       icon: { type: "sfSymbol" as const, name: "sidebar.left" },
       onPress: props.onToggleSidebar,
     };
     const compose = props.onCompose && {
       id: "workspace-compose",
-      title: gt("New task"),
+      title: gt`New task`,
       icon: { type: "sfSymbol" as const, name: "square.and.pencil" },
       onPress: props.onCompose,
     };
     const search = props.onSearch && {
       id: "workspace-search",
-      title: gt("Search"),
+      title: gt`Search`,
       icon: { type: "sfSymbol" as const, name: "magnifyingglass" },
       onPress: props.onSearch,
     };
@@ -358,7 +358,7 @@ export function V5StackHeader(props: {
         ...(screenMore ?? {
           type: "item",
           id: DUO_MORE_ACTIONS_IDENTIFIER,
-          title: gt("More actions"),
+          title: gt`More actions`,
           icon: { type: "sfSymbol", name: "ellipsis" },
         }),
         menu: {
@@ -385,7 +385,7 @@ export function V5StackHeader(props: {
       {
         type: "item",
         id: "dismiss-keyboard",
-        title: gt("Dismiss keyboard"),
+        title: gt`Dismiss keyboard`,
         icon: { type: "sfSymbol", name: "keyboard.chevron.compact.down" },
         onPress: () => void KeyboardController.dismiss(),
         // The folded bar is short; keep this out of the overflow menu.
@@ -480,7 +480,7 @@ export function V5StackHeader(props: {
                 placeholder={
                   mailSearch?.placeholder ??
                   searchOptions?.placeholder ??
-                  gt("Search", { $context: "search field placeholder" })
+                  gt({ context: "search field placeholder" })`Search`
                 }
                 onFocus={(event) => {
                   searchOptions?.onFocus?.(event);

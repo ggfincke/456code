@@ -77,9 +77,7 @@ export function resolveVersionMismatch(
     clientVersion: normalizedClientVersion,
     serverVersion: normalizedServerVersion,
     hint: resolve(
-      msg("Version mismatch. Try syncing the client and server to the same {app} version.", {
-        app: APP_BASE_NAME,
-      }),
+      msg`Version mismatch. Try syncing the client and server to the same ${{ app: APP_BASE_NAME }} version.`,
     ),
   };
 }
