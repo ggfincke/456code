@@ -29,10 +29,57 @@ export function breakdownHourLabel(
     : label(hourStart);
 }
 
-export function sortModelsByTokens(models: readonly ModelTotals[]) {
-  return models.toSorted(
-    (left, right) => right.totalTokens - left.totalTokens || right.costUsd - left.costUsd,
-  );
+export type ModelSortColumn = "model" | "cost" | "share" | "tokens";
+
+export interface ModelSort {
+  readonly column: ModelSortColumn;
+  readonly descending: boolean;
+}
+
+/** The active column flips direction; a new column starts largest first, or A to Z for names. */
+export function nextModelSort(current: ModelSort, column: ModelSortColumn): ModelSort {
+  if (current.column === column) return { column, descending: !current.descending };
+  return { column, descending: column !== "model" };
+}
+
+function modelSortValue(
+  model: ModelTotals,
+  column: ModelSortColumn,
+  metric: "cost" | "tokens",
+): number | string | null {
+  switch (column) {
+    case "model":
+      return model.model;
+    case "cost":
+      return isModelCostUnknown(model) ? null : model.costUsd;
+    case "share":
+      return modelShare(model, metric);
+    case "tokens":
+      return model.totalTokens;
+  }
+}
+
+/** Unknown cost or share sorts last in either direction; ties fall back to tokens, then cost. */
+export function sortModels(
+  models: readonly ModelTotals[],
+  sort: ModelSort,
+  metric: "cost" | "tokens",
+): readonly ModelTotals[] {
+  const direction = sort.descending ? -1 : 1;
+  return models.toSorted((left, right) => {
+    const leftValue = modelSortValue(left, sort.column, metric);
+    const rightValue = modelSortValue(right, sort.column, metric);
+    if (leftValue === null || rightValue === null) {
+      if (leftValue !== rightValue) return leftValue === null ? 1 : -1;
+    } else {
+      const order =
+        typeof leftValue === "string"
+          ? leftValue.localeCompare(String(rightValue))
+          : leftValue - Number(rightValue);
+      if (order !== 0) return order * direction;
+    }
+    return right.totalTokens - left.totalTokens || right.costUsd - left.costUsd;
+  });
 }
 
 /** Unknown cost yields null cost share; unpriced models still have token shares. */
