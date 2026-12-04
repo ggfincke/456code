@@ -110,7 +110,7 @@ export function useStartCrossCheck() {
       if (outcome.failure === null || !isAtomCommandInterrupted(outcome.failure)) {
         const error = outcome.failure && squashAtomCommandFailure(outcome.failure);
         Dialog.alert(
-          gt("Cross-check not started"),
+          gt`Cross-check not started`,
           (error ? errorDisplayMessage(error, m) : null) ?? m(STEP_FAILURES[outcome.step]),
         );
       }

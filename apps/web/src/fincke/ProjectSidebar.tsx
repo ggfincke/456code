@@ -132,7 +132,7 @@ import {
   threadJumpIndexFromCommand,
   threadTraversalDirectionFromCommand,
 } from "../keybindings";
-import { isInsideConfirmation } from "../shortcuts/dispatcher";
+import { blockConfirmationShortcut, isInsideKeybindingCapture } from "../shortcuts/dispatcher";
 import { isModelPickerOpen } from "../modelPickerVisibility";
 import { ensureLocalApi, readLocalApi } from "../localApi";
 import { useComposerDraftStore } from "../composerDraftStore";
@@ -3585,7 +3585,7 @@ export default function LegacySidebar({ routeReveal }: { routeReveal: SidebarRou
     : EMPTY_THREAD_JUMP_LABELS;
   const orderedSidebarThreadKeys = visibleSidebarThreadKeys;
 
-  const onWindowKeyDown = useEffectEvent((event: globalThis.KeyboardEvent) => {
+  const onWindowKeyDown = useEffectEvent((event: globalThis.KeyboardEvent, capture: boolean) => {
     const shortcutContext = {
       terminalFocus: isTerminalFocused(),
       terminalOpen: routeTerminalOpen,
@@ -3597,18 +3597,17 @@ export default function LegacySidebar({ routeReveal }: { routeReveal: SidebarRou
     if (event.defaultPrevented || event.repeat || isCommandPaletteOpen() || isModelPickerOpen()) {
       return;
     }
+    if (isInsideKeybindingCapture(event.target)) return;
 
     const command = resolveShortcutCommand(event, keybindings, {
       platform,
       context: shortcutContext,
     });
-    const traversalDirection = threadTraversalDirectionFromCommand(command);
-    const jumpIndex = threadJumpIndexFromCommand(command ?? "");
+    // traversal runs before a focused editor can consume the key; jumps wait for bubble
+    const traversalDirection = capture ? threadTraversalDirectionFromCommand(command) : null;
+    const jumpIndex = capture ? null : threadJumpIndexFromCommand(command ?? "");
     if (traversalDirection === null && jumpIndex === null) return;
-    if (isInsideConfirmation(event.target)) {
-      event.preventDefault();
-      return;
-    }
+    if (blockConfirmationShortcut(event)) return;
     if (traversalDirection !== null) {
       const targetThreadKey = resolveAdjacentThreadId({
         threadIds: orderedSidebarThreadKeys,
@@ -3648,10 +3647,13 @@ export default function LegacySidebar({ routeReveal }: { routeReveal: SidebarRou
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes to window shortcuts for the mounted sidebar
   useEffect(() => {
-    const handleWindowKeyDown = (event: globalThis.KeyboardEvent) => onWindowKeyDown(event);
-    window.addEventListener("keydown", handleWindowKeyDown);
+    const onCaptureKeyDown = (event: globalThis.KeyboardEvent) => onWindowKeyDown(event, true);
+    const onBubbleKeyDown = (event: globalThis.KeyboardEvent) => onWindowKeyDown(event, false);
+    window.addEventListener("keydown", onCaptureKeyDown, true);
+    window.addEventListener("keydown", onBubbleKeyDown);
     return () => {
-      window.removeEventListener("keydown", handleWindowKeyDown);
+      window.removeEventListener("keydown", onCaptureKeyDown, true);
+      window.removeEventListener("keydown", onBubbleKeyDown);
     };
   }, []);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- clears sidebar selection on outside window clicks

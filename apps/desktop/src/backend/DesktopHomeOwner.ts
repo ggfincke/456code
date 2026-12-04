@@ -95,10 +95,7 @@ export const homeOwnedMessage = (owner: Option.Option<HomeOwner>): string =>
   Option.match(owner, {
     onNone: () =>
       m(
-        msg(
-          "Another {app} server is using this data directory. Stop that server, then reopen {app}. You can also set a separate T3CODE_HOME and pair with the running server.",
-        ),
-        { app: DESKTOP_APP_NAME },
+        msg`Another ${{ app: DESKTOP_APP_NAME }} server is using this data directory. Stop that server, then reopen ${{ app: DESKTOP_APP_NAME }}. You can also set a separate T3CODE_HOME and pair with the running server.`,
       ),
     onSome: (owner) => {
       const variables = {
@@ -109,16 +106,10 @@ export const homeOwnedMessage = (owner: Option.Option<HomeOwner>): string =>
       };
       return owner.serverVersion
         ? m(
-            msg(
-              "Another {app} server is using this data directory (PID {pid}, port {port}, version {version}). Stop that server, then reopen {app}. You can also set a separate T3CODE_HOME and pair with the running server.",
-            ),
-            variables,
+            msg`Another ${{ app: variables.app }} server is using this data directory (PID ${{ pid: variables.pid }}, port ${{ port: variables.port }}, version ${{ version: variables.version }}). Stop that server, then reopen ${{ app: variables.app }}. You can also set a separate T3CODE_HOME and pair with the running server.`,
           )
         : m(
-            msg(
-              "Another {app} server is using this data directory (PID {pid}, port {port}). Stop that server, then reopen {app}. You can also set a separate T3CODE_HOME and pair with the running server.",
-            ),
-            variables,
+            msg`Another ${{ app: variables.app }} server is using this data directory (PID ${{ pid: variables.pid }}, port ${{ port: variables.port }}). Stop that server, then reopen ${{ app: variables.app }}. You can also set a separate T3CODE_HOME and pair with the running server.`,
           );
     },
   });

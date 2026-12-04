@@ -43,10 +43,8 @@ export function SidebarFolderDrop(props: { children: ReactNode }) {
       toastManager.add(
         stackedThreadToast({
           type: "info",
-          title: gt("Dropping folders needs the desktop app"),
-          description: gt(
-            "Browsers do not share folder paths. Use Add project to choose a folder.",
-          ),
+          title: gt`Dropping folders needs the desktop app`,
+          description: gt`Browsers do not share folder paths. Use Add project to choose a folder.`,
         }),
       );
       return;
@@ -56,8 +54,8 @@ export function SidebarFolderDrop(props: { children: ReactNode }) {
       toastManager.add(
         stackedThreadToast({
           type: "info",
-          title: gt("Dropped folders need this computer's server"),
-          description: gt("Turn on the local environment, or use Add project for another machine."),
+          title: gt`Dropped folders need this computer's server`,
+          description: gt`Turn on the local environment, or use Add project for another machine.`,
         }),
       );
       return;
@@ -67,8 +65,8 @@ export function SidebarFolderDrop(props: { children: ReactNode }) {
       toastManager.add(
         stackedThreadToast({
           type: "error",
-          title: gt("This computer's server is not connected yet"),
-          description: gt("Try again when it connects."),
+          title: gt`This computer's server is not connected yet`,
+          description: gt`Try again when it connects.`,
         }),
       );
       return;
@@ -90,10 +88,9 @@ export function SidebarFolderDrop(props: { children: ReactNode }) {
       toastManager.add(
         stackedThreadToast({
           type: "error",
-          title: gt('Could not add "{name}"', { name: folder.name }),
+          title: gt`Could not add "${{ name: folder.name }}"`,
           description:
-            response?.message ??
-            gt("{app} could not read the folder's path.", { app: APP_BASE_NAME }),
+            response?.message ?? gt`${{ app: APP_BASE_NAME }} could not read the folder's path.`,
         }),
       );
     }
@@ -132,8 +129,8 @@ export function SidebarFolderDrop(props: { children: ReactNode }) {
           toastManager.add(
             stackedThreadToast({
               type: "info",
-              title: gt("Only folders can be added as projects"),
-              description: gt("Drop files on a thread to attach them."),
+              title: gt`Only folders can be added as projects`,
+              description: gt`Drop files on a thread to attach them.`,
             }),
           );
         }
@@ -148,8 +145,8 @@ export function SidebarFolderDrop(props: { children: ReactNode }) {
         >
           <FolderPlusIcon className="size-5 text-sidebar-muted-foreground" />
           {bridge === undefined
-            ? gt("Dropping folders needs the desktop app")
-            : gt("Drop to add as a project")}
+            ? gt`Dropping folders needs the desktop app`
+            : gt`Drop to add as a project`}
         </div>
       ) : null}
     </div>

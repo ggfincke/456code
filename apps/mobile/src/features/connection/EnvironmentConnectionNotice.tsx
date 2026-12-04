@@ -23,15 +23,15 @@ function noticeTitle(
     case "offline":
       return resolve(msg("You are offline"));
     case "connecting":
-      return resolve(msg("Connecting to {environment}...", { environment }));
+      return resolve(msg`Connecting to ${{ environment }}...`);
     case "reconnecting":
-      return resolve(msg("Reconnecting to {environment}...", { environment }));
+      return resolve(msg`Reconnecting to ${{ environment }}...`);
     case "unsupported":
       return resolve(msg("Client not supported"));
     case "error":
-      return resolve(msg("{environment} is unavailable", { environment }));
+      return resolve(msg`${{ environment }} is unavailable`);
     case "available":
-      return resolve(msg("{environment} is disconnected", { environment }));
+      return resolve(msg`${{ environment }} is disconnected`);
     case "connected":
       return "";
   }
@@ -69,7 +69,7 @@ function noticeDetail(
 ): string {
   if (error) {
     return phase === "reconnecting"
-      ? resolve(msg("The app will keep retrying automatically. {error}", { error }))
+      ? resolve(msg`The app will keep retrying automatically. ${{ error }}`)
       : error;
   }
 
@@ -131,7 +131,7 @@ export function EnvironmentConnectionNotice(props: {
 
         {props.connection.phase !== "offline" && props.connection.phase !== "unsupported" ? (
           <View className="mt-1">
-            <Button label={gt("Retry now")} tone="secondary" onPress={props.onRetry} />
+            <Button label={gt`Retry now`} tone="secondary" onPress={props.onRetry} />
           </View>
         ) : null}
       </View>

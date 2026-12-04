@@ -92,10 +92,8 @@ export function CrossCheckSheet({ route }: StaticScreenProps<CrossCheckSheetPara
     const attachments = command ? draft.attachments : [];
     if (attachments.length > PROVIDER_SEND_TURN_MAX_ATTACHMENTS) {
       Dialog.alert(
-        gt("Too many attachments"),
-        gt("Remove attachments until there are at most {max}.", {
-          max: PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
-        }),
+        gt`Too many attachments`,
+        gt`Remove attachments until there are at most ${{ max: PROVIDER_SEND_TURN_MAX_ATTACHMENTS }}.`,
       );
       return;
     }
@@ -132,7 +130,7 @@ export function CrossCheckSheet({ route }: StaticScreenProps<CrossCheckSheetPara
     });
     startingRef.current = false;
     if (started._tag === "Failure") {
-      Dialog.alert(gt("Cross-check not started"), gt("Could not upload the attachments."));
+      Dialog.alert(gt`Cross-check not started`, gt`Could not upload the attachments.`);
     } else if (
       // the draft stays until the fork has it, so a failed start loses nothing
       started.value &&
@@ -163,12 +161,12 @@ export function CrossCheckSheet({ route }: StaticScreenProps<CrossCheckSheetPara
       runtimeMode={runtimeMode}
       onUpdateRuntimeMode={setPickedMode}
       confirm={{
-        title: gt("Cross-check with"),
-        label: gt("Cross-check", { $context: "verb, button" }),
+        title: gt`Cross-check with`,
+        label: gt({ context: "verb, button" })`Cross-check`,
         // coral gets no app tools, so it cannot read what the fork's history left out
         notice: (selection) =>
           optionFor(selection)?.providerDriver === "coral"
-            ? gt("Coral sees only part of this thread's history.")
+            ? gt`Coral sees only part of this thread's history.`
             : null,
         onConfirm: (selection, mode) => void start(selection, mode),
       }}

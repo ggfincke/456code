@@ -4,7 +4,6 @@ import type { SnoozePresetSetting } from "@t3tools/contracts/settings";
 import { useLocale, useMessages } from "gt-react-native";
 import { useMemo, useState, useSyncExternalStore } from "react";
 
-import { keepMarked } from "../../i18n/messages";
 import { scopedProjectKey } from "../../lib/scopedEntities";
 import { useOlderSettledShelf, useOlderSettledShelfGrowth } from "../../state/olderSettledShelf";
 import type { PendingNewTask } from "../../state/use-pending-new-tasks";
@@ -90,6 +89,8 @@ export function useThreadListV2(input: {
   // fincke: compact sidebar rows show the time beside a status glyph instead of a label
   readonly timeOnStatusRows?: boolean;
 }) {
+  // Rows hold resolved text, so two builds of an unchanged row compare equal; a language switch rebuilds them.
+  const messages = useMessages();
   const { threads, workingShelfEnabled } = input;
   // Opening a thread marks it read; it keeps the Needs you tier it opened with until deselected.
   const [needsYouHold, setNeedsYouHold] = useState<{
@@ -271,7 +272,7 @@ export function useThreadListV2(input: {
         moveAvailability,
         shelfPreferencesLoading: !input.shelfPreferencesLoaded,
         timeOnStatusRows: input.timeOnStatusRows === true,
-        resolve: keepMarked,
+        resolve: messages,
       }),
     [
       layout,
@@ -285,6 +286,7 @@ export function useThreadListV2(input: {
       moveAvailability,
       input.shelfPreferencesLoaded,
       input.timeOnStatusRows,
+      messages,
     ],
   );
   // fincke: layoutInput & pendingTasks feed the sidebar's projects view (project-sidebar.ts)

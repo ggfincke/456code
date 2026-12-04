@@ -30,7 +30,7 @@ export function LabsSettingsPanel() {
   const gt = useGT();
   return (
     <SettingsPageContainer>
-      <SettingsSection id="beta" title={gt("Beta")}>
+      <SettingsSection id="beta" title={gt`Beta`}>
         <BoringSidebarRow />
         <LinkedEnvironmentsRow />
         <WorkflowsRow />
@@ -53,14 +53,12 @@ function BoringSidebarRow() {
     <SettingsRow
       {...searchableSetting("boring-sidebar")}
       devicePreference
-      description={gt(
-        "Group sidebar threads into project folders. Pinned threads stay on top, and Snoozed and Archived stay below the folders.",
-      )}
+      description={gt`Group sidebar threads into project folders. Pinned threads stay on top, and Snoozed and Archived stay below the folders.`}
       control={
         <Switch
           checked={settings.boringSidebarEnabled}
           onCheckedChange={(checked) => updateSettings({ boringSidebarEnabled: Boolean(checked) })}
-          aria-label={gt("Boring sidebar (group by project)")}
+          aria-label={gt`Boring sidebar (group by project)`}
         />
       }
     >
@@ -83,16 +81,14 @@ function BoringSidebarMultilineRow() {
       {...searchableSetting("boring-sidebar-multiline")}
       devicePreference
       className="px-0 py-2 sm:px-0"
-      description={gt(
-        "Show folder threads on two lines: the title, then the items you place on the sidebar thread card in Appearance.",
-      )}
+      description={gt`Show folder threads on two lines: the title, then the items you place on the sidebar thread card in Appearance.`}
       control={
         <Switch
           checked={settings.boringSidebarMultilineRows}
           onCheckedChange={(checked) =>
             updateSettings({ boringSidebarMultilineRows: Boolean(checked) })
           }
-          aria-label={gt("Two-line folder rows")}
+          aria-label={gt`Two-line folder rows`}
         />
       }
     />
@@ -126,7 +122,7 @@ function LinkedEnvironmentsRow() {
           onCheckedChange={(checked) =>
             updateSettings({ linkedEnvironmentsEnabled: Boolean(checked) })
           }
-          aria-label={gt("Linked environments")}
+          aria-label={gt`Linked environments`}
         />
       }
     />
@@ -143,15 +139,13 @@ function WorkflowsRow() {
       serverScoped
       {...searchableSetting("workflows-beta")}
       settingKeys={["workflowsEnabled"]}
-      description={gt(
-        "Run multi-step workflows from files in the workflows folder of this server's data directory. Open them from the command palette. While off, nothing in that folder runs; runs wait until it is on again.",
-      )}
+      description={gt`Run multi-step workflows from files in the workflows folder of this server's data directory. Open them from the command palette. While off, nothing in that folder runs; runs wait until it is on again.`}
       control={
         <ScopedSwitch
           settingKeys={["workflowsEnabled"]}
           checked={settings.workflowsEnabled}
           onCheckedChange={(checked) => updateSettings({ workflowsEnabled: Boolean(checked) })}
-          aria-label={gt("Workflows")}
+          aria-label={gt`Workflows`}
         />
       }
     />
@@ -173,13 +167,11 @@ export function WorkflowSkippedRunsRow() {
       serverScoped
       {...searchableSetting("workflow-skipped-runs")}
       settingKeys={["workflowSkippedRunsKept"]}
-      description={gt(
-        "How many skipped runs each workflow keeps in its history. Older skipped runs are deleted; runs that did something are always kept.",
-      )}
+      description={gt`How many skipped runs each workflow keeps in its history. Older skipped runs are deleted; runs that did something are always kept.`}
       resetAction={
         mixed || kept !== DEFAULT_WORKFLOW_SKIPPED_RUNS_KEPT ? (
           <SettingResetButton
-            ariaLabel={gt("Reset skipped runs kept to default")}
+            ariaLabel={gt`Reset skipped runs kept to default`}
             onClick={() =>
               updateSettings({ workflowSkippedRunsKept: DEFAULT_WORKFLOW_SKIPPED_RUNS_KEPT })
             }
@@ -201,8 +193,8 @@ export function WorkflowSkippedRunsRow() {
           >
             <NumberFieldGroup>
               <NumberFieldInput
-                aria-label={gt("Skipped runs kept")}
-                placeholder={mixed ? gt("Mixed") : undefined}
+                aria-label={gt`Skipped runs kept`}
+                placeholder={mixed ? gt`Mixed` : undefined}
                 onKeyDown={commitNumberFieldOnEnter}
               />
             </NumberFieldGroup>
@@ -223,9 +215,7 @@ function PromptSuggestionsRow() {
       serverScoped
       {...searchableSetting("prompt-suggestions-beta")}
       settingKeys={["promptSuggestionsEnabled"]}
-      description={gt(
-        "Show a predicted next message in the empty composer after a Claude or Codex turn. Tab uses it. Each is an extra cached request on your plan. Needs Codex 0.165+. Claude threads update on restart.",
-      )}
+      description={gt`Show a predicted next message in the empty composer after a Claude or Codex turn. Tab uses it. Each is an extra cached request on your plan. Needs Codex 0.165+. Claude threads update on restart.`}
       control={
         <ScopedSwitch
           settingKeys={["promptSuggestionsEnabled"]}
@@ -233,7 +223,7 @@ function PromptSuggestionsRow() {
           onCheckedChange={(checked) =>
             updateSettings({ promptSuggestionsEnabled: Boolean(checked) })
           }
-          aria-label={gt("Suggest next prompt")}
+          aria-label={gt`Suggest next prompt`}
         />
       }
     />
@@ -275,7 +265,7 @@ function SimlockHostsRow() {
           onCheckedChange={(checked) =>
             updateSettings({ simlockDeviceHostsEnabled: Boolean(checked) })
           }
-          aria-label={gt("Simlock device hosts")}
+          aria-label={gt`Simlock device hosts`}
         />
       }
     />
@@ -304,15 +294,13 @@ function FastWorktreeCheckoutRow() {
       serverScoped
       {...searchableSetting("worktree-fast-checkout")}
       settingKeys={["fastWorktreeCheckout"]}
-      description={gt(
-        "On a Mac, clone new worktrees from a checkout cached in the data directory instead of writing every file. Uses Git’s normal checkout when it can’t. Turning it off deletes the cache.",
-      )}
+      description={gt`On a Mac, clone new worktrees from a checkout cached in the data directory instead of writing every file. Uses Git’s normal checkout when it can’t. Turning it off deletes the cache.`}
       control={
         <ScopedSwitch
           settingKeys={["fastWorktreeCheckout"]}
           checked={settings.fastWorktreeCheckout}
           onCheckedChange={(checked) => updateSettings({ fastWorktreeCheckout: Boolean(checked) })}
-          aria-label={gt("Fast worktree checkout")}
+          aria-label={gt`Fast worktree checkout`}
         />
       }
     />

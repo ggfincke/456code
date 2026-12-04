@@ -1,4 +1,3 @@
-import type { ThreadStructureVisibleTurnItem } from "@t3tools/client-runtime/state/shell";
 import { resolveUserMessagePresentation } from "@t3tools/client-runtime/user-message";
 import {
   EnvironmentContextRecord,
@@ -10,12 +9,12 @@ import {
   collectComposerContextReferences,
   replaceComposerContextReferences,
 } from "@t3tools/shared/composerContextReferences";
+import { restoreTrailingTokenSpace } from "@t3tools/shared/composerInlineTokens";
 import { Schema } from "effect";
+import { collectComposerPromptInlineTokens } from "../../composer-editor-mentions";
 import { PLAN_IMPLEMENTATION_PROMPT_PREFIX } from "../../proposedPlan";
 
 const CLAUDE_ULTRATHINK_PREFIX = "Ultrathink:\n";
-// Bounds one press; a page of delegate-started turns can be as small as 75 rows.
-const EARLIER_HISTORY_PAGE_LIMIT = 5;
 const REVIEW_COMMENT_BLOCK_PATTERN = /<review_comment\b[^>]*>[\s\S]*?<\/review_comment>/g;
 const TRAILING_LEGACY_CONTEXT =
   /\n*<(terminal_context|element_context|preview_annotation)>\n([\s\S]*?)\n<\/\1>\s*$/;
@@ -23,7 +22,7 @@ const TRAILING_LEGACY_CONTEXT =
 const isThreadContextRecord = Schema.is(ThreadContextRecord);
 const isEnvironmentContextRecord = Schema.is(EnvironmentContextRecord);
 
-export type ComposerPromptHistoryMessage = Parameters<typeof resolveUserMessagePresentation>[0] & {
+type ComposerPromptHistoryMessage = Parameters<typeof resolveUserMessagePresentation>[0] & {
   readonly id: string;
   readonly context?: OrchestrationMessageContext | undefined;
 };
@@ -42,6 +41,14 @@ interface ComposerPromptHistoryEntry {
   readonly mentions: ComposerPromptHistoryMentions;
 }
 
+export interface ComposerPromptHistory {
+  readonly entries: ReadonlyArray<ComposerPromptHistoryEntry>;
+  readonly earlier: {
+    readonly cursor: string;
+    readonly load: () => Promise<void>;
+  } | null;
+}
+
 export interface ComposerPromptHistoryPosition {
   readonly entryId: string;
   readonly recalled: string;
@@ -56,7 +63,7 @@ function findActive(
   return entries.findLastIndex((entry) => entry.prompt === position.recalled);
 }
 
-export interface ComposerPromptHistoryStep {
+interface ComposerPromptHistoryStep {
   readonly position: ComposerPromptHistoryPosition | null;
   readonly prompt: string;
   readonly mentions: ComposerPromptHistoryMentions;
@@ -161,15 +168,18 @@ export function recallComposerMessage(
   const records = message.context?.records ?? [];
   const threadRecords = records.filter(isThreadContextRecord);
   const environmentRecords = records.filter(isEnvironmentContextRecord);
-  const prompt = replaceComposerContextReferences(
-    recallableComposerPrompt(
-      message.text,
-      new Set([
-        ...[...threadRecords, ...environmentRecords].map((record) => record.contextId),
-        ...attachmentChips.keys(),
-      ]),
+  const prompt = restoreTrailingTokenSpace(
+    replaceComposerContextReferences(
+      recallableComposerPrompt(
+        message.text,
+        new Set([
+          ...[...threadRecords, ...environmentRecords].map((record) => record.contextId),
+          ...attachmentChips.keys(),
+        ]),
+      ),
+      (occurrence) => attachmentChips.get(occurrence.contextId) ?? occurrence.source,
     ),
-    (occurrence) => attachmentChips.get(occurrence.contextId) ?? occurrence.source,
+    collectComposerPromptInlineTokens,
   );
   // A record whose chip is gone from the text would put the chip back when written to the draft.
   const referenced = new Set<string>(
@@ -234,49 +244,4 @@ export function stepComposerPromptHistory(input: {
   const entry = entries[activeIndex + 1];
   if (!entry) return { position: null, prompt: "", mentions: NO_MENTIONS };
   return recall(entry);
-}
-
-/** The user messages among a thread's loaded turn items, read right after loading an older page. */
-export function composerPromptHistoryMessages(
-  rows: ReadonlyArray<ThreadStructureVisibleTurnItem>,
-): ComposerPromptHistoryMessage[] {
-  return rows.flatMap(({ item }) =>
-    item.type === "user_message"
-      ? [
-          {
-            id: item.messageId,
-            role: "user",
-            text: item.text,
-            createdBy: item.createdBy,
-            creationSource: item.creationSource,
-            scheduledTaskId: item.scheduledTaskId,
-            context: item.context,
-          },
-        ]
-      : [],
-  );
-}
-
-/**
- * Steps back into older pages when the loaded history has no earlier prompt the user typed, as in
- * a long thread whose latest turns delegates started. `loadEarlier` loads one more page and
- * resolves to every loaded message, or to null once nothing more loads.
- */
-export async function stepComposerPromptHistoryIntoEarlierPages(input: {
-  readonly loadEarlier: () => Promise<ReadonlyArray<ComposerPromptHistoryMessage> | null>;
-  readonly position: ComposerPromptHistoryPosition | null;
-  readonly currentPrompt: string;
-}): Promise<ComposerPromptHistoryStep | null> {
-  for (let page = 0; page < EARLIER_HISTORY_PAGE_LIMIT; page += 1) {
-    const messages = await input.loadEarlier();
-    if (messages === null) return null;
-    const step = stepComposerPromptHistory({
-      direction: "backward",
-      entries: buildComposerPromptHistoryEntries(messages),
-      position: input.position,
-      currentPrompt: input.currentPrompt,
-    });
-    if (step) return step;
-  }
-  return null;
 }

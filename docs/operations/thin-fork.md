@@ -8,6 +8,7 @@
 - First rehearsed upstream base: `d1d15c67f4a5fb82fd8d5e01e5e3b288296789c3`.
 - Previous upstream base: `9375c779707fb95c06670db6da87441720b2d2e2` (83 further commits).
 - September 14 upstream base: `5ea6439816470288d3f2b6b43635fea41fbbb101`.
+- December 3 upstream base: nightly tag `v0.1.14-nightly.20261203.5677`, `e915e31bcf47ae8d9d9e9cace684d786c12c15b7` (697 commits after nightly 5550; stable v0.1.13 was already included).
 - December 1 upstream base: nightly tag `v0.1.14-nightly.20261201.5550`, `eca5cb0c0f51c33faeb75d7fc7115729a7f20e28` (1,873 commits after v0.1.12).
 - November 25 upstream base: stable tag `v0.1.12`, `ca81b7b97a1c4b91e5ac25768d0f6629f37732fd` (1,735 commits after v0.1.10).
 - November 17 upstream base: stable tag `v0.1.10`, `7d32075e3757ded707914e2450c3e392a9665765` (1,924 commits after v0.1.9).
@@ -101,6 +102,16 @@ Kept: `build-desktop-artifact.ts` with its Windows internals, `update-release-pa
 - Android build, e2e, showcase and Kotlin lint tooling, the `android*`, `eas:android:*` and `icons:export:android` scripts, the EAS Android profiles, and the Android fingerprint check.
 
 Remaining: the Device panel's Android emulator support for agent testing (`DevicePlatform` `"android"`, the server's adb/AVD code, fold controls and the iOS app's display of remote Android streams), `ClientOs` `"Android"` for Android browsers, the inline `Platform.OS === "android"` ternaries in shared mobile files (kept to limit upstream conflicts), and mixed patches such as `expo-audio`, `expo-video`, `expo-sharing` and `react-native-image-viewing`. Upstream updates must not restore the removed Android client files. The iOS native fingerprint changed, so the next OTA needs a fresh `ios:release` build first.
+
+## December 3 nightly integration
+
+Merged `v0.1.14-nightly.20261203.5677`. The latest stable tag, v0.1.13, was already in the base, so the nightly was the only step forward. Principles review notes:
+
+- Taken: General Translation v12, Effect 4.2.0, moving a thread to another project on the same machine (web and iPhone), upstream's paginated prompt recall (replacing the fork's PR #211 version), the official libghostty-vt build for the iOS terminal, and the confirmation-shortcut fix, which the fork's project sidebar now uses too.
+- GT v12 only interpolates tagged templates. The old `msg("… {app}", { app })` form still typechecks but renders `{app}` literally, so fork strings use ``msg`… ${{ app: APP_BASE_NAME }}` ``. The hook's `gt` no longer accepts a string at all.
+- Not taken: upstream's public docs site (`apps/docs`) and its marketing hookup, the npm registry lookup in Update everything, crash report and connection trace settings on iPhone, the Language rows, webhook delivery age, `ToolFailures` failure codes (analytics and feedback only), the React Native SVG Android patch, Clerk, Alchemy and the Cursor SDK.
+- Kept the fork's composer question card, effort control, Projects and Activity sidebars, archive wording and staged desktop updates over upstream's versions of those areas.
+- The iOS native fingerprint changed (libghostty-vt xcframework, enriched-markdown build, app version 2.4.1), so the next OTA needs a fresh `ios:release` build first.
 
 ## December 1 nightly integration
 

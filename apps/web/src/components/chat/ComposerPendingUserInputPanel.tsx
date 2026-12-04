@@ -295,8 +295,8 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
     },
     value: customAnswerValue,
     disabled: responseDisabled,
-    placeholder: gt("Something else…"),
-    "aria-label": gt("Something else"),
+    placeholder: gt`Something else…`,
+    "aria-label": gt`Something else`,
     "data-pending-user-input-enter": true,
     onFocus: () => {
       const kept = keptCustomAnswers[activeQuestion.id];
@@ -322,7 +322,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
       <ComposerBanner.Row className="px-4 pt-1.5">
         <ComposerBanner.Content>
           {prompt.questions.length > 1 ? (
-            <span role="list" aria-label={gt("Questions")} className="flex min-w-0 flex-wrap gap-1">
+            <span role="list" aria-label={gt`Questions`} className="flex min-w-0 flex-wrap gap-1">
               {prompt.questions.map((question, index) => {
                 const answered =
                   resolvePendingUserInputAnswer(question, answers[question.id]) !== null;
@@ -334,9 +334,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
                       variant={current ? "secondary" : "ghost-muted"}
                       aria-current={current ? "step" : undefined}
                       aria-label={
-                        answered
-                          ? gt("{header}, answered", { header: question.header })
-                          : question.header
+                        answered ? gt`${{ header: question.header }}, answered` : question.header
                       }
                       disabled={isResponding}
                       data-pending-user-input-step={answered ? "answered" : "unanswered"}
@@ -377,13 +375,13 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
             render={<Button size="icon-xs" variant="ghost" />}
             aria-label={
               isCollapsed
-                ? gt("Show the question and its options")
-                : gt("Hide the question and its options")
+                ? gt`Show the question and its options`
+                : gt`Hide the question and its options`
             }
             title={
               isCollapsed
-                ? gt("Show the question and its options")
-                : gt("Hide the question and its options")
+                ? gt`Show the question and its options`
+                : gt`Hide the question and its options`
             }
             data-pending-user-input-toggle={isCollapsed ? "collapsed" : "expanded"}
           >
@@ -391,8 +389,8 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
           </CollapsibleTrigger>
           {prompt.dismissible ? (
             <ComposerBanner.Dismiss
-              aria-label={gt("Dismiss question without answering")}
-              title={gt("Dismiss question without answering")}
+              aria-label={gt`Dismiss question without answering`}
+              title={gt`Dismiss question without answering`}
               disabled={isResponding}
               data-pending-user-input-dismiss
               onClick={() => onDismiss(prompt.requestId)}
@@ -509,7 +507,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
         <div className="flex items-center justify-end gap-2 ps-6 pe-4 pt-1.5 pb-1 sm:ps-5.5">
           {!canRespond ? (
             <span className="me-auto text-muted-foreground">
-              {gt("The provider can no longer take this answer.")}
+              {gt`The provider can no longer take this answer.`}
             </span>
           ) : attachmentBlockReason ? (
             <span className="me-auto min-w-0 truncate text-muted-foreground">
@@ -523,15 +521,15 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
               disabled={isResponding}
               onClick={() => selectQuestion(progress.questionIndex - 1)}
             >
-              {gt("Back", { $context: "button that goes to the previous question" })}
+              {gt({ context: "button that goes to the previous question" })`Back`}
             </Button>
           ) : null}
           <Button size="xs" disabled={!canGoNext} onClick={goNext}>
             {isResponding
-              ? gt("Submitting…")
+              ? gt`Submitting…`
               : progress.isLastQuestion
-                ? gt("Submit", { $context: "verb, submits answers" })
-                : gt("Next", { $context: "button that goes to the next question" })}
+                ? gt({ context: "verb, submits answers" })`Submit`
+                : gt({ context: "button that goes to the next question" })`Next`}
           </Button>
         </div>
       </CollapsiblePanel>

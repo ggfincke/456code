@@ -52,8 +52,9 @@ export function enrichedContextLinkCustomization(
   records?: ReadonlyArray<ComposerContextRecord>,
   ocean = false,
   resolve?: MessageResolver,
+  locale?: string,
 ) {
-  return chipCustomization(enrichedContextLinkPresentation(href, records, resolve), ocean);
+  return chipCustomization(enrichedContextLinkPresentation(href, records, resolve, locale), ocean);
 }
 
 export function enrichedThreadLinkCustomization(href: string) {

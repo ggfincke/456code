@@ -5,7 +5,7 @@ import { PR_ROW_LAYOUT } from "./pullRequestAnimations";
 import { useNavigation } from "@react-navigation/native";
 import type { PullRequestDetail } from "@t3tools/contracts";
 import type { MenuAction } from "@react-native-menu/menu";
-import { useGT } from "gt-react-native";
+import { useGT, select as gtSelect } from "gt-react-native";
 import type { ReactNode } from "react";
 import { Platform, Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -146,15 +146,12 @@ export function PullRequestActionToolbar(props: {
     sourceControlClients.get((props.pr ?? props.params.initialSummary)?.provider).changeRequest,
   );
   const threadLabel = agent.threads.length
-    ? gt("Continue thread")
-    : gt("Work on {term, select, mr {MR} cr {change request} other {PR}}", { term });
+    ? gt`Continue thread`
+    : gt`Work on ${gtSelect({ term }, { mr: "MR", cr: "change request", other: "PR" })}`;
   const primaryLabel = pendingReview
-    ? gt("Submit review · {count}", { count: draft.comments.length })
+    ? gt`Submit review · ${{ count: draft.comments.length }}`
     : threadLabel;
-  const agentActionsLabel = gt(
-    "{term, select, mr {MR} cr {change request} other {PR}} agent actions",
-    { term },
-  );
+  const agentActionsLabel = gt`${gtSelect({ term }, { mr: "MR", cr: "change request", other: "PR" })} agent actions`;
   const chooseThread = agent.chooseThread;
   const agentActions = agent.actions.filter((action) => action.task !== "ask");
   const open = (mode: "review" | "comment") =>
@@ -195,7 +192,7 @@ export function PullRequestActionToolbar(props: {
           <View className="flex-row items-center gap-2">
             {showAgentControls ? (
               <Menu
-                title={gt("AI helpers")}
+                title={gt`AI helpers`}
                 actions={agentActions.map((action) => agent.menuAction(action.task))}
                 onPressAction={({ nativeEvent }) => agent.select(nativeEvent.event)}
               >
@@ -212,7 +209,7 @@ export function PullRequestActionToolbar(props: {
               <View className="min-w-0 shrink">
                 {!pendingReview && chooseThread ? (
                   <Menu
-                    title={gt("Open thread")}
+                    title={gt`Open thread`}
                     actions={threadMenuItems}
                     onPressAction={({ nativeEvent }) => agent.select(nativeEvent.event)}
                   >
@@ -225,7 +222,7 @@ export function PullRequestActionToolbar(props: {
             ) : null}
             <IconButton
               icon="file.diff"
-              accessibilityLabel={gt("Changed files")}
+              accessibilityLabel={gt`Changed files`}
               onPress={openFiles}
             />
           </View>
@@ -277,7 +274,7 @@ export function PullRequestActionToolbar(props: {
     <Toolbar.Menu
       identifier="pull-request-agent"
       icon="ellipsis.bubble"
-      title={gt("AI helpers")}
+      title={gt`AI helpers`}
       accessibilityLabel={agentActionsLabel}
       disabled={agent.disabled}
       separateBackground
@@ -304,7 +301,7 @@ export function PullRequestActionToolbar(props: {
     <Toolbar.Button
       identifier="workspace-trailing-action"
       icon={{ type: "image", source: require("../../../assets/icons/file-diff.png") }}
-      accessibilityLabel={gt("Changed files")}
+      accessibilityLabel={gt`Changed files`}
       onPress={openFiles}
       separateBackground
     />
@@ -322,7 +319,7 @@ export function PullRequestActionToolbar(props: {
           items: [
             {
               id: "changed-files",
-              title: gt("Changed files"),
+              title: gt`Changed files`,
               icon: "doc.text.magnifyingglass",
               onPress: openFiles,
             },
@@ -330,7 +327,7 @@ export function PullRequestActionToolbar(props: {
               ? [
                   {
                     id: "ai-helpers",
-                    title: gt("AI helpers"),
+                    title: gt`AI helpers`,
                     icon: "ellipsis.bubble",
                     items: agentActions.map((action): AppBarMenuItem =>
                       chooseThread && !action.disabled

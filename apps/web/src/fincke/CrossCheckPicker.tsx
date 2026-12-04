@@ -165,10 +165,10 @@ function CrossCheckPickerPanel(
       options: props.modelOptionsByInstance.get(instanceId) ?? [],
     })?.slug ?? other.model) === slug;
   const note = (instanceId: ProviderInstanceId, slug: string) => {
-    if (matches(lastChecker, instanceId, slug)) return gt("last used");
-    if (matches(props.threadSelection, instanceId, slug)) return gt("this thread");
+    if (matches(lastChecker, instanceId, slug)) return gt`last used`;
+    if (matches(props.threadSelection, instanceId, slug)) return gt`this thread`;
     // Coral gets no app tools, so it cannot read what the fork's history left out
-    return entryOf(instanceId)?.driverKind === "coral" ? gt("partial history") : null;
+    return entryOf(instanceId)?.driverKind === "coral" ? gt`partial history` : null;
   };
 
   return (

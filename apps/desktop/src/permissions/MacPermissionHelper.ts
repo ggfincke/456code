@@ -63,8 +63,8 @@ button:focus-visible { outline: 2px solid #007aff; outline-offset: -2px; }
 img { width: 32px; height: 32px; pointer-events: none; }
 </style></head><body><main id="panel">
 <button id="close" aria-label="${escapeHtml(m(msg("Close permission helper")))}">×</button>
-<header>${escapeHtml(m(msg("↑ Drag {app} into the list above"), { app: DESKTOP_APP_NAME }))}</header>
-<button id="app" draggable="true" aria-label="${escapeHtml(m(msg("Drag {app} to System Settings, or click to reveal in Finder"), { app: DESKTOP_APP_NAME }))}"><img src="${escapeHtml(icon)}" alt="" draggable="false">${escapeHtml(DESKTOP_APP_NAME)}</button>
+<header>${escapeHtml(m(msg`↑ Drag ${{ app: DESKTOP_APP_NAME }} into the list above`))}</header>
+<button id="app" draggable="true" aria-label="${escapeHtml(m(msg`Drag ${{ app: DESKTOP_APP_NAME }} to System Settings, or click to reveal in Finder`))}"><img src="${escapeHtml(icon)}" alt="" draggable="false">${escapeHtml(DESKTOP_APP_NAME)}</button>
 </main></body></html>`;
 }
 

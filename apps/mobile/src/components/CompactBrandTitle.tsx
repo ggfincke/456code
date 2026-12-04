@@ -59,7 +59,7 @@ export function CompactBrandTitle(
         props.fit && showStage ? (event) => setFullWidth(event.nativeEvent.layout.width) : undefined
       }
       aria-level={1}
-      accessibilityLabel={props.accessibilityLabel ?? gt("456code, Threads")}
+      accessibilityLabel={props.accessibilityLabel ?? gt`456code, Threads`}
       accessible={!steppedAside}
       accessibilityElementsHidden={steppedAside}
       importantForAccessibility={steppedAside ? "no-hide-descendants" : "auto"}

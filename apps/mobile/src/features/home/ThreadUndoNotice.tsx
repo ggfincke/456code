@@ -96,13 +96,13 @@ export function ThreadUndoNotice(props: {
         <Toast
           message={
             notice.action === "Archived"
-              ? gt("Archived thread")
+              ? gt`Archived thread`
               : notice.action === "Snoozed"
-                ? gt("Snoozed thread")
-                : gt("Unpinned thread")
+                ? gt`Snoozed thread`
+                : gt`Unpinned thread`
           }
           action={{
-            label: gt("Undo"),
+            label: gt`Undo`,
             onPress: () => {
               void notice.undo();
             },

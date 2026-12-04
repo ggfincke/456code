@@ -7,7 +7,6 @@ import {
   updateClientSettings,
 } from "~/hooks/useSettings";
 import { I18nProvider } from "~/i18n/I18nProvider";
-import { initializeI18n } from "~/i18n/initializeI18n";
 import { startI18n, whenLocaleReady } from "~/i18n/runtime";
 import { ensureLocalApi } from "~/localApi";
 import { PullRequestBaseBranch } from "./PullRequestBaseBranch";
@@ -44,6 +43,7 @@ it("groups the commits-behind count in the host locale for an unsupported saved 
           onUpdate={() => {}}
         />
       </I18nProvider>,
+      { locale: false },
     );
     await vi.waitFor(() =>
       expect(screen.container.querySelector("button")?.getAttribute("aria-label")).toContain(
@@ -53,7 +53,5 @@ it("groups the commits-behind count in the host locale for an unsupported saved 
   } finally {
     await setLanguage("en");
     __resetClientSettingsPersistenceForTests();
-    // Restore the GT fallback locale for tests that render without an I18nProvider.
-    initializeI18n(() => {});
   }
 });
