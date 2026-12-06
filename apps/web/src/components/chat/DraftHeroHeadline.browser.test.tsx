@@ -71,9 +71,8 @@ it("starting without a project moves focus to the newly mounted No project trigg
   startScratchButton.element().focus();
   await userEvent.keyboard("{Enter}");
 
-  await expect
-    .element(page.getByRole("heading", { name: "What should we work on?" }))
-    .toBeVisible();
+  // the fork rotates the scratch headline, so wait on the picker instead of its copy
+  await expect.element(page.getByLabelText("No project", { exact: true })).toBeVisible();
   await vi.waitFor(() => {
     const trigger = document.querySelector<HTMLElement>("[data-draft-project-trigger]");
     expect(trigger?.textContent).toBe("No project");
