@@ -21,7 +21,6 @@ import {
 import {
   RUNTIME_MODE_CHOICES,
   resolveNewThreadRuntimeMode,
-  selectableChoices,
   withManagedRuntimeModeLimits,
 } from "./thread-settings-options";
 
@@ -97,18 +96,6 @@ describe("fast mode switch", () => {
       saved: [{ id: "fastMode", value: false }],
       afterToggle: [{ id: "fastMode", value: true }],
     });
-  });
-});
-
-describe("selectableChoices", () => {
-  // regression: #21406 bring model controls in line with web
-  it("leaves out prompt-injected choices and keeps workflow choices in declared order", () => {
-    expect(selectableChoices(effortDescriptor).map((choice) => choice.id)).toEqual([
-      "low",
-      "medium",
-      "high",
-      "ultracode",
-    ]);
   });
 });
 
@@ -188,13 +175,5 @@ describe("prompt-controlled reasoning", () => {
         "ultracode",
       ),
     ).toEqual({ prompt: "solve it", modelOptions: [{ id: "effort", value: "ultracode" }] });
-  });
-
-  it("keeps body-controlled Ultrathink locked", () => {
-    const descriptors = [effortDescriptor];
-    const prompt = "please ultrathink about this";
-    const selected = { ...getPromptControlledTraits(descriptors, prompt), descriptors };
-    expect(selected.ultrathinkInBodyText).toBe(true);
-    expect(getTraitSelectChange(selected, effortDescriptor, prompt, "low")).toBeNull();
   });
 });

@@ -435,7 +435,14 @@ export const resolveServerConfig = Effect.fn("config.resolveServerConfig")(funct
     normalizedFlags.host,
     Option.fromUndefinedOr(env.host),
     Option.fromUndefinedOr(bootstrap?.host),
-  ).pipe(Option.map((host) => (isWildcardHost(host) ? normalizeHostname(host) : host)));
+  ).pipe(
+    Option.map((host) => {
+      if (isWildcardHost(host)) return normalizeHostname(host);
+      // `localhost` resolves to either loopback family, and another OS account can hold this
+      // port on the other one. Bind and announce one address so pairing URLs reach this server.
+      return normalizeHostname(host) === "localhost" ? "127.0.0.1" : host;
+    }),
+  );
   const lan = resolveOptionPrecedence(normalizedFlags.lan, Option.fromUndefinedOr(env.lan));
   const privateNetworkOnly =
     Option.isNone(explicitHost) && mode === "web" && Option.getOrElse(lan, () => false);

@@ -266,6 +266,7 @@ export function backgroundWorkNowItem(
           tasks={input.tasks}
           turnItems={input.turnItems}
           onOpenThread={onOpenThread}
+          lineLabel={presentation.items.length === 1 ? presentation.items[0]?.label : undefined}
         />
         <InlineButton disabled={input.stopDisabled} onClick={() => void input.onStop()}>
           <FinckeBackgroundWorkStopIcon />

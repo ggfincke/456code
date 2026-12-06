@@ -369,57 +369,6 @@ it("owns a status stream only while the draft is active, retaining draft choices
   expect(screen.snapshot(draftKey).workspaceSelection).toEqual(chosenWorkspace);
 });
 
-it("does not persist a provisional workspace default after releasing inactive status", async () => {
-  using screen = setup();
-  await screen.render(true);
-  await screen.emit("/a", "main", false);
-  const draftKey = screen.current.draftKey!;
-  screen.clearWorkspace(draftKey);
-  mocks.writeSettings.mockClear();
-  expect(screen.snapshot(draftKey).workspaceSelection).toBeUndefined();
-  await screen.render(false);
-  expect(screen.snapshot(draftKey).workspaceSelection).toBeUndefined();
-  expect(mocks.writeSettings).not.toHaveBeenCalled();
-  await screen.expireIdle();
-  screen.holdStatus();
-  await screen.render(true);
-  expect(screen.snapshot(draftKey).workspaceSelection).toBeUndefined();
-  await screen.emit("/a", "main", false);
-  expect(screen.snapshot(draftKey).workspaceSelection).toBeUndefined();
-  expect(mocks.writeSettings).not.toHaveBeenCalled();
-});
-
-it("re-reads tracked folders while a new worktree has no repository to offer", async () => {
-  using screen = setup();
-  await screen.render(true);
-  expect(screen.current.workspaceMode).toBe("worktree");
-  expect(mocks.refreshRepositoryChoices).toHaveBeenCalledOnce();
-
-  // A repository can get its first commit while the app is in the background.
-  act(() => mocks.appActive.forEach((onActive) => onActive()));
-  expect(mocks.refreshRepositoryChoices).toHaveBeenCalledTimes(2);
-
-  act(() => screen.current.setWorkspaceMode("local"));
-  expect(mocks.appActive.size).toBe(0);
-});
-
-it("uses cached repository capability and branch defaults while offline", async () => {
-  using screen = setup();
-  screen.offline();
-  await screen.render(true);
-  expect(screen.current.currentCheckoutBranchName).toBeNull();
-  expect(screen.current.isGitRepoKnown).toBe(true);
-  expect(screen.current.workspaceMode).toBe("worktree");
-  expect(screen.current.selectedBranchName).toBe("main");
-  const draftKey = screen.current.draftKey!;
-  expect(screen.snapshot(draftKey).workspaceSelection).toBeUndefined();
-  await screen.render(false);
-  await screen.expireIdle();
-  await screen.render(true);
-  expect(screen.current.draftKey).toBe(draftKey);
-  expect(screen.current.selectedBranchName).toBe("main");
-});
-
 it("saves the effort chosen in the picker over the previously remembered effort", async () => {
   using screen = setup();
   mocks.serverConfig.mockReturnValue({

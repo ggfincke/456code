@@ -52,7 +52,7 @@ export function AddEnvironmentDialog({
   const handleOpenChange = (nextOpen: boolean) => {
     if (!nextOpen) {
       savedBackendSessionRef.current += 1;
-      setSavedBackendHost("");
+      setSavedBackendHost(prefill?.host ?? "");
       setSavedBackendPairingCode("");
     }
     onOpenChange(nextOpen);

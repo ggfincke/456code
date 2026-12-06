@@ -19,6 +19,18 @@
       "types": "./src/fincke-limit-pools.ts",
       "import": "./src/fincke-limit-pools.ts"
     },
+    "./formatBytes": {
+      "types": "./src/formatBytes.ts",
+      "import": "./src/formatBytes.ts"
+    },
+    "./messageTimestamp": {
+      "types": "./src/messageTimestamp.ts",
+      "import": "./src/messageTimestamp.ts"
+    },
+    "./markdownFileIcon": {
+      "types": "./src/markdownFileIcon.ts",
+      "import": "./src/markdownFileIcon.ts"
+    },
     "./png": {
       "types": "./src/png.ts",
       "import": "./src/png.ts"
@@ -71,13 +83,13 @@
       "types": "./src/projectFavicon.ts",
       "import": "./src/projectFavicon.ts"
     },
+    "./projectFaviconColorScheme": {
+      "types": "./src/projectFaviconColorScheme.ts",
+      "import": "./src/projectFaviconColorScheme.ts"
+    },
     "./projectMonogram": {
       "types": "./src/projectMonogram.ts",
       "import": "./src/projectMonogram.ts"
-    },
-    "./mobileSourceMaps": {
-      "types": "./src/mobileSourceMaps.ts",
-      "import": "./src/mobileSourceMaps.ts"
     },
     "./model": {
       "types": "./src/model.ts",
@@ -330,6 +342,10 @@
     "./diffExcerpt": {
       "types": "./src/diffExcerpt.ts",
       "import": "./src/diffExcerpt.ts"
+    },
+    "./reviewCommentFormat": {
+      "types": "./src/reviewCommentFormat.ts",
+      "import": "./src/reviewCommentFormat.ts"
     },
     "./composerContextLegacy": {
       "types": "./src/composerContextLegacy.ts",

@@ -1,4 +1,4 @@
-import { use, useState } from "react";
+import { use, useRef, useState } from "react";
 import { useKeyboardState } from "react-native-keyboard-controller";
 import { Platform, View } from "react-native";
 import { useGT } from "gt-react-native";
@@ -23,10 +23,15 @@ import {
   useThreadUndoNotice,
 } from "./thread-undo-notice";
 
-/** The bottom notice slot: an undo while one is offered, otherwise the machine load pill. */
+/**
+ * The bottom notice slot: an undo while one is offered, otherwise the machine load pill.
+ * `onClearanceChange` reports how far above the bottom a list must end to stay clear of the
+ * pill. The brief undo notice keeps what was reserved, so the list does not jump around it.
+ */
 export function ThreadUndoNotice(props: {
   readonly visible: boolean;
   readonly onOpenThread: OpenThread;
+  readonly onClearanceChange: (clearance: number) => void;
 }) {
   const gt = useGT();
   const notice = useThreadUndoNotice();
@@ -53,6 +58,8 @@ export function ThreadUndoNotice(props: {
       : 8;
   // Replacing a notice must also cancel the native gesture tracking the old one.
   const [instance, setInstance] = useState({ notice, key: 0 });
+  // Kept while the undo notice stands in for the pill; cleared once the slot is empty.
+  const pillHeight = useRef<number | null>(null);
   if (instance.notice !== notice) setInstance({ notice, key: instance.key + 1 });
   if (!props.visible) return null;
   const foldedResting =
@@ -82,6 +89,8 @@ export function ThreadUndoNotice(props: {
               (workspace?.bottomClearance ?? 0) - workspacePadding,
             ) + 8
       : Math.max(insets.bottom, fabTop ?? 0) + 12;
+  const reportClearance = () =>
+    props.onClearanceChange(pillHeight.current === null ? 0 : bottom + pillHeight.current + 8);
   return (
     <View
       key={instance.key}
@@ -89,9 +98,20 @@ export function ThreadUndoNotice(props: {
       className="absolute z-[100]"
       style={{ bottom, ...horizontalInsets }}
       pointerEvents="box-none"
+      // Also fires when the slot moves, such as above the keyboard, so the clearance follows it.
+      onLayout={(event) => {
+        if (event.nativeEvent.layout.height === 0) pillHeight.current = null;
+        reportClearance();
+      }}
     >
       {notice === null ? (
-        <HostPressurePill onOpenThread={props.onOpenThread} />
+        <HostPressurePill
+          onOpenThread={props.onOpenThread}
+          onCollapsedHeightChange={(height) => {
+            pillHeight.current = height;
+            reportClearance();
+          }}
+        />
       ) : (
         <Toast
           message={

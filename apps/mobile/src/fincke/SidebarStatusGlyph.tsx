@@ -16,6 +16,7 @@ export interface SidebarStatus {
 }
 
 const STATUS_LABEL: Record<SidebarStatusTone, string> = {
+  preparing: "Setting up",
   working: "Working",
   waiting: "Waiting",
   approval: "Approval",
@@ -35,6 +36,7 @@ const STATUS_PRIORITY: Record<SidebarStatusTone, number> = {
   failed: 4,
   limited: 4,
   working: 3,
+  preparing: 3,
   waiting: 2,
   offline: 1,
   connecting: 1,
@@ -67,6 +69,7 @@ export function mostUrgentSidebarStatus(
 
 // fincke ocean takes the material palette; other themes keep their own role colors
 const OCEAN_STATUS_COLOR: Record<SidebarStatusTone, string> = {
+  preparing: "#80cbc4",
   working: "#80cbc4",
   waiting: "#80cbc4",
   approval: "#ffcb6b",
@@ -86,6 +89,7 @@ export function sidebarStatusColor(
 ): string {
   if (ocean) return OCEAN_STATUS_COLOR[tone];
   switch (tone) {
+    case "preparing":
     case "working":
       return theme["--color-primary"];
     case "offline":
@@ -106,6 +110,7 @@ export function sidebarStatusColor(
 
 function glyphKind(tone: SidebarStatusTone): SidebarGlyphKind {
   switch (tone) {
+    case "preparing":
     case "working":
     case "waiting":
       return "working";

@@ -87,6 +87,8 @@ to transcribe with the same model after stopping instead. This may help when liv
 transcription falls behind. The preference is saved on this device and only applies
 to models that support native streaming. Other models can process long recordings in chunks at pauses
 while you record; models with built-in long-form support transcribe when you stop.
+**Unload now** in **Advanced** frees the loaded model from memory while the engine is idle. The
+model stays downloaded and selected and loads again when you next transcribe.
 
 ## Dictate
 

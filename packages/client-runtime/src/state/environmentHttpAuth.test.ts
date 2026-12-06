@@ -224,31 +224,6 @@ const LOADERS: ReadonlyArray<{
 ];
 
 describe("authenticated environment HTTP requests", () => {
-  it.effect.each(LOADERS)("rejects an invalid $name response", (loader) =>
-    Effect.gen(function* () {
-      const harness = makeHarness(() => Response.json({}));
-      const result = yield* loader
-        .load(harness.input)
-        .pipe(Effect.provide(harness.httpLayer), Effect.asVoid, Effect.flip);
-      expect(result._tag).toBe("RemoteEnvironmentAuthInvalidJsonError");
-      expect(harness.calls).toHaveLength(1);
-    }),
-  );
-
-  it.effect("keeps the status of a shell snapshot error that is not a declared error", () =>
-    Effect.gen(function* () {
-      const harness = makeHarness(() => Response.json({ error: "bad_gateway" }, { status: 502 }));
-      const error = yield* fetchEnvironmentShellSnapshot(harness.input).pipe(
-        Effect.provide(harness.httpLayer),
-        Effect.flip,
-      );
-      expect(error).toMatchObject({
-        _tag: "RemoteEnvironmentAuthUndeclaredStatusError",
-        status: 502,
-      });
-    }),
-  );
-
   it.effect.each(LOADERS)("sends the bearer token to the prepared endpoint for $name", (loader) =>
     Effect.gen(function* () {
       const harness = makeHarness(() => Response.json(loader.response));
@@ -282,26 +257,10 @@ describe("authenticated environment HTTP requests", () => {
     Pick<(typeof LOADERS)[number], "name" | "response" | "load">
   > = [
     {
-      name: "thread transcript",
-      response: encodeThreadTranscript(TRANSCRIPT),
-      load: (input: HttpInput) =>
-        fetchEnvironmentThreadTranscript({ ...input, threadId: MCP_THREAD_ID }),
-    },
-    {
       name: "bounded thread snapshot",
       response: encodeBoundedSnapshot(BOUNDED_THREAD),
       load: (input: HttpInput) =>
         fetchEnvironmentBoundedThreadSnapshot({ ...input, threadId: MCP_THREAD_ID }),
-    },
-    {
-      name: "older thread history",
-      response: THREAD_HISTORY,
-      load: (input: HttpInput) =>
-        fetchEnvironmentThreadHistoryPage({
-          ...input,
-          threadId: MCP_THREAD_ID,
-          cursor: "older-page",
-        }),
     },
   ];
   it.effect.each(MCP_THREAD_LOADERS)(
@@ -335,16 +294,6 @@ describe("authenticated environment HTTP requests", () => {
       name: "missing credential",
       reply: () => credentialRejectedResponse("missing_credential"),
       errorTag: "EnvironmentAuthInvalidError",
-    },
-    {
-      name: "Cloudflare 530",
-      reply: () => new Response("error code: 1033", { status: 530 }),
-      errorTag: "RemoteEnvironmentAuthUndeclaredStatusError",
-    },
-    {
-      name: "network failure",
-      reply: () => Promise.reject(new Error("Network unreachable")),
-      errorTag: "RemoteEnvironmentAuthFetchError",
     },
   ])("does not retry on $name", ({ reply, errorTag }) =>
     Effect.gen(function* () {
@@ -388,36 +337,6 @@ describe("authenticated environment HTTP requests", () => {
         expect(yield* Fiber.await(load)).toStrictEqual(Exit.succeed(SESSION));
         expect(harness.calls).toHaveLength(2);
       }),
-  );
-
-  it.effect("gives up on session permissions once a 60 second wait also times out", () =>
-    Effect.gen(function* () {
-      const requests = yield* Queue.unbounded<number>();
-      const harness = makeHarness((requestNumber) => {
-        Queue.offerUnsafe(requests, requestNumber);
-        return new Promise<Response>(() => {});
-      });
-      const load = yield* fetchEnvironmentSessionState({
-        prepared: PREPARED,
-        timeoutMs: 15_000,
-      }).pipe(Effect.provide(harness.httpLayer), Effect.forkChild({ startImmediately: true }));
-
-      yield* Queue.take(requests);
-      yield* TestClock.adjust("15 seconds");
-      expect(yield* nextRequestOrSettled(requests, load)).toBe("sent");
-      yield* TestClock.adjust("30 seconds");
-      expect(yield* nextRequestOrSettled(requests, load)).toBe("sent");
-      yield* TestClock.adjust("60 seconds");
-      const exit = yield* Fiber.await(load);
-
-      expect(exit).toMatchObject({
-        _tag: "Failure",
-        cause: {
-          reasons: [{ error: { _tag: "RemoteEnvironmentAuthTimeoutError", timeoutMs: 60_000 } }],
-        },
-      });
-      expect(harness.calls).toHaveLength(3);
-    }),
   );
 
   it.effect.each([

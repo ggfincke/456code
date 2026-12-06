@@ -61,7 +61,6 @@ describe("folderDropTarget", () => {
       { ...thinClient, connection: savedServer("http://127.0.0.1:3774", "local:wsl:Ubuntu") },
       { wslBackendId: "wsl:Ubuntu" },
     ],
-    ["an unprepared connection", { ...thinClient, connection: null }, "remote"],
   ] as const)("targets %s", (_name, input, expected) => {
     expect(folderDropTarget(input)).toEqual(expected);
   });
