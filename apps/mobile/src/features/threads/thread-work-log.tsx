@@ -84,7 +84,7 @@ import {
   formatItemFullDetail,
   type ThreadFeedActivity,
   workEntryRowLabel,
-} from "../../lib/threadActivity";
+} from "@t3tools/client-runtime/work-log/thread-feed";
 import {
   isJsonToolText,
   threadReadTarget,
@@ -130,6 +130,7 @@ import { orchestrationEnvironment } from "../../state/orchestration";
 import { useEnvironmentQuery } from "../../state/query";
 import { useLinkedEnvironments } from "../../state/peerLinks";
 import { startShimmerSteps } from "./work-shimmer-steps";
+import { useMcpServerIcon } from "./McpServerIconsContext";
 
 const SHIMMER_WIDTH = 72;
 const SHIMMER_ICON_AND_GAP_WIDTH = 30;
@@ -965,6 +966,7 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
   const { row, expanded } = props;
   const gt = useGT();
   const messages = useMessages();
+  const serverIcon = useMcpServerIcon(row.workEntry.toolSource?.key);
   const openLinkedThread = useOpenLinkedThread();
   const readTarget = threadReadTarget(row.projectedItem.item, props.environmentId);
   const readRef = readTarget?.ref ?? null;
@@ -1205,7 +1207,7 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
   const iconIsDestructive =
     !isSystemNotice && !isUsageLimit && (row.icon === "alert" || row.icon === "warning");
   const failed = row.status === "failure";
-  const toolIcon = row.workEntry.toolIcon ?? row.workEntry.toolSource?.icon;
+  const toolIcon = row.workEntry.toolIcon ?? row.workEntry.toolSource?.icon ?? serverIcon;
   const icon = reasoning ? "brain" : (toolPresentation?.icon ?? workRowSymbolName(row.icon));
 
   return (
@@ -1558,12 +1560,16 @@ export function ThreadWorkGroupToggle(props: {
   readonly themeAppearance: "light" | "dark";
   readonly toolSurface?: import("@t3tools/contracts").ToolActivitySurface;
   readonly toolIcon?: ToolActivityIcon;
+  /** The group's tool source, for an icon T3 found that the provider didn't send. */
+  readonly toolSourceKey?: string | undefined;
   readonly hasFailure: boolean;
   readonly shimmer: boolean;
   readonly thought?: string | undefined;
   readonly onToggle: () => void;
 }) {
   const gt = useGT();
+  const serverIcon = useMcpServerIcon(props.toolSourceKey);
+  const toolIcon = props.toolIcon ?? serverIcon;
   const statusLabel = props.hasFailure
     ? gt`${{ preview: props.summary }}, tool call failed`
     : props.summary;
@@ -1632,14 +1638,14 @@ export function ThreadWorkGroupToggle(props: {
                 label={props.summary}
                 showIcon
                 themeAppearance={props.themeAppearance}
-                toolIcon={props.toolIcon}
+                toolIcon={toolIcon}
               />
             ) : (
               <>
                 <WorkLogIconSlot>
                   <ToolActivityIconView
                     environmentId={props.environmentId}
-                    icon={props.toolIcon}
+                    icon={toolIcon}
                     fallback={icon}
                     fallbackColor={props.iconSubtleColor}
                     themeAppearance={props.themeAppearance}

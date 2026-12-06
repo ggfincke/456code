@@ -19,7 +19,7 @@ import { Pressable, View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView } from "../../components/ui/AppSymbol";
-import type { PendingApproval } from "../../lib/threadActivity";
+import type { PendingApproval } from "@t3tools/client-runtime/work-log/thread-feed";
 
 export interface PendingApprovalCardProps {
   readonly canOperateThread: boolean;

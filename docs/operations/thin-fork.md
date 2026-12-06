@@ -8,6 +8,7 @@
 - First rehearsed upstream base: `d1d15c67f4a5fb82fd8d5e01e5e3b288296789c3`.
 - Previous upstream base: `9375c779707fb95c06670db6da87441720b2d2e2` (83 further commits).
 - September 14 upstream base: `5ea6439816470288d3f2b6b43635fea41fbbb101`.
+- December 6 upstream base: stable tag `v0.1.14`, `c0eed7328db2609e5a535be704e90638aef1c111` (512 commits after nightly 5677).
 - December 3 upstream base: nightly tag `v0.1.14-nightly.20261203.5677`, `e915e31bcf47ae8d9d9e9cace684d786c12c15b7` (697 commits after nightly 5550; stable v0.1.13 was already included).
 - December 1 upstream base: nightly tag `v0.1.14-nightly.20261201.5550`, `eca5cb0c0f51c33faeb75d7fc7115729a7f20e28` (1,873 commits after v0.1.12).
 - November 25 upstream base: stable tag `v0.1.12`, `ca81b7b97a1c4b91e5ac25768d0f6629f37732fd` (1,735 commits after v0.1.10).
@@ -102,6 +103,15 @@ Kept: `build-desktop-artifact.ts` with its Windows internals, `update-release-pa
 - Android build, e2e, showcase and Kotlin lint tooling, the `android*`, `eas:android:*` and `icons:export:android` scripts, the EAS Android profiles, and the Android fingerprint check.
 
 Remaining: the Device panel's Android emulator support for agent testing (`DevicePlatform` `"android"`, the server's adb/AVD code, fold controls and the iOS app's display of remote Android streams), `ClientOs` `"Android"` for Android browsers, the inline `Platform.OS === "android"` ternaries in shared mobile files (kept to limit upstream conflicts), and mixed patches such as `expo-audio`, `expo-video`, `expo-sharing` and `react-native-image-viewing`. Upstream updates must not restore the removed Android client files. The iOS native fingerprint changed, so the next OTA needs a fresh `ios:release` build first.
+
+## December 6 update (v0.1.14)
+
+Merged stable `v0.1.14`. Principles review notes:
+
+- Taken: the Labs MCP gateway and Settings → Tools page (agents reach HTTP MCP servers through the host, which keeps their sign-ins), compact server config snapshots, upstream's shared thread list partition and shelves in client-runtime (web and iPhone keep the fork's Needs you tier, Working shelf and row look on top), thread search history, project icon fallbacks, the "Setting up" status, hidden navigation tabs, voice model unload, and upstream's large test prune (#49319). App version is 2.5.0.
+- Not taken: `apps/mobile-nitro` (a trial Nitro UI port built on T3 Connect, Clerk and Android) with its patches, CI and App Store build numbering; the mobile sourcemap upload to T3's relay; the release-notes generator; upstream's release-check CI steps; DPoP key prewarming; the Thread rows settings entry; the shelf anchor spacer, the shared recede rule and the issue badge in the iPhone thread list; #49355 (the fork's question card has no displaced custom answer to set aside).
+- New user-facing "T3 Code" strings in the MCP gateway and Tools pages say 456code, and the Workflows guide link points at this repository.
+- The iOS native fingerprint changed with the version bump, so the next OTA needs a fresh `ios:release` build first.
 
 ## December 3 nightly integration
 

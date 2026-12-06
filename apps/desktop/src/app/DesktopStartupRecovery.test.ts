@@ -85,10 +85,8 @@ describe("resolveStartupRecoveryOffer", () => {
 });
 
 it.effect.each([
-  { visible: false, started: false, closeMain: false },
   { visible: true, started: false, closeMain: false },
   { visible: true, started: true, closeMain: false },
-  { visible: true, started: false, closeMain: true },
 ])("closes recovery safely with closeMain=$closeMain", ({ visible, started, closeMain }) =>
   Effect.scoped(
     Effect.gen(function* () {

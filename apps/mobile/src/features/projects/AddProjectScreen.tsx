@@ -26,9 +26,11 @@ import {
   getNewProjectPublishTargets,
   getNewProjectRepository,
   githubIncompleteOwnerRepositoryMessage,
+  isMissingCloneParentBrowseFailure,
   defaultHostCloneUrl,
   normalizePastedCloneUrl,
   parseAddProjectRemoteSource,
+  resolveAddProjectEnvironment,
   resolveAddProjectPath,
   sortAddProjectProviderSources,
   type OfferedSourceControlProviders,
@@ -108,11 +110,7 @@ import {
   useRemoteEnvironmentRuntime,
   useSavedRemoteConnections,
 } from "../../state/use-remote-environment-registry";
-import {
-  chooserDraftKey,
-  isMissingCloneParentBrowseFailure,
-  resolveAddProjectEnvironment,
-} from "./AddProjectScreen.logic";
+import { chooserDraftKey } from "./AddProjectScreen.logic";
 import { readNewTaskFlowState } from "../threads/new-task-flow-state";
 import {
   createNewTaskDraft,

@@ -9,15 +9,8 @@ import {
   BearerConnectionProfile,
   BearerConnectionRegistration,
 } from "../connection/catalog.ts";
-import {
-  BearerConnectionTarget,
-  ConnectionTransientError,
-  PrimaryConnectionTarget,
-} from "../connection/model.ts";
-import {
-  PullRequestRoutingPermissions,
-  makePullRequestRoutingPermissions,
-} from "../connection/pullRequestRoutingPermissions.ts";
+import { BearerConnectionTarget, PrimaryConnectionTarget } from "../connection/model.ts";
+import { makePullRequestRoutingPermissions } from "../connection/pullRequestRoutingPermissions.ts";
 import {
   ConnectionCatalogDocument,
   EMPTY_CONNECTION_CATALOG_DOCUMENT,
@@ -131,25 +124,6 @@ describe("ConnectionCatalogDocument", () => {
         yield* permissions.set(entry, "off");
         expect(yield* permissions.get(entry)).toBe("off");
       }
-    }),
-  );
-
-  it.effect("does not enable GitHub routing when permission persistence fails", () =>
-    Effect.gen(function* () {
-      const entry = { target: BEARER_TARGET, profile: Option.some(BEARER_PROFILE), enabled: true };
-      expect(yield* (yield* PullRequestRoutingPermissions).get(entry)).toBe("off");
-      const permissions = yield* makePullRequestRoutingPermissions({
-        read: Effect.succeed([]),
-        write: () =>
-          Effect.fail(
-            new ConnectionTransientError({
-              reason: "remote-unavailable",
-              detail: "storage unavailable",
-            }),
-          ),
-      });
-      yield* permissions.set(entry, "read-write").pipe(Effect.flip);
-      expect(yield* permissions.get(entry)).toBe("off");
     }),
   );
 
@@ -301,27 +275,5 @@ describe("ConnectionCatalogDocument", () => {
     expect(secondOnly.targets).toEqual([second]);
     expect(secondOnly.profiles).toEqual([]);
     expect(secondOnly.credentials).toEqual([]);
-  });
-
-  it("keeps an environment's position in the catalog when its routes change", () => {
-    const other = new BearerConnectionTarget({
-      environmentId: EnvironmentId.make("environment-2"),
-      label: "Other",
-      connectionId: "other",
-    });
-    const second = new BearerConnectionTarget({
-      environmentId: ENVIRONMENT_ID,
-      label: "Remote",
-      connectionId: "bearer-2",
-    });
-    const document = {
-      ...EMPTY_CONNECTION_CATALOG_DOCUMENT,
-      targets: [second, other],
-    };
-    expect(setRoutesInCatalog(document, ENVIRONMENT_ID, [BEARER_TARGET, second]).targets).toEqual([
-      BEARER_TARGET,
-      second,
-      other,
-    ]);
   });
 });

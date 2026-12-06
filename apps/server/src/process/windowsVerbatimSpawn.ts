@@ -11,7 +11,7 @@ export type WindowsVerbatimSpawner = (
 ) => Effect.Effect<void, Error>;
 
 /** Succeeds once a detached child has started and no longer holds this process open; fails if it cannot start. */
-export const awaitDetachedSpawn = (spawn: () => NodeChildProcess.ChildProcess) =>
+const awaitDetachedSpawn = (spawn: () => NodeChildProcess.ChildProcess) =>
   Effect.callback<void, Error>((resume) => {
     let child: NodeChildProcess.ChildProcess;
     try {

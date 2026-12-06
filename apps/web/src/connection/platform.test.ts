@@ -1,18 +1,11 @@
-import { PRIMARY_LOCAL_ENVIRONMENT_ID } from "@t3tools/contracts";
 import { describe, expect, it } from "@effect/vitest";
 import { afterEach, vi } from "vite-plus/test";
-import {
-  ConnectionBlockedError,
-  ConnectionTransientError,
-} from "@t3tools/client-runtime/connection";
 
 import {
   canRetainCachedPlatformRegistrationAfterRefreshFailure,
   canReuseCachedPlatformRegistration,
-  isRejectedBootstrapCredentialError,
   isRejectedSecondaryBootstrap,
   nextRejectedSecondaryBootstrap,
-  primaryRegistrationToRetainAfterTopologyRead,
   secondaryRegistrationsToRetainAfterTopologyRead,
 } from "./platform.ts";
 
@@ -87,20 +80,6 @@ describe("rejected desktop-local bootstrap tokens", () => {
       60_000,
     );
   });
-
-  // regression: #16273 a rejected desktop-local credential was retried every poll
-  it("treats only authentication rejections as a dead credential", () => {
-    expect(
-      isRejectedBootstrapCredentialError(
-        new ConnectionBlockedError({ reason: "authentication", detail: "invalid" }),
-      ),
-    ).toBe(true);
-    expect(
-      isRejectedBootstrapCredentialError(
-        new ConnectionTransientError({ reason: "endpoint-unavailable", detail: "booting" }),
-      ),
-    ).toBe(false);
-  });
 });
 
 describe("desktop-local bearer cache across token changes", () => {
@@ -117,23 +96,5 @@ describe("desktop-local bearer cache across token changes", () => {
       canRetainCachedPlatformRegistrationAfterRefreshFailure(cached, "http://a|ws://a", 16_000),
     ).toBe(true);
     expect(canReuseCachedPlatformRegistration(cached, "http://b|ws://b", 10_000)).toBe(false);
-  });
-});
-
-describe("primary topology cache", () => {
-  const registration = {} as never;
-  const cached = {
-    signature: "primary|http://127.0.0.1:3773/|ws://127.0.0.1:3773/",
-    registration,
-  };
-  const previous = new Map([[PRIMARY_LOCAL_ENVIRONMENT_ID, cached]]);
-
-  it("retains the cached primary after a transient topology read failure", () => {
-    expect(
-      primaryRegistrationToRetainAfterTopologyRead(previous, {
-        _tag: "Failure",
-        cause: new Error("IPC unavailable"),
-      }),
-    ).toBe(cached);
   });
 });

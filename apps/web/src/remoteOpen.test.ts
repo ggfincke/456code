@@ -126,33 +126,6 @@ describe("resolveRemoteOpenState", () => {
 });
 
 describe("remoteFallbackEditors", () => {
-  it.each([
-    {
-      // iPadOS Safari requests the desktop site with a Macintosh user agent by default.
-      device: "iPad with a desktop user agent",
-      userAgent:
-        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15",
-      platform: "MacIntel",
-      maxTouchPoints: 5,
-    },
-    {
-      device: "iPhone",
-      userAgent:
-        "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",
-      platform: "iPhone",
-      maxTouchPoints: 5,
-    },
-    {
-      device: "Android phone",
-      userAgent:
-        "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36",
-      platform: "Linux armv81",
-      maxTouchPoints: 5,
-    },
-  ])("offers no desktop editor for remote links on an $device", ({ device: _, ...identity }) => {
-    expect(remoteFallbackEditors(identity)).toEqual([]);
-  });
-
   it("keeps the VS Code fallback for remote links on a Mac", () => {
     expect(
       remoteFallbackEditors({
@@ -166,55 +139,6 @@ describe("remoteFallbackEditors", () => {
 });
 
 describe("buildRemoteOpenUrl", () => {
-  it("roots Windows paths", () => {
-    expect(
-      buildRemoteOpenUrl({ editor: "vscode", host: "sol", absolutePath: "C:\\Users\\theo" }),
-    ).toBe("vscode://vscode-remote/ssh-remote+sol/C%3A/Users/theo?windowId=_blank");
-  });
-
-  it("keeps a plus in the SSH username through Remote-SSH's authority parsing", () => {
-    const url = buildRemoteOpenUrl({
-      editor: "vscode",
-      host: "ssh.example.com",
-      username: "vm+demo",
-      absolutePath: "/workspace/project",
-    });
-    // VS Code decodes the authority, then Remote-SSH (0.129) takes `authority.split("+")[1]` and
-    // reads it as hex-encoded JSON `{ hostName, user }` or as `user@host`.
-    const authority = decodeURIComponent(new URL(url ?? "").pathname.split("/")[1] ?? "");
-    const destination = authority.split("+")[1] ?? "";
-    const hexBytes = /^(?:[0-9a-f]{2})+$/i.test(destination)
-      ? destination.match(/../g)?.map((byte) => Number.parseInt(byte, 16))
-      : undefined;
-    const resolved =
-      hexBytes === undefined
-        ? destination.match(/^(?:(?<user>.*)@)?(?<hostName>.+?)$/)?.groups
-        : JSON.parse(new TextDecoder().decode(new Uint8Array(hexBytes)));
-    expect({ user: resolved?.user, hostName: resolved?.hostName }).toEqual({
-      user: "vm+demo",
-      hostName: "ssh.example.com",
-    });
-  });
-
-  it("asks VS Code to open a remote project folder in a new window", () => {
-    // Without windowId=_blank, VS Code reuses (and replaces) the last active window.
-    const url = buildRemoteOpenUrl({
-      editor: "vscode",
-      host: "sol",
-      absolutePath: "/work/project",
-    });
-    expect(new URL(url ?? "").searchParams.get("windowId")).toBe("_blank");
-  });
-
-  it("drops the Windows drive letter for Zed", () => {
-    expect(
-      buildRemoteOpenUrl({ editor: "zed", host: "sol", absolutePath: "C:\\Users\\theo" }),
-    ).toBe("zed://ssh/sol/Users/theo");
-    expect(buildRemoteOpenUrl({ editor: "zed", host: "sol", absolutePath: "/C:/project" })).toBe(
-      "zed://ssh/sol/C%3A/project",
-    );
-  });
-
   it("adds a file position only for confirmed VS Code-family file targets", () => {
     const targets = [
       ["vscode", true, "vscode://vscode-remote/ssh-remote+sol/tmp/my%20file.md:1:1"],
