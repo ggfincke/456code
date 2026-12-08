@@ -1,6 +1,7 @@
 // apps/mobile/src/features/settings/SettingsMicrophoneRouteScreen.tsx
 // presents microphone access and voice input settings
 
+import { ReadAloudSection } from "./ReadAloudSection";
 import { msg, useGT, useMessages, type Msg } from "gt-react-native";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
@@ -400,6 +401,7 @@ export function SettingsVoiceRouteScreen() {
             ? gt`Voice input uses the first connected microphone in this list. A wired or Bluetooth microphone is added by name the first time you dictate with it connected; until then it falls under Other. Swipe left on a named microphone to forget it. Android may still use a different microphone if the preferred one can’t be routed.`
             : gt`Voice input uses the first connected microphone in this list. A wired or Bluetooth microphone is added by name the first time you dictate with it connected; until then it falls under Other. Swipe left on a named microphone to forget it.`}
         </Text>
+        <ReadAloudSection />
       </ScrollView>
     </SettingsScreen>
   );

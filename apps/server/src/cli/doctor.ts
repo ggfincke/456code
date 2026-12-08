@@ -10,16 +10,7 @@ import * as ServerOwnership from "../serverOwnership.ts";
 import { isProcessAlive, readPersistedServerRuntimeState } from "../serverRuntimeState.ts";
 import { projectLocationFlags, resolveCliAuthConfig } from "./config.ts";
 
-// Pick the unit after rounding, so a size just under 1 GiB reads "1.00 GiB", not "1024.0 MiB".
-const formatBytes = (bytes: number) => {
-  const mebibytes = (bytes / 1024 ** 2).toFixed(1);
-  const kibibytes = Math.ceil(bytes / 1024);
-  return Number(mebibytes) >= 1024
-    ? `${(bytes / 1024 ** 3).toFixed(2)} GiB`
-    : kibibytes >= 1024
-      ? `${mebibytes} MiB`
-      : `${kibibytes} KiB`;
-};
+const formatBytes = DatabaseMaintenance.formatDatabaseBytes;
 
 const formatElapsed = (nanos: bigint) => {
   const seconds = Number(nanos / 1_000_000_000n);
@@ -152,6 +143,19 @@ export const runDoctor = Effect.fn("runDoctor")(function* (
     return;
   }
   if (selected.includes("database")) {
+    // Check free space before pruning the event store.
+    const shortfall = yield* DatabaseMaintenance.reclaimSpaceShortfall(
+      databasePath,
+      Math.max(0, status.databaseBytes - status.reclaimableBytes),
+    ).pipe(Effect.orElseSucceed(() => null));
+    if (shortfall !== null) {
+      return yield* new DatabaseMaintenance.DatabaseInsufficientSpaceError({
+        path: databasePath,
+        directory: shortfall.directory,
+        neededBytes: shortfall.neededBytes,
+        freeBytes: shortfall.freeBytes,
+      });
+    }
     yield* Console.log("\nReclaiming database space. Each step is shown as it starts.");
     const startedAt = yield* Clock.monotonicTimeNanos;
     const reportStep = (step: DatabaseMaintenance.DatabaseCompactStep) =>

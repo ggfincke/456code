@@ -7,6 +7,7 @@ import { applyGeistFontDefaults } from "./fincke/geistFonts";
 import "./fincke/oceanTokens.css";
 
 import { trackKeyboardLayout } from "./keyboardLayout";
+import { isElectron } from "./env";
 import { startAppServices } from "./appInit";
 import { AppRoot } from "./AppRoot";
 import { whenLocaleReady } from "./i18n/runtime";
@@ -19,8 +20,17 @@ const router = startAppServices();
 
 applyGeistFontDefaults();
 
-export const startup = router
-  .load()
+const initialRouteLoad = router.load();
+if (isElectron) {
+  // Preload the /_chat route chunk while Electron's root auth check waits on the local server.
+  const chatRoute = router.routesById["/_chat"];
+  const { matchedRoutes } = router.getMatchedRoutes(router.state.location.pathname);
+  if (matchedRoutes.includes(chatRoute)) {
+    void router.loadRouteChunk(chatRoute)?.catch(() => undefined);
+  }
+}
+
+export const startup = initialRouteLoad
   // Chained so settings have usually hydrated; English resolves without a chunk load.
   .then(whenLocaleReady)
   .then(() => {

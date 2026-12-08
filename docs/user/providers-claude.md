@@ -1,6 +1,15 @@
 # Claude
 
-456code drives your Claude Code installation, login, skills, and plugins. See [provider setup](./install.md#providers) for initial installation.
+456code drives your Claude Code installation, login, skills, and plugins.
+
+## Set up Claude Code
+
+Click **Set up** next to Claude Code on the Welcome page, or open Claude Code in **Settings → Providers**. 456code installs Claude Code with Anthropic's installer if it is missing, then starts Claude Code's own sign-in.
+
+- Sign-in happens at claude.ai in your browser. 456code never asks for your Claude password.
+- **Another device**: claude.ai shows a code after you sign in. Paste it into 456code.
+- **Sign-in method**: Choose **Claude subscription** or **Anthropic Console**.
+- You can still run `claude auth login` yourself, or choose **Do it in a terminal instead**. See [provider setup](./install.md#providers).
 
 ## Multiple accounts and presets
 

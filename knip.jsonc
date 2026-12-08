@@ -72,6 +72,8 @@
         "@napi-rs/keyring",
         "dependency-cruiser",
         "ffi-rs",
+        "koffi",
+        "speech-rule-engine",
         "transcribe-cpp",
       ],
     },
