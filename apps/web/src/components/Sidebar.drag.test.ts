@@ -35,14 +35,17 @@ function layout(
 ) {
   let top = 100;
   const rects = items.map((item) => {
+    const boundary =
+      item.kind === "marker" &&
+      (item.marker === "pinned-header" || item.marker === "pinned-divider");
     const height =
       item.kind === "thread"
         ? (item.section === "pinned" || item.section === "active" ? cardHeight : 36) * scale
-        : item.marker === "pinned-header" || item.marker === "pinned-divider"
-          ? 0
+        : boundary
+          ? 24 * scale
           : (item.marker.endsWith("placeholder") ? 0 : 32) * scale;
     const rect = { top, height, bottom: top + height, left: 0, right: 260, width: 260 };
-    top += height + 1;
+    top += height + (boundary || height === 0 ? 0 : 1);
     return rect;
   });
   const activeIndex = items.findIndex((item) => sidebarListItemId(item) === active);
@@ -182,7 +185,10 @@ describe("sidebar collision detection", () => {
       boundaryTop = 300;
       expect(at(400)).toBe("active");
       expect(at(317)).toBe("active");
-      expect(at(316)).toBe("pinned");
+      // Autoscroll carries the divider past a stationary pointer.
+      for (const rect of rects) rect.top += 10;
+      boundaryTop += 10;
+      expect(at(317)).toBe("pinned");
     },
   );
 });
@@ -208,7 +214,6 @@ describe("sidebar drag projection", () => {
         items,
         settledOrder: ["z", "s"],
         settledExpanded: true,
-        boundaryLabelHeight: 24,
         snoozedThreadCount: 1,
       };
       const reordered = preview(input, active, over);
@@ -302,28 +307,6 @@ describe("sidebar drag projection", () => {
       expect(result.get(sidebarMarkerId("settled-header"))?.y).toBe(83);
     },
   );
-
-  it("previews a time-ordered inbox drop at its time slot, below the Working shelf", () => {
-    const items = [
-      pinnedHeader,
-      thread("p", "pinned"),
-      marker("working-header"),
-      thread("w", "working"),
-      divider,
-      thread("a1", "active"),
-      thread("a2", "active"),
-      settledHeader,
-      marker("settled-placeholder"),
-    ];
-    const input = { items, settledOrder: [], settledExpanded: false };
-    expect(preview(input, "p", "a1").get("a2")?.y).toBe(0);
-    const byTime = preview({ ...input, activeOrder: ["a1", "a2", "p"] }, "p", "a1");
-    expect(byTime.get("a2")?.y).toBe(-83);
-    // the unpinned row leaves above the shelf, so the shelf rises with active
-    expect(byTime.get(sidebarMarkerId("working-header"))?.y).toBe(-83);
-    expect(byTime.get("w")?.y).toBe(-83);
-    expect(byTime.get(sidebarMarkerId("settled-header"))).toEqual(stationary);
-  });
 
   it("updates the projection when the target or measured geometry changes", () => {
     const strategy = createSidebarSortingStrategy({

@@ -66,6 +66,10 @@ on Windows and Linux to start a new thread and immediately open another draft. T
 next draft keeps the workspace mode and base branch you selected. With **New
 worktree**, each background submission creates its own worktree.
 
+In an existing idle thread, the same shortcut sends and opens the next thread in the list; after
+the last thread, it opens a new thread. If your send shortcut already requires `Cmd+Enter` or
+`Ctrl+Enter`, add **Shift**.
+
 To send the same prompt to several models on web or desktop, **Shift-click** models
 in a new thread's model picker to add or remove them. A regular click returns to a
 single model. Choose a base branch and send. Each selection starts a separate thread
@@ -102,11 +106,15 @@ Choose **Snooze → Indefinitely** to keep a thread snoozed until you wake it or
 Pin a thread from its menu to keep it above your active work. Active threads are ordered by
 last activity: the most recent message, run start, or run finish puts a thread at the top.
 
+On web and desktop, drag a thread in **Active** to change its position. When a thread returns from **Working**, it goes to the top of **Active**. The other threads keep their order.
+
 On web and desktop, unpinning, archiving, and snoozing a thread each show
 a notification with **Undo** for five seconds. Undo restores the thread's previous
 state, including its pinned position. Discarding an unsent draft from the sidebar works the same way: Undo brings
 back its text and attachments. `mod+z` triggers the most recent Undo, even from the composer; see
 [Keybindings](./keybindings.md#commands-with-special-behavior).
+
+Enable **Settings → Labs → Boring sidebar (group by project)** on web, desktop, or iPhone (per device) to group active threads into collapsible project folders. Pinned threads stay above; Snoozed and Archived stay below. In this mode, the Working section and active thread reordering are disabled (dragging a thread onto the composer on web/desktop still works).
 
 On web and desktop, you can also drag files from your computer onto any thread row:
 the thread opens and the files are attached in its composer, ready for
@@ -369,6 +377,11 @@ A side chat works in the same folder as the thread and starts with the permissio
 model, and reasoning level shown in the thread's composer, including for its first
 reply. Change them for an individual side chat in its composer. Later changes to the
 parent do not change existing side chats.
+
+To ask about part of a reply, select text in an assistant message and choose **Ask in side chat**.
+A new side chat opens with the selection quoted in its composer. Nothing is sent until you send
+it, and the thread's draft stays as it is. The action shows once the thread's worktree is set up,
+and needs a server that supports side chats.
 
 To use what you learned, choose **Add to chat** at the top of the side chat, or type
 `@` and a word from its title in the thread's composer. The thread's message gets a

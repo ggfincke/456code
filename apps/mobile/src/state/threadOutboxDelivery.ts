@@ -1,4 +1,5 @@
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
+import { trimMessageText } from "@t3tools/shared/model";
 import { changeRequestTermKind } from "../lib/changeRequestTerm";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import * as Dialog from "../components/ui/Dialog";
@@ -142,13 +143,7 @@ function logThreadOutboxDeliveryFailure(input: {
     interrupted: input.interrupted,
   });
   const details = { ...input.context, stage: input.stage, action };
-  const ordinaryTransportRetry =
-    action === "retry" &&
-    !isRpcClientDecodeDefect(input.error) &&
-    (input.interrupted ||
-      input.stage !== "settings-sync" ||
-      shouldRetryThreadOutboxDelivery(input.error));
-  if (ordinaryTransportRetry) {
+  if (action === "retry" && !isRpcClientDecodeDefect(input.error)) {
     threadOutboxDebug.log("queued message delivery failed", details);
   } else {
     console.warn("[thread-outbox] queued message delivery failed", details);
@@ -881,7 +876,7 @@ export function createThreadOutboxDelivery(): {
       );
       return yield* restoreQueuedMessage(queuedMessage, `${title}. ${detail}`);
     }
-    // The server would refuse this mode in settings sync, which retries forever; stop first.
+    // The server would refuse this mode in settings sync; stop before sending it.
     const runtimeModeDenial = managedRuntimeModeDenial(
       serverConfig.managedPolicy,
       settings.runtimeMode,
@@ -903,7 +898,11 @@ export function createThreadOutboxDelivery(): {
         },
       });
       if (AsyncResult.isFailure(runtimeResult)) {
-        reportCommandFailure(queuedMessage, runtimeResult, "settings-sync");
+        if (!hasAccess()) return;
+        const failure = reportCommandFailure(queuedMessage, runtimeResult, "settings-sync");
+        if (failure?.action === "restore") {
+          return yield* restoreQueuedMessage(queuedMessage, failure.message);
+        }
         return yield* retryDelivery;
       }
     }
@@ -920,7 +919,11 @@ export function createThreadOutboxDelivery(): {
         },
       });
       if (AsyncResult.isFailure(interactionResult)) {
-        reportCommandFailure(queuedMessage, interactionResult, "settings-sync");
+        if (!hasAccess()) return;
+        const failure = reportCommandFailure(queuedMessage, interactionResult, "settings-sync");
+        if (failure?.action === "restore") {
+          return yield* restoreQueuedMessage(queuedMessage, failure.message);
+        }
         return yield* retryDelivery;
       }
     }
@@ -1151,6 +1154,10 @@ export function createThreadOutboxDelivery(): {
       });
       if (!isQueuedMessagePayloadCurrent(persistedMessage, deliveryRevision) || !hasAccess())
         return;
+      if (isEditingQueuedMessage(queuedMessage.messageId)) {
+        yield* preserveUploadedAttachmentsForEditor(queuedMessage, persistedMessage);
+        return;
+      }
       const failure = reportCommandFailure(queuedMessage, checkout, "start-turn");
       if (failure?.action === "retry") return yield* retryDelivery;
       if (failure?.action === "restore")
@@ -1198,7 +1205,7 @@ export function createThreadOutboxDelivery(): {
         createdAt: queuedMessage.createdAt,
         titleText: queuedMessage.text,
         ...serializeComposerMessageForServer(
-          queuedMessage.text.trim(),
+          trimMessageText(queuedMessage.text),
           uploadedComposerContext(
             queuedMessage.context,
             queuedMessage.attachments,

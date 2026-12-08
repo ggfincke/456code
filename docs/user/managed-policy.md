@@ -135,6 +135,10 @@ with its default.
 
 A few settings need care:
 
+- Locking `linkedEnvironmentsEnabled` to `false` also disables existing links. 456code stops reading,
+  waiting on, or interrupting threads through them and stops checking whether linked machines are
+  reachable. You can still unlink and revoke access. Saved links work again after you remove the
+  policy and restart 456code, if they are still valid and linked environments are enabled.
 - A default cannot add an entry, such as a provider instance, because users could never remove it.
   Lock the entry instead, or set provider fields with [`providers.instances`](#providers).
 - A setting that can be empty, such as `defaultModelSelection`, is managed as a whole. You cannot

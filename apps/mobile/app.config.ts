@@ -265,14 +265,15 @@ const config: ExpoConfig = {
       "expo-audio",
       {
         microphonePermission: "Allow 456code to use your microphone for voice input.",
-        enableBackgroundPlayback: false,
+        enableBackgroundPlayback: true,
         enableBackgroundRecording: false,
       },
     ],
     [
       "expo-camera",
       {
-        cameraPermission: "Allow 456code to access your camera so you can scan pairing QR codes.",
+        cameraPermission:
+          "Allow 456code to use your camera to scan pairing QR codes and take photos to attach.",
         microphonePermission: false,
         barcodeScannerEnabled: true,
       },

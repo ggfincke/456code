@@ -7,7 +7,7 @@ import { ThreadHoverCard, ThreadHoverCardPopup } from "../components/ThreadHover
 import { ThreadTerminalStatusButton } from "../components/ThreadStatusIndicators";
 import { discardComposerDraft } from "../lib/discardComposerDraft";
 import { contextMenuSourceOf } from "../contextMenuSource";
-import { requestCustomSnooze } from "../components/CustomSnoozeDialog";
+import { requestCustomSnooze } from "../components/customSnoozeDialogStore";
 import { useSupportsMultiplePullRequests } from "~/hooks/useSupportsMultiplePullRequests";
 import { useDeadlinePassed } from "~/hooks/useDeadline";
 import { resolveThreadCurrentPullRequestLink } from "@t3tools/client-runtime/thread-pull-requests";

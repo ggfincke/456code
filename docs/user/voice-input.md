@@ -31,7 +31,7 @@ recording in a language can take longer while macOS downloads its speech model.
 filler-word removal are not available; the dictionary applies only when transcript
 cleanup is on.
 
-For cloud dictation, choose **OpenAI** or **Grok Voice Transcribe** via the environment
+For cloud dictation, choose **OpenAI**, **Grok Voice Transcribe**, or **ElevenLabs** via the environment
 you want to use. If it needs a key, enter one and choose **Save and enable**.
 You can also choose a [secret provider](secrets.md) instead of **Value** and enter a
 reference. Unlock the vault on that environment before dictating. Anyone with
@@ -43,8 +43,9 @@ subscription is needed. Switch back to **This device** on mobile or **Off** on
 web and desktop to stop sharing. Removing the key stops that provider for everyone
 on the environment.
 
-**OpenRouter** works the same way but has no default model: pick one from its live
-speech-to-text catalog when you enable it, or later under **Manage OpenRouter**.
+**OpenRouter** works the same way, and you can choose **Sign in with OpenRouter**
+instead of pasting a key. Dictation starts on a default model; pick another from its
+live speech-to-text catalog under **Manage OpenRouter**.
 The model choice is yours alone and needs no settings access, so anyone with
 dictation access can pick a different model without touching the saved key.
 OpenRouter chooses who runs the model. T3 requests zero data retention; your

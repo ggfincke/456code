@@ -13,6 +13,7 @@ function connectingEnvironment(
     environmentLabel: "corex",
     displayUrl: "",
     isEnabled: true,
+    isPinned: false,
     connectionState,
     connectionError,
     connectionErrorTraceId: null,

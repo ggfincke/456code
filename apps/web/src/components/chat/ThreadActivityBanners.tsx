@@ -4,12 +4,15 @@ import type {
   OrchestrationV2PendingBackgroundTask,
   OrchestrationV2ProviderGoal,
   OrchestrationV2ProviderSession,
+  ProviderDriverKind,
   ThreadId,
 } from "@t3tools/contracts";
 import type { EnvironmentThreadShell, ThreadStructure } from "@t3tools/client-runtime/state/shell";
 import {
+  compactBackgroundWorkLabels,
   presentPendingBackgroundWork,
   presentProviderGoal,
+  providerGoalControls,
   type RunStopPresentation,
 } from "@t3tools/client-runtime/state/thread-execution";
 import { childThreadInputsTitle } from "@t3tools/client-runtime/state/threads";
@@ -100,6 +103,8 @@ export function goalNowItem(
   input: {
     readonly threadId: ThreadId;
     readonly goal: OrchestrationV2ProviderGoal;
+    /** The driver of the thread's provider; it decides which controls the server accepts. */
+    readonly driver: ProviderDriverKind | null;
     readonly isWorking: boolean;
     readonly onSendCommand: (text: string, failureMessage: string) => Promise<void>;
   },
@@ -107,6 +112,11 @@ export function goalNowItem(
 ): ThreadNowItem {
   const { isWorking, onSendCommand } = input;
   const presentation = presentProviderGoal(input.goal, isWorking, resolve);
+  const controls = providerGoalControls({
+    goal: input.goal,
+    driver: input.driver,
+    busy: isWorking,
+  });
   return {
     id: `goal:${input.threadId}`,
     icon: <TargetIcon />,
@@ -127,10 +137,9 @@ export function goalNowItem(
       </Popover>
     ),
     description: presentation.objective,
-    // Clear stops goal work; Resume would stop unrelated work, so it waits.
-    actions: (
+    actions: controls.canClear ? (
       <>
-        {presentation.canResume && !isWorking ? (
+        {controls.canResume ? (
           <>
             <InlineButton
               onClick={() =>
@@ -149,7 +158,7 @@ export function goalNowItem(
           <T context="verb, clears the goal">Clear</T>
         </InlineButton>
       </>
-    ),
+    ) : undefined,
   };
 }
 
@@ -214,6 +223,7 @@ export function backgroundWorkNowItem(
   const { onOpenThread } = input;
   const presentation = presentPendingBackgroundWork(input.tasks, resolve);
   if (presentation === null) return null;
+  const descriptionItems = compactBackgroundWorkLabels(presentation.items, resolve);
   return {
     id: `background-work:${input.threadId}`,
     icon: (
@@ -232,9 +242,11 @@ export function backgroundWorkNowItem(
     description:
       presentation.items.length === 1 && presentation.items[0]?.childThreadId === undefined
         ? undefined
-        : presentation.items.map((item, index) => {
-            const childThreadId = item.childThreadId;
-            const separator = index < presentation.items.length - 1 ? "," : null;
+        : descriptionItems.map((item, index) => {
+            const childThreadId = presentation.items.find(
+              (candidate) => candidate.taskId === item.taskId,
+            )?.childThreadId;
+            const separator = index < descriptionItems.length - 1 ? "," : null;
             return (
               <Fragment key={item.taskId}>
                 {index > 0 ? " " : null}

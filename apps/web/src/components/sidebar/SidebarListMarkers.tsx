@@ -89,7 +89,10 @@ export function SidebarDragBoundary(props: {
       marker={props.marker}
       data-testid={`sidebar-${props.marker}`}
       // the heading keeps its height during a drag so starting one doesn't shift the list
-      className={cn("pointer-events-none relative mx-0.5", props.heading ? "h-8" : "-mb-px h-0")}
+      className={cn(
+        "pointer-events-none relative mx-0.5 -mb-px",
+        props.heading ? "h-8" : props.visible ? "h-6" : "h-0",
+      )}
     >
       {!props.visible && props.heading ? (
         <div className="flex h-8 items-center px-2 text-sm font-medium text-sidebar-muted-foreground">

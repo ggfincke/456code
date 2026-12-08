@@ -1,6 +1,7 @@
 // apps/server/src/bin.ts
 // starts the process launcher or loads the cli outside its module graph
 // @effect-diagnostics nodeBuiltinImport:off -- The process launcher starts before the CLI runtime.
+import * as NodeFS from "node:fs";
 import * as NodeModule from "node:module";
 import * as NodeSea from "node:sea";
 import * as NodeURL from "node:url";
@@ -53,6 +54,15 @@ if (
     runtimeMain: import.meta.main,
   })
 ) {
+  // oxlint-disable-next-line t3code/no-global-process-runtime -- The bootstrap runs before the CLI runtime.
+  if (process.platform === "linux") {
+    // Write /proc/self/comm instead of setting process.title so /proc/self/cmdline and
+    // `ps -ww -o args=` keep the full command line for monitors.
+    try {
+      NodeFS.writeFileSync("/proc/self/comm", "t3");
+    } catch {}
+  }
+
   // Logs go to stdout and stderr, which may be a closed desktop launcher pipe or a log file on
   // a full disk. Node emits a failed write as an unhandled stream error that crashes the process
   // and skips shutdown, so drop the line instead.
