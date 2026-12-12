@@ -1566,13 +1566,22 @@ function ComposerPromptEditorTiptapInner(
           // preventDefault, so a bound app command still runs.
           keydown: (_view, event) => {
             lastKeydownCodeRef.current = event.code;
-            if (!isRichTextFormattingShortcut(event)) return false;
+            // ProseMirror marks every Escape prevented, which would hide it from thread.stop.
+            const plainEscape =
+              event.key === "Escape" &&
+              !event.isComposing &&
+              event.keyCode !== 229 &&
+              !event.metaKey &&
+              !event.ctrlKey &&
+              !event.altKey &&
+              !event.shiftKey;
+            if (!plainEscape && !isRichTextFormattingShortcut(event)) return false;
             if (readCallbacks().onCommandKeyDown?.(event.key, event)) {
               event.preventDefault();
               event.stopPropagation();
               return true;
             }
-            return hasCommandForKeyDown(event);
+            return plainEscape || hasCommandForKeyDown(event);
           },
         },
         handleKeyDown: (view, event) => {
