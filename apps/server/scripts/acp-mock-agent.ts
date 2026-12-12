@@ -183,6 +183,8 @@ function configOptions(): ReadonlyArray<AcpSchema.SessionConfigOption> {
         options: [
           { value: "default", name: "Default" },
           { value: "coral-alt", name: "Coral Alt" },
+          { value: "vendor/local:latest", name: "Local" },
+          { value: "openai/hosted", name: "Hosted" },
         ],
       },
       {

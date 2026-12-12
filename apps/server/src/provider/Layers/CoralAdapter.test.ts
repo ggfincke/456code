@@ -252,6 +252,58 @@ it.effect("opens and resumes without client MCP servers, which Coral rejects", (
   }).pipe(Effect.scoped, Effect.provide(testLayer), TestClock.withLive),
 );
 
+it.effect(
+  "delivers compact Coral instructions once and restores the full profile on hosted turns",
+  () =>
+    Effect.gen(function* () {
+      const f = yield* fixture();
+      const threadId = ThreadId.make("coral-prompt");
+      const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
+      yield* mcpSessions.set({
+        environmentId: EnvironmentId.make("coral-environment"),
+        threadId,
+        providerSessionId: `session:${threadId}`,
+        providerInstanceId: instanceId,
+        endpoint: "http://127.0.0.1:1/mcp",
+        authorizationHeader: "Bearer coral-test",
+        browserToolsAvailable: true,
+        capabilities: new Set(["device"]),
+      });
+      const active = yield* f.open(threadId);
+      const local = "vendor/local:latest";
+      const models = [local, local, "openai/hosted", local];
+      for (const [index, model] of models.entries()) {
+        yield* active.session.startTurn(yield* active.turn(index + 1, "Hello", model));
+        expect(yield* active.waitFor(terminal)).toMatchObject({ status: "completed" });
+      }
+      const prompts = (yield* f.log)
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line))
+        .filter((request) => request.method === "session/prompt")
+        .map((request) =>
+          request.params.prompt.map((part: { text: string }) => part.text).join("\n\n"),
+        );
+      expect(prompts).toHaveLength(4);
+      const [first, repeated, hosted, restored] = prompts;
+      expect(repeated).toBe("Hello");
+      expect(restored).toBe(first);
+      expect(hosted).toContain("## 456code orchestration");
+      expect(Buffer.byteLength(first)).toBeLessThanOrEqual(Buffer.byteLength(hosted) * 0.65);
+      for (const marker of [
+        "<user_request>\nHello\n</user_request>",
+        "device_open",
+        "preview_status",
+        "delegate_task",
+        "acp-mcp-call",
+        "request_secret",
+        "watch_pull_request",
+      ]) {
+        expect(first).toContain(marker);
+      }
+    }).pipe(Effect.scoped, Effect.provide(testLayer), TestClock.withLive),
+);
+
 it.effect("round-trips an opaque permission option through ACP", () =>
   Effect.gen(function* () {
     const f = yield* fixture({

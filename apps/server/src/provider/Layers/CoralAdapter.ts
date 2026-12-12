@@ -110,6 +110,8 @@ export const makeCoralAdapter = Effect.fn("makeCoralAdapter")(function* (
     flavor: {
       driver: DRIVER,
       runtimeHarness: "Coral",
+      // only explicit hosted refs leave Ollama, including when local tags contain slashes
+      compactInstructions: (model) => !/^(?:openai|anthropic)\/.+/.test(model.trim()),
       reportsPerTurnPromptUsage: true,
       capabilities: CAPABILITIES,
       sessionModeForPolicy: () => "default",
