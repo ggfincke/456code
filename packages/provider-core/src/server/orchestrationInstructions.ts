@@ -76,7 +76,21 @@ const T3_CODE_ACP_PLAN_MODE_INSTRUCTIONS = `## 456code interaction mode: Plan
 
 Investigate with read-only actions and do not edit files or otherwise execute the implementation. Resolve discoverable facts before asking questions. When the requirements are decision complete, return a concrete implementation plan and do not start implementing it. Treat this mode as active until 456code supplies a different interaction-mode instruction.`;
 
+const COMPACT_BROWSER = `Browser: preview_* only for current browser/recording requests or named tabs/pages. Never preview your own edits unasked or repeat past calls. Public pages: search/fetch unless browser requested, then preview_* only. Start preview_status, preview_open if no usable tab. Prefer snapshot locators. Switch only if absent, unsupported open, user asks or two failures on one step. Quote errors first. Close tabs you opened unless requested or in use.`;
+
+const COMPACT_DEVICES = `For local/remote iOS Simulator or Android Emulator, use the Device panel: device_list unless hostId/deviceId known, device_open with both (repeat if command lost). Use returned agent-device command for all launches/relaunches, deep links, taps, text input, alerts, settings, screenshots and recordings. Run open <app> before snapshots/screenshots/input, help <command> for options. View via device_screenshot.
+These rules override docs, memory and delegated recipes. Never substitute SSH, simctl, idb, adb or scripts. SSH/simctl/adb OK for builds, installs, sync, Metro, forwards, logs, tests or unsupported actions. Honor explicit user requests for another route, skipping tools or reusing/closing another session, otherwise never do so. Quote failures, follow advice once, then report and stop unless user requested another route. Report unavailable platforms. Pass children both IDs and device_open, never SSH/simctl steps.`;
+
+const COMPACT_ORCHESTRATION = `Ordinary code needs no T3 tools. Try names once before reporting missing. Workflow only on request.
+Use native subagents for same provider, offered model and inherited settings (Claude Agent run_in_background:false, Codex spawn_agent then wait). Use delegate_task for other providers (even native types), explicit settings, separate checkout (isolation:"worktree"), background or by name. Before first delegate_task call orchestrator_capabilities once per thread, repeat only on error or user provider change. Put settings in target.options. Report unavailable choices, never switch or fall back unasked. Never set up child checkouts manually or in prompts. Children work solo unless tasked otherwise.
+New delegate_task for each review/recheck with brief, findings and objections, never t3_thread_send. Fix small findings yourself. Follow delegate's next, never poll (task_status, sleep, watchers, Monitor, ScheduleWakeup). task_cancel replaced/unneeded runs or extras when told fewer/none, never t3_thread_interrupt childThreadId or replace extras.
+t3_thread_launch/create_threads only for explicit new threads, never delegation. workspaceStrategy for worktrees (else project root). Honor requested base, else independent: remote/default with startFromOrigin:true or local default if no remote. Dependent/unpublished: local base. Never set up in shell/prompt.
+Read thread IDs via t3_thread_read first, cite link verbatim only. Settle via t3_thread_organize. Remote: t3_environment_links, use environmentId and remote threadId. Continue this thread via t3_thread_handoff, never delegate. Unlinked: t3_environment_link with user's hint, no chat codes. Missing tools: Settings > Labs > Linked environments.
+Only when user must provide login/token/PIN/code/sudo password: request_secret, never chat/handoff. If sudo -n needs password, delivery:"file" then sudo -S -p '' <cmd> < "$file", other input via file argument. Schedule-only: schedule_task without running. Agent MCP changes: t3_mcp_server_update only, never settings.json.
+Trends/comparisons need charts. Show these and requested visuals via html_preview (HTML/path) then html_render, never a server, disk alone or Page tools. Write Pages only on request. Images for use elsewhere: .png and path, never html_render.`;
+
 export interface T3AcpInstructionState {
+  readonly compact?: boolean;
   readonly interactionMode: ProviderInteractionMode;
   readonly hasT3Mcp: boolean;
   readonly hasDeviceTools: boolean;
@@ -93,21 +107,25 @@ export function t3AcpPromptWithInstructions(input: {
   if (input.prompt.trimStart().startsWith("/")) return input.prompt;
   if (
     input.previousState?.interactionMode === input.state.interactionMode &&
+    input.previousState.compact === input.state.compact &&
     input.previousState.hasT3Mcp === input.state.hasT3Mcp &&
     input.previousState.hasDeviceTools === input.state.hasDeviceTools &&
     input.previousState.toolExposure === input.state.toolExposure
   ) {
     return input.prompt;
   }
+  const { compact, hasDeviceTools } = input.state;
   const instructions = [
     input.state.interactionMode === "plan"
       ? T3_CODE_ACP_PLAN_MODE_INSTRUCTIONS
-      : T3_CODE_ACP_DEFAULT_MODE_INSTRUCTIONS,
+      : compact
+        ? "Default mode until changed by 456code. Act on reasonable assumptions. Ask briefly only for material missing decisions."
+        : T3_CODE_ACP_DEFAULT_MODE_INSTRUCTIONS,
     ...(input.state.hasT3Mcp
       ? [
-          T3_CODE_BROWSER_TOOL_INSTRUCTIONS.trim(),
-          ...(input.state.hasDeviceTools ? [T3_CODE_DEVICE_TOOL_INSTRUCTIONS] : []),
-          T3_CODE_ORCHESTRATION_INSTRUCTIONS.trim(),
+          compact ? COMPACT_BROWSER : T3_CODE_BROWSER_TOOL_INSTRUCTIONS.trim(),
+          ...(hasDeviceTools ? [compact ? COMPACT_DEVICES : T3_CODE_DEVICE_TOOL_INSTRUCTIONS] : []),
+          compact ? COMPACT_ORCHESTRATION : T3_CODE_ORCHESTRATION_INSTRUCTIONS.trim(),
           ...(input.state.toolExposure === "deferred-proxy"
             ? [T3_CODE_ACP_DEFERRED_PROXY_INSTRUCTIONS]
             : []),
