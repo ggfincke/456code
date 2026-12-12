@@ -308,6 +308,60 @@ describe("authenticated environment HTTP requests", () => {
     }),
   );
 
+  it.effect.each([
+    { failure: { credentialFailureReason: "session_revoked" }, retry: false },
+    { failure: { dpopFailureReason: "key_mismatch" }, retry: false },
+    { failure: { reason: "missing_credential" }, retry: false },
+    { failure: { credentialFailureReason: "session_expired" }, retry: true },
+  ] as const)(
+    "preserves HTTP auth diagnosis or renews once: failure=$failure",
+    ({ failure, retry }) =>
+      Effect.gen(function* () {
+        const rejection = {
+          _tag: "EnvironmentAuthInvalidError",
+          code: "auth_invalid",
+          reason: "invalid_credential",
+          traceId: "trace-rejected",
+          ...failure,
+        };
+        const harness = makeHarness((requestNumber) =>
+          requestNumber === 1 ? Response.json(rejection, { status: 401 }) : Response.json(SHELL),
+        );
+        const directAuthorizations: Array<string | undefined> = [];
+        const authorization: DpopHttpAuthorization = {
+          _tag: "Dpop",
+          accessToken: "expired-direct-token",
+          expiresAtEpochMs: 0,
+          directConnection: { connectionId: "dpop:direct-1", httpBaseUrl: PREPARED.httpBaseUrl },
+          current: (rejectedAccessToken) =>
+            Effect.sync(() => {
+              directAuthorizations.push(rejectedAccessToken);
+              return {
+                ...authorization,
+                accessToken: rejectedAccessToken === undefined ? "current-token" : "renewed-token",
+                expiresAtEpochMs: 3_600_000,
+              };
+            }),
+          createProof: () => Effect.succeed("proof"),
+          renewBeforeExpiry: Effect.void,
+        };
+        const result = yield* fetchEnvironmentShellSnapshot({
+          prepared: { ...PREPARED, httpAuthorization: authorization },
+        }).pipe(Effect.provide(harness.httpLayer), Effect.result);
+
+        expect(result).toMatchObject(
+          retry ? { _tag: "Success", success: SHELL } : { _tag: "Failure", failure: rejection },
+        );
+        expect(harness.calls).toHaveLength(retry ? 2 : 1);
+        expect(directAuthorizations).toEqual(retry ? [undefined, "current-token"] : [undefined]);
+        if (retry) {
+          expect(new Headers(harness.calls[1]!.init.headers).get("authorization")).toBe(
+            "DPoP renewed-token",
+          );
+        }
+      }),
+  );
+
   it.effect(
     "waits longer for session permissions after the environment is too slow to answer",
     () =>

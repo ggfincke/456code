@@ -20,6 +20,8 @@ import { CommandPalette } from "../components/CommandPalette";
 import { CustomSnoozeDialogHost, UseInAnotherAppDialogHost } from "../components/LazyRootDialogs";
 import { AddProjectToMachineDialogHost } from "../components/AddProjectToMachineDialog";
 import { ThreadHandoffDialogHost } from "../components/chat/ThreadHandoffDialog";
+import { ThreadGroupDialogHost } from "../components/ThreadGroupDialog";
+import { ThreadPopoutHost } from "../components/ThreadPopoutHost";
 import { ThreadWorkspaceDialogHost } from "../components/chat/ThreadWorkspaceDialog";
 import { ConfirmDialogHost } from "../components/ConfirmDialogHost";
 import { WorktreeLayoutApprovalDialogHost } from "../components/WorktreeLayoutApprovalDialogHost";
@@ -30,6 +32,7 @@ import { DesktopAppActivationCoordinator } from "../components/desktop/DesktopAp
 import { DesktopWebLinkCoordinator } from "../components/desktop/DesktopWebLinkCoordinator";
 import { RunningThreadKeepAlive } from "../components/desktop/RunningThreadKeepAlive";
 import { ReopenClosedViewShortcut } from "../components/ReopenClosedViewShortcut";
+import { isShellLessPage } from "../components/sidebar/mainAppLocation";
 import { ProjectCloneToastCoordinator } from "../components/ProjectCloneToastCoordinator";
 import { ChatGptWelcomeCoordinator } from "../components/settings/ChatGptWelcomeCoordinator";
 import { ThemeEditorHost } from "../components/settings/ThemeEditorHost";
@@ -135,15 +138,13 @@ function RootRouteBranch() {
   const primaryEnvironmentAuthenticated = authGateState.status === "authenticated";
   // A sync IPC read; the setting only changes across a relaunch.
   const [localEnvironmentDisabled] = useState(isLocalEnvironmentDisabled);
+  const isWelcome = /^\/welcome\/?$/.test(pathname);
   // Once true, stays true: a visit to /welcome means the bootstrap already chose a route.
-  const [returningFromWelcome, setReturningFromWelcome] = useState(pathname === "/welcome");
-  if (pathname === "/welcome" && !returningFromWelcome) setReturningFromWelcome(true);
+  const [returningFromWelcome, setReturningFromWelcome] = useState(isWelcome);
+  if (isWelcome && !returningFromWelcome) setReturningFromWelcome(true);
 
-  if (pathname === "/pair" || pathname === "/connect-agent") {
-    return <Outlet />;
-  }
+  if (isShellLessPage(pathname)) return <Outlet />;
 
-  const isWelcome = pathname === "/welcome";
   if (authGateState.status !== "authenticated" && authGateState.status !== "hosted-static") {
     return <Outlet />;
   }
@@ -152,18 +153,18 @@ function RootRouteBranch() {
   // first-run gate and the event router, whose first navigation would leave the page.
   const appHosts = (
     <>
+      {/* Pairing links confirm through ConfirmDialogHost, so this mounts alongside it. */}
       {primaryEnvironmentAuthenticated || localEnvironmentDisabled ? (
-        <>
-          <DesktopAppActivationCoordinator />
-          <DesktopWebLinkCoordinator />
-        </>
+        <DesktopWebLinkCoordinator />
       ) : null}
       {isElectron ? <RunningThreadKeepAlive /> : null}
       <SnapShotCoordinator />
       <ReopenClosedViewShortcut />
+      {/* Each of these draws in the window the user works in when it opens: see DialogWindow. */}
       <ConfirmDialogHost />
       <WorktreeLayoutApprovalDialogHost />
       <CustomSnoozeDialogHost />
+      <ThreadGroupDialogHost />
       <ThreadHandoffDialogHost />
       <ThreadWorkspaceDialogHost />
       <ProjectCloneToastCoordinator />
@@ -178,12 +179,19 @@ function RootRouteBranch() {
       <AppSidebarLayout showSidebar={!isWelcome}>
         <Outlet />
       </AppSidebarLayout>
+      {/* Beside the layout, so a pop-out does not read the main window's sidebar state. */}
+      <ThreadPopoutHost />
     </CommandPalette>
   );
 
   return (
     <>
       <ChatGptWelcomeCoordinator />
+      {/* Outside the Welcome/app branch: leaving Welcome remounts that subtree, which would drop
+          an activation in flight, such as the one that opens a project from Welcome. */}
+      {primaryEnvironmentAuthenticated || localEnvironmentDisabled ? (
+        <DesktopAppActivationCoordinator />
+      ) : null}
       {isWelcome ? (
         <>
           {appHosts}
@@ -214,6 +222,9 @@ function RootRouteErrorView({ error }: ErrorComponentProps) {
   // Router pathname rather than window.location: desktop uses hash history, where the window path is always "/".
   const pathname = useLocation({ select: (location) => location.pathname });
   const report = errorReport(error, pathname);
+  const restoreBundledFrontend = window.desktopBridge?.isCustomFrontend?.()
+    ? window.desktopBridge.restoreBundledFrontend
+    : undefined;
 
   return (
     <StandalonePage>
@@ -231,6 +242,11 @@ function RootRouteErrorView({ error }: ErrorComponentProps) {
         <Button size="sm" variant="outline" onClick={() => window.location.reload()}>
           <T>Reload app</T>
         </Button>
+        {restoreBundledFrontend ? (
+          <Button size="sm" variant="outline" onClick={() => void restoreBundledFrontend()}>
+            <T>Use bundled frontend</T>
+          </Button>
+        ) : null}
         <CopyErrorButton report={report} />
       </div>
 

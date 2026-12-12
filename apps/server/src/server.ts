@@ -13,7 +13,7 @@ import * as DelegatedTaskQuestionReactor from "./orchestration-v2/DelegatedTaskQ
 import * as MilestoneHub from "./milestones/MilestoneHub.ts";
 import * as OrchestrationMilestones from "./milestones/OrchestrationMilestones.ts";
 // Effect wraps this raw Node HTTP server after its startup and write-error guards attach.
-// @effect-diagnostics nodeBuiltinImport:off
+// oxlint-disable effecttsgo/node-builtin-import
 import * as NodeHttp from "node:http";
 
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
@@ -23,6 +23,7 @@ import { EnvironmentHttpApi, type RepositoryIdentity } from "@t3tools/contracts"
 import * as FeatureFlags from "@t3tools/shared/FeatureFlags";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Ref from "effect/Ref";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
@@ -36,6 +37,7 @@ import * as ServerConfig from "./config.ts";
 import { withRootRequestSpans, withUntracedRequests } from "./http.ts";
 import * as ServerHttp from "./http.ts";
 import {
+  exemptLongUploadsFromRequestTimeout,
   guardHttpResponseWriteErrors,
   keepIdleConnections,
   rejectRequestsUntilServing,
@@ -49,6 +51,7 @@ import * as ProcessLauncher from "./process/ProcessLauncher.ts";
 import * as SpawnWorker from "./process/SpawnWorker.ts";
 import * as NodePtyAdapter from "./terminal/NodePtyAdapter.ts";
 import * as PullRequestHttp from "./pullRequest/http.ts";
+import * as SpeechCleanupTagger from "./speech/cleanup/CleanupTagger.ts";
 import * as SpeechModelStore from "./speech/SpeechModelStore.ts";
 import * as LocalSpeechSynthesis from "./speech/LocalSpeechSynthesis.ts";
 import * as MathSpeech from "./speech/MathSpeech.ts";
@@ -213,6 +216,7 @@ import * as ThreadSearch from "./orchestration-v2/ThreadSearch.ts";
 import * as PendingSettleScripts from "./orchestration-v2/PendingSettleScripts.ts";
 import * as ThreadSettlementService from "./orchestration-v2/ThreadSettlementService.ts";
 import * as IdleCompactionService from "./orchestration-v2/IdleCompactionService.ts";
+import * as BackgroundCompactionService from "./orchestration-v2/BackgroundCompactionService.ts";
 import * as ThreadPullRequestService from "./orchestration-v2/ThreadPullRequestService.ts";
 import * as ThreadIssueService from "./orchestration-v2/ThreadIssueService.ts";
 import * as RunFinalizationService from "./orchestration-v2/RunFinalizationService.ts";
@@ -277,6 +281,11 @@ const layerDesktopTelemetryReceiver = DesktopTelemetryReceiver.layer.pipe(
   Layer.provideMerge(layerServerSettings),
 );
 
+// The launcher reads the receiver optionally, so the dependency has to be provided by hand.
+const layerExternalLauncher = ExternalLauncher.layer.pipe(
+  Layer.provide(layerDesktopTelemetryReceiver),
+);
+
 const layerResourceTelemetry = ResourceTelemetry.layer.pipe(
   Layer.provideMerge(layerNativeTelemetry),
   Layer.provideMerge(layerDesktopTelemetryReceiver),
@@ -335,7 +344,9 @@ const layerHttpServer = Layer.unwrap(
     return NodeHttpServer.layer(
       () => {
         const server = rejectRequestsUntilServing(
-          keepIdleConnections(guardHttpResponseWriteErrors(NodeHttp.createServer())),
+          exemptLongUploadsFromRequestTimeout(
+            keepIdleConnections(guardHttpResponseWriteErrors(NodeHttp.createServer())),
+          ),
           () => Ref.getUnsafe(migrationProgress.current),
         );
         if (config.privateNetworkOnly) {
@@ -586,6 +597,10 @@ const layerIdleCompactionWorker = Layer.effectDiscard(
   IdleCompactionService.make.pipe(Effect.flatMap((service) => service.start())),
 ).pipe(Layer.provide(ProjectionStoreV2.layer));
 
+const layerBackgroundCompactionWorker = Layer.effectDiscard(
+  BackgroundCompactionService.make.pipe(Effect.flatMap((service) => service.start())),
+).pipe(Layer.provide(ProjectionStoreV2.layer));
+
 const layerThreadPullRequestWorker = Layer.effectDiscard(
   ThreadPullRequestService.make.pipe(Effect.flatMap((service) => service.start())),
 ).pipe(Layer.provide(layerPullRequestService));
@@ -775,7 +790,7 @@ const layerRuntimeDependencies = layerRuntimeCoreDependencies.pipe(
   Layer.provideMerge(ThreadViewers.layer),
   Layer.provideMerge(layerResourceDiagnostics),
   Layer.provideMerge(TraceDiagnostics.layer),
-  Layer.provideMerge(ExternalLauncher.layer),
+  Layer.provideMerge(layerExternalLauncher),
   Layer.provideMerge(RemoteOpenTargets.layer),
   Layer.provideMerge(DirectEndpoints.layer.pipe(Layer.provide(layerServerEnvironment))),
   Layer.provideMerge(ServerLifecycleEvents.layer),
@@ -886,7 +901,10 @@ const layerMakeRoutes = Layer.mergeAll(
     SpeechSynthesisStreams.layer.pipe(
       Layer.provideMerge(
         Layer.mergeAll(
-          SpeechService.layer.pipe(Layer.provide(layerServerSettings)),
+          SpeechService.layer.pipe(
+            Layer.provide(layerServerSettings),
+            Layer.provide(SpeechCleanupTagger.layer),
+          ),
           SpeechAligner.layer.pipe(Layer.provideMerge(LocalSpeechSynthesis.layer)),
           MathSpeech.layer,
         ).pipe(Layer.provide(SpeechModelStore.layer)),
@@ -917,6 +935,7 @@ const layerMakeServer = Layer.unwrap(
     const layerActivation = Layer.succeed(ServerActivation.ServerActivation, awaitActivation);
     const runtimeStateParked = yield* Deferred.make<void>();
     const tailscaleParked = yield* Deferred.make<void>();
+    const tailscaleServePublished = yield* Deferred.make<boolean>();
     const routesReady = yield* Deferred.make<void>();
 
     yield* fixPath({ shellEnvironmentPrepared: config.shellEnvironmentPrepared });
@@ -968,16 +987,22 @@ const layerMakeServer = Layer.unwrap(
           Effect.gen(function* () {
             yield* Deferred.succeed(tailscaleParked, undefined).pipe(Effect.orDie);
             yield* awaitActivation;
-            const server = yield* HttpServer.HttpServer;
-            const address = server.address;
-            if (typeof address === "string" || !("port" in address)) {
-              return;
-            }
-            yield* manageTailscaleServe({
-              localPort: address.port,
-              servePort: config.tailscaleServePort,
-              localHost: loopbackUrlHostForAddress(address),
-            });
+            yield* Effect.gen(function* () {
+              const server = yield* HttpServer.HttpServer;
+              const address = server.address;
+              if (typeof address === "string" || !("port" in address)) {
+                return false;
+              }
+              return yield* manageTailscaleServe({
+                localPort: address.port,
+                servePort: config.tailscaleServePort,
+                localHost: loopbackUrlHostForAddress(address),
+              });
+            }).pipe(
+              Effect.onExit((exit) =>
+                Deferred.succeed(tailscaleServePublished, Exit.isSuccess(exit) && exit.value),
+              ),
+            );
           }),
         ).pipe(Layer.provide(NetService.layer))
       : Layer.empty;
@@ -985,6 +1010,7 @@ const layerMakeServer = Layer.unwrap(
     const layerRuntimeServices = ServerRuntimeStartup.layerWithOptions({
       activate: Deferred.succeed(activation, undefined).pipe(Effect.asVoid),
       abort: (error) => Deferred.die(activation, error).pipe(Effect.asVoid),
+      awaitTailscaleServePublished: Deferred.await(tailscaleServePublished),
       awaitAuxiliaryParked: Effect.all(
         [
           Deferred.await(runtimeStateParked),
@@ -1004,6 +1030,8 @@ const layerMakeServer = Layer.unwrap(
       Layer.tap(() => Deferred.succeed(routesReady, undefined).pipe(Effect.orDie)),
     );
     const layerServerApplication = Layer.mergeAll(
+      // Discard unused forks before runtime shutdown closes the provider connections.
+      layerBackgroundCompactionWorker,
       layerRoutes,
       layerHttpListening,
       layerDesktopReadySignal,

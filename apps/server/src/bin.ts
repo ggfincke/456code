@@ -1,6 +1,6 @@
 // apps/server/src/bin.ts
 // starts the process launcher or loads the cli outside its module graph
-// @effect-diagnostics nodeBuiltinImport:off -- The process launcher starts before the CLI runtime.
+// oxlint-disable effecttsgo/node-builtin-import -- The process launcher starts before the CLI runtime.
 import * as NodeFS from "node:fs";
 import * as NodeModule from "node:module";
 import * as NodeSea from "node:sea";

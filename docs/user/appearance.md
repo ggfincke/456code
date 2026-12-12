@@ -19,6 +19,8 @@ Your light theme stays selected for light appearance. Choose System afterward to
 light theme during the day and Fincke Ocean when the system uses dark appearance.
 Other themes remain available, and installing an update does not change your selection.
 
+To replace the desktop interface with your own build or try live edits, see [Custom frontends on desktop](./custom-frontends.md).
+
 ## Composer context
 
 Git-backed projects show branch and worktree controls below the composer while you create a thread.

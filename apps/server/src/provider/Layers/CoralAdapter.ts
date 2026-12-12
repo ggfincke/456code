@@ -111,6 +111,8 @@ export const makeCoralAdapter = Effect.fn("makeCoralAdapter")(function* (
       driver: DRIVER,
       runtimeHarness: "Coral",
       reportsPerTurnPromptUsage: true,
+      // coral rejects a second session/new with session_busy
+      oneSessionPerProcess: true,
       capabilities: CAPABILITIES,
       sessionModeForPolicy: () => "default",
       promptFailure: coralPromptFailure,

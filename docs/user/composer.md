@@ -43,7 +43,9 @@ On desktop, choose **Folder…** from the attach button to share a folder path w
 
 Attach up to 100 files per message. Each image can be up to 10 MiB, with at most
 80 MiB of images in one message. Other files, including videos, can be up to
-50 MiB each, subject to the environment's upload support and limit. The agent
+50 MiB each, subject to the environment's upload support and limit. On web and
+desktop, an environment on this computer or one you reach directly over
+Tailscale takes files up to 2 GiB each. The agent
 receives them on the environment's machine. Provider and model limits still
 apply, including images already in the conversation. A video attachment gives
 the agent a file path; only [Antigravity](./providers-antigravity.md#skills-and-attachments)
@@ -178,13 +180,15 @@ into a normal draft.
 
 ## Suggested next prompt
 
-Turn on **Suggest next prompt** in Settings > Labs. After a Claude or Codex turn completes, the
+Suggestions are off by default. Turn them on with **Settings → Threads → Suggest next prompt** on web
+or desktop; each environment keeps its own setting. After a Claude or Codex turn completes, the
 empty composer shows a predicted next message. Press `Tab` or `Right Arrow` to fill it in, then edit or send it, or
 press `Escape` to dismiss it. Each suggestion is one extra request that reuses the turn's prompt
 cache, so it uses a little of your plan's usage. Claude skips suggestions on the first turn of a
 thread and near usage limits. Codex needs version 0.165 or later; if 456code manages
 Codex, update it in Settings > Providers. Codex follows a change to the setting at once; open Claude
-threads follow it after they restart. Suggestions show on web and desktop.
+threads follow it after they restart. Suggestions show on web, desktop, and mobile; on iPhone
+and iPad, press Space to fill one in.
 
 ## Edit an earlier prompt
 
@@ -407,7 +411,7 @@ pull request is older than the recent list. Type a single word after `#` to sear
 the repository by text. Choose a result to insert it as a chip.
 
 Another thread can be context too. Type `@` followed by part of its title to pick one from
-the same server, or from a machine it links to while the Linked environments beta is on; those
+the same server, or from a machine it links to; those
 show the machine's name. On web and desktop you can also drag a thread out of the sidebar and
 drop it on the composer; a multi-selection drops together. On any client, **Copy thread** copies a
 link to the thread that pastes into a composer as its chip. The chip shows the thread's

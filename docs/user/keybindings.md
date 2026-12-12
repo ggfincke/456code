@@ -179,6 +179,13 @@ a shortcut.
 the composer's command menu takes Escape first, and so does a text field other
 than the composer, so Escape there only closes or cancels it.
 
+`thread.popout` (desktop only) opens the focused thread in its own window, or
+returns it to the main window. It has no default shortcut. Turn on **Settings →
+Labs → Thread pop-out windows** first, then assign one.
+
+`chat.citeSelection` cites the text selected in an assistant message, like
+clicking **Cite**. It has no default shortcut.
+
 `thread.regenerateTitle` generates a new title for the focused thread, like
 **Regenerate title** in the thread menu. It has no default shortcut.
 

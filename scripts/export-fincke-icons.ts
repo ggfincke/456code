@@ -37,21 +37,17 @@ const program = Effect.gen(function* () {
     ["ocean-web-apple-touch-180.png", fullBleed, 180, true],
   ] as const;
   const outputs = new Map<string, Buffer>(
-    yield* Effect.promise(() =>
-      Promise.all(
-        variants.map(
-          async ([name, svg, size, opaque]) => [name, await rasterize(svg, size, opaque)] as const,
-        ),
-      ),
+    yield* Effect.forEach(
+      variants,
+      ([name, svg, size, opaque]) =>
+        Effect.promise(async () => [name, await rasterize(svg, size, opaque)] as const),
+      { concurrency: "unbounded" },
     ),
   );
-  const renditions = yield* Effect.promise(() =>
-    Promise.all(
-      WINDOWS_ICON_SIZES.map(async (size) => ({
-        size,
-        contents: await rasterize(master, size),
-      })),
-    ),
+  const renditions = yield* Effect.forEach(
+    WINDOWS_ICON_SIZES,
+    (size) => Effect.promise(async () => ({ size, contents: await rasterize(master, size) })),
+    { concurrency: "unbounded" },
   );
   for (const { size, contents: png } of renditions) {
     if (size === 16 || size === 32) outputs.set(`ocean-web-favicon-${size}x${size}.png`, png);

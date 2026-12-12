@@ -7,7 +7,7 @@ Control how aggressively 456code runs background checks, keep your computer awak
 Configure under **Settings → Maintenance** (per environment):
 
 - **Background activity**: Choose **Balanced**, **Performance**, or **Battery saver**—or expand **Advanced** to customize pausing on host lock / low-power / battery, **Git fetch interval**, and provider health check intervals.
-- **Keep awake while agents work**: Prevents the host OS from sleeping while an agent turn is running.
+- **Keep awake while agents work**: Prevents the host OS from sleeping while an agent turn is running, or while a pull request watch waits on running checks to resume its thread.
 - **Provider update checks**: Enables checking for newer provider CLIs.
 - **Artifacts and logs / Delete now**: Manage disk cleanup ([Storage cleanup](./project-settings.md#storage-cleanup)) and database compaction with `t3 doctor`.
 

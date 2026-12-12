@@ -1,4 +1,8 @@
-import type { ClientConnectionMethod, EnvironmentId } from "@t3tools/contracts";
+import type {
+  ClientConnectionMethod,
+  EnvironmentAuthInvalidError,
+  EnvironmentId,
+} from "@t3tools/contracts";
 import { msg } from "gt-i18n";
 import type { RemoteEnvironmentAuthError } from "../authorization/remote.ts";
 import { NETWORK_BLOCKING_HINT } from "../errors/network.ts";
@@ -6,6 +10,7 @@ import { detailFromError, errorI18nMessage, translatableDetail } from "../errors
 import {
   ConnectionBlockedError,
   type ConnectionAttemptError,
+  type ConnectionFailureCause,
   ConnectionTransientError,
 } from "./model.ts";
 
@@ -47,6 +52,61 @@ export function environmentMismatchError(input: {
   });
 }
 
+function mapEnvironmentAuthInvalidError(
+  error: EnvironmentAuthInvalidError,
+  via: "relay" | "direct",
+): ConnectionBlockedError {
+  const blocked = (
+    detail: ReturnType<typeof translatableDetail>,
+    failureCause?: ConnectionFailureCause,
+  ) =>
+    new ConnectionBlockedError({
+      reason: "authentication",
+      ...detail,
+      traceId: error.traceId,
+      hop: "server",
+      via,
+      ...(failureCause === undefined ? {} : { failureCause }),
+    });
+  if (error.reason === "missing_credential") {
+    return blocked(
+      translatableDetail(msg("The environment did not receive credentials for this request.")),
+      "missing_credential",
+    );
+  }
+  if (error.credentialFailureReason === "session_expired") {
+    return blocked(
+      translatableDetail(msg("The environment session has expired.")),
+      "session_expired",
+    );
+  }
+  if (error.credentialFailureReason === "session_revoked") {
+    return blocked(
+      translatableDetail(msg("The environment session was revoked.")),
+      "session_revoked",
+    );
+  }
+  const invalid = msg("The environment credential is invalid.");
+  if (error.dpopFailureReason === undefined) return blocked(translatableDetail(invalid));
+  return error.dpopFailureReason === "time_window"
+    ? blocked(
+        translatableDetail(
+          invalid,
+          msg(
+            "Hint: Check that automatic date and time is enabled on both devices, then try again.",
+          ),
+        ),
+        "clock_skew",
+      )
+    : blocked(
+        translatableDetail(
+          invalid,
+          msg("Hint: Try again. If the problem continues, copy the trace ID."),
+        ),
+        "dpop_proof_rejected",
+      );
+}
+
 export function mapRemoteEnvironmentError(
   error: RemoteEnvironmentAuthError,
   connectionMethod: ClientConnectionMethod = "direct",
@@ -64,31 +124,7 @@ export function mapRemoteEnvironmentError(
   const via = connectionMethod === "relay" ? "relay" : "direct";
   switch (error._tag) {
     case "EnvironmentAuthInvalidError":
-      if (error.dpopFailureReason !== undefined) {
-        const clockSkew = error.dpopFailureReason === "time_window";
-        return new ConnectionBlockedError({
-          reason: "authentication",
-          ...translatableDetail(
-            msg("The environment credential is invalid."),
-            clockSkew
-              ? msg(
-                  "Hint: Check that automatic date and time is enabled on both devices, then try again.",
-                )
-              : msg("Hint: Try again. If the problem continues, copy the trace ID."),
-          ),
-          traceId: error.traceId,
-          hop: "server",
-          via,
-          ...(clockSkew ? { failureCause: "clock_skew" as const } : {}),
-        });
-      }
-      return new ConnectionBlockedError({
-        reason: "authentication",
-        ...translatableDetail(msg("The environment credential is invalid.")),
-        traceId: error.traceId,
-        hop: "server",
-        via,
-      });
+      return mapEnvironmentAuthInvalidError(error, via);
     case "EnvironmentScopeRequiredError":
     case "EnvironmentOperationForbiddenError":
       return new ConnectionBlockedError({

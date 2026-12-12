@@ -120,8 +120,8 @@ codex mcp login t3
 Add the environment as a custom MCP app in ChatGPT's apps settings:
 
 1. Create a new app or plugin with a custom MCP server.
-2. Set the server URL to `https://<environment-address>/mcp`, using the T3
-   Connect address.
+2. Set the server URL to `https://<environment-address>/mcp`, using a public
+   HTTPS address.
 3. Choose **OAuth** for authentication. ChatGPT discovers the rest; you do not
    need a client ID or secret.
 4. Create the app, then approve the sign-in page that opens.
@@ -158,6 +158,7 @@ without a sign-in:
 id=$(t3 thread start . "Find why the tests are slow")
 t3 thread send "$id" "Now fix it" --wait
 t3 thread show "$id"
+t3 thread configure "$id" --provider codex --model gpt-5.5
 t3 thread list
 ```
 
@@ -174,6 +175,14 @@ To choose the model, pass `--provider <instance-id> --model <slug>`. Add
 `--option reasoningEffort=high`, while Claude uses `--option effort=high`.
 Option ids and allowed values depend on the provider and model; use those
 reported by `orchestrator_capabilities`. `true` and `false` set on/off options.
+
+`t3 thread configure` prints a thread's provider and model. With `--provider` and
+`--model`, and any `--option`, it saves them right away. A running turn keeps its
+model and the next turn uses the new one. You cannot change the provider while a
+turn is running.
+
+`t3 thread list` shows a thread that asked a question as `needs input`.
+`t3 thread send` answers that question instead of queuing a new turn.
 
 `--wait` prints the agent's reply. It exits 1 when the run fails or stops, and
 2 when the agent waits for an answer you give in the app. Add `--json` for a

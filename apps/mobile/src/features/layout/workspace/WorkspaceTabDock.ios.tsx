@@ -18,6 +18,7 @@ const NativeSidebarTabBar = requireNativeView<
     selectedColor: string;
     appearance: string;
     showsCompose: boolean;
+    composeLabel: string;
     compact?: boolean;
     onSelectionChange: (event: NativeSyntheticEvent<{ tab: string }>) => void;
     onCompose: () => void;
@@ -41,7 +42,10 @@ export function WorkspaceTabDock(props: { readonly placement: "column" | "window
   const compose = useWorkspaceCompose();
   // Floating tabs carry compose beside them, and keep its room when it's gone so the tabs hold still.
   const compact = useFloatingWorkspaceTabs();
-  const onCompose = compact ? compose?.onPress : undefined;
+  // A split view keeps compose in its sidebar, beside the tabs, and never in the detail column.
+  // fincke: the Duo keeps compose in its detail bar's sidebar & search group instead
+  const sidebarCompose = deviceType === "pad" && layout.usesSplitView;
+  const onCompose = compact || sidebarCompose ? compose?.onPress : undefined;
   const width =
     props.placement === "column"
       ? undefined
@@ -75,6 +79,7 @@ export function WorkspaceTabDock(props: { readonly placement: "column" | "window
         selectedColor={colors["--color-primary"]}
         appearance={colorScheme}
         showsCompose={onCompose !== undefined}
+        composeLabel={compose?.label ?? ""}
         compact={compact}
         onCompose={() => onCompose?.()}
         onSelectionChange={({ nativeEvent }) => {
@@ -86,8 +91,8 @@ export function WorkspaceTabDock(props: { readonly placement: "column" | "window
           position: "absolute",
           bottom: 0,
           left: compact ? 8 : 0,
-          maxWidth: layout.variant === "medium" ? 280 : undefined,
-          right: compact ? 12 + (onCompose ? 0 : 64) : 0,
+          maxWidth: layout.variant === "medium" && !sidebarCompose ? 280 : undefined,
+          right: compact ? 12 + (onCompose ? 0 : 64) : sidebarCompose && !onCompose ? 74 : 0,
           height: 128,
         }}
       />

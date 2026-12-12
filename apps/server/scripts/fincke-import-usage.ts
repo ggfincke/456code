@@ -1,6 +1,6 @@
-// @effect-diagnostics nodeBuiltinImport:off globalConsole:off
 // apps/server/scripts/fincke-import-usage.ts
 // builds usage-archive.json from archived Claude, Codex & OpenCode history directories
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- a one-off CLI script.
 import * as NodePath from "node:path";
 import * as NodeUtil from "node:util";
 
@@ -64,6 +64,7 @@ async function addDirectory<State>(
 ): Promise<readonly string[]> {
   const transcripts = await listTranscripts(dir);
   for (const path of transcripts) builder.addFile(await readRecords(path, format));
+  // oxlint-disable-next-line effecttsgo/global-console -- a one-off CLI script reports to stdout.
   console.log(`${transcripts.length} files read from ${dir}`);
   return transcripts;
 }

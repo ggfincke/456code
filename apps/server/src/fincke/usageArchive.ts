@@ -1,6 +1,6 @@
-// @effect-diagnostics nodeBuiltinImport:off
 // apps/server/src/fincke/usageArchive.ts
 // compact imported usage history that live transcripts never count again
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- usage row ids hash synchronously.
 import * as NodeCrypto from "node:crypto";
 
 import type { UsageProviderKind } from "@t3tools/contracts";

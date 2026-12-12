@@ -1,5 +1,6 @@
 // apps/web/scripts/generate-hugeicons-shims.ts
 // writes the lucide alias shims in src/fincke/icons from hugeiconsMap.ts & lucide's alias names
+// oxlint-disable effecttsgo/node-builtin-import -- a one-off generator run by hand, outside the Effect runtime
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";

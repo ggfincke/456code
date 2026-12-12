@@ -398,6 +398,11 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
               setDirection={setDirection}
               preserveSoftBreaks
             />
+            {activeQuestion.multiSelect ? (
+              <Text className="font-sans text-xs text-foreground-muted">
+                <T>Select all that apply</T>
+              </Text>
+            ) : null}
             <View className="gap-2">
               {activeQuestion.options.map((option) => {
                 const draft = props.drafts[activeQuestion.id];
