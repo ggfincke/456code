@@ -245,7 +245,7 @@ function PairingForm({
 
           <View collapsable={false} className="gap-2">
             <Text className="px-4 text-sm font-t3-medium text-foreground-muted">
-              <T>Or enter it</T>
+              {gt`Or enter the address and code`}
             </Text>
             <View
               collapsable={false}
@@ -378,7 +378,7 @@ function PairingScanCard(props: {
           )}
         </View>
         <Text className={cn("text-center text-sm", light ? "text-black/70" : "text-white/80")}>
-          {gt`Scan the code from ${{ command: "t3 pair" }} or desktop Connections settings`}
+          {gt`On desktop, open Sharing & access or run ${{ command: "t3 pair" }}.`}
         </Text>
       </View>
     </Pressable>

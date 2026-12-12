@@ -15,7 +15,7 @@ import {
 } from "@t3tools/client-runtime/state/thread-requests";
 import { T, useGT, useMessages } from "gt-react-native";
 import { useState } from "react";
-import { Pressable, View } from "react-native";
+import { Pressable, ScrollView, View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView } from "../../components/ui/AppSymbol";
@@ -82,7 +82,13 @@ export function PendingApprovalCard(props: PendingApprovalCardProps) {
             ))}
           </View>
         ) : props.approval.detail ? (
-          <View className="rounded-xl border border-border bg-card p-3">
+          // scrolls on its own so a long command or file list keeps the buttons within reach
+          <ScrollView
+            className="max-h-40 grow-0 rounded-xl border border-border bg-card"
+            contentContainerClassName="p-3"
+            nestedScrollEnabled
+            alwaysBounceVertical={false}
+          >
             <Text
               selectable
               className={
@@ -93,7 +99,7 @@ export function PendingApprovalCard(props: PendingApprovalCardProps) {
             >
               {props.approval.detail}
             </Text>
-          </View>
+          </ScrollView>
         ) : null}
         {props.approval.reason ? (
           <Text className="font-sans text-xs leading-normal text-warning-foreground">

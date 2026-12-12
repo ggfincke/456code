@@ -2,12 +2,16 @@ import { DATABASE_COMPACTION_RECOMMENDED_BYTES } from "@t3tools/contracts";
 import * as Clock from "effect/Clock";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import { Command, Flag, GlobalFlag, Prompt } from "effect/cli";
 
+import * as ServerConfig from "../config.ts";
 import * as DatabaseMaintenance from "../persistence/DatabaseMaintenance.ts";
+import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as ServerOwnership from "../serverOwnership.ts";
 import { isProcessAlive, readPersistedServerRuntimeState } from "../serverRuntimeState.ts";
+import { readServerSettingsFileFailure } from "../serverSettings.ts";
 import { projectLocationFlags, resolveCliAuthConfig } from "./config.ts";
 
 const formatBytes = DatabaseMaintenance.formatDatabaseBytes;
@@ -43,6 +47,15 @@ const lockServerHome = Effect.fn("runDoctor.lockServerHome")(function* (paths: {
         });
       }),
     }),
+  );
+});
+
+// The server only logs this and runs on defaults, which hides every custom provider.
+const reportSettingsFile = Effect.fn("runDoctor.reportSettingsFile")(function* () {
+  const failure = yield* readServerSettingsFileFailure;
+  if (Option.isNone(failure)) return;
+  yield* Console.log(
+    `Settings file rejected: ${failure.value.settingsPath}\n  456code is using default settings and cannot save changes until this file is fixed:\n  ${failure.value.reason.replaceAll("\n", "\n  ")}`,
   );
 });
 
@@ -203,6 +216,9 @@ export const doctorCommand = Command.make("doctor", {
       const config = yield* resolveCliAuthConfig(flags, logLevel, {
         prepareDirectories: !flags.dryRun,
       });
+      yield* reportSettingsFile().pipe(
+        Effect.provide(ManagedPolicy.layer.pipe(Layer.provideMerge(ServerConfig.layer(config)))),
+      );
       yield* runDoctor(config, { fix: flags.fix, dryRun: flags.dryRun }).pipe(
         Effect.provide(DatabaseMaintenance.layer),
       );

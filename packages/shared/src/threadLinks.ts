@@ -8,6 +8,7 @@ import { unified, type Processor } from "unified";
 
 import { UNFINISHED_DRIVE_PATH } from "./markdownLinks.ts";
 import { remarkKeepWindowsPaths } from "./markdownWindowsPaths.ts";
+import { parseUrl } from "./url.ts";
 
 export const THREAD_LINK_PROTOCOL = "t3-thread";
 const V1_PREFIX = `${THREAD_LINK_PROTOCOL}://v1/`;
@@ -170,10 +171,62 @@ const decodeEnvironmentId = Schema.decodeUnknownOption(EnvironmentId);
 export interface ThreadLink {
   readonly environmentId: EnvironmentId | null;
   readonly threadId: ThreadId;
+  /** Read from an app URL, whose ids are already decoded. */
+  readonly hosted?: boolean;
 }
 
-/** The thread ids as written, preserving their percent escapes. */
-export function parseThreadLinkHref(href: string): ThreadLink | null {
+const APP_SEGMENT = "[A-Za-z0-9_%-]+(?:\\.+[A-Za-z0-9_%-]+)*";
+const APP_THREAD_PATH = new RegExp(`^(${APP_SEGMENT})/(${APP_SEGMENT})$`);
+
+function parseAppThreadPath(path: string): ThreadLink | null {
+  const match = APP_THREAD_PATH.exec(path);
+  if (!match) return null;
+  try {
+    const environmentId = Option.getOrNull(decodeEnvironmentId(decodeURIComponent(match[1]!)));
+    const threadId = Option.getOrNull(decodeThreadId(decodeURIComponent(match[2]!)));
+    return environmentId === null || threadId === null
+      ? null
+      : { environmentId, threadId, hosted: true };
+  } catch {
+    return null;
+  }
+}
+
+// First path segments the web app or its server serve as something other than `/$env/$thread`.
+const NON_THREAD_SEGMENTS = new Set([
+  "api",
+  "assets",
+  "attachments",
+  "draft",
+  "mcp",
+  "oauth",
+  "projects",
+  "settings",
+]);
+
+function parseAppThreadLink(href: string, appOrigins: ReadonlyArray<string>): ThreadLink | null {
+  const url = parseUrl(href);
+  // Opaque origins all serialize as "null", so they never name an app.
+  if (!url || url.origin === "null" || url.search || url.hash) return null;
+  if (!appOrigins.some((origin) => parseUrl(origin)?.origin === url.origin)) return null;
+  if (url.pathname.startsWith("/threads/")) {
+    return parseAppThreadPath(url.pathname.slice("/threads/".length));
+  }
+  const path = url.pathname.slice(1);
+  return NON_THREAD_SEGMENTS.has(path.slice(0, path.indexOf("/")))
+    ? null
+    : parseAppThreadPath(path);
+}
+
+/**
+ * The thread ids as written, preserving their percent escapes, except in an app URL, which escapes
+ * them itself. `appOrigins` are origins serving 456code: the page's own, or a saved server's.
+ */
+export function parseThreadLinkHref(
+  href: string,
+  appOrigins: ReadonlyArray<string> = [],
+): ThreadLink | null {
+  if (appOrigins.length > 0 && /^https?:/i.test(href)) return parseAppThreadLink(href, appOrigins);
   if (href.startsWith(V1_PREFIX)) {
     const threadId = Option.getOrNull(decodeThreadId(href.slice(V1_PREFIX.length)));
     return threadId === null ? null : { environmentId: null, threadId };
@@ -203,6 +256,7 @@ export function threadLinkCandidates(
 ): ReadonlyArray<ScopedThreadRef> {
   const environmentId = link.environmentId ?? messageEnvironmentId;
   const written = { environmentId, threadId: link.threadId };
+  if (link.hosted) return [written];
   const decodedId = percentDecodedThreadLinkId(link.threadId);
   return decodedId === null ? [written] : [written, { environmentId, threadId: decodedId }];
 }
@@ -240,7 +294,7 @@ const linkLabel = (label: string | undefined) =>
   label
     ?.replace(/\s+/g, " ")
     .trim()
-    .replace(/[[\]\\*_`~<&]/g, (character, index: number, text: string) =>
+    .replace(/[[\]\\*_`~<&|$]/g, (character, index: number, text: string) =>
       UNFINISHED_DRIVE_PATH.test(text.slice(text.lastIndexOf(" ", index) + 1, index))
         ? `&#${character.charCodeAt(0)};`
         : `\\${character}`,
@@ -391,7 +445,7 @@ function maskHtmlTags(markdown: string) {
       const spanEnd = findCodeSpanEnd(markdown, match.index, ticks.length, lines, lineIndex);
       if (spanEnd !== -1) pattern.lastIndex = spanEnd;
     } else if (match[0].startsWith("<") && (match[0].includes("`") || hasThreadLinks(match[0]))) {
-      masked += markdown.slice(cursor, match.index) + match[0].replace(/[^\r\n]/g, ";");
+      masked += markdown.slice(cursor, match.index) + match[0].replace(/(?!^)[^\r\n]/g, ";");
       cursor = pattern.lastIndex;
     }
   }

@@ -15,6 +15,7 @@ import {
 } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { cn } from "~/lib/utils";
+import { textDirection } from "~/textDirection";
 import { resolveSidebarRowAccessibility } from "../components/Sidebar.logic";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../components/ui/tooltip";
 import {
@@ -119,7 +120,7 @@ const SidebarDraftRow = memo(function SidebarDraftRow(props: {
           // same surface, accent bar & 2-line layout as ActivityThreadRow's card
           "group/sidebar-row relative w-full cursor-pointer overflow-hidden rounded-md text-left text-sidebar-foreground outline-none select-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
           props.isActive
-            ? "bg-(--fincke-sidebar-selected-row) before:absolute before:inset-y-1.5 before:left-0 before:z-20 before:w-0.5 before:rounded-full before:bg-(--fincke-sidebar-accent)"
+            ? "bg-(--fincke-sidebar-selected-row) before:absolute before:inset-y-1.5 before:left-0 before:z-20 before:w-0.5 before:rounded-full before:bg-(--fincke-sidebar-accent) forced-colors:outline-2 forced-colors:outline-solid forced-colors:-outline-offset-2"
             : draftSurfaceClassName,
         )}
         onClick={handleActivate}
@@ -132,7 +133,9 @@ const SidebarDraftRow = memo(function SidebarDraftRow(props: {
             <span
               className={cn(
                 "min-w-0 flex-1 truncate text-start text-(length:--fincke-sidebar-row-text) font-normal",
-                props.isActive ? "text-(--fincke-sidebar-selected-text)" : "text-foreground/90",
+                props.isActive
+                  ? "text-(--fincke-sidebar-selected-text)"
+                  : "text-sidebar-foreground/90",
               )}
             >
               {preview}
@@ -164,7 +167,10 @@ const SidebarDraftRow = memo(function SidebarDraftRow(props: {
             <span className="min-w-0 flex-1 truncate">
               {props.projectDisplayName ? (
                 <>
-                  <span className="text-secondary-label [html[data-theme-id=fincke-ocean]_&]:text-(--fincke-muted)">
+                  <span
+                    className="text-secondary-label [html[data-theme-id=fincke-ocean]_&]:text-(--fincke-muted)"
+                    dir={textDirection(props.projectDisplayName)}
+                  >
                     {props.projectDisplayName}
                   </span>
                   {" · "}

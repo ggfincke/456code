@@ -191,7 +191,9 @@ export const executeAuthenticatedEnvironmentHttpRequest = Effect.fn(
       if (input.isUnauthorizedResponse?.(first.success) !== true) return first.success;
     } else if (
       first.failure._tag !== "EnvironmentAuthInvalidError" ||
-      first.failure.reason !== "invalid_credential"
+      first.failure.reason !== "invalid_credential" ||
+      first.failure.credentialFailureReason === "session_revoked" ||
+      first.failure.dpopFailureReason !== undefined
     ) {
       return yield* first.failure;
     }

@@ -15,6 +15,7 @@ import {
   threadLinkLabelText,
   threadLinkRefs,
 } from "./threadLinks.ts";
+import { parseMarkdownWithMath } from "./markdownMath.ts";
 import { relabelThreadLinks } from "./threadLinksCopy.ts";
 
 const ref = (environmentId: string, threadId = "chat-1") => ({
@@ -217,6 +218,25 @@ describe("thread links", () => {
     expect(relabelThreadLinks(link, local, () => title)).toBe(link);
   });
 
+  it("keeps a title's pipes and dollar signs literal in a table cell with math on", () => {
+    const title = "Audit | Fix $x + 1$ bug";
+    const link = formatThreadLink(ref("there", "t1"), title);
+    const table = parseMarkdownWithMath(`| Thread | Status |\n| --- | --- |\n| ${link} | done |`);
+    expect(table.children[0]).toMatchObject({
+      type: "table",
+      children: [
+        {},
+        {
+          children: [
+            { children: [{ type: "link", children: [{ type: "text", value: title }] }] },
+            { children: [{ type: "text", value: "done" }] },
+          ],
+        },
+      ],
+    });
+    expect(threadLinkLabelText(link.slice(1, link.indexOf("](")))).toBe(title);
+  });
+
   it("keeps a link whose title ends a drive path with a backslash", () => {
     for (const title of ["C:\\draft\\", "C:\\", "C:\\*draft\\"]) {
       const link = relabelThreadLinks("<t3-thread://v2/there/t1>", local, () => title);
@@ -253,5 +273,21 @@ describe("thread links", () => {
     expect(parseThreadLinkHref(link.slice(1, -1))).toEqual(
       ref("env-1", "thread:delegated-task:mcp%3A1"),
     );
+  });
+});
+
+describe("app thread links", () => {
+  it("reads either thread route on an app origin, and nothing else there", () => {
+    const origins = ["https://t3.example.com:8443"];
+    const thread = { environmentId: "env-1", threadId: "thread-1", hosted: true };
+    for (const path of ["/threads/env-1/thread-1", "/env-1/thread-1"]) {
+      expect(parseThreadLinkHref(`https://t3.example.com:8443${path}`, origins)).toEqual(thread);
+      expect(parseThreadLinkHref(`https://t3.example.com:8443${path}`)).toBeNull();
+      expect(parseThreadLinkHref(`https://t3.example.com:9443${path}`, origins)).toBeNull();
+      expect(parseThreadLinkHref(`https://t3.example.com:8443${path}?x=1`, origins)).toBeNull();
+    }
+    for (const path of ["/api/environment", "/settings/about", "/draft/draft-1", "/a/b/c"]) {
+      expect(parseThreadLinkHref(`https://t3.example.com:8443${path}`, origins)).toBeNull();
+    }
   });
 });

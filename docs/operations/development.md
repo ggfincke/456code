@@ -36,6 +36,13 @@ Use `vp run dev` for server and web, or `vp run dev:desktop` for the Electron cl
 `dev:server` and `dev:web` start those processes separately.
 See the [mobile README](../../apps/mobile/README.md) for native builds and Metro.
 
+To hot reload a trusted worktree in the desktop app you already have open, run `vp run dev:web`
+in that worktree and paste its **Local** URL into **View → Use Custom Frontend…**. Only Vite
+starts; the window keeps using the app's own server and connections. The checkout needs the
+desktop frontend plugin in its Vite config and a desktop bridge and server API that match the
+installed app. See [custom frontends](../user/custom-frontends.md) for LAN and Tailscale setup,
+fingerprints, and recovery.
+
 Flags go directly after the task name, for example `vp run dev --home-dir /tmp/t3code-dev`.
 Add `--browser` to open a browser automatically.
 
@@ -182,9 +189,9 @@ for the security model.
 
 ## Checks
 
-`vp run check:changed` runs CI's fast checks for your branch's changes: format and lint of the
-changed files, `knip:check` when code or a manifest changes, the generated GraphQL checks, typecheck
-of the affected packages and their dependents, and the test files beside the changed files. It also
+`vp run check:changed` runs CI's fast checks for your branch's changes: format of the changed
+files, `knip:check` when code or a manifest changes, the generated GraphQL checks, lint and type
+check of the affected packages and their dependents, and the test files beside the changed files. It also
 runs the checks that read other files: the agent context budget when the server is affected, and
 React Compiler coverage for only the changed web and mobile files. It maps
 files to packages with [ci-changes.cjs](../../.github/scripts/ci-changes.cjs), as CI does. It
@@ -205,18 +212,20 @@ While you iterate, run single checks:
 
 ```sh
 vp test run <files>
-vp lint <files>
-vp run --filter <package> typecheck
+vp run check <paths>
 ```
 
 In `apps/web`, a test that renders React or touches the DOM is named `*.browser.test.{ts,tsx}`
 and runs in headless Chromium with the React Compiler on, like the app. There is no jsdom; other
 `*.test.ts` files run in Node.
 
-TypeScript workspaces typecheck with `effect-tsgo tsrs --noEmit` from `@effect/tsgo`: the
-[tsrs](https://github.com/oxc-project/tsrs) checker with Effect diagnostics, quick fixes, and
-refactors built in. Only `apps/marketing` installs `typescript`, for Astro. VS Code's TypeScript 7
-extension starts the same checker through `.vscode/tsdk/tsgo` (`js/ts.tsdk.path`), a POSIX
+`vp run check` is the one static check: format, lint, type errors, and the Effect rules, in
+Oxlint's type-aware pass. Pass paths to check part of the workspace; without them it checks the
+whole repo. It runs `effect-tsgo vp check`, the Effect build of Oxlint from `@effect/tsgo`. Stock
+`vp lint` and `vp check` reject the config's `effecttsgo` plugin. Silence an Effect rule with
+`// oxlint-disable-next-line effecttsgo/<rule> -- <why>`; `t3code/require-suppression-reason`
+rejects the old `@effect-diagnostics` comments. VS Code's TypeScript 7 extension starts
+`@effect/tsgo`'s type checker through `.vscode/tsdk/tsgo` (`js/ts.tsdk.path`), a POSIX
 script, so on Windows open the workspace through WSL.
 
 Use `vp run lint:mobile` for native mobile changes. CI owns the full suite; see

@@ -61,13 +61,8 @@ const registryLayer = Layer.unwrap(
   }),
 ).pipe(
   Layer.provide(
-    Layer.mergeAll(
-      Layer.mergeAll(NodeServices.layer, NodeCrypto.layer),
-      IdAllocator.layer,
-      McpProviderSessions.layer,
-      TestProviderHost.layer().pipe(
-        Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
-      ),
+    Layer.mergeAll(IdAllocator.layer, McpProviderSessions.layer, TestProviderHost.layer()).pipe(
+      Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
     ),
   ),
 );

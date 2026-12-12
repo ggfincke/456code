@@ -1,4 +1,3 @@
-// @effect-diagnostics nodeBuiltinImport:off - Probes the server's native SQLite ownership lock.
 import * as NodeSqlite from "node:sqlite";
 
 import * as Duration from "effect/Duration";

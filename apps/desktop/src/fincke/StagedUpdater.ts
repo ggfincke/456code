@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - the install helper must outlive this process, which a scoped Effect child process cannot.
+// oxlint-disable effecttsgo/node-builtin-import -- the install helper must outlive this process, which a scoped Effect child process cannot.
 // apps/desktop/src/fincke/StagedUpdater.ts
 // electron updater adapter that offers the locally staged build instead of a release feed
 import * as NodeChildProcess from "node:child_process";

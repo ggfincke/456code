@@ -1,4 +1,5 @@
-// @effect-diagnostics globalDate:off -- list rows read the wall clock for labels and snooze menus.
+// oxlint-disable effecttsgo/global-date -- list rows read the wall clock for labels and snooze menus.
+import { type ThreadGroupRow, adjacentGroupMembers } from "./threadGroups.ts";
 import type { EnvironmentId, ScopedProjectRef } from "@t3tools/contracts";
 
 import { mFallback, msg, type M } from "gt-i18n";
@@ -130,12 +131,18 @@ export function getThreadListV2OrderedSection(input: {
   const ordered =
     input.section === "pinned"
       ? sortPinnedThreadsByOrderKey(threads)
-      : sortActiveThreadsByOrderKey(threads);
+      : sortActiveThreadsByOrderKey(threads, undefined, visible);
   const pending =
     input.pendingOrder?.section === input.section
       ? reconcilePendingThreadOrder(input.pendingOrder, ordered)
       : null;
-  return applyPendingThreadOrder(ordered, input.section, pending);
+  // Moves plan against the visible order, which keeps group members together.
+  return [
+    ...adjacentGroupMembers(
+      applyPendingThreadOrder(ordered, input.section, pending),
+      input.section !== "pinned",
+    ),
+  ];
 }
 
 export type ThreadListV2Variant = "card" | "slim" | "folder";
@@ -234,6 +241,7 @@ export function buildProjectFolderSections(input: {
 }
 
 export interface ThreadListV2Item {
+  readonly outline?: ThreadGroupRow | undefined;
   readonly thread: EnvironmentThreadShell;
   readonly variant: ThreadListV2Variant;
   readonly snoozed: boolean;

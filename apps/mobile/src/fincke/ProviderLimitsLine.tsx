@@ -85,10 +85,10 @@ export function ProviderLimitsLine(props: {
     toneColor(remainingPercent(window), ocean, themeVariables);
   const pools = finckeLimitPools(windows);
   if (pools) {
-    // column-major so pool names and windows line up without measuring text
+    // column-major so pool names and windows line up without measuring text; names give way first
     return (
       <View className="mx-4 flex-row gap-x-3 px-1 pb-1.5">
-        <View>
+        <View className="min-w-0 shrink">
           {pools.map((pool) => (
             <Text
               key={pool.name}

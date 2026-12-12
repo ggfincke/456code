@@ -277,15 +277,10 @@ Link two machines, such as your laptop and a VPS, and agents on one can work on
 the other: launch, message, wait on and stop its threads, answer their
 questions, and manage its queues, projects and scheduled tasks.
 
-Linked environments is a beta. Turn it on for both machines in **Settings →
-Labs**; on mobile, **Settings → Labs** lists each connected machine. On a
-headless server, open its address in a browser and pair to reach its **Settings
-→ Labs**, or add `"linkedEnvironmentsEnabled": true` to `settings.json` in its
-`userdata` directory, such as `~/.t3/userdata/settings.json`; a running server
-picks it up. While it is
-off on either machine, agents start nothing over a link between them. A task
-already running on the other machine still finishes, and if that machine has it
-off, its result arrives once it is back on.
+Linked environments are always available, with nothing to turn on. Update both
+machines first. An older version refuses links until its **Settings → Labs →
+Linked environments** switch is on, or `"linkedEnvironmentsEnabled": true` is in
+its `userdata/settings.json`.
 
 On the machine you will work from, open **Settings → Environments → Linked environments**,
 choose **Link**, and pick the other machine or enter its address. The list
@@ -332,50 +327,11 @@ an address you trust: the code is sent there.
   does one to a machine on an older 456code after 30 days; link again with a
   new pairing code.
 
-On web and desktop, **Settings → Environments** opens as a map of your machines:
-this app, each environment with one line per route (the one in use is
-highlighted), and the machines an environment links to. Select a machine to
-manage it, or switch to **List** for the same controls as rows. To link from
-the map, drag the plus on an environment onto another machine, or press it and
-pick one. If this app is connected to both machines, knows an address the first
-can reach the other at, and its session on the other one manages access there,
-it needs no pairing code.
-
-A machine this app is not connected to, shown only because another environment
-links to it, can still be linked without a code when that link has full access:
-drop the plus on it and the environment holding the link gets the pairing code
-from it. Your session on that environment must manage access there and already
-have the access you pick. The result
-is a separate link with the access you pick, listed and revocable on the linked
-machine like any other. Links still do not chain.
-
 A link goes one way. To let the other machine's agents work back, tick **Also
-link … back** when you create the link, or select a one-way link and use
-**Link back…**. It is offered when this app is connected to both machines and
-may manage access on each. Two machines linked to each other at the same access
-are drawn as one line with an arrowhead at each end; they are still two links,
-and each is forgotten on its own.
-
-To link one environment to several machines at once, Shift-click the machines
-(or Shift-drag a box around them, or press Space on a focused machine), then
-drag the environment's plus onto any of them, or use **Link several…** above
-the map. Dropping the plus on a stack offers the stack's machines. The dialog
-ticks the machines it can link without a pairing code and says why for the
-rest. When this app is connected to none of them, each needs a pairing code,
-so the map says so and offers to link one at a time instead.
-
-Large setups fold: machines known only through links that share the same
-linking environments and access levels become one stack, and once this app
-knows more than 12 environments, the ones that are not connected and have no
-links fold by state. Select a stack to list and filter every machine in it.
-Opening a stack on the map draws its first 24 below its card: the rest of the
-map stays where it is and the map grows taller, so pan or press the fit button
-to see all of it. **Find a machine** above the map searches by name, and Enter
-goes to the first match. The **?** button above the map lists these gestures.
-
-The map draws the links of the machines this app is connected to; a machine it
-is not connected to may hold links the map cannot show. A link reaches one
-machine and does not carry on through that machine's own links.
+link … back** when you create the link. It is offered when this app is connected
+to both machines and may manage access on each. The result is two links, and each
+is forgotten on its own. A link reaches one machine and does not carry on through
+that machine's own links.
 
 An agent can also hand a task to a linked machine with `delegate_task`: it runs
 there as an ordinary thread, in the project with the same repository (or the
@@ -413,8 +369,7 @@ any other thread on web and desktop, and a shorter read-only list on mobile.
 - If this app is already connected to that machine, the thread opens there as
   usual instead.
 - You need permission to read threads on the machine you are connected to, and
-  Linked environments must be on there. Both machines need a version of 456code
-  that has this view.
+  both machines need a version of 456code that has this view.
 
 ### Continue a thread on another machine
 
@@ -424,9 +379,19 @@ You can also tell the agent to move it, for example "I need to wrap up, move thi
 
 If you choose a machine this app is connected to and it still needs a link, you can set up that link from the move card. If the project is missing, choose **Add project and move** to clone it on the destination as part of the move.
 
-The thread continues there in a new worktree of the project with the same repository, and the copy here becomes read-only with a way to open it there. Ignored files such as `.env` stay behind, and a move larger than 50 MB asks you to push the branch first. A long conversation arrives with its most recent messages. Submodules are checked out on the other machine from their remotes according to its worktree submodule setting (a move with uncommitted submodule or parent gitlink changes is refused if that setting is **Skip**—commit the parent gitlink change or choose another submodule setting on the other machine), so commit and push any changes inside a submodule first; run `git submodule init -- <path>` there if you later run Git submodule commands in the moved worktree.
+The thread continues there in a new worktree of the project with the same repository, and the copy here becomes read-only with a way to open it there. If the thread's branch is already checked out on the other machine, that checkout is left alone and the new worktree starts without a branch, on the thread's commit. Scheduled tasks that send to the thread stay on this machine and turn off the next time they run, so create them again on the other machine. Ignored files such as `.env` stay behind, and a move larger than 50 MB asks you to push the branch first. A long conversation arrives with its most recent messages. Submodules are checked out on the other machine from their remotes according to its worktree submodule setting (a move with uncommitted submodule or parent gitlink changes is refused if that setting is **Skip**—commit the parent gitlink change or choose another submodule setting on the other machine), so commit and push any changes inside a submodule first; run `git submodule init -- <path>` there if you later run Git submodule commands in the moved worktree.
 
-If the other machine's branch has commits this one lacks, the move is refused and nothing changes on either side. Repositories with Git LFS files stay on the source machine, and a thread whose folder is not a Git repository with at least one commit cannot move.
+If the other machine's branch is not checked out there and has commits this one lacks, the move is refused and nothing changes on either side. A thread whose folder is not a Git repository with at least one commit cannot move.
+
+Update 456code on both machines before moving a thread with Git LFS files or subagent branches. Stage any renames, copies or deletions of LFS files before moving. Commit and push new or changed LFS content first. LFS files inside a submodule cannot move.
+
+Git LFS files arrive as pointers. To download their contents, the other machine needs Git LFS installed and a trusted LFS endpoint. If the agent cannot verify the endpoint, it will ask you to confirm it before downloading.
+
+Let subagents finish or stop them before moving. Their threads stay on the original machine. The conversation brings their tasks and last reports, with shorter summaries for older tasks when space is limited.
+
+If a subagent’s separate checkout has only pushed commits that the thread’s branch lacks, the report gives the remote commit. Unpushed work travels as a branch named `t3code/moved/…`. Its last commit includes any uncommitted changes. If the staged version differed, the preceding commit preserves it. These branches travel with the thread on later moves. The report lists work left behind, for example when a checkout contains unpushed LFS files or the bundle would exceed 50 MB.
+
+If the other machine has one of these subagent branches checked out at a different commit, the move is refused. Switch that worktree to another branch before you try again.
 
 ## Manage or revoke access
 

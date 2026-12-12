@@ -114,7 +114,7 @@ state, including its pinned position. Discarding an unsent draft from the sideba
 back its text and attachments. `mod+z` triggers the most recent Undo, even from the composer; see
 [Keybindings](./keybindings.md#commands-with-special-behavior).
 
-Enable **Settings → Labs → Boring sidebar (group by project)** on web, desktop, or iPhone (per device) to group active threads into collapsible project folders. Pinned threads stay above; Snoozed and Archived stay below. In this mode, the Working section and active thread reordering are disabled (dragging a thread onto the composer on web/desktop still works).
+Enable **Settings → Labs → Boring sidebar (group by project)** on web, desktop, or iPhone (per device) to group active threads into collapsible project folders. Pinned threads stay above; Snoozed and Archived stay below. In this mode, the Working section and active thread reordering are disabled (dragging a thread onto the composer on web/desktop still works). On web and desktop, drop a thread on another project's folder to open **Move to project…** with that project chosen.
 
 On web and desktop, you can also drag files from your computer onto any thread row:
 the thread opens and the files are attached in its composer, ready for
@@ -184,7 +184,7 @@ That includes subagents, watched pull requests with checks still running, Claude
 `sleep` timers, and background commands or other monitors the agent says it is waiting on. A dev server or other process an agent leaves running does not keep a thread
 there. A thread returns to the top of the active list when it finishes, fails, or needs an approval or
 answer. The Working section lists the thread you last sent work to first. Pinned threads stay in
-the pinned section.
+the pinned section, and threads in a [group](#thread-groups-beta) stay with their group.
 
 This is on by default. Turn it off with **Settings → General → Working section** on web and desktop,
 or **Settings → General → Working section** on iOS. Each device keeps its own
@@ -192,6 +192,51 @@ choice.
 
 While this is on, a thread that leaves the Working section counts as new activity, so it
 returns to the top of the active list.
+
+### Thread groups (beta)
+
+A group keeps threads with a shared goal together in the sidebar. Its threads can be in
+different projects and on different machines. Groups are off by default. Turn on **Settings →
+Labs → Thread groups** for each machine; web, desktop, and mobile all follow that machine's
+choice. On web and desktop, groups show in the **Activity** view; **Projects** keeps listing threads
+by project.
+
+- **Add threads** (web and desktop): open a thread's sidebar menu and choose **Add to group…**,
+  which may be under **Organize**. Pick a group, or type a name and choose **Create group**.
+  **Remove from group** takes a thread out.
+- **Add several threads** (web and desktop): select the threads, right-click one, choose **Add to
+  group**, and pick a group or **New group…**. **Add** reads **Move** when a selected thread is
+  already in a group.
+- **Start a thread in a group** (web and desktop): choose **New thread in group** from the group's
+  **⋯** menu. The draft joins the group when you send it. When the group spans projects or
+  machines, pick where the thread starts.
+- **Drag** (web and desktop): in **Pinned** and **Active**, drop a thread on a group's heading or
+  between its threads to add it, or drag it out to remove it. Drag the heading to move the whole
+  group. In **Active**, groups list above ungrouped threads.
+- **Threads an agent starts**: a thread started by another thread, or forked from it, joins its
+  group. If the first thread has no group, both join a new one named after it. Subagents, side
+  chats, delegated tasks, and workflow steps do not join groups. A thread you take out stays out.
+- **Ask an agent**: agents can read each thread's group and add or remove threads, on this machine
+  and on linked ones. Ask one to organize your threads, or schedule a task that keeps them
+  organized.
+- **Act on the group** (web and desktop): right-click the heading or open its **⋯** menu to rename
+  or ungroup its threads, or to pin, archive, unarchive, snooze, or wake the threads under that
+  heading. A group with threads in more than one section has a heading in each. **Unpin group**
+  unpins every pinned thread in the group, including ones in other projects and snoozed ones.
+- **Order**: a group stays in place while its threads run. A thread that needs you moves to
+  **Needs you** and returns to its group afterwards. Snoozed and archived threads stay in their
+  own sections.
+- **Snoozed groups**: a thread added to a group whose open threads on that machine are all snoozed
+  is snoozed with them, until the latest wake time set when it joins. A thread that waits on you
+  stays awake.
+
+While the setting is off for a machine, its threads list as normal threads on every device and its
+agents cannot see or change groups. The threads keep their groups, which show again when you turn
+it back on.
+
+Mobile shows groups; create and edit them on web or desktop. A machine on an older server needs an
+update before its threads can join one. Renaming and ungrouping do not reach older archived threads
+this device has not loaded.
 
 ## Archive finished work
 
@@ -232,9 +277,9 @@ messages count as resuming, and so does a message an agent sends with `t3_thread
 own does not. Turn on **Keep threads with a PR** in **Settings → Threads** to stop inactivity
 from archiving threads that have any pull request.
 
-To keep one thread out of the archived shelf no matter how long it sits idle, open its menu,
-choose **Auto-archive**, and pick **Disabled**. The current option is checked. Pick
-**Enabled** to return to the usual rules. Manual archive and snooze still work while it
+To keep one thread out of the archived shelf no matter how long it sits idle, click its title
+above the chat, choose **Auto-archive**, and pick **Never**. The current option is checked. Pick
+**Follow settings** to return to the usual rules. Manual archive and snooze still work while it
 is disabled.
 
 Change these rules in **Settings → Threads**.
@@ -276,7 +321,7 @@ and copying a thread reference. A copied reference uses the thread's pull reques
 link when available, otherwise a link to the thread, which opens it from anywhere
 you paste it and pastes into a composer as a thread chip (see
 [sharing a thread](./prompt-links.md#share-a-thread)). To copy the thread even
-when it has a PR, choose **Copy → Thread** from its context menu, or **Copy
+when it has a PR, choose **Copy → Thread link** from its context menu, or **Copy
 thread** from its long-press menu on mobile.
 **Thread ID** copies the bare ID for scripts and the `t3` CLI. See
 [keybindings](./keybindings.md) for custom configuration.
@@ -306,7 +351,10 @@ the snooze. Enable **Snooze until limits reset** in thread behavior settings to
 snooze limit stops by default. Providers without a reset time offer manual
 retry and the normal snooze choices.
 
-On web and desktop, use **Agents** to follow work delegated to subagents. Click
+On web and desktop, use the right panel's **Subagents** tab to follow work
+delegated to subagents. It opens on its own when a subagent starts if **Settings →
+Diffs & pull requests** lets panels open proactively. Once you close it, it stays closed
+until a new subagent starts, and you can always open it yourself. Click
 a subagent there or on its conversation card to open it in the right panel,
 beside the thread you are in. See
 [Open a thread beside the one you are in](#open-a-thread-beside-the-one-you-are-in).
@@ -361,6 +409,17 @@ Other thread links open in the main view as before.
 
 On mobile these threads open in the inspector on layouts that have one, where
 Maximize fills the screen, and full screen everywhere else.
+
+## Pop a thread out into its own window (beta)
+
+In the desktop app, enable **Settings → Labs → Thread pop-out windows**. Then choose **Pop out into window** from the thread's title menu, its right-click menu in the sidebar, or the command palette. You can also bind a key to `thread.popout`. The thread opens in its own window, so you can keep it on another screen while you work in the main window.
+
+- A pop-out shows one thread with its thread details, terminal, and right panel. Files, diffs, pull requests, and commands you open or run there stay in that window. It has no thread list.
+- To bring a thread back, choose **Return to main window** from the pop-out's title menu, or **Bring back here** in the main window. Closing the pop-out also returns the thread, and leaves the main window where it is. A running turn and open terminals continue.
+- When you follow a link to another thread from a pop-out, its own window comes forward if it has one. Otherwise, the thread opens in the main window. A quote takes you to the quoted text in the window that shows it.
+- New threads, Settings, and the command palette open in the main window. The pop-out stays open.
+- A browser tab that the desktop app hosts stays in the main window. Its tab in the pop-out offers **Return to main window to view browser**. Side chats and other threads opened as right-panel tabs show again when the thread returns.
+- Pop-outs close with the main window.
 
 ## Side chats
 

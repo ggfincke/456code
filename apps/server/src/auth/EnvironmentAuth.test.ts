@@ -216,31 +216,38 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodePlatformCrypto.layer))(
               thumbprint,
               Effect.die("Invalid credentials cannot consume a proof."),
             )
-            .pipe(
-              Effect.flip,
-              Effect.map((error) => error._tag),
-            );
-        expect(yield* refused(renewed.access_token, other.thumbprint)).toBe(
-          "ServerAuthInvalidCredentialError",
-        );
+            .pipe(Effect.flip);
+        const wrongKey = yield* refused(renewed.access_token, other.thumbprint);
+        expect(wrongKey._tag).toBe("ServerAuthInvalidCredentialError");
+        expect(wrongKey).not.toHaveProperty("credentialFailureReason");
         // Bearer sessions keep their fixed lifetimes.
         const bearer = yield* pair();
-        expect(yield* refused(bearer.access_token, key.thumbprint)).toBe(
-          "ServerAuthInvalidCredentialError",
-        );
+        const nonRenewableBearer = yield* refused(bearer.access_token, key.thumbprint);
+        expect(nonRenewableBearer._tag).toBe("ServerAuthInvalidCredentialError");
+        expect(nonRenewableBearer).not.toHaveProperty("credentialFailureReason");
 
         // Inside the renewed window, so only the revocation can refuse it.
         expect(yield* serverAuth.revokeClientSession(admin.sessionId, sessionId)).toBe(true);
-        expect(yield* refused(renewed.access_token, key.thumbprint)).toBe(
-          "ServerAuthInvalidCredentialError",
-        );
+        expect(yield* refused(renewed.access_token, key.thumbprint)).toMatchObject({
+          _tag: "ServerAuthInvalidCredentialError",
+          credentialFailureReason: "session_revoked",
+        });
 
         // Idle past the window, the device pairs again.
         const idle = yield* pair(key.thumbprint);
         yield* TestClock.adjust("31 days");
-        expect(yield* refused(idle.access_token, key.thumbprint)).toBe(
-          "ServerAuthInvalidCredentialError",
-        );
+        expect(yield* refused(idle.access_token, key.thumbprint)).toMatchObject({
+          _tag: "ServerAuthInvalidCredentialError",
+          credentialFailureReason: "session_expired",
+        });
+        expect(
+          yield* serverAuth
+            .authenticateHttpRequest(makeBearerRequest(bearer.access_token))
+            .pipe(Effect.flip),
+        ).toMatchObject({
+          _tag: "ServerAuthInvalidCredentialError",
+          credentialFailureReason: "session_expired",
+        });
       }).pipe(Effect.provide(layerEnvironmentAuth({ mode: "web", host: "192.168.1.50" }))),
     );
 

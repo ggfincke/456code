@@ -146,6 +146,8 @@ import { threadEnvironment, useEnvironmentThread } from "../state/threads";
 import { readUnloadedThreadCount } from "../state/olderSettledShelf";
 import { useEnvironment, useEnvironments, usePrimaryEnvironmentId } from "../state/environments";
 import { buildThreadRouteParams, resolveActiveThreadRouteRef } from "../threadRoutes";
+import { popOutThread } from "../threadPopoutActions";
+import { closeThreadPopout, isThreadPoppedOut, threadPopoutsSupported } from "../threadPopoutStore";
 import { stackedThreadToast, toastManager } from "../components/ui/toast";
 import { useRelativeTimeState } from "../hooks/useRelativeTimeState";
 import { SidebarStatusIcon, sidebarStatusKindForPill } from "./SidebarStatusIcon";
@@ -1411,6 +1413,9 @@ const SidebarProjectItem = memo(function SidebarProjectItem(props: SidebarProjec
     : project.allRemoteMembersAreDesktopLocal
       ? "laptop"
       : "cloud";
+  const threadPopoutWindowsEnabled = useClientSettings<boolean>(
+    (settings) => settings.threadPopoutWindowsEnabled,
+  );
   const appSettingsConfirmThreadDelete = useClientSettings<boolean>(
     (settings) => settings.confirmThreadDelete,
   );
@@ -2303,8 +2308,18 @@ const SidebarProjectItem = memo(function SidebarProjectItem(props: SidebarProjec
         thread.environmentId,
         AuthOrchestrationOperateScope,
       );
+      const wasPoppedOut = isThreadPoppedOut(threadRef);
       const clicked = await api.contextMenu.show(
         [
+          // w/ the Labs switch off, an open window still offers its way back
+          ...(threadPopoutsSupported && (threadPopoutWindowsEnabled || wasPoppedOut)
+            ? [
+                {
+                  id: "popout",
+                  label: wasPoppedOut ? "Return to main window" : "Pop out into window",
+                },
+              ]
+            : []),
           ...(thread.branch
             ? [{ id: "new-thread-on-branch", label: `New thread on ${thread.branch}` }]
             : []),
@@ -2324,6 +2339,11 @@ const SidebarProjectItem = memo(function SidebarProjectItem(props: SidebarProjec
         position,
       );
 
+      if (clicked === "popout") {
+        if (wasPoppedOut) closeThreadPopout(threadRef);
+        else popOutThread(threadRef);
+        return;
+      }
       if (clicked === "project-settings") {
         if (isMobile) setOpenMobile(false);
         void router.navigate({

@@ -1,7 +1,7 @@
 // scripts/lib/fincke-ios-update.ts
 // exports the iOS JS bundle & writes the Expo Updates manifest the server hands to the iPhone app
 
-// @effect-diagnostics nodeBuiltinImport:off - the update stager runs before any install, so only Node built-ins exist.
+// oxlint-disable effecttsgo/node-builtin-import -- the update stager runs before any install, so only Node built-ins exist.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";

@@ -144,12 +144,8 @@ export const CoralDriver: ProviderDriver<CoralSettings, CoralDriverEnv> = {
     const checkProvider = Ref.get(sessionModelsRef).pipe(
       Effect.flatMap((models) => checkCoralProviderStatus(effectiveConfig, processEnv, models)),
       Effect.tap((draft) => Ref.set(sessionModelsRef, draft.models)),
-      Effect.flatMap((draft) =>
-        Ref.get(sessionModelsRef).pipe(
-          Effect.map((sessionModels) =>
-            stampIdentity(overlayCoralSessionModels(draft, sessionModels)),
-          ),
-        ),
+      Effect.zipWith(Ref.get(sessionModelsRef), (draft, sessionModels) =>
+        stampIdentity(overlayCoralSessionModels(draft, sessionModels)),
       ),
       Effect.provideService(HttpClient.HttpClient, httpClient),
       Effect.provideService(SecureRandom.SecureRandom, crypto),

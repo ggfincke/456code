@@ -77,11 +77,6 @@ export default mergeConfig(
           dependsOn: ["@t3tools/cartographer-core#build", "@t3tools/web#build"],
           cache: false,
         },
-        // A local tsbuildinfo is leftover build state, not a typecheck input.
-        typecheck: {
-          command: "effect-tsgo tsrs --noEmit",
-          cache: { input: [{ auto: true }, "!*.tsbuildinfo"] },
-        },
       },
     },
     pack: {
@@ -138,11 +133,8 @@ export default mergeConfig(
       },
     },
     test: {
-      dir: `${import.meta.dirname}/../..`,
-      include: [
-        "apps/server/**/*.{test,spec}.?(c|m)[jt]s?(x)",
-        "tests/apps/server/**/*.{test,spec}.?(c|m)[jt]s?(x)",
-      ],
+      // Adds to the root config's include, which already covers this package.
+      include: ["../../tests/apps/server/**/*.{test,spec,story}.?(c|m)[jt]s?(x)"],
 
       // Parallel sqlite/git/worktree/orchestration tests introduce load-sensitive flakes.
       fileParallelism: false,

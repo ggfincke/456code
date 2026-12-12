@@ -1,6 +1,6 @@
 // scripts/fincke-drop-upstream-paths.ts
 // stages the paths an in-progress upstream merge brings back after the fork removed them
-// @effect-diagnostics nodeBuiltinImport:off globalConsole:off - runs mid-merge, when installed packages & manifests may be missing or conflicted.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-console -- runs mid-merge, when installed packages & manifests may be missing or conflicted.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";

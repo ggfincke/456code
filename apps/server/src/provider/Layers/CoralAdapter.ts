@@ -113,6 +113,8 @@ export const makeCoralAdapter = Effect.fn("makeCoralAdapter")(function* (
       // only explicit hosted refs leave Ollama, including when local tags contain slashes
       compactInstructions: (model) => !/^(?:openai|anthropic)\/.+/.test(model.trim()),
       reportsPerTurnPromptUsage: true,
+      // coral rejects a second session/new with session_busy
+      oneSessionPerProcess: true,
       capabilities: CAPABILITIES,
       sessionModeForPolicy: () => "default",
       promptFailure: coralPromptFailure,

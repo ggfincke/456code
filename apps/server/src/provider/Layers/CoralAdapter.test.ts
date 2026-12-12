@@ -42,13 +42,10 @@ import { makeCoralAdapter } from "./CoralAdapter.ts";
 const decodeSettings = Schema.decodeSync(CoralSettings);
 const instanceId = ProviderInstanceId.make("coral-fixture");
 const testLayer = Layer.mergeAll(
-  Layer.mergeAll(NodeServices.layer, NodeCrypto.layer),
   IdAllocator.layer,
   McpProviderSessions.layer,
-  TestProviderHost.layer().pipe(
-    Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
-  ),
-);
+  TestProviderHost.layer(),
+).pipe(Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)));
 const shellQuote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
 const fixture = Effect.fn("coral.test.fixture")(function* (
   environment: Record<string, string> = {},
@@ -267,7 +264,7 @@ it.effect(
         endpoint: "http://127.0.0.1:1/mcp",
         authorizationHeader: "Bearer coral-test",
         browserToolsAvailable: true,
-        capabilities: new Set(["device"]),
+        capabilities: new Set(["preview", "device"]),
       });
       const active = yield* f.open(threadId);
       const local = "vendor/local:latest";

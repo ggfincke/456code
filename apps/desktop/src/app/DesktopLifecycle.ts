@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - the AppImage relaunch helper must outlive this process, which a scoped Effect child process cannot.
+// oxlint-disable effecttsgo/node-builtin-import -- the AppImage relaunch helper must outlive this process, which a scoped Effect child process cannot.
 import * as NodeChildProcess from "node:child_process";
 
 import * as Clock from "effect/Clock";

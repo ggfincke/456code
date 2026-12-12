@@ -8,8 +8,9 @@ interface EscapeEventState {
   readonly repeat: boolean;
 }
 
-// menus, popovers, dialogs & the composer's slash menu close on esc & mark it handled.
-// other text fields (rename, search) own esc as cancel even when they don't mark it
+// useChatShortcuts defers esc to the bubble phase & drops it while a layer is open; this adds
+// the fork's rule: esc stops even w/ text in the composer, but other text fields (rename,
+// search) own it as cancel even when they don't mark it handled
 export function escapeShouldStopTurn(
   event: EscapeEventState,
   focus: { readonly editableOutsideComposer: boolean },
@@ -21,23 +22,4 @@ export function escapeShouldStopTurn(
     !event.repeat &&
     !focus.editableOutsideComposer
   );
-}
-
-// the chat shortcut listener runs in the window capture phase, before any open layer sees
-// the key, so a plain esc waits until the event bubbles back to the window
-export function deferEscapeStop(
-  event: KeyboardEvent,
-  focus: { readonly editableOutsideComposer: boolean },
-  stop: () => void,
-): void {
-  const onBubble = (bubbled: KeyboardEvent) => {
-    if (bubbled !== event) return;
-    window.removeEventListener("keydown", onBubble);
-    if (!escapeShouldStopTurn(event, focus)) return;
-    event.preventDefault();
-    stop();
-  };
-  window.addEventListener("keydown", onBubble);
-  // a layer that stops propagation means the bubble listener never runs
-  setTimeout(() => window.removeEventListener("keydown", onBubble), 0);
 }

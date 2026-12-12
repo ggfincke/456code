@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off globalConsole:off globalDate:off globalFetch:off - a timer runs this before any install, so only Node built-ins and globals exist.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-console, effecttsgo/global-date, effecttsgo/global-fetch -- a timer runs this before any install, so only Node built-ins and globals exist.
 // scripts/fincke-stage-update.ts
 // builds the latest green origin/main desktop app & iOS bundle and stages them for the updaters
 import * as NodeChildProcess from "node:child_process";

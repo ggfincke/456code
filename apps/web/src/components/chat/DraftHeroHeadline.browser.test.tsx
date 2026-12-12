@@ -72,10 +72,11 @@ it("starting without a project moves focus to the newly mounted No project trigg
   await userEvent.keyboard("{Enter}");
 
   // the fork rotates the scratch headline, so wait on the picker instead of its copy
-  await expect.element(page.getByLabelText("No project", { exact: true })).toBeVisible();
+  await expect.element(page.getByRole("combobox", { name: "No project" })).toBeVisible();
   await vi.waitFor(() => {
     const trigger = document.querySelector<HTMLElement>("[data-draft-project-trigger]");
     expect(trigger?.textContent).toBe("No project");
     expect(document.activeElement).toBe(trigger);
   });
+  await expect.element(page.getByRole("combobox", { name: "No project" })).toHaveFocus();
 });

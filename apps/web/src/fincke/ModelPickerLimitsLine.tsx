@@ -1,5 +1,5 @@
 // apps/web/src/fincke/ModelPickerLimitsLine.tsx
-// the shown provider's limit windows under the model picker search, one line or a row per pool
+// the shown provider's limit windows under the model picker search, one line or two rows per pool
 import type { EnvironmentId, ServerProviderUsageWindow } from "@t3tools/contracts";
 import { finckeLimitPools } from "@t3tools/shared/fincke-limit-pools";
 import { remainingPercent } from "@t3tools/shared/usageLimits";
@@ -77,17 +77,22 @@ export function ModelPickerLimitsLine({
   );
   const pools = finckeLimitPools(windows);
   if (pools) {
+    // the picker is too narrow for a name & its windows side by side, so each name sits above them
     return (
       <div
-        className="grid w-fit shrink-0 items-center gap-x-3 gap-y-0.5 px-3 pt-1.5 pb-1 text-xs text-muted-foreground tabular-nums"
-        style={{ gridTemplateColumns: `repeat(${pools[0]!.cells.length + 2}, auto)` }}
+        className="grid w-fit shrink-0 items-center gap-x-3 px-3 pt-1.5 pb-1 text-xs text-muted-foreground tabular-nums"
+        style={{ gridTemplateColumns: `repeat(${pools[0]!.cells.length + 1}, auto)` }}
       >
         {pools.map((pool, row) => (
           <Fragment key={pool.name}>
             {row === 0 ? icon : <span />}
-            <span aria-hidden className="whitespace-nowrap">
+            <span
+              aria-hidden
+              className={row === 0 ? "col-[2/-1] truncate" : "col-[2/-1] mt-1 truncate"}
+            >
               {pool.name}
             </span>
+            <span />
             {pool.cells.map((cell) =>
               cell.window ? (
                 <LimitWindowItem
