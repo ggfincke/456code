@@ -34,7 +34,7 @@ export function CodeThemeSetting() {
   return (
     <SettingsRow
       {...searchableSetting("code-theme")}
-      description="Syntax colors for files, diffs and code blocks in dark mode. Match app theme uses Material Ocean High Contrast with Fincke Ocean and Pierre otherwise."
+      description="Syntax colors for files, diffs and code blocks in dark mode. Match app theme uses Material Ocean High Contrast with Teal Ocean and Pierre otherwise."
       resetAction={
         settings.codeTheme !== DEFAULT_UNIFIED_SETTINGS.codeTheme ? (
           <SettingResetButton

@@ -1,5 +1,5 @@
 // apps/mobile/src/fincke/FinckeWaveArt.tsx
-// renders the shared fincke ribbons in native svg
+// renders the two ocean headers in native svg
 
 import Svg, { Path, Rect } from "react-native-svg";
 import {
@@ -10,6 +10,27 @@ import {
   FINCKE_WAVE_HIGHLIGHT_OFFSET,
   waveViewBox,
 } from "@t3tools/shared/fincke-wave";
+
+export const PINK_WAVE_HEIGHT = 64;
+
+// match the desktop's 64px band, with three 16px ribbons rising together
+export function PinkOceanWave() {
+  return (
+    <Svg
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      pointerEvents="none"
+      height={PINK_WAVE_HEIGHT}
+      width="100%"
+      preserveAspectRatio="none"
+      viewBox="0 0 100 100"
+    >
+      <Path d="M0 22 C42 32 59 -8 100 2 V77 C59 67 42 107 0 97 Z" fill="#681D33" />
+      <Path d="M0 22 C42 32 59 -8 100 2 V52 C59 42 42 82 0 72 Z" fill="#E36C8D" />
+      <Path d="M0 22 C42 32 59 -8 100 2 V27 C59 17 42 57 0 47 Z" fill="#FFB5CA" />
+    </Svg>
+  );
+}
 
 // fincke.dev's --bg, the field the ribbons sit on
 export const FINCKE_WAVE_FIELD_COLOR = "#0f111a";

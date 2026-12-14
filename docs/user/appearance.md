@@ -14,10 +14,9 @@ those modes. Customize these shortcuts under **Settings → Keybindings**.
 On mobile, open **Settings → Appearance**. Mobile has its own themes and text,
 code, and terminal preferences. It does not follow environment themes or defaults.
 
-**Use Fincke Ocean** selects the dark Ocean theme and switches mobile to Dark appearance.
-Your light theme stays selected for light appearance. Choose System afterward to use that
-light theme during the day and Fincke Ocean when the system uses dark appearance.
-Other themes remain available, and installing an update does not change your selection.
+Choose **Use Pink Ocean** or **Use Teal Ocean** to switch to Dark appearance with that theme.
+Your light theme stays selected. Choose **System** afterward to switch between the two
+as your device changes appearance. Installing an update leaves your selection unchanged.
 
 To replace the desktop interface with your own build or try live edits, see [Custom frontends on desktop](./custom-frontends.md).
 

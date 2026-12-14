@@ -205,7 +205,7 @@ import { FilePreviewModal, type FilePreviewSource } from "../../components/ui/Fi
 import { inlineFilePreviewKind, isPdfFile } from "../../lib/filePreview";
 import { ThreadInlineFilePreview } from "./ThreadInlineFilePreview";
 import {
-  FINCKE_OCEAN_INLINE_CODE,
+  getInlineCodeStyle,
   flattenThemeColor,
   themeColorWithContrast,
 } from "../../lib/mobileTheme";
@@ -1688,7 +1688,7 @@ function MarkdownDetailsFold(props: {
 
 function useMarkdownStyles(): MarkdownStyleSets {
   const { appearance, themeId, fontFamilies, monoFontFamily } = useAppearancePreferences();
-  const ocean = themeId === "fincke-ocean";
+  const inlineCode = getInlineCodeStyle(themeId);
   const nativeMarkdownTypography = useMemo(
     () => resolveNativeMarkdownTypography(appearance.baseFontSize),
     [appearance.baseFontSize],
@@ -1699,11 +1699,9 @@ function useMarkdownStyles(): MarkdownStyleSets {
   const markdownLinkColor = theme["--color-md-link"];
   const markdownBlockquoteBorder = theme["--color-md-blockquote-border"];
   const markdownCodeBlockBg = theme["--color-md-code-bg"];
-  const markdownCodeBg = ocean ? FINCKE_OCEAN_INLINE_CODE.background : markdownCodeBlockBg;
+  const markdownCodeBg = inlineCode?.background ?? markdownCodeBlockBg;
   const markdownCodeText = theme["--color-md-code-text"];
-  const markdownInlineCodeText = ocean
-    ? FINCKE_OCEAN_INLINE_CODE.color
-    : theme["--color-foreground-secondary"];
+  const markdownInlineCodeText = inlineCode?.color ?? theme["--color-foreground-secondary"];
   const markdownHrColor = theme["--color-md-hr"];
   // Native chip drawing parses opaque hex only, and this role is translucent.
   const contextChipBorderColor = flattenThemeColor(
@@ -1711,14 +1709,11 @@ function useMarkdownStyles(): MarkdownStyleSets {
     theme["--color-user-bubble"],
   );
   const markdownUserBodyColor = theme["--color-user-bubble-foreground"];
-  const markdownUserCodeBg = ocean
-    ? FINCKE_OCEAN_INLINE_CODE.background
-    : theme["--color-md-user-code-bg"];
+  const markdownUserCodeBg = inlineCode?.background ?? theme["--color-md-user-code-bg"];
   const markdownUserCodeText = theme["--color-md-user-code-text"];
-  const markdownUserInlineCodeText = ocean
-    ? FINCKE_OCEAN_INLINE_CODE.color
-    : theme["--color-user-bubble-foreground-muted"];
-  const markdownUserLinkColor = ocean
+  const markdownUserInlineCodeText =
+    inlineCode?.color ?? theme["--color-user-bubble-foreground-muted"];
+  const markdownUserLinkColor = inlineCode
     ? markdownLinkColor
     : themeColorWithContrast(markdownLinkColor, theme["--color-user-bubble"]);
   const markdownUserFenceBg = theme["--color-md-user-fence-bg"];

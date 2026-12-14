@@ -9,6 +9,9 @@ import {
 import { BUILT_IN_THEME_IDS, type BuiltInThemeId } from "@t3tools/shared/themePalettes";
 import {
   DEFAULT_MOBILE_THEME_ID,
+  isWaveTheme,
+  WAVE_THEME_IDS,
+  type WaveThemeId,
   type MobileThemeAppearance,
   type MobileThemeId,
   type MobileThemeMode,
@@ -16,7 +19,7 @@ import {
 
 export type MobileUniwindThemeName =
   | MobileThemeAppearance
-  | "fincke-ocean-dark"
+  | `${WaveThemeId}-dark`
   | `${BuiltInThemeId}-${MobileThemeAppearance}`;
 
 export interface MobileThemeRuntimeState {
@@ -42,7 +45,7 @@ export type MobileThemeRuntimeOperation =
 const UNIWIND_THEME_NAMES: ReadonlyArray<"light" | "dark" | MobileUniwindThemeName> = [
   "light",
   "dark",
-  "fincke-ocean-dark",
+  ...WAVE_THEME_IDS.map((id) => `${id}-dark` as const),
   ...BUILT_IN_THEME_IDS.flatMap((themeId) => [
     `${themeId}-light` as const,
     `${themeId}-dark` as const,
@@ -53,7 +56,7 @@ export function getMobileUniwindThemeName(
   themeId: MobileThemeId,
   appearance: MobileThemeAppearance,
 ): MobileUniwindThemeName {
-  if (themeId === "fincke-ocean") return "fincke-ocean-dark";
+  if (isWaveTheme(themeId)) return `${themeId}-dark`;
   return themeId === DEFAULT_MOBILE_THEME_ID ? appearance : `${themeId}-${appearance}`;
 }
 

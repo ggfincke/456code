@@ -21,7 +21,7 @@ import { RefreshControl } from "../../components/ui/RefreshControl";
 import { tryOpenWebLink } from "../../lib/openExternalUrl";
 import { resolveNativeMarkdownTypography } from "../../lib/appearancePreferences";
 import { useUniwindTheme } from "../../lib/useUniwindTheme";
-import { FINCKE_OCEAN_INLINE_CODE } from "../../lib/mobileTheme";
+import { getInlineCodeStyle } from "../../lib/mobileTheme";
 import {
   ThreadMarkdownImage,
   ThreadMarkdownImageView,
@@ -56,7 +56,7 @@ interface MarkdownPreviewStyles {
 
 export function useMarkdownPreviewStyles(): MarkdownPreviewStyles {
   const { appearance, themeId, fontFamilies, monoFontFamily } = useAppearancePreferences();
-  const ocean = themeId === "fincke-ocean";
+  const inlineCode = getInlineCodeStyle(themeId);
   const nativeMarkdownTypography = resolveNativeMarkdownTypography(appearance.baseFontSize);
   const theme = useUniwindTheme();
   const body = theme["--color-md-body"];
@@ -75,9 +75,9 @@ export function useMarkdownPreviewStyles(): MarkdownPreviewStyles {
       strongColor: strong,
       mutedColor: body,
       linkColor: link,
-      inlineCodeColor: ocean ? FINCKE_OCEAN_INLINE_CODE.color : codeText,
+      inlineCodeColor: inlineCode?.color ?? codeText,
       codeColor: codeText,
-      codeBackgroundColor: ocean ? FINCKE_OCEAN_INLINE_CODE.background : codeBackground,
+      codeBackgroundColor: inlineCode?.background ?? codeBackground,
       codeBlockBackgroundColor: codeBackground,
       fileTextColor: codeText,
       quoteMarkerColor: blockquoteBorder,

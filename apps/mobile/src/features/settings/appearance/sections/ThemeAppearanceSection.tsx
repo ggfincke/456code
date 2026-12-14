@@ -14,7 +14,7 @@ import { AppText as Text } from "../../../../components/ui/AppText";
 import {
   getMobileThemePreviewColors,
   MOBILE_THEME_OPTIONS,
-  FINCKE_OCEAN_THEME_ID,
+  isWaveTheme,
   type MobileThemeAppearance,
   type MobileThemeId,
   type MobileThemeIds,
@@ -350,11 +350,11 @@ export function ThemeAppearanceSection() {
         <SectionLabel>{gt`Themes`}</SectionLabel>
         <View className="flex-row flex-wrap gap-3">
           {MOBILE_THEME_OPTIONS.map((theme) =>
-            theme.id === FINCKE_OCEAN_THEME_ID ? (
+            isWaveTheme(theme.id) ? (
               <Pressable
                 key={theme.id}
-                accessibilityLabel="Use Fincke Ocean"
-                accessibilityHint="Selects Fincke Ocean and turns on Dark mode"
+                accessibilityLabel={gt`Use ${{ theme: theme.label }}`}
+                accessibilityHint={gt`Selects ${{ theme: theme.label }} and turns on Dark mode`}
                 accessibilityRole="button"
                 accessibilityState={{
                   disabled: !isReady,
@@ -371,7 +371,7 @@ export function ThemeAppearanceSection() {
               >
                 <PreviewOrb appearance="dark" themeId={theme.id} />
                 <Text className="text-lg font-t3-medium">{theme.label}</Text>
-                <Text className="text-sm text-primary-text">Use Fincke Ocean</Text>
+                <Text className="text-sm text-primary-text">{gt`Use ${{ theme: theme.label }}`}</Text>
               </Pressable>
             ) : (
               <ThemeCard
