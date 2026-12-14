@@ -14,12 +14,12 @@ import { IPAD_HOME_TITLE_OFFSET } from "../lib/layoutMetrics";
 import { resolveMobileStageLabel } from "../lib/mobileBranding";
 import { useAppearancePreferences } from "../features/settings/appearance/AppearancePreferencesProvider";
 import { useFinckeWaveBrandShown } from "../fincke/wave-brand";
+import { isWaveTheme, PINK_OCEAN_THEME_ID } from "../lib/mobileTheme";
 
 const BRAND_MAX_FONT_SCALE = 1.4;
 // fincke: loaded at runtime rather than embedded by the expo-font plugin, so the wordmark
 // ships over ota without changing the native fingerprint
 const WORDMARK_FONT = "JetBrainsMono-Bold";
-const WORDMARK_ACCENT = "#80cbc4";
 
 export function brandTitleOffset(): number {
   if (Platform.OS !== "ios") return 0;
@@ -39,9 +39,12 @@ export function CompactBrandTitle(
   const gt = useGT();
   const stageLabel = resolveMobileStageLabel(Constants.expoConfig?.extra?.appVariant);
   // fincke: the ocean wave sits behind the title, so it reads white as on desktop
-  const ocean = useAppearancePreferences().themeId === "fincke-ocean";
+  const { themeId, themeVariables } = useAppearancePreferences();
+  const ocean = isWaveTheme(themeId);
+  const titleColor =
+    themeId === PINK_OCEAN_THEME_ID ? themeVariables["--color-wordmark"] : "#ffffff";
   const [wordmarkFontLoaded] = useFonts({ [WORDMARK_FONT]: JetBrainsMono_700Bold });
-  // matches desktop's mono wordmark over the wave, w/ the leading digits in the ribbon teal
+  // match the desktop wordmark, with the leading digits in the ribbon accent
   const wordmark = ocean && wordmarkFontLoaded;
   // the native title row sits on the ribbons, so the brand moves under them while a band shows
   // it. it stays laid out but unseen, since an empty title view makes uikit fall back to the tab
@@ -81,12 +84,16 @@ export function CompactBrandTitle(
         style={{
           fontSize: 21,
           letterSpacing: -0.5,
-          ...(ocean ? { color: "#ffffff" } : null),
+          ...(ocean ? { color: titleColor } : null),
           ...(wordmark ? { fontFamily: WORDMARK_FONT, letterSpacing: -0.4 } : null),
         }}
       >
         {/* plain rn text inherits the wordmark font, where AppText would reset it to dm sans */}
-        {wordmark ? <RNText style={{ color: WORDMARK_ACCENT }}>456</RNText> : "456"}
+        {wordmark ? (
+          <RNText style={{ color: themeVariables["--color-primary"] }}>456</RNText>
+        ) : (
+          "456"
+        )}
         code
       </Text>
       {showStage ? (

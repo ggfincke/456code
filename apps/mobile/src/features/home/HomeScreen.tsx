@@ -12,6 +12,7 @@ import type { LegendListRef } from "@legendapp/list/react-native";
 import { AnimatedLegendList } from "@legendapp/list/reanimated";
 import { THREAD_LIST_ROW_LAYOUT } from "../threads/threadListAnimations";
 import { FinckeListHeader, finckeWaveTail } from "../../fincke/FinckeListHeader";
+import { isWaveTheme } from "../../lib/mobileTheme";
 import {
   buildProjectSidebarItems,
   finckeSidebarItemsAreEqual,
@@ -215,7 +216,7 @@ function HomeScrollView(props: ComponentProps<typeof ScrollView>) {
   // fincke: the ocean wave sits behind the list's header in every layout (compact, Duo
   // panes, sidebar), so UIKit's edge dimming would cut a hard line through it. once the
   // wave scrolls away the effect returns as the backing rows need under the title
-  const waveBehindHeader = themeId === "fincke-ocean" && !waveCleared;
+  const waveBehindHeader = isWaveTheme(themeId) && !waveCleared;
 
   // Register the scroll view explicitly; layout and header siblings hide it from UIKit.
   return (
@@ -951,7 +952,11 @@ export function HomeScreen(props: HomeScreenProps) {
         {sidebarSurface ? (
           <View
             className="flex-row justify-end pr-1"
-            style={ocean ? { marginTop: -40 - waveTail, marginBottom: waveTail } : undefined}
+            style={
+              isWaveTheme(themeId)
+                ? { marginTop: -40 - waveTail, marginBottom: waveTail }
+                : undefined
+            }
           >
             <SidebarViewToggle
               projectsView={sidebarView.projectsView}

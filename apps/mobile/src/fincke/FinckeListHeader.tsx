@@ -7,7 +7,13 @@ import { FINCKE_WAVE_FIELD } from "@t3tools/shared/fincke-wave";
 
 import { CompactBrandTitle } from "../components/CompactBrandTitle";
 import { useAppearancePreferences } from "../features/settings/appearance/AppearancePreferencesProvider";
-import { FINCKE_WAVE_FIELD_COLOR, FinckeWaveArt } from "./FinckeWaveArt";
+import { isWaveTheme, PINK_OCEAN_THEME_ID } from "../lib/mobileTheme";
+import {
+  FINCKE_WAVE_FIELD_COLOR,
+  FinckeWaveArt,
+  PINK_WAVE_HEIGHT,
+  PinkOceanWave,
+} from "./FinckeWaveArt";
 import { useShowFinckeWaveBrand } from "./wave-brand";
 
 // the band below the native title row, close to desktop's sidebar header
@@ -25,6 +31,7 @@ export function finckeWaveTail(pullUp: number) {
 const BRAND_TOP_UNITS = 92;
 // field color above the band, so pulling the list past its top keeps revealing the wave's field
 const OVERSCROLL_FIELD = 600;
+const PINK_TITLE_HEIGHT = 44;
 
 export function FinckeListHeader(props: {
   // how far the band reaches up behind the native header (the list's top inset)
@@ -36,12 +43,14 @@ export function FinckeListHeader(props: {
   readonly showBrand?: boolean;
   readonly children?: ReactNode;
 }) {
-  const { themeId } = useAppearancePreferences();
+  const { themeId, themeVariables } = useAppearancePreferences();
   const [size, setSize] = useState<{ readonly width: number; readonly height: number } | null>(
     null,
   );
   const pullUp = props.pullUp ?? 0;
-  const ocean = themeId === "fincke-ocean";
+  const ocean = isWaveTheme(themeId);
+  const pink = themeId === PINK_OCEAN_THEME_ID;
+  const fieldColor = pink ? themeVariables["--color-screen"] : FINCKE_WAVE_FIELD_COLOR;
   useShowFinckeWaveBrand(ocean && props.showBrand === true);
   const band = ocean ? (
     <View
@@ -56,6 +65,8 @@ export function FinckeListHeader(props: {
       }}
       style={{
         height: pullUp + BAND_HEIGHT + finckeWaveTail(pullUp),
+        minHeight: pink ? PINK_WAVE_HEIGHT + PINK_TITLE_HEIGHT : undefined,
+        backgroundColor: fieldColor,
         marginTop: -pullUp,
         marginLeft: -(props.bleedLeft ?? 0),
         marginRight: -(props.bleedRight ?? 0),
@@ -67,8 +78,11 @@ export function FinckeListHeader(props: {
             header inset lands late, folding changes the width), so the art draws only at a
             measured size and remounts whole when it changes */}
       {size ? (
-        <View key={`${size.width}x${size.height}`} style={StyleSheet.absoluteFill}>
-          <FinckeWaveArt slice />
+        <View
+          key={`${size.width}x${size.height}`}
+          style={pink ? styles.pinkBand : StyleSheet.absoluteFill}
+        >
+          {pink ? <PinkOceanWave /> : <FinckeWaveArt slice />}
         </View>
       ) : null}
     </View>
@@ -85,7 +99,7 @@ export function FinckeListHeader(props: {
             height: OVERSCROLL_FIELD,
             left: -(props.bleedLeft ?? 0),
             right: -(props.bleedRight ?? 0),
-            backgroundColor: FINCKE_WAVE_FIELD_COLOR,
+            backgroundColor: fieldColor,
           }}
         />
       )}
@@ -95,7 +109,7 @@ export function FinckeListHeader(props: {
         <View
           style={{
             position: "absolute",
-            top: brandTop(size, pullUp),
+            top: pink ? size.height - pullUp - PINK_TITLE_HEIGHT + 6 : brandTop(size, pullUp),
             left: 16 - (props.bleedLeft ?? 0),
           }}
         >
@@ -113,3 +127,13 @@ function brandTop(size: { readonly width: number; readonly height: number }, pul
   const sliceOffset = (size.height - field.height * scale) / 2;
   return -pullUp + sliceOffset + (BRAND_TOP_UNITS - field.y) * scale;
 }
+
+const styles = StyleSheet.create({
+  pinkBand: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: PINK_TITLE_HEIGHT,
+    height: PINK_WAVE_HEIGHT,
+  },
+});

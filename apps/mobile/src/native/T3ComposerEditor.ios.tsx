@@ -37,6 +37,7 @@ import { createNativeComposerTheme } from "../lib/nativeComposerTheme";
 import { finckeFileIconColor } from "../fincke/file-icon-color";
 import { useComposerTextRole } from "../features/settings/appearance/useScaledTextRole";
 import { useAppearancePreferences } from "../features/settings/appearance/AppearancePreferencesProvider";
+import { isWaveTheme } from "../lib/mobileTheme";
 import {
   acknowledgeComposerNativeEvent,
   assumeComposerControlledState,
@@ -365,10 +366,7 @@ export function ComposerEditor({
     },
   }));
   const themeJson = JSON.stringify(
-    createNativeComposerTheme(
-      theme,
-      themeId === "fincke-ocean" ? theme["--color-primary"] : undefined,
-    ),
+    createNativeComposerTheme(theme, isWaveTheme(themeId) ? theme["--color-primary"] : undefined),
   );
   const resolvedTextStyle = StyleSheet.flatten(textStyle) ?? {};
   return (

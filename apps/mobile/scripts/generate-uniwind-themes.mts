@@ -9,7 +9,7 @@ import { BUILT_IN_THEME_IDS } from "@t3tools/shared/themePalettes";
 import {
   getMobileThemeVariables,
   DEFAULT_MOBILE_THEME_ID,
-  FINCKE_OCEAN_THEME_ID,
+  WAVE_THEME_IDS,
   supportsMobileThemeAppearance,
   type MobileThemeId,
   type MobileThemeAppearance,
@@ -153,7 +153,7 @@ const ADAPTIVE_COLORS: Readonly<Record<string, readonly [light: string, dark: st
   "--color-adaptive-zinc-600-300": [color("zinc", 600), color("zinc", 300)],
 };
 
-const paletteThemeIds = [...BUILT_IN_THEME_IDS, FINCKE_OCEAN_THEME_ID] as const;
+const paletteThemeIds = [...BUILT_IN_THEME_IDS, ...WAVE_THEME_IDS] as const;
 export const customThemeNames = paletteThemeIds.flatMap((themeId) =>
   APPEARANCES.filter((appearance) => supportsMobileThemeAppearance(themeId, appearance)).map(
     (appearance) => `${themeId}-${appearance}`,

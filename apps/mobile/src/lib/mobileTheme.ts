@@ -1,6 +1,7 @@
 // apps/mobile/src/lib/mobileTheme.ts
 // mobile palettes and appearance preference transitions
 import finckeOcean from "../../../../assets/fincke/fincke-ocean.json" with { type: "json" };
+import pinkOcean from "../../../../assets/fincke/pink-ocean.json" with { type: "json" };
 import {
   BUILT_IN_THEMES,
   T3_CHAT_THEME,
@@ -9,7 +10,6 @@ import {
   getThemeColorsForAppearance,
   MOBILE_DEFAULT_THEME_ID,
   MOBILE_THEME_IDS as SHARED_MOBILE_THEME_IDS,
-  type MobileThemeId as SharedMobileThemeId,
   type ThemeAppearance,
   type ThemeColors,
 } from "@t3tools/shared/themePalettes";
@@ -20,12 +20,15 @@ import {
 
 export const DEFAULT_MOBILE_THEME_ID = MOBILE_DEFAULT_THEME_ID;
 export const FINCKE_OCEAN_THEME_ID = "fincke-ocean";
-export const FINCKE_OCEAN_INLINE_CODE = {
-  color: "#89ddff",
-  background: "rgba(137, 221, 255, 0.07)",
+export const PINK_OCEAN_THEME_ID = "pink-ocean";
+export const WAVE_THEME_IDS = [FINCKE_OCEAN_THEME_ID, PINK_OCEAN_THEME_ID] as const;
+export type WaveThemeId = (typeof WAVE_THEME_IDS)[number];
+const INLINE_CODE = {
+  [FINCKE_OCEAN_THEME_ID]: { color: "#89ddff", background: "rgba(137, 221, 255, 0.07)" },
+  [PINK_OCEAN_THEME_ID]: { color: pinkOcean.colors.focus, background: "rgba(227, 108, 141, 0.08)" },
 } as const;
-export const MOBILE_THEME_IDS = [...SHARED_MOBILE_THEME_IDS, FINCKE_OCEAN_THEME_ID] as const;
-export type MobileThemeId = SharedMobileThemeId | typeof FINCKE_OCEAN_THEME_ID;
+export const MOBILE_THEME_IDS = [...SHARED_MOBILE_THEME_IDS, ...WAVE_THEME_IDS] as const;
+export type MobileThemeId = (typeof MOBILE_THEME_IDS)[number];
 export type MobileThemeAppearance = ThemeAppearance;
 export type MobileThemeMode = MobileThemeAppearance | "system";
 export type MobileThemeIds = Readonly<Record<MobileThemeAppearance, MobileThemeId>>;
@@ -36,6 +39,7 @@ export const MOBILE_THEME_OPTIONS: ReadonlyArray<{
 }> = [
   { id: DEFAULT_MOBILE_THEME_ID, label: "T3 Classic" },
   { id: FINCKE_OCEAN_THEME_ID, label: finckeOcean.name },
+  { id: PINK_OCEAN_THEME_ID, label: pinkOcean.name },
   ...BUILT_IN_THEMES.map((theme) => ({ id: theme.id as MobileThemeId, label: theme.label })),
 ];
 
@@ -52,11 +56,19 @@ export function normalizeMobileThemeMode(value: unknown): MobileThemeMode {
   return value === "light" || value === "dark" || value === "system" ? value : "system";
 }
 
+export function isWaveTheme(themeId: MobileThemeId): themeId is WaveThemeId {
+  return WAVE_THEME_IDS.some((id) => id === themeId);
+}
+
+export function getInlineCodeStyle(themeId: MobileThemeId) {
+  return isWaveTheme(themeId) ? INLINE_CODE[themeId] : undefined;
+}
+
 export function supportsMobileThemeAppearance(
   themeId: MobileThemeId,
   appearance: MobileThemeAppearance,
 ): boolean {
-  return themeId !== FINCKE_OCEAN_THEME_ID || appearance === "dark";
+  return !isWaveTheme(themeId) || appearance === "dark";
 }
 
 export function resolveMobileThemeIds(preferences: {
@@ -103,7 +115,7 @@ export function createMobileThemeSelectionPatch(
 }
 
 export function createMobileThemePairPatch(value: MobileThemeId, themeIds: MobileThemeIds) {
-  if (value === FINCKE_OCEAN_THEME_ID) return createMobileDarkThemeActivationPatch(themeIds, value);
+  if (isWaveTheme(value)) return createMobileDarkThemeActivationPatch(themeIds, value);
   return {
     lightThemeId: normalizeLightThemeId(value),
     darkThemeId: value,
@@ -488,6 +500,7 @@ export function getMobileThemeColors(
   themeId: MobileThemeId,
   appearance: MobileThemeAppearance,
 ): ThemeColors {
+  if (themeId === PINK_OCEAN_THEME_ID) return pinkOcean.colors;
   if (themeId === FINCKE_OCEAN_THEME_ID) {
     return {
       ...T3_CODE_DARK_THEME_COLORS,
@@ -549,15 +562,15 @@ export function getMobileThemeVariables(
         : undefined,
   );
 
-  const variables =
-    themeId === FINCKE_OCEAN_THEME_ID
-      ? {
-          ...baseVariables,
-          "--color-md-link": "#80cbc4",
-          "--color-thread-selected-foreground": "#80cbc4",
-          "--color-thread-selected-foreground-muted": "#80cbc4",
-        }
-      : baseVariables;
+  const highlight = themeId === PINK_OCEAN_THEME_ID ? colors.focus : colors.accent;
+  const variables = isWaveTheme(themeId)
+    ? {
+        ...baseVariables,
+        "--color-md-link": highlight,
+        "--color-thread-selected-foreground": highlight,
+        "--color-thread-selected-foreground-muted": highlight,
+      }
+    : baseVariables;
   return overrides ? ({ ...variables, ...overrides } as MobileThemeVariables) : variables;
 }
 
