@@ -39,6 +39,7 @@ import packageJson from "../../../package.json" with { type: "json" };
 import { TOOL_CALL, TOOL_SEARCH } from "../../mcp/McpToolExposure.ts";
 import { ANTIGRAVITY_PLUGIN_MANIFEST_PATHS } from "../Drivers/AntigravitySkills.ts";
 import { normalizeAntigravitySessionUpdate } from "./AntigravityProtocol.ts";
+import { isReadOnlyShellCommand } from "./ReadOnlyShellCommand.ts";
 
 export interface AntigravityAcpRuntimeInput extends Omit<
   AcpSessionRuntime.AcpSessionRuntimeOptions,
@@ -259,22 +260,33 @@ function isAntigravityT3McpRequest(request: EffectAcpSchema.RequestPermissionReq
   return tool !== undefined && isAntigravityT3McpTool(tool, rawInput);
 }
 
+function isAntigravityReadOnlyCommand(request: EffectAcpSchema.RequestPermissionRequest): boolean {
+  const commandLine = unknownRecord(request.toolCall.rawInput)?.CommandLine;
+  return typeof commandLine === "string" && isReadOnlyShellCommand(commandLine);
+}
+
 export function antigravityPermissionDisposition(
   policy: AcpRuntimePolicy,
   request: EffectAcpSchema.RequestPermissionRequest,
 ) {
   const disposition = acpPermissionDisposition(policy, request);
   if (disposition === "deny") return "deny";
+  const unreviewed = policy.approvalPolicy === undefined || policy.approvalPolicy === "never";
   // T3 authorizes its own MCP server, so Auto and Auto-accept edits run it unasked, as Claude does.
   if (
     (policy.runtimeMode === "auto" || policy.runtimeMode === "auto-accept-edits") &&
-    (policy.approvalPolicy === undefined || policy.approvalPolicy === "never") &&
+    unreviewed &&
     isAntigravityT3McpRequest(request)
   ) {
     return "allow";
   }
+  // Auto also runs shell commands that only read, like the read tools the policy already allows.
+  if (policy.runtimeMode === "auto" && unreviewed && isAntigravityReadOnlyCommand(request)) {
+    return "allow";
+  }
+  const reads = request.toolCall.kind === "read" || request.toolCall.kind === "search";
   // agy's Auto has already reviewed what it sends; the user decides unless the sandbox forbids it.
-  return policy.runtimeMode === "auto" ? "ask" : disposition;
+  return policy.runtimeMode === "auto" && !reads ? "ask" : disposition;
 }
 
 /** The runtime mode an Antigravity session mode grants; the inverse of `antigravityPermissionMode`. */
