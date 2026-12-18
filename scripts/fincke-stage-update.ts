@@ -17,10 +17,13 @@ import {
   type StagedUpdateManifest,
 } from "./lib/fincke-staged-update.ts";
 
-// the systemd timer (furnace) or LaunchAgent (Mac) runs this from the main checkout every
+// the systemd timer (furnace) or LaunchAgent (Mac) runs this from the stager checkout every
 // 15 minutes. It only stages: the running app offers the desktop build & installs it when
 // asked, and the server serves the iOS bundle to the iPhone app.
 const CI_WORKFLOW_PATH = ".github/workflows/ci.yml";
+const STATUS_FILE = ".stage-status.json";
+const MAX_COMMIT_ATTEMPTS = 3;
+const GITHUB_TIMEOUT_MS = 15_000;
 
 const repoRoot = NodePath.dirname(import.meta.dirname);
 // oxlint-disable-next-line t3code/no-global-process-runtime -- standalone timer script with no Effect runtime.
@@ -37,14 +40,33 @@ const iosDir = NodePath.join(updatesDir, STAGED_IOS_UPDATE_DIR);
 // a fixed sibling path so a crashed run's checkout is reused instead of piling up
 const worktree = NodePath.join(NodePath.dirname(repoRoot), "456code-stage");
 const lockPath = NodePath.join(platformDir, ".stage.lock");
+const statusPath = NodePath.join(platformDir, STATUS_FILE);
+
+interface StageStatus {
+  readonly commit: string;
+  readonly attempts: number;
+  readonly lastAttemptAt: string;
+  readonly error: string | null;
+}
+
+interface CommitToolchain {
+  readonly nodeDir: string;
+  readonly pnpmDir: string | null;
+}
 
 function log(message: string): void {
   console.log(`[stage-update] ${new Date().toISOString()} ${message}`);
 }
 
-function run(command: string, args: ReadonlyArray<string>, cwd = repoRoot): string {
+function run(
+  command: string,
+  args: ReadonlyArray<string>,
+  cwd = repoRoot,
+  env: NodeJS.ProcessEnv = process.env,
+): string {
   return NodeChildProcess.execFileSync(command, args, {
     cwd,
+    env,
     encoding: "utf8",
     stdio: ["ignore", "pipe", "inherit"],
   }).trim();
@@ -56,30 +78,44 @@ function runStreaming(
   cwd: string,
   env: NodeJS.ProcessEnv = process.env,
 ): void {
-  NodeChildProcess.execFileSync(command, args, { cwd, env, stdio: "inherit" });
+  NodeChildProcess.execFileSync(command, args, {
+    cwd,
+    env,
+    stdio: ["ignore", "inherit", "inherit"],
+  });
 }
 
 function isProcessAlive(pid: number): boolean {
   try {
     process.kill(pid, 0);
     return true;
-  } catch {
-    return false;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "EPERM";
   }
 }
 
 // a build can outlast the 15 minute timer, so a live holder makes this tick a no-op
 function acquireLock(): boolean {
   NodeFS.mkdirSync(platformDir, { recursive: true });
-  try {
-    NodeFS.writeFileSync(lockPath, `${process.pid}\n`, { flag: "wx" });
-    return true;
-  } catch {
-    const holder = Number.parseInt(NodeFS.readFileSync(lockPath, "utf8"), 10);
-    if (Number.isInteger(holder) && isProcessAlive(holder)) return false;
-    NodeFS.writeFileSync(lockPath, `${process.pid}\n`);
-    return true;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      NodeFS.writeFileSync(lockPath, `${process.pid}\n`, { flag: "wx" });
+      return true;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      let raw: string;
+      try {
+        raw = NodeFS.readFileSync(lockPath, "utf8");
+      } catch (readError) {
+        if ((readError as NodeJS.ErrnoException).code === "ENOENT") continue;
+        throw readError;
+      }
+      const holder = Number.parseInt(raw, 10);
+      if (Number.isInteger(holder) && isProcessAlive(holder)) return false;
+      NodeFS.rmSync(lockPath, { force: true });
+    }
   }
+  return false;
 }
 
 function readStagedManifest(dir: string): StagedUpdateManifest | null {
@@ -90,6 +126,27 @@ function readStagedManifest(dir: string): StagedUpdateManifest | null {
   } catch {
     return null;
   }
+}
+
+function readStageStatus(): StageStatus | null {
+  try {
+    const parsed = JSON.parse(NodeFS.readFileSync(statusPath, "utf8")) as Partial<StageStatus>;
+    if (typeof parsed.commit !== "string" || typeof parsed.attempts !== "number") return null;
+    return {
+      commit: parsed.commit,
+      attempts: parsed.attempts,
+      lastAttemptAt: typeof parsed.lastAttemptAt === "string" ? parsed.lastAttemptAt : "",
+      error: typeof parsed.error === "string" ? parsed.error : null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeStageStatus(status: StageStatus): void {
+  NodeFS.mkdirSync(platformDir, { recursive: true });
+  NodeFS.writeFileSync(`${statusPath}.tmp`, `${JSON.stringify(status, null, 2)}\n`);
+  NodeFS.renameSync(`${statusPath}.tmp`, statusPath);
 }
 
 function githubRepository(): string {
@@ -106,7 +163,10 @@ type CiState = "success" | "pending" | "failed";
 async function ciState(repository: string, commit: string): Promise<CiState> {
   const response = await fetch(
     `https://api.github.com/repos/${repository}/actions/runs?head_sha=${commit}&event=push`,
-    { headers: { accept: "application/vnd.github+json" } },
+    {
+      headers: { accept: "application/vnd.github+json" },
+      signal: AbortSignal.timeout(GITHUB_TIMEOUT_MS),
+    },
   );
   if (!response.ok) throw new Error(`GitHub API answered ${response.status}`);
   const body = (await response.json()) as {
@@ -121,31 +181,49 @@ async function ciState(repository: string, commit: string): Promise<CiState> {
   return runs.every((entry) => entry.conclusion === "success") ? "success" : "failed";
 }
 
-// builds use the exact Node the commit pins, from mise's installs; a missing version is
-// installed here, since no global mise config tracks the repo's pin
-function nodeBinDir(checkout: string): string {
-  const packageJson = JSON.parse(
-    NodeFS.readFileSync(NodePath.join(checkout, "package.json"), "utf8"),
-  ) as { readonly engines?: { readonly node?: string } };
-  const version = packageJson.engines?.node;
-  if (!version || !/^\d+\.\d+\.\d+$/.test(version)) {
+function ensureMiseToolBinDir(tool: string, version: string, binary: string): string {
+  const miseEnv: NodeJS.ProcessEnv = {
+    ...process.env,
+    MISE_YES: "1",
+    MISE_MINIMUM_RELEASE_AGE: "0",
+    MISE_NO_CONFIG: "1",
+  };
+  const findBinDir = (): string | null => {
+    try {
+      const installDir = run("mise", ["where", `${tool}@${version}`], NodeOS.homedir(), miseEnv);
+      for (const candidate of [NodePath.join(installDir, "bin"), installDir]) {
+        if (NodeFS.existsSync(NodePath.join(candidate, binary))) return candidate;
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  };
+  const existing = findBinDir();
+  if (existing !== null) return existing;
+  log(`installing ${tool} ${version} with mise`);
+  runStreaming("mise", ["install", `${tool}@${version}`], NodeOS.homedir(), miseEnv);
+  const installed = findBinDir();
+  if (installed === null) {
+    throw new Error(`mise installed ${tool}@${version} but ${binary} was not found`);
+  }
+  return installed;
+}
+
+// builds use the exact Node & pnpm the commit pins, resolved before checking out the worktree
+function ensureCommitToolchain(commit: string): CommitToolchain {
+  const packageJson = JSON.parse(run("git", ["show", `${commit}:package.json`])) as {
+    readonly engines?: { readonly node?: string };
+    readonly packageManager?: string;
+  };
+  const nodeVersion = packageJson.engines?.node;
+  if (!nodeVersion || !/^\d+\.\d+\.\d+$/.test(nodeVersion)) {
     throw new Error("package.json does not pin an exact engines.node version");
   }
-  const binDir = NodePath.join(
-    NodeOS.homedir(),
-    ".local",
-    "share",
-    "mise",
-    "installs",
-    "node",
-    version,
-    "bin",
-  );
-  if (!NodeFS.existsSync(NodePath.join(binDir, "node"))) {
-    log(`installing node ${version} with mise`);
-    runStreaming("mise", ["install", `node@${version}`], checkout);
-  }
-  return binDir;
+  const nodeDir = ensureMiseToolBinDir("node", nodeVersion, "node");
+  const pnpmVersion = packageJson.packageManager?.match(/^pnpm@(\d+\.\d+\.\d+)$/)?.[1];
+  const pnpmDir = pnpmVersion ? ensureMiseToolBinDir("pnpm", pnpmVersion, "pnpm") : null;
+  return { nodeDir, pnpmDir };
 }
 
 function removeWorktree(): void {
@@ -163,17 +241,20 @@ function findReleaseFile(releaseDir: string, extension: string): string {
 }
 
 // checks out & installs the commit once per run; every target builds from this checkout
-function prepareWorktree(commit: string): NodeJS.ProcessEnv {
+function prepareWorktree(commit: string, toolchain: CommitToolchain): NodeJS.ProcessEnv {
   removeWorktree();
   run("git", ["worktree", "add", "--detach", worktree, commit]);
-  const nodeDir = nodeBinDir(worktree);
+  const pathEntries = [
+    NodePath.join(worktree, "node_modules", ".bin"),
+    toolchain.nodeDir,
+    ...(toolchain.pnpmDir ? [toolchain.pnpmDir] : []),
+    process.env.PATH ?? "",
+  ];
   const env = {
     ...process.env,
-    PATH: [NodePath.join(worktree, "node_modules", ".bin"), nodeDir, process.env.PATH ?? ""].join(
-      NodePath.delimiter,
-    ),
+    PATH: pathEntries.join(NodePath.delimiter),
   };
-  // the fresh checkout has no node_modules yet, so install with the main checkout's vp
+  // the fresh checkout has no node_modules yet, so install with the stager checkout's vp
   runStreaming(
     NodePath.join(repoRoot, "node_modules", ".bin", "vp"),
     ["i", "--frozen-lockfile", "--", "--yes"],
@@ -187,9 +268,10 @@ function stageDesktop(
   commit: string,
   version: string,
   env: NodeJS.ProcessEnv,
+  toolchain: CommitToolchain,
 ): StagedUpdateManifest {
   runStreaming(
-    NodePath.join(nodeBinDir(worktree), "node"),
+    NodePath.join(toolchain.nodeDir, "node"),
     [
       "scripts/build-desktop-artifact.ts",
       "--platform",
@@ -255,7 +337,12 @@ function publishManifest(dir: string, manifest: StagedUpdateManifest): void {
   NodeFS.writeFileSync(`${manifestPath}.tmp`, `${JSON.stringify(manifest, null, 2)}\n`);
   NodeFS.renameSync(`${manifestPath}.tmp`, manifestPath);
   for (const name of NodeFS.readdirSync(dir)) {
-    if (name === STAGED_UPDATE_MANIFEST || name === manifest.artifact || name === ".stage.lock") {
+    if (
+      name === STAGED_UPDATE_MANIFEST ||
+      name === manifest.artifact ||
+      name === ".stage.lock" ||
+      name === STATUS_FILE
+    ) {
       continue;
     }
     NodeFS.rmSync(NodePath.join(dir, name), { recursive: true, force: true });
@@ -281,6 +368,14 @@ async function main(): Promise<void> {
       log(`origin/main ${commit.slice(0, 9)} is already staged`);
       return;
     }
+    const previousStatus = readStageStatus();
+    const priorAttempts = previousStatus?.commit === commit ? previousStatus.attempts : 0;
+    if (priorAttempts >= MAX_COMMIT_ATTEMPTS) {
+      log(
+        `skipping ${commit.slice(0, 9)} after ${priorAttempts} failed attempts (${previousStatus?.error ?? "unknown error"})`,
+      );
+      return;
+    }
     const state = await ciState(githubRepository(), commit);
     if (state !== "success") {
       log(`waiting on CI for ${commit.slice(0, 9)} (${state})`);
@@ -290,24 +385,39 @@ async function main(): Promise<void> {
     const version = `0.1.${run("git", ["rev-list", "--count", commit])}`;
     const names = pending.map((target) => target.name).join(", ");
     log(`staging ${version} (${names}) from ${commit.slice(0, 9)}`);
+    let firstError: string | null = null;
     try {
-      const env = prepareWorktree(commit);
-      for (const target of pending) {
-        try {
-          const manifest = target.stage(commit, version, env);
-          publishManifest(target.dir, manifest);
-          log(`staged ${target.name} ${manifest.artifact}`);
-        } catch (error) {
-          // the other target still stages; the non-zero exit surfaces this in the journal
-          process.exitCode = 1;
-          log(
-            `staging ${target.name} failed: ${error instanceof Error ? error.message : String(error)}`,
-          );
+      const toolchain = ensureCommitToolchain(commit);
+      try {
+        const env = prepareWorktree(commit, toolchain);
+        for (const target of pending) {
+          try {
+            const manifest = target.stage(commit, version, env, toolchain);
+            publishManifest(target.dir, manifest);
+            log(`staged ${target.name} ${manifest.artifact}`);
+          } catch (error) {
+            const message = error instanceof Error ? error.message : String(error);
+            firstError ??= `${target.name}: ${message}`;
+            // the other target still stages; the non-zero exit surfaces this in the journal
+            process.exitCode = 1;
+            log(`staging ${target.name} failed: ${message}`);
+          }
         }
+      } finally {
+        removeWorktree();
       }
-    } finally {
-      removeWorktree();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      firstError = message;
+      process.exitCode = 1;
+      log(`staging setup failed: ${message}`);
     }
+    writeStageStatus({
+      commit,
+      attempts: firstError === null ? 0 : priorAttempts + 1,
+      lastAttemptAt: new Date().toISOString(),
+      error: firstError,
+    });
   } finally {
     NodeFS.rmSync(lockPath, { force: true });
   }

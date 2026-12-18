@@ -61,8 +61,10 @@ git -C ~/Projects/Applications/456code worktree add --detach ../456code-stager o
 (cd ~/Projects/Applications/456code-stager && vp i --frozen-lockfile)
 ```
 
-The `node` on the timer's `PATH` (mise shims) only runs the stager. Builds use the exact version
-`package.json` pins; the stager installs that version with mise when it is missing.
+The `node` on the timer's `PATH` (mise shims) only runs the stager. Builds use the exact `node`
+and `pnpm` versions `package.json` pins; the stager installs missing versions with mise before
+checking out the build worktree, and stops retrying a failing commit after three attempts until
+`origin/main` moves.
 
 On furnace (Linux, AppImage at `~/Applications/456code.AppImage`):
 
