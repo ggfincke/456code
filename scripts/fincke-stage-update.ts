@@ -121,8 +121,8 @@ async function ciState(repository: string, commit: string): Promise<CiState> {
   return runs.every((entry) => entry.conclusion === "success") ? "success" : "failed";
 }
 
-// builds use the exact Node the commit pins, from mise's installs; a missing version fails
-// loudly instead of downloading a runtime behind the user's back
+// builds use the exact Node the commit pins, from mise's installs; a missing version is
+// installed here, since no global mise config tracks the repo's pin
 function nodeBinDir(checkout: string): string {
   const packageJson = JSON.parse(
     NodeFS.readFileSync(NodePath.join(checkout, "package.json"), "utf8"),
@@ -142,7 +142,8 @@ function nodeBinDir(checkout: string): string {
     "bin",
   );
   if (!NodeFS.existsSync(NodePath.join(binDir, "node"))) {
-    throw new Error(`node ${version} is not installed; run \`mise install node@${version}\``);
+    log(`installing node ${version} with mise`);
+    runStreaming("mise", ["install", `node@${version}`], checkout);
   }
   return binDir;
 }

@@ -62,7 +62,7 @@ git -C ~/Projects/Applications/456code worktree add --detach ../456code-stager o
 ```
 
 The `node` on the timer's `PATH` (mise shims) only runs the stager. Builds use the exact version
-`package.json` pins, which must already be installed with mise.
+`package.json` pins; the stager installs that version with mise when it is missing.
 
 On furnace (Linux, AppImage at `~/Applications/456code.AppImage`):
 
