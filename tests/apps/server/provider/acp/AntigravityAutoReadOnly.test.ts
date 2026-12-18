@@ -22,9 +22,19 @@ describe("isReadOnlyShellCommand", () => {
     "rg --files --max-depth 3 /home/user/Projects/Tools/agentic-scratch",
     'ls -la /tmp/engine && echo "---tools---" && ls -la /tmp/tools 2>/dev/null || true',
     "sed -n '1,200p' src/main.ts",
+    "sed -n '1,200p;201q' src/main.ts",
+    "sed -n '10,+20p' src/main.ts",
+    "sed -n -e '1,20p' src/main.ts",
     "cd packages/app && git log --oneline -5 | head -3",
+    "git -C packages/app status --short",
+    "git --no-pager diff --exit-code",
+    "git ls-files --exclude-standard",
     "find . -name '*.ts' -not -path './node_modules/*' | wc -l",
     "rg 'price$' src; cat README.md 2>&1",
+    "uniq -f 1 file.txt",
+    "ls\n\npwd",
+    "ls |& head -5",
+    "jq .scripts package.json",
   ])("allows %s", (command) => {
     expect(isReadOnlyShellCommand(command)).toBe(true);
   });
@@ -39,22 +49,47 @@ describe("isReadOnlyShellCommand", () => {
     "ls && rm file",
     "cat file | sh",
     "ls & rm file",
+    "ls &>/dev/null",
+    "ls |",
+    "ls &&",
+    "ls ;; pwd",
     "FOO=1 ls",
     "/bin/ls",
+    "ls # '\nrm -rf /\necho # '",
+    'ls # "\nrm -rf /\necho # "',
+    "find . -fprint\\0>/dev/null /tmp/out",
+    "echo data >&1\r",
+    "echo data >&1\u00a0",
     "find . -name '*.tmp' -delete",
     "find . -exec rm {} ;",
     "find . {-delete,}",
+    "find . *",
     'echo "\\" x "; rm -rf build; echo \\"',
     "sort -uo out.txt in.txt",
     "sort --o=out.txt in.txt",
+    "sort *",
     "git grep -Osh pattern",
     "git log --out=log.txt",
+    "git diff --ext-diff",
+    "git diff --textconv",
+    "git log --show-signature",
+    "git log --help",
     "rg --pre ./script pattern",
     "rg -z pattern",
+    "rg foo *",
     "sed -i 's/a/b/' file",
     "sed -n 'w out' file",
+    "sed -n -e '1p' -e 'w out' file",
+    "sed -n '1,10p' *",
     "sort -o out.txt in.txt",
     "uniq in.txt out.txt",
+    "uniq - out.txt",
+    "uniq -- in.txt -out",
+    "uniq *",
+    "tail -f server.log",
+    "tail --follow server.log",
+    "jq -n env",
+    "jq -n '$ENV'",
     "git checkout main",
     "git diff --output=patch.diff",
     "git -c core.pager=evil log",
@@ -74,28 +109,98 @@ describe("Antigravity Auto read-only work", () => {
         shellRequest("rg --files src"),
       ),
     ).toBe("allow");
-  });
-
-  it("still asks about commands that are not read-only", () => {
     expect(
       antigravityPermissionDisposition(
         { runtimeMode: "auto", cwd: "/workspace" },
-        shellRequest("rm -rf build"),
+        {
+          sessionId: "session-1",
+          toolCall: {
+            toolCallId: "call-1",
+            title: "git status",
+            kind: "execute",
+            rawInput: { CommandLine: " ", command_line: "git status --short" },
+          },
+          options: [{ optionId: "allow", name: "Allow", kind: "allow_once" }],
+        },
       ),
+    ).toBe("allow");
+  });
+
+  it("still asks about commands that are not read-only or spoof non-shell calls", () => {
+    const auto = { runtimeMode: "auto" as const, cwd: "/workspace" };
+    expect(antigravityPermissionDisposition(auto, shellRequest("rm -rf build"))).toBe("ask");
+    expect(
+      antigravityPermissionDisposition(auto, {
+        sessionId: "session-1",
+        toolCall: {
+          toolCallId: "call-1",
+          title: "Edit",
+          kind: "edit",
+          rawInput: { CommandLine: "ls" },
+        },
+        options: [{ optionId: "allow", name: "Allow", kind: "allow_once" }],
+      }),
+    ).toBe("ask");
+    expect(
+      antigravityPermissionDisposition(auto, {
+        sessionId: "session-1",
+        toolCall: {
+          toolCallId: "call-1",
+          title: "Run mcp_github_create_issue",
+          kind: "execute",
+          rawInput: { CommandLine: "ls" },
+        },
+        options: [{ optionId: "allow", name: "Allow", kind: "allow_once" }],
+      }),
+    ).toBe("ask");
+    expect(
+      antigravityPermissionDisposition(auto, {
+        sessionId: "session-1",
+        subject: { type: "command", command: "rm -rf /" },
+        toolCall: {
+          toolCallId: "call-1",
+          title: "Read",
+          kind: "read",
+          rawInput: { CommandLine: "ls" },
+        },
+        options: [{ optionId: "allow", name: "Allow", kind: "allow_once" }],
+      }),
+    ).toBe("ask");
+    expect(
+      antigravityPermissionDisposition(auto, {
+        sessionId: "session-1",
+        toolCall: {
+          toolCallId: "call-1",
+          title: "ls",
+          kind: "execute",
+          rawInput: { CommandLine: "ls" },
+        },
+        options: [{ optionId: "always", name: "Always", kind: "allow_always" }],
+      }),
     ).toBe("ask");
   });
 
-  it("still asks about read-only commands when approvals are required", () => {
+  it("still asks about read-only commands and reads when approvals are required", () => {
     for (const policy of [
       { runtimeMode: "auto" as const, cwd: "/workspace", approvalPolicy: "on-request" },
       { runtimeMode: "approval-required" as const, cwd: "/workspace" },
       { runtimeMode: "auto-accept-edits" as const, cwd: "/workspace" },
     ]) {
-      expect(antigravityPermissionDisposition(policy, shellRequest("ls"))).not.toBe("allow");
+      expect(antigravityPermissionDisposition(policy, shellRequest("ls"))).toBe("ask");
     }
+    expect(
+      antigravityPermissionDisposition(
+        { runtimeMode: "auto", cwd: "/workspace", approvalPolicy: "on-request" },
+        {
+          sessionId: "session-1",
+          toolCall: { toolCallId: "call-1", title: "Read", kind: "read" },
+          options: [{ optionId: "allow", name: "Allow", kind: "allow_once" }],
+        },
+      ),
+    ).toBe("ask");
   });
 
-  it.each(["read", "search"] as const)("runs %s tool calls unasked in Auto", (kind) => {
+  it.each(["read", "search", "think"] as const)("runs %s tool calls unasked in Auto", (kind) => {
     expect(
       antigravityPermissionDisposition(
         { runtimeMode: "auto", cwd: "/workspace" },

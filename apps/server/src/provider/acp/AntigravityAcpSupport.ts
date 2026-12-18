@@ -38,7 +38,11 @@ import { T3_MCP_TOOL_NAMES } from "@t3tools/shared/t3McpToolPresentation";
 import packageJson from "../../../package.json" with { type: "json" };
 import { TOOL_CALL, TOOL_SEARCH } from "../../mcp/McpToolExposure.ts";
 import { ANTIGRAVITY_PLUGIN_MANIFEST_PATHS } from "../Drivers/AntigravitySkills.ts";
-import { normalizeAntigravitySessionUpdate } from "./AntigravityProtocol.ts";
+import {
+  COMMAND_LINE_TRUNCATED,
+  extractAntigravityCommand,
+  normalizeAntigravitySessionUpdate,
+} from "./AntigravityProtocol.ts";
 import { isReadOnlyShellCommand } from "./ReadOnlyShellCommand.ts";
 
 export interface AntigravityAcpRuntimeInput extends Omit<
@@ -260,9 +264,29 @@ function isAntigravityT3McpRequest(request: EffectAcpSchema.RequestPermissionReq
   return tool !== undefined && isAntigravityT3McpTool(tool, rawInput);
 }
 
+function isAntigravityMcpCall(request: EffectAcpSchema.RequestPermissionRequest): boolean {
+  const title = request.toolCall.title?.trim() ?? "";
+  return (
+    unknownRecord(request.toolCall._meta)?.is_mcp_tool_call === true ||
+    ANTIGRAVITY_T3_MCP_TITLE.test(title) ||
+    ANTIGRAVITY_PROXIED_MCP_TITLE.test(title) ||
+    /^Run mcp_/.test(title)
+  );
+}
+
 function isAntigravityReadOnlyCommand(request: EffectAcpSchema.RequestPermissionRequest): boolean {
-  const commandLine = unknownRecord(request.toolCall.rawInput)?.CommandLine;
-  return typeof commandLine === "string" && isReadOnlyShellCommand(commandLine);
+  if (isAntigravityMcpCall(request)) return false;
+  let commandLine: string | undefined;
+  if (request.subject?.type === "command") {
+    commandLine = typeof request.subject.command === "string" ? request.subject.command : undefined;
+  } else if (request.toolCall.kind === "execute") {
+    commandLine = extractAntigravityCommand({ data: { rawInput: request.toolCall.rawInput } });
+  }
+  return (
+    commandLine !== undefined &&
+    !commandLine.endsWith(COMMAND_LINE_TRUNCATED) &&
+    isReadOnlyShellCommand(commandLine)
+  );
 }
 
 export function antigravityPermissionDisposition(
@@ -280,13 +304,23 @@ export function antigravityPermissionDisposition(
   ) {
     return "allow";
   }
-  // Auto also runs shell commands that only read, like the read tools the policy already allows.
-  if (policy.runtimeMode === "auto" && unreviewed && isAntigravityReadOnlyCommand(request)) {
+  const hasAllowOnce = request.options.some((option) => option.kind === "allow_once");
+  const reads =
+    request.subject?.type !== "command" &&
+    (request.toolCall.kind === "read" ||
+      request.toolCall.kind === "search" ||
+      request.toolCall.kind === "think");
+  // Auto also runs read tools and read-only shell commands unasked, without persisting allow_always.
+  if (
+    policy.runtimeMode === "auto" &&
+    unreviewed &&
+    hasAllowOnce &&
+    (reads || isAntigravityReadOnlyCommand(request))
+  ) {
     return "allow";
   }
-  const reads = request.toolCall.kind === "read" || request.toolCall.kind === "search";
   // agy's Auto has already reviewed what it sends; the user decides unless the sandbox forbids it.
-  return policy.runtimeMode === "auto" && !reads ? "ask" : disposition;
+  return policy.runtimeMode === "auto" ? "ask" : disposition;
 }
 
 /** The runtime mode an Antigravity session mode grants; the inverse of `antigravityPermissionMode`. */
