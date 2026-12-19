@@ -22,7 +22,7 @@ import { resolveEnvModeLabel, WORKTREE_SUBMODULES_LABELS } from "../BranchToolba
 import { ProviderModelPicker } from "../chat/ProviderModelPicker";
 import { runtimeModeConfig, runtimeModeOptions } from "../chat/runtimeModeConfig";
 import { PULL_REQUEST_MERGE_METHOD_LABELS } from "../pullRequest/pullRequestDetail.logic";
-import { TraitsPicker } from "../chat/TraitsPicker";
+import { getTraitsSectionVisibility, TraitsPicker } from "../chat/TraitsPicker";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { toastManager } from "../ui/toast";
 import { Switch } from "../ui/switch";
@@ -40,7 +40,6 @@ import { useScopedModelDisabledReason } from "./useScopedModelAvailability";
 import {
   useScopedSettings,
   useScopedSettingsMixed,
-  useScopedSettingSource,
   useUpdateScopedSettings,
 } from "./useScopedSettings";
 
@@ -49,7 +48,11 @@ function isWorktreeSubmodules(value: string | null): value is WorktreeSubmodules
   return value !== null && (WORKTREE_SUBMODULES_OPTIONS as readonly string[]).includes(value);
 }
 
-export function ProjectDefaultsSettings({ category }: { category: ProjectSettingsCategory }) {
+export function ProjectDefaultsSettings({
+  category,
+}: {
+  category: ProjectSettingsCategory | "fallback";
+}) {
   const searchableSetting = useSearchableSetting();
   const gt = useGT();
   const m = useMessages();
@@ -111,7 +114,7 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
   const mixedAutoPull = useScopedSettingsMixed(["defaultAutoPull"]);
   const mixedAgentCredits = useScopedSettingsMixed(["removeAgentCreditsOnMerge"]);
   const mixedMergeMethod = useScopedSettingsMixed(["pullRequestMergeMethod"]);
-  const modelSource = useScopedSettingSource(["defaultModelSelection"]);
+
   const isProjectScope = scope.kind === "project" || scope.kind === "checkout";
   const unavailable = connectedEnvironments.length === 0;
   const effective = target
@@ -136,20 +139,42 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
     updateSettings({ defaultModelSelection: value });
   };
 
+  const traits =
+    selection && activeEntry && !mixedModel && !presentation.providerNote && !effortDisabledReason
+      ? {
+          provider: activeEntry.driverKind,
+          models: activeEntry.models,
+          model: selection.model,
+          modelOptions: selection.options ?? [],
+          allowPromptInjectedEffort: false,
+          planModeEnabled: settings.planModeEnabled,
+        }
+      : null;
+  const visibility = traits && getTraitsSectionVisibility(traits);
+  const traitsRow =
+    traits && visibility?.hasAnyControls && selection ? (
+      <SettingsRow
+        serverScoped
+        settingKeys={["defaultModelSelection"]}
+        title={visibility.showEffort ? gt`Effort` : gt`Model options`}
+        control={
+          <TraitsPicker
+            {...traits}
+            triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
+            onModelOptionsChange={(options) =>
+              setModel(createModelSelection(selection.instanceId, selection.model, options))
+            }
+          />
+        }
+      />
+    ) : null;
   const modelRow = (
     <SettingsRow
       serverScoped
       settingKeys={["defaultModelSelection"]}
       mixed={mixedModel}
       id="default-model"
-      title={gt`Model`}
-      description={
-        isProjectScope
-          ? gt`Model for new threads in this project.`
-          : !unavailable && modelSource !== "project" && automaticModel
-            ? gt`Default model for new threads, selected automatically. Projects can override it.`
-            : gt`Default model for new threads. Projects can override it.`
-      }
+      title={gt`Default model`}
       status={
         mixedModel
           ? automaticModel
@@ -195,20 +220,6 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
                 setModel(pickModelSelection(mixedModel ? null : selection, instanceId, model))
               }
             />
-            {!mixedModel && !presentation.providerNote && !effortDisabledReason && activeEntry ? (
-              <TraitsPicker
-                provider={activeEntry.driverKind}
-                models={activeEntry.models}
-                model={selection.model}
-                modelOptions={selection.options ?? []}
-                allowPromptInjectedEffort={false}
-                planModeEnabled={settings.planModeEnabled}
-                triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
-                onModelOptionsChange={(options) =>
-                  setModel(createModelSelection(selection.instanceId, selection.model, options))
-                }
-              />
-            ) : null}
           </div>
         ) : (
           <span className="text-sm text-muted-foreground">
@@ -227,11 +238,6 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
       mixed={mixedWorkspace}
       id={searchableSetting("new-threads").id}
       title={gt`Workspace`}
-      description={
-        isProjectScope
-          ? gt`Where new threads in this project start.`
-          : gt`Where new threads start. Projects and their t3.json can override it.`
-      }
       resetAction={
         !isProjectScope && settings.defaultThreadEnvMode !== null ? (
           <SettingResetButton
@@ -350,6 +356,7 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
     />
   ) : null;
 
+  if (category === "fallback") return fallbackRow;
   return (
     <SettingsSection
       id={category === "source-control" ? "source-control-defaults" : "project-defaults"}
@@ -358,23 +365,18 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
       {category === "project" ? (
         <>
           {modelRow}
-          {fallbackRow}
+          {traitsRow}
           {workspaceRow}
         </>
       ) : category === "general" ? (
         <>
           {modelRow}
-          {fallbackRow}
+          {traitsRow}
           <SettingsRow
             serverScoped
             settingKeys={["defaultRuntimeMode"]}
             mixed={mixedPermissions}
             {...searchableSetting("default-permissions")}
-            description={
-              isProjectScope
-                ? gt`Permissions for new threads in this project.`
-                : gt`Default permissions for new threads. Projects can override them.`
-            }
             resetAction={
               settings.defaultRuntimeMode !== DEFAULT_SERVER_SETTINGS.defaultRuntimeMode ? (
                 <SettingResetButton

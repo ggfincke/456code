@@ -67,7 +67,6 @@ import {
   TerminalSquare,
   Volume2Icon,
   VolumeOffIcon,
-  WorkflowIcon,
 } from "lucide-react";
 import {
   type KeyboardEvent as ReactKeyboardEvent,
@@ -114,7 +113,6 @@ import {
 import { useBrowserDefaults } from "~/browser/browserDefaults";
 import { ScrollArea } from "~/components/ui/scroll-area";
 import { PanelTabCloseButton } from "~/components/ui/panel-tab-close-button";
-import { faviconUrlForOrigin } from "@t3tools/shared/favicon";
 import { useTheme } from "~/hooks/useTheme";
 import { useDeviceState } from "~/state/device";
 import type { PreviewPanelInlineSize } from "~/hooks/usePreviewPanelInlineSize";
@@ -715,8 +713,6 @@ function surfaceTitle(
     case "thread":
       // Until the thread's own title loads.
       return resolve(msg("Thread"));
-    case "workflow-run":
-      return surface.title;
     case "linked-thread":
       return linkedThreadTitle(surface, resolve(msg`Thread on ${{ label: surface.label }}`));
     case "preview": {
@@ -732,11 +728,10 @@ function surfaceTitle(
   }
 }
 
-function PreviewFavicon({ capturedUrl, url }: { capturedUrl: string | null; url: string | null }) {
-  const publicProviderUrl = faviconUrlForOrigin(url, 32);
+function PreviewFavicon({ capturedUrl }: { capturedUrl: string | null; url: string | null }) {
   return (
     <FaviconImage
-      sources={[capturedUrl, publicProviderUrl]}
+      sources={[capturedUrl]}
       fallback={<Globe2 className="size-3 shrink-0" />}
       className="size-3 shrink-0 rounded-sm object-contain"
     />
@@ -833,8 +828,6 @@ function SurfaceIcon({
       return <SideChatTabIcon environmentId={environmentId} threadId={surface.threadId} />;
     case "linked-thread":
       return <MessagesSquare className="size-3 shrink-0" />;
-    case "workflow-run":
-      return <WorkflowIcon className="size-3 shrink-0" />;
     case "device":
       return surface.target?.platform === "ios" ? (
         <AppleIcon className="size-3 shrink-0" />

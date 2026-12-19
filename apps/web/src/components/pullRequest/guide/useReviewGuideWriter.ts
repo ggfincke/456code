@@ -58,7 +58,11 @@ export function useReviewGuideWriter({
         title: m(msg("Could not start a review guide")),
         description: readableFailure(
           squashAtomCommandFailure(result),
-          m(msg("Check the review guide model in Settings → Source control & issues.")),
+          m(
+            msg(
+              "Check the review guide model in Settings → Projects & Git → Source control & issues.",
+            ),
+          ),
         ),
       });
     }

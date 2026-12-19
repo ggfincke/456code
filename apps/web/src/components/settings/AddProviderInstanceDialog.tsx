@@ -154,7 +154,7 @@ interface AddProviderInstanceDialogProps {
   readonly environmentLabel: string;
   readonly onOpenChange: (open: boolean) => void;
   readonly onCreated?: (instanceId: ProviderInstanceId, driver: ProviderDriverKind) => void;
-  /** Opens with "Show more" expanded, so the ACP Registry search is in view. */
+  /** Opens with "More providers" expanded, so the ACP Registry search is in view. */
   readonly showMoreProviders?: boolean;
   /** False leaves out the link to connect a ChatGPT account, as the Welcome page does. */
   readonly offerChatGptAccount?: boolean;
@@ -221,7 +221,7 @@ export function AddProviderInstanceDialog({
     !addingChatGptAccount &&
     wizardStep === 0 &&
     !(isAcpRegistry && isManualAcpConfiguration);
-  // Searches while Show more is closed, so the fold opens on results.
+  // Searches while More providers is closed, so the fold opens on results.
   const registry = useAcpRegistrySearch(environmentId, showRegistrySearch);
   const isPreparingRegistryAgent = registry.preparingId !== null;
   const defaultIdentity: ProviderIdentityDraft = {
@@ -515,12 +515,14 @@ export function AddProviderInstanceDialog({
                   onValueChange={selectDriver}
                   aria-labelledby="add-instance-driver-label"
                 >
-                  <CopilotProviderTile
-                    registry={registry}
-                    providerInstances={settings.providerInstances}
-                    onPrepared={handleAcpPrepared}
-                    onShowRegistry={() => setShowMoreProviders(true)}
-                  />
+                  {acpRegistryAllowed ? (
+                    <CopilotProviderTile
+                      registry={registry}
+                      providerInstances={settings.providerInstances}
+                      onPrepared={handleAcpPrepared}
+                      onShowRegistry={() => setShowMoreProviders(true)}
+                    />
+                  ) : null}
                 </ProviderOptionGrid>
                 <MultipleAccountsNote environmentId={environmentId} driver={driver} />
                 {offerChatGptAccount &&
@@ -541,7 +543,7 @@ export function AddProviderInstanceDialog({
                 <Collapsible open={showMoreProviders} onOpenChange={setShowMoreProviders}>
                   <div className="flex pt-2">
                     <CollapsibleTrigger render={<Button variant="ghost-muted" size="xs" />}>
-                      {showMoreProviders ? gt`Show less` : gt`Show more`}
+                      {showMoreProviders ? gt`Show less` : gt`More providers`}
                       <ChevronDownIcon
                         aria-hidden
                         className={cn("transition-transform", showMoreProviders && "rotate-180")}

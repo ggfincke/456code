@@ -6,4 +6,4 @@ For the desktop build and stage paths, see [staged updates](../operations/releas
 
 ## Provider updates
 
-Open **Settings → Providers** on the environment where the provider runs to check its installed version and available update.
+Open **Settings → Models & agents → Accounts & models** on the environment where the provider runs to check its installed version and available update.

@@ -83,22 +83,6 @@ export const DESCRIPTOR_PRESETS_BY_KIND: Partial<
     { id: "fastMode", label: msg({ context: "model option name" })`Fast Mode`, type: "boolean" },
     { id: "thinking", label: msg({ context: "model option name" })`Thinking`, type: "boolean" },
   ],
-  [ProviderDriverKind.make("pi")]: [
-    {
-      id: "thinking",
-      label: msg({ context: "model option name" })`Thinking`,
-      type: "select",
-      choices: [
-        { id: "off", label: msg({ context: "reasoning level" })`Off` },
-        { id: "minimal", label: msg({ context: "reasoning level" })`Minimal` },
-        { id: "low", label: msg({ context: "reasoning level" })`Low` },
-        { id: "medium", label: msg({ context: "reasoning level" })`Medium`, isDefault: true },
-        { id: "high", label: msg({ context: "reasoning level" })`High` },
-        { id: "xhigh", label: msg({ context: "reasoning level" })`Extra High` },
-        { id: "max", label: msg({ context: "reasoning level" })`Max` },
-      ],
-    },
-  ],
   [ProviderDriverKind.make("opencode")]: [
     {
       id: "variant",

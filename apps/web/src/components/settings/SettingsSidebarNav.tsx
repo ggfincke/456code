@@ -16,7 +16,6 @@ import {
   PanelsTopLeftIcon,
   KeyboardIcon,
   KeyRoundIcon,
-  MicIcon,
   PaletteIcon,
   SearchIcon,
   ServerIcon,
@@ -48,17 +47,13 @@ import { useSettingsSectionPrefetch } from "./useSettingsSectionPrefetch";
 import {
   searchSettings,
   revealSettingsSearchTarget,
-  settingsNavGroups,
+  SETTINGS_NAV_GROUPS,
   SETTINGS_NAV_LABELS,
   SETTINGS_SECTION_LABELS,
   type SettingsPath,
   type SettingsSearchItem,
 } from "./settingsSearch";
-import {
-  useAvailableSettingsSearchItems,
-  useHasMcpGatewayEnvironment,
-  useHasSecretProvidersEnvironment,
-} from "./useAvailableSettingsSearchItems";
+import { useAvailableSettingsSearchItems } from "./useAvailableSettingsSearchItems";
 import { handleSettingsSectionKeyDown } from "./settingsSectionNavigation";
 import { workspaceAreaProps } from "../../lib/workspaceFocus";
 
@@ -77,9 +72,9 @@ const SnapShotIcon = createLucideIcon("snap-shot", [
 const SETTINGS_SECTION_ICONS: Readonly<
   Record<SettingsPath, ComponentType<{ className?: string }>>
 > = {
+  "/settings/models": BotIcon,
   "/settings/general": Settings2Icon,
   "/settings/diagnostics": WrenchIcon,
-  "/settings/voice": MicIcon,
   "/settings/appearance": PaletteIcon,
   "/settings/chat": MessageSquareTextIcon,
   "/settings/diffs": FileDiffIcon,
@@ -104,8 +99,23 @@ const SETTINGS_SECTION_ICONS: Readonly<
 
 // Detail pages without a nav entry highlight the page that links to them.
 const SETTINGS_DETAIL_PAGE_PARENTS: Readonly<Record<string, SettingsPath>> = {
-  "/settings/diagnostics": "/settings/maintenance",
-  "/settings/open-source-licenses": "/settings/about",
+  "/settings/providers": "/settings/models",
+  "/settings/tools": "/settings/models",
+  "/settings/threads": "/settings/models",
+  "/settings/access": "/settings/connections",
+  "/settings/devices": "/settings/connections",
+  "/settings/secrets": "/settings/connections",
+  "/settings/worktrees": "/settings/projects",
+  "/settings/source-control": "/settings/projects",
+  "/settings/diffs": "/settings/projects",
+  "/settings/browser": "/settings/general",
+  "/settings/keybindings": "/settings/general",
+  "/settings/about": "/settings/general",
+  "/settings/labs": "/settings/general",
+  "/settings/maintenance": "/settings/general",
+  "/settings/snap-shot": "/settings/general",
+  "/settings/diagnostics": "/settings/general",
+  "/settings/open-source-licenses": "/settings/general",
 };
 
 function scrollResultIntoView(row: HTMLElement | null) {
@@ -134,10 +144,6 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
   const [activeResultIndex, setActiveResultIndex] = useState(0);
   const [scrollActiveResult, setScrollActiveResult] = useState(true);
   const searchableItems = useAvailableSettingsSearchItems();
-  const navGroups = settingsNavGroups(
-    useHasSecretProvidersEnvironment(),
-    useHasMcpGatewayEnvironment(),
-  );
   const results = searchSettings(query, searchableItems, m);
   const isSearching = query.trim().length > 0;
   const hasResults = results.length > 0;
@@ -433,7 +439,7 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
                   </SidebarMenu>
                 )}
                 <div onKeyDown={handleSettingsSectionKeyDown} className="flex flex-col gap-4">
-                  {navGroups.map((group, index) => (
+                  {SETTINGS_NAV_GROUPS.map((group, index) => (
                     <div
                       key={group.heading}
                       className="flex flex-col gap-1 max-md:border-t max-md:border-sidebar-border max-md:pt-4 max-md:first:border-t-0 max-md:first:pt-0"

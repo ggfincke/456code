@@ -35,12 +35,7 @@ import {
 import { formatEnvironmentQueryError } from "~/state/query";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { DeviceLoadingView } from "./DeviceLoadingView";
-import {
-  DeviceSetup,
-  deviceHubReadiness,
-  incompleteListings,
-  isAndroidDiscoveryUncertain,
-} from "./DeviceSetup";
+import { DeviceSetup, deviceHubReadiness, incompleteListings } from "./DeviceSetup";
 import { DeviceWorkspace } from "./DeviceWorkspace";
 import { trackUserDeviceOpen } from "../preview/agentOpenedPreviews";
 import { PreviewPanelShell, type PreviewPanelMode } from "../preview/PreviewPanelShell";
@@ -251,11 +246,6 @@ export function DevicePanel(props: {
         ]
       : [];
   });
-  const unavailablePlatforms = state.hosts.flatMap((host) =>
-    host.platforms
-      .filter((platform) => !platform.available)
-      .map((platform) => ({ ...platform, hostId: host.id, hostLabel: host.label })),
-  );
 
   if (loaded && (!state.onboardingCompleted || hostDisabled)) {
     return (
@@ -375,10 +365,13 @@ export function DevicePanel(props: {
                 {hostReady && grouped.length > 0 ? (
                   <div className="w-full space-y-6 text-left">
                     {grouped.map((group) => (
-                      <section key={group.platform} className="space-y-3">
-                        <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                          <Smartphone className="size-4 shrink-0" />
-                          <h3 className="font-medium">
+                      <details
+                        open={group.platform === "ios"}
+                        key={group.platform}
+                        className="space-y-3"
+                      >
+                        <summary className="cursor-pointer text-sm text-muted-foreground">
+                          <span className="font-medium">
                             {group.devices.some((device) => device.physical)
                               ? group.platform === "ios"
                                 ? gt`iOS Devices`
@@ -386,8 +379,8 @@ export function DevicePanel(props: {
                               : group.platform === "ios"
                                 ? gt`iOS Simulators`
                                 : gt`Android Emulators`}
-                          </h3>
-                        </div>
+                          </span>
+                        </summary>
                         <DiscoveryList>
                           {group.devices.map((device) => (
                             <div
@@ -458,20 +451,9 @@ export function DevicePanel(props: {
                             </div>
                           ))}
                         </DiscoveryList>
-                      </section>
+                      </details>
                     ))}
                   </div>
-                ) : null}
-                {hostReady &&
-                !isAndroidDiscoveryUncertain(state) &&
-                !state.devices.some((device) => device.platform === "android") &&
-                !unavailablePlatforms.some((platform) => platform.platform === "android") ? (
-                  <p className="max-w-sm text-xs">
-                    <T>
-                      No Android virtual devices found. Create one in Android Studio's Device
-                      Manager, then refresh.
-                    </T>
-                  </p>
                 ) : null}
                 {loaded && !hostBusy ? (
                   <div

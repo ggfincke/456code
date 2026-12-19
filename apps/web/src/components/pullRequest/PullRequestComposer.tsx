@@ -219,16 +219,12 @@ export function PullRequestComposer({
         {verdicts.length > 0 ? (
           <div hidden={mode !== "review"}>
             <PullRequestReviewForm
-              active={open && mode === "review"}
               environmentId={environmentId}
               reference={reference}
               headSha={shownHeadSha}
               completionScope={pullRequestCompletionScope(detail, environmentId, reference)}
               term={term}
               verdicts={verdicts}
-              requestChangesSummaryRequired={sourceControlClients
-                .get(detail.provider)
-                .reviewSummaryRequired("request-changes")}
               textareaRef={reviewRef}
               pending={reviewPending}
               onPendingChange={setReviewPending}
@@ -244,7 +240,6 @@ export function PullRequestComposer({
         {canComment ? (
           <div hidden={mode !== "comment"}>
             <PullRequestCommentForm
-              active={open && mode === "comment"}
               environmentId={environmentId}
               reference={reference}
               detail={detail}

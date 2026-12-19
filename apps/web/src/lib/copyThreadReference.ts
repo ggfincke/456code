@@ -314,7 +314,6 @@ export function resolveActiveReferenceCopyTarget(
       case "subagents":
       case "device":
       case "terminal":
-      case "workflow-run":
         break;
     }
   }

@@ -96,6 +96,7 @@ import { getProviderSummary } from "../settings/providerStatus";
 import { AddProviderInstanceDialog } from "../settings/AddProviderInstanceDialog";
 import { useDesktopCliCommand } from "../settings/CliCommandSettingsRow";
 import { TerminalViewport } from "../ThreadTerminalDrawer";
+import { isConfiguredAcpRegistryAgent } from "../settings/AddProviderInstanceDialog.logic";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import {
   AgentRowLayout,
@@ -458,6 +459,8 @@ function useWelcomeAgents(environmentId: EnvironmentId) {
 
 const isImportSource = Schema.is(AgentSessionSource);
 
+const COPILOT_NAME = "GitHub Copilot";
+const COPILOT_AGENT_ID = "github-copilot-cli";
 const ACP_REGISTRY_DRIVER_KIND = ProviderDriverKind.make("acpRegistry");
 
 /** The headline, with Set up all, and the agents: one first-class agent open at a time. */
@@ -488,7 +491,7 @@ function AgentsSection({
   const canManageProviders = useEnvironmentScope(environmentId, AuthProvidersManageScope);
   const [terminalSession, setTerminalSession] = useState<AgentTerminalSession | null>(null);
   const [moreOpen, setMoreOpen] = useState<boolean | null>(null);
-  const [addingProvider, setAddingProvider] = useState(false);
+  const [addingProvider, setAddingProvider] = useState<"featured" | "registry" | null>(null);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- asks the environment to refresh its provider list when the environment changes
   useEffect(() => {
@@ -667,9 +670,19 @@ function AgentsSection({
     );
   };
 
-  const everyAgent = [...firstClass, ...found, ...available];
+  const others = [...found, ...available];
+  const isCopilot = (provider: ServerProvider) => {
+    const instance = settings?.providerInstances[provider.instanceId];
+    return (
+      instance !== undefined &&
+      isConfiguredAcpRegistryAgent({ [provider.instanceId]: instance }, COPILOT_AGENT_ID)
+    );
+  };
+  const promoted = others.filter((provider) => provider.driver === "coral" || isCopilot(provider));
+  const more = others.filter((provider) => !promoted.includes(provider));
+  const everyAgent = [...firstClass, ...others];
   // With rows above it, the fold only adds agents; alone, it is where setup starts.
-  const listsAgents = firstClass.length > 0 || found.length > 0;
+  const listsAgents = firstClass.length > 0 || promoted.length > 0 || acpAllowed;
   const notes = [
     !canOperateTerminal && everyAgent.some((provider) => terminalStepOf(provider) !== null)
       ? gt`This connection cannot control terminals.`
@@ -728,7 +741,7 @@ function AgentsSection({
               settingsLink={(actionLabel) => settingsAction(provider, actionLabel)}
             />
           ))}
-          {found.map((provider) => (
+          {promoted.map((provider) => (
             <AgentRow
               key={provider.instanceId}
               provider={provider}
@@ -736,7 +749,28 @@ function AgentsSection({
               action={actionFor(provider)}
             />
           ))}
-          {checking && firstClass.length === 0 && found.length === 0 ? (
+          {acpAllowed && !promoted.some(isCopilot) ? (
+            <div className="flex min-h-10 items-center gap-3">
+              <RowIcon>
+                <ProviderInstanceIcon
+                  driverKind={ACP_REGISTRY_DRIVER_KIND}
+                  displayName={COPILOT_NAME}
+                  acpRegistryAgentId={COPILOT_AGENT_ID}
+                  iconClassName="size-4"
+                />
+              </RowIcon>
+              <span className="flex-1 text-sm">{COPILOT_NAME}</span>
+              <Button
+                size="xs"
+                variant="outline"
+                disabled={!canManageProviders}
+                onClick={() => setAddingProvider("featured")}
+              >
+                <T>Add provider</T>
+              </Button>
+            </div>
+          ) : null}
+          {checking && firstClass.length === 0 && promoted.length === 0 ? (
             <p className="text-sm leading-10 text-muted-foreground">
               <T>
                 Checking <Var>{label}</Var>…
@@ -759,14 +793,14 @@ function AgentsSection({
                   listsAgents ? "text-muted-foreground" : "text-foreground",
                 )}
               >
-                {listsAgents ? gt`Add more agents` : gt`Set up an agent`}
+                {listsAgents ? gt`More providers` : gt`Set up an agent`}
               </span>
-              {showMore ? null : <AgentLogoStack providers={available} acp={acpAllowed} />}
+              {showMore ? null : <AgentLogoStack providers={more} acp={acpAllowed} />}
               <ChevronDownIcon className="ml-auto size-4 text-muted-foreground group-data-panel-open:rotate-180" />
             </CollapsibleTrigger>
             <CollapsiblePanel>
               <div className="grid grid-cols-1 gap-x-8 sm:grid-cols-2">
-                {available.map((provider) => (
+                {more.map((provider) => (
                   <AgentRow
                     key={provider.instanceId}
                     provider={provider}
@@ -788,7 +822,7 @@ function AgentsSection({
                     size="xs"
                     variant="outline"
                     disabled={!canManageProviders}
-                    onClick={() => setAddingProvider(true)}
+                    onClick={() => setAddingProvider("registry")}
                   >
                     <T>Browse</T>
                   </Button>
@@ -815,12 +849,14 @@ function AgentsSection({
               open
               environmentId={environmentId}
               environmentLabel={label}
-              showMoreProviders
-              onOpenChange={setAddingProvider}
+              showMoreProviders={addingProvider === "registry"}
+              onOpenChange={(open) => {
+                if (!open) setAddingProvider(null);
+              }}
               offerChatGptAccount={false}
               onCreated={(_instanceId, driver) => {
                 void refreshProviders({ environmentId, input: {} });
-                // A new Claude Code, Codex, or Pi instance can bring more history to import.
+                // A new Claude Code or Codex instance can bring more history to import.
                 if (isImportSource(driver)) onImportSourceEnabled();
               }}
             />
@@ -1165,7 +1201,7 @@ function AgentRow({
   readonly provider: ServerProvider;
   readonly state: ReturnType<typeof welcomeAgentState>;
   readonly action?: ReactNode;
-  // A row in the "Add more agents" grid: the button carries the state, so no detail line.
+  // A row in the "More providers" grid: the button carries the state, so no detail line.
   readonly compact?: boolean;
 }) {
   const messages = useMessages();
@@ -1878,7 +1914,6 @@ function ImportCandidateRow({
 const IMPORT_SOURCE_NAMES: Record<AgentSessionSource, string> = {
   claudeAgent: "Claude Code",
   codex: "Codex",
-  pi: "Pi",
 };
 // The scan reads only agents that are turned on, so name only those.
 function useImportSourcesLabel(environmentId: EnvironmentId) {

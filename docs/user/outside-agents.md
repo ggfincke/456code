@@ -9,23 +9,14 @@ in once, and you choose what it may do.
 ## Add 456code to an assistant app
 
 Open the command palette (`Cmd/Ctrl+K`) and choose **Use 456code in another
-app (MCP)**, or use the button in **Settings → Sharing & access**. Pick the
-app, choose what it may do, and follow the step for that app. Assistants like
-Poke and Claude run in the cloud, so they can only reach an environment you
-connect to over an `https` address they can reach, such as Tailscale Funnel.
-The option is unavailable otherwise.
 
 The wizard gives you a code for the access level you selected. Paste it on the
 environment's sign-in page. A code works once, for 5 minutes, and approves only
 that level.
 
-For an app that is not listed, choose **Something else…**, add a remote MCP
-server with OAuth in that app, and paste the URL. Apps that require their own
-client ID cannot connect.
-
 ## Get the MCP URL
 
-In **Settings → Environments**, open a saved environment's menu and choose
+In **Settings → Hosts & devices → Environments**, open a saved environment's menu and choose
 **Copy MCP URL**. The URL is the environment's address followed by `/mcp`, for
 example:
 
@@ -58,7 +49,7 @@ The page names the agent and where its access goes:
   Anyone who runs that service gets the access.
 
 Only approve a sign-in you just started. To approve, enter a code from
-**Use 456code in another app (MCP)**, **Settings → Sharing & access**, or
+**Use 456code in another app (MCP)**. Choose the access level, then paste the URL into the assistant as a remote MCP server with OAuth. The assistant must be able to reach your environment.
 `t3 auth pairing create` on the host. A browser already signed in to the
 environment with permission to manage access can approve without a code.
 
@@ -71,11 +62,7 @@ policy. Approving without a code starts at **Read only**:
   the available providers and models. It cannot change anything.
 - **Supervised** through **Full access** also let it start, message and stop
   threads in every project. A thread it starts or steers cannot run with more
-  permissions than the mode you chose. [Workflow runs](workflows.md) choose
-  their own modes, so only **Full access** (or the highest mode your
-  organization's policy allows) can start, answer, resume or cancel them,
-  change what workflows store, or read webhook paths. Lower modes can still
-  read runs.
+  permissions than the mode you chose.
 
 ## What outside agents can call
 
@@ -135,11 +122,7 @@ Agents without OAuth support cannot connect.
 A bot that supports MCP Events (`io.modelcontextprotocol/events`) can learn
 when something happens without reading threads over and over: a turn ended, an
 agent waits on a person, a guest asked something, a watched pull request woke
-its thread. [Workflow runs](workflows.md) are events too: a run started, paused,
-resumed or ended, or waits on a person. A bot can poll, stream, or receive each
-event type by webhook, narrowed to projects and threads or to workflows and
-runs; runs another run started are left out unless asked for, as subagent
-threads are, and narrowing thread events to a run picks out its agent steps.
+its thread. A bot can poll, stream, or receive events by webhook, filtered by project or thread.
 The environment keeps its latest 1,000 milestones in memory, so a bot that was
 away longer, or reconnects after a restart, is told some may be missing and
 should reread what it cares about. Webhooks go only to public `https` addresses,
@@ -190,6 +173,6 @@ result that always includes the thread id.
 
 ## Remove an agent
 
-Approved agents appear under **Settings → Sharing & access** like other clients.
+Approved agents appear under **Settings → Hosts & devices → Sharing & access** like other clients.
 Revoke one there to cut off its access immediately. A sign-in lasts 30 days;
 after that the agent asks you to approve it again.

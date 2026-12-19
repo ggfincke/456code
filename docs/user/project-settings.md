@@ -1,5 +1,7 @@
 # Settings and project overrides
 
+Open **Settings → Models & agents** to change the default model, effort, permissions and workspace for new threads. Open **Accounts & models** to manage providers. Search Settings to go straight to less common controls.
+
 On web and desktop, the "Applying settings for …" sentence at the top of Settings pages picks
 the project and environment a change applies to. Pages that only hold device preferences, such as
 Appearance, don't show it. They start at **All projects** and **All environments**
@@ -29,7 +31,7 @@ again.
 Providers and diagnostics are per machine: they show one environment at a time, the primary
 one until you pick another. Every other setting fans out to the selection.
 
-With a project selected, a provider's switch in **Settings → Providers** turns it on or off for
+With a project selected, a provider's switch in **Settings → Models & agents → Accounts & models** turns it on or off for
 that project only, in either direction: a provider off on the machine can be used in one project,
 and one on everywhere can be kept out of another. That project's model pickers follow the switch,
 and no new turn there can start on a provider it turned off, including queued messages and
@@ -37,13 +39,13 @@ follow-ups from delegated tasks. A turn already running when the switch flips fi
 task's result still lands in its parent thread, which sees it on its next turn. Reset returns the project to the
 machine's setting. Every other provider setting stays per machine.
 
-On mobile, open **Settings** and use the filter in its header to choose connected environments
+On mobile, open **Settings → Models & agents → New threads** for defaults. Use the filter in its header to choose connected environments
 and a project. The filter stays available in server-setting pages. With **All projects** selected,
-the server-setting pages, such as Threads (with its auto-archive controls), Source control &
+the server-setting pages, such as New threads (with its auto-archive controls), Source control &
 issues and Worktrees, edit the selected environments' defaults. Choosing a project edits its
 overrides on the selected environments. Use **Use defaults** in a page to remove that page's
 project overrides.
-Open **Settings → Projects** to rename the project across its selected
+Open **Settings → Projects & Git** to rename the project across its selected
 connected checkouts and see where those checkouts live.
 Settings that are environment-wide stay read-only while a project is selected. When selected
 targets disagree, a control shows **Mixed** until you choose one value. Appearance, keyboard,
@@ -60,19 +62,19 @@ Pinned projects come first in the project pickers: the project picker on a new t
 new-thread list, the command palette, the sidebar project filter, and mobile. In the boring sidebar, pinned projects get the top
 folders, even with no active threads. Pin or unpin a project from its row in any of those lists,
 or press the thread pin shortcut (`mod+shift+p` by default) on the highlighted row. **Pin
-project** in the command palette and **Settings → Projects** work too. A list keeps its order
+project** in the command palette and **Settings → Projects & Git** work too. A list keeps its order
 while it is open, so a new pin moves up the next time you open it.
 
-Archive a project you are done with in **Settings → Projects**. It leaves the project pickers.
+Archive a project you are done with in **Settings → Projects & Git**. It leaves the project pickers.
 Its threads, settings, and files stay as they are, and archived projects still show in the
 Settings project list, marked **Archived**. Choose one there and select **Unarchive** to bring it
-back. On mobile, both are in **Settings → Projects → Organize**.
+back. On mobile, both are in **Settings → Projects & Git → Projects → Organize**.
 
 A project on several machines must have every machine connected to pin or archive it.
 
 ## Worktree branch names
 
-In **Settings → Worktrees → Worktree branch naming**, choose a static prefix,
+In **Settings → Projects & Git → Worktrees → Worktree branch naming**, choose a static prefix,
 a model-selected semantic prefix such as `feat/` or `fix/`, or custom instructions
 for the complete name. Semantic is the default. A trailing slash on a static prefix is
 optional, and an empty prefix adds nothing. Invalid characters in a static prefix
@@ -106,82 +108,16 @@ Deleting a thread also deletes tasks that post into that thread. Tasks that star
 a new thread on each run survive deletion of their previous threads.
 
 You can edit, pause, resume, run immediately, or delete a task from the list.
-Webhook tasks only run when their URL is called, so they can't be run
-immediately.
 Leaving an edited form asks before discarding unsaved changes.
-
-## Webhook automations
-
-In **Settings → Scheduled tasks**, choose **On webhook**
-as a task's schedule to run it whenever another service calls its URL, such as
-GitHub on a new pull request or a CI job that failed. After you save the task,
-copy its URL from the editor. The URL uses the address your client connects to,
-so the sender must be able to reach the environment there, for example over
-Tailscale or your own proxy. **Rotate** replaces the URL and the old one stops
-working.
-
-The prompt decides what the agent sees. Placeholders pull values out of the
-request: `{{body.path}}` for a JSON or form field, `{{headers.name}}`,
-`{{query.name}}`, `{{body}}` for the raw body, and `{{request}}` for everything.
-For example, `Review this PR: {{body.pull_request.html_url}}` sends only the
-pull request link. A placeholder with no value is left empty.
-
-Each value reaches the agent wrapped in `<webhook-data-…>` tags and marked as
-untrusted request data. This helps the agent tell it apart from your
-instructions, but it doesn't guarantee the agent ignores what the text says.
-Inside a value, every `$`, other currency sign and `@`, and a `/` that starts
-a lone word, gets an invisible character after it, so mentions like `$skill`,
-`@file` and `/command` don't act. Text copied from a value, such as an email
-address or a command, carries that character too. Without a signature, anyone
-with the URL can start a run with any content. A signature only proves which
-service sent the request: a GitHub payload still carries text written by any
-GitHub user.
-
-For GitHub, turn on **Require signature**, keep the header
-`x-hub-signature-256`, hex encoding and the `sha256=` prefix, and enter the
-same secret in the repository's webhook settings with content type
-`application/json`. Requests without a valid signature are rejected. Set this
-up on desktop or web; mobile keeps an existing signature check but can't turn
-one on.
-
-To run only for some requests, add **Filters**. Each one tests a value named
-like a placeholder, without the braces, such as `headers.x-github-event` equals
-`pull_request` or `body.action` is one of `opened, reopened`. A task runs only
-when every filter matches; other requests are answered normally, logged as
-**Filtered** with the first filter that failed, and start nothing. Values
-compare as text, and a value that is an object or a list only passes
-**exists**. Separate **is one of** values with commas; a value can't contain
-a comma or start or end with a space.
-
-To suppress repeated deliveries, set a **Duplicate request key** template, such as
-`{{headers.delivery-id}}`. The same key is ignored for seven days per task.
-To combine a burst, set a **Coalesce key**, such as `{{body.id}}`, and a window
-of 10–3600 seconds (120 by default). One run uses the latest body, headers,
-and query when the window from the first delivery closes; later requests
-do not extend it. Pending windows survive a server restart. Keys must contain
-request placeholders; if any placeholder is missing, or the render is empty,
-that key's rule is skipped. Clear the templates to turn dedupe off.
-
-Duplicate and coalesced log entries share a limit of 10 per task per minute.
-Additional deliveries are accepted without a log entry, and coalesced deliveries
-always replace the persisted payload. Coalesced updates count toward a separate
-60-per-minute validation limit; exceeding it receives HTTP 429.
-
-On desktop and web, pick **Deliveries** from a task's menu to see recent
-requests and the prompt each one produced.
-
-If the environment is offline, the sender gets an error and nothing runs;
-redeliver from the sender, such as GitHub's **Recent Deliveries**, once it is
-back.
 
 ## Defaults and inheritance
 
-Threads contains the model and workspace for new threads. Browser controls agent browser
+Models & agents contains the defaults for new threads. Browser controls agent browser
 access. Source control & issues contains automatic pull, the default pull request merge method and text
 generation. The same rows edit environment defaults or project overrides depending on the
 project crumb.
 
-The Projects category, under Code, holds the project's name, icon, actions,
+**Projects & Git** holds the project's name, icon, actions,
 checkouts and removal. Actions belong to a project: editing them creates the project's own list
 on each selected environment, and reset returns to the environment's shared list. A project's
 `t3.json` actions can be imported there. When a project has several checkouts on one environment,
@@ -193,7 +129,7 @@ built-in default. Leave a setting on **Inherit** to let the next tier decide.
 Browser access changes apply when an agent session next starts.
 
 New worktrees initialize git submodules recursively. If that step is slow because the repository
-declares many nested submodules, set **Submodules** in **Settings → Worktrees** under Advanced (with the project
+declares many nested submodules, set **Submodules** in **Settings → Projects & Git → Worktrees** under Advanced (with the project
 selected to override it there) to **Top level only** to stop at the ones the repository declares
 itself, or **Skip** to leave them for a setup script. It resolves in the same order as the
 workspace default: a `"worktreeSubmodules"` value in the `t3.json` of the branch being checked out
@@ -211,7 +147,7 @@ This needs Git 2.35 or newer.
 ## Worktree location
 
 New worktrees go in the `worktrees` folder of the T3 home directory. To put them somewhere else,
-such as another drive, set **Settings → Worktrees → Worktree location** to an absolute path like
+such as another drive, set **Settings → Projects & Git → Worktrees → Worktree location** to an absolute path like
 `D:\worktrees` or `~/worktrees`. The setting is per machine. Existing worktrees stay where they
 are, and cleanup covers both the default folder and the custom one.
 
@@ -230,7 +166,7 @@ repositories whose checkout settings changed.
 
 ## Storage cleanup
 
-Open **Settings → Worktrees → Cleanup** to enable automatic cleanup on one machine or all connected
+Open **Settings → Projects & Git → Worktrees → Cleanup** to enable automatic cleanup on one machine or all connected
 environments. Policies are off by default and run on the server at startup, when changed, and
 hourly. Offline machines keep their existing policies.
 
@@ -292,7 +228,7 @@ Japanese, or Korean character uses only that character, so `健康顾问` become
 
 In Source control & issues, enable **Automatically pull** to keep the default-branch checkout up to date
 with its configured upstream. Choose an environment to set the default or a project to override it.
-On mobile, use **Settings → Source control & issues** to change selected environment defaults or project overrides.
+On mobile, use **Settings → Projects & Git → Source control & issues** to change selected environment defaults or project overrides.
 
 456code only pulls when it can fast-forward and the checkout has no changed files, untracked files,
 or local commits. It skips checkouts on another branch or without an upstream. If a checkout has

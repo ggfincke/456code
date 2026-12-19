@@ -765,7 +765,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
     };
   })();
 
-  // A provider whose models run on several backends, such as fx, lists each
+  // A provider whose models run on several backends lists each
   // backend as a collapsible heading. Search and Favorites stay flat.
   const subProviderSections = (() => {
     const subProviders =

@@ -472,13 +472,14 @@ function LinkRequestDialog(props: {
                         <span className="block text-xs text-muted-foreground">
                           {unnamed ? (
                             <T>
-                              Create a link on a machine: Settings → Sharing & access → Authorized
-                              clients → Create link, then paste its code here.
+                              Create a link on a machine: Settings → Hosts & devices → Sharing &
+                              access → Authorized clients → Create link, then paste its code here.
                             </T>
                           ) : (
                             <T>
-                              Create a link on <Var>{targetName}</Var>: Settings → Sharing & access
-                              → Authorized clients → Create link, then paste its code here.
+                              Create a link on <Var>{targetName}</Var>: Settings → Hosts & devices →
+                              Sharing & access → Authorized clients → Create link, then paste its
+                              code here.
                             </T>
                           )}
                         </span>
@@ -493,7 +494,7 @@ function LinkRequestDialog(props: {
               <p className="text-xs text-muted-foreground">
                 <T>
                   This environment is already linked to <Var>{targetName}</Var>. The agent can use
-                  that link as it is; change its access in Settings → Environments.
+                  that link. Change its access in Settings → Hosts & devices.
                 </T>
               </p>
             ) : null}

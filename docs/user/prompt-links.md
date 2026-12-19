@@ -40,8 +40,7 @@ Encode the prompt for a URL. In JavaScript, use `encodeURIComponent`.
   worktree. 456code checks the code out only after you confirm, because the checkout runs your
   setup script on it.
 
-`repo` and `pr` URLs work on any source control host 456code supports, such as GitLab or Bitbucket
-Cloud. Links to other hosts are refused, and a repository off GitHub is always shown with its host.
+`repo` and `pr` links support GitHub URLs.
 
 A thread link with a prompt, such as `code456-thin://threads/<environment>/<thread>?prompt=…`,
 puts the prompt in that thread's composer. If you already typed a draft there, 456code asks

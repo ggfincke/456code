@@ -4,7 +4,7 @@
 
 ## Set up Claude Code
 
-Click **Set up** next to Claude Code on the Welcome page, or open Claude Code in **Settings → Providers**. 456code installs Claude Code with Anthropic's installer if it is missing, then starts Claude Code's own sign-in.
+Click **Set up** next to Claude Code on the Welcome page, or open Claude Code in **Settings → Models & agents → Accounts & models**. 456code installs Claude Code with Anthropic's installer if it is missing, then starts Claude Code's own sign-in.
 
 - Sign-in happens at claude.ai in your browser. 456code never asks for your Claude password.
 - **Another device**: claude.ai shows a code after you sign in. Paste it into 456code.
@@ -20,7 +20,7 @@ mkdir -p ~/.claude_personal
 CLAUDE_CONFIG_DIR=~/.claude_personal claude auth login
 ```
 
-Add a second Claude instance in **Settings → Providers** (or **Add Claude account** on mobile) pointing **CLAUDE_CONFIG_DIR path** to `~/.claude_personal` (leave empty for the default directory). Always use `CLAUDE_CONFIG_DIR` rather than `HOME` so system keychain paths stay intact.
+Add a second Claude instance in **Settings → Models & agents → Accounts & models** (or **Add Claude account** on mobile) pointing **CLAUDE_CONFIG_DIR path** to `~/.claude_personal` (leave empty for the default directory). Always use `CLAUDE_CONFIG_DIR` rather than `HOME` so system keychain paths stay intact.
 
 - Existing threads can only switch between Claude instances sharing the same config directory.
 - Put API keys and endpoint overrides in **Environment variables** (not **Launch arguments**).
@@ -30,7 +30,7 @@ Add a second Claude instance in **Settings → Providers** (or **Add Claude acco
 
 - **Auto-compact threshold**: Set **Auto-compact after** (`100000`–`1000000` tokens) in the Claude instance settings to trigger summarization earlier without changing the model's context window.
 - **Manual compaction**: Send `/compact` in chat.
-- **Idle compaction (>200k tokens)**: Configure **Settings → Providers → Advanced → Compact idle threads** (overridable per instance):
+- **Idle compaction (>200k tokens)**: Configure **Settings → Models & agents → Accounts & models → Advanced → Compact idle threads** (overridable per instance):
   - **When you return** (default): Shows a **Compact** chip next to Send once Claude's prompt cache expires (~1 hour on subscriptions, 5 min on API/Bedrock/Vertex). Click it to switch to **Keep** if you want full history.
   - **Before the cache expires (beta)**: Automatically sends `/compact` shortly before the cache expires while history is still cached (falls back to **When you return** if missed).
   - **Never**: Disables idle compaction prompts.

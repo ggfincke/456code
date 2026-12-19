@@ -23,7 +23,7 @@ export type SettingsPath =
   | "/settings/projects"
   | "/settings/general"
   | "/settings/diagnostics"
-  | "/settings/voice"
+  | "/settings/models"
   | "/settings/appearance"
   | "/settings/chat"
   | "/settings/diffs"
@@ -97,10 +97,10 @@ export interface SettingsSearchAvailability {
 
 export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/diagnostics": msg("Diagnostics"),
-  "/settings/projects": msg("Projects"),
-  "/settings/general": msg("General"),
+  "/settings/projects": msg("Projects & Git"),
+  "/settings/general": msg("App"),
   "/settings/appearance": msg("Appearance"),
-  "/settings/chat": msg("Chat"),
+  "/settings/chat": msg("Chat & alerts"),
   "/settings/diffs": msg("Diffs & pull requests"),
   "/settings/keybindings": msg("Keybindings"),
   "/settings/snap-shot": msg("SnapShots"),
@@ -112,13 +112,13 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/tools": msg("Tools"),
   "/settings/source-control": msg("Source control & issues"),
   "/settings/worktrees": msg("Worktrees"),
-  "/settings/connections": msg("Environments"),
+  "/settings/connections": msg("Hosts & devices"),
   "/settings/access": msg("Sharing & access"),
   "/settings/secrets": msg("Secrets"),
   "/settings/maintenance": msg("Maintenance"),
   "/settings/labs": msg("Labs"),
   "/settings/about": msg("About"),
-  "/settings/voice": msg("Voice"),
+  "/settings/models": msg("Models & agents"),
 };
 
 /** Sidebar labels; an entry of its own lets a translator shorten one below its page title. */
@@ -135,72 +135,23 @@ type SettingsNavGroup = {
 };
 
 /** Sidebar order. A group with a hidden heading is set apart on screen by space alone. */
-const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
+export const SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
+  {
+    heading: msg("Agents"),
+    headingHidden: true,
+    paths: ["/settings/models", "/settings/connections"],
+  },
+  {
+    heading: msg("Projects"),
+    headingHidden: true,
+    paths: ["/settings/projects", "/settings/scheduled-tasks"],
+  },
   {
     heading: msg("Preferences"),
     headingHidden: true,
-    paths: [
-      "/settings/general",
-      "/settings/appearance",
-      "/settings/chat",
-      "/settings/diffs",
-      "/settings/keybindings",
-      "/settings/voice",
-      "/settings/snap-shot",
-    ],
-  },
-  {
-    heading: msg("Agents"),
-    paths: [
-      "/settings/providers",
-      "/settings/tools",
-      "/settings/threads",
-      "/settings/browser",
-      "/settings/devices",
-      "/settings/scheduled-tasks",
-    ],
-  },
-  {
-    heading: msg("Code"),
-    paths: ["/settings/projects", "/settings/source-control", "/settings/worktrees"],
-  },
-  {
-    heading: msg("Connections"),
-    paths: ["/settings/connections", "/settings/access", "/settings/secrets"],
-  },
-  {
-    heading: msg("More"),
-    headingHidden: true,
-    paths: ["/settings/maintenance", "/settings/labs", "/settings/about"],
+    paths: ["/settings/chat", "/settings/appearance", "/settings/general"],
   },
 ];
-
-/**
- * Sidebar groups. Secrets shows only when some environment's server enables secret providers, and
- * Tools only when some environment has the Labs MCP gateway on.
- */
-export function settingsNavGroups(
-  hasSecretProvidersEnvironment: boolean,
-  hasMcpGatewayEnvironment: boolean,
-) {
-  return NAV_GROUPS_BY_AVAILABILITY[
-    `${hasSecretProvidersEnvironment ? 1 : 0}${hasMcpGatewayEnvironment ? 1 : 0}`
-  ]!;
-}
-
-const navGroupsWithout = (hidden: ReadonlySet<string>) =>
-  ALL_SETTINGS_NAV_GROUPS.map((group) => ({
-    ...group,
-    paths: group.paths.filter((path) => !hidden.has(path)),
-  }));
-
-/** Built once per combination, so the sidebar gets a stable list. */
-const NAV_GROUPS_BY_AVAILABILITY: Readonly<Record<string, ReturnType<typeof navGroupsWithout>>> = {
-  "11": navGroupsWithout(new Set()),
-  "10": navGroupsWithout(new Set(["/settings/tools"])),
-  "01": navGroupsWithout(new Set(["/settings/secrets"])),
-  "00": navGroupsWithout(new Set(["/settings/secrets", "/settings/tools"])),
-};
 
 export function keybindingSearchAnchorId<Command extends KeybindingCommand>(command: Command) {
   return `keybinding-${command}` as const;
@@ -343,7 +294,7 @@ const SETTINGS_SEARCH_ITEMS = [
   {
     id: "default-model",
     title: msg("Default model"),
-    to: "/settings/threads",
+    to: "/settings/models",
     scope: "project-defaults",
     searchTerms: [msg("new thread project provider reasoning effort")],
   },
@@ -358,7 +309,7 @@ const SETTINGS_SEARCH_ITEMS = [
   {
     id: "default-permissions",
     title: msg("Permissions"),
-    to: "/settings/threads",
+    to: "/settings/models",
     scope: "project-defaults",
     searchTerms: [
       msg("new thread default runtime mode supervised approvals auto accept edits full access"),
@@ -615,28 +566,12 @@ const SETTINGS_SEARCH_ITEMS = [
     ],
   },
   {
-    id: "workflows-beta",
-    title: msg("Workflows"),
-    to: "/settings/labs",
-    scope: "environment-defaults",
-    searchTerms: [msg("beta workflow durable runs automation steps schedule webhook folder")],
-  },
-  {
-    id: "workflow-skipped-runs",
-    title: msg("Skipped runs kept"),
-    to: "/settings/labs",
-    // Shown only while workflows are on, so search lands on the switch that turns them on.
-    targetId: "workflows-beta",
-    scope: "environment-defaults",
-    searchTerms: [msg("workflow history retention delete old skipped runs webhook")],
-  },
-  {
     id: "background-compaction-beta",
     title: msg("Background compaction"),
     to: "/settings/labs",
     scope: "environment-defaults",
     searchTerms: [
-      msg("beta compact compaction context window summarize pause codex claude pi opencode"),
+      msg("beta compact compaction context window summarize pause codex claude opencode"),
     ],
   },
   {
@@ -647,146 +582,12 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("beta mcp server gateway sign in oauth token claude codex connector proxy")],
   },
   {
-    id: "simlock-hosts",
-    title: msg("Simlock device hosts (alpha)"),
-    to: "/settings/labs",
-    scope: "environment-defaults",
-    searchTerms: [
-      msg("beta alpha simlock callstack simulator emulator ios android pool lease gateway"),
-    ],
-  },
-  {
     id: "worktree-fast-checkout",
     title: msg("Fast worktree checkout"),
     to: "/settings/labs",
     scope: "environment",
     fastWorktreeCheckoutOnly: true,
     searchTerms: [msg("beta fast worktree checkout clone apfs copy-on-write cache macos speed")],
-  },
-  {
-    id: "voice-transcription-destination",
-    title: msg("Transcribe with"),
-    to: "/settings/voice",
-    searchTerms: [
-      msg(
-        "send microphone audio dictation destination speech voice stt transcription environment machine consent privacy cloud OpenAI Grok OpenRouter",
-      ),
-    ],
-  },
-  {
-    id: "read-aloud",
-    title: msg("Read aloud"),
-    to: "/settings/voice",
-    searchTerms: [
-      msg("tts text to speech speak read aloud Grok OpenRouter ElevenLabs voice playback"),
-    ],
-  },
-  {
-    id: "voice-microphone",
-    title: msg("Microphone"),
-    to: "/settings/voice",
-    searchTerms: [msg("mic input audio device order priority preferred")],
-  },
-  {
-    id: "dictation-shortcut-mode",
-    title: msg("Dictation shortcut"),
-    to: "/settings/voice",
-    searchTerms: [msg("speech voice keyboard hotkey hold toggle auto")],
-  },
-  {
-    id: "speech-language",
-    title: msg("Transcription language"),
-    to: "/settings/voice",
-    searchTerms: [msg("speech voice translate english auto detect")],
-  },
-  {
-    id: "speech-dictionary",
-    title: msg("Dictionary"),
-    to: "/settings/voice",
-    searchTerms: [
-      msg("Your dictionary"),
-      msg("speech voice transcription vocabulary names glossary alias"),
-    ],
-  },
-  {
-    id: "speech-project-dictionary",
-    title: msg("Project dictionary"),
-    to: "/settings/voice",
-    scope: "project-defaults",
-    searchTerms: [
-      msg("Shared dictionary"),
-      msg("speech voice transcription vocabulary shared dictionary team environment glossary"),
-    ],
-  },
-  {
-    id: "speech-post-processing-model",
-    title: msg("Cleanup model"),
-    to: "/settings/voice",
-    scope: "environment",
-    searchTerms: [msg("speech voice transcript cleanup provider model post-processing")],
-  },
-  {
-    id: "speech-correction-word",
-    title: msg("Correction cue"),
-    to: "/settings/voice",
-    searchTerms: [msg("speech voice cleanup sorry scratch that fix mistake")],
-  },
-  {
-    id: "speech-silence-filtering",
-    title: msg("Silence filtering"),
-    to: "/settings/voice",
-    searchTerms: [msg("voice speech vad silero pauses noise")],
-  },
-  {
-    id: "remove-filler-words",
-    title: msg("Remove filler words"),
-    to: "/settings/voice",
-    searchTerms: [msg("voice speech transcription hesitation um uh cleanup")],
-  },
-  {
-    id: "speech-post-processing",
-    title: msg("Clean up transcripts"),
-    to: "/settings/voice",
-    searchTerms: [
-      msg("Cleanup"),
-      msg("speech transcription polish clean provider prompt post-processing"),
-    ],
-  },
-  {
-    id: "speech-models",
-    title: msg("Transcription models"),
-    to: "/settings/voice",
-    searchTerms: [
-      msg(
-        "speech voice stt download whisper parakeet canary moonshine accuracy speed benchmark languages",
-      ),
-    ],
-  },
-  {
-    id: "speech-hardware",
-    title: msg("Transcription hardware and model unloading"),
-    to: "/settings/voice",
-    searchTerms: [msg("speech voice stt advanced gpu cpu acceleration memory unload idle")],
-  },
-  {
-    id: "speech-streaming",
-    title: msg("Streaming transcription"),
-    to: "/settings/voice",
-    searchTerms: [
-      msg("speech voice stt advanced native live preview batch after stopping slow lag"),
-    ],
-  },
-  {
-    id: "microphone-test",
-    title: msg("Test microphone"),
-    to: "/settings/voice",
-    searchTerms: [msg("test mic audio playback loopback record input level")],
-  },
-  {
-    id: "transcription-test",
-    title: msg("Test model"),
-    to: "/settings/voice",
-    searchTerms: [msg("test voice speech model transcription recognition")],
   },
   {
     id: "auto-settle-inactive-threads",
@@ -832,13 +633,13 @@ const SETTINGS_SEARCH_ITEMS = [
   {
     id: "thread-notifications",
     title: msg("Thread notifications"),
-    to: "/settings/general",
+    to: "/settings/chat",
     searchTerms: [msg("notification sound alert completion input approval desktop")],
   },
   {
     id: "in-app-notifications",
     title: msg("In-app notifications"),
-    to: "/settings/general",
+    to: "/settings/chat",
     searchTerms: [msg("notification toast popup completion input approval failure")],
   },
   {
@@ -929,7 +730,9 @@ const SETTINGS_SEARCH_ITEMS = [
     id: "provider-update-checks",
     title: msg("Provider update checks"),
     to: "/settings/maintenance",
-    searchTerms: [msg("installed cli versions newer available codex claude fx kiro opencode")],
+    searchTerms: [
+      msg("installed cli versions newer available codex claude coral copilot muse opencode"),
+    ],
     scope: "environment-defaults",
   },
   {
@@ -964,7 +767,7 @@ const SETTINGS_SEARCH_ITEMS = [
   {
     id: "new-threads",
     title: msg("New threads"),
-    to: "/settings/threads",
+    to: "/settings/models",
     scope: "project-defaults",
     searchTerms: [msg("default workspace mode draft local worktree")],
   },
@@ -1181,7 +984,7 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [
       msg("ChatGPT account"),
       msg(
-        "agents cli codex claude fx kiro opencode antigravity google sign in sign out install subscription instances authentication api key models configuration binary path config directory codex_home shadow home endpoint arguments environment variables display name accent color custom favorite hidden auto compact native sessions import resume",
+        "agents cli codex claude coral copilot muse opencode antigravity google sign in sign out install subscription instances authentication api key models configuration binary path config directory codex_home shadow home endpoint arguments environment variables display name accent color custom favorite hidden auto compact native sessions import resume",
       ),
     ],
   },
@@ -1231,7 +1034,7 @@ const SETTINGS_SEARCH_ITEMS = [
     // One entry: Found in your agents is hidden from connections that can't add servers.
     searchTerms: [
       msg("tools mcp server add edit remove sign in sign out oauth gateway connector token revoke"),
-      msg("import mcp servers claude codex grok cursor kiro antigravity config"),
+      msg("import mcp servers claude codex grok cursor antigravity config"),
     ],
   },
   {
@@ -1245,11 +1048,7 @@ const SETTINGS_SEARCH_ITEMS = [
     id: "device-sources",
     title: msg("Device sources"),
     to: "/settings/devices",
-    searchTerms: [
-      msg(
-        "device hosts ssh remote mac mini identity key connection eas expo cloud simlock pool gateway local simulators",
-      ),
-    ],
+    searchTerms: [msg("device hosts ssh remote mac mini identity key connection local simulators")],
   },
   {
     id: "agent-device-access",
@@ -1374,7 +1173,7 @@ const SETTINGS_SEARCH_ITEMS = [
     title: msg("Issue trackers"),
     to: "/settings/source-control",
     scope: "environment-defaults",
-    searchTerms: [msg("linear jira issues tracker team api key connect bind project")],
+    searchTerms: [msg("linear issues tracker team api key connect bind project")],
   },
   {
     id: "source-control",
@@ -1616,7 +1415,7 @@ const SETTINGS_CATEGORY_SCOPES: Readonly<Record<SettingsPath, SettingsSearchScop
   "/settings/diagnostics": "environment",
   "/settings/projects": "project",
   "/settings/general": null,
-  "/settings/voice": null,
+  "/settings/models": null,
   "/settings/appearance": null,
   "/settings/chat": null,
   "/settings/diffs": null,
@@ -1645,6 +1444,7 @@ const RENAMED_SETTINGS_PATHS: ReadonlyMap<string, SettingsPath> = new Map([
 ]);
 const SPLIT_SETTINGS_PATHS: ReadonlySet<string> = new Set([
   "/settings/general",
+  "/settings/threads",
   "/settings/appearance",
   "/settings/source-control",
   "/settings/connections",
@@ -1652,6 +1452,8 @@ const SPLIT_SETTINGS_PATHS: ReadonlySet<string> = new Set([
 ]);
 // Section anchors that moved but are not search results themselves.
 const MOVED_SECTION_ANCHORS: ReadonlyMap<string, SettingsPath> = new Map([
+  ["notifications", "/settings/chat"],
+  ["project-defaults", "/settings/models"],
   ["authorized-clients", "/settings/access"],
   ["text-generation", "/settings/threads"],
   ["about", "/settings/about"],

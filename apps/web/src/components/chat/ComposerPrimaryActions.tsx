@@ -35,8 +35,6 @@ import {
 } from "@t3tools/client-runtime/state/composer-dispatch";
 
 interface ComposerPrimaryActionsProps {
-  /** Footer controls (dictation) that always sit right before the primary button. */
-  children?: ReactNode;
   compact: boolean;
   canOperateThread: boolean;
   isRunning: boolean;
@@ -48,7 +46,6 @@ interface ComposerPrimaryActionsProps {
   stopShortcutLabel?: string | null;
   showPlanFollowUpPrompt: boolean;
   promptHasText: boolean;
-  /** Dictation is running; Send finishes it and submits once the transcript lands. */
   isSendBusy: boolean;
   /** A send is armed and waiting for its attachments to finish preparing or uploading. */
   isSendHeld?: boolean;
@@ -218,7 +215,6 @@ export function CollapsedComposerStopAction({
 }
 
 export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
-  children,
   compact,
   canOperateThread,
   isRunning,
@@ -296,7 +292,6 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
     if (promptHasText) {
       return (
         <>
-          {children}
           <button
             type="submit"
             className={cn(messageActionPillClassName, "h-9 sm:h-8", compact ? "px-3" : "px-4")}
@@ -314,7 +309,6 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
 
     return (
       <>
-        {children}
         <div data-chat-composer-implement-actions="true" className="flex items-center justify-end">
           <button
             type="submit"
@@ -370,12 +364,7 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
     !isEditingQueuedMessage &&
     !isSendHeld
   ) {
-    return (
-      <>
-        {children}
-        {renderStopGenerationButton()}
-      </>
-    );
+    return <>{renderStopGenerationButton()}</>;
   }
 
   const showResume = canResume && !hasSendableContent && !isEditingQueuedMessage;
@@ -491,12 +480,7 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
     </Tooltip>
   );
   if (compactTokens === null || hideCompactToggle) {
-    return withStopButton(
-      <>
-        {children}
-        {submit}
-      </>,
-    );
+    return withStopButton(<>{submit}</>);
   }
 
   return withStopButton(
@@ -534,7 +518,6 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
         </span>
         <span className="text-muted-foreground">{compactTokens}</span>
       </SharedTooltipTrigger>
-      {children}
       {submit}
     </div>,
   );

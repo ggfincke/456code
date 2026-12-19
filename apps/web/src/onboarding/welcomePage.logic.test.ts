@@ -30,8 +30,8 @@ describe("groupWelcomeAgents", () => {
     const groups = groupWelcomeAgents(
       [
         provider("Zeta", { auth: { status: "unauthenticated" }, status: "error" }),
-        provider("Kiro"),
-        provider("Pi", { enabled: false, status: "disabled" }),
+        provider("Delta"),
+        provider("Quartz", { enabled: false, status: "disabled" }),
         provider("OpenCode", { installed: false, status: "error", auth: { status: "unknown" } }),
         provider("Claude"),
         provider("Muse", { installed: false, status: "warning", auth: { status: "unknown" } }),
@@ -43,9 +43,9 @@ describe("groupWelcomeAgents", () => {
       allowAll,
     );
 
-    expect(names(groups.found)).toEqual(["Claude", "Kiro", "Zeta"]);
+    expect(names(groups.found)).toEqual(["Claude", "Delta", "Zeta"]);
     // Muse is still being checked; it stays listed instead of disappearing.
-    expect(names(groups.available)).toEqual(["Muse", "OpenCode", "Pi", "Replay"]);
+    expect(names(groups.available)).toEqual(["Muse", "OpenCode", "Quartz", "Replay"]);
     expect(groups.checking).toBe(true);
     expect(groups.readyCount).toBe(2);
   });
@@ -65,7 +65,7 @@ describe("groupWelcomeAgents", () => {
           auth: { status: "unknown" },
         }),
         named("Claude", "claudeAgent", { instanceId: ProviderInstanceId.make("claudeAgent") }),
-        provider("Pi"),
+        provider("Quartz"),
       ],
       undefined,
       nameOf,
@@ -73,7 +73,7 @@ describe("groupWelcomeAgents", () => {
     );
 
     expect(names(groups.firstClass)).toEqual(["Claude", "Codex", "Antigravity"]);
-    expect(names(groups.found)).toEqual(["Codex_Work", "Pi"]);
+    expect(names(groups.found)).toEqual(["Codex_Work", "Quartz"]);
     expect(groups.readyCount).toBe(3);
   });
 });

@@ -43,7 +43,6 @@ import {
   latestPullRequestReviewOutcomes,
   mergePullRequestThreadComments,
   orderPullRequestComments,
-  pullRequestCheckoutCommand,
   pullRequestLinkSubject,
   readPullRequestDetailSnapshot,
   resolveDisplayedPullRequestDetail,
@@ -59,22 +58,6 @@ import {
   seenPullRequestHead,
 } from "./pullRequestDetail.logic";
 import type { ReviewCommentContext } from "~/reviewCommentContext";
-
-describe("pull request checkout commands", () => {
-  it("quotes shell metacharacters in Forgejo repository URLs", () => {
-    expect(
-      pullRequestCheckoutCommand(
-        SourceControlProviderKind.make("forgejo"),
-        42,
-        "feature",
-        null,
-        "https://forgejo.local/maria/repo'$(echo nope)",
-      ),
-    ).toBe(
-      "git fetch 'https://forgejo.local/maria/repo'\\''$(echo nope)' refs/pull/42/head && git checkout -B pulls/42 FETCH_HEAD",
-    );
-  });
-});
 
 const TIMELINE_SOURCE: Pick<
   PullRequestDetailView,
@@ -1017,10 +1000,6 @@ describe("cached pull request detail", () => {
       provider: SourceControlProviderKind.make("github"),
     } as const;
     const pr = { projectId: reference.projectId, repository: "pingdotgg/t3code", number: 49038 };
-    expect(pullRequestReferenceHostTarget({ ...pr, host: "source.tanstack.com" }, github)).toEqual({
-      provider: "tanstack-source",
-      url: "https://source.tanstack.com/@pingdotgg/t3code/pull/49038",
-    });
     expect(pullRequestReferenceHostTarget(pr, github)).toEqual({
       provider: "github",
       url: "https://github.com/pingdotgg/t3code/pull/49038",
@@ -1029,21 +1008,21 @@ describe("cached pull request detail", () => {
       "github",
     );
     // A self-hosted host has no public definition and stays the project's.
-    const gitlab = {
-      canonicalKey: "gitlab.acme.dev/team/web",
+    const enterprise = {
+      canonicalKey: "github.acme.dev/team/web",
       locator: {
         source: "git-remote",
         remoteName: "origin",
-        remoteUrl: "https://gitlab.acme.dev/team/web.git",
+        remoteUrl: "https://github.acme.dev/team/web.git",
       },
-      provider: SourceControlProviderKind.make("gitlab"),
+      provider: SourceControlProviderKind.make("github"),
     } as const;
     expect(
       pullRequestReferenceHostTarget(
-        { ...pr, repository: "team/web", host: "gitlab.acme.dev" },
-        gitlab,
+        { ...pr, repository: "team/web", host: "github.acme.dev" },
+        enterprise,
       ).provider,
-    ).toBe("gitlab");
+    ).toBe("github");
   });
 
   it("isolates stored and displayed details between hosts with the same repository and number", () => {

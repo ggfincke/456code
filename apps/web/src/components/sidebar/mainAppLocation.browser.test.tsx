@@ -60,14 +60,14 @@ describe("main app return location", () => {
   });
 
   it("does not return Back to a utility page loaded at its trailing-slash URL", async () => {
-    await using screen = await render(<ReturnControls />, { router: "/workflows/" });
+    await using screen = await render(<ReturnControls />, { router: "/issues/" });
     const router = screen.router!;
     using _tracking = { [Symbol.dispose]: startMainAppLocationTracking(router) };
     await settled(router, router.navigate({ href: "/pull-requests" }));
 
     await userEvent.click(screen.getByRole("button", { name: "Back to app" }));
     await vi.waitFor(() => expect(router.state.location.pathname).not.toBe("/pull-requests"));
-    expect(router.state.location.pathname).not.toMatch(/^\/workflows\/?$/);
+    expect(router.state.location.pathname).not.toMatch(/^\/issues\/?$/);
   });
 
   it("closes Settings opened over agent sign-in approval to the page before it", async () => {

@@ -24,7 +24,7 @@ import { useEnvironmentQuery } from "../../state/query";
 import { issueTrackerEnvironment } from "../../state/issueTrackers";
 import { useProjects, useServerConfigs } from "../../state/entities";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { JiraIcon, LinearIcon } from "../Icons";
+import { LinearIcon } from "../Icons";
 import { cn } from "~/lib/utils";
 
 import { Badge } from "../ui/badge";
@@ -42,7 +42,6 @@ type TrackerIcon = ElementType<{ className?: string }>;
 
 /** Web art per tracker kind; the server supplies everything else about a tracker. */
 const TRACKER_ICONS: Partial<Record<string, TrackerIcon>> = {
-  jira: JiraIcon,
   linear: LinearIcon,
 };
 
@@ -420,7 +419,7 @@ function ProjectBindings({
 }
 
 /** A credential for another account of the tracker, kept beside this one. */
-/** What a tracker needs beside its secret, such as a Jira site and email. */
+/** What a tracker needs beside its secret. */
 function CredentialFieldRows({
   tracker,
   inputId,

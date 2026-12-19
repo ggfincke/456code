@@ -405,9 +405,8 @@ function readSettings(
   fileSystem: FileSystem.FileSystem,
   settingsPath: string,
   appVersion: string,
+  defaultSettings: DesktopSettings,
 ): Effect.Effect<DesktopSettings, PlatformError.PlatformError> {
-  const defaultSettings = resolveDefaultDesktopSettings(appVersion);
-
   return fileSystem.readFileString(settingsPath).pipe(
     Effect.asSome,
     Effect.catchIf(
@@ -501,7 +500,12 @@ export const make = Effect.gen(function* () {
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const random = yield* SecureRandom.SecureRandom;
-  const settingsRef = yield* SynchronizedRef.make(environment.defaultDesktopSettings);
+  // Existing profiles omitted an enabled local host. Only fresh Mac installs start with pairing.
+  const freshSettings =
+    environment.platform === "darwin" && environment.isPackaged
+      ? { ...environment.defaultDesktopSettings, localEnvironmentEnabled: false }
+      : environment.defaultDesktopSettings;
+  const settingsRef = yield* SynchronizedRef.make(freshSettings);
   // Writing over a settings file we could not read would erase the preferences it holds.
   const persistenceEnabled = yield* Ref.make(true);
 
@@ -549,6 +553,7 @@ export const make = Effect.gen(function* () {
         fileSystem,
         environment.desktopSettingsPath,
         environment.appVersion,
+        freshSettings,
       ).pipe(
         Effect.catch((cause) =>
           Effect.logWarning(
@@ -557,7 +562,7 @@ export const make = Effect.gen(function* () {
           ).pipe(
             Effect.annotateLogs({ settingsPath: environment.desktopSettingsPath }),
             Effect.andThen(Ref.set(persistenceEnabled, false)),
-            Effect.as(resolveDefaultDesktopSettings(environment.appVersion)),
+            Effect.as(freshSettings),
           ),
         ),
       );
