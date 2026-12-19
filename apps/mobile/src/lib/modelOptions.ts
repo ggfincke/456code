@@ -82,7 +82,6 @@ function providerDisplayLabel(provider: {
   if (provider.displayName) return provider.displayName;
   if (provider.driver === "codex") return "Codex";
   if (provider.driver === "claudeAgent") return "Claude";
-  if (provider.driver === "pi") return "Pi";
   return provider.instanceId;
 }
 
@@ -483,6 +482,7 @@ function computeModelOptions(
   for (const provider of config?.providers ?? []) {
     if (
       !matchesLockedProvider(provider) ||
+      isRetiredProviderDriver(provider.driver) ||
       isDriverDisallowed(config, provider.driver) ||
       !isProviderEnabledForProject(config, provider, projectId) ||
       !provider.installed ||

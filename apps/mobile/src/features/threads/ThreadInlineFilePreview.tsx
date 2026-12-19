@@ -20,7 +20,7 @@ import {
   pauseAudioPlayer,
   releaseAudioSession,
 } from "../../lib/audioSession";
-import { usePlaybackAudioPlayer } from "../voice-input/usePlaybackAudioPlayer";
+import { usePlaybackAudioPlayer } from "../files/usePlaybackAudioPlayer";
 
 type PreviewProps = {
   readonly source: FilePreviewSource;
@@ -144,7 +144,6 @@ function InlineAudio(
       return pauseAudioPlayer(player);
     }
     const token = acquireAudioSession(
-      "playback",
       () => {
         requestPlayback(false);
         pauseAudioPlayer(player);

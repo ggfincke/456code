@@ -22,11 +22,11 @@ import {
 import { reviewPose } from "./mobile-e2e/review.ts";
 import {
   reserveAvailablePort,
-  startShowcaseEnvironments,
+  startFixtureEnvironments,
   stopProcess,
   waitForPort,
-} from "./mobile-showcase.ts";
-import { SHOWCASE_ENVIRONMENTS } from "./mobile-showcase-environment.ts";
+} from "./mobile-e2e-server.ts";
+import { FIXTURE_ENVIRONMENTS } from "./mobile-e2e-environment.ts";
 
 const REPO_ROOT = NodePath.resolve(NodePath.dirname(NodeURL.fileURLToPath(import.meta.url)), "..");
 
@@ -205,10 +205,10 @@ async function main() {
   let metro: NodeChildProcess.ChildProcess | null = null;
   try {
     log("e2e", "starting the fixture server");
-    const [environment] = await startShowcaseEnvironments(
+    const [environment] = await startFixtureEnvironments(
       rootDir,
       (server) => servers.push(server),
-      SHOWCASE_ENVIRONMENTS.slice(0, 1),
+      FIXTURE_ENVIRONMENTS.slice(0, 1),
     );
     if (!environment) throw new Error("The fixture server did not start.");
     const metroPort = await reserveAvailablePort();

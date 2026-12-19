@@ -1,6 +1,5 @@
 // apps/mobile/src/persistence/mobile-preferences.ts
 // validated local mobile preferences and secure fallback persistence
-import { ReadAloudSettings } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -34,7 +33,6 @@ import type { MobileFontId, MobileMonoFontId } from "../lib/fontFamilies";
 import type { ComposerEnterBehavior } from "../lib/composerEnterBehavior";
 import type { FollowUpBehavior } from "../lib/followUpBehavior";
 import type { ReviewDefaultSection } from "../features/review/reviewModel";
-import { isMicrophoneKind, type MicrophoneEntry } from "../lib/microphonePriority";
 import {
   MOBILE_THEME_IDS,
   supportsMobileThemeAppearance,
@@ -139,7 +137,6 @@ const isThreadProject = Schema.is(ThreadProject);
 const isModelSelection = Schema.is(ModelSelection);
 
 export interface Preferences {
-  readonly readAloud?: ReadAloudSettings;
   readonly navigationTabOrder?: readonly string[];
   readonly hiddenNavigationTabs?: readonly string[];
   /** Whether pull requests or issues last held the tab bar slot they share. */
@@ -175,7 +172,6 @@ export interface Preferences {
   readonly streamingHapticsEnabled?: boolean;
   /** The client `language` setting: a locale code or "system". Unset means English. */
   readonly language?: string;
-  readonly microphones?: ReadonlyArray<MicrophoneEntry>;
   readonly projectGroupingEnabled?: boolean;
   readonly projectGroupingMode?: SidebarProjectGroupingMode;
   readonly planModeEnabled?: boolean;
@@ -243,13 +239,11 @@ export class MobilePreferencesStore extends Context.Service<
   }
 >()("@t3tools/mobile/persistence/mobile-preferences/MobilePreferencesStore") {}
 
-const isReadAloudSettings = Schema.is(ReadAloudSettings);
 const isToolCallVisibility = Schema.is(ToolCallVisibility);
 const isPullRequestMergeMethod = Schema.is(PullRequestMergeMethod);
 
 function sanitizePreferences(parsed: Preferences): Preferences {
   const preferences: {
-    readAloud?: ReadAloudSettings;
     navigationTabOrder?: readonly string[];
     hiddenNavigationTabs?: readonly string[];
     sharedSlotTab?: "pullRequests" | "issues";
@@ -280,7 +274,6 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     reviewDefaultSection?: ReviewDefaultSection;
     streamingHapticsEnabled?: boolean;
     language?: string;
-    microphones?: ReadonlyArray<MicrophoneEntry>;
     projectGroupingEnabled?: boolean;
     projectGroupingMode?: SidebarProjectGroupingMode;
     planModeEnabled?: boolean;
@@ -303,8 +296,6 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     pullRequestSavedViews?: ReadonlyArray<PullRequestSavedView>;
     issueSavedViews?: ReadonlyArray<IssueSavedView>;
   } = {};
-
-  if (isReadAloudSettings(parsed.readAloud)) preferences.readAloud = parsed.readAloud;
 
   if (Array.isArray(parsed.hiddenNavigationTabs)) {
     preferences.hiddenNavigationTabs = parsed.hiddenNavigationTabs.filter(
@@ -418,15 +409,6 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     preferences.streamingHapticsEnabled = parsed.streamingHapticsEnabled;
   }
   if (typeof parsed.language === "string") preferences.language = parsed.language;
-  if (Array.isArray(parsed.microphones)) {
-    preferences.microphones = parsed.microphones.flatMap((entry): MicrophoneEntry[] => {
-      if (typeof entry !== "object" || entry === null || !isMicrophoneKind(entry.kind)) return [];
-      if (!("uid" in entry)) return [{ kind: entry.kind }];
-      return typeof entry.uid === "string" && typeof entry.name === "string"
-        ? [{ kind: entry.kind, uid: entry.uid, name: entry.name }]
-        : [];
-    });
-  }
   if (typeof parsed.projectGroupingEnabled === "boolean") {
     preferences.projectGroupingEnabled = parsed.projectGroupingEnabled;
   }

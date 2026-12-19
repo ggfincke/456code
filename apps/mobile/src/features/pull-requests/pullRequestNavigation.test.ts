@@ -15,8 +15,6 @@ const project = (id: string, canonicalKey: string, provider: string, remoteUrl: 
 });
 const projects = [
   project("project", "github.com/org/repo", "github", "git@github.com:org/repo.git"),
-  project("gitlab", "git.example/group/sub/repo", "gitlab", "git@git.example:group/sub/repo.git"),
-  project("forgejo", "forgejo.test/org/repo", "forgejo", "http://forgejo.test:3000/org/repo.git"),
 ];
 
 const nativePullRequestDestination = (
@@ -27,7 +25,7 @@ const nativePullRequestDestination = (
 ) => destination(url, linkContext, linkProjects, configLoaded);
 
 describe("native PR entry points", () => {
-  it("keeps a thread link in its own environment and handles renamed host path shapes", () => {
+  it("keeps a GitHub thread link in its own environment", () => {
     expect(
       nativePullRequestDestination(
         "https://github.com/org/repo/pull/12/files#diff",
@@ -41,17 +39,6 @@ describe("native PR entry points", () => {
       number: 12,
       navigationUrl: "https://github.com/org/repo/pull/12/files#diff",
     });
-    expect(
-      nativePullRequestDestination(
-        "https://git.example/group/sub/repo/-/merge_requests/9",
-        context,
-        projects,
-      ),
-    ).toMatchObject({ projectId: "gitlab", repository: "group/sub/repo" });
-    expect(
-      nativePullRequestDestination("http://forgejo.test:3000/org/repo/pulls/3", context, projects)
-        ?.host,
-    ).toBe("forgejo.test:3000");
   });
 
   it("leaves issues, unknown sites, and unscoped links to the external opener", () => {

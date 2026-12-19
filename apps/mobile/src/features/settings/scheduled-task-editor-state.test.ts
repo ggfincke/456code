@@ -13,7 +13,7 @@ import {
 
 afterEach(() => appAtomRegistry.set(scheduledTaskEditorSessionAtom, null));
 
-describe("scheduled task voice draft", () => {
+describe("scheduled task draft", () => {
   const editor = {
     environmentId: EnvironmentId.make("environment"),
     environmentLabel: "Environment",
@@ -28,12 +28,12 @@ describe("scheduled task voice draft", () => {
       (current) =>
         current && {
           ...current,
-          draft: { ...current.draft, prompt: "spoken prompt" },
+          draft: { ...current.draft, prompt: "task prompt" },
         },
       null,
     );
 
-    expect(readScheduledTaskEditor(ownerKey, null)?.draft.prompt).toBe("spoken prompt");
+    expect(readScheduledTaskEditor(ownerKey, null)?.draft.prompt).toBe("task prompt");
     expect(appAtomRegistry.get(scheduledTaskEditorSessionAtom)?.initial).toBe(editor);
   });
 });

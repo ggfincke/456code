@@ -17,7 +17,7 @@ import { useDebouncedValue } from "../../state/queries";
 
 const COMPLETION_SUGGESTION_LIMIT = 6;
 
-/** Completes `@login`, `#123` and GitLab `!123` in a pull request text input. */
+/** Completes `@login` and `#123` in a pull request text input. */
 export function usePullRequestCompletions(input: {
   readonly environmentId: string;
   readonly projectId: string;

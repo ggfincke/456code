@@ -1,9 +1,10 @@
-// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-timers, effecttsgo/global-console -- a tiny stdio ACP agent spawned by the server; plain Node keeps it dependency-free.
+// scripts/mobile-behavior/scripted-agent.ts
+// scripted acp replies for the mobile test client
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-timers -- a tiny stdio ACP agent spawned by the server; plain Node keeps it dependency-free.
 /**
- * A scripted stand-in for the `fx` CLI, registered as an Fx provider instance so the
- * server streams deterministic replies with no model. A `[[eval:<script>]]` marker in
+ * A local ACP agent streams deterministic replies. A `[[eval:<script>]]` marker in
  * the prompt picks the reply; see `scriptOf`. `hold` scripts wait for a release file
- * named after the marker's key in `T3_EVAL_FX_CONTROL_DIR`.
+ * named after the marker's key in `T3_EVAL_CONTROL_DIR`.
  */
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
@@ -20,7 +21,7 @@ interface Message {
   readonly error?: Json;
 }
 
-const controlDir = process.env.T3_EVAL_FX_CONTROL_DIR ?? "";
+const controlDir = process.env.T3_EVAL_CONTROL_DIR ?? "";
 const send = (message: object) => process.stdout.write(`${JSON.stringify(message)}\n`);
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 const update = (sessionId: string, value: object) =>
@@ -34,7 +35,6 @@ const select = (id: string, category: string, currentValue: string, values: stri
   currentValue,
   options: values.map((value) => ({ value, name: value })),
 });
-// The Fx adapter needs a mode option and the modes list; it sets mode and effort per session.
 const configOptions = [
   select("model", "model", MODEL, [MODEL]),
   select("mode", "mode", "full-access", ["auto", "ask", "full-access"]),
@@ -199,7 +199,7 @@ async function handle(message: Message) {
           mcpCapabilities: { http: true, sse: true, acp: true },
           sessionCapabilities: { list: {}, resume: {}, close: {}, systemPrompt: {} },
         },
-        agentInfo: { name: "fx", title: "fx", version: "0.0.14" },
+        agentInfo: { name: "evalbot", title: "Eval Bot", version: "0.0.14" },
         authMethods: [],
       });
     case "session/new": {
@@ -241,22 +241,10 @@ async function handle(message: Message) {
   }
 }
 
-function main(args: ReadonlyArray<string>) {
-  const probes: Record<string, string> = {
-    "--version": "fx 0.0.14",
-    status: JSON.stringify({ auth: "eval", model: MODEL }),
-    models: JSON.stringify({ ids: [MODEL] }),
-  };
-  const probe = probes[args[0] ?? ""];
-  if (probe !== undefined) return console.log(probe);
-  if (args[0] !== "acp") {
-    console.error(`fake-fx: unsupported command ${args.join(" ")}`);
-    process.exitCode = 2;
-    return;
-  }
+function main() {
   NodeReadline.createInterface({ input: process.stdin }).on("line", (line) => {
     if (line.trim()) void handle(JSON.parse(line) as Message);
   });
 }
 
-if (import.meta.main) main(process.argv.slice(2));
+if (import.meta.main) main();

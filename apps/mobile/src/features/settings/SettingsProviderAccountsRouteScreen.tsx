@@ -1,3 +1,4 @@
+import { getProviderClient } from "@t3tools/client-runtime/provider-clients";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { T, useGT, Var } from "gt-react-native";
 import * as Dialog from "../../components/ui/Dialog";
@@ -9,6 +10,7 @@ import {
 import {
   AuthProvidersManageScope,
   isManagedDriverAllowed,
+  isRetiredProviderDriver,
   PROVIDER_DISPLAY_NAMES,
   type ProviderAuthResponse,
   type ServerProvider,
@@ -49,7 +51,7 @@ export function SettingsProviderAccountsRouteScreen() {
   const providersByEnvironment = useAtomValue(environmentPresentations.providersByEnvironmentAtom);
   const insets = useSafeAreaInsets();
   return (
-    <SettingsScreen title={gt`Providers`} menus={[environmentMenu]}>
+    <SettingsScreen title={gt`Accounts & models`} menus={[environmentMenu]}>
       <ScreenScrollView
         className="flex-1"
         contentInsetAdjustmentBehavior="automatic"
@@ -93,39 +95,46 @@ function EnvironmentProviders({
   readonly environment: SettingsTarget;
   readonly providers: ReadonlyArray<ServerProvider>;
 }) {
-  const accounts = providers.filter(canManageProvider);
-  // Claude on an older server has no in-app sign-in; each account is its own instance on a signed-in config folder.
-  const claudeAccounts = providers.filter(
-    (provider) => provider.driver === CLAUDE_DRIVER && !canManageProvider(provider),
-  );
+  const gt = useGT();
+  const [showMore, setShowMore] = useState(false);
+  const isExtra = (provider: ServerProvider) =>
+    getProviderClient(provider.driver)?.featured === false;
+  const primary = providers.filter((provider) => !isExtra(provider));
+  const more = providers.filter(isExtra);
+  function renderAccount(provider: ServerProvider, index: number) {
+    const props = { environment, provider, divider: index > 0 };
+    if (canManageProvider(provider))
+      return <ProviderAccount key={provider.instanceId} {...props} />;
+    if (provider.driver === CLAUDE_DRIVER)
+      return <ClaudeAccount key={provider.instanceId} {...props} />;
+    return (
+      <View key={provider.instanceId} className="flex-row items-center gap-3 p-4">
+        <ProviderIcon provider={provider.driver} iconUrl={provider.iconUrl} size={22} />
+        <Text className="flex-1 text-base text-foreground">
+          {provider.displayName ?? PROVIDER_DISPLAY_NAMES[provider.driver] ?? provider.driver}
+        </Text>
+        <Text className="text-sm text-foreground-muted">
+          {provider.enabled ? gt`Enabled` : gt`Disabled`}
+        </Text>
+      </View>
+    );
+  }
   const canAddClaude = isManagedDriverAllowed(
     environment.serverConfig.managedPolicy,
     CLAUDE_DRIVER,
   );
   return (
     <>
-      {accounts.map((provider, index) => (
-        <ProviderAccount
-          key={provider.instanceId}
-          environment={environment}
-          provider={provider}
-          divider={index > 0}
-        />
-      ))}
-      {accounts.length === 0 && claudeAccounts.length === 0 ? (
-        <Text className="p-4 text-foreground-muted">
-          <T>Configure a provider with in-app sign-in in web or desktop Settings.</T>
-        </Text>
-      ) : null}
-      {claudeAccounts.map((provider, index) => (
-        <ClaudeAccount
-          key={provider.instanceId}
-          environment={environment}
-          provider={provider}
-          divider={accounts.length + index > 0}
-        />
-      ))}
+      {primary.map(renderAccount)}
       {canAddClaude ? <AddClaudeAccount environment={environment} /> : null}
+      {more.length > 0 ? (
+        <SettingsActionRow
+          label={gt`More providers`}
+          icon={showMore ? "chevron.up" : "chevron.down"}
+          onPress={() => setShowMore(!showMore)}
+        />
+      ) : null}
+      {showMore ? more.map(renderAccount) : null}
     </>
   );
 }
@@ -135,8 +144,10 @@ function managedProviders(
   environment: SettingsTarget,
   providersByEnvironment: ReadonlyMap<string, ReadonlyArray<ServerProvider>>,
 ) {
-  return (providersByEnvironment.get(environment.environmentId) ?? []).filter((provider) =>
-    isManagedDriverAllowed(environment.serverConfig.managedPolicy, provider.driver),
+  return (providersByEnvironment.get(environment.environmentId) ?? []).filter(
+    (provider) =>
+      !isRetiredProviderDriver(provider.driver) &&
+      isManagedDriverAllowed(environment.serverConfig.managedPolicy, provider.driver),
   );
 }
 

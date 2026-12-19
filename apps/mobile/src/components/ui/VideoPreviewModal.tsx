@@ -78,7 +78,7 @@ function NativeVideoPreview(props: {
       token = null;
     };
     const acquire = () => {
-      const next = acquireAudioSession("playback", () => {
+      const next = acquireAudioSession(() => {
         release();
         void NativeControls.dismissVideo(identifier).catch(() => {});
       });

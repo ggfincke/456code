@@ -1,3 +1,5 @@
+// scripts/mobile-e2e-environment.ts
+// seed isolated environments for mobile tests
 // oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-timers, effecttsgo/global-date -- This host-side fixture creates an isolated local T3 environment.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFSP from "node:fs/promises";
@@ -7,11 +9,8 @@ import * as NodeUtil from "node:util";
 
 const execFile = NodeUtil.promisify(NodeChildProcess.execFile);
 
-const SHOWCASE_PROJECT_ID = "t3code";
-const SHOWCASE_THREAD_ID = "remote-command-center";
-
-export const SHOWCASE_SCENES = ["threads", "thread", "terminal", "review", "environments"] as const;
-export type ShowcaseScene = (typeof SHOWCASE_SCENES)[number];
+const FIXTURE_PROJECT_ID = "t3code";
+const FIXTURE_THREAD_ID = "remote-command-center";
 
 const MODEL_SELECTION = JSON.stringify({ instanceId: "codex", model: "gpt-5.4" });
 const PROJECT_SCRIPTS = JSON.stringify([
@@ -31,11 +30,11 @@ const PROJECT_SCRIPTS = JSON.stringify([
   },
 ]);
 
-const SHOWCASE_TERMINAL_PROMPT =
+const FIXTURE_TERMINAL_PROMPT =
   "\u001b[1;32m→\u001b[0m \u001b[1;36mt3code\u001b[0m \u001b[1;34mgit:(\u001b[1;31mfeat/remote-command-center\u001b[1;34m)\u001b[0m \u001b[1;33m✗\u001b[0m ";
 
-const SHOWCASE_TERMINAL_BUFFER = [
-  `${SHOWCASE_TERMINAL_PROMPT}vpr dev`,
+const FIXTURE_TERMINAL_BUFFER = [
+  `${FIXTURE_TERMINAL_PROMPT}vpr dev`,
   "",
   "  \u001b[1;32mVITE\u001b[0m \u001b[32mv7.1.1\u001b[0m  \u001b[2mready in\u001b[0m \u001b[1m1.24s\u001b[0m",
   "",
@@ -47,10 +46,10 @@ const SHOWCASE_TERMINAL_BUFFER = [
   "",
   "  \u001b[42;30m READY \u001b[0m \u001b[2mwatching for changes, press\u001b[0m \u001b[1mq\u001b[0m \u001b[2mto quit\u001b[0m",
   "",
-  SHOWCASE_TERMINAL_PROMPT,
+  FIXTURE_TERMINAL_PROMPT,
 ].join("\r\n");
 
-/* oxlint-disable typescript/no-unnecessary-template-expression -- these two templates are source text for the showcase; the string placeholders emit a literal ${...} into the generated files */
+/* oxlint-disable typescript/no-unnecessary-template-expression -- these two templates are source text for the fixture; the string placeholders emit a literal ${...} into the generated files */
 const BASE_ENVIRONMENT_PRESENCE = `export function environmentLabel(count: number): string {
   return \`${"${count}"} environments\`;
 }
@@ -97,7 +96,7 @@ const PROJECT_FAVICONS = {
 </svg>`,
 } as const;
 
-export const SHOWCASE_PROJECTS = [
+export const FIXTURE_PROJECTS = [
   {
     id: "t3code",
     title: "T3 Code",
@@ -121,7 +120,7 @@ export const SHOWCASE_PROJECTS = [
   },
 ] as const;
 
-export const SHOWCASE_ENVIRONMENTS = [
+export const FIXTURE_ENVIRONMENTS = [
   {
     id: "moonbase-terminal",
     label: "Moonbase Terminal",
@@ -139,9 +138,9 @@ export const SHOWCASE_ENVIRONMENTS = [
   },
 ] as const;
 
-export const SHOWCASE_THREADS = [
+export const FIXTURE_THREADS = [
   {
-    id: SHOWCASE_THREAD_ID,
+    id: FIXTURE_THREAD_ID,
     projectId: "t3code",
     title: "Make remote coding feel local ✦",
     branch: "feat/remote-command-center",
@@ -434,8 +433,8 @@ async function waitForSeedableSchema(dbPath: string, timeoutMs = 60_000): Promis
 function seedDatabase(
   dbPath: string,
   workspaceRoots: ReadonlyMap<string, string>,
-  projects: ReadonlyArray<(typeof SHOWCASE_PROJECTS)[number]>,
-  threads: ReadonlyArray<(typeof SHOWCASE_THREADS)[number]>,
+  projects: ReadonlyArray<(typeof FIXTURE_PROJECTS)[number]>,
+  threads: ReadonlyArray<(typeof FIXTURE_THREADS)[number]>,
   now: number,
 ): void {
   // The running server writes migrations/projections concurrently; wait for its lock instead of failing SQLITE_BUSY.
@@ -524,18 +523,18 @@ function seedDatabase(
   }
 }
 
-export async function seedShowcaseEnvironment(input: {
+export async function seedFixtureEnvironment(input: {
   readonly baseDir: string;
   readonly projectIds?: ReadonlyArray<string>;
   readonly now?: number;
 }): Promise<{ readonly dbPath: string; readonly workspaceRoot: string }> {
   const now = input.now ?? Date.now();
   const selectedProjectIds = new Set(
-    input.projectIds ?? SHOWCASE_PROJECTS.map((project) => project.id),
+    input.projectIds ?? FIXTURE_PROJECTS.map((project) => project.id),
   );
-  const projects = SHOWCASE_PROJECTS.filter((project) => selectedProjectIds.has(project.id));
-  if (projects.length === 0) throw new Error("At least one showcase project must be selected.");
-  const threads = SHOWCASE_THREADS.filter((thread) => selectedProjectIds.has(thread.projectId));
+  const projects = FIXTURE_PROJECTS.filter((project) => selectedProjectIds.has(project.id));
+  if (projects.length === 0) throw new Error("At least one fixture project must be selected.");
+  const threads = FIXTURE_THREADS.filter((thread) => selectedProjectIds.has(thread.projectId));
   const workspaceBase = NodePath.join(input.baseDir, "workspace");
   const workspaceRoots = new Map(
     projects.map(
@@ -543,17 +542,17 @@ export async function seedShowcaseEnvironment(input: {
     ),
   );
   const primaryProject =
-    projects.find((project) => project.id === SHOWCASE_PROJECT_ID) ?? projects[0];
-  if (!primaryProject) throw new Error("The primary showcase workspace is not configured.");
+    projects.find((project) => project.id === FIXTURE_PROJECT_ID) ?? projects[0];
+  if (!primaryProject) throw new Error("The primary fixture workspace is not configured.");
   const workspaceRoot = workspaceRoots.get(primaryProject.id);
-  if (!workspaceRoot) throw new Error("The primary showcase workspace is not configured.");
+  if (!workspaceRoot) throw new Error("The primary fixture workspace is not configured.");
   const dbPath = NodePath.join(input.baseDir, "userdata", "statev2.sqlite");
-  if (primaryProject.id === SHOWCASE_PROJECT_ID) {
+  if (primaryProject.id === FIXTURE_PROJECT_ID) {
     await seedT3CodeWorkspace(workspaceRoot);
   }
   await Promise.all(
     projects
-      .filter((project) => project.id !== SHOWCASE_PROJECT_ID)
+      .filter((project) => project.id !== FIXTURE_PROJECT_ID)
       .map(async (project) => {
         const projectWorkspaceRoot = workspaceRoots.get(project.id);
         if (!projectWorkspaceRoot) throw new Error(`Missing workspace root for ${project.id}.`);
@@ -570,12 +569,12 @@ export async function seedShowcaseEnvironment(input: {
   seedDatabase(dbPath, workspaceRoots, projects, threads, now);
 
   const terminalDirectory = NodePath.join(input.baseDir, "userdata", "logs", "terminals");
-  if (selectedProjectIds.has(SHOWCASE_PROJECT_ID)) {
-    const safeThreadId = Buffer.from(SHOWCASE_THREAD_ID).toString("base64url");
+  if (selectedProjectIds.has(FIXTURE_PROJECT_ID)) {
+    const safeThreadId = Buffer.from(FIXTURE_THREAD_ID).toString("base64url");
     await NodeFSP.mkdir(terminalDirectory, { recursive: true });
     await NodeFSP.writeFile(
       NodePath.join(terminalDirectory, `terminal_${safeThreadId}.log`),
-      SHOWCASE_TERMINAL_BUFFER,
+      FIXTURE_TERMINAL_BUFFER,
     );
   }
   return { dbPath, workspaceRoot };

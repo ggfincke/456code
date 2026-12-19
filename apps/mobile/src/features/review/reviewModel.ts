@@ -489,8 +489,6 @@ function completePatchSource(file: FileDiffMetadata, rawPatch: string | null | u
   // Pierre repairs both underfull and overfull hunks. Its resulting counts cannot
   // prove that patch lines cover the whole file; read the original header instead.
   const header = lines[index++] ?? "";
-  // GitCafe's structured hunks can start the empty side at 1 instead of git's 0.
-  // Its explicit zero count still proves that side contributes no source lines.
   const match = (added ? /^@@ -[01],0 \+1(?:,(\d+))? @@$/ : /^@@ -1(?:,(\d+))? \+[01],0 @@$/).exec(
     header,
   );

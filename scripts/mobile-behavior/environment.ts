@@ -1,7 +1,7 @@
 // oxlint-disable effecttsgo/node-builtin-import -- the eval owns a server subprocess and a scratch workspace.
 /**
- * An isolated T3 server for one device run. Its only provider is `evalbot`, an Fx instance
- * backed by `fake-fx.ts`, so every reply is scripted. State lives under the run's `--out`.
+ * An isolated T3 server for one device run. Its only provider is `evalbot`, a local ACP agent
+ * backed by `scripted-agent.ts`, so every reply is scripted. State lives under the run's `--out`.
  */
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
@@ -109,8 +109,7 @@ function writeScratch(baseDir: string) {
   NodeFS.mkdirSync(control, { recursive: true });
   NodeFS.mkdirSync(workspace, { recursive: true });
   NodeFS.writeFileSync(NodePath.join(workspace, "README.md"), "# acme app\n");
-  // The / menu's pickable row; without it, fx finds only skills in folders above `--out`.
-  const skill = NodePath.join(workspace, ".fx/skills/eval-notes");
+  const skill = NodePath.join(workspace, ".agents/skills/eval-notes");
   NodeFS.mkdirSync(skill, { recursive: true });
   NodeFS.writeFileSync(
     NodePath.join(skill, "SKILL.md"),
@@ -121,21 +120,20 @@ function writeScratch(baseDir: string) {
   git("init", "-q");
   git("add", "-A");
   git("-c", "user.name=eval", "-c", "user.email=eval@example.com", "commit", "-qm", "init");
-  const launcher = NodePath.join(baseDir, "fx");
-  NodeFS.writeFileSync(
-    launcher,
-    `#!/bin/sh\nexec node ${JSON.stringify(NodePath.join(import.meta.dirname, "fake-fx.ts"))} "$@"\n`,
-    { mode: 0o755 },
-  );
   NodeFS.writeFileSync(
     NodePath.join(baseDir, "userdata/settings.json"),
     JSON.stringify({
       providerInstances: {
         [EVAL_INSTANCE]: {
-          driver: "fx",
+          driver: "acpRegistry",
+          enabled: true,
           displayName: "Eval Bot",
-          environment: [{ name: "T3_EVAL_FX_CONTROL_DIR", value: control }],
-          config: { enabled: true, binaryPath: launcher },
+          environment: [{ name: "T3_EVAL_CONTROL_DIR", value: control }],
+          config: {
+            source: "local",
+            commandPath: process.execPath,
+            commandArgs: [NodePath.join(import.meta.dirname, "scripted-agent.ts")],
+          },
         },
       },
     }),

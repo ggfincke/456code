@@ -57,21 +57,6 @@ const audio = vi.hoisted(() => ({
   navigate: vi.fn(),
   query: vi.fn(),
 }));
-vi.mock("../features/read-aloud/ReadAloudButton", () => ({
-  ReadAloudButton: () => null,
-  useReadAloudHighlight: () => null,
-}));
-vi.mock("../features/read-aloud/useReadAloudSettings", () => ({
-  useReadAloudSettings: () => ({ provider: "off" }),
-}));
-vi.mock("../features/read-aloud/playback", () => ({
-  readAloudController: {
-    getSnapshot: () => ({ id: null }),
-    subscribe: () => () => {},
-    isReading: () => false,
-    stop: vi.fn(),
-  },
-}));
 vi.mock("expo-audio", () => ({
   AudioModule: { setAudioSessionOwner: audio.setSessionOwner },
   useAudioPlayer: () => audio.player,
@@ -441,7 +426,7 @@ describe("ThreadInlineFilePreview playback", () => {
     };
   });
 
-  it("plays inline, opens the file viewer, and yields viewer playback to recording", async () => {
+  it("plays inline, opens the file viewer, and yields viewer playback to another player", async () => {
     (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
     audio.status = { ...audio.status, isLoaded: true };
     const container = document.createElement("div");
@@ -472,15 +457,13 @@ describe("ThreadInlineFilePreview playback", () => {
     await act(async () => play.click());
     expect(audio.played).toHaveBeenCalledTimes(2);
     audio.player.pause.mockClear();
-    let recording!: ReturnType<typeof acquireAudioSession>;
+    let otherPlayer!: ReturnType<typeof acquireAudioSession>;
     await act(async () => {
-      recording = acquireAudioSession("recording");
+      otherPlayer = acquireAudioSession();
     });
     expect(audio.player.pause).toHaveBeenCalledOnce();
-    await activateAudioSession(recording);
-    await act(async () => play.click());
-    expect(audio.played).toHaveBeenCalledTimes(2);
-    await releaseAudioSession(recording);
+    await activateAudioSession(otherPlayer);
+    await releaseAudioSession(otherPlayer);
     await act(async () => play.click());
     expect(audio.played).toHaveBeenCalledTimes(3);
     expect(audio.enabled).toBe(true);
@@ -488,9 +471,9 @@ describe("ThreadInlineFilePreview playback", () => {
 
   it("keeps thread video playback and native controls working after audio releases", async () => {
     (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-    const recording = acquireAudioSession("recording");
-    await activateAudioSession(recording);
-    await releaseAudioSession(recording);
+    const otherPlayer = acquireAudioSession();
+    await activateAudioSession(otherPlayer);
+    await releaseAudioSession(otherPlayer);
     const modes = audio.setAudioMode.mock.calls.length;
     const activations = audio.setActive.mock.calls.length;
     const container = document.createElement("div");
@@ -512,11 +495,9 @@ describe("ThreadInlineFilePreview playback", () => {
     audio.video.pause();
     audio.video.play();
     expect(audio.video.playing).toBe(true);
-    const takeover = acquireAudioSession("recording");
+    const takeover = acquireAudioSession();
     expect(audio.video.playing).toBe(false);
     await activateAudioSession(takeover);
-    audio.video.play();
-    expect(audio.video.playing).toBe(false);
     await releaseAudioSession(takeover);
     audio.video.play();
     expect(audio.video.playing).toBe(true);

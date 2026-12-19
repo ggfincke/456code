@@ -59,13 +59,8 @@ describe("opening a workspace tab", () => {
     expect(names(workspaceTabNavigationState(state, "settings", {}, columns))).toEqual([
       "Home",
       "Settings",
-      "SettingsEnvironments",
+      "SettingsThreads",
     ]);
-    expect(
-      names(
-        workspaceTabNavigationState(state, "settings", { settings: "SettingsMicrophone" }, columns),
-      ),
-    ).toEqual(["Home", "Settings", "SettingsVoice"]);
     // A hidden tab renders its page under the key that opening the tab later uses.
     for (const tab of ["pullRequests", "settings"] as const) {
       expect(workspaceTabNavigationState(state, tab, selections, columns).routes.at(-1)?.key).toBe(
@@ -163,6 +158,6 @@ describe("opening a workspace tab", () => {
           columns,
         ),
       ),
-    ).toEqual(["Home", "Settings", "SettingsEnvironments"]);
+    ).toEqual(["Home", "Settings", "SettingsThreads"]);
   });
 });

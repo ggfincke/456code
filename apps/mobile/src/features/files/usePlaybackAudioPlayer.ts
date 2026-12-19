@@ -1,3 +1,5 @@
+// apps/mobile/src/features/files/usePlaybackAudioPlayer.ts
+// audio player lifetime shared by inline and full-screen previews
 import { useReleasingSharedObjectWithLifecycle } from "expo";
 import { createAudioPlayer } from "expo-audio";
 import { disposeAudioPlayer } from "../../lib/audioSession";

@@ -154,7 +154,7 @@ export function buildComposerSlashCommandItems(
       type: "slash-command",
       command: "plan",
       label: "/plan",
-      description: "Toggle plan mode",
+      description: resolve(msg("Toggle plan mode")),
     },
   ] satisfies ComposerCommandItem[];
   const items: ComposerCommandItem[] = builtIn.filter(
@@ -204,11 +204,7 @@ export function buildComposerSlashCommandItems(
     if (command.name === USAGE_LIMITS_COMMAND.name && input.offersUsageLimits && !input.hasThread) {
       continue;
     }
-    if (
-      !input.hasThread &&
-      input.selectedProviderStatus?.driver === "codex" &&
-      command.name === "feedback"
-    ) {
+    if (input.selectedProviderStatus?.driver === "codex" && command.name === "feedback") {
       continue;
     }
     items.push({

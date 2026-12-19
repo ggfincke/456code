@@ -50,7 +50,6 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { usePullToRefresh } from "../../state/use-pull-to-refresh";
 import { useAdaptiveWorkspaceLayout } from "../layout/AdaptiveWorkspaceLayout";
 import { useWorkspaceBackNavigation } from "../layout/workspace/useWorkspaceBackNavigation";
-import { WorkflowRunsAbout } from "../workflows/WorkflowRunsAbout";
 import { PullRequestDescription } from "../pull-requests/PullRequestDescription";
 import {
   PullRequestMarkdown,
@@ -755,16 +754,6 @@ function IssueRoute({ params }: { readonly params: IssueParams }) {
                       <LinkedPullRequests params={params} links={detail.linkedPullRequests} />
                     ) : null}
                     <LinkedThreads params={params} host={detail.host} />
-                    <WorkflowRunsAbout
-                      environmentId={issueTarget(params).environmentId}
-                      item={{
-                        subject: detail.url,
-                        issue: {
-                          ...issueTarget(params).input,
-                          host: params.host ?? detail.host,
-                        },
-                      }}
-                    />
                     <View className="gap-3">
                       <PullRequestSectionHeading>
                         {detail.commentCount > 0
@@ -820,10 +809,8 @@ function IssueRoute({ params }: { readonly params: IssueParams }) {
                 }}
               >
                 <IssueCommentComposer
-                  ownerKey={`issue-comment:${issueParamsKey(params)}`}
                   environmentId={target.environmentId}
                   issueUrl={detail.url}
-                  label={issue?.displayKey ?? params.issueKey}
                   blocked={commentBlocked}
                   audiences={detail.commentAudiences === true}
                   bottomInset={composerBottomInset}
