@@ -165,6 +165,7 @@ export interface ThreadComposerProps {
   readonly onFreshSession?: () => void;
   readonly offersSideChat?: boolean;
   readonly offersCrossCheck?: boolean;
+  readonly offersConsultation?: boolean;
   readonly serverConfig: T3ServerConfig | null;
   readonly queueCount: number;
   readonly activeThreadBusy: boolean;
@@ -509,6 +510,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     ...(props.onFreshSession === undefined ? {} : { onFreshSession: props.onFreshSession }),
     offersSideChat: props.offersSideChat === true,
     offersCrossCheck: props.offersCrossCheck === true,
+    offersConsultation: props.offersConsultation === true,
   });
   const isSubmissionLocked = props.interactionLocked === true || queuedEdit?.saving === true;
   const isExpanded = isFocused || settingsSheetPresentation.keepsComposerExpanded;

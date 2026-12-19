@@ -1,4 +1,6 @@
-import { OrchestratorMcpFailure } from "@t3tools/contracts";
+import { OrchestratorMcpFailure, type OrchestratorMcpConsultInput } from "@t3tools/contracts";
+import { formatComposerContextReference } from "@t3tools/shared/composerContextReferences";
+import * as ThreadManagement from "../../../orchestration-v2/ThreadManagementService.ts";
 import { OrchestratorToolkit } from "./tools.ts";
 import * as Effect from "effect/Effect";
 
@@ -7,7 +9,8 @@ import * as PeerLinkRequests from "../../../peer/PeerLinkRequests.ts";
 import * as PeerLinks from "../../../peer/PeerLinks.ts";
 import * as RemoteDelegation from "../../../peer/RemoteDelegation.ts";
 import * as ThreadHandoff from "../../../peer/handoff/ThreadHandoff.ts";
-import { readCaller } from "../../threadAccess.ts";
+import { readCaller, unavailable } from "../../threadAccess.ts";
+import * as ConsultModelsService from "../../ConsultModelsService.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import * as OrchestratorMcpService from "../../OrchestratorMcpService.ts";
@@ -19,6 +22,50 @@ const groupsHidden = Effect.map(
   (scope) => scope.threadGroups !== true,
 );
 const withoutGroup = <T extends { readonly group?: unknown }>({ group: _, ...thread }: T) => thread;
+
+// A native pick is authoritative. Only direct skill invocations supply the panel via MCP.
+const consultationInput = Effect.fn("consultationInput")(function* (
+  scope: McpInvocationContext.McpInvocationScope,
+  input: OrchestratorMcpConsultInput,
+) {
+  if (input.mode === "resume" || !scope.thread) return input;
+  const { threadId } = scope.thread;
+  const threads = yield* ThreadManagement.ThreadManagementService;
+  const active = yield* threads
+    .getThreadRecords(threadId, ["runs"], {
+      runStatuses: ThreadManagement.ACTIVE_RUN_STATUSES,
+    })
+    .pipe(Effect.mapError(unavailable));
+  const run = ThreadManagement.latestActiveRun(active);
+  if (!run)
+    return yield* new OrchestratorMcpFailure({
+      code: "parent_not_active",
+      message: "Consultations require an active parent turn.",
+    });
+  const { messages } = yield* threads
+    .getThreadRecords(threadId, ["messages"], {
+      messageRunIds: [run.id],
+      messageRoles: ["user"],
+    })
+    .pipe(Effect.mapError(unavailable));
+  const requests = messages.flatMap((message) =>
+    (message.context?.records ?? []).flatMap((record) =>
+      record.kind === "consultation" &&
+      "participants" in record &&
+      message.text.startsWith(formatComposerContextReference(record))
+        ? [record]
+        : [],
+    ),
+  );
+  if (requests.length === 0 && !input.requestId.startsWith("consultation_")) return input;
+  const request = requests.find((record) => record.contextId === input.requestId);
+  if (!request || request.mode !== input.mode)
+    return yield* new OrchestratorMcpFailure({
+      code: "invalid_request",
+      message: "Use the mode and requestId of the consultation in this turn.",
+    });
+  return request.mode === "continue" ? input : { ...input, participants: request.participants };
+});
 
 const handlers = {
   orchestrator_capabilities: McpToolAccess.reads((input) =>
@@ -33,6 +80,13 @@ const handlers = {
       const scope = yield* McpInvocationContext.McpInvocationContext;
       const service = yield* OrchestratorMcpService.OrchestratorMcpService;
       return yield* service.delegateTask(scope, input);
+    }),
+  ),
+  consult_models: McpToolAccess.actsAsCaller((input) =>
+    Effect.gen(function* () {
+      const scope = yield* McpInvocationContext.McpInvocationContext;
+      const service = yield* ConsultModelsService.ConsultModelsService;
+      return yield* service.consult(scope, yield* consultationInput(scope, input));
     }),
   ),
   task_status: McpToolAccess.actsAsCaller(({ taskId }) =>

@@ -1,3 +1,4 @@
+import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
@@ -3780,6 +3781,12 @@ describe("OrchestratorMcpService provider resolution", () => {
         const override = [{ id: "reasoningEffort", value: "max" }] as const;
         const cases = [
           {
+            name: "independent consultation with the lead model",
+            consultation: true,
+            target: { model: inherited.model, options: override },
+            expected: { ...inherited, options: override },
+          },
+          {
             name: "partial override",
             target: { options: override },
             expected: { ...inherited, options: [...override, inherited.options[1]] },
@@ -3907,6 +3914,7 @@ describe("OrchestratorMcpService provider resolution", () => {
         ] as const;
         for (const testCase of cases) {
           const commands: Array<unknown> = [];
+          let receipt: CommandId | undefined;
           const task = {
             id: taskId,
             threadId: parentThreadId,
@@ -3921,7 +3929,7 @@ describe("OrchestratorMcpService provider resolution", () => {
             NodeServices.layer,
             NodeCrypto.layer,
             Layer.mock(ThreadManagementService.ThreadManagementService)({
-              hasReceipt: () => Effect.succeed("retry" in testCase),
+              hasReceipt: (id) => Effect.succeed(id === receipt || "retry" in testCase),
               assertProviderInstanceEnabled: () => Effect.void,
               getThreadRecords: (threadId) =>
                 Effect.succeed(
@@ -3935,6 +3943,10 @@ describe("OrchestratorMcpService provider resolution", () => {
               dispatch: (command) =>
                 Effect.sync(() => {
                   commands.push(command);
+                  if ("consultation" in testCase) {
+                    receipt = command.commandId;
+                    task.id = IdAllocator.derive.delegatedTaskNode({ commandId: receipt });
+                  }
                   return {
                     sequence: 1,
                     storedEvents: [{ event: { type: "subagent.updated", payload: task } }],
@@ -4026,12 +4038,25 @@ describe("OrchestratorMcpService provider resolution", () => {
             const service = yield* OrchestratorMcpService.OrchestratorMcpService;
             const capabilities = yield* service.capabilities(scope);
             assert.deepEqual(capabilities.inheritedOptions, inherited.options);
-            yield* service.delegateTask(scope, {
-              task: "Review the change.",
-              target: yield* decodeTarget(testCase.target),
-              mode: "async",
-              clientRequestId: testCase.name,
-            });
+            yield* service.delegateTask(
+              scope,
+              {
+                task: "Review the change.",
+                target: yield* decodeTarget(testCase.target),
+                mode: "async",
+                clientRequestId: testCase.name,
+              },
+              "consultation" in testCase ? "consultation" : undefined,
+            );
+            if ("consultation" in testCase) {
+              const recovered = yield* service.delegateTask(
+                { ...scope, requestNamespace: "reconnected-session" },
+                { task: "Review the change.", mode: "async", clientRequestId: testCase.name },
+                "consultation",
+              );
+              assert.strictEqual(recovered.taskId, task.id);
+              assert.strictEqual(commands.length, 1);
+            }
             assert.deepEqual(
               (commands[0] as { modelSelection: unknown }).modelSelection,
               testCase.expected,

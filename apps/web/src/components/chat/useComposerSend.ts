@@ -11,6 +11,10 @@ import {
   parseSideChatCommand,
 } from "@t3tools/shared/composerTrigger";
 import type { CrossCheckPick } from "@t3tools/client-runtime/cross-check";
+import {
+  consultationMessage,
+  parseConsultationCommand,
+} from "@t3tools/client-runtime/consultation";
 import type { CrossCheckNote } from "../../fincke/useCrossCheck";
 import { readWorktreeBaseBranch } from "../../worktreeRepositoryChoiceStore";
 import { armFreshSession, disarmFreshSession, readFreshSessionArm } from "./freshSessionArms";
@@ -80,7 +84,7 @@ import {
   COMPOSER_CONTEXT_CLIPBOARD_MIME,
   encodeComposerContextFragment,
 } from "@t3tools/shared/composerContextClipboard";
-import { newMessageId, newThreadId } from "~/lib/utils";
+import { newMessageId, newThreadId, randomUUID } from "~/lib/utils";
 import { planAdvanceToNextThread } from "../../advanceToNextThread";
 import { useNewThreadHandler } from "../../hooks/useHandleNewThread";
 import { readPendingWorkspaceDefault } from "../../lib/draftWorkspaceDefaults";
@@ -325,6 +329,8 @@ interface ComposerSendInput {
   readonly onCrossCheck?:
     | ((pick: CrossCheckPick, note: CrossCheckNote) => Promise<boolean>)
     | undefined;
+  /** Refuses `/consult` and `/debate` with this reason and keeps the draft; null runs them. */
+  readonly consultationDisabledReason: string | null;
   readonly handleNewThreadInActiveProject: () => void;
   readonly persistThreadSettingsForNextTurn: (input: {
     threadId: ThreadId;
@@ -417,6 +423,7 @@ export function useComposerSend(input: ComposerSendInput) {
     onSideChat,
     sideChatDisabledReason,
     onCrossCheck,
+    consultationDisabledReason,
     handleNewThreadInActiveProject,
     persistThreadSettingsForNextTurn,
     linkCheckoutPullRequest,
@@ -501,6 +508,8 @@ export function useComposerSend(input: ComposerSendInput) {
     },
     /** The picker's choice for a `/crosscheck` draft, which sends it. */
     crossCheckPick?: CrossCheckPick,
+    /** The picker's models for a `/consult` or `/debate` draft, which sends it. */
+    consultationParticipants?: ReadonlyArray<ModelSelection>,
   ) => {
     e?.preventDefault();
     // What the user pressed send on; uploads below can take a while, and a redirect must not
@@ -535,6 +544,10 @@ export function useComposerSend(input: ComposerSendInput) {
     const crossCheckCommand =
       sendCtx && !directAnnotation && !queuedRunEdit.isEditing
         ? parseCrossCheckCommand(promptAtSend)
+        : null;
+    let consultationCommand =
+      sendCtx && !directAnnotation && !queuedRunEdit.isEditing
+        ? parseConsultationCommand(promptAtSend, providerInstanceEntries)
         : null;
 
     const notifyDirectAnnotationAttached = () => {
@@ -629,12 +642,43 @@ export function useComposerSend(input: ComposerSendInput) {
       composerRef.current?.openCrossCheck();
       return;
     }
+    // A consultation stays in this thread, so only which models it asks is settled here.
+    let consultationPicks: ReadonlyArray<ModelSelection> | null = null;
+    if (consultationCommand) {
+      const refusal =
+        consultationDisabledReason ??
+        (sendCtx?.multipleModelSelections
+          ? m(msg("Pick one model for this thread to lead the consultation."))
+          : null);
+      if (refusal !== null) {
+        toastManager.add(
+          stackedThreadToast({
+            type: "warning",
+            title: m(msg("Consultation not started")),
+            description: refusal,
+          }),
+        );
+        return;
+      }
+      // Unnamed or too few models open the picker, which sends again once confirmed.
+      consultationPicks =
+        consultationParticipants ??
+        composerRef.current?.resolveConsultation(consultationCommand) ??
+        null;
+      if (consultationPicks === null) return;
+    }
     const heldForImages = directAnnotation ? null : holdComposerSend(composerDraftTarget);
     if (heldForImages) {
       if ((await heldForImages).status === "cancelled") return;
       const draftAfterHold = useComposerDraftStore.getState().getComposerDraft(composerDraftTarget);
       if (!draftAfterHold) return;
       promptAtSend = draftAfterHold.prompt;
+      if (consultationCommand) {
+        const reparsed = parseConsultationCommand(promptAtSend, providerInstanceEntries);
+        // Edited into another command while images finished; let the next send decide.
+        if (reparsed?.mode !== consultationCommand.mode) return;
+        consultationCommand = reparsed;
+      }
       if (sendCtx) {
         sendCtx = {
           ...sendCtx,
@@ -900,7 +944,19 @@ export function useComposerSend(input: ComposerSendInput) {
       : promptAtSend;
     const replyTo =
       useComposerDraftStore.getState().getComposerDraft(composerDraftTarget)?.replyTo ?? null;
-    const promptForSend = withReplyReference(draftPrompt, replyTo);
+    // The consultation chip leads the text: only a leading one asks other models.
+    const consultation =
+      consultationCommand && consultationPicks
+        ? {
+            ...consultationCommand,
+            note: withReplyReference(consultationCommand.note, replyTo),
+            participants: consultationPicks,
+            requestId: randomUUID(),
+          }
+        : null;
+    const promptForSend = consultation
+      ? consultationMessage(consultation).text
+      : withReplyReference(draftPrompt, replyTo);
     if (warnStrandedThreadContext(promptForSend, composerThreadContexts)) return;
     if (queuedRunEdit.isEditing) {
       // A queued message stays in its thread, so saving `/side` would send it to main.
@@ -923,6 +979,20 @@ export function useComposerSend(input: ComposerSendInput) {
             title: m(msg("Queued message not updated")),
             description: m(
               msg("A queued message can't start a cross-check. Remove /crosscheck to save it."),
+            ),
+          }),
+        );
+        return;
+      }
+      if (!directAnnotation && parseConsultationCommand(promptAtSend)) {
+        toastManager.add(
+          stackedThreadToast({
+            type: "warning",
+            title: m(msg("Queued message not updated")),
+            description: m(
+              msg(
+                "A queued message can't start a consultation. Remove /consult or /debate to save it.",
+              ),
             ),
           }),
         );
@@ -957,7 +1027,9 @@ export function useComposerSend(input: ComposerSendInput) {
       prompt: promptForSend,
       imageCount: composerImages.length + composerFiles.length,
       terminalContexts: composerTerminalContexts,
+      // a bare `/consult` is only its chip, which the text check strips
       elementContextCount:
+        (consultation === null ? 0 : 1) +
         composerPreviewAnnotations.length +
         composerReviewComments.length +
         composerThreadContexts.length +
@@ -985,6 +1057,7 @@ export function useComposerSend(input: ComposerSendInput) {
     const freshArm = freshSessionAvailable ? readFreshSessionArm(routeThreadKey) : undefined;
     if (
       !directAnnotation &&
+      consultation === null &&
       freshArm === undefined &&
       sendInteractionModeEnabled &&
       showPlanFollowUpPrompt &&
@@ -1129,18 +1202,22 @@ export function useComposerSend(input: ComposerSendInput) {
       return;
     }
     const threadIdForSend = activeThread.id;
-    const sendSnapshot = snapshotComposerSend({
-      prompt: promptForSend,
-      images: composerImages,
-      files: composerFiles,
-      terminalContexts: composerTerminalContexts,
-      sendableTerminalContexts: sendableComposerTerminalContexts,
-      previewAnnotations: composerPreviewAnnotations,
-      reviewComments: composerReviewComments,
-      threadContexts: composerThreadContexts,
-      environmentContexts: composerEnvironmentContexts,
-      replyTo,
-    });
+    const sendSnapshot = {
+      ...snapshotComposerSend({
+        prompt: promptForSend,
+        images: composerImages,
+        files: composerFiles,
+        terminalContexts: composerTerminalContexts,
+        sendableTerminalContexts: sendableComposerTerminalContexts,
+        previewAnnotations: composerPreviewAnnotations,
+        reviewComments: composerReviewComments,
+        threadContexts: composerThreadContexts,
+        environmentContexts: composerEnvironmentContexts,
+        replyTo,
+      }),
+      // a failed consultation comes back as typed, so sending again asks the same models
+      ...(consultation ? { draftText: promptAtSend } : {}),
+    };
     const {
       files: composerFilesSnapshot,
       attachments: composerAttachmentsSnapshot,
@@ -1265,8 +1342,8 @@ export function useComposerSend(input: ComposerSendInput) {
     // Records bind attachments by the id each side knows: the local id for the optimistic
     // row, the upload id (or local id on the data-URL path) on the wire; the server
     // rebinds them to the persisted id.
-    const buildOutgoingMessageContext = (attachmentIds: ReadonlyArray<string>) =>
-      buildMessageContext({
+    const buildOutgoingMessageContext = (attachmentIds: ReadonlyArray<string>) => {
+      const context = buildMessageContext({
         terminalContexts: composerTerminalContextsSnapshot,
         reviewComments: composerReviewCommentsSnapshot,
         previewAnnotations: composerPreviewAnnotationsSnapshot,
@@ -1278,18 +1355,24 @@ export function useComposerSend(input: ComposerSendInput) {
           attachmentId: attachmentIds[index] ?? attachment.id,
         })),
       });
+      // * one request id, so the optimistic row & the sent message hold the same record
+      return consultation ? consultationMessage({ ...consultation, context }).context : context;
+    };
     const outgoingMessageContext = buildOutgoingMessageContext(
       composerAttachmentsSnapshot.map((attachment) => attachment.id),
     );
     const messageIdForSend = newMessageId();
     const messageCreatedAt = new Date().toISOString();
-    const outgoingMessageText = formatOutgoingPrompt({
-      provider: ctxSelectedProvider,
-      model: ctxSelectedModel,
-      models: ctxSelectedProviderModels,
-      effort: ctxSelectedPromptEffort,
-      text: messageTextForSend || ATTACHMENT_ONLY_BOOTSTRAP_PROMPT,
-    });
+    // A prompt effort prefix would push the consultation chip off the start.
+    const outgoingMessageText = consultation
+      ? messageTextForSend
+      : formatOutgoingPrompt({
+          provider: ctxSelectedProvider,
+          model: ctxSelectedModel,
+          models: ctxSelectedProviderModels,
+          effort: ctxSelectedPromptEffort,
+          text: messageTextForSend || ATTACHMENT_ONLY_BOOTSTRAP_PROMPT,
+        });
     if (
       isCurrentRouteThread() &&
       composerRef.current?.validateProviderInput(outgoingMessageText) === false

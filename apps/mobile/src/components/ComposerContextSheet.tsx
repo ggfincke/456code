@@ -33,6 +33,10 @@ import { VideoPreviewModal } from "./ui/VideoPreviewModal";
 import { ComposerContextAttachment } from "./ComposerContextAttachment";
 import { AppText as Text } from "./ui/AppText";
 import { Sheet } from "./ui/Sheet";
+import { getProviderOptionCurrentLabel } from "@t3tools/shared/model";
+import { isReasoningSelect } from "@t3tools/client-runtime/model-traits";
+import { resolveProviderOptionDescriptors } from "../lib/providerOptions";
+import { useEnvironmentServerConfig } from "../state/entities";
 import { useAppearancePreferences } from "../features/settings/appearance/AppearancePreferencesProvider";
 import { getMobileTerminalTheme } from "../features/terminal/terminalTheme";
 
@@ -122,6 +126,7 @@ export function ComposerContextSheet(props: {
   const reviewColors = useReviewCommentColors();
   const insets = useSafeAreaInsets();
   const { themeId, themeAppearance } = useAppearancePreferences();
+  const serverConfig = useEnvironmentServerConfig(props.environmentId ?? null);
   const terminalTheme = getMobileTerminalTheme(themeId, themeAppearance);
   const record = props.record;
   const localAttachment =
@@ -409,6 +414,51 @@ export function ComposerContextSheet(props: {
                   label={gt({ context: "which AI model did the work" })`Done by`}
                   value={record.model}
                 />
+              </>
+            ) : null}
+            {record.kind === "consultation" ? (
+              <>
+                <ContextField
+                  label={gt({ context: "consultation mode" })`Mode`}
+                  value={
+                    record.mode === "continue"
+                      ? gt`Continue debate`
+                      : record.mode === "debate"
+                        ? gt`Debate`
+                        : gt`Consult`
+                  }
+                />
+                {record.participants.length > 0 ? (
+                  <ContextField
+                    label={gt`Participants`}
+                    value={record.participants
+                      .map((participant) => {
+                        const provider = serverConfig?.providers.find(
+                          (entry) => entry.instanceId === participant.instanceId,
+                        );
+                        const model =
+                          provider?.models.find((entry) => entry.slug === participant.model) ??
+                          provider?.models.find((entry) =>
+                            entry.aliases?.includes(participant.model),
+                          );
+                        const providerName =
+                          provider?.displayName ?? provider?.driver ?? participant.instanceId;
+                        const modelName = model?.name ?? participant.model;
+                        const descriptors = resolveProviderOptionDescriptors({
+                          capabilities: model?.capabilities,
+                          selections: participant.options,
+                        });
+                        const effortDescriptor = descriptors.find(isReasoningSelect);
+                        const effortLabel = effortDescriptor
+                          ? getProviderOptionCurrentLabel(effortDescriptor, participant)
+                          : null;
+                        return effortLabel
+                          ? `${modelName} (${providerName} · ${effortLabel})`
+                          : `${modelName} (${providerName})`;
+                      })
+                      .join("\n")}
+                  />
+                ) : null}
               </>
             ) : null}
             {record.kind === "environment" ? (

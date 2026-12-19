@@ -365,6 +365,10 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
   onOpenProviderSetup?: (instanceId: ProviderInstanceId) => void;
   getModelDisabledReason?: (instanceId: ProviderInstanceId, model: string) => string | null;
   getModelNote?: (instanceId: ProviderInstanceId, model: string) => string | null;
+  /** Rows lead with a checkbox, for a picker that gathers several models. */
+  checkboxRows?: boolean;
+  /** A control at the end of a row, such as a selected model's effort. */
+  renderModelTrailing?: (instanceId: ProviderInstanceId, model: string) => ReactNode;
   onInstanceModelChange: (instanceId: ProviderInstanceId, model: string) => void;
   /** The owning popup moves focus here when it opens (its `initialFocus`). */
   searchInputRef: RefObject<HTMLInputElement | null>;
@@ -386,6 +390,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
     instanceEntries,
     getModelDisabledReason,
     getModelNote,
+    renderModelTrailing,
     onInstanceModelChange,
     onToggleModel,
     onRequestClose,
@@ -904,6 +909,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
     modelJumpLabelByKey,
     activeModelKey,
     selectedModelKeySet,
+    renderModelTrailing,
   };
 
   const onWindowKeyDown = (event: globalThis.KeyboardEvent) => {
@@ -1253,6 +1259,8 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
                     jumpLabel={modelJumpLabelByKey.get(modelKey) ?? null}
                     disabledReason={disabledReason}
                     note={getModelNote?.(model.instanceId, model.slug) ?? null}
+                    checkbox={props.checkboxRows === true}
+                    trailing={renderModelTrailing?.(model.instanceId, model.slug)}
                     onToggleFavorite={toggleFavorite}
                   />
                 );

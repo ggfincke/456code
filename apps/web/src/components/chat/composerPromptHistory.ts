@@ -1,5 +1,7 @@
 import { resolveUserMessagePresentation } from "@t3tools/client-runtime/user-message";
+import { formatComposerModelMention } from "@t3tools/client-runtime/composer-model-mentions";
 import {
+  ConsultationContextRecord,
   EnvironmentContextRecord,
   type OrchestrationMessageContext,
   ThreadContextRecord,
@@ -22,6 +24,21 @@ const TRAILING_LEGACY_CONTEXT =
 
 const isThreadContextRecord = Schema.is(ThreadContextRecord);
 const isEnvironmentContextRecord = Schema.is(EnvironmentContextRecord);
+const isConsultationContextRecord = Schema.is(ConsultationContextRecord);
+const CONSULTATION_LABELS: ReadonlySet<string> = new Set([
+  "/consult",
+  "/debate",
+  "/debate continue",
+]);
+
+/** A consultation as it was typed, naming its models so sending it again asks the same ones. */
+function consultationCommandText(record: ConsultationContextRecord): string {
+  if (record.mode === "continue") return "/debate continue";
+  return [
+    `/${record.mode}`,
+    ...record.participants.map((pick) => formatComposerModelMention(pick.instanceId, pick.model)),
+  ].join(" ");
+}
 
 type ComposerPromptHistoryMessage = Parameters<typeof resolveUserMessagePresentation>[0] & {
   readonly id: string;
@@ -105,6 +122,8 @@ function stripInlineTerminalLabels(prompt: string, headers: ReadonlyArray<string
 export function recallableComposerPrompt(
   messageText: string,
   keptContextIds: ReadonlySet<string> = new Set(),
+  /** Typed commands for consultation chips, by context id; others fall back to the chip's label. */
+  consultationCommands: ReadonlyMap<string, string> = new Map(),
 ): string {
   let prompt = trimMessageText(messageText);
   if (prompt.startsWith(CLAUDE_ULTRATHINK_PREFIX)) {
@@ -143,6 +162,13 @@ export function recallableComposerPrompt(
       prompt = `${prompt.slice(0, start)}/crosscheck${prompt.slice(end)}`;
       continue;
     }
+    if (reference.kind === "consultation") {
+      const command =
+        consultationCommands.get(reference.contextId) ??
+        (CONSULTATION_LABELS.has(reference.label) ? reference.label : "/consult");
+      prompt = `${prompt.slice(0, start)}${command}${prompt.slice(end)}`;
+      continue;
+    }
     if (prompt[end] === " ") end += 1;
     else if (prompt[start - 1] === " ") start -= 1;
     prompt = prompt.slice(0, start) + prompt.slice(end);
@@ -169,6 +195,11 @@ export function recallComposerMessage(
   const records = message.context?.records ?? [];
   const threadRecords = records.filter(isThreadContextRecord);
   const environmentRecords = records.filter(isEnvironmentContextRecord);
+  const consultationCommands = new Map(
+    records
+      .filter(isConsultationContextRecord)
+      .map((record) => [record.contextId as string, consultationCommandText(record)] as const),
+  );
   const prompt = restoreTrailingTokenSpace(
     replaceComposerContextReferences(
       recallableComposerPrompt(
@@ -177,6 +208,7 @@ export function recallComposerMessage(
           ...[...threadRecords, ...environmentRecords].map((record) => record.contextId),
           ...attachmentChips.keys(),
         ]),
+        consultationCommands,
       ),
       (occurrence) => attachmentChips.get(occurrence.contextId) ?? occurrence.source,
     ),

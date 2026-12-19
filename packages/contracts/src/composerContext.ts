@@ -1,6 +1,7 @@
 import * as Schema from "effect/Schema";
 
 import { SnapShotSource } from "./chatAttachment.ts";
+import { ModelSelection } from "./modelSelection.ts";
 
 import { AssistantCitation } from "./assistantCitations.ts";
 import {
@@ -31,6 +32,7 @@ export const COMPOSER_CONTEXT_KINDS = [
   "environment",
   "response",
   "crosscheck",
+  "consultation",
 ] as const;
 export type KnownComposerContextKind = (typeof COMPOSER_CONTEXT_KINDS)[number];
 
@@ -285,6 +287,14 @@ export const CrossCheckContextRecord = Schema.Struct({
 });
 export type CrossCheckContextRecord = typeof CrossCheckContextRecord.Type;
 
+export const ConsultationContextRecord = Schema.Struct({
+  ...recordBase,
+  kind: Schema.Literal("consultation"),
+  mode: Schema.Literals(["consult", "debate", "continue"]),
+  participants: Schema.Array(ModelSelection),
+});
+export type ConsultationContextRecord = typeof ConsultationContextRecord.Type;
+
 const isJson = Schema.is(Schema.Json);
 
 /** Excludes known discriminators so malformed known records fail their own schema. */
@@ -318,6 +328,7 @@ export const KnownComposerContextRecord = Schema.Union([
   EnvironmentContextRecord,
   ResponseContextRecord,
   CrossCheckContextRecord,
+  ConsultationContextRecord,
 ]);
 export type KnownComposerContextRecord = typeof KnownComposerContextRecord.Type;
 

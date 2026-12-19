@@ -112,10 +112,21 @@ import {
   useComposerDraftSettings,
 } from "./use-composer-drafts";
 import {
+  consultationMessage,
+  consultationMinimum,
+  parseConsultationCommand,
+} from "@t3tools/client-runtime/consultation";
+import {
   isClearComposerCommand,
   parseCrossCheckCommand,
   parseSideChatCommand,
 } from "@t3tools/shared/composerTrigger";
+import {
+  consultationUnavailableReason,
+  registerConsultationSubmitter,
+  resolveConsultationParticipants,
+  type ConsultationSheetParams,
+} from "../fincke/consultation";
 import { crossCheckOffered } from "../fincke/crossCheckOffered";
 import { orchestrationV2WorktreePending } from "@t3tools/shared/orchestrationV2ThreadError";
 import {
@@ -128,7 +139,7 @@ import { AsyncResult } from "effect/reactivity";
 import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { prepareTurnAttachments } from "../lib/attachmentUpload";
 import { DEFAULT_FOLLOW_UP_BEHAVIOR } from "../lib/followUpBehavior";
-import { mobilePreferencesAtom } from "./preferences";
+import { mobilePreferencesAtom, saveMobilePreferences } from "./preferences";
 import { environmentThreadDetails } from "./threads";
 import {
   endQueuedRunEdit,
@@ -241,6 +252,7 @@ export function useThreadDraftForThread(input: {
 
 export function useThreadComposerState(input: {
   readonly workspaceMissing?: boolean;
+  readonly threadCwd?: string | null;
   /** Forks the thread into a side chat that gets `message`; resolves false when it did not start. */
   readonly startSideChat: (
     source: ScopedThreadRef,
@@ -249,6 +261,8 @@ export function useThreadComposerState(input: {
   ) => Promise<boolean>;
   /** Opens the checker sheet, which sends the `/crosscheck` draft itself. */
   readonly openCrossCheck?: (source: ScopedThreadRef) => void;
+  /** Opens the consultation picker sheet, which sends in the current thread on confirm. */
+  readonly openConsultation?: (params: ConsultationSheetParams) => void;
 }) {
   const {
     selectedThread: selectedThreadShell,
@@ -270,6 +284,15 @@ export function useThreadComposerState(input: {
   const [isSavingQueuedEdit, setIsSavingQueuedEdit] = useState(false);
   const savingQueuedEditRef = useRef(false);
   const startingSideChatRef = useRef(false);
+  const cleanupConsultationSubmitterRef = useRef<(() => void) | null>(null);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- releases any registered consultation sheet submitter when the thread unmounts
+  useEffect(
+    () => () => {
+      cleanupConsultationSubmitterRef.current?.();
+      cleanupConsultationSubmitterRef.current = null;
+    },
+    [],
+  );
 
   const selectedThreadKey = selectedThreadShell
     ? scopedThreadKey(selectedThreadShell.environmentId, selectedThreadShell.id)
@@ -332,6 +355,7 @@ export function useThreadComposerState(input: {
     );
   })();
 
+  const savePreferences = useAtomCommand(saveMobilePreferences, { reportFailure: false });
   const preferencesResult = useAtomValue(mobilePreferencesAtom);
   const followUpBehavior = AsyncResult.isSuccess(preferencesResult)
     ? (preferencesResult.value.followUpBehavior ?? DEFAULT_FOLLOW_UP_BEHAVIOR)
@@ -587,6 +611,15 @@ export function useThreadComposerState(input: {
       );
       return;
     }
+    if (parseConsultationCommand(text)) {
+      Dialog.alert(
+        m(msg("Queued message not updated")),
+        m(
+          msg`A queued message can't start a consultation. Remove ${{ consult: "/consult" }} or ${{ debate: "/debate" }} to save it.`,
+        ),
+      );
+      return;
+    }
     const finishSave = startQueuedRunEditSave(threadKey);
     if (finishSave === null) return;
     savingQueuedEditRef.current = true;
@@ -662,13 +695,121 @@ export function useThreadComposerState(input: {
     scheduleUnusedComposerAttachmentCleanup(draft.attachments);
   };
 
-  const { openCrossCheck } = input;
+  const { openCrossCheck, openConsultation } = input;
   const offersCrossCheck =
     openCrossCheck !== undefined &&
     crossCheckOffered(
       { selectedThread: selectedThreadShell, selectedThreadCreation, selectedEnvironmentRuntime },
       selectedThreadProjection?.projection.runs ?? [],
     );
+  const offersConsultation =
+    openConsultation !== undefined &&
+    consultationUnavailableReason(
+      {
+        thread: selectedThreadShell,
+        threadCreation: selectedThreadCreation,
+        serverConfig,
+        modelSelection,
+        projection: selectedThreadProjection?.projection,
+      },
+      resolve,
+    ) === null;
+
+  const enqueueCurrentThreadMessage = (params: {
+    readonly sendText: string;
+    readonly sendContext: ReturnType<typeof getComposerDraftSnapshot>["context"];
+    readonly restoreText: string;
+    readonly restoreContext: ReturnType<typeof getComposerDraftSnapshot>["context"];
+    readonly attachments: ReturnType<typeof getComposerDraftSnapshot>["attachments"];
+    readonly modelSelection: ModelSelection;
+    readonly provider: NonNullable<typeof serverConfig>["providers"][number] | undefined;
+    readonly draft: ReturnType<typeof getComposerDraftSnapshot>;
+    readonly thread: NonNullable<typeof selectedThreadShell>;
+    readonly threadKey: string;
+    readonly followUpOverride: ActiveTurnComposerAction | undefined;
+    readonly isApprovalRedirect: boolean;
+    readonly onWillEnqueue: (() => void) | undefined;
+  }) => {
+    // Resolve at send time because outbox delivery may be delayed.
+    // An approval redirect must steer the waiting turn instead of queueing behind it.
+    const activeTurnDefault = params.isApprovalRedirect ? "steer" : followUpBehavior;
+    const followUpAction = resolveComposerDispatchMode({
+      running: activeThreadBusy && canSteerActiveTurn,
+      alternateModifier:
+        params.followUpOverride !== undefined && params.followUpOverride !== activeTurnDefault,
+      activeTurnDefault,
+    });
+    const setupRunning = [selectedThreadActivityRun?.status, selectedThreadRuntime?.status].some(
+      (status) => status === "preparing" || status === "starting",
+    );
+    const followUpDispatchMode = setupRunning
+      ? "queue"
+      : followUpAction === "auto"
+        ? null
+        : followUpAction;
+
+    // A redirect belongs to the approval it answers; the armed session waits for the next message.
+    const freshContext = !params.isApprovalRedirect && isFreshSessionPending(params.threadKey);
+    const metadata = makeQueuedMessageMetadata();
+    // A fresh session drops the context a compaction would summarize. Only a send the notice
+    // announced compacts, since the notice's minute clock can trail the exact deadline.
+    const compactBeforeSend =
+      compactTokens !== null &&
+      !freshContext &&
+      followUpDispatchMode === null &&
+      appAtomRegistry.get(fullHistoryThreadKeysAtom)[params.threadKey] !== true &&
+      resumeCompactionTokens(params.modelSelection, params.sendText, metadata.createdAt) !== null;
+    const messageId = MessageId.make(metadata.messageId);
+    params.onWillEnqueue?.();
+    clearThreadComposerError(params.threadKey);
+    const enqueuePromise = enqueueThreadOutboxMessage({
+      environmentId: params.thread.environmentId,
+      threadId: params.thread.id,
+      messageId,
+      commandId: CommandId.make(metadata.commandId),
+      text: params.sendText,
+      attachments: [...params.attachments],
+      context: params.sendContext,
+      modelSelection: params.modelSelection,
+      runtimeMode: params.draft.runtimeMode ?? params.thread.runtimeMode,
+      interactionMode: resolveProviderInteractionMode(
+        params.provider,
+        params.draft.interactionMode ?? params.thread.interactionMode,
+      ),
+      ...(compactBeforeSend
+        ? { compactBeforeSend, dispatchMode: "queue" as const }
+        : followUpDispatchMode === null
+          ? {}
+          : { dispatchMode: followUpDispatchMode }),
+      ...(freshContext ? { freshContext: true } : {}),
+      createdAt: metadata.createdAt,
+    });
+    clearComposerDraftContent(params.threadKey, { deferAttachmentCleanup: true });
+    if (freshContext) setFreshSessionPending(params.threadKey, false);
+    const settled = enqueuePromise.then(
+      () => {
+        setKeepFullHistory(params.threadKey, false);
+        scheduleUnusedComposerAttachmentCleanup(params.attachments);
+        return true;
+      },
+      (error: unknown) => {
+        // Restore with uncapped append; capped merge could drop attachments added during the failed write.
+        void mergeComposerDraftContent(params.threadKey, {
+          text: params.restoreText,
+          context: params.restoreContext,
+          attachments: [],
+        });
+        appendComposerDraftAttachments(params.threadKey, params.attachments, { restore: true });
+        if (freshContext) setFreshSessionPending(params.threadKey, true);
+        setThreadComposerError(
+          params.threadKey,
+          errorDisplayMessage(error, m) ?? m(msg("Failed to save the queued message.")),
+        );
+        return false;
+      },
+    );
+    return { messageId, settled };
+  };
 
   const onSendMessage = async (
     followUpOverride?: ActiveTurnComposerAction,
@@ -761,6 +902,192 @@ export function useThreadComposerState(input: {
           m(msg("A cross-check needs a thread with a finished turn.")),
         );
       }
+      return null;
+    }
+
+    const consultationCommand =
+      beforeDispatch === undefined ? parseConsultationCommand(text, serverConfig?.providers) : null;
+    if (consultationCommand) {
+      const blockedReason = consultationUnavailableReason(
+        {
+          thread,
+          threadCreation: selectedThreadCreation,
+          serverConfig,
+          modelSelection,
+          projection: selectedThreadProjection?.projection,
+        },
+        m,
+      );
+      if (blockedReason !== null) {
+        Dialog.alert(m(msg("Consultation not started")), blockedReason);
+        return null;
+      }
+      if (modelUnavailable) {
+        alertModelUnavailable();
+        return null;
+      }
+      const leadProvider = serverConfig?.providers.find(
+        (entry) => entry.instanceId === modelSelection.instanceId,
+      );
+      const sendConsultationInThread = (
+        command: typeof consultationCommand,
+        participants: ReadonlyArray<ModelSelection>,
+        targetDraft: typeof draft,
+        targetSelection: ModelSelection,
+        targetProvider: typeof leadProvider,
+      ) => {
+        const built = consultationMessage({
+          ...command,
+          participants,
+          requestId: uuidv4(),
+          context: targetDraft.context,
+        });
+        const builtContextBlock = composerContextSendBlockReason(built.context);
+        if (builtContextBlock) {
+          Dialog.alert(m(msg("Too much context")), builtContextBlock);
+          return null;
+        }
+        const queued = enqueueCurrentThreadMessage({
+          sendText: built.text,
+          sendContext: built.context,
+          restoreText: targetDraft.text,
+          restoreContext: targetDraft.context,
+          attachments: targetDraft.attachments,
+          modelSelection: targetSelection,
+          provider: targetProvider,
+          draft: targetDraft,
+          thread,
+          threadKey,
+          followUpOverride,
+          isApprovalRedirect: false,
+          onWillEnqueue,
+        });
+        if (queued && command.mode !== "continue") {
+          void savePreferences(
+            command.mode === "consult"
+              ? { consultationConsultModels: [...participants] }
+              : { consultationDebateModels: [...participants] },
+          );
+        }
+        return queued;
+      };
+
+      if (consultationCommand.mode === "continue") {
+        return (
+          sendConsultationInThread(consultationCommand, [], draft, modelSelection, leadProvider)
+            ?.messageId ?? null
+        );
+      }
+
+      const { resolved, unresolved } = resolveConsultationParticipants(
+        consultationCommand.participants,
+        serverConfig,
+        input.threadCwd ?? null,
+        thread.projectId,
+      );
+      const unresolvedCount = unresolved.length + (consultationCommand.unresolved?.length ?? 0);
+      if (
+        unresolvedCount === 0 &&
+        resolved.length >= consultationMinimum(consultationCommand.mode)
+      ) {
+        return (
+          sendConsultationInThread(
+            consultationCommand,
+            resolved,
+            draft,
+            modelSelection,
+            leadProvider,
+          )?.messageId ?? null
+        );
+      }
+
+      if (!openConsultation) {
+        Dialog.alert(
+          m(msg("Consultation not started")),
+          m(msg("Could not open the model picker.")),
+        );
+        return null;
+      }
+      cleanupConsultationSubmitterRef.current?.();
+      const submitKey = uuidv4();
+      cleanupConsultationSubmitterRef.current = registerConsultationSubmitter(
+        submitKey,
+        async (pickedParticipants) => {
+          const latestDraft = getComposerDraftSnapshot(threadKey);
+          const latestCommand = parseConsultationCommand(
+            trimMessageText(latestDraft.text),
+            serverConfig?.providers,
+          );
+          if (!latestCommand || latestCommand.mode !== consultationCommand.mode) {
+            return false;
+          }
+          if (latestDraft.attachments.length > PROVIDER_SEND_TURN_MAX_ATTACHMENTS) {
+            Dialog.alert(
+              m(msg("Too many attachments")),
+              m(
+                msg`Remove attachments until there are at most ${{ max: PROVIDER_SEND_TURN_MAX_ATTACHMENTS }}.`,
+              ),
+            );
+            return false;
+          }
+          const latestSelection =
+            latestDraft.modelSelection ?? resolveThreadModelSelection(serverConfig, thread);
+          const latestBlocked = consultationUnavailableReason(
+            {
+              thread,
+              threadCreation: selectedThreadCreation,
+              serverConfig,
+              modelSelection: latestSelection,
+              projection: selectedThreadProjection?.projection,
+            },
+            m,
+          );
+          if (latestBlocked !== null) {
+            Dialog.alert(m(msg("Consultation not started")), latestBlocked);
+            return false;
+          }
+          if (
+            selectedEnvironmentRuntime?.connectionState === "connected" &&
+            isModelSelectionUnavailable(serverConfig, latestSelection, thread.projectId)
+          ) {
+            const { title, detail } = describeUnavailableModelSelection(
+              serverConfig,
+              latestSelection,
+              thread.projectId,
+            );
+            Dialog.alert(title, detail);
+            return false;
+          }
+          const latestProvider = serverConfig?.providers.find(
+            (entry) => entry.instanceId === latestSelection.instanceId,
+          );
+          const queued = sendConsultationInThread(
+            latestCommand,
+            pickedParticipants,
+            latestDraft,
+            latestSelection,
+            latestProvider,
+          );
+          if (!queued) return false;
+          const ok = await queued.settled;
+          if (ok) {
+            cleanupConsultationSubmitterRef.current?.();
+            cleanupConsultationSubmitterRef.current = null;
+          }
+          return ok;
+        },
+      );
+      openConsultation({
+        environmentId: thread.environmentId,
+        projectId: thread.projectId,
+        cwd: input.threadCwd ?? null,
+        lead: modelSelection,
+        mode: consultationCommand.mode,
+        submitKey,
+        explicitParticipants: resolved,
+        hasExplicitMentions: consultationCommand.participants.length > 0 || unresolvedCount > 0,
+        unresolvedCount,
+      });
       return null;
     }
 
@@ -889,82 +1216,21 @@ export function useThreadComposerState(input: {
       }
     }
 
-    // Resolve at send time because outbox delivery may be delayed.
-    // An approval redirect must steer the waiting turn instead of queueing behind it.
-    const activeTurnDefault = beforeDispatch !== undefined ? "steer" : followUpBehavior;
-    const followUpAction = resolveComposerDispatchMode({
-      running: activeThreadBusy && canSteerActiveTurn,
-      alternateModifier: followUpOverride !== undefined && followUpOverride !== activeTurnDefault,
-      activeTurnDefault,
-    });
-    const setupRunning = [selectedThreadActivityRun?.status, selectedThreadRuntime?.status].some(
-      (status) => status === "preparing" || status === "starting",
-    );
-    const followUpDispatchMode = setupRunning
-      ? "queue"
-      : followUpAction === "auto"
-        ? null
-        : followUpAction;
-
-    // A redirect belongs to the approval it answers; the armed session waits for the next message.
-    const freshContext = beforeDispatch === undefined && isFreshSessionPending(threadKey);
-    const metadata = makeQueuedMessageMetadata();
-    // A fresh session drops the context a compaction would summarize. Only a send the notice
-    // announced compacts, since the notice's minute clock can trail the exact deadline.
-    const compactBeforeSend =
-      compactTokens !== null &&
-      !freshContext &&
-      followUpDispatchMode === null &&
-      appAtomRegistry.get(fullHistoryThreadKeysAtom)[threadKey] !== true &&
-      resumeCompactionTokens(modelSelection, text, metadata.createdAt) !== null;
-    const messageId = MessageId.make(metadata.messageId);
-    onWillEnqueue?.();
-    clearThreadComposerError(threadKey);
-    const enqueuePromise = enqueueThreadOutboxMessage({
-      environmentId: selectedThreadShell.environmentId,
-      threadId: selectedThreadShell.id,
-      messageId,
-      commandId: CommandId.make(metadata.commandId),
-      text,
+    return enqueueCurrentThreadMessage({
+      sendText: text,
+      sendContext: draft.context,
+      restoreText: text,
+      restoreContext: draft.context,
       attachments,
-      context: draft.context,
       modelSelection,
-      runtimeMode: draft.runtimeMode ?? thread.runtimeMode,
-      interactionMode: resolveProviderInteractionMode(
-        provider,
-        draft.interactionMode ?? thread.interactionMode,
-      ),
-      ...(compactBeforeSend
-        ? { compactBeforeSend, dispatchMode: "queue" as const }
-        : followUpDispatchMode === null
-          ? {}
-          : { dispatchMode: followUpDispatchMode }),
-      ...(freshContext ? { freshContext: true } : {}),
-      createdAt: metadata.createdAt,
-    });
-    clearComposerDraftContent(threadKey, { deferAttachmentCleanup: true });
-    if (freshContext) setFreshSessionPending(threadKey, false);
-    enqueuePromise.then(
-      () => {
-        setKeepFullHistory(threadKey, false);
-        scheduleUnusedComposerAttachmentCleanup(attachments);
-      },
-      (error: unknown) => {
-        // Restore with uncapped append; capped merge could drop attachments added during the failed write.
-        void mergeComposerDraftContent(threadKey, {
-          text,
-          context: draft.context,
-          attachments: [],
-        });
-        appendComposerDraftAttachments(threadKey, attachments, { restore: true });
-        if (freshContext) setFreshSessionPending(threadKey, true);
-        setThreadComposerError(
-          threadKey,
-          errorDisplayMessage(error, m) ?? m(msg("Failed to save the queued message.")),
-        );
-      },
-    );
-    return messageId;
+      provider,
+      draft,
+      thread,
+      threadKey,
+      followUpOverride,
+      isApprovalRedirect: beforeDispatch !== undefined,
+      onWillEnqueue,
+    }).messageId;
   };
 
   // Side chats do not nest or start from subagents, and need a server that forks them.
@@ -1088,6 +1354,7 @@ export function useThreadComposerState(input: {
 
   return {
     offersCrossCheck,
+    offersConsultation,
     promptSuggestion,
     selectedThreadFeed,
     selectedThreadActivityRun,

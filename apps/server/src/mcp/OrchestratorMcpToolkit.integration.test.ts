@@ -61,6 +61,8 @@ import * as PeerLinks from "../peer/PeerLinks.ts";
 const layerOrchestratorToolkit = McpHttpServer.layerOrchestratorToolkit.pipe(
   Layer.provide(Layer.mock(ThreadLaunchService.ThreadLaunchService)({})),
   Layer.provide(Layer.mock(GitVcsDriver.GitVcsDriver)({})),
+  // consult_models keeps its rounds in the database.
+  Layer.provide(SqlitePersistence.layerMemory),
 );
 
 /** A task delegated here always has a local child thread. */

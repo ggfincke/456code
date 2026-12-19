@@ -9,6 +9,8 @@ import {
   OrchestratorMcpEnvironmentUnlinkResult,
   OrchestratorMcpThreadHandoffInput,
   OrchestratorMcpThreadHandoffResult,
+  OrchestratorMcpConsultInput,
+  OrchestratorMcpConsultResult,
   OrchestratorMcpCreateThreadsInput,
   OrchestratorMcpCreateThreadsResult,
   OrchestratorMcpDelegateTaskInput,
@@ -52,6 +54,7 @@ import * as PeerLinkRequests from "../../../peer/PeerLinkRequests.ts";
 import * as PeerLinks from "../../../peer/PeerLinks.ts";
 import * as RemoteDelegation from "../../../peer/RemoteDelegation.ts";
 import * as ThreadHandoff from "../../../peer/handoff/ThreadHandoff.ts";
+import * as ConsultModelsService from "../../ConsultModelsService.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as OrchestratorMcpService from "../../OrchestratorMcpService.ts";
 import * as ThreadMetadataMcpService from "../../ThreadMetadataMcpService.ts";
@@ -101,6 +104,20 @@ const DelegateTaskTool = Tool.make("delegate_task", {
   dependencies,
 })
   .annotate(Tool.Title, "Delegate a child task")
+  .annotate(Tool.Destructive, true)
+  .annotate(Tool.OpenWorld, true)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
+
+const ConsultModelsTool = Tool.make("consult_models", {
+  description:
+    "Run the user's /consult or /debate: one advisory child per picked model, with no edits. Start with mode 'consult' or 'debate', the invocation's `requestId`, a neutral `brief` without secrets, and the user's `participants`. 'continue': one more round of the latest debate. After a completion wakes you, call 'resume' with the same `requestId`. Follow `next`.",
+  parameters: OrchestratorMcpConsultInput,
+  success: OrchestratorMcpConsultResult,
+  failure: OrchestratorMcpFailure,
+  failureMode: "return",
+  dependencies: [...dependencies, ConsultModelsService.ConsultModelsService],
+})
+  .annotate(Tool.Title, "Consult or debate models")
   .annotate(Tool.Destructive, true)
   .annotate(Tool.OpenWorld, true)
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
@@ -400,6 +417,7 @@ const EnvironmentUnlinkTool = Tool.make("t3_environment_unlink", {
 export const OrchestratorToolkit = Toolkit.make(
   OrchestratorCapabilitiesTool,
   DelegateTaskTool,
+  ConsultModelsTool,
   TaskStatusTool,
   TaskCancelTool,
   WorkflowStopTool,
