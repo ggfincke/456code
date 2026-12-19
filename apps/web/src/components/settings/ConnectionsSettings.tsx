@@ -1,3 +1,5 @@
+import { SettingsLinks } from "./settings-links";
+import { useHasSecretProvidersEnvironment } from "./useAvailableSettingsSearchItems";
 import { ITEM_ROW_CLASSNAME } from "./itemRows";
 import { errorDisplayMessage, thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { m as resolveMessage } from "~/i18n/messages";
@@ -1731,10 +1733,19 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
     </>
   );
 
+  const secrets = useHasSecretProvidersEnvironment();
   if (showsAccess) return <SettingsPageContainer>{primarySettings}</SettingsPageContainer>;
 
   return (
     <SettingsPageContainer>
+      <SettingsLinks
+        title={gt`Devices and access`}
+        links={[
+          { to: "/settings/devices" },
+          { to: "/settings/access" },
+          ...(secrets ? [{ to: "/settings/secrets" as const }] : []),
+        ]}
+      />
       {desktopBridge ? (
         <SettingsSection id="this-app" title={gt`This app`}>
           <LocalEnvironmentSetting />

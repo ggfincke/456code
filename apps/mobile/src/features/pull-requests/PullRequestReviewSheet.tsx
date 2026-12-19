@@ -110,21 +110,12 @@ export function PullRequestReviewSheet({
   const verdict = offered.find((option) => option.value === requestedVerdict) ?? offered[0];
   const reviewing = params.mode === "review";
   const canSubmitComments = !store.draft.comments.length || permissions.canInlineComment;
-  // Forgejo requires a summary when requesting changes, even with inline comments.
-  const summaryRequired =
-    verdict !== undefined && result.data
-      ? sourceControlClients.get(result.data.provider).reviewSummaryRequired(verdict.value)
-      : false;
   const canSubmit =
     store.ready &&
     (!reviewing || (!stale && canSubmitComments)) &&
     (reviewing
       ? verdict !== undefined &&
-        (summaryRequired
-          ? body.trim().length > 0
-          : verdict.value === "approve" ||
-            body.trim().length > 0 ||
-            store.draft.comments.length > 0)
+        (verdict.value === "approve" || body.trim().length > 0 || store.draft.comments.length > 0)
       : permissions.canComment && body.trim().length > 0);
   const perform = () =>
     submission.submit(async () => {
@@ -206,13 +197,7 @@ export function PullRequestReviewSheet({
         accessibilityLabel={
           reviewing ? gt`Review summary` : gt({ context: "noun, field label" })`Comment`
         }
-        placeholder={
-          reviewing
-            ? summaryRequired
-              ? gt`Summary required to request changes…`
-              : gt`Summarize your review…`
-            : gt`Write a comment…`
-        }
+        placeholder={reviewing ? gt`Summarize your review…` : gt`Write a comment…`}
         placeholderTextColorClassName="accent-foreground-muted"
         editable={store.ready && !submission.busy}
         value={body}

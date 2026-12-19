@@ -37,10 +37,7 @@ describe("shouldBundleCliDependency", () => {
       "@yuuang/ffi-rs-win32-x64-msvc",
       "@ff-labs/fff-node",
       "@napi-rs/keyring",
-      "transcribe-cpp",
-      "@transcribe-cpp/win32-x64-cpu-vulkan",
       "koffi",
-      "onnxruntime-node",
       "node-addon-api",
     ]) {
       assert.strictEqual(shouldBundleCliDependency(id), false, id);
@@ -88,12 +85,6 @@ it.layer(NodeServices.layer)("external package dependency closure", (it) => {
   }).pipe(Effect.cached, Effect.runSync);
 
   const isRuntimeExternal = isRuntimeExternalCliDependency;
-  // Only onnxruntime-node's postinstall requires these; its runtime needs onnxruntime-common.
-  const installScriptOnly = new Set([
-    "onnxruntime-node -> adm-zip",
-    "onnxruntime-node -> global-agent",
-  ]);
-
   it.effect("keeps every runtime dependency of an external package external too", () =>
     Effect.gen(function* () {
       const installed = yield* readInstalledPackages;
@@ -114,7 +105,6 @@ it.layer(NodeServices.layer)("external package dependency closure", (it) => {
           ...manifest.peerDependencies,
         };
         for (const dependency of Object.keys(declared)) {
-          if (installScriptOnly.has(`${name} -> ${dependency}`)) continue;
           if (!isRuntimeExternal(dependency)) {
             violations.push(`${name} -> ${dependency}`);
           }

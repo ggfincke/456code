@@ -93,7 +93,7 @@ export function useScheduledTaskEditor() {
     [defaultTarget, draftForEnvironment],
   );
   const session = useAtomValue(scheduledTaskEditorSessionAtom);
-  const voiceOwnerKey = `scheduled-task:${session?.id ?? 0}`;
+  const sessionKey = `scheduled-task:${session?.id ?? 0}`;
   const editor = session ? session.current : defaultEditor;
   const initial = session ? session.initial : defaultEditor;
   const hasChanges = scheduledTaskEditorHasChanges(initial, editor);
@@ -104,10 +104,9 @@ export function useScheduledTaskEditor() {
   };
   const startEditor = startScheduledTaskEditor;
   const resetEditor = () => startEditor(defaultEditor);
-  const readEditor = () => readScheduledTaskEditor(voiceOwnerKey, defaultEditor);
+  const readEditor = () => readScheduledTaskEditor(sessionKey, defaultEditor);
   return {
     editor,
-    voiceOwnerKey,
     readEditor,
     setEditor,
     startEditor,

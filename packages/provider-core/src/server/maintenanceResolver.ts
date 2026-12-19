@@ -1163,7 +1163,7 @@ export const resolvePackageManagedProviderMaintenance = Effect.fn(
  * that reports it as its own. Version checks defer `brew info` until needed.
  * Null when no `brew` is found or it owns another prefix.
  */
-export const resolveHomebrewProviderMaintenance = Effect.fn("resolveHomebrewProviderMaintenance")(
+const resolveHomebrewProviderMaintenance = Effect.fn("resolveHomebrewProviderMaintenance")(
   function* (
     input: { readonly provider: ProviderDriverKind; readonly packageName: string | null },
     homebrew: HomebrewOwnership,
@@ -1214,7 +1214,7 @@ export const resolveHomebrewProviderMaintenance = Effect.fn("resolveHomebrewProv
 );
 
 /** The command's text when it is small enough to be a wrapper script, else "". */
-export const readWrapperScript = Effect.fn("readWrapperScript")(function* (commandPath: string) {
+const readWrapperScript = Effect.fn("readWrapperScript")(function* (commandPath: string) {
   const fileSystem = yield* FileSystem.FileSystem;
   const size = yield* fileSystem.stat(commandPath).pipe(
     Effect.map((info) => Number(info.size)),
@@ -1237,7 +1237,7 @@ const isMiseWrapperScript = Effect.fn("isMiseWrapperScript")(function* (
  * are root-owned and its Claude port disables `claude update`, so neither npm nor the native
  * updater can upgrade these installs.
  */
-export const resolveMacPortsOwner = Effect.fn("resolveMacPortsOwner")(function* (
+const resolveMacPortsOwner = Effect.fn("resolveMacPortsOwner")(function* (
   context: ProviderMaintenanceResolutionContext,
 ) {
   if (context.platform === "win32") return null;

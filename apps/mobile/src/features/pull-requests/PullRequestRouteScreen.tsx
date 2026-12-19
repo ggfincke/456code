@@ -68,8 +68,6 @@ import {
   reviewDraftReplacement,
 } from "@t3tools/client-runtime/pull-request-review-drafts";
 import {
-  EnvironmentId,
-  ProjectId,
   pullRequestConversationThreads,
   type PullRequestDetail,
   type PullRequestListEntry,
@@ -152,7 +150,6 @@ import { usePullRequestEnvironmentFallback } from "./usePullRequestEnvironmentFa
 import { subscribePullRequestFileJump } from "./pullRequestFileJump";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import { changeRequestTermKind } from "../../lib/changeRequestTerm";
-import { WorkflowRunsAbout } from "../workflows/WorkflowRunsAbout";
 
 function usePullRequestActivityRows(params: PullRequestParams, filter: ActivityFilter) {
   const navigation = useNavigation();
@@ -398,19 +395,6 @@ function PullRequestOverview(props: {
           footer={<PullRequestReactions params={props.params} />}
         />
       </Animated.View>
-      <WorkflowRunsAbout
-        environmentId={EnvironmentId.make(props.params.environmentId)}
-        item={{
-          subject: pr.url,
-          pullRequest: {
-            projectId: ProjectId.make(props.params.projectId),
-            repository: props.params.repository,
-            number: props.params.number,
-            host:
-              props.params.host ?? (URL.canParse(pr.url) ? new URL(pr.url).hostname : undefined),
-          },
-        }}
-      />
     </View>
   );
 }

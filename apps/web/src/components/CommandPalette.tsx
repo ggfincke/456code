@@ -87,7 +87,6 @@ import {
   PlugIcon,
   SquarePenIcon,
   TextSearchIcon,
-  WorkflowIcon,
 } from "lucide-react";
 import { openThreadFind } from "./chat/threadFindStore";
 import { preloadThreadPullRequestsPanel } from "./chat/rightPanelSurfacePreload";
@@ -132,7 +131,6 @@ import { useAtomCommand } from "../state/use-atom-command";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import { useAtomQueryRunner } from "../state/use-atom-query-runner";
 import { useScratchProject } from "../hooks/useScratchProject";
-import { useWorkflowEnvironmentIds } from "./workflows/useWorkflowEnvironmentIds";
 import { useNewProject } from "../hooks/useNewProject";
 import { useSetEnvironmentPinned } from "../hooks/useEnvironmentPin";
 import { useOrderWhileOpen } from "../hooks/useOrderWhileOpen";
@@ -577,7 +575,6 @@ function OpenCommandPaletteDialog(props: {
           project.id === activeCopyThreadOrDraft.projectId,
       )
     : undefined;
-  const workflowsReachable = useWorkflowEnvironmentIds().length > 0;
   const activeThreadServerConfig = useServerConfigs().get(
     activeThread?.environmentId ?? ("" as EnvironmentId),
   );
@@ -1576,7 +1573,11 @@ function OpenCommandPaletteDialog(props: {
   }
 
   const desktopBridge = window.desktopBridge;
-  if (desktopBridge?.chooseCustomFrontend && desktopBridge.restoreBundledFrontend) {
+  if (
+    (import.meta.env.DEV || isRunningCustomFrontend()) &&
+    desktopBridge?.chooseCustomFrontend &&
+    desktopBridge.restoreBundledFrontend
+  ) {
     const { chooseCustomFrontend, restoreBundledFrontend } = desktopBridge;
     actionItems.push({
       kind: "submenu",
@@ -1596,6 +1597,7 @@ function OpenCommandPaletteDialog(props: {
               searchTerms: ["configure", "use", "choose", "development server", "build folder"],
               title: gt`Configure…`,
               icon: <AppWindowIcon className={ITEM_ICON_CLASS} />,
+              disabled: !import.meta.env.DEV,
               run: () => chooseCustomFrontend(),
             },
             {
@@ -1910,19 +1912,7 @@ function OpenCommandPaletteDialog(props: {
   actionItems.push({
     kind: "action",
     value: "action:use-in-another-app",
-    searchTerms: [
-      "mcp",
-      "connector",
-      "another app",
-      "poke",
-      "claude",
-      "chatgpt",
-      "grok",
-      "muse",
-      "instinct",
-      "openclaw",
-      "hermes",
-    ],
+    searchTerms: ["mcp", "connector", "another app"],
     title: gt`Use ${{ app: APP_BASE_NAME }} in another app (MCP)`,
     icon: <PlugIcon className={ITEM_ICON_CLASS} />,
     run: async () => {
@@ -1934,19 +1924,6 @@ function OpenCommandPaletteDialog(props: {
       );
     },
   });
-
-  if (workflowsReachable) {
-    actionItems.push({
-      kind: "action",
-      value: "action:workflows",
-      searchTerms: ["workflows", "workflow", "runs", "automation", "definitions", "schedule"],
-      title: gt`Open workflows`,
-      icon: <WorkflowIcon className={ITEM_ICON_CLASS} />,
-      run: async () => {
-        await navigate({ to: "/workflows" });
-      },
-    });
-  }
 
   actionItems.push({
     kind: "action",

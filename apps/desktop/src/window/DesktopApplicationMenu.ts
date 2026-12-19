@@ -325,18 +325,6 @@ export const make = Effect.gen(function* () {
           { role: "delete", label: m(msg({ context: "Edit menu item" })`Delete`) },
           { type: "separator" },
           { role: "selectAll", label: m(msg({ context: "Edit menu item" })`Select All`) },
-          ...(environment.platform === "darwin"
-            ? [
-                { type: "separator" as const },
-                {
-                  label: m(msg({ context: "menu, text-to-speech" })`Speech`),
-                  submenu: [
-                    { role: "startSpeaking" as const, label: m(msg("Start Speaking")) },
-                    { role: "stopSpeaking" as const, label: m(msg("Stop Speaking")) },
-                  ],
-                },
-              ]
-            : []),
         ],
       },
       {
@@ -358,10 +346,14 @@ export const make = Effect.gen(function* () {
             accelerator: environment.platform === "darwin" ? "Alt+Command+I" : "Ctrl+Shift+I",
             click: mainContentsClick("toggleDevTools"),
           },
-          {
-            label: m(msg("Use Custom Frontend…")),
-            click: () => runMenuEffect("use-custom-frontend", chooseFrontend),
-          },
+          ...(environment.isDevelopment
+            ? [
+                {
+                  label: m(msg("Use Custom Frontend…")),
+                  click: () => runMenuEffect("use-custom-frontend", chooseFrontend),
+                },
+              ]
+            : []),
           ...(source
             ? [
                 { label: source.replaceAll("&", "&&"), enabled: false },

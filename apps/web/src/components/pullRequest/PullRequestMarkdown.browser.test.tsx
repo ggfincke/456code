@@ -47,12 +47,6 @@ it.each(["github"])("%s breaks a single newline", async (host) => {
   expect(screen.container.querySelectorAll("p br")).toHaveLength(1);
 });
 
-it.each(["gitlab"])("%s joins a single newline", async (host) => {
-  await using screen = await renderBody(host);
-  await expect.element(screen.getByText(/first line/)).toBeInTheDocument();
-  expect(screen.container.querySelectorAll("p br")).toHaveLength(0);
-});
-
 it("loads the body's host media in the pull request's repository, not the checkout's", async () => {
   setup();
   const image = "https://github.com/user-attachments/assets/7195f963-51a9-4331-be74-3e06be760422";

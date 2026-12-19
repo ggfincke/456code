@@ -2,13 +2,13 @@
 
 Open **Usage** from the sidebar or the command palette, or press `mod+u` on web and
 desktop when the terminal is not focused. Press it again to close Usage. Customize **Usage: Toggle** in
-**Settings → Keybindings**.
+**Settings → App → Keybindings**.
 
 On mobile, choose **Usage** in the workspace navigation.
 
 ## Understand your usage
 
-**Usage** combines Codex, Claude Code, OpenCode, Antigravity, Pi, and Muse Code history
+**Usage** combines Codex, Claude Code, OpenCode, Antigravity, and Muse Code history
 from your connected environments. It shows token use, cache savings, model breakdowns, and estimated API-equivalent
 cost, split by token type and by speed. These estimates are not your subscription bill.
 **Premium** is what Fast and Ultrafast requests cost above standard rates. Cost that cannot be
@@ -19,7 +19,7 @@ Totals depend on the history available on each server.
 Text generation (thread titles, commit messages, PR text, branch names and review guides) is not in
 the totals for Codex or Claude Code 2.0.63 and newer, because those runs save no session history.
 
-The first time you open Usage, choose which enabled provider instances may read local history or account credentials for limits. Change that choice under **Settings → Providers → Usage access**.
+The first time you open Usage, choose which enabled provider instances may read local history or account credentials for limits. Change that choice under **Settings → Models & agents → Accounts & models → Usage access**.
 
 The server keeps scanned usage history for 92 days by default. Claude Code deletes its own
 transcripts after 30 days, so for older Claude usage this history is the only record left. To keep
@@ -38,10 +38,7 @@ server to read a different data directory; comma-separated paths read multiple d
 
 Usage includes each configured account's history, including disabled accounts. Custom homes follow
 the account's home setting or its `CODEX_HOME` or `CLAUDE_CONFIG_DIR` environment
-variable. Pi reads `~/.pi/agent/sessions`, or the `sessions` directory under
-`PI_CODING_AGENT_DIR`. Set `PI_CODING_AGENT_SESSION_DIR` to read a different session directory.
-To include sessions saved through `--session-dir` or Pi's `sessionDir` setting, set this environment
-variable to the same directory. Pi includes recorded tool and summary costs under `Tools/summaries`.
+variable. Archived Pi history is still readable. The app no longer scans Pi session folders.
 Muse Code reads native session history, including child sessions, from the home reported by the
 configured Muse CLI. Its environment settings, including `XDG_DATA_HOME`, apply. Models without
 known prices still contribute tokens and appear as unpriced; set custom prices to estimate their cost.
@@ -179,7 +176,7 @@ using a proxy through `ANTHROPIC_AUTH_TOKEN`.
 
 ## Connect a CLIProxyAPI hub
 
-To see pooled accounts, open **Settings → Providers → Usage providers → Add hub**. Choose the
+To see pooled accounts, open **Settings → Models & agents → Accounts & models → Usage providers → Add hub**. Choose the
 environment that will connect to the hub and enter its URL and management key.
 
 The hub's Codex, Claude, xAI (shown as Grok) and Antigravity accounts appear under **Usage → Limits**;
@@ -194,7 +191,7 @@ need it.
 
 ## Connect an HTTP quota source
 
-In **Settings → Providers → Usage providers → Add HTTP source**, choose the environment that can
+In **Settings → Models & agents → Accounts & models → Usage providers → Add HTTP source**, choose the environment that can
 reach your quota server and enter the full endpoint URL. If the endpoint requires authentication,
 supply a bearer token. The selected environment sends a read-only GET with
 `Accept: application/json` and shows the result in **Usage → Limits**.
@@ -226,7 +223,7 @@ Return JSON in this format, with stable IDs for accounts and their windows.
 Set `kind` to `session`, `weekly`, `monthly`, or `other`. Use a percentage from 0 to 100 and
 omit `resetsAt` when the reset time is unknown. Your quota server handles the upstream provider
 credentials and APIs. Set the optional `providerInstanceId` to the exact instance ID configured for that environment
-in **Settings → Providers**. The account’s quota windows then appear in the
+in **Settings → Models & agents → Accounts & models**. The account’s quota windows then appear in the
 thread details usage card on web and desktop when that instance is selected. Accounts without
 a binding still appear in **Usage → Limits**.
 
@@ -249,4 +246,4 @@ press `C`, `T`, or `L` for Cost, Tokens, or Limits while not typing in a field.
 Use `Ctrl+Shift+1/2/3/4/5` (`Cmd+Shift+1/2/3/4/5` on macOS) for the past
 24 hours, 7 days, 30 days, 90 days, or all time. Period shortcuts do nothing on Limits.
 Press `Escape` to return to the previous page. Customize these shortcuts in
-**Settings → Keybindings**.
+**Settings → App → Keybindings**.

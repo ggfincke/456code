@@ -869,8 +869,6 @@ function DeviceIntegrationSettings() {
   const connected = selected?.connection.phase === "connected" && selected.serverConfig !== null;
   const environmentId = connected ? selected.environmentId : null;
 
-  const { state } = useDeviceState(environmentId);
-
   return (
     <>
       <SettingsSection id="devices" title={gt`Devices`}>
@@ -881,10 +879,7 @@ function DeviceIntegrationSettings() {
           agentAccessEnabled={settings.enableAgentDeviceAccess}
         />
       </SettingsSection>
-      <DeviceSourcesSettings
-        supportsEas={state.supportsEasHosts === true}
-        supportsSimlock={state.supportsSimlockHosts === true}
-      />
+      <DeviceSourcesSettings />
     </>
   );
 }

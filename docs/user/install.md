@@ -52,7 +52,7 @@ Keep them in your launcher or service configuration to retain them across
 updates, then restart the server. For systemd, add
 `Environment=T3CODE_CODEX_PROBE_TIMEOUT_MS=60000` under `[Service]` in a service
 override, reload systemd, and restart the service. Provider instances can also
-set their own overrides in Settings → Providers.
+set their own overrides in Settings → Models & agents → Accounts & models.
 
 Each variable extends that provider's readiness-probe deadlines; a phase whose
 default is already longer keeps its default. Providers with several phases can
@@ -64,9 +64,6 @@ greater than 2147483647; unset or invalid values keep the defaults.
 | Codex               | `T3CODE_CODEX_PROBE_TIMEOUT_MS`        |
 | Claude              | `T3CODE_CLAUDE_PROBE_TIMEOUT_MS`       |
 | Antigravity         | `T3CODE_ANTIGRAVITY_PROBE_TIMEOUT_MS`  |
-| Kiro                | `T3CODE_KIRO_PROBE_TIMEOUT_MS`         |
-| fx                  | `T3CODE_FX_PROBE_TIMEOUT_MS`           |
-| Pi                  | `T3CODE_PI_PROBE_TIMEOUT_MS`           |
 | Muse Code           | `T3CODE_MUSE_PROBE_TIMEOUT_MS`         |
 | OpenCode            | `T3CODE_OPENCODE_PROBE_TIMEOUT_MS`     |
 | ACP Registry agents | `T3CODE_ACP_REGISTRY_PROBE_TIMEOUT_MS` |

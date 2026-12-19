@@ -7,7 +7,7 @@ machine. That machine must stay running and reachable while you work.
 
 Use direct pairing when the other device can reach the host's network address.
 
-On a desktop host, open **Settings → Sharing & access**, enable **Network access**,
+On a desktop host, open **Settings → Hosts & devices → Sharing & access**, enable **Network access**,
 then create a pairing link using an address the other device can reach. Changing
 network access restarts the desktop app. You can turn it off in the same place.
 
@@ -22,8 +22,8 @@ t3 pair
 ```
 
 Scan the QR code on your phone or paste the pairing URL into **Add environment**
-in the receiving app. Connection settings are under **Settings → Environments**
-on web and desktop and **Settings → Environments** on mobile. A loopback address
+in the receiving app. Connection settings are under **Settings → Hosts & devices → Environments**
+on web and desktop and **Settings → Hosts & devices → Environments** on mobile. A loopback address
 such as `127.0.0.1` reaches only the device opening the link.
 
 On a computer with the desktop app, you can open the printed `t3code://pair`
@@ -71,8 +71,8 @@ route whose machine refused this device's sign-in is marked **Sign-in
 refused**; pair that address again with **Add route** to use it.
 
 On web and desktop, select the route count under the machine's name in
-**Settings → Environments** to see its routes. Drag a route to change the order,
-or remove it. On mobile, open the machine under **Settings → Environments** and
+**Settings → Hosts & devices → Environments** to see its routes. Drag a route to change the order,
+or remove it. On mobile, open the machine under **Settings → Hosts & devices → Environments** and
 choose **Edit**.
 
 Open **Permissions** next to **Routes** in web or desktop, or **Your permissions**
@@ -83,12 +83,12 @@ checked.
 
 ### Name your environments
 
-Environments use their machine's name, and every device follows it. To rename one everywhere, choose **Rename…** from its menu in **Settings → Environments**, run `t3 environment name "Big Box"` on the host, or set `"environmentName"` in its `userdata/settings.json`. Connected devices show the new name right away.
+Environments use their machine's name, and every device follows it. To rename one everywhere, choose **Rename…** from its menu in **Settings → Hosts & devices → Environments**, run `t3 environment name "Big Box"` on the host, or set `"environmentName"` in its `userdata/settings.json`. Connected devices show the new name right away.
 
 ### Balance new threads across machines
 
 Auto balance is off by default. On web and desktop, enable it in
-**Settings → Environments → Load balancing** to automatically choose a machine for
+**Settings → Hosts & devices → Environments → Load balancing** to automatically choose a machine for
 new threads in projects grouped across connected environments. The section
 appears once two or more machines are switched on.
 Each machine starts at **Normal**. Choose **Prefer** to favor it when it has CPU and
@@ -110,7 +110,7 @@ Mobile keeps its manual environment selection.
 ### Tailscale HTTPS
 
 Join both devices to the same tailnet. In the desktop app, enable **Tailscale
-HTTPS** in **Settings → Sharing & access**. Turn it off there to remove that route.
+HTTPS** in **Settings → Hosts & devices → Sharing & access**. Turn it off there to remove that route.
 In WSL-only mode, sign in to Tailscale on Windows and keep WSL localhost forwarding enabled.
 
 Your tailnet needs MagicDNS and HTTPS certificates enabled; see
@@ -282,12 +282,12 @@ machines first. An older version refuses links until its **Settings → Labs →
 Linked environments** switch is on, or `"linkedEnvironmentsEnabled": true` is in
 its `userdata/settings.json`.
 
-On the machine you will work from, open **Settings → Environments → Linked environments**,
+On the machine you will work from, open **Settings → Hosts & devices → Environments → Linked environments**,
 choose **Link**, and pick the other machine or enter its address. The list
 holds the machines this app knows. If this
 app is connected to that machine with a session that manages access there, it
 makes the pairing code itself; otherwise paste one from that machine's
-**Settings → Sharing & access**. From a terminal, use
+**Settings → Hosts & devices → Sharing & access**. From a terminal, use
 `t3 environment link <address> --pairing-code <code> --access <mode>`.
 
 To link many machines at once, choose **Link several…** (it appears once this
@@ -318,7 +318,7 @@ an address you trust: the code is sent there.
   access, the link's agents can change only threads it started, not that
   machine's own threads, projects or settings, and they skip its project setup
   scripts.
-- The link shows up in that machine's **Settings → Sharing & access** like any
+- The link shows up in that machine's **Settings → Hosts & devices → Sharing & access** like any
   outside agent, and can be revoked there. **Forget** on this machine also ends
   it there when that machine confirms it. If it can't, such as when it is
   offline or on an older 456code, Forget says so; revoke it in that machine's
@@ -395,7 +395,7 @@ If the other machine has one of these subagent branches checked out at a differe
 
 ## Manage or revoke access
 
-On the host, **Settings → Sharing & access** lets authorized administrators create
+On the host, **Settings → Hosts & devices → Sharing & access** lets authorized administrators create
 pairing links and revoke client sessions. Revoking an unused link prevents new
 pairings; revoke a device's session to remove its existing access. Command-line
 management is available through `t3 auth --help`.
@@ -464,8 +464,8 @@ screenshots, logs, or bug reports.
 
 ## Using the Desktop App as a Remote Only
 
-If a computer should only drive work running elsewhere, turn off its local environment. In the
-desktop app, open **Settings → Environments** and switch off **Local
+Fresh Mac installs start with remote pairing. To disable local hosting on an existing profile, in the
+desktop app open **Settings → Hosts & devices** and switch off **Local
 environment**. 456code restarts without a local server: no local agents or terminals run, WSL
 backends stay off, and other devices can no longer connect to this computer. Your projects,
 history, and saved connections are kept, and you keep working through paired machines.

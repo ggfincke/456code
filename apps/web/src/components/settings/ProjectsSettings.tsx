@@ -1,3 +1,4 @@
+import { GitSettingsLinks } from "./settings-links";
 import { EnvironmentId } from "@t3tools/contracts";
 import { Link } from "@tanstack/react-router";
 import { T, useGT } from "gt-react";
@@ -58,6 +59,7 @@ export function ProjectsSettings() {
         unavailable
       ) : (
         <SettingsPageContainer className="min-h-full">
+          <GitSettingsLinks />
           <div className="flex flex-1 flex-col justify-center gap-4">
             <PageEmptyState
               icon={<FolderOpenIcon />}

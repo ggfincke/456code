@@ -19,7 +19,6 @@ import * as DesktopAppIdentity from "./DesktopAppIdentity.ts";
 import * as DesktopInstance from "./DesktopInstance.ts";
 import * as DesktopCustomFrontend from "./DesktopCustomFrontend.ts";
 import * as DesktopCliShim from "./DesktopCliShim.ts";
-import * as DesktopCliCommand from "./DesktopCliCommand.ts";
 import * as DesktopApplicationMenu from "../window/DesktopApplicationMenu.ts";
 import * as DesktopWindow from "../window/DesktopWindow.ts";
 import * as PreviewPasskeys from "../preview/Passkeys.ts";
@@ -330,19 +329,6 @@ const bootstrap = Effect.fn("desktop.bootstrap")(function* (backendStarted: bool
     Effect.tap(() => logBootstrapInfo("desktop app control socket ready")),
     Effect.catch((error) => logStartupError("desktop app control socket unavailable", { error })),
   );
-  // Only the user's own login shell PATH shows every t3 a new terminal runs; a fresh install has
-  // no cached one. Without it, the command is left to Settings.
-  const installCli = (yield* DesktopCliCommand.DesktopCliCommand).installOnFirstLaunch;
-  yield* Effect.forkScoped(
-    (yield* DesktopShellEnvironment.DesktopShellEnvironment).awaitUserShellDiscovery.pipe(
-      Effect.flatMap((found) =>
-        found || environment.platform === "win32"
-          ? installCli
-          : logBootstrapInfo("skipped installing the t3 command without the shell PATH"),
-      ),
-    ),
-  );
-
   if (!settings.localEnvironmentEnabled) {
     // The backend config refreshes the launcher when the local environment runs; an update may move the app.
     yield* DesktopCliShim.install;
@@ -443,7 +429,9 @@ const startup = Effect.gen(function* () {
   yield* DesktopStartupRecovery.listen;
   // Resolve the saved frontend alongside the backend so the first window usually loads it.
   const frontendStarted = yield* Effect.forkScoped(
-    (yield* DesktopCustomFrontend.DesktopCustomFrontend).start,
+    environment.isDevelopment
+      ? (yield* DesktopCustomFrontend.DesktopCustomFrontend).start
+      : Effect.void,
     { startImmediately: true },
   );
   const backendStarted = yield* startLocalBackend.pipe(

@@ -1,5 +1,7 @@
 import { msg, T, useGT, useMessages, Var, type Msg } from "gt-react-native";
 import { useNavigation } from "@react-navigation/native";
+import { DefaultModelRows } from "./components/DefaultModelRows";
+import { SettingsSelectRow } from "./components/SettingsSelectRow";
 import { SettingsRow } from "./components/SettingsRow";
 import { AuthSettingsWriteScope } from "@t3tools/contracts";
 import { readEnvironmentScope, useEnvironmentsWithScope } from "../../state/session";
@@ -49,7 +51,7 @@ import { supportsSharedSettingsSync } from "@t3tools/client-runtime/state/shared
 type SettingsPage = "threads" | "source-control" | "worktrees" | "maintenance";
 
 const PAGE_TITLES: Record<SettingsPage, string | Msg> = {
-  threads: msg({ context: "settings page title" })`Threads`,
+  threads: msg({ context: "settings page title" })`New threads`,
   "source-control": msg("Source control & issues"),
   worktrees: msg("Worktrees"),
   maintenance: msg("Maintenance"),
@@ -57,6 +59,7 @@ const PAGE_TITLES: Record<SettingsPage, string | Msg> = {
 
 const PAGE_PROJECT_KEYS: Record<SettingsPage, readonly ProjectScopedServerSettingKey[]> = {
   threads: [
+    "defaultModelSelection",
     "defaultThreadEnvMode",
     "defaultRuntimeMode",
     "responseStreamingMode",
@@ -220,8 +223,9 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
     reference === null ||
     displayTargets.some((entry) => entry.settings[key] !== reference.settings[key]);
   const writeSettings = useSettingsWriter();
-  const write = (patch: ServerSettingsPatch) => {
+  const write = (patch: ServerSettingsPatch, modelTarget?: ScopedMobileSettingsTarget) => {
     if (writeInFlight.current) {
+      if (modelTarget) return;
       const queued = queuedPatch.current;
       queuedPatch.current = {
         key: targetsKey,
@@ -229,14 +233,15 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
       };
       return;
     }
+    const writeTargets = modelTarget ? [modelTarget] : targets;
     if (
       !hasConnectedSelection ||
-      !targets.every((target) =>
+      !writeTargets.every((target) =>
         readEnvironmentScope(target.environment.environmentId, AuthSettingsWriteScope),
       )
     )
       return;
-    const writes = planServerSettingsWrites(targets, projectSelected, patch);
+    const writes = planServerSettingsWrites(writeTargets, projectSelected, patch);
     if (writes.length === 0) return;
     writeInFlight.current = true;
     setPendingTargets(targets);
@@ -249,7 +254,8 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
       queuedPatch.current = null;
       // These targets may not show this write yet, so send it again with the
       // queued patch; project overrides are replaced whole.
-      if (queued?.key === targetsKey) write({ ...patch, ...queued.patch });
+      if (queued?.key === targetsKey)
+        write(modelTarget ? queued.patch : { ...patch, ...queued.patch });
     });
   };
   const clearProjectOverrides = () => {
@@ -324,75 +330,66 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
             ) : null}
             {props.page === "threads" ? (
               <>
+                {displayTargets.map((target) => {
+                  const managedReason = managedSettingReason(
+                    [target],
+                    ["defaultModelSelection"],
+                    m,
+                  );
+                  return (
+                    <SettingsSection
+                      key={target.environment.environmentId + ":" + target.projectId}
+                      title={displayTargets.length > 1 ? target.environment.label : undefined}
+                      footer={managedReason}
+                    >
+                      <DefaultModelRows
+                        target={target}
+                        disabled={
+                          pendingWrites > 0 ||
+                          !writableEnvironments.has(target.environment.environmentId) ||
+                          managedReason !== undefined
+                        }
+                        onChange={(defaultModelSelection) =>
+                          write({ defaultModelSelection }, target)
+                        }
+                      />
+                    </SettingsSection>
+                  );
+                })}
                 <SettingsSection
-                  title={gt`Default workspace`}
-                  footer={managed("defaultThreadEnvMode")}
-                  trailing={
-                    pendingWrites === 0 && isMixed("defaultThreadEnvMode") ? (
-                      <MixedValuesLabel projectSelected={projectSelected} />
-                    ) : null
-                  }
+                  footer={managed(
+                    "defaultRuntimeMode",
+                    "defaultThreadEnvMode",
+                    "responseStreamingMode",
+                  )}
                 >
-                  {WORKSPACE_CHOICES.filter(
-                    (choice) => choice.mode !== null || !projectSelected,
-                  ).map((choice, index) => (
-                    <SettingsChoiceRow
-                      key={choice.mode ?? "inherit"}
-                      label={m(choice.label)}
-                      description={m(choice.description)}
-                      selected={
-                        !isMixed("defaultThreadEnvMode") &&
-                        uniform("defaultThreadEnvMode") === choice.mode
-                      }
-                      separated={index > 0}
-                      disabled={disabledFor("defaultThreadEnvMode")}
-                      onPress={() => write({ defaultThreadEnvMode: choice.mode })}
-                    />
-                  ))}
-                </SettingsSection>
-                <SettingsSection
-                  title={gt`Default permissions`}
-                  footer={managed("defaultRuntimeMode")}
-                  trailing={
-                    pendingWrites === 0 && uniform("defaultRuntimeMode") === null ? (
-                      <MixedValuesLabel projectSelected={projectSelected} />
-                    ) : null
-                  }
-                >
-                  {runtimeModeChoices.map((choice, index) => (
-                    <SettingsChoiceRow
-                      key={choice.mode}
-                      label={m(choice.label)}
-                      description={choice.disabledReason ?? m(choice.description)}
-                      selected={uniform("defaultRuntimeMode") === choice.mode}
-                      separated={index > 0}
-                      disabled={
-                        disabledFor("defaultRuntimeMode") || choice.disabledReason !== undefined
-                      }
-                      onPress={() => write({ defaultRuntimeMode: choice.mode })}
-                    />
-                  ))}
-                </SettingsSection>
-                <SettingsSection
-                  title={gt`Response streaming`}
-                  footer={managed("responseStreamingMode")}
-                  trailing={
-                    pendingWrites === 0 && uniform("responseStreamingMode") === null ? (
-                      <MixedValuesLabel projectSelected={projectSelected} />
-                    ) : null
-                  }
-                >
-                  {STREAMING_CHOICES.map((choice, index) => (
-                    <SettingsChoiceRow
-                      key={choice.mode}
-                      label={m(choice.label)}
-                      description={m(choice.description)}
-                      selected={uniform("responseStreamingMode") === choice.mode}
-                      separated={index > 0}
-                      disabled={disabledFor("responseStreamingMode")}
-                      onPress={() => write({ responseStreamingMode: choice.mode })}
-                    />
-                  ))}
+                  <SettingsModeRow
+                    label={gt`Permissions`}
+                    choices={runtimeModeChoices}
+                    value={uniform("defaultRuntimeMode")}
+                    disabled={disabledFor("defaultRuntimeMode")}
+                    onChange={(defaultRuntimeMode) => write({ defaultRuntimeMode })}
+                  />
+                  <SettingsModeRow
+                    borderTop
+                    label={gt`Workspace`}
+                    choices={WORKSPACE_CHOICES.filter(
+                      (choice) => choice.mode !== null || !projectSelected,
+                    )}
+                    value={
+                      isMixed("defaultThreadEnvMode") ? undefined : uniform("defaultThreadEnvMode")
+                    }
+                    disabled={disabledFor("defaultThreadEnvMode")}
+                    onChange={(defaultThreadEnvMode) => write({ defaultThreadEnvMode })}
+                  />
+                  <SettingsModeRow
+                    borderTop
+                    label={gt`Response streaming`}
+                    choices={STREAMING_CHOICES}
+                    value={uniform("responseStreamingMode")}
+                    disabled={disabledFor("responseStreamingMode")}
+                    onChange={(responseStreamingMode) => write({ responseStreamingMode })}
+                  />
                 </SettingsSection>
                 <SettingsSection title={gt`Preview browser`}>
                   <SettingsSwitchRow
@@ -591,6 +588,46 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
         )}
       </ScrollView>
     </SettingsScreen>
+  );
+}
+
+function SettingsModeRow<Mode extends string | null>(props: {
+  readonly label: string;
+  readonly choices: readonly {
+    readonly mode: Mode;
+    readonly label: string | Msg;
+    readonly description: string;
+    readonly disabledReason?: string;
+  }[];
+  readonly value: NoInfer<Mode> | null | undefined;
+  readonly disabled: boolean;
+  readonly onChange: (value: Mode) => void;
+  readonly borderTop?: boolean;
+}) {
+  const gt = useGT();
+  const m = useMessages();
+  const selected = props.choices.find((choice) => choice.mode === props.value);
+  return (
+    <SettingsSelectRow
+      label={props.label}
+      value={selected ? m(selected.label) : gt`Mixed`}
+      borderTop={props.borderTop ?? false}
+      actions={
+        props.disabled
+          ? []
+          : props.choices.map((choice) => ({
+              id: choice.mode ?? "inherit",
+              title: m(choice.label),
+              subtitle: choice.disabledReason ?? m(choice.description),
+              attributes: { disabled: choice.disabledReason !== undefined },
+              state: choice === selected ? "on" : "off",
+            }))
+      }
+      onSelect={(id) => {
+        const choice = props.choices.find((option) => (option.mode ?? "inherit") === id);
+        if (choice && choice.disabledReason === undefined) props.onChange(choice.mode);
+      }}
+    />
   );
 }
 

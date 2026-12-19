@@ -78,7 +78,6 @@ import { isScratchProject } from "@t3tools/client-runtime/state/projects";
 import { resolveWorktreeRepositorySelection } from "@t3tools/client-runtime/state/thread-repositories";
 import { visibleThreadPullRequests } from "@t3tools/shared/threadPullRequests";
 import type { UsageLimitSourceSnapshots } from "@t3tools/contracts";
-import { feedbackBannerItem } from "./chat/ComposerFeedback";
 import { freshSessionBannerItem } from "./chat/ComposerFreshSession";
 import { heldComposerSendBannerItem } from "./chat/ComposerHeldSendBanner";
 import { armFreshSession, disarmFreshSession, useFreshSessionArmed } from "./chat/freshSessionArms";
@@ -122,7 +121,6 @@ import {
 import {
   canResumeThread,
   deriveProviderSubagentStatus,
-  deriveProviderExtensionStatuses,
   deriveReportedFastMode,
   deriveReportedModelSelection,
   deriveResumableRunId,
@@ -147,11 +145,9 @@ import {
 import { resolvePendingHandoff } from "@t3tools/client-runtime/handoff";
 import { HandoffRow } from "./chat/V2LifecycleRow";
 import {
-  codexFeedbackMessage,
   deriveWorkspaceMutationId,
   isCompleteTurnItemRow,
   shouldShowLoadEarlierControl,
-  type CodexFeedbackSubmission,
 } from "@t3tools/client-runtime/state/threads";
 import {
   parseScopedThreadKey,
@@ -256,8 +252,7 @@ import { BranchToolbar, type BranchToolbarHandle } from "./BranchToolbar";
 import { ComposerContextPermissions } from "./ComposerContextPermissions";
 import { makeWorkspaceFileDropHandlers } from "./chat/workspaceFileDrop";
 import { isEditableFocused } from "../lib/editableFocus";
-import { hasPresentedActiveVoiceInput } from "../speech/voiceInputSession";
-import { DEFAULT_RESOLVED_KEYBINDINGS, isMacPlatform } from "@t3tools/shared/keybindings";
+import { DEFAULT_RESOLVED_KEYBINDINGS } from "@t3tools/shared/keybindings";
 import { effectiveShortcutsForCommand, shortcutLabelForCommand } from "../keybindings";
 import { cn } from "~/lib/utils";
 import { COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS } from "~/workspaceTitlebar";
@@ -467,7 +462,7 @@ import { RightPanelTerminalReconciler } from "./PersistentThreadTerminals";
 import { ChatRightPanel } from "./chat/ChatRightPanel";
 import type { RightPanelTabsHandle } from "./RightPanelTabs";
 import { useDraftEnvironmentRouting } from "./chat/useDraftEnvironmentRouting";
-import { branchMismatchBannerItem, extensionStatusBannerItem } from "./chat/ThreadActivityBanners";
+import { branchMismatchBannerItem } from "./chat/ThreadActivityBanners";
 import { ThreadNow, ThreadSyncStatus } from "./chat/ThreadNow";
 import { threadRuntimeIsActive, type ThreadStructure } from "@t3tools/client-runtime/state/shell";
 import { resolveUnstartedThreadModelSelection } from "@t3tools/client-runtime/state/unstarted-thread-model";
@@ -498,7 +493,6 @@ const EMPTY_PROVIDER_MODELS: ServerProvider["models"] = [];
 const EMPTY_USAGE_LIMIT_SOURCES: UsageLimitSourceSnapshots = [];
 import type { CodexArtifactTemplate } from "@t3tools/shared/codexArtifactTemplates";
 
-const EMPTY_FEEDBACK_SUBMISSIONS: ReadonlyArray<CodexFeedbackSubmission> = [];
 const EMPTY_PROVIDER_SKILLS: ServerProvider["skills"] = [];
 const EMPTY_TURN_ITEMS: ThreadStructure["turnItems"] = [];
 const EMPTY_RUNS: ThreadStructure["runs"] = [];
@@ -900,14 +894,6 @@ export default function ChatView(props: ChatViewProps) {
     );
   // Draft ids survive promotion and expire on navigation, keeping the pending resend scoped correctly.
   const [workLocallyResendDraftId, setWorkLocallyResendDraftId] = useState<DraftId | null>(null);
-  const [feedbackSubmissionsByThreadKey, setFeedbackSubmissionsByThreadKey] = useState<
-    Record<string, ReadonlyArray<CodexFeedbackSubmission>>
-  >({});
-  const feedbackSubmissions =
-    feedbackSubmissionsByThreadKey[routeThreadKey] ?? EMPTY_FEEDBACK_SUBMISSIONS;
-  const feedbackUploading = feedbackSubmissions.some(
-    (submission) => submission.status === "uploading",
-  );
   const [localDraftErrorsByDraftId, setLocalDraftErrorsByDraftId] = useState<
     Record<string, LocalThreadErrorEntry>
   >({});
@@ -973,7 +959,6 @@ export default function ChatView(props: ChatViewProps) {
     );
   };
   const setMultipleModelSelectionsStable = useStableCallback(setMultipleModelSelections);
-  const feedbackUploadsInFlightRef = useRef(new Set<string>());
 
   const terminalUiState = useTerminalUiStateStore((state) =>
     selectThreadTerminalUiState(state.terminalUiStateByThreadKey, routeThreadRef),
@@ -1180,20 +1165,6 @@ export default function ChatView(props: ChatViewProps) {
                 view !== window,
               ),
             ),
-          });
-        },
-      };
-    }
-    // An agent step of a workflow run leads back to the run, which is where its work is read.
-    const workflowRun = activeThread?.workflowRun ?? null;
-    if (workflowRun !== null) {
-      return {
-        title: `${workflowRun.workflow} · ${workflowRun.step}`,
-        relation: { label: gt`Step of the workflow run`, actionLabel: gt`Open run` },
-        open: (): void => {
-          void navigate({
-            to: "/workflows",
-            search: { env: workflowRun.environmentId, run: workflowRun.runId },
           });
         },
       };
@@ -1917,17 +1888,8 @@ export default function ChatView(props: ChatViewProps) {
     blobPreviews: optimisticBlobPreviews,
     setOptimisticUserMessages: setHeldOptimisticUserMessages,
   });
-  const anchoredTimelineMessages = feedbackSubmissions.flatMap((submission) =>
-    submission.status === "interrupted"
-      ? []
-      : [
-          { ...codexFeedbackMessage(submission, "user", messages), runId: null },
-          { ...codexFeedbackMessage(submission, "assistant", messages), runId: null },
-        ],
-  );
   const timelineEntriesInput = {
     optimisticMessages: optimisticUserMessages,
-    anchoredMessages: anchoredTimelineMessages,
     attachmentUrlById: timelineAttachmentUrlById,
     ...(serverProjection === null
       ? {}
@@ -1937,10 +1899,9 @@ export default function ChatView(props: ChatViewProps) {
           plans: serverProjection.plans,
         }),
   };
-  const needsChatViewWorkEntries =
-    timelineAnchorMessageId !== null || anchoredTimelineMessages.length > 0;
+  const needsChatViewWorkEntries = timelineAnchorMessageId !== null;
   // ThreadTimeline derives the full work log. ChatView only needs work rows for scroll
-  // anchoring and feedback placement; otherwise keep user messages and question cards (for answer folding).
+  // anchoring; otherwise keep user messages and question cards (for answer folding).
   const serverTimelineRows = serverVisibleTurnItems.filter(
     (row): row is OrchestrationV2ProjectedTurnItem =>
       isCompleteTurnItemRow(row) &&
@@ -3000,7 +2961,6 @@ export default function ChatView(props: ChatViewProps) {
     threadDetailLoading ||
     isPreparingWorktree ||
     activeEnvironmentUnavailable ||
-    feedbackUploading ||
     pendingApprovals.length > 0 ||
     pendingUserInputs.length > 0 ||
     showPlanFollowUpPrompt;
@@ -3072,21 +3032,6 @@ export default function ChatView(props: ChatViewProps) {
     void handleSwitchCheckoutToThread();
   };
   const handleRestoreThreadBranchStable = useStableCallback(handleRestoreThreadBranch);
-  const feedbackBannerItems = feedbackSubmissions.flatMap((submission) => {
-    const item = feedbackBannerItem(
-      submission,
-      () => {
-        setFeedbackSubmissionsByThreadKey((current) => ({
-          ...current,
-          [routeThreadKey]: (current[routeThreadKey] ?? []).filter(
-            (entry) => entry.id !== submission.id,
-          ),
-        }));
-      },
-      messages,
-    );
-    return item ? [item] : [];
-  });
   const limitRecoveryBanner = useUsageLimitRecoveryBannerItem(
     limitRecoveryRun !== null && activeThreadShell !== null
       ? {
@@ -3162,10 +3107,6 @@ export default function ChatView(props: ChatViewProps) {
           ]
         : [];
     const limitRecoveryItems = limitRecoveryBanner === null ? [] : [limitRecoveryBanner];
-    const extensionStatusBanner = extensionStatusBannerItem(
-      deriveProviderExtensionStatuses(serverProjection),
-    );
-    const extensionStatusItems = extensionStatusBanner === null ? [] : [extensionStatusBanner];
     const usageLimitsItems = usageLimitsBanner === null ? [] : [usageLimitsBanner];
     const projectCloneItems = projectCloneBannerItem === null ? [] : [projectCloneBannerItem];
     // An approval's feedback goes to that approval; the armed session waits for the next message.
@@ -3183,10 +3124,8 @@ export default function ChatView(props: ChatViewProps) {
       : [];
     if (!localCheckoutBranchMismatch || !showBranchMismatchBanner || !activeBranchMismatchKey) {
       return [
-        ...feedbackBannerItems,
         ...fallbackItems,
         ...limitRecoveryItems,
-        ...extensionStatusItems,
         ...usageLimitsItems,
         ...projectCloneItems,
         ...freshSessionItems,
@@ -3196,10 +3135,8 @@ export default function ChatView(props: ChatViewProps) {
       ];
     }
     return [
-      ...feedbackBannerItems,
       ...fallbackItems,
       ...limitRecoveryItems,
-      ...extensionStatusItems,
       ...usageLimitsItems,
       ...projectCloneItems,
       ...freshSessionItems,
@@ -3254,14 +3191,13 @@ export default function ChatView(props: ChatViewProps) {
         isInSideChatPane(activeElement) === embedded,
       draftThreadRoute: routeKind === "draft",
       turnRunning: phase === "running" || phase === "connecting",
-      // A queued-message edit, question answer, active dictation, or resolving attachment owns the composer.
+      // A queued-message edit, question answer, or resolving attachment owns the composer.
       composerEmpty:
         !queuedRunEdit.isEditing &&
         pendingUserInputs.length === 0 &&
         !composerHasNonPromptContent &&
         countPreparingComposerImages(composerDraftTargetKey) === 0 &&
         !pendingDraftWork.has(composerDraftTargetKey) &&
-        !(composerRef.current?.isVoiceInputActive() ?? false) &&
         promptRef.current.trim().length === 0,
       composerRequiresModifier: composerRequiresModifier(settings.sendShortcut, promptRef.current),
       isWeb: !isElectron,
@@ -3328,18 +3264,6 @@ export default function ChatView(props: ChatViewProps) {
       },
       "thread.steerQueuedMessage": ({ event }) => {
         if (event.isComposing || event.keyCode === 229) return false;
-        // Frozen dictation blurs the composer to the page; keep Ctrl+Enter free for dictation submit on non-Mac.
-        if (
-          (composerRef.current?.isVoiceInputActive() || hasPresentedActiveVoiceInput()) &&
-          event.key === "Enter" &&
-          event.ctrlKey &&
-          !event.metaKey &&
-          !event.shiftKey &&
-          !event.altKey &&
-          !isMacPlatform(navigator.platform)
-        ) {
-          return false;
-        }
         return steerNextQueuedMessage(event.repeat);
       },
       "thread.editQueuedMessage": ({ event }) =>
@@ -3349,10 +3273,6 @@ export default function ChatView(props: ChatViewProps) {
       "thread.stop": ({ event }) => {
         if (!canInterruptRunningThread) return false;
         if (event.key === "Escape") {
-          // Leave Escape to dictation while it runs.
-          if (composerRef.current?.isVoiceInputActive() || hasPresentedActiveVoiceInput()) {
-            return false;
-          }
           const context = getShortcutContext(event.target);
           const editableOutsideComposer = context.editableFocus && !context.composerFocus;
           if (!escapeShouldStopTurn(event, { editableOutsideComposer })) return false;
@@ -3571,7 +3491,7 @@ export default function ChatView(props: ChatViewProps) {
     activeEnvironmentUnavailable,
     defaultRuntimeMode,
   });
-  const { onSend, captureDetachedSend } = useComposerSend({
+  const { onSend } = useComposerSend({
     environmentId,
     workspaceMissing: missingWorkspace !== null,
     routeThreadKey,
@@ -3604,7 +3524,6 @@ export default function ChatView(props: ChatViewProps) {
     composerImagesRef,
     composerFilesRef,
     composerTerminalContextsRef,
-    feedbackUploadsInFlightRef,
     queuedRunEdit,
     isRevertingCheckpoint,
     threadDetailLoading,
@@ -3640,7 +3559,6 @@ export default function ChatView(props: ChatViewProps) {
       track: (message) => optimisticBlobPreviews.track(threadId, message),
       release: (message) => optimisticBlobPreviews.release(threadId, message),
     },
-    setFeedbackSubmissionsByThreadKey,
     setThreadError,
     setKeepFullHistory,
     anchorNewTurn,
@@ -3669,7 +3587,7 @@ export default function ChatView(props: ChatViewProps) {
   // The response button ignores the draft; `/crosscheck` in it sends what follows as the note.
   const onCrossCheckPickStable = useStableCallback((pick: CrossCheckPick) => {
     if (pick.run === null && parseCrossCheckCommand(promptRef.current) !== null) {
-      void onSend(undefined, "auto", "foreground", undefined, undefined, pick);
+      void onSend(undefined, "auto", "foreground", undefined, pick);
       return;
     }
     void crossCheck.start(pick);
@@ -3801,15 +3719,10 @@ export default function ChatView(props: ChatViewProps) {
     clientSettingsHydrated &&
     !needsLoadBalancing &&
     !activeEnvironmentUnavailable &&
-    !activePendingUserInput &&
-    !feedbackUploading;
+    !activePendingUserInput;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- switches the draft to local mode, then resends the waiting message once sending is idle
   useEffect(() => {
-    if (
-      !workLocallyResendReady ||
-      sendInFlightRef.current ||
-      feedbackUploadsInFlightRef.current.has(routeThreadKey)
-    ) {
+    if (!workLocallyResendReady || sendInFlightRef.current) {
       return;
     }
     if (sendEnvMode !== "local") {
@@ -3819,10 +3732,8 @@ export default function ChatView(props: ChatViewProps) {
     resendAfterWorkLocallyStable();
   }, [
     composerDraftTarget,
-    feedbackUploadsInFlightRef,
     resendAfterWorkLocallyStable,
     sendInFlightRef,
-    routeThreadKey,
     sendEnvMode,
     setDraftThreadContext,
     workLocallyResendReady,
@@ -4328,8 +4239,7 @@ export default function ChatView(props: ChatViewProps) {
                   {isDraftHeroState ? (
                     <div className="absolute inset-x-0 bottom-full">
                       <div
-                        // The dictation level pill floats in the same spot, so the headline steps up for it.
-                        className="pb-4 group-has-data-[composer-shoulder-tab]/composer-stack:pb-0 group-has-data-[chat-composer-dictation-pill]/composer-stack:pb-14"
+                        className="pb-4 group-has-data-[composer-shoulder-tab]/composer-stack:pb-0"
                         style={
                           forceExpandedMobileComposer
                             ? { viewTransitionName: MOBILE_DRAFT_HEADLINE_VIEW_TRANSITION_NAME }
@@ -4439,13 +4349,11 @@ export default function ChatView(props: ChatViewProps) {
                                         ? gt`Preparing machine`
                                         : isRevertingCheckpoint
                                           ? gt`Rewinding conversation`
-                                          : feedbackUploading
-                                            ? gt`Sending feedback`
-                                            : threadDetailLoading
-                                              ? gt`Messages loading`
-                                              : worktreeSetupBlocksSend
-                                                ? gt`Preparing worktree`
-                                                : projectCloneSendBlockReason))
+                                          : threadDetailLoading
+                                            ? gt`Messages loading`
+                                            : worktreeSetupBlocksSend
+                                              ? gt`Preparing worktree`
+                                              : projectCloneSendBlockReason))
                                 }
                                 isPreparingWorktree={isPreparingWorktree && !sendQueuesBehindSetup}
                                 scrollToEndShown={showScrollToBottom && !isThreadFindActive}
@@ -4493,7 +4401,6 @@ export default function ChatView(props: ChatViewProps) {
                                 }
                                 activeThreadModelSelection={activeThread?.modelSelection}
                                 activeProjectId={activeProject?.id ?? null}
-                                projectName={activeProject?.title}
                                 compactThreadUnavailable={compactThreadUnavailable}
                                 compactDisabled={compactDisabled}
                                 resolvedTheme={resolvedTheme}
@@ -4525,7 +4432,6 @@ export default function ChatView(props: ChatViewProps) {
                                 onCompactContext={onComposerCompactContextStable}
                                 onSend={onComposerSendStable}
                                 onSteerNextQueuedMessage={steerNextQueuedMessageStable}
-                                captureDetachedSend={captureDetachedSend}
                                 onResume={onComposerResumeStable}
                                 onInterrupt={onInterruptStable}
                                 onImplementPlanInNewThread={onImplementPlanInNewThreadStable}

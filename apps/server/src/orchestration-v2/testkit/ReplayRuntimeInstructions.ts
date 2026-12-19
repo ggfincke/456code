@@ -6,15 +6,8 @@ export function materializeReplayTranscriptRuntimeInstructions(
   transcript: ProviderReplayTranscript,
   runtime: { readonly driver: ProviderDriverKind; readonly model: string },
 ): ProviderReplayTranscript {
-  const harness =
-    runtime.driver === "kiro"
-      ? "Kiro"
-      : runtime.driver === "acpRegistry"
-        ? "acpRegistry"
-        : runtime.driver === "fx"
-          ? "fx"
-          : undefined;
-  if (harness === undefined) return transcript;
+  const harness = "acpRegistry";
+  if (runtime.driver !== harness) return transcript;
   const instructions = buildRuntimeInstructions({ harness, model: runtime.model });
   // The notes name the model, so each prompt expects the ones for its session's current model.
   const sessionModels = new Map<unknown, string>();
@@ -48,7 +41,6 @@ export function materializeReplayTranscriptRuntimeInstructions(
         readonly compactionsAtSend: number;
       }
     | undefined;
-  let pendingKiroCompact: { readonly sessionId: unknown } | undefined;
 
   return {
     ...transcript,
@@ -75,17 +67,6 @@ export function materializeReplayTranscriptRuntimeInstructions(
             deliveredNotes.set(pendingPrompt.sessionId, pendingPrompt.notes);
           }
           pendingPrompt = undefined;
-        }
-        if (
-          frame?.kind === "response" &&
-          frame.method === "_kiro/session/compact" &&
-          pendingKiroCompact
-        ) {
-          // Kiro's adapter accepts only `{ success: true }`.
-          if (isRecord(frame.result) && frame.result.success === true) {
-            markCompacted(pendingKiroCompact.sessionId);
-          }
-          pendingKiroCompact = undefined;
         }
         const update =
           frame?.method === "session/update" && isRecord(frame.params)
@@ -119,7 +100,6 @@ export function materializeReplayTranscriptRuntimeInstructions(
         completedCompactionIds.clear();
         openCompactions.clear();
         pendingPrompt = undefined;
-        pendingKiroCompact = undefined;
         return entry;
       }
       const params = "params" in frame && isRecord(frame.params) ? frame.params : undefined;
@@ -133,18 +113,6 @@ export function materializeReplayTranscriptRuntimeInstructions(
             : undefined;
       if (typeof selectedModel === "string") {
         sessionModels.set(params?.sessionId, selectedModel);
-        return entry;
-      }
-      if (
-        "method" in frame &&
-        frame.method === "_kiro/session/compact" &&
-        "params" in frame &&
-        typeof frame.params === "object" &&
-        frame.params !== null &&
-        "sessionId" in frame.params
-      ) {
-        // Once it succeeds, Kiro's native compaction makes the next prompt resend them.
-        pendingKiroCompact = { sessionId: frame.params.sessionId };
         return entry;
       }
       if (

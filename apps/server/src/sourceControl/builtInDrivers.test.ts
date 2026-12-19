@@ -32,10 +32,6 @@ vi.mock("@t3tools/source-control-github/server/driver", async () => {
   const Effect = await import("effect/Effect");
   return { driver: { make: Effect.suspend(() => mock.make!("github")) } };
 });
-vi.mock("@t3tools/source-control-gitlab/server/driver", async () => {
-  const Effect = await import("effect/Effect");
-  return { driver: { make: Effect.suspend(() => mock.make!("gitlab")) } };
-});
 
 const kind = SourceControlProviderKind.make;
 const layerTest = Layer.mergeAll(
@@ -53,8 +49,6 @@ function setup() {
   const failing = new Set<string>();
   mock.make = (name) =>
     Effect.gen(function* () {
-      const flags = yield* FeatureFlags.FeatureFlags;
-      assert.isFalse(flags.tanstackSource);
       if (failing.delete(name)) return yield* Effect.die(new Error(`${name} failed to load`));
       built.push(name);
       yield* Effect.addFinalizer(() =>
@@ -76,29 +70,25 @@ it.effect(
       const drivers = yield* BuiltInDrivers.make.pipe(Effect.provideService(Scope.Scope, scope));
       assert.deepStrictEqual(
         drivers.kinds,
-        sourceControlDefinitions.definitions
-          .map(({ kind }) => kind)
-          .filter((kind) => kind !== "tanstack-source"),
+        sourceControlDefinitions.definitions.map(({ kind }) => kind),
       );
       assert.deepStrictEqual(drivers.loaded(), []);
       assert.strictEqual(yield* drivers.get(kind("tanstack-source")), null);
       assert.strictEqual(yield* drivers.get(kind("missing")), null);
       assert.deepStrictEqual(built, []);
-      failing.add("gitlab");
-      assert.isTrue(Exit.hasDies(yield* Effect.exit(drivers.get(kind("gitlab")))));
-      const gitlab = yield* drivers.get(kind("gitlab"));
+      failing.add("github");
+      assert.isTrue(Exit.hasDies(yield* Effect.exit(drivers.get(kind("github")))));
       const [first, second] = yield* Effect.all(
         [drivers.get(kind("github")), drivers.get(kind("github"))],
         { concurrency: "unbounded" },
       );
       assert.ok(first);
-      assert.ok(gitlab);
       assert.strictEqual(first, second);
-      assert.deepStrictEqual(built, ["gitlab", "github"]);
-      assert.deepStrictEqual(drivers.loaded(), [first, gitlab]);
+      assert.deepStrictEqual(built, ["github"]);
+      assert.deepStrictEqual(drivers.loaded(), [first]);
       assert.deepStrictEqual(closed, []);
       yield* Scope.close(scope, Exit.void);
-      assert.deepStrictEqual(closed.sort(), ["github", "gitlab"]);
+      assert.deepStrictEqual(closed.sort(), ["github"]);
     }).pipe(Effect.provide(layerTest));
   },
 );

@@ -4,44 +4,43 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
+import * as Schema from "effect/Schema";
 
 import { T3_HOME } from "../e2e.config.ts";
 import { rpcClient, runPromise, test, WEB } from "./t3.ts";
+
+const encodeMessage = Schema.encodeEffect(Schema.fromJsonString(Schema.Json));
 
 test(
   "A provider's token share follows the Usage page language",
   WEB,
   async ({ t3, app, screen }) => {
-    const project = await t3.project("usage-demo");
+    await t3.project("usage-demo");
     await runPromise(
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
         const timestamp = DateTime.formatIso(yield* DateTime.now);
-        const piSessions = path.join(T3_HOME, "pi-history");
+        const sessionDir = path.join(T3_HOME, "opencode-history");
         const codexHome = path.join(T3_HOME, "usage-codex");
         const codexSessions = path.join(codexHome, "sessions");
         const jsonLines = (entries: readonly unknown[]) =>
           entries.map((entry) => JSON.stringify(entry)).join("\n") + "\n";
-        yield* fs.makeDirectory(piSessions, { recursive: true });
+
+        const messages = path.join(sessionDir, "storage", "message", "demo");
+        yield* fs.makeDirectory(messages, { recursive: true });
         yield* fs.makeDirectory(codexSessions, { recursive: true });
         yield* fs.writeFileString(
-          path.join(piSessions, "session.jsonl"),
-          jsonLines([
-            { type: "session", version: 3, id: "demo", timestamp, cwd: project },
-            {
-              type: "message",
-              id: "reply",
-              parentId: null,
-              timestamp,
-              message: {
-                role: "assistant",
-                provider: "anthropic",
-                model: "fixture-model",
-                usage: { input: 100, cost: { total: 0.02 } },
-              },
-            },
-          ]),
+          path.join(messages, "reply.json"),
+          yield* encodeMessage({
+            role: "assistant",
+            sessionID: "demo",
+            modelID: "fixture-model",
+            providerID: "anthropic",
+            time: { created: DateTime.toEpochMillis(yield* DateTime.now) },
+            tokens: { input: 100 },
+            cost: 0.02,
+          }),
         );
         yield* fs.writeFileString(
           path.join(codexSessions, "rollout.jsonl"),
@@ -64,15 +63,13 @@ test(
           patch: {},
           providerInstanceMutation: {
             operation: "upsert",
-            instanceId: ProviderInstanceId.make("pi"),
+            instanceId: ProviderInstanceId.make("opencode"),
             instance: {
-              driver: ProviderDriverKind.make("pi"),
+              driver: ProviderDriverKind.make("opencode"),
               enabled: true,
               usageAccess: "allowed",
               config: { binaryPath },
-              environment: [
-                { name: "PI_CODING_AGENT_SESSION_DIR", value: piSessions, sensitive: false },
-              ],
+              environment: [{ name: "OPENCODE_DATA_DIR", value: sessionDir, sensitive: false }],
             },
           },
         });

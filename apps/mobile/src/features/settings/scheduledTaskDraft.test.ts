@@ -13,41 +13,8 @@ import {
   editDraft,
   scheduledTaskDefaultModel,
   DEFAULT_SCHEDULE,
-  scheduleDraftForTask,
   scheduleFromDraft,
 } from "./scheduledTaskDraft";
-
-describe("scheduleDraftForTask", () => {
-  it("keeps a webhook signature on save without sending a secret", () => {
-    const signature = {
-      header: "x-hub-signature-256",
-      encoding: "hex" as const,
-      prefix: "sha256=",
-    };
-    const saved = scheduleFromDraft(
-      scheduleDraftForTask({ schedule: { type: "webhook", signature } }),
-    );
-    expect(saved).toEqual({ type: "webhook", signature, dedupe: {} });
-    expect(saved?.type === "webhook" && saved.signature && "secret" in saved.signature).toBe(false);
-  });
-
-  it("round-trips webhook filters and refuses an invalid one", () => {
-    const filters = [
-      { path: "headers.x-github-event", op: "equals", value: "pull_request" },
-      { path: "body.label.name", op: "in", value: ["needs review", "agent:fix"] },
-    ] as const;
-    const draft = scheduleDraftForTask({ schedule: { type: "webhook", signature: null, filters } });
-    // Untouched rows are left out, so the server keeps whatever is stored now.
-    expect(scheduleFromDraft(draft)).not.toHaveProperty("filters");
-    expect(scheduleFromDraft({ ...draft, filters: [] })).toMatchObject({ filters: [] });
-    expect(scheduleFromDraft({ ...draft, filters: draft.filters.slice(1) })).toMatchObject({
-      filters: filters.slice(1),
-    });
-    expect(
-      scheduleFromDraft({ ...draft, filters: [{ id: "f1", path: "", op: "exists", value: "" }] }),
-    ).toBeNull();
-  });
-});
 
 describe("scheduleFromDraft", () => {
   it("rejects an empty day selection rather than silently scheduling every day", () => {

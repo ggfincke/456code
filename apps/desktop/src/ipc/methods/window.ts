@@ -111,6 +111,7 @@ export const chooseCustomFrontend = DesktopIpc.makeIpcMethod({
   payload: Schema.Void,
   result: Schema.Void,
   handler: Effect.fn("desktop.ipc.window.chooseCustomFrontend")(function* () {
+    if (!(yield* DesktopEnvironment.DesktopEnvironment).isDevelopment) return;
     const frontend = yield* DesktopCustomFrontend.DesktopCustomFrontend;
     const settings = yield* DesktopAppSettings.DesktopAppSettings;
     yield* pickCustomFrontend(

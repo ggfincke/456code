@@ -16,10 +16,7 @@ import { useAtomCommand } from "~/state/use-atom-command";
 import { Button } from "../ui/button";
 import { toastManager } from "../ui/toast";
 
-/**
- * Resolves or unresolves a thread from the conversation, so threads without a diff line (such as
- * GitLab overview threads) can be resolved too. Callers put it on the thread's first comment only.
- */
+/** Shown once, on the first comment of a review thread. */
 export function PullRequestResolveThreadButton({
   environmentId,
   reference,

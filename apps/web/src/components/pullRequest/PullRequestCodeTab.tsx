@@ -446,7 +446,6 @@ function isRemovedLine(fileDiff: FileDiffMetadata, oldLine: number): boolean {
 function newestCommitsFirst({ commits, provider }: PullRequestDetailView) {
   // GitHub already lists a PR's commits oldest first, even ones that share a timestamp.
   if (provider === "github") return commits.toReversed();
-  // GitLab preserves UTC offsets, so compare instants.
   return commits.toSorted(
     (left, right) => Date.parse(right.committedDate) - Date.parse(left.committedDate),
   );
@@ -1448,9 +1447,6 @@ function PullRequestCodeTab({
       {annotation.metadata.draft && draft && canSelectLines ? (
         <PullRequestDraftCommentAnnotation
           draft={draft}
-          environmentId={environmentId}
-          projectId={reference.projectId}
-          ownerKey={JSON.stringify([environmentId, reviewKey, draft])}
           kind="draft"
           rangeLabel={`${draft.path}:${getReviewPositionAnchor(draft.position).line}`}
           completionScope={canCommentOnLines ? completionScope : null}

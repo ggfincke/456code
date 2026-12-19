@@ -230,7 +230,6 @@ const TERMINAL_ACCESSORY_HEIGHT =
   (Platform.OS === "android" ? 48 : 44) +
   TERMINAL_ACCESSORY_VERTICAL_PADDING * 2 +
   TERMINAL_ACCESSORY_BORDER_WIDTH;
-const SHOWCASE_ENABLED = process.env.EXPO_PUBLIC_SHOWCASE === "1";
 
 class TerminalClipboardReadError extends Schema.TaggedError<TerminalClipboardReadError>()(
   "TerminalClipboardReadError",
@@ -633,11 +632,7 @@ function ThreadTerminal(props: {
   const isAccessoryDismissed = accessory.dismissed;
   const isAccessoryVisible = canOperateTerminal && isKeyboardVisible && !isAccessoryDismissed;
   // Android's terminal owns an EditText; turning off autoFocus also clears its native focus.
-  const terminalAutoFocus =
-    Platform.OS === "android"
-      ? !isAccessoryDismissed &&
-        (!SHOWCASE_ENABLED || keyboardFocusRequest > 0 || isKeyboardVisible)
-      : !SHOWCASE_ENABLED;
+  const terminalAutoFocus = Platform.OS !== "android" || !isAccessoryDismissed;
   const terminalBottomInset =
     (isKeyboardVisible ? keyboardHeight : 0) + (isAccessoryVisible ? TERMINAL_ACCESSORY_HEIGHT : 0);
 

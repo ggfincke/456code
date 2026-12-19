@@ -122,7 +122,7 @@ export function DeviceControlsRail(props: {
               </Menu>
             ) : null}
           </>
-        ) : props.hostKind === "simlock" ? null : (
+        ) : (
           <RailButton
             tooltipSide={popupSide}
             label={gt`Rotate device`}
@@ -202,16 +202,14 @@ export function DeviceControlsRail(props: {
             </RailButton>
           </>
         ) : null}
-        {props.hostKind === "simlock" ? null : (
-          <RailButton
-            tooltipSide={popupSide}
-            label={props.screenshotPending ? gt`Capturing screenshot` : gt`Save screenshot`}
-            disabled={!view.streaming || props.screenshotPending}
-            onClick={props.onScreenshot}
-          >
-            <Camera />
-          </RailButton>
-        )}
+        <RailButton
+          tooltipSide={popupSide}
+          label={props.screenshotPending ? gt`Capturing screenshot` : gt`Save screenshot`}
+          disabled={!view.streaming || props.screenshotPending}
+          onClick={props.onScreenshot}
+        >
+          <Camera />
+        </RailButton>
         <Menu>
           <MenuTrigger
             render={
@@ -241,7 +239,7 @@ export function DeviceControlsRail(props: {
             <MenuSeparator />
             <MenuItem variant="destructive" onClick={props.onPowerOff}>
               <Power />
-              {props.hostKind === "simlock" ? gt`Return device to the pool` : gt`Power off device`}
+              {gt`Power off device`}
             </MenuItem>
           </MenuPopup>
         </Menu>

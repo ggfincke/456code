@@ -37,7 +37,7 @@ export const incompleteListings = (
         (platform === "android" && status.androidDiscoveryIncomplete === true)),
   );
 
-export const isAndroidDiscoveryUncertain = (state: DeviceServiceState) =>
+const isAndroidDiscoveryUncertain = (state: DeviceServiceState) =>
   Object.values(state.hostStatuses).some((status) =>
     incompleteListings(status).includes("android"),
   );
@@ -162,17 +162,13 @@ export function platformSetupStatus(
   return {
     ready: true,
     message:
-      remoteHost?.kind === "eas"
-        ? platform === "ios"
-          ? resolve(msg`${{ host }} starts iOS Simulators in the cloud with Expo Simulators.`)
-          : resolve(msg`${{ host }} starts Android emulators in the cloud with Expo Simulators.`)
-        : platform === "ios"
-          ? host
-            ? resolve(msg`Xcode and iOS Simulator are available on ${{ host }}.`)
-            : resolve(msg("Xcode and iOS Simulator are available."))
-          : host
-            ? resolve(msg`The Android SDK and Emulator are available on ${{ host }}.`)
-            : resolve(msg("The Android SDK is available.")),
+      platform === "ios"
+        ? host
+          ? resolve(msg`Xcode and iOS Simulator are available on ${{ host }}.`)
+          : resolve(msg("Xcode and iOS Simulator are available."))
+        : host
+          ? resolve(msg`The Android SDK and Emulator are available on ${{ host }}.`)
+          : resolve(msg("The Android SDK is available.")),
   };
 }
 
@@ -370,11 +366,16 @@ function DevicePlatformSetup(props: {
   return (
     <div className="space-y-3">
       <PlatformStatus platform="iOS" status={platformSetupStatus(props.state, "ios", m)} />
-      <PlatformStatus platform="Android" status={platformSetupStatus(props.state, "android", m)} />
+      <details>
+        <summary className="cursor-pointer text-xs text-muted-foreground">
+          <T>Android emulators</T>
+        </summary>
+        <PlatformStatus
+          platform="Android"
+          status={platformSetupStatus(props.state, "android", m)}
+        />
+      </details>
       <DeviceHostDiagnostics hosts={props.state.hosts} hostStatuses={props.state.hostStatuses} />
-      <p className="text-xs text-muted-foreground">
-        <T>You can use either platform. Fixing a missing platform does not block the other one.</T>
-      </p>
       <Button size="compact" variant="outline" disabled={props.disabled} onClick={props.onCheck}>
         {props.checking ? <Spinner size="xs" /> : null}
         {props.checking ? gt`Checking…` : gt`Check again`}

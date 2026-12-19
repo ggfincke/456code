@@ -27,8 +27,6 @@ import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import { ProjectChipIconRasterizer } from "./native/ProjectChipIconImages";
 import { ThreadArrangementHost } from "./features/threads/ThreadArrangementSheet";
 import * as Dialog from "./components/ui/Dialog";
-import { prepareNativeShowcaseCapture } from "./features/showcase/nativeShowcaseScene";
-import { installShowcaseCapture } from "./features/showcase/ShowcaseCaptureCoordinator";
 import {
   presentPendingIncomingShare,
   pruneIncomingShareImports,
@@ -43,7 +41,7 @@ import {
   installAppearanceRuntime,
   useAppearancePreferences,
 } from "./features/settings/appearance/AppearancePreferencesProvider";
-import { RootStack, rootPathnameFromState } from "./Stack";
+import { RootStack } from "./Stack";
 import { I18nProvider } from "./i18n/I18nProvider";
 import { appAtomRegistry } from "./state/atom-registry";
 import { subscribeComposerDraftModelReconciliation } from "./state/use-composer-drafts";
@@ -74,7 +72,6 @@ import { installUiRuntimeMemoryWarningGc } from "./lib/useUiRuntimeMemoryWarning
 import { SubscriptionUsageCoordinator } from "./widgets/SubscriptionUsageCoordinator";
 import { DenseWidgetCoordinator } from "./widgets/DenseWidgetCoordinator";
 import { installSubscriptionUsageRefresh } from "./widgets/useSubscriptionUsage";
-import { GlobalVoiceInputControl } from "./features/voice-input/GlobalVoiceInputControl";
 import {
   launchSplashHomeRowsPending,
   settleLaunchSplashHomeRows,
@@ -106,10 +103,6 @@ import { installAppUpdateChecks } from "./features/updates/app-updates";
 import { perfProbe } from "./features/development/perf-probe-hooks";
 
 import "../global.css";
-
-if (process.env.EXPO_PUBLIC_SHOWCASE === "1") {
-  prepareNativeShowcaseCapture();
-}
 
 void hydrateWorkspaceSelections();
 
@@ -218,7 +211,6 @@ const appServiceDisposers = [
   startIncomingShareInbox(),
   installAppShortcuts(linkToAppPath),
   installAppUpdateChecks(),
-  installShowcaseCapture(rootPathnameFromState),
 ];
 disposeOnFoundationReplace(typeof module === "undefined" ? undefined : module.hot, () => {
   for (const dispose of appServiceDisposers) dispose();
@@ -299,20 +291,18 @@ function AppContent() {
           <SafeAreaProvider>
             <StatusBar barStyle={themeAppearance === "dark" ? "light-content" : "dark-content"} />
             {/* native-stack needs the theme's dark flag to select dark native headers. */}
-            <GlobalVoiceInputControl>
-              <NativeLayoutMetricsProvider>
-                <Navigation
-                  ref={attachRootNavigation}
-                  linking={appLinking}
-                  onReady={handleNavigationReady}
-                  theme={navigationTheme}
-                  onStateChange={handleNavigationStateChange}
-                />
-                <Dialog.Host />
-                <ThreadArrangementHost />
-                <ProjectChipIconRasterizer />
-              </NativeLayoutMetricsProvider>
-            </GlobalVoiceInputControl>
+            <NativeLayoutMetricsProvider>
+              <Navigation
+                ref={attachRootNavigation}
+                linking={appLinking}
+                onReady={handleNavigationReady}
+                theme={navigationTheme}
+                onStateChange={handleNavigationStateChange}
+              />
+              <Dialog.Host />
+              <ThreadArrangementHost />
+              <ProjectChipIconRasterizer />
+            </NativeLayoutMetricsProvider>
             <OverlayPortalHost />
           </SafeAreaProvider>
         </KeyboardProvider>

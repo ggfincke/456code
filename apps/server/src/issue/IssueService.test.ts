@@ -231,28 +231,29 @@ describe("IssueService", () => {
       });
       expect(writes).toEqual(["acme/web#1"]);
 
-      // A link's port picks the server: the project bound with it, not a default-port namesake.
-      const ported = yield* makeService({
+      const secondHost = yield* makeService({
         projects: [
-          project({ id: "plain", repository: "acme/web", provider: "forgejo", host: "gitea.test" }),
+          project({ id: "plain", repository: "acme/web", provider: "github", host: "github.test" }),
           project({
-            id: "ported",
+            id: "secondHost",
             repository: "acme/web",
-            provider: "forgejo",
-            host: "gitea.test:8443",
+            provider: "github",
+            host: "second.github.test",
           }),
         ],
-        trackers: [fakeTracker({ kind: IssueTrackerKind.make("forgejo") })],
+        trackers: [fakeTracker({ kind: IssueTrackerKind.make("github") })],
       });
-      expect(yield* ported.resolveUrl("https://gitea.test:8443/acme/web/issues/3")).toMatchObject({
-        projectId: "ported",
-        host: "gitea.test:8443",
+      expect(
+        yield* secondHost.resolveUrl("https://second.github.test/acme/web/issues/3"),
+      ).toMatchObject({
+        projectId: "secondHost",
+        host: "second.github.test",
         key: "3",
         writable: true,
       });
-      expect(yield* ported.resolveUrl("https://gitea.test/acme/web/issues/3")).toMatchObject({
+      expect(yield* secondHost.resolveUrl("https://github.test/acme/web/issues/3")).toMatchObject({
         projectId: "plain",
-        host: "gitea.test",
+        host: "github.test",
       });
 
       // A GitHub Enterprise Server's hostname need not say "github"; its project vouches for it.
@@ -263,24 +264,6 @@ describe("IssueService", () => {
       expect(
         yield* enterprise.resolveUrl("https://code.acme.test/acme/web/issues/7"),
       ).toMatchObject({ projectId: "ghes", host: "code.acme.test", key: "7", writable: true });
-
-      // The same holds for a self-hosted Forgejo.
-      const forgejo = yield* makeService({
-        projects: [
-          project({
-            id: "forge",
-            repository: "acme/web",
-            provider: "forgejo",
-            host: "code.acme.test",
-          }),
-        ],
-        trackers: [fakeTracker({ kind: IssueTrackerKind.make("forgejo") })],
-      });
-      expect(yield* forgejo.resolveUrl("https://code.acme.test/acme/web/issues/7")).toMatchObject({
-        projectId: "forge",
-        host: "code.acme.test",
-        key: "7",
-      });
 
       // A fork lists its upstream's issues and its own, counted once, and may write to both.
       const fork = project({ id: "fork", repository: "acme/web" });

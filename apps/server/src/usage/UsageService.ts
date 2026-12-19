@@ -71,7 +71,6 @@ import {
   parseRateTable,
   type RateTable,
 } from "./usagePricing.ts";
-import { piLaunchSessionDir } from "@t3tools/provider-pi/server/usage";
 import {
   DESKTOP_HOST_SCOPE_ENV,
   hashCacheDiscriminator,
@@ -938,8 +937,6 @@ export const make = Effect.gen(function* () {
     "CODEX_HOME",
     "HOME",
     "USERPROFILE",
-    "PI_CODING_AGENT_DIR",
-    "PI_CODING_AGENT_SESSION_DIR",
     "GROK_HOME",
     "OPENCODE_DATA_DIR",
     "XDG_DATA_HOME",
@@ -974,10 +971,6 @@ export const make = Effect.gen(function* () {
           safeEnvMap.set(normalizedName, encodedValue);
         }
         const safeEnv = [...safeEnvMap.entries()].sort(([a], [b]) => a.localeCompare(b));
-        const piSessionDir =
-          instance.driver === "pi" && typeof instanceConfig?.["launchArgs"] === "string"
-            ? (piLaunchSessionDir(instanceConfig["launchArgs"]) ?? null)
-            : null;
         const cursorKeyVar =
           instance.driver === "cursor"
             ? instance.environment?.findLast(
@@ -1002,7 +995,6 @@ export const make = Effect.gen(function* () {
           typeof instanceConfig?.["setupMode"] === "string" ? instanceConfig["setupMode"] : null,
           typeof instanceConfig?.["homePath"] === "string" ? instanceConfig["homePath"] : null,
           typeof instanceConfig?.["binaryPath"] === "string" ? instanceConfig["binaryPath"] : null,
-          piSessionDir,
           cursorAccountDiscriminator,
           safeEnv,
         ] as const;

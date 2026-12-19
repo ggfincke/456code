@@ -44,6 +44,8 @@ vi.mock("../../state/preferences", () => ({
   mobilePreferencesAtom: {},
   saveMobilePreferences: {},
 }));
+vi.mock("./components/DefaultModelRows", () => ({ DefaultModelRows: () => null }));
+vi.mock("./components/SettingsSelectRow", () => ({ SettingsSelectRow: () => null }));
 vi.mock("./components/AutoSettleDaysField", () => ({ AutoSettleDaysField: () => null }));
 vi.mock("./components/IssueTrackerSection", () => ({ IssueTrackerSection: () => null }));
 vi.mock("./components/SourceControlProvidersSection", () => ({

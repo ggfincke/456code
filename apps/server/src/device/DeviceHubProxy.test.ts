@@ -11,7 +11,6 @@ import * as Layer from "effect/Layer";
 import { HttpClient, HttpClientResponse, HttpRouter } from "effect/http";
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
 import * as SessionStore from "../auth/SessionStore.ts";
-import type * as DeviceHost from "./DeviceHost.ts";
 import * as DeviceService from "./DeviceService.ts";
 import * as DeviceHubProxy from "./DeviceHubProxy.ts";
 
@@ -24,7 +23,6 @@ const fixture = (
   scopes: ReadonlyArray<AuthEnvironmentScope>,
   fail = false,
   authError?: EnvironmentAuth.ServerAuthCredentialError | EnvironmentAuth.ServerAuthInternalError,
-  upstream?: DeviceHost.DeviceHostReady["upstream"],
   stream?: ReadableStream<Uint8Array>,
   invalidated?: Promise<void>,
 ) => {
@@ -86,7 +84,6 @@ const fixture = (
               },
               run: () => unexpectedOperation,
               helpers: { serveSimAxSettings: null, serveSimCli: null },
-              ...(upstream ? { upstream } : {}),
             }),
           screenshot: (input) =>
             Effect.sync(() => {
@@ -146,7 +143,6 @@ describe("device hub proxy", () => {
     const { handler, finalized } = fixture(
       [AuthOrchestrationReadScope],
       false,
-      undefined,
       undefined,
       stream,
       invalidated.promise,
@@ -225,39 +221,6 @@ describe("device hub proxy", () => {
     expect((await handler(new Request(`${hub}/webrtc/offer`))).status).toBe(405);
   });
 
-  it("sends requests a host routes itself to its upstream with its credentials", async () => {
-    const { handler, requests, headers } = fixture(
-      [AuthOrchestrationReadScope],
-      false,
-      undefined,
-      (hubPath, search) =>
-        Effect.succeed(
-          hubPath === "/vendor/serve-sim/api"
-            ? {
-                url: `https://session.test${hubPath.slice("/vendor/serve-sim".length)}?${search}`,
-                headers: { authorization: "Bearer session-token" },
-                protocols: [],
-              }
-            : null,
-        ),
-    );
-    const routed = await handler(
-      new Request("http://t3.test/api/device-hub/vendor/serve-sim/api?device=udid-1&hostId=eas", {
-        headers: { authorization: "Bearer environment-token" },
-      }),
-    );
-    expect(routed.status).toBe(200);
-    expect(routed.headers.get("set-cookie")).toBeNull();
-    await routed.text();
-    expect(requests).toEqual(["https://session.test/api?device=udid-1"]);
-    expect(headers[0]?.authorization).toBe("Bearer session-token");
-    const unrouted = await handler(
-      new Request("http://t3.test/api/device-hub/vendor/serve-sim/helper/udid-2/stream.mjpeg"),
-    );
-    expect(unrouted.status).toBe(404);
-    expect(requests).toHaveLength(1);
-  });
-
   it("never forwards the vendor shell endpoint", async () => {
     const { handler, requests } = fixture([AuthOrchestrationOperateScope]);
     expect(
@@ -270,32 +233,22 @@ describe("device hub proxy", () => {
     expect(requests).toEqual([]);
   });
 
-  it.each(["serve-sim"])(
-    "captures %s screenshots through hosts with their own stream routing",
-    async (vendor) => {
-      const { handler, requests, screenshots } = fixture(
-        [AuthOrchestrationReadScope],
-        false,
-        undefined,
-        () => Effect.succeed(null),
-      );
-      const response = await handler(
-        new Request(
-          `http://t3.test/api/device-hub/vendor/${vendor}/api/screenshot?device=udid-1&hostId=pool`,
-          {
-            method: "POST",
-          },
-        ),
-      );
-      expect(response.status).toBe(200);
-      expect(response.headers.get("content-type")).toBe("image/png");
-      expect(new Uint8Array(await response.arrayBuffer())).toEqual(
-        new Uint8Array([137, 80, 78, 71]),
-      );
-      expect(requests).toEqual([]);
-      expect(screenshots).toEqual([{ hostId: "pool", deviceId: "udid-1" }]);
-    },
-  );
+  it.each(["serve-sim"])("captures %s screenshots through the selected host", async (vendor) => {
+    const { handler, requests, screenshots } = fixture([AuthOrchestrationReadScope]);
+    const response = await handler(
+      new Request(
+        `http://t3.test/api/device-hub/vendor/${vendor}/api/screenshot?device=udid-1&hostId=pool`,
+        {
+          method: "POST",
+        },
+      ),
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toBe("image/png");
+    expect(new Uint8Array(await response.arrayBuffer())).toEqual(new Uint8Array([137, 80, 78, 71]));
+    expect(requests).toEqual([]);
+    expect(screenshots).toEqual([{ hostId: "pool", deviceId: "udid-1" }]);
+  });
 });
 
 it.each([

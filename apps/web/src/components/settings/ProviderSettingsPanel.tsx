@@ -773,6 +773,8 @@ export function EnvironmentProviderSettings({
       !slotTakenByOtherDriver &&
       (driver === "codex" ||
         driver === "claudeAgent" ||
+        driver === "coral" ||
+        driver === "antigravity" ||
         isDirty ||
         resolveProviderInstanceEnabled(explicitInstance ?? { driver }) ||
         defaultInstanceId === targetInstanceId)
@@ -807,6 +809,7 @@ export function EnvironmentProviderSettings({
     }
   }
 
+  const moreProviders = rows.filter((row) => providerClients.get(row.driver)?.featured === false);
   const targetInstanceMissing =
     targetInstanceId !== undefined &&
     selectedInstanceId === targetInstanceId &&
@@ -1114,7 +1117,17 @@ export function EnvironmentProviderSettings({
               className="@min-[48rem]/providers:min-h-0 @min-[48rem]/providers:flex-1"
             >
               <div className="divide-y divide-border/50">
-                {rows.map((row) => renderProviderInstance(row, "list"))}
+                {rows
+                  .filter((row) => providerClients.get(row.driver)?.featured !== false)
+                  .map((row) => renderProviderInstance(row, "list"))}
+                {moreProviders.length > 0 ? (
+                  <details open={selectedRow !== null && moreProviders.includes(selectedRow)}>
+                    <summary className="cursor-pointer px-4 py-3 text-sm text-muted-foreground hover:text-foreground">
+                      <T>More providers</T>
+                    </summary>
+                    {moreProviders.map((row) => renderProviderInstance(row, "list"))}
+                  </details>
+                ) : null}
                 {canAddProvider ? (
                   <button
                     type="button"

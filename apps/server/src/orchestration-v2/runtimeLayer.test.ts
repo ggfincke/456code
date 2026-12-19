@@ -1,24 +1,16 @@
+import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import { FetchHttpClient } from "effect/http";
 import * as FeatureFlags from "@t3tools/shared/FeatureFlags";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
-import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
-import * as PeerLinks from "../peer/PeerLinks.ts";
-import * as PeerMcpClient from "../peer/PeerMcpClient.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import * as ProjectCloneTracker from "../project/ProjectCloneTracker.ts";
 import * as WorktreeSetupTracker from "../project/WorktreeSetupTracker.ts";
-import * as ProviderInstallationGate from "../provider/ProviderInstallationGate.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
-import * as TextGeneration from "../textGeneration/TextGeneration.ts";
 import * as SecretResolver from "../secrets/SecretResolver.ts";
 import * as SourceControlBuiltInDrivers from "../sourceControl/builtInDrivers.ts";
 import * as ServerSourceControlHost from "../sourceControl/ServerSourceControlHost.ts";
 import * as SourceControlRepositoryService from "../sourceControl/SourceControlRepositoryService.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
-import * as WorkflowAgentThreads from "../workflows/WorkflowAgentThreads.ts";
-import { WorkflowAgents } from "../workflows/WorkflowAgents.ts";
-import { WorkflowForge, unavailable as unavailableForge } from "../workflows/WorkflowForge.ts";
-import * as ThreadIssueService from "./ThreadIssueService.ts";
 import { limitRecoveryCommand } from "./usageLimitRecovery.ts";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import * as SourceControlProviderRegistry from "../sourceControl/SourceControlProviderRegistry.ts";
@@ -45,9 +37,7 @@ import {
   ProviderDriverKind,
   ProviderInstanceId,
   ProviderSessionId,
-  ProviderThreadId,
   ProviderTurnId,
-  RunAttemptId,
   RunId,
   ScheduledTaskId,
   ThreadId,
@@ -101,7 +91,6 @@ import * as RuntimeLayer from "./runtimeLayer.ts";
 import { shellStreamItemFromThreadShell } from "./ShellStream.ts";
 import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
 import * as ThreadManagementService from "./ThreadManagementService.ts";
-import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as ThreadWorkspaceService from "../project/ThreadWorkspaceService.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
@@ -111,9 +100,6 @@ import * as DeviceService from "../device/DeviceService.ts";
 import * as PreviewManager from "../preview/Manager.ts";
 import * as TerminalManager from "../terminal/Manager.ts";
 import * as ResourceCleanupService from "./ResourceCleanupService.ts";
-import * as ThreadLaunchService from "./ThreadLaunchService.ts";
-import * as CommandReceiptStore from "./CommandReceiptStore.ts";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
 import * as DelegatedTaskQuestionReactor from "./DelegatedTaskQuestionReactor.ts";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
@@ -153,11 +139,6 @@ const layerProjectEnrichmentNoop = Layer.succeed(
     subscribeChanges: Effect.never,
   },
 );
-
-const layerServerEnvironmentTest = Layer.succeed(ServerEnvironment.ServerEnvironment, {
-  getEnvironmentId: Effect.succeed(EnvironmentId.make("runtime-layer-test")),
-  getDescriptor: Effect.die("unused ServerEnvironment.getDescriptor"),
-});
 
 const layerServerConfig = ServerConfig.layerTest(process.cwd(), {
   prefix: "t3-orchestration-v2-runtime-layer-",
@@ -481,28 +462,6 @@ const bootedSimulatorHost = DeviceHost.DeviceHost.of({
   stopAgent: Effect.void,
   stop: Effect.void,
 });
-const layerManagedProjectFoldersNoop = Layer.succeed(ManagedProjectFolders.ManagedProjectFolders, {
-  scratchRoot: Effect.succeedNone,
-  settledScratchRoot: Effect.succeedNone,
-  ensureScratchProject: Effect.die("unused ensureScratchProject"),
-  isScratchProject: () => Effect.succeed(false),
-  folderForThread: () => Effect.succeedNone,
-  namedProjectsRoot: "/projects",
-  createNamedProject: () => Effect.die("unused createNamedProject"),
-});
-
-const layerThreadLaunchBase = ThreadLaunchService.layer.pipe(
-  Layer.provide(
-    Layer.mergeAll(
-      layerProjectSetupScriptRunnerNoScript,
-      layerManagedProjectFoldersNoop,
-      CommandReceiptStore.layer,
-      RuntimeLayer.layerEventSink,
-      IdAllocator.layer,
-    ),
-  ),
-);
-
 const layerBaseRuntime = Layer.mergeAll(
   RuntimeLayer.layer,
   RuntimeLayer.layerEventSink,
@@ -590,15 +549,15 @@ it.layer(layerProjectDeletionTest)("project deletion during thread commands", (i
             worktreePath: null,
           });
         }
-        const save = (name: string, target: ThreadId | null, webhook = false) =>
+        const save = (name: string, target: ThreadId | null) =>
           tasks.upsert({
             // As schedule_task sends it, so clearing the thread unbinds the task.
             threadMode: target === null ? "new_thread" : "continue",
             id: ScheduledTaskId.make(`automation:${deletion}:${name}`),
             title: name,
             prompt: "Check orchestration progress",
-            enabled: !webhook,
-            schedule: webhook ? { type: "webhook" } : { type: "interval", everyMs: 60_000 },
+            enabled: true,
+            schedule: { type: "interval", everyMs: 60_000 },
             projectId: target === otherThreadId ? otherProjectId : projectId,
             threadId: target,
             workspaceStrategy: { type: "root" },
@@ -609,24 +568,12 @@ it.layer(layerProjectDeletionTest)("project deletion during thread commands", (i
             creationSource: "mcp",
           });
         const { task: bound } = yield* save("bound", threadId);
-        const { task: webhook } = yield* save("webhook", threadId, true);
         const { task: independent } = yield* save("independent", null);
         yield* save("detached", threadId);
         const { task: detached } = yield* save("detached", null);
         yield* save("moved", threadId);
         const { task: moved } = yield* save("moved", otherThreadId);
         const { task: other } = yield* save("other", otherThreadId);
-        yield* tasks.triggerWebhook({
-          hookId: webhook.id,
-          token: webhook.webhook!.path.split("/").at(-1)!,
-          method: "POST",
-          path: webhook.webhook!.path,
-          query: "",
-          headers: {},
-          body: new Uint8Array(),
-          bodyText: "",
-        });
-        assert.lengthOf((yield* tasks.listWebhookDeliveries({ id: webhook.id })).deliveries, 1);
 
         yield* orchestrator.dispatch({
           type: "thread.archive",
@@ -655,24 +602,9 @@ it.layer(layerProjectDeletionTest)("project deletion during thread commands", (i
         yield* worker.drain();
         const remainingIds = (yield* tasks.list()).tasks.map((task) => task.id);
         assert.notInclude(remainingIds, bound.id);
-        assert.notInclude(remainingIds, webhook.id);
         assert.includeMembers(remainingIds, [independent.id, detached.id, moved.id, other.id]);
-        assert.lengthOf((yield* tasks.listWebhookDeliveries({ id: webhook.id })).deliveries, 0);
         const rejected = yield* tasks.runNow({ id: bound.id }).pipe(Effect.flip);
         assert.equal(rejected.message, "Schedule task not found.");
-        assert.equal(
-          (yield* tasks.triggerWebhook({
-            hookId: webhook.id,
-            token: webhook.webhook!.path.split("/").at(-1)!,
-            method: "POST",
-            path: webhook.webhook!.path,
-            query: "",
-            headers: {},
-            body: new Uint8Array(),
-            bodyText: "",
-          }))._tag,
-          "not_found",
-        );
         // Retried cleanup is harmless and cannot affect unrelated tasks.
         yield* tasks.deleteForThread(threadId);
         assert.sameMembers(
@@ -4105,269 +4037,6 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
           result: null,
         });
       }),
-  );
-});
-
-const layerWorkflowAgentThreadsDependencies = Layer.mergeAll(
-  layerThreadLaunchBase,
-  ThreadIssueService.layer,
-  PeerMcpClient.layer.pipe(Layer.provideMerge(PeerLinks.layer)),
-).pipe(
-  Layer.provideMerge(
-    Layer.mergeAll(
-      ProviderRegistry.layerEmpty,
-      layerTerminalManagerTest,
-      TextGeneration.layer.pipe(Layer.provide(ProviderInstallationGate.layer)),
-      ServerSecretStore.layer,
-      layerServerEnvironmentTest,
-      layerCheckpointStoreTest,
-      layerGitWorkflowTest,
-    ),
-  ),
-  Layer.provideMerge(
-    Layer.mergeAll(
-      ServerSettings.layerTest(),
-      layerTestProviderInstanceRegistry,
-      layerPlatformTest,
-    ),
-  ),
-  Layer.provide(Layer.mergeAll(NodeCrypto.layer, NodeServices.layer, layerServerConfig)),
-);
-
-const layerWorkflowAgentThreads = WorkflowAgentThreads.layer.pipe(
-  Layer.provide(
-    Layer.mergeAll(
-      layerWorkflowAgentThreadsDependencies,
-      Layer.succeed(WorkflowForge, unavailableForge),
-    ),
-  ),
-);
-
-it.layer(layerSharedApplicationDataPlaneTest)("workflow agent replies", (it) => {
-  it.effect("collects a step's reply without reading the rest of its thread", () =>
-    Effect.gen(function* () {
-      const projects = yield* ProjectService.ProjectService;
-      const orchestrator = yield* Orchestrator.OrchestratorV2;
-      const eventSink = yield* EventSink.EventSinkV2;
-      const sql = yield* SqlClient.SqlClient;
-      const projectId = ProjectId.make("workflow-reply");
-      const threadId = ThreadId.make("workflow-reply");
-      yield* projects.create({
-        commandId: CommandId.make(`${threadId}:project`),
-        projectId,
-        title: "Workflow reply",
-        workspaceRoot: "/tmp/workflow-reply",
-      });
-      yield* orchestrator.dispatch({
-        type: "thread.create",
-        createdBy: "user",
-        creationSource: "web",
-        commandId: CommandId.make(`${threadId}:thread`),
-        threadId,
-        projectId,
-        title: "Workflow reply",
-        modelSelection,
-        runtimeMode: "full-access",
-        interactionMode: "default",
-        branch: null,
-        worktreePath: null,
-      });
-      const now = yield* DateTime.now;
-      const providerThreadId = ProviderThreadId.make(`${threadId}:provider-thread`);
-      const earlier = RunId.make(`${threadId}:run:1`);
-      const step = RunId.make(`${threadId}:run:2`);
-      const attemptId = RunAttemptId.make(`${step}:attempt`);
-      const nodeId = NodeId.make(`${step}:node`);
-      const messageId = MessageId.make(`${step}:reply`);
-      const run: OrchestrationV2Run = {
-        id: step,
-        threadId,
-        ordinal: 2,
-        providerInstanceId: modelSelection.instanceId,
-        modelSelection,
-        providerThreadId,
-        userMessageId: MessageId.make(`${step}:prompt`),
-        rootNodeId: nodeId,
-        activeAttemptId: attemptId,
-        status: "completed",
-        requestedAt: now,
-        startedAt: now,
-        completedAt: now,
-        checkpointId: null,
-        contextHandoffId: null,
-      };
-      yield* eventSink.write({
-        events: [
-          {
-            id: EventId.make(`${step}:run`),
-            type: "run.updated",
-            threadId,
-            runId: step,
-            occurredAt: now,
-            payload: run,
-          },
-          {
-            id: EventId.make(`${step}:message`),
-            type: "message.updated",
-            threadId,
-            runId: step,
-            occurredAt: now,
-            payload: {
-              id: messageId,
-              threadId,
-              runId: step,
-              nodeId,
-              role: "assistant",
-              text: "This step's reply.",
-              attachments: [],
-              streaming: false,
-              createdBy: "agent",
-              creationSource: "provider",
-              createdAt: now,
-              updatedAt: now,
-            },
-          },
-          {
-            id: EventId.make(`${step}:item`),
-            type: "turn-item.updated",
-            threadId,
-            runId: step,
-            occurredAt: now,
-            payload: {
-              id: TurnItemId.make(`${step}:item`),
-              threadId,
-              runId: step,
-              nodeId,
-              providerThreadId,
-              providerTurnId: null,
-              nativeItemRef: null,
-              parentItemId: null,
-              ordinal: 200,
-              status: "completed",
-              title: null,
-              startedAt: now,
-              completedAt: now,
-              updatedAt: now,
-              type: "assistant_message",
-              messageId,
-              text: "This step's reply.",
-              streaming: false,
-            },
-          },
-          {
-            id: EventId.make(`${step}:provider-turn`),
-            type: "provider-turn.updated",
-            threadId,
-            runId: step,
-            occurredAt: now,
-            payload: {
-              id: ProviderTurnId.make(`${step}:provider-turn`),
-              providerThreadId,
-              nodeId,
-              runAttemptId: attemptId,
-              nativeTurnRef: null,
-              ordinal: 2,
-              status: "completed",
-              startedAt: now,
-              completedAt: now,
-              model: "gpt-5.4-mini",
-            },
-          },
-        ],
-      });
-      // Earlier history the reply never needs, unreadable so that reading it fails the step.
-      const at = DateTime.formatIso(now);
-      yield* sql`INSERT INTO orchestration_v2_projection_messages
-        (message_id, thread_id, run_id, node_id, role, streaming, created_at, updated_at, payload_json)
-        VALUES ('obsolete-reply', ${threadId}, ${earlier}, NULL, 'assistant', 0, ${at}, ${at}, '{"obsolete":true}')`;
-      yield* sql`INSERT INTO orchestration_v2_projection_turn_items
-        (turn_item_id, thread_id, run_id, node_id, provider_thread_id, provider_turn_id,
-          type, status, ordinal, updated_at, payload_json)
-        VALUES ('obsolete-item', ${threadId}, ${earlier}, NULL, NULL, NULL,
-          'assistant_message', 'completed', 101, ${at}, '{"obsolete":true}')`;
-      yield* sql`INSERT INTO orchestration_v2_projection_provider_turns
-        (provider_turn_id, thread_id, provider_thread_id, node_id, run_attempt_id, ordinal, status, payload_json)
-        VALUES ('obsolete-turn', ${threadId}, ${providerThreadId}, 'obsolete-node', ${`${earlier}:attempt`}, 3,
-          'completed', '{"obsolete":true}')`;
-
-      const result = yield* Effect.gen(function* () {
-        const agents = yield* WorkflowAgents;
-        return yield* agents.result({ threadId, turnId: step });
-      }).pipe(Effect.provide(layerWorkflowAgentThreads));
-      assert.deepEqual(result, {
-        ending: "completed",
-        detail: "",
-        reply:
-          "Requested model gpt-5.4; the provider reported running gpt-5.4-mini.\n\nThis step's reply.",
-      });
-    }),
-  );
-
-  it.effect("starts a step's turn without waiting on its issue tracker, and gives up on it", () =>
-    Effect.gen(function* () {
-      const projects = yield* ProjectService.ProjectService;
-      const orchestrator = yield* Orchestrator.OrchestratorV2;
-      const projectId = ProjectId.make("workflow-issue");
-      const threadId = ThreadId.make("workflow-issue");
-      yield* projects.create({
-        commandId: CommandId.make(`${threadId}:project`),
-        projectId,
-        title: "Workflow issue",
-        workspaceRoot: "/tmp/workflow-issue",
-      });
-      yield* orchestrator.dispatch({
-        type: "thread.create",
-        createdBy: "user",
-        creationSource: "web",
-        commandId: CommandId.make(`${threadId}:thread`),
-        threadId,
-        projectId,
-        title: "Workflow issue",
-        modelSelection,
-        runtimeMode: "full-access",
-        interactionMode: "default",
-        branch: null,
-        worktreePath: null,
-      });
-      const reading = yield* Deferred.make<void>();
-      const gaveUp = yield* Deferred.make<void>();
-      const hungTracker = Layer.succeed(WorkflowForge, {
-        ...unavailableForge,
-        issues: {
-          ...unavailableForge.issues,
-          read: () =>
-            Deferred.succeed(reading, undefined).pipe(
-              Effect.andThen(Effect.never),
-              Effect.onInterrupt(() => Deferred.succeed(gaveUp, undefined)),
-            ),
-        },
-      });
-      yield* Effect.gen(function* () {
-        const agents = yield* WorkflowAgents;
-        const turn = yield* agents.start({
-          key: "run/fix/0",
-          origin: { runId: "run", workflow: "triage", step: "fix" },
-          title: "triage: fix",
-          prompt: "Fix it.",
-          outputSchema: undefined,
-          model: undefined,
-          project: undefined,
-          environment: undefined,
-          thread: threadId,
-          issue: { project: projectId, url: "https://github.com/acme/app/issues/7" },
-        });
-        assert.equal(turn.threadId, threadId);
-        yield* Deferred.await(reading);
-        yield* TestClock.adjust("30 seconds");
-        yield* Deferred.await(gaveUp);
-      }).pipe(
-        Effect.provide(
-          WorkflowAgentThreads.layer.pipe(
-            Layer.provide(Layer.mergeAll(layerWorkflowAgentThreadsDependencies, hungTracker)),
-          ),
-        ),
-      );
-    }),
   );
 });
 

@@ -128,7 +128,7 @@ type JsonRpcResponse = {
   readonly error?: { readonly code: number; readonly data?: unknown };
 };
 
-const serveWith = Effect.fnUntraced(function* (settings: { readonly workflowsEnabled: boolean }) {
+const serveWith = Effect.fnUntraced(function* () {
   const revoked = yield* Deferred.make<void>();
   const deliveries = yield* Queue.unbounded<Delivery>();
   const replies = new Set<Delivery["reply"]>();
@@ -164,7 +164,7 @@ const serveWith = Effect.fnUntraced(function* (settings: { readonly workflowsEna
           }),
         ),
       ),
-      Layer.provide(ServerSettings.layerTest(settings)),
+      Layer.provide(ServerSettings.layerTest()),
       Layer.provide(
         Layer.mock(SessionStore.SessionStore)({
           cookieName: "t3-session",
@@ -285,7 +285,7 @@ const serveWith = Effect.fnUntraced(function* (settings: { readonly workflowsEna
     subscribe,
   };
 });
-const serve = serveWith({ workflowsEnabled: true });
+const serve = serveWith();
 
 const layerTest = Layer.mergeAll(
   MilestoneHub.layer,

@@ -166,10 +166,7 @@ it.effect("reports every hosting integration in registry order with its sign-in"
     );
     assert.deepStrictEqual(
       result.versionControlSystems.map((item) => [item.kind, item.status]),
-      [
-        ["git", "available"],
-        ["jj", "available"],
-      ],
+      [["git", "available"]],
     );
   }).pipe(
     Effect.provide(SourceControlDiscovery.layer.pipe(Layer.provide(layerDiscovery()))),

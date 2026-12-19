@@ -1,20 +1,11 @@
-# T3 Code Mobile
-
-> [!NOTE]
-> To install the released app from the App Store or Google Play, see [Mobile app](../../docs/user/install.md#mobile-app). This guide covers building it from source.
+# 456code for iOS
 
 ## Quickstart
 
 > [!NOTE]
 > Uses native modules so using Expo Go is not supported. You need to use the Expo Dev Client.
 
-This app has three variants:
-
-- `development`: Expo dev client, installable side-by-side as `T3 Code Dev`
-- `preview`: persistent internal preview build, installable side-by-side as `T3 Code Preview`
-- `production`: store/release build as `T3 Code`
-
-Run commands from `apps/mobile`.
+Use `development` for the Expo dev client (`456code Dev`), `preview` for the internal `456code Preview` build, or `production` for `456code`. Run commands from `apps/mobile`.
 
 Public build configuration belongs in the
 repository-root `.env` or `.env.local`, not an `apps/mobile/.env` file. See
@@ -38,11 +29,7 @@ minutes). One iOS simulator build serves every iPhone and iPad simulator. Build 
 file it prints (`T3_NATIVE_CLIENT_VERBOSE=1` streams it instead). Physical iPhones still use
 `vp run ios:dev`.
 
-`--session <name>` installs into an agent-device session opened elsewhere, such as a device pool
-or a cloud simulator, instead of a local device: `vp run mobile:install ios --session pool-1
---metro http://<this-machine>:8081`. It uses the same local cache and builds on this machine on a
-miss. `--prepare` builds or reuses the client without a
-device, so a build does not outlast a device lease.
+Use `--session <name>` with an existing agent-device session. `--prepare` builds or reuses the client without a device.
 
 For a read-only decision, run `node ../../scripts/mobile-native-client.ts check ios
 [device]`: exit 0 means compatible, 2 means an install is needed, and 1 means an operational error.
@@ -120,28 +107,10 @@ Run static checks for mobile native code:
 node ../../scripts/mobile-native-static-check.ts
 ```
 
-The native lint task runs SwiftLint for Swift plus ktlint and detekt for Kotlin. Missing native tools are reported as warnings and skipped locally. CI installs the default toolset from `apps/mobile/Brewfile` before running the native checks.
+The native lint task runs SwiftLint and warns if the tool is missing.
 
-## EAS Builds
+## Matching OTA updates
 
-Preview and production variants use Expo fingerprinting so OTA updates only reach binaries with matching native dependencies, config plugins, and patches. CI uses the `preview:dev` profile to reuse a compatible native build when possible.
+Preview and production variants use Expo fingerprinting so OTA updates only reach binaries with matching native dependencies, config plugins, and patches.
 
-The development variant uses `appVersion` to avoid recalculating the native fingerprint for each Metro launch manifest. `MOBILE_VERSION_POLICY` can override either default. If you distribute a custom Release build with the development identity and publish OTA updates to it, set `MOBILE_VERSION_POLICY=fingerprint` for both its build and updates. Changing the runtime policy requires a native rebuild for OTA matching; an existing dev client can still load local Metro bundles.
-
-Create a PR preview dev-client build manually:
-
-```bash
-vp run eas:ios:preview:dev
-```
-
-Create a cloud dev-client build:
-
-```bash
-vp run eas:ios:dev
-```
-
-Create a persistent preview build:
-
-```bash
-vp run eas:ios:preview
-```
+The development variant uses `appVersion` to avoid recalculating the native fingerprint for each Metro launch manifest. `MOBILE_VERSION_POLICY` can override either default. If you distribute a custom Release build with the development identity and publish OTA updates to it, set `MOBILE_VERSION_POLICY=fingerprint` for both its build and updates. Changing the runtime policy requires a native rebuild for OTA matching. An existing dev client can still load local Metro bundles.

@@ -19,7 +19,6 @@
       "types": "./src/fincke-limit-pools.ts",
       "import": "./src/fincke-limit-pools.ts"
     },
-    "./read-aloud": "./src/readAloud.ts",
     "./formatBytes": {
       "types": "./src/formatBytes.ts",
       "import": "./src/formatBytes.ts"
@@ -344,10 +343,6 @@
       "types": "./src/threadLinks.ts",
       "import": "./src/threadLinks.ts"
     },
-    "./workflowRunLinks": {
-      "types": "./src/workflowRunLinks.ts",
-      "import": "./src/workflowRunLinks.ts"
-    },
     "./composerContextReferences": {
       "types": "./src/composerContextReferences.ts",
       "import": "./src/composerContextReferences.ts"
@@ -660,10 +655,6 @@
       "types": "./src/fincke-wave.ts",
       "import": "./src/fincke-wave.ts"
     },
-    "./speech": {
-      "types": "./src/speech.ts",
-      "import": "./src/speech.ts"
-    },
     "./pinOrderKey": {
       "types": "./src/pinOrderKey.ts",
       "import": "./src/pinOrderKey.ts"
@@ -675,10 +666,6 @@
     "./usageFormatCopy": {
       "types": "./src/usageFormatCopy.ts",
       "import": "./src/usageFormatCopy.ts"
-    },
-    "./speechCopy": {
-      "types": "./src/speechCopy.ts",
-      "import": "./src/speechCopy.ts"
     },
     "./threadLinksCopy": {
       "types": "./src/threadLinksCopy.ts",

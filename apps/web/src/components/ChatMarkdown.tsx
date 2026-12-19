@@ -94,8 +94,6 @@ import React, {
 import { parseAssistantCitationHref } from "@t3tools/shared/assistantCitations";
 import { parseComposerContextHref } from "@t3tools/shared/composerContextReferences";
 import { parseThreadLinkHref } from "@t3tools/shared/threadLinks";
-import { parseWorkflowRunHref } from "@t3tools/shared/workflowRunLinks";
-import { Link } from "@tanstack/react-router";
 import { AssistantCitationEmbed } from "./chat/AssistantCitationChip";
 import { MarkdownThreadLink } from "./chat/MarkdownThreadLink";
 import { artifactTemplateFromHastProperties } from "@t3tools/shared/codexArtifactTemplates";
@@ -1079,8 +1077,6 @@ function useChatMarkdownState(
   const fileLinkChip = (
     fileLinkMeta: MarkdownFileLinkMeta,
     copyMarkdown: string,
-    // Read aloud says a path in code and a link labelled with its file, not an image.
-    spoken: boolean,
     mediaSource?: string,
     // A link's own descriptive label, which then renders as the link instead of a chip.
     linkLabel?: ReactNode,
@@ -1130,7 +1126,6 @@ function useChatMarkdownState(
           },
           fileLinkParentSuffixByPath,
         )}
-        spoken={spoken}
         copyMarkdown={copyMarkdown}
         theme={resolvedTheme}
         threadRef={threadRef}
@@ -1291,7 +1286,6 @@ function MarkdownCode({
       return fileLinkChip(
         fileLinkMeta,
         `\`${codeText}\``,
-        true,
         inlineCodeFilePathCandidate(codeText) ?? codeText.trim(),
       );
     }
@@ -1484,19 +1478,6 @@ const CHAT_MARKDOWN_COMPONENTS = {
         renderContextReference({ ...contextReference, label, leading, trailing })
       ) : (
         <span>{label}</span>
-      );
-    }
-    const workflowRun = href ? parseWorkflowRunHref(href) : null;
-    if (workflowRun) {
-      return (
-        <Link
-          to="/workflows"
-          search={{ env: workflowRun.environmentId, run: workflowRun.runId }}
-          className={props.className}
-          data-markdown-image-link={!hastHasText(node) || undefined}
-        >
-          <MarkdownLinkContext value>{children}</MarkdownLinkContext>
-        </Link>
       );
     }
     const normalizedHref = href ? normalizeMarkdownLinkHrefKey(href) : "";
@@ -1810,7 +1791,6 @@ const CHAT_MARKDOWN_COMPONENTS = {
     return fileLinkChip(
       fileLinkMeta,
       copyMarkdown,
-      labelledWithFile,
       parseMarkdownSandboxFileLink(normalizedHref) ? undefined : normalizedHref,
       labelledWithFile ? undefined : children,
     );
@@ -1889,7 +1869,7 @@ const CHAT_MARKDOWN_COMPONENTS = {
       if (fileLinkMeta && insideLink) {
         return <span data-markdown-copy={copyMarkdown}>{altText || fileLinkMeta.basename}</span>;
       }
-      if (fileLinkMeta) return fileLinkChip(fileLinkMeta, copyMarkdown, false, srcString);
+      if (fileLinkMeta) return fileLinkChip(fileLinkMeta, copyMarkdown, srcString);
     }
     const kind = mediaKind ?? "image";
     const directUri = imageSource._tag === "Direct" ? imageSource.uri : null;

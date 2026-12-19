@@ -96,23 +96,21 @@ function writeSettingsPatch(patch: typeof DesktopSettingsPatch.Type) {
 }
 
 describe("DesktopSettings", () => {
-  it.effect(
-    "persists disabling and re-enabling local execution without clearing backend settings",
-    () =>
-      withSettings(
-        Effect.gen(function* () {
-          const settings = yield* DesktopAppSettings.DesktopAppSettings;
-          yield* settings.setWslBackendEnabled(true);
-          yield* settings.setWslDistro("Ubuntu");
-          yield* settings.setServerExposureMode("network-accessible");
-          const before = yield* settings.get;
-          assert.isTrue((yield* settings.setLocalEnvironmentEnabled(false)).changed);
-          assert.deepEqual(yield* settings.load, { ...before, localEnvironmentEnabled: false });
-          assert.isFalse((yield* settings.setLocalEnvironmentEnabled(false)).changed);
-          yield* settings.setLocalEnvironmentEnabled(true);
-          assert.deepEqual(yield* settings.load, before);
-        }),
-      ),
+  it.effect("persists opting in and out of local execution without clearing backend settings", () =>
+    withSettings(
+      Effect.gen(function* () {
+        const settings = yield* DesktopAppSettings.DesktopAppSettings;
+        yield* settings.setWslBackendEnabled(true);
+        yield* settings.setWslDistro("Ubuntu");
+        yield* settings.setServerExposureMode("network-accessible");
+        const before = yield* settings.get;
+        assert.isTrue((yield* settings.setLocalEnvironmentEnabled(true)).changed);
+        assert.deepEqual(yield* settings.load, { ...before, localEnvironmentEnabled: true });
+        assert.isFalse((yield* settings.setLocalEnvironmentEnabled(true)).changed);
+        yield* settings.setLocalEnvironmentEnabled(false);
+        assert.deepEqual(yield* settings.load, before);
+      }),
+    ),
   );
 
   it.effect("restores only the selected frontend and forgets its trust when reset", () =>
@@ -141,7 +139,10 @@ describe("DesktopSettings", () => {
         yield* fileSystem.makeDirectory(environment.stateDir, { recursive: true });
         yield* fileSystem.writeFileString(environment.desktopSettingsPath, "{not-json");
 
-        assert.deepEqual(yield* settings.load, DesktopAppSettings.DEFAULT_DESKTOP_SETTINGS);
+        assert.deepEqual(yield* settings.load, {
+          ...DesktopAppSettings.DEFAULT_DESKTOP_SETTINGS,
+          localEnvironmentEnabled: false,
+        });
       }),
     ),
   );

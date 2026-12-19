@@ -37,7 +37,7 @@ export const NonBlankString = Schema.String.pipe(
 
 // The CLI tokenizer splits on ASCII whitespace only, so pasted padding such as U+00A0 would
 // become a token. A trailing backslash-escaped space stays part of the last argument.
-export function trimUnescapedCliArgEdges(launchArgs: string): string {
+function trimUnescapedCliArgEdges(launchArgs: string): string {
   const start = launchArgs.trimStart();
   const trimmed = start.trimEnd();
   return trimmed.length < start.length && trimmed.endsWith("\\")

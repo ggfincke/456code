@@ -18,7 +18,7 @@ The composer writes Markdown and shows it styled as you type. When your cursor
 is on styled text, its Markdown shows instead, such as `**bold**`, and the
 markers edit like any other text: delete them to remove the style, or change
 `**` to `*` for italic. The style updates when your cursor leaves. To write
-plain Markdown with no styling, turn off **Settings → Chat → Rich text
+plain Markdown with no styling, turn off **Settings → Chat & alerts → Rich text
 composer**. Lines starting with `- `, `1. `, `- [ ] `, `> `, `# ` or `---`
 become lists, task lists, quotes, headings and rules; ` ``` ` followed by Enter
 opens a code block. What you typed is what the agent receives, markers and
@@ -64,7 +64,7 @@ See [images and videos](#images-and-videos-in-messages) for previewing and savin
 
 ## Send while the agent is working
 
-On web and desktop, choose **Settings → Chat → Follow-up behavior** to queue
+On web and desktop, choose **Settings → Chat & alerts → Follow-up behavior** to queue
 new messages for a later turn or steer the running turn immediately. The setting
 applies to this client; already queued messages keep their place. Queued messages
 are saved on the server and can be edited or removed before they send.
@@ -84,7 +84,7 @@ inputs. On macOS it also works while you type in the composer; on Windows and Li
 works when the composer is empty. `Cmd+Shift+Enter` on macOS or `Ctrl+Shift+Enter` on
 Windows and Linux works from anywhere outside the terminal, including while you type in the
 composer. This leaves the current draft intact and requires an active turn that supports
-steering. Change `thread.steerQueuedMessage` in **Settings → Keybindings** to use another
+steering. Change `thread.steerQueuedMessage` in **Settings → App → Keybindings** to use another
 shortcut.
 
 Press `Option+Up` on macOS or `Alt+Up` on Windows and Linux with the cursor at the
@@ -106,7 +106,7 @@ messages survive app restarts.
 
 ## Custom models
 
-On web and desktop, use Settings → Providers → **Models** to add an unlisted model with a custom
+On web and desktop, use Settings → Models & agents → Accounts & models → **Models** to add an unlisted model with a custom
 name and options. Only options supported by the provider integration affect turns. Antigravity
 uses its account catalog and does not support custom models.
 
@@ -180,7 +180,7 @@ into a normal draft.
 
 ## Suggested next prompt
 
-Suggestions are off by default. Turn them on with **Settings → Threads → Suggest next prompt** on web
+Suggestions are off by default. Turn them on with **Settings → Models & agents → Usage limits & fallback → Suggest next prompt** on web
 or desktop; each environment keeps its own setting. After a Claude or Codex turn completes, the
 empty composer shows a predicted next message. Press `Tab` or `Right Arrow` to fill it in, then edit or send it, or
 press `Escape` to dismiss it. Each suggestion is one extra request that reuses the turn's prompt
@@ -220,93 +220,6 @@ Stashes containing uploaded files must be restored in their original environment
 Those files are retained for 24 hours. After an upload expires, restore the prompt
 and use **Attach again** or remove the missing file before sending.
 
-## Read replies aloud
-
-Choose a speech provider in **Settings → Voice → Read aloud**, then use **Read aloud**
-beside a completed assistant reply. Select it again to stop playback. Leaving the
-thread stops it; on mobile, screens opened over the thread, such as a file preview, keep it
-reading. Code blocks are skipped by default.
-
-The paragraph and the word being read are highlighted, and the thread scrolls along until
-you scroll away. ElevenLabs reports when each word is spoken. For Grok TTS, OpenRouter and local
-models, the highlighted word is an estimate unless you download **Word timing** (about 200 MB) in
-**Settings → Voice → Read aloud**. With it, your environment lines the reply's words up with the
-audio, and reading picked up at a word starts right on it rather than at its sentence. Words not
-written in the Latin alphabet are still estimated.
-
-While a reply is read, a small player above the composer pauses, stops, and changes the speed,
-and brings you back to the word being read after you scroll away. Click or tap any word in the
-reply to continue reading from it. You can also select text in a reply and choose **Read from
-here**.
-
-System voices run on your device. Grok TTS, OpenRouter, and ElevenLabs send the reply text
-through your selected environment and use API billing. They share the API keys saved for dictation. Choose a model and
-voice, then use the preview to try it. For OpenRouter, you can choose **Sign in with OpenRouter**
-instead of pasting a key: OpenRouter creates a key for your environment after you approve it. If
-your environment isn't reachable over HTTPS or on this computer, OpenRouter shows a code to paste
-back into 456code instead.
-
-**Local model** reads replies on your selected environment, so the text never leaves it.
-Download a model once from the same settings page, where you can search models and filter them by
-language. The list starts filtered to your language, so clear the filter to see every model.
-Kokoro (about 220 MB) is the default, with natural English voices plus Spanish, French, Hindi,
-Italian, and Portuguese. Qwen3-TTS 1.7B (about 2.8 GB) sounds the most natural and reads numbers
-and units best in ten languages, but needs a GPU and about 7 GB of memory; Qwen3-TTS 0.6B (about
-2 GB) is close behind and lighter. Tiny models such as Kale TTS, Piper, Kitten TTS Mini, and
-Pocket TTS stay fast without a GPU, while the largest need a GPU and several gigabytes of memory.
-Models with recorded voices imitate speakers from LibriTTS-R audiobook recordings. A few models
-are licensed for non-commercial use only, and their descriptions say so. Like dictation models,
-they reuse a copy already in the Hugging Face cache, and on web or desktop you can paste the path
-of a copy elsewhere and choose **Use existing**. Local models use the GPU through Metal on Apple silicon Macs and Vulkan on Windows
-and Linux, and run on macOS, Windows, and Linux with glibc 2.28 or newer.
-
-On mobile, **Background playback** allows speech to continue while the app is in the background.
-
-## Voice input on web and desktop
-
-Use the composer's microphone or `mod+shift+d` to dictate into your draft. Audio
-is transcribed on an environment you choose in **Settings → Voice**, or on the Mac
-with Apple Speech in the macOS desktop app; nothing is sent until you choose one.
-See [Voice input](./voice-input.md).
-
-## Voice input on mobile
-
-Use the composer's microphone to record, then confirm to transcribe. Text is
-inserted where your selection was when recording started, ready for you to review
-and edit before sending.
-
-By default, audio stays on the phone. Local transcription needs a supported iPhone
-with iOS 26 or later.
-To use a paired environment instead, open **Settings → Voice → Transcribe on**,
-choose the environment, and confirm. Finished recordings go only to that environment,
-even when a draft belongs to another one. This also works on phones without local
-speech recognition. If the chosen environment disconnects, dictation stops; it never
-switches hosts. Choose **This device** to revoke access and discard pending audio.
-For [cloud dictation](./voice-input.md#choose-where-audio-goes), open **Cloud providers**
-under the environment in **Settings → Voice** and confirm which provider may receive recordings.
-
-On-device dictation may need a network connection to download a speech model the
-first time. After that it works offline for that language. iPhone dictates in the
-first of your preferred languages (**Settings → General → Language & Region**)
-that Apple’s speech model supports. If none is supported, it tries the app’s
-language. Recordings can be up to five
-minutes long. Canceling or an audio interruption discards the recording and
-preserves your existing draft. Navigating to another screen keeps dictation active;
-use the floating controls to finish or cancel. While recording, the screen stays
-awake; it can sleep normally once recording stops.
-
-Choose a preferred order in **Settings → Voice**. Voice input requests the first
-connected microphone in the list. The list mixes kinds (built-in, other wired, other
-Bluetooth, and CarPlay on iOS) with wired and Bluetooth devices you have dictated
-with, listed by name. Drag to rank them together:
-for example, put **Other Bluetooth** above your AirPods so a new headset is preferred
-while the AirPods microphone stays low. By default, CarPlay comes after the built-in
-microphone on iOS. Swipe a device left to forget it. Devices with the same name may share
-a saved preference, but simultaneous same-name inputs remain separately selectable.
-
-456code deletes the temporary recording from your phone after transcription or
-cancellation. The transcript stays in your draft until you send the message to the agent.
-
 ## Queued messages
 
 On web and desktop, the composer shows **Interrupt** while the agent is working and the draft is
@@ -345,7 +258,7 @@ Type `/` for commands or `$` to add a skill from the selected environment and
 provider. On mobile, both are also available before starting a thread on
 **New task**.
 
-The slash menu also includes skills unless you turn off **Settings → Chat →
+The slash menu also includes skills unless you turn off **Settings → Chat & alerts →
 Show skills in slash menu**, under Advanced. Only skills enabled for the provider are listed.
 
 After you add or change skills, plugins, or MCP servers, use **Restart agent

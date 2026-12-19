@@ -5,7 +5,7 @@ Run [Muse Code](https://dev.meta.ai/docs/muse-code) on your 456code server. Muse
 ## Set up Muse Code
 
 1. Install Muse Code on the server machine and run `muse login` as the user running 456code.
-2. Open **Settings → Providers**, select the environment, enable **Muse Code** (set **Binary path** if not on `PATH`), and refresh provider status.
+2. Open **Settings → Models & agents → Accounts & models → More providers**, select the environment, enable **Muse Code** (set **Binary path** if not on `PATH`), and refresh provider status.
 
 > Note: Provider status does not verify login—if you are signed out, turns fail until you run `muse login` on the host.
 

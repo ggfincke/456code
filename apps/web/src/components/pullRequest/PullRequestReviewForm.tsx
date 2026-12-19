@@ -2,15 +2,10 @@ import { useAtomCommand } from "~/state/use-atom-command";
 import type { EnvironmentId, PullRequestRef, PullRequestReviewVerdict } from "@t3tools/contracts";
 import { CheckIcon, MessageSquareIcon, XCircleIcon } from "lucide-react";
 import { msg, useGT, useMessages, select, type Msg } from "gt-react";
-import { useEffect, useState, type ReactNode, type RefObject } from "react";
+import { useState, type ReactNode, type RefObject } from "react";
 
 import { m } from "~/i18n/messages";
 
-import {
-  TextFieldDictationCover,
-  TextFieldSpeechControls,
-  useTextFieldSpeech,
-} from "~/speech/useTextFieldSpeech";
 import { pullRequestEnvironment } from "~/state/pullRequests";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 
@@ -69,13 +64,11 @@ const VERDICTS: ReadonlyArray<{
 
 export function PullRequestReviewForm({
   environmentId,
-  active,
   reference,
   headSha,
   completionScope,
   term,
   verdicts,
-  requestChangesSummaryRequired,
   textareaRef,
   pending,
   onPendingChange,
@@ -83,15 +76,12 @@ export function PullRequestReviewForm({
   onRefused,
 }: {
   environmentId: EnvironmentId;
-  /** False while the form stays mounted but hidden; dictation is cancelled then. */
-  active: boolean;
   reference: PullRequestRef;
   /** The head on screen, which the review is pinned to. */
   headSha: string | undefined;
   completionScope: PullRequestCompletionScope | null;
   term: ChangeRequestTermKind;
   verdicts: ReadonlyArray<PullRequestReviewVerdict>;
-  requestChangesSummaryRequired: boolean;
   textareaRef: RefObject<HTMLTextAreaElement | null>;
   pending: boolean;
   onPendingChange: (pending: boolean) => void;
@@ -106,20 +96,6 @@ export function PullRequestReviewForm({
   const body = usePullRequestReviewStore((store) => store.summaries[reviewKey] ?? "");
   const removeComments = usePullRequestReviewStore((store) => store.removeComments);
   const setSummary = usePullRequestReviewStore((store) => store.setSummary);
-  const speech = useTextFieldSpeech({
-    environmentId,
-    projectId: reference.projectId,
-    ownerKey: JSON.stringify(["pr-review", environmentId, reviewKey]),
-    text: body,
-    textareaRef,
-    onTextChange: (text) => setSummary(reviewKey, text),
-    disabled: !active || pending,
-  });
-  const { cancel } = speech;
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- discards a recording when the hidden form can no longer be submitted
-  useEffect(() => {
-    if (!active) cancel();
-  }, [active, cancel]);
   const clearSummary = usePullRequestReviewStore((store) => store.clearSummary);
   const submitReview = useAtomCommand(pullRequestEnvironment.submitReview, {
     reportFailure: false,
@@ -167,45 +143,36 @@ export function PullRequestReviewForm({
     onSubmitted();
   };
 
-  // Forgejo requires a summary when requesting changes, even with inline comments.
   const canSubmit = (verdict: PullRequestReviewVerdict, summary: string, commentCount: number) =>
-    verdict === "request-changes" && requestChangesSummaryRequired
-      ? summary.trim().length > 0
-      : verdict === "approve" || summary.trim().length > 0 || commentCount > 0;
+    verdict === "approve" || summary.trim().length > 0 || commentCount > 0;
   const placeholder =
     selectedVerdict === undefined || canSubmit(selectedVerdict.value, "", comments.length)
       ? gt`Summarize your review (optional)`
-      : selectedVerdict.value === "request-changes" && requestChangesSummaryRequired
-        ? gt`Summarize your review (required to request changes)`
-        : gt`Summarize your review or add line comments`;
+      : gt`Summarize your review or add line comments`;
 
   return (
     <>
-      <TextFieldDictationCover speech={speech}>
-        <PullRequestMarkdownTextarea
-          ref={textareaRef}
-          completionScope={completionScope}
-          rows={3}
-          readOnly={speech.freezesEditor}
-          value={body}
-          placeholder={placeholder}
-          aria-label={gt`Review summary`}
-          onValueChange={(next) => setSummary(reviewKey, next)}
-          onKeyDown={(event) => {
-            if (event.nativeEvent.isComposing || event.keyCode === 229 || event.repeat) return;
-            if (
-              selectedVerdict !== undefined &&
-              isCommentSubmitShortcut(event, body, pending || speech.preparing, true)
-            ) {
-              event.preventDefault();
-              event.stopPropagation();
-              speech.submitAfterDictation((text) => void submit(selectedVerdict, text));
-            }
-          }}
-        />
-      </TextFieldDictationCover>
+      <PullRequestMarkdownTextarea
+        ref={textareaRef}
+        completionScope={completionScope}
+        rows={3}
+        value={body}
+        placeholder={placeholder}
+        aria-label={gt`Review summary`}
+        onValueChange={(next) => setSummary(reviewKey, next)}
+        onKeyDown={(event) => {
+          if (event.nativeEvent.isComposing || event.keyCode === 229 || event.repeat) return;
+          if (
+            selectedVerdict !== undefined &&
+            isCommentSubmitShortcut(event, body, pending, true)
+          ) {
+            event.preventDefault();
+            event.stopPropagation();
+            void submit(selectedVerdict, body);
+          }
+        }}
+      />
       <div className="mt-2 flex flex-wrap items-center justify-end gap-2">
-        <TextFieldSpeechControls speech={speech} disabled={pending} />
         {offered.length > 1 ? (
           <Select
             value={selectedVerdict?.value ?? null}
@@ -235,14 +202,12 @@ export function PullRequestReviewForm({
         <Button
           size="xs"
           disabled={
-            speech.preparing ||
             pending ||
             selectedVerdict === undefined ||
-            (!canSubmit(selectedVerdict.value, body, comments.length) && !speech.blocksSubmission)
+            !canSubmit(selectedVerdict.value, body, comments.length)
           }
           onClick={() => {
-            if (selectedVerdict !== undefined)
-              speech.submitAfterDictation((text) => void submit(selectedVerdict, text));
+            if (selectedVerdict !== undefined) void submit(selectedVerdict, body);
           }}
         >
           {pending ? gt`Submitting...` : gt`Submit review`}

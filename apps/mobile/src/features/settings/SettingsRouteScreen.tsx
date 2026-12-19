@@ -141,12 +141,8 @@ function SettingsList(props: { readonly connections: readonly SettingsListRow[] 
   const workspace = useWorkspaceTabControls();
   const query = useWorkspaceTabsSelector((state) => state.tabs.settings.query) ?? "";
   const overflowRows = useOverflowRows();
-  const indexSections = useSettingsIndexSections();
-  const sections = filterSettingsSections(
-    [{ rows: overflowRows }, { title: gt`Connections`, rows: props.connections }, ...indexSections],
-    query,
-    m,
-  );
+  const indexSections = useSettingsIndexSections(props.connections);
+  const sections = filterSettingsSections([{ rows: overflowRows }, ...indexSections], query, m);
 
   return (
     <View collapsable={false} className="flex-1">
@@ -185,7 +181,7 @@ function SettingsList(props: { readonly connections: readonly SettingsListRow[] 
   );
 }
 
-function useSettingsIndexSections(): SettingsListSection[] {
+function useSettingsIndexSections(connections: readonly SettingsListRow[]): SettingsListSection[] {
   const gt = useGT();
   const { selectedTargets, projectGroups, selectedProjectKey } = useSettingsEnvironmentFilter();
   const noServerTargets = selectedTargets.length === 0;
@@ -212,28 +208,23 @@ function useSettingsIndexSections(): SettingsListSection[] {
   ): SettingsListRow => ({ id: target, icon, label, target, ...extra });
   const serverPage = (target: SettingsPageTarget, icon: SettingsListRow["icon"], label: string) =>
     page(target, icon, label, { disabled: noServerTargets });
-  // The same pages and groups as Settings on web, minus what mobile has no setting for.
   return [
     {
+      title: gt`Models & agents`,
       rows: [
-        page("SettingsOrganization", "gearshape", gt`General`),
-        page("SettingsAppearance", "paintbrush", gt`Appearance`),
-        page("SettingsFollowUp", "bubble.left.and.bubble.right", gt`Chat`),
-        page("SettingsNavigation", "line.3.horizontal", gt`Navigation tabs`),
-        page("SettingsKeyboard", "keyboard", gt`Keyboard`),
-        page("SettingsVoice", "mic", gt`Voice`),
+        serverPage("SettingsThreads", "text.bubble", gt`New threads`),
+        serverPage("SettingsProviderAccounts", "person.crop.circle", gt`Accounts & models`),
       ],
     },
     {
-      title: gt`Agents`,
+      title: gt`Hosts & devices`,
       rows: [
-        serverPage("SettingsProviderAccounts", "person.crop.circle", gt`Providers`),
-        serverPage("SettingsThreads", "text.bubble", gt`Threads`),
-        page("SettingsScheduledTasks", "clock", gt`Scheduled tasks`),
+        ...connections,
+        serverPage("SettingsEnvironmentMaintenance", "arrow.clockwise", gt`Maintenance`),
       ],
     },
     {
-      title: gt`Code`,
+      title: gt`Projects & Git`,
       rows: [
         page(
           "SettingsProjectOverview",
@@ -250,8 +241,27 @@ function useSettingsIndexSections(): SettingsListSection[] {
       ],
     },
     {
+      title: gt`Scheduled tasks`,
+      rows: [page("SettingsScheduledTasks", "clock", gt`Manage tasks`)],
+    },
+    {
+      title: gt`Chat & alerts`,
       rows: [
-        serverPage("SettingsEnvironmentMaintenance", "arrow.clockwise", gt`Maintenance`),
+        page("SettingsFollowUp", "bubble.left.and.bubble.right", gt`Chat`),
+        page("SettingsKeyboard", "keyboard", gt`Keyboard`),
+      ],
+    },
+    {
+      title: gt`Appearance`,
+      rows: [
+        page("SettingsAppearance", "paintbrush", gt`Theme & text`),
+        page("SettingsNavigation", "line.3.horizontal", gt`Navigation tabs`),
+      ],
+    },
+    {
+      title: gt`App`,
+      rows: [
+        page("SettingsOrganization", "gearshape", gt`General`),
         page("SettingsLabs", "flask", gt`Labs`),
         page("SettingsAbout", "info.circle", gt`About`),
       ],

@@ -2,14 +2,14 @@
 
 456code shows a Welcome page when you open a new installation. Existing
 workspaces skip it. It shows what 456code found on the computer you are using,
-on one page: your agents and projects from your Claude Code, Codex, and Pi history.
+on one page: your agents and projects from your Claude Code and Codex history.
 Only an agent is needed to start chatting.
 
 To see the page again, go to **Settings → About → Welcome page** and select
 **Open**. Direct links, such as Settings, open normally before setup is done.
 
 To connect to another computer, such as a server you reach over Tailscale, pair it from
-**Settings → Environments**.
+**Settings → Hosts & devices → Environments**.
 
 If 456code cannot confirm the workspace during startup, it shows
 **Still connecting** instead of opening the app. Select **Reload** to try again.
@@ -22,7 +22,7 @@ unreadable settings with defaults.
 
 Coral, Codex, Claude, GitHub Copilot and Antigravity run on the environment you choose. Configure their credentials on that machine.
 
-Claude Code, Codex, and Antigravity are always listed first. Other agents 456code found on the computer follow, ready ones on top, then **Add more agents** for everything else, A to Z. When no agent is found, the page reads **Set up an agent** and opens by itself.
+Open **More providers** to find additional providers.
 
 **Set up** opens one agent and walks you through numbered steps. Only one agent is open at a time.
 
@@ -35,7 +35,7 @@ Codex on another device shows a code instead: copy it, then enter it on the page
 - **Turn on** enables an agent that is off on this computer, including one only some projects use. 456code then checks whether it is installed and signed in.
 - **Set up all**: Installs every agent that is not ready at the same time, then opens them one by one. When one is ready, the next one opens.
 - **Older servers**: When the computer cannot install or sign in for you, the step opens a terminal with the command typed in.
-- **Outdated or other agents**: **Update** or selecting the agent opens its page in **Settings → Providers**, which shows the version to use and updates it when it can. **Browse** opens the ACP Registry.
+- **Outdated or other agents**: **Update** or selecting the agent opens its page in **Settings → Models & agents → Accounts & models**, which shows the version to use and updates it when it can. **Browse** opens the ACP Registry.
 - **Desktop CLI**: On the desktop app, when the folder of the `t3` command is not on your `PATH`, **Add to PATH** adds one line to your shell's startup file.
 - **From a chat**: When an agent is not installed or not signed in, its banner offers **Set up**, which opens this page with that agent's setup started.
 
@@ -45,11 +45,11 @@ Projects and the phone open once one agent is ready. Select **Start** then, or *
 
 ## Phone
 
-To use the iPhone app, pair it with a code from **Settings → Sharing & access**.
+To use the iPhone app, pair it with a code from **Settings → Hosts & devices → Sharing & access**.
 
 ## Projects
 
-456code finds directories that Claude Code, Codex or Pi has used. Git repositories
+456code finds directories that Claude Code or Codex has used. Git repositories
 are listed first, newest activity on top. When the remote is on GitHub, the
 group shows the repository as `owner/name`. Clones with the same remote share
 one group. Directories that are not git repositories sit under "Other folders".
@@ -67,13 +67,8 @@ anything under `Downloads` are not offered.
 A large or malformed history can reach the scan limit. 456code keeps the
 projects it found and warns when projects or conversations may be missing.
 
-Imported projects include Claude, Codex and Pi conversations active within the last
-30 days. You can continue those conversations in 456code. Pi is off by default:
-open **Add more agents** and select **Turn on** next to Pi, and the page looks for
-its sessions too. Pi sessions
-are read from each enabled Pi provider's session directory, which follows
-`PI_CODING_AGENT_SESSION_DIR` and `PI_CODING_AGENT_DIR` in its environment. A
-Pi conversation imports its active branch, the one Pi reopens.
+Imported projects include Claude and Codex conversations active within the last
+30 days. You can continue those conversations in 456code.
 
 Conversation import is best effort. 456code keeps the first user prompt and the
 newest remaining visible user and assistant messages, with 200 messages total.

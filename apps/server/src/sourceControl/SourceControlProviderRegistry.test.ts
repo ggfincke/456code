@@ -34,13 +34,9 @@ const kind = SourceControlProviderKind.make;
 const linkSubject = (host: string) => () =>
   Effect.succeed({ title: `${host} subject`, body: null });
 
-/** Only GitHub and GitLab read linked subjects, as in production. */
 const PROVIDERS = [
   fakeSourceControlProvider("github", { resolveLink: linkSubject("github") }),
   fakeSourceControlProvider("gitlab", { resolveLink: linkSubject("gitlab") }),
-  fakeSourceControlProvider("forgejo"),
-  fakeSourceControlProvider("bitbucket"),
-  fakeSourceControlProvider("azure-devops"),
 ];
 
 /** A host CLI that claims every server it is signed in to, as `glab` does. */
@@ -187,35 +183,35 @@ it.effect("routes an unknown remote to the integration that claims its server", 
 it.effect("asks only the host that claims a remote to place it", () =>
   Effect.gen(function* () {
     const asked: Array<string> = [];
-    const remoteUrl = "https://codeberg.org/team/project.git";
+    const remoteUrl = "https://github.com/team/project.git";
     const registry = yield* makeRegistry({
       remotes: [],
       discovery: [
         claimingCli("gitlab"),
-        managedCli("forgejo", ({ context }) =>
+        managedCli("github", ({ context }) =>
           Effect.sync(() => {
-            asked.push("forgejo");
-            return { kind: kind("forgejo"), name: "Codeberg", baseUrl: context.provider.baseUrl };
+            asked.push("github");
+            return { kind: kind("github"), name: "GitHub", baseUrl: context.provider.baseUrl };
           }),
         ),
       ],
       run: (input) => {
         asked.push(input.command);
-        return signedIn("codeberg.org")();
+        return signedIn("github.com")();
       },
     });
 
     const handle = yield* registry.resolveHandle({
       cwd: "/repo",
       context: {
-        provider: { kind: kind("unknown"), name: "codeberg.org", baseUrl: "https://codeberg.org" },
+        provider: { kind: kind("unknown"), name: "github.com", baseUrl: "https://github.com" },
         remoteName: "origin",
         remoteUrl,
       },
     });
 
-    assert.strictEqual(handle.provider.kind, "forgejo");
-    assert.deepStrictEqual(asked, ["forgejo"]);
+    assert.strictEqual(handle.provider.kind, "github");
+    assert.deepStrictEqual(asked, ["github"]);
   }),
 );
 
@@ -246,12 +242,12 @@ it.effect.each([["github.com:team/project.git", "github"]] as const)(
 it.effect("falls back to a non-origin remote when origin is not configured", () =>
   Effect.gen(function* () {
     const registry = yield* makeRegistry({
-      remotes: [{ name: "upstream", url: "https://dev.azure.com/acme/project/_git/repo" }],
+      remotes: [{ name: "upstream", url: "https://github.com/acme/repo" }],
     });
 
     const provider = yield* registry.resolve({ cwd: "/repo" });
 
-    assert.strictEqual(provider.kind, "azure-devops");
+    assert.strictEqual(provider.kind, "github");
   }),
 );
 
@@ -262,10 +258,7 @@ it.effect(
       const registry = yield* makeRegistry({
         remotes: [{ name: "origin", url: "https://github.com/unrelated/checkout.git" }],
       });
-      for (const [url, host] of [
-        ["https://github.com/team/project/issues/1", "github"],
-        ["https://gitlab.com/team/sub/project/-/merge_requests/2", "gitlab"],
-      ] as const) {
+      for (const [url, host] of [["https://github.com/team/project/issues/1", "github"]] as const) {
         const lookup = yield* registry.resolveLink({ cwd: "/unrelated", url: new URL(url) });
         assert.ok(lookup);
         assert.deepStrictEqual(yield* lookup, { title: `${host} subject`, body: null });
@@ -452,8 +445,8 @@ it.effect("answers discovery without waiting on a hosting API that stalls", () =
         claimingCli("gitlab"),
         {
           type: "api",
-          kind: kind("bitbucket"),
-          label: "Bitbucket",
+          kind: kind("github"),
+          label: "GitHub",
           installHint: "unused",
           probeAuth: Effect.never,
         },
@@ -462,9 +455,9 @@ it.effect("answers discovery without waiting on a hosting API that stalls", () =
     const discovering = yield* registry.discover.pipe(Effect.forkChild);
     yield* TestClock.adjust("3 seconds");
     const items = yield* Fiber.join(discovering);
-    const bitbucket = items.find((item) => item.kind === "bitbucket");
-    assert.strictEqual(bitbucket?.status, "available");
-    assert.strictEqual(bitbucket?.auth.status, "unknown");
+    const github = items.find((item) => item.kind === "github");
+    assert.strictEqual(github?.status, "available");
+    assert.strictEqual(github?.auth.status, "unknown");
     assert.strictEqual(items.find((item) => item.kind === "gitlab")?.status, "available");
   }).pipe(Effect.provideService(SpawnExecutableResolution, onPath)),
 );

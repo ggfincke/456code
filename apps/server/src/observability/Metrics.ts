@@ -114,20 +114,6 @@ export const terminalSessionsTotal = Metric.counter("t3_terminal_sessions_total"
   incremental: true,
 });
 
-export const webhookDeliveriesTotal = Metric.counter("t3_webhook_deliveries_total", {
-  description: "Webhook requests handled, by outcome.",
-  incremental: true,
-});
-
-export const webhookDeliveryDuration = Metric.timer("t3_webhook_delivery_duration", {
-  description: "Time to verify, log, and enqueue one webhook request.",
-});
-
-export const webhookRunsTotal = Metric.counter("t3_webhook_runs_total", {
-  description: "Runs started from webhook deliveries, by outcome.",
-  incremental: true,
-});
-
 export const secretRequestsTotal = Metric.counter("t3_secret_requests_total", {
   description: "Secrets agents asked users for, by how each request ended.",
   incremental: true,

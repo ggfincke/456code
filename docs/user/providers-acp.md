@@ -1,12 +1,12 @@
 # ACP providers
 
-456code can run any coding agent from the official [ACP Registry](https://agentclientprotocol.com/get-started/registry) or any local ACP-compatible command. Enable built-in providers such as Codex, Claude, Coral, OpenCode, Pi, and Antigravity directly in **Settings → Providers**.
+456code can run any coding agent from the official [ACP Registry](https://agentclientprotocol.com/get-started/registry) or any local ACP-compatible command. Enable built-in providers such as Codex, Claude, Coral, OpenCode, and Antigravity directly in **Settings → Models & agents → Accounts & models**.
 
 456code negotiates ACP v2 preview when supported and falls back to ACP v1 automatically. For `claude-agent-acp`, set `CLAUDE_AGENT_ACP_EXPERIMENTAL_V2=0` in the instance's environment overrides if you need ACP v1.
 
 ## Add an agent
 
-- **From the ACP Registry**: Open **Settings → Providers → Add provider → Show more**, search for an agent compatible with your server, click **Add**, and complete sign-in. Registry agents are third-party code—review an agent's source and license before adding it.
+- **From the ACP Registry**: Open **Settings → Models & agents → Accounts & models → Add provider → More providers**, search for an agent compatible with your server, click **Add**, and complete sign-in. Registry agents are third-party code—review an agent's source and license before adding it.
 - **Local ACP command**: Under **Show more → Local ACP command**, enter the executable path/name, literal arguments (one per row—no shell expansion; e.g., `dsh` with `--profile` and `acp`), and a display name.
 
 ## Installation and updates
@@ -15,7 +15,7 @@ Registry agents run on your 456code server (including when accessed remotely) an
 
 ## Sign in
 
-Open the agent's account section in **Settings → Providers** and click **Sign in** (choose an auth method if multiple are offered).
+Open the agent's account section in **Settings → Models & agents → Accounts & models** and click **Sign in** (choose an auth method if multiple are offered).
 
 - **Browser sign-in**: Opens the auth URL on your device while the agent runs on the server.
 - **Terminal sign-in**: Runs in an in-app terminal on the server (or uses a response field on mobile).
@@ -28,7 +28,7 @@ Credentials stay in the agent's own store; changing a shared login stops running
 - **Models & options**: Reported automatically by the agent in the model picker. Add unlisted model IDs under **Custom models**.
 - **Commands & skills**: Agent slash commands appear under **Provider** in `/`; `$`-prefixed commands appear in the `$` skill menu.
 - **Native sessions**: When supported by the agent, expand its provider card, choose a project, and select **List sessions** to import existing sessions into 456code threads.
-- **Text generation**: Select an ACP model in **Settings → Threads → Text generation model** to generate titles, commit messages, and PR descriptions.
+- **Text generation**: Select an ACP model in **Settings → Models & agents → Usage limits & fallback → Text generation model** to generate titles, commit messages, and PR descriptions.
 
 ## Permissions and terminals
 

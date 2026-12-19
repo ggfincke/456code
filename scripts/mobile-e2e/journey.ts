@@ -25,7 +25,7 @@ export interface StepResult {
   readonly lagFrame?: string;
 }
 
-// Threads of the fixture's first environment (scripts/mobile-showcase-environment.ts).
+// Threads of the fixture's first environment (scripts/mobile-e2e-environment.ts).
 const THREAD_TITLE =
   /Make remote coding feel local|Put the command center in your pocket|Tune the handoff haptics/;
 const BACK = /^(Back|Navigate up|Go back)$/i;

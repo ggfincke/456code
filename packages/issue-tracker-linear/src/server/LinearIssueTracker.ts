@@ -246,12 +246,11 @@ function toEvents(history: ReadonlyArray<LinearApi.LinearHistoryEntry>): IssueEv
   return events;
 }
 
-const PULL_REQUEST_URL =
-  /^https:\/\/(?:github\.com\/([^/]+\/[^/]+)\/pull|gitlab\.com\/(.+?)\/-\/merge_requests)\/(\d+)\/?(?:[?#]|$)/u;
+const PULL_REQUEST_URL = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)\/?(?:[?#]|$)/u;
 
 const isJsonObject = Schema.is(Schema.Record(Schema.String, Schema.Json));
 
-/** Linear's GitHub and GitLab integrations record change requests as attachments. */
+/** Linear's GitHub integration records pull requests as attachments. */
 function toLinkedPullRequests(
   attachments: ReadonlyArray<LinearApi.LinearAttachment>,
 ): IssueLinkedPullRequest[] {
@@ -264,8 +263,8 @@ function toLinkedPullRequests(
     const status = fields["status"];
     return [
       {
-        repository: match[1] ?? match[2]!,
-        number: Number(match[3]),
+        repository: match[1]!,
+        number: Number(match[2]),
         title: attachment.title.trim() || attachment.url,
         url: attachment.url,
         state: status === "merged" ? "merged" : status === "closed" ? "closed" : "open",

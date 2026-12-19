@@ -75,7 +75,7 @@ Administrative Templates > 456code. Set **Organization** whenever you set any ot
 Locks and provider fields go in the two JSON policies, as the same objects a policy file would hold.
 Machines pick up a change at the next Group Policy refresh; run `gpupdate /target:computer /force`
 to apply it now, then restart 456code.
-Setting **Allow webhook tasks** or **Allow importing browser cookies** to **Disabled** turns that feature off. Setting any other 456code policy to
+Setting **Allow importing browser cookies** to **Disabled** turns that feature off. Setting any other 456code policy to
 **Disabled** restricts nothing, the same as **Not Configured**.
 
 **Windows registry value.** Instead of the template, set the `Policy` value (`REG_SZ`) to the whole policy as one line of JSON,
@@ -164,7 +164,6 @@ A few settings need care:
     "maxRuntimeMode": "auto-accept-edits",
     "clients": ["desktop"],
     "connect": false,
-    "webhookTasks": false,
     "browserCookieImport": false,
     "previewTunnel": false,
     "worktreeLayoutCommands": false,
@@ -241,9 +240,6 @@ so restart 456code after that.
 
 ### Other capabilities
 
-- `webhookTasks: false`: scheduled tasks cannot use webhook triggers. Existing webhook tasks stay
-  but do not run, and cannot be turned back on. Users can still edit or delete them.
-  Workflow webhooks are refused too.
 - `browserCookieImport: false`: users cannot import cookies from another browser into 456code's
   browser.
 - `previewTunnel: false`: other devices cannot load this machine's `localhost` pages themselves.
@@ -267,7 +263,7 @@ so restart 456code after that.
 
 `providers.allowedDrivers` lists the providers that may run, by ID: `codex` (Codex),
 `claudeAgent` (Claude), `opencode` (OpenCode), `antigravity`
-(Antigravity), `fx` (fx), `kiro` (Kiro), `pi` (Pi), `muse` (Muse Code), and `acpRegistry` (ACP
+(Antigravity), `muse` (Muse Code), and `acpRegistry` (ACP
 Registry).
 `t3 policy check` rejects an ID this version does not know. Threads on other providers stay,
 marked unavailable, and users can still turn those providers off.

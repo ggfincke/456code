@@ -12,11 +12,6 @@
   --effort-snap-duration: 0.32s;
 }
 
-/* the composer chip turns purple on ultra levels */
-[data-effort-ultra] {
-  color: var(--fincke-purple, #c792ea);
-}
-
 /* keyed by level, so each change fades the new name in */
 [data-slot="effort-level"] {
   font-size: 15px;
@@ -43,40 +38,6 @@
 
 [data-slot="effort-level"][data-preview] {
   opacity: 0.75;
-}
-
-/* header fast-mode toggle: a quiet bolt that fills yellow while on */
-[data-slot="effort-fast"] {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
-  color: var(--muted-foreground);
-  cursor: pointer;
-  transition:
-    background-color 0.15s,
-    color 0.15s;
-}
-
-[data-slot="effort-fast"]:hover {
-  color: var(--foreground);
-  background: color-mix(in srgb, var(--foreground) 6%, transparent);
-}
-
-[data-slot="effort-fast"][data-fast-status="on"] {
-  background: var(--fincke-yellow, var(--warning));
-  color: #0f111a;
-}
-
-/* asked for but not running */
-[data-slot="effort-fast"][aria-pressed="true"]:not([data-fast-status="on"]) {
-  background: color-mix(in srgb, var(--foreground) 10%, transparent);
-}
-
-[data-slot="effort-fast"]:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 1px;
 }
 
 /* a tall hit area around a thin rail */
@@ -369,39 +330,59 @@
   }
 }
 
-/* segments mode: the level row is a toggle group stretched across the popover */
 [data-effort-segments] {
   width: 100%;
+  flex-wrap: wrap;
+  gap: 3px;
 }
 
-/* the tooltip trigger takes over data-slot, so segments carry their own attribute */
 [data-effort-segment] {
-  flex: 1 1 auto;
-  min-width: 0;
-  padding-inline: 6px;
-  /* lifts every label 1px, so the default dot gets room without the names going uneven */
-  padding-bottom: 2px;
+  --segment-color: var(--fincke-effort-tint, var(--primary));
+  flex: 1 0 auto;
+  flex-direction: column;
+  gap: 6px;
+  height: auto;
+  min-height: 62px;
+  min-width: 3.5rem;
+  max-width: 100%;
+  padding: 8px;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  line-height: 1.25;
+}
+
+[data-effort-segment] svg {
+  color: var(--segment-color);
 }
 
 [data-effort-segment][data-pressed] {
-  color: var(--effort-accent);
+  background: color-mix(in srgb, var(--segment-color) 12%, transparent);
+  border-color: color-mix(in srgb, var(--segment-color) 30%, transparent);
+  color: var(--segment-color);
 }
 
-[data-effort-segment][data-ultra][data-pressed] {
-  color: var(--effort-ultra-to);
+@media (width >= 36rem) {
+  [data-effort-segment]:not([data-pressed]):has(
+      + [data-effort-segment]:not([data-pressed])
+    )::after {
+    content: "";
+    position: absolute;
+    inset-inline-end: -3px;
+    height: 24px;
+    border-inline-end: 1px solid var(--border);
+    pointer-events: none;
+  }
 }
 
-/* marks the default level */
-[data-slot="effort-default-dot"] {
-  position: absolute;
-  bottom: 1px;
-  left: 50%;
-  width: 3px;
-  height: 3px;
-  margin-left: -1.5px;
-  border-radius: 50%;
-  background: currentColor;
-  opacity: 0.6;
+@media (width < 36rem) {
+  [data-effort-segment] {
+    min-height: 56px;
+    padding-inline: 3px;
+  }
+
+  [data-effort-segments]:has(> :nth-child(6)) [data-effort-segment] {
+    min-width: 20%;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

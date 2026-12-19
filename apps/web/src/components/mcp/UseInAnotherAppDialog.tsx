@@ -1,4 +1,3 @@
-import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import {
   managedCapabilityDenial,
   managedRuntimeModeDenial,
@@ -15,35 +14,25 @@ import { useNavigate } from "@tanstack/react-router";
 import { CheckIcon, CopyIcon } from "lucide-react";
 import * as Result from "effect/Result";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
-import { m } from "~/i18n/messages";
 import { type ReactNode, useState } from "react";
 
 import { APP_BASE_NAME } from "~/branding";
-import { isElectron } from "~/env";
-import {
-  namedClipboardTarget,
-  useCopyToClipboard,
-  writeTextToClipboard,
-} from "~/hooks/useCopyToClipboard";
+import { namedClipboardTarget, useCopyToClipboard } from "~/hooks/useCopyToClipboard";
 import { useNowSecond } from "~/hooks/useNowSecond";
-import { readLocalApi } from "~/localApi";
 import { type EnvironmentPresentation, useEnvironmentIdentities } from "~/state/environments";
 import { useManagedPolicy } from "~/state/managedPolicy";
 import { mintMcpApprovalCodeOn } from "~/state/peerPairingCode";
 import { peerLinkEnvironment } from "~/state/peerLinks";
 import { useEnvironmentQuery } from "~/state/query";
 import { useEnvironmentScope, useEnvironmentSessionState } from "~/state/session";
-import { CommandBlock } from "../CommandBlock";
 import { AccessOption, accessConfig } from "../auth/ConnectAgentSurface";
 import { useAccessEnvironment } from "../settings/useAccessEnvironment";
 import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
 import { RadioGroup } from "../ui/radio-group";
 import { Spinner } from "../ui/spinner";
-import { toastManager } from "../ui/toast";
 import { WizardFooter, WizardHeader, WizardPanel, WizardPopup, WizardSteps } from "../ui/wizard";
 import { type McpGate, resolveMcpGate } from "./mcpGate";
-import { MCP_APPS, type McpApp, mcpHandoffAction, OTHER_MCP_APP_STEPS } from "./mcpApps";
 import { closeUseInAnotherApp } from "./useInAnotherAppDialogStore";
 
 export function UseInAnotherAppDialog({ requested }: { readonly requested: EnvironmentId | null }) {
@@ -69,12 +58,10 @@ export function UseInAnotherAppDialog({ requested }: { readonly requested: Envir
 }
 
 const STEPS = [
-  msg({ context: "wizard step: choose the app" })`App`,
   msg({ context: "wizard step: choose the access level" })`Access`,
   msg({ context: "wizard step: connect the app" })`Connect`,
 ] as const;
-type Step = 0 | 1 | 2;
-type Choice = McpApp | "other";
+type Step = 0 | 1;
 
 function Wizard({
   environment,
@@ -95,14 +82,10 @@ function Wizard({
   });
   const levels = useGrantableLevels(environment);
   const [step, setStep] = useState<Step>(0);
-  const [choice, setChoice] = useState<Choice | null>(null);
   const [picked, setPicked] = useState<AuthMcpClientAccess | null>(null);
   const access = picked ?? DEFAULT_LEVELS.find((level) => levels.get(level) === undefined) ?? null;
   const open = gate.kind === "open";
-  const levelsHeading =
-    choice === null || choice === "other"
-      ? gt`What can the app do?`
-      : gt`What can ${{ app: choice.name }} do?`;
+  const levelsHeading = gt`What can the app do?`;
   return (
     <>
       <WizardHeader title={title}>
@@ -119,8 +102,6 @@ function Wizard({
         {gate.kind !== "open" ? (
           <GateScreen environment={environment} gate={gate} />
         ) : step === 0 ? (
-          <AppStep choice={choice} onChoose={setChoice} />
-        ) : step === 1 ? (
           <section className="space-y-3">
             <h3 className="text-sm font-medium">{levelsHeading}</h3>
             <RadioGroup
@@ -143,32 +124,27 @@ function Wizard({
               ))}
             </RadioGroup>
           </section>
-        ) : choice !== null && access !== null ? (
-          <ConnectStep
-            environment={environment}
-            mcpUrl={gate.mcpUrl}
-            choice={choice}
-            access={access}
-          />
+        ) : access !== null ? (
+          <ConnectStep environment={environment} mcpUrl={gate.mcpUrl} access={access} />
         ) : null}
       </WizardPanel>
       {open ? (
         <WizardFooter
-          leading={step === 2 ? <ManageAccessButton environment={environment} /> : undefined}
+          leading={step === 1 ? <ManageAccessButton environment={environment} /> : undefined}
         >
           {step === 1 ? (
             <Button variant="outline" onClick={() => setStep(0)}>
               <T>Back</T>
             </Button>
           ) : null}
-          {step === 2 ? (
+          {step === 1 ? (
             <Button onClick={closeUseInAnotherApp}>
               <T>Done</T>
             </Button>
           ) : (
             <Button
-              disabled={step === 0 ? choice === null : access === null}
-              onClick={() => setStep(step === 0 ? 1 : 2)}
+              disabled={access === null || levels.get(access) !== undefined}
+              onClick={() => setStep(1)}
             >
               <T>Next</T>
             </Button>
@@ -244,7 +220,7 @@ function GateScreen({
         <GateMessage
           title={gt`${{ environment: name }} needs an https address`}
           lines={[
-            gt`Apps like Poke and Claude run in the cloud. They reach ${{ environment: name }} at the address this device uses, so connect to it over https first, for example through Tailscale Funnel or your own HTTPS endpoint.`,
+            gt`Use an HTTPS address for ${{ environment: name }} that the other app can reach.`,
             gt`Each app still needs your approval.`,
           ]}
         />
@@ -278,65 +254,16 @@ function GateMessage({
   );
 }
 
-function AppStep({
-  choice,
-  onChoose,
-}: {
-  readonly choice: Choice | null;
-  readonly onChoose: (choice: Choice) => void;
-}) {
-  return (
-    <section className="space-y-3">
-      <h3 className="text-sm font-medium">
-        <T>Which app?</T>
-      </h3>
-      <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
-        {MCP_APPS.filter((app) => !app.hidden).map((app) => (
-          <button
-            key={app.id}
-            type="button"
-            aria-pressed={choice === app}
-            onClick={() => onChoose(app)}
-            className="flex min-w-0 flex-col items-center gap-2 rounded-lg border border-transparent px-1 py-3 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring aria-pressed:border-primary aria-pressed:bg-primary/8"
-          >
-            <img
-              src={app.logo}
-              alt=""
-              className="size-10 rounded-lg ring-1 ring-black/10 dark:ring-white/12"
-            />
-            <span className="max-w-full truncate whitespace-nowrap text-xs font-medium">
-              {app.name}
-            </span>
-          </button>
-        ))}
-      </div>
-      <button
-        type="button"
-        aria-pressed={choice === "other"}
-        onClick={() => onChoose("other")}
-        className="w-full rounded-lg border border-border px-3 py-2.5 text-sm font-medium outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring aria-pressed:border-primary aria-pressed:bg-primary/8"
-      >
-        <T>Something else…</T>
-      </button>
-    </section>
-  );
-}
-
 function ConnectStep({
   environment,
   mcpUrl,
-  choice,
   access,
 }: {
   readonly environment: EnvironmentPresentation;
   readonly mcpUrl: string;
-  readonly choice: Choice;
   readonly access: AuthMcpClientAccess;
 }) {
-  const [anotherWay, setAnotherWay] = useState(choice === "other");
   const gt = useGT();
-  const m = useMessages();
-  const app = choice === "other" ? null : choice;
   const code = (
     <ApprovalCode
       key={access}
@@ -345,146 +272,19 @@ function ConnectStep({
       access={access}
     />
   );
-  if (anotherWay || app === null) {
-    const message = app?.handoff.kind === "copy-message" ? app.handoff.message(mcpUrl) : null;
-    return (
-      <section className="space-y-4">
-        <CopyRow label={gt`URL`} value={mcpUrl} />
-        {message ? (
-          <CopyRow label={gt({ context: "message to send" })`Message`} value={message} />
-        ) : null}
-        <ol className="list-decimal space-y-1 ps-5 text-sm">
-          {(app?.steps ?? OTHER_MCP_APP_STEPS).map((step) => (
-            <li key={step}>{m(step)}</li>
-          ))}
-        </ol>
-        {app === null ? (
-          <p className="text-xs text-muted-foreground">
-            <T>Apps that require their own client ID cannot connect.</T>
-          </p>
-        ) : app.docs ? (
-          <TextButton onClick={() => openLink(app.docs ?? "")}>
-            {gt`${{ app: app.name }} help`}
-          </TextButton>
-        ) : null}
-        {code}
-        {app === null ? null : (
-          <TextButton onClick={() => setAnotherWay(false)}>
-            {app.handoff.kind === "commands" ? gt`Back to commands` : gt`Back to one click`}
-          </TextButton>
-        )}
-        <LinkedLine environment={environment} access={access} />
-      </section>
-    );
-  }
+
   return (
     <section className="space-y-4">
-      <PrimaryAction app={app} mcpUrl={mcpUrl} />
+      <p className="text-sm">
+        <T>Add a remote MCP server with OAuth in the other app.</T>
+      </p>
       <CopyRow label={gt`URL`} value={mcpUrl} />
+      <p className="text-xs text-muted-foreground">
+        <T>Apps that require their own client ID cannot connect.</T>
+      </p>
       {code}
-      <TextButton onClick={() => setAnotherWay(true)}>
-        <T>Set up another way</T>
-      </TextButton>
       <LinkedLine environment={environment} access={access} />
     </section>
-  );
-}
-
-function TextButton({
-  onClick,
-  children,
-}: {
-  readonly onClick: () => void;
-  readonly children: ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="block text-sm font-medium underline-offset-4 outline-none hover:underline focus-visible:underline"
-    >
-      {children}
-    </button>
-  );
-}
-
-function openLink(url: string) {
-  void readLocalApi()
-    ?.shell.openExternal(url)
-    .catch((error: unknown) =>
-      toastManager.add({
-        type: "error",
-        title: m(msg("Could not open the link")),
-        description: thrownErrorMessage(error, m) ?? url,
-      }),
-    );
-}
-
-function PrimaryAction({ app, mcpUrl }: { readonly app: McpApp; readonly mcpUrl: string }) {
-  const gt = useGT();
-  const m = useMessages();
-  const action = mcpHandoffAction(app, mcpUrl, m);
-  const note = app.note ? <p className="text-xs text-muted-foreground">{m(app.note)}</p> : null;
-  if (action === null) {
-    return (
-      <div className="space-y-2">
-        {app.handoff.kind === "commands"
-          ? app.handoff
-              .commands(mcpUrl)
-              .map((command) => <CommandBlock key={command} command={command} />)
-          : null}
-        <p className="text-xs text-muted-foreground">
-          {gt`Run these where ${{ app: app.name }} runs.`}
-        </p>
-        {note}
-      </div>
-    );
-  }
-  const { copy, link, appLink } = action;
-  const openApp = () => {
-    if (appLink === null) return openLink(link);
-    if (!isElectron) return window.location.assign(appLink);
-    void readLocalApi()
-      ?.shell.openExternal(appLink)
-      .catch(() => openLink(link));
-  };
-  const handOff = async () => {
-    if (copy !== null) {
-      // The app opens only once the copy lands, so it never gets an older clipboard.
-      const copied = await writeTextToClipboard(copy.text, namedClipboardTarget(copy.title)).catch(
-        () => false,
-      );
-      if (!copied) {
-        toastManager.add({
-          type: "error",
-          title: gt`Could not copy`,
-          description: gt`Use Set up another way.`,
-        });
-        return;
-      }
-      toastManager.add({
-        type: "success",
-        title: copy.title,
-        // A browser can block an open that follows the copy; this keeps a way through.
-        ...(isElectron && appLink === null
-          ? {}
-          : {
-              actionProps: {
-                children: gt`Open ${{ app: app.name }}`,
-                onClick: () => openLink(link),
-              },
-            }),
-      });
-    }
-    openApp();
-  };
-  return (
-    <div className="space-y-2">
-      <Button className="w-full" onClick={() => void handOff()}>
-        {action.label}
-      </Button>
-      {note}
-    </div>
   );
 }
 

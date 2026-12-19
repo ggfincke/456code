@@ -16,7 +16,7 @@ type PullRequestSelection = NonNullable<WorkspaceSelections["pullRequests"]>;
 type IssueSelection = NonNullable<WorkspaceSelections["issues"]>;
 
 /** Opened when Settings has columns and none of its pages has been opened yet. */
-export const DEFAULT_SETTINGS_PAGE = "SettingsEnvironments" satisfies SettingsPageTarget;
+export const DEFAULT_SETTINGS_PAGE = "SettingsThreads" satisfies SettingsPageTarget;
 
 export function workspaceTabColumns(
   platform: string,
@@ -33,7 +33,6 @@ const REMEMBERED_SETTINGS_PAGES: ReadonlySet<string> = new Set(
 );
 
 export function rememberedSettingsPage(selections: WorkspaceSelections): SettingsPageTarget {
-  if (selections.settings === "SettingsMicrophone") return "SettingsVoice";
   return selections.settings && REMEMBERED_SETTINGS_PAGES.has(selections.settings)
     ? (selections.settings as SettingsPageTarget)
     : DEFAULT_SETTINGS_PAGE;

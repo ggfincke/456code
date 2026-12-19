@@ -147,8 +147,6 @@ const fixture = Effect.fn("fixture")(function* (
   inspectError = false,
   installTool?: Parameters<typeof DeviceService.makeWithHosts>[3],
   options: {
-    readonly endsDevices?: boolean;
-    readonly routesStreams?: boolean;
     readonly onClose?: Effect.Effect<"ok" | "missing" | "reject" | "http_error" | "malformed">;
     readonly onPlatformAvailability?: Effect.Effect<void>;
   } = {},
@@ -312,11 +310,9 @@ const fixture = Effect.fn("fixture")(function* (
           return afterResult ?? Effect.void;
         }),
       ),
-      ...(options.endsDevices ? { endsDevices: true } : {}),
     },
     helpers: { serveSimAxSettings: null, serveSimCli: null },
     run,
-    ...(options.routesStreams ? { upstream: () => Effect.succeed(null) } : {}),
   };
   const host: DeviceHost.DeviceHost["Service"] = {
     ...(inspectError
@@ -418,7 +414,6 @@ const fixture = Effect.fn("fixture")(function* (
       }),
     ),
   );
-  // The host ending a device on its own, as Expo does at a session's limits.
   const endDevice = () => {
     booted = false;
   };
@@ -611,23 +606,9 @@ const layerSecretResolver = Layer.succeed(SecretResolver.SecretResolver, {
   invalidate: () => Effect.void,
 });
 
-it.effect.each([
-  {
-    case: "keeps it on a host that can miss a device for one listing",
-    endsDevices: false,
-    kept: 1,
-  },
-])("when a host stops listing a session's device, $case", ({ endsDevices, kept }) =>
+it.effect("keeps a session when the host misses its device for one listing", () =>
   Effect.gen(function* () {
-    const { service, endDevice } = yield* fixture(
-      Effect.void,
-      undefined,
-      false,
-      undefined,
-      false,
-      undefined,
-      { endsDevices },
-    );
+    const { service, endDevice } = yield* fixture();
     yield* service.configure({ enabled: true });
     const threadId = ThreadId.make("ended-by-host");
     yield* service.open({ threadId, deviceId: "Pixel_API_35", platform: "android" });
@@ -636,7 +617,7 @@ it.effect.each([
     ]);
     endDevice();
     yield* service.list;
-    expect((yield* service.state).sessions).toHaveLength(kept);
+    expect((yield* service.state).sessions).toHaveLength(1);
   }),
 );
 

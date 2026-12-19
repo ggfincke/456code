@@ -439,6 +439,7 @@ export function parseChangeRequestPath(url: URL, route: RegExp): ParsedChangeReq
         host: url.hostname.toLowerCase(),
         repository: canonicalRepositoryPath(repository),
         number,
+        ...(url.port ? { authority: url.host.toLowerCase() } : {}),
         repositoryUrl: `${url.origin}/${repository}`,
       }
     : null;
@@ -494,7 +495,7 @@ export function defineSourceControl<const Definition extends SourceControlDefini
   return definition;
 }
 
-export function isChangeRequestAuthorityOfProject(
+function isChangeRequestAuthorityOfProject(
   identity: ChangeRequestProjectIdentity,
   link: ChangeRequestLink | CommitLink,
 ): boolean {

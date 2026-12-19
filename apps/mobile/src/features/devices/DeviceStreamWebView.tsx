@@ -63,7 +63,6 @@ export function DeviceStreamWebView({
     access: props.access,
     platform: props.platform,
     deviceId: props.deviceId,
-    ...(props.serveSimOnly ? { serveSimOnly: true } : {}),
     colors: props.colors,
     labels: {
       screen: props.platform === "ios" ? gt`iOS Simulator screen` : gt`Android Emulator screen`,

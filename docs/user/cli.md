@@ -1,6 +1,6 @@
 # CLI reference (`t3`)
 
-The `t3` command runs and manages 456code servers, remote access, threads, workflows, and diagnostics. Run `t3 --help` or `t3 <command> --help` for full flags.
+The `t3` command runs and manages 456code servers, remote access, threads, and diagnostics. Run `t3 --help` or `t3 <command> --help` for full flags.
 
 The [installation guide](./install.md#command-line) covers building the command locally.
 
@@ -13,13 +13,12 @@ The [installation guide](./install.md#command-line) covers building the command 
 | `t3 app [path]`          | Open a directory as a project/thread in the running desktop app.                                             |
 | `t3 pair`                | Generate a one-time pairing URL / QR code (`--tailscale`, `--scope <scope>`).                                |
 
-## Threads, projects, and workflows
+## Threads and projects
 
-| Command       | Description                                                                                                                                                                                                             |
-| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `t3 thread`   | Script threads on the host (`start`, `send`, `show`, `configure`, `list`; supports `--wait`, `--json`, `--worktree`, `--provider`, `--model`, `--option`). See [Host scripts](./outside-agents.md#scripts-on-the-host). |
-| `t3 project`  | Manage projects on the host (e.g. `t3 project add <path> --track <folder>`).                                                                                                                                            |
-| `t3 workflow` | Start and steer durable workflows (`start`, `list`, `show`, `resume`, `cancel`, `questions`, `signal`, `withdraw`, `hooks`, `store`). See [Workflows](./workflows.md).                                                  |
+| Command      | Description                                                                                                                                                                                                             |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `t3 thread`  | Script threads on the host (`start`, `send`, `show`, `configure`, `list`; supports `--wait`, `--json`, `--worktree`, `--provider`, `--model`, `--option`). See [Host scripts](./outside-agents.md#scripts-on-the-host). |
+| `t3 project` | Manage projects on the host (e.g. `t3 project add <path> --track <folder>`).                                                                                                                                            |
 
 ## Environments, auth, themes, and policy
 

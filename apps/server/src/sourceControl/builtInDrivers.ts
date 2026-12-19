@@ -4,7 +4,6 @@ import type {
   SourceControlDriverInstance,
 } from "@t3tools/source-control-core/server/driver";
 import * as SourceControlRateLimit from "@t3tools/source-control-core/server/SourceControlRateLimit";
-import * as FeatureFlags from "@t3tools/shared/FeatureFlags";
 import * as Cache from "effect/Cache";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
@@ -48,23 +47,10 @@ type DriverImport = () => Promise<{ readonly driver: SourceControlDriver }>;
 // Each driver is a large module graph, and most servers only ever talk to one host.
 const DRIVERS: Readonly<Record<string, DriverImport>> = {
   github: () => import("@t3tools/source-control-github/server/driver"),
-  "cursor-origin": () => import("@t3tools/source-control-cursor-origin/server/driver"),
-  gitlab: () => import("@t3tools/source-control-gitlab/server/driver"),
-  gitcafe: () => import("@t3tools/source-control-gitcafe/server/driver"),
-  "tanstack-source": () => import("@t3tools/source-control-tanstack-source/server/driver"),
-  forgejo: () => import("@t3tools/source-control-forgejo/server/driver"),
-  bitbucket: () => import("@t3tools/source-control-bitbucket/server/driver"),
-  "azure-devops": () => import("@t3tools/source-control-azure-devops/server/driver"),
-};
-
-/** Drivers offered only while their feature flag is on. */
-const FLAGGED_DRIVERS: Readonly<Record<string, "tanstackSource">> = {
-  "tanstack-source": "tanstackSource",
 };
 
 /** @public */
 export const make = Effect.gen(function* () {
-  const flags = yield* FeatureFlags.FeatureFlags;
   const serverScope = yield* Effect.scope;
   const loaded = new Map<SourceControlProviderKind, SourceControlDriverInstance>();
 
@@ -95,10 +81,7 @@ export const make = Effect.gen(function* () {
   const drivers = new Map(
     sourceControlDefinitions.definitions.flatMap(({ kind }) => {
       const load = DRIVERS[kind];
-      const flag = FLAGGED_DRIVERS[kind];
-      return load === undefined || (flag !== undefined && !flags[flag])
-        ? []
-        : [[kind, { kind, load }] as const];
+      return load === undefined ? [] : [[kind, { kind, load }] as const];
     }),
   );
   const kinds = [...drivers.keys()];

@@ -9,7 +9,6 @@ import {
   ScheduledTaskError,
   ScheduledTaskId,
   type ScheduledTaskUpsertInput,
-  SecretRef,
   ThreadId,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
@@ -29,7 +28,6 @@ import * as TestClock from "effect/testing/TestClock";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
-import * as SecretRequests from "../secrets/SecretRequests.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ScheduledTaskService from "./ScheduledTaskService.ts";
@@ -218,7 +216,6 @@ it.effect(
                   isScratchProject: () => Effect.succeed(false),
                 }),
                 Layer.mock(ThreadManagementService.ThreadManagementService)({}),
-                Layer.mock(SecretRequests.SecretRequests)({}),
                 NodeCrypto.layer,
                 Scheduler.layer,
               ),
@@ -318,7 +315,6 @@ const restartAfterInterruptedOnceRun = (accepted: boolean) =>
                 isScratchProject: () => Effect.succeed(false),
               }),
               Layer.mock(ThreadManagementService.ThreadManagementService)({}),
-              Layer.mock(SecretRequests.SecretRequests)({}),
               NodeCrypto.layer,
               Scheduler.layer,
             ),
@@ -417,7 +413,6 @@ const restartAfterInterruptedFixedTimeRun = (options: {
                 isScratchProject: () => Effect.succeed(false),
               }),
               Layer.mock(ThreadManagementService.ThreadManagementService)({}),
-              Layer.mock(SecretRequests.SecretRequests)({}),
               NodeCrypto.layer,
               Scheduler.layer,
             ),
@@ -496,7 +491,6 @@ it.effect("thread cleanup notifies subscribers and a finishing run cannot recrea
               ),
             getThreadShell: () => Effect.succeed(threadShell(ProjectId.make("project:test"))),
           }),
-          Layer.mock(SecretRequests.SecretRequests)({}),
           Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({
             namedProjectsRoot: "/projects",
             isScratchProject: () => Effect.succeed(false),
@@ -597,7 +591,6 @@ it.effect.each([
                 } as never),
               ),
           }),
-          Layer.mock(SecretRequests.SecretRequests)({}),
           Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({
             namedProjectsRoot: "/projects",
             isScratchProject: () => Effect.succeed(false),
@@ -668,7 +661,6 @@ it.effect("a one-time task is removed once its turn completes", () =>
                 Effect.as({ threadId: input.threadId, run, timedOut: false } as never),
               ),
           }),
-          Layer.mock(SecretRequests.SecretRequests)({}),
           Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({
             namedProjectsRoot: "/projects",
             isScratchProject: () => Effect.succeed(false),
@@ -745,7 +737,6 @@ it.effect("a fresh-session task launches one thread, then starts each later run 
                 },
               ]).pipe(Effect.as({} as never)),
           }),
-          Layer.mock(SecretRequests.SecretRequests)({}),
           Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({
             namedProjectsRoot: "/projects",
             isScratchProject: () => Effect.succeed(false),
@@ -830,7 +821,6 @@ it.effect("a launch that fails because the project is gone records that reason",
               ),
           }),
           Layer.mock(ThreadManagementService.ThreadManagementService)({}),
-          Layer.mock(SecretRequests.SecretRequests)({}),
           Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({
             namedProjectsRoot: "/projects",
             isScratchProject: () => Effect.succeed(false),
@@ -901,7 +891,6 @@ it.effect.each([
                   ),
                 ),
             }),
-            Layer.mock(SecretRequests.SecretRequests)({}),
             Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({
               namedProjectsRoot: "/projects",
               isScratchProject: () => Effect.succeed(false),
@@ -959,7 +948,6 @@ it.effect("refuses saving an enabled task above the policy ceiling", () =>
           Layer.mock(ThreadManagementService.ThreadManagementService)({
             getThreadShell: () => Effect.succeed(threadShell(ProjectId.make("project:test"))),
           }),
-          Layer.mock(SecretRequests.SecretRequests)({}),
           Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({
             namedProjectsRoot: "/projects",
             isScratchProject: () => Effect.succeed(false),
@@ -1029,7 +1017,6 @@ it.effect("checks a task's destination thread only when the destination changes"
         [ThreadId.make("thread:other-project"), threadShell(otherProject)],
       ]),
     );
-    const consumed = yield* Ref.make(0);
     const layer = ScheduledTaskService.layer.pipe(
       Layer.provide(
         Layer.mergeAll(
@@ -1038,9 +1025,6 @@ it.effect("checks a task's destination thread only when the destination changes"
           Layer.mock(ThreadManagementService.ThreadManagementService)({
             getThreadShell: (threadId) =>
               Ref.get(shells).pipe(Effect.map((all) => all.get(threadId) ?? null)),
-          }),
-          Layer.mock(SecretRequests.SecretRequests)({
-            consume: () => Ref.update(consumed, (count) => count + 1).pipe(Effect.as("secret")),
           }),
           Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({
             namedProjectsRoot: "/projects",
@@ -1083,18 +1067,6 @@ it.effect("checks a task's destination thread only when the destination changes"
       }
       assert.lengthOf((yield* service.list()).tasks, 0);
 
-      // A rejected save must not burn a one-shot secret.
-      yield* save(ThreadId.make("thread:missing"), {
-        type: "webhook",
-        signature: {
-          header: "x-signature",
-          encoding: "hex",
-          prefix: "",
-          secretRef: SecretRef.make("secret-ref:00000000000000000000000000000001"),
-        },
-      }).pipe(Effect.flip);
-      assert.equal(yield* Ref.get(consumed), 0);
-
       yield* save(destination);
       // A task whose thread was archived later stays editable.
       yield* Ref.update(shells, (all) =>
@@ -1126,7 +1098,6 @@ it.effect("a task paused while the scheduler checks for a queued run does not st
               ),
             sendToThread: () => Ref.update(sends, (n) => n + 1).pipe(Effect.as({} as never)),
           }),
-          Layer.mock(SecretRequests.SecretRequests)({}),
           Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({
             namedProjectsRoot: "/projects",
             isScratchProject: () => Effect.succeed(false),

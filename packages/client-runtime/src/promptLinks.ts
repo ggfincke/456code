@@ -31,33 +31,20 @@ import {
   visibleThreadPullRequests,
 } from "./threadPullRequests.ts";
 
-// Only a move to another host applies, as from Cursor Origin's web pages to its git host. A
-// same-host page route could cut a repository path that contains `src/branch/`.
-function gitHostUrlOf(repositoryUrl: string): string {
-  const gitHostUrl = sourceControlClients.repositoryUrlFromPage(repositoryUrl);
-  return gitHostUrl !== null && new URL(gitHostUrl).host !== new URL(repositoryUrl).host
-    ? gitHostUrl
-    : repositoryUrl;
-}
-
 /** The repository URL a change request, commit or page URL is in; else the value itself. */
 function repositoryUrlOf(value: string): string {
   const changeRequest = sourceControlClients.parseChangeRequestUrl(value);
-  if (changeRequest !== null) return gitHostUrlOf(changeRequest.link.repositoryUrl);
+  if (changeRequest !== null) return changeRequest.link.repositoryUrl;
   const commit = sourceControlClients.parseCommitUrl(value);
   if (commit !== null) {
     const url = new URL(value);
     const depth = commit.link.repository.split("/").length;
-    return gitHostUrlOf(
-      `${url.origin}/${url.pathname.split("/").filter(Boolean).slice(0, depth).join("/")}`,
-    );
+    return `${url.origin}/${url.pathname.split("/").filter(Boolean).slice(0, depth).join("/")}`;
   }
   return sourceControlClients.repositoryUrlFromPage(value) ?? value;
 }
 
-// Only the host knows how deep its repository paths go, so a path is a repository when the host
-// reads a change request built below it as that repository's, by path or by the repository URL it
-// gives back (TanStack Source reads `@owner/name` as `owner/name`). A deeper page never passes.
+// reject deeper pages that would be treated as repositories on clone
 function isRepositoryRoot(kind: string, host: string, path: string, webUrl: string): boolean {
   const changeRequestUrl = sourceControlClients
     .find(kind)
@@ -83,15 +70,11 @@ function readRepository(value: string): PromptLinkRepository | null {
   }
   if (url.protocol !== "https:" && url.protocol !== "http:") return null;
   if (url.hostname.toLowerCase() === "www.github.com") url.hostname = "github.com";
-  // A link may only clone from a host T3 Code knows.
+  // only known github hosts can supply a clone target
   const kind = sourceControlClients.recognizeRemote(url.href)?.kind ?? "unknown";
   if (kind === "unknown") return null;
   const written = url.pathname.replace(/\/+$/u, "").replace(/^\/+/u, "");
-  // Most hosts drop a trailing `.git`; one whose repository keys keep it (Azure) names it literally.
-  const keepsGitSuffix = /\.git$/iu.test(
-    sourceControlClients.repositoryKeyFromRemote(`${url.origin}/${written}`),
-  );
-  const path = keepsGitSuffix ? written : written.replace(/\.git$/iu, "");
+  const path = written.replace(/\.git$/iu, "");
   const segments = path.split("/");
   if (segments.length < 2 || segments.some((segment) => /^(?:\.+)?$/u.test(segment))) return null;
   const host = url.hostname.toLowerCase();
@@ -127,12 +110,6 @@ export function parseNewThreadLink(
   return parseNewThreadLinkWith(search, promptLinkSourceControl, resolve, options);
 }
 
-// GitCafe syncs a repository two-way with GitHub under the same path, so a checkout cloned from
-// git.cafe counts as the linked GitHub repository.
-const PROMPT_LINK_REPOSITORY_MIRRORS: Readonly<Record<string, ReadonlyArray<string>>> = {
-  "github.com": ["git.cafe", "staging.git.cafe"],
-};
-
 const repositoryKey = (key: string) =>
   sourceControlClients.canonicalRepositoryKey(key.toLowerCase());
 
@@ -143,12 +120,11 @@ const repositoryKey = (key: string) =>
 export function findPromptLinkProjects<
   P extends { readonly repositoryIdentity?: RepositoryIdentity | null | undefined },
 >(projects: ReadonlyArray<P>, repository: PromptLinkRepository): P[] {
-  const hosts = [repository.host, ...(PROMPT_LINK_REPOSITORY_MIRRORS[repository.host] ?? [])];
-  const keys = new Set(hosts.map((host) => repositoryKey(`${host}/${repository.path}`)));
+  const key = repositoryKey(`${repository.host}/${repository.path}`);
   return projects.filter(
     (project) =>
       project.repositoryIdentity != null &&
-      keys.has(repositoryKey(repositoryGroupingKeyOf(project.repositoryIdentity))),
+      key === repositoryKey(repositoryGroupingKeyOf(project.repositoryIdentity)),
   );
 }
 

@@ -76,10 +76,6 @@ const serveSimApiSchema = Schema.Struct({
 const decodeServeSimApi = Schema.decodeUnknownOption(serveSimApiSchema);
 const decodeWebRtcSettings = Schema.decodeUnknownOption(webRtcSettingsSchema);
 type WebRtcSettings = typeof webRtcSettingsSchema.Type;
-const decodeLeaseEnd = Schema.decodeUnknownOption(
-  Schema.fromJsonString(Schema.Struct({ reason: Schema.String })),
-);
-const leaseEnded = (reason: string, resolve: M) => resolve(msg`Device lease ended: ${{ reason }}`);
 const decodeTransportLocked = Schema.decodeUnknownOption(
   Schema.Struct({
     error: Schema.Literal("stream_transport_locked"),
@@ -125,8 +121,6 @@ export interface DeviceStreamTarget {
   readonly preferMjpeg?: boolean;
   readonly panelId?: 1 | 3;
   readonly videoOnly?: boolean;
-  /** The host speaks only serve-sim's AVCC stream and input socket, on both platforms (Simlock). */
-  readonly serveSimOnly?: boolean;
 }
 
 export type DeviceHardwareButton = "home" | "back" | "recents" | "power" | "appSwitcher";
@@ -259,7 +253,7 @@ export function scanAccessUnit(buf: Uint8Array): { isKey: boolean; sps: Uint8Arr
 }
 
 export type AvccChunk = {
-  readonly type: "description" | "keyframe" | "delta" | "seed" | "end";
+  readonly type: "description" | "keyframe" | "delta" | "seed";
   readonly payload: Uint8Array;
 };
 
@@ -268,8 +262,6 @@ const AVCC_TAGS: Record<number, AvccChunk["type"] | undefined> = {
   2: "keyframe",
   3: "delta",
   4: "seed",
-  // Simlock's final frame on a lease that ended, carrying `{ reason }`.
-  7: "end",
 };
 
 export class AvccDemuxer {
@@ -420,15 +412,13 @@ export function createDeviceStreamClient(
   const { access, platform, deviceId } = target;
   const sink = "present" in output ? output : createCanvasFrameSink(output);
   // Android normally streams over serve-emu's socket; a serve-sim-only host serves it like iOS.
-  const serveSimOnly = target.serveSimOnly === true;
-  const avcc = platform === "ios" || serveSimOnly;
+  const avcc = platform === "ios";
   const vendor = avcc ? "/vendor/serve-sim" : "/vendor/serve-emu";
   const device = encodeURIComponent(deviceId);
   const httpUrl = (path: string) =>
     withDeviceHubQuery(`${access.httpBase}${vendor}${path}`, access);
   const wsUrl = (path: string) => withDeviceHubQuery(`${access.wsBase}${vendor}${path}`, access);
-  const useWebCodecs =
-    isWebCodecsSupported() && !(platform === "ios" && target.preferMjpeg && !serveSimOnly);
+  const useWebCodecs = isWebCodecsSupported() && !(platform === "ios" && target.preferMjpeg);
 
   let stopped = true;
   let lastHomePress = -Infinity;
@@ -614,11 +604,7 @@ export function createDeviceStreamClient(
   };
 
   const recoverDecoder = () => {
-    if (serveSimOnly) {
-      // A new AVCC request starts a fresh capture with a keyframe; there is no MJPEG.
-      closeDecoder();
-      controller?.abort();
-    } else if (platform === "ios") fallBackToMjpeg();
+    if (platform === "ios") fallBackToMjpeg();
     else {
       closeDecoder();
       connecting(resolve(msg("Video decoder restarted.")));
@@ -738,7 +724,6 @@ export function createDeviceStreamClient(
       videoGeneration === feedGeneration &&
       controller === videoController;
     let retryDetail: string | undefined;
-    let leaseEnd: string | undefined;
     try {
       const response = await fetch(httpUrl(videoPath), {
         signal: videoController.signal,
@@ -760,11 +745,6 @@ export function createDeviceStreamClient(
           );
           return;
         }
-      }
-      // Simlock routes this path for as long as the lease lives, so a 404 means it ended.
-      if (serveSimOnly && response.status === 404) {
-        await response.body?.cancel();
-        return fail(resolve(msg("This device is no longer available. Open it again to continue.")));
       }
       if (target.panelId && [400, 404, 405, 410].includes(response.status)) {
         await response.body?.cancel();
@@ -822,14 +802,7 @@ export function createDeviceStreamClient(
               if (!configured) {
                 await reader.cancel().catch(() => {});
                 if (!isCurrent()) return;
-                if (serveSimOnly)
-                  setStatus(
-                    "error",
-                    resolve(
-                      msg`This browser cannot decode this device's ${{ codec: avcCodecString(chunk.payload) }} stream.`,
-                    ),
-                  );
-                else if (target.videoOnly)
+                if (target.videoOnly)
                   setStatus(
                     "error",
                     resolve(
@@ -845,11 +818,6 @@ export function createDeviceStreamClient(
             case "delta":
               decode(chunk.type === "keyframe", chunk.payload);
               break;
-            case "end": {
-              const end = decodeLeaseEnd(decoder.decode(chunk.payload));
-              leaseEnd = Option.isSome(end) ? end.value.reason : "ended";
-              break;
-            }
           }
         }
       }
@@ -860,7 +828,6 @@ export function createDeviceStreamClient(
         : (cause as Error).message;
     }
     if (isCurrent()) {
-      if (leaseEnd !== undefined) return fail(leaseEnded(leaseEnd, resolve));
       controller = null;
       videoController.abort();
       closeDecoder();
@@ -1188,7 +1155,7 @@ export function createDeviceStreamClient(
   const connectIosInput = async () => {
     if (stopped) return;
     const session = generation;
-    if (!serveSimOnly) await primeIosHelper(session);
+    await primeIosHelper(session);
     if (stopped || generation !== session) return;
     const ws = new WebSocket(wsUrl(`/helper/ws?device=${device}`));
     let opened = false;
@@ -1259,13 +1226,6 @@ export function createDeviceStreamClient(
       duoControl.clear();
       rotationCursor = null;
       if (stopped) return;
-      if (event.code === 4001)
-        return fail(
-          leaseEnded(
-            event.reason || resolve(msg({ context: "device lease end reason" })`ended`),
-            resolve,
-          ),
-        );
       events.onInputConnected(
         false,
         event.reason || (event.code === 1006 ? "input socket refused" : `closed ${event.code}`),
@@ -1382,14 +1342,7 @@ export function createDeviceStreamClient(
     iosInputAdmitted = false;
     iosInputUnavailable = false;
     connecting();
-    if (serveSimOnly) {
-      if (!target.videoOnly) void connectIosInput();
-      if (useWebCodecs) void readIosVideo();
-      else
-        fail(
-          resolve(msg("This browser cannot decode this device's stream (WebCodecs unavailable).")),
-        );
-    } else if (platform === "ios") {
+    if (platform === "ios") {
       if (!target.videoOnly) void connectIosInput();
       if (useWebCodecs) void readIosVideo();
       else void startIosWithoutWebCodecs();
@@ -1538,9 +1491,7 @@ export function createDeviceStreamClient(
               ? "app_switcher"
               : button === "power"
                 ? "lock"
-                : button === "back" && platform === "android"
-                  ? "back"
-                  : null;
+                : null;
         if (name) send(taggedJson(IOS_MSG_BUTTON, { button: name }));
         return;
       }

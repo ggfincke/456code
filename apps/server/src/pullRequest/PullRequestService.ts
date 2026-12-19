@@ -126,7 +126,7 @@ function supersedesReading(current: PullRequestReading | undefined, next: PullRe
   return (next.observedAt ?? -Infinity) >= (current.observedAt ?? -Infinity);
 }
 
-// Providers request one extra row; 99 stays within GitHub/GitLab's 100-row API limit.
+// Providers request one extra row; 99 stays within GitHub's 100-row API limit.
 const DEFAULT_REPOSITORY_LIST_LIMIT = 99;
 const REPOSITORY_CONCURRENCY = 12;
 const REPOSITORY_SEARCH_CHUNK = 100;
@@ -375,7 +375,7 @@ export interface SupportedProject {
   readonly kind: SourceControlProviderKind;
   readonly repository: string;
   readonly host: string;
-  /** Unlike Azure repository names, remotes are unique across an organization. */
+  /** Remotes are unique across an organization. */
   readonly remote: string;
   readonly repositoryKey: string | null;
 }
@@ -442,12 +442,6 @@ function splitRepositoryKey(key: string): PullRequestRefreshRepository | null {
   const slash = key.indexOf("/");
   if (slash <= 0 || slash === key.length - 1) return null;
   return { host: key.slice(0, slash).toLowerCase(), repository: key.slice(slash + 1) };
-}
-
-function azureLegacyHost(canonicalRepo: PullRequestRefreshRepository): string | null {
-  if (canonicalRepo.host.toLowerCase() !== "dev.azure.com") return null;
-  const organization = /^([^./]+)\/[^/]+\/_git\/[^/]+$/u.exec(canonicalRepo.repository)?.[1];
-  return organization === undefined ? null : `${organization.toLowerCase()}.visualstudio.com`;
 }
 
 // Preserve exclusions across slices sharing a timestamp to avoid redelivery.
@@ -1288,7 +1282,7 @@ export const make = Effect.gen(function* () {
     };
   });
 
-  // Azure derives organization from the checkout; require the matching repository.
+  // A checkout-scoped provider needs the matching repository.
   const requireProject = (ref: PullRequestRef): Effect.Effect<SupportedProject, PullRequestError> =>
     listWorkspaceProjects({ projectId: ref.projectId }).pipe(
       Effect.flatMap(({ supported }): Effect.Effect<SupportedProject, PullRequestError> => {
@@ -1314,7 +1308,7 @@ export const make = Effect.gen(function* () {
         }
         const referenceKey = `${host}/${repository}`.toLowerCase();
         const repositoryKey = sourceControlDefinitions.canonicalRepositoryKey(referenceKey);
-        // A host that spells one repository several ways (Azure's SSH and legacy clone hosts)
+        // A host that spells one repository several ways
         // can differ from the browser URL's host. Compare the complete repository identity
         // before narrowing those checkouts by host.
         return listWorkspaceProjects(
@@ -3829,11 +3823,8 @@ export const make = Effect.gen(function* () {
       return detailUncached(ref).pipe(
         Effect.tap(
           Effect.fn("PullRequestService.recordDetailStats")(function* (value: PullRequestDetail) {
-            // GitHub and Azure detail include the same checks; the checks TTL counts from their observation.
-            // Azure detail answers a failed policy read with no checks, which must not be cached.
             if (
-              (value.provider === "github" ||
-                (value.provider === "azure-devops" && value.checks.length > 0)) &&
+              value.provider === "github" &&
               value.observedAt !== undefined &&
               !(yield* Cache.has(checksCache, key))
             ) {
@@ -4381,12 +4372,6 @@ export const make = Effect.gen(function* () {
       }
       if (canonicalRepo !== null) {
         addRepository(canonicalRepo.host, ref.repository);
-        // Legacy `.visualstudio.com` selector panels cannot resolve bare repo names to `dev.azure.com`
-        // without the sibling index; derive the deterministic org host alias up front.
-        const legacyHost = azureLegacyHost(canonicalRepo);
-        if (legacyHost !== null) {
-          addRepository(legacyHost, ref.repository);
-        }
       }
       if (options?.inputRef?.host !== undefined) {
         addRepository(options.inputRef.host, options.inputRef.repository);
@@ -4429,8 +4414,6 @@ export const make = Effect.gen(function* () {
       listingsEpoch = ++epochCounter;
     }
     if (options?.emit !== false) {
-      // Azure reduces `org/project/_git/web` to `web` for provider calls; emit the full key so
-      // URL-based panels match while `repositories` keeps selector-addressed panels covered.
       const notificationRef =
         repositoryKey === null
           ? refreshReference(ref)
@@ -4547,10 +4530,6 @@ export const make = Effect.gen(function* () {
         if (canonicalRepo !== null) {
           recordRepository(canonicalRepo.host, canonicalRepo.repository);
           recordRepository(canonicalRepo.host, repo.repository);
-          const legacyHost = azureLegacyHost(canonicalRepo);
-          if (legacyHost !== null) {
-            recordRepository(legacyHost, repo.repository);
-          }
         }
       }
       recordRepository(repo.host, repo.repository);

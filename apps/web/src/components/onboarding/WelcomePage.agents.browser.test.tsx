@@ -745,7 +745,7 @@ it("keeps a signed-in ChatGPT account ready, and moves a signed-out one to the C
   expect(saved().config).toEqual({ setupMode: "existing" });
 
   // Turn on only enables a second account; it keeps its ChatGPT account mode.
-  await click("Add more agents");
+  await click("More providers");
   await click("Turn on: Codex Work");
   await vi.waitFor(() => expect(state.mutateProviderInstance).toHaveBeenCalledTimes(2));
   expect(saved()).toMatchObject({ enabled: true, config: { setupMode: "managed" } });

@@ -1762,9 +1762,9 @@ describe("OrchestratorMcpService provider resolution", () => {
             model: "claude-sonnet-4-6",
           }),
           providerSnapshot({
-            instanceId: ProviderInstanceId.make("pi"),
-            driver: ProviderDriverKind.make("pi"),
-            model: "pi-model",
+            instanceId: ProviderInstanceId.make("opencode"),
+            driver: ProviderDriverKind.make("opencode"),
+            model: "opencode-model",
           }),
           providerSnapshot({
             instanceId: ProviderInstanceId.make("acpRegistry"),
@@ -1803,8 +1803,8 @@ describe("OrchestratorMcpService provider resolution", () => {
           }),
           ServerSettings.layerTest({
             providerInstances: {
-              [ProviderInstanceId.make("pi")]: {
-                driver: ProviderDriverKind.make("pi"),
+              [ProviderInstanceId.make("opencode")]: {
+                driver: ProviderDriverKind.make("opencode"),
                 enabled: true,
               },
               [ProviderInstanceId.make("acpRegistry")]: {
@@ -1830,7 +1830,7 @@ describe("OrchestratorMcpService provider resolution", () => {
             codexInstanceId,
             projectDisabledInstanceId,
             ProviderInstanceId.make("claudeAgent"),
-            ProviderInstanceId.make("pi"),
+            ProviderInstanceId.make("opencode"),
             ProviderInstanceId.make("acpRegistry"),
             antigravityInstanceId,
             disabledAntigravityInstanceId,
@@ -1879,7 +1879,7 @@ describe("OrchestratorMcpService provider resolution", () => {
           for (const instanceId of [
             codexInstanceId,
             ProviderInstanceId.make("claudeAgent"),
-            ProviderInstanceId.make("pi"),
+            ProviderInstanceId.make("opencode"),
             ProviderInstanceId.make("acpRegistry"),
             antigravityInstanceId,
           ]) {
@@ -2236,11 +2236,11 @@ describe("OrchestratorMcpService provider resolution", () => {
 
   it.effect("re-probes a signed-out provider before reporting it unable to run a child task", () =>
     Effect.gen(function* () {
-      const piInstanceId = ProviderInstanceId.make("pi");
-      const pi = providerSnapshot({
-        instanceId: piInstanceId,
-        driver: ProviderDriverKind.make("pi"),
-        model: "pi-model",
+      const openCodeInstanceId = ProviderInstanceId.make("opencode");
+      const opencode = providerSnapshot({
+        instanceId: openCodeInstanceId,
+        driver: ProviderDriverKind.make("opencode"),
+        model: "opencode-model",
       });
       const codex = providerSnapshot({
         instanceId: codexInstanceId,
@@ -2249,7 +2249,7 @@ describe("OrchestratorMcpService provider resolution", () => {
       });
       let providers: ReadonlyArray<ServerProvider> = [
         codex,
-        { ...pi, status: "warning", auth: { status: "unauthenticated" } },
+        { ...opencode, status: "warning", auth: { status: "unauthenticated" } },
       ];
       const refreshedInstances: Array<ProviderInstanceId> = [];
       const dependencies = Layer.mergeAll(
@@ -2260,7 +2260,7 @@ describe("OrchestratorMcpService provider resolution", () => {
         }),
         ServerSettings.layerTest({
           providerInstances: {
-            [piInstanceId]: { driver: ProviderDriverKind.make("pi"), enabled: true },
+            [openCodeInstanceId]: { driver: ProviderDriverKind.make("opencode"), enabled: true },
           },
         }),
         Layer.mock(ProviderRegistry.ProviderRegistry)({
@@ -2268,11 +2268,11 @@ describe("OrchestratorMcpService provider resolution", () => {
           refreshInstance: (instanceId) =>
             Effect.sync(() => {
               refreshedInstances.push(instanceId);
-              providers = [codex, pi];
+              providers = [codex, opencode];
               return providers;
             }),
         }),
-        adapterRegistryLayer([codexInstanceId, piInstanceId]),
+        adapterRegistryLayer([codexInstanceId, openCodeInstanceId]),
         Layer.mock(ProjectService.ProjectService)({ getById: () => Effect.succeedNone }),
         Layer.mock(SecretRequests.SecretRequests)({}),
         Layer.mock(RemoteDelegation.RemoteDelegation)({}),
@@ -2282,10 +2282,10 @@ describe("OrchestratorMcpService provider resolution", () => {
         const service = yield* OrchestratorMcpService.OrchestratorMcpService;
         const capabilities = yield* service.capabilities(scope);
         const entry = capabilities.providers.find(
-          (provider) => provider.providerInstanceId === piInstanceId,
+          (provider) => provider.providerInstanceId === openCodeInstanceId,
         );
         assert.equal(entry?.canRunChildTask, true);
-        assert.deepEqual(refreshedInstances, [piInstanceId]);
+        assert.deepEqual(refreshedInstances, [openCodeInstanceId]);
       }).pipe(Effect.provide(layerOrchestratorService.pipe(Layer.provide(dependencies))));
     }),
   );
@@ -3389,11 +3389,11 @@ describe("OrchestratorMcpService provider resolution", () => {
     const projectId = ProjectId.make("project:scheduled");
     const boundThreadId = ThreadId.make("thread:scheduled-bound");
     const task = (overrides: Partial<ScheduledTask>): ScheduledTask => ({
-      id: ScheduledTaskId.make("scheduled-task:webhook"),
+      id: ScheduledTaskId.make("scheduled-task:interval"),
       title: "On push",
       prompt: "Do {{body.instruction}}",
       enabled: true,
-      schedule: { type: "webhook", signature: null },
+      schedule: { type: "interval", everyMs: 60_000 },
       projectId,
       threadId: null,
       workspaceStrategy: { type: "root" },
@@ -3409,10 +3409,6 @@ describe("OrchestratorMcpService provider resolution", () => {
       lastRunStatus: "never",
       lastRunError: null,
       runCount: 0,
-      webhook: {
-        path: "/hooks/scheduled-task/secret",
-        hasSecret: false,
-      },
       ...overrides,
     });
     const supervisedClient: McpInvocationScope = {
@@ -3556,7 +3552,7 @@ describe("OrchestratorMcpService provider resolution", () => {
             mcp.scheduleTask(supervisedClient, {
               projectId,
               prompt,
-              schedule: { type: "webhook" },
+              schedule: { type: "interval", everyMs: 60_000 },
               freshSession: true,
               clientRequestId: "nightly",
             });

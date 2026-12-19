@@ -79,30 +79,7 @@ export interface AgentDeviceEndpoint {
 
 export type HostDevice = Omit<DeviceSummary, "hostId">;
 
-/** Where a device is being opened from, for hosts whose devices depend on the project. */
-export interface DeviceOpenContext {
-  readonly workspaceRoot?: string | undefined;
-}
-
 export type AgentDaemonEndpoint = Pick<AgentDeviceEndpoint, "baseUrl" | "token">;
-
-export interface AgentDeviceBinding extends AgentDaemonEndpoint {
-  /** Null when the session alone picks the device and selector flags would be refused. */
-  readonly agentDeviceId: string | null;
-  /** The one session the device is leased to, shared by every thread. */
-  readonly session?: string;
-  /** agent-device state holding that session's connection. */
-  readonly stateDir?: string;
-  /** agent-device accepts installs into the session only from the directory that opened it. */
-  readonly installDirectory?: string;
-}
-
-/** Where the proxy sends a device hub request, for hosts that serve several upstreams. */
-export interface HubUpstream {
-  readonly url: string;
-  readonly headers: Readonly<Record<string, string>>;
-  readonly protocols: ReadonlyArray<string>;
-}
 
 /** Discovery and lifecycle for the devices a ready host can run. */
 export interface DeviceOperations {
@@ -123,7 +100,6 @@ export interface DeviceOperations {
    */
   readonly boot: (
     device: HostDevice,
-    context?: DeviceOpenContext,
   ) => Effect.Effect<string, DeviceOperationError | DeviceBootError | DeviceHostUnavailableError>;
   /** Prepares the stream of a device that is already booted. */
   readonly attach: (device: HostDevice) => Effect.Effect<void, DeviceOperationError>;
@@ -132,29 +108,10 @@ export interface DeviceOperations {
     readonly platform: DevicePlatform;
   }) => Effect.Effect<void, DeviceOperationError>;
   readonly screenshot: (device: HostDevice) => Effect.Effect<Uint8Array, DeviceOperationError>;
-  /**
-   * For hosts that run one agent-device daemon per device instead of one per
-   * host. `agentDeviceId` is the id agent-device selects the device by, when
-   * it differs from the host's device id.
-   */
-  readonly agentEndpoint?: (
-    deviceId: string,
-  ) => Effect.Effect<AgentDeviceBinding, DeviceHostUnavailableError>;
-  /**
-   * Set by hosts that end devices on their own (Expo stops sessions at their
-   * limits), so a session on a device the host stops listing is dropped.
-   */
-  readonly endsDevices?: boolean;
 }
 
 export interface DeviceHostReady {
   readonly nodePath: string;
-  /**
-   * Ends an agent-device session on the daemon that serves `deviceId`. Hosts
-   * with a shared daemon provide it only while that daemon runs; hosts with a
-   * daemon per device succeed when the device's daemon is gone. Cleanup never
-   * starts a daemon or a device.
-   */
   readonly releaseAgentSession?: (
     session: string,
     deviceId: string,
@@ -175,15 +132,9 @@ export interface DeviceHostReady {
     readonly serveSimAxSettings: string | null;
     readonly serveSimCli: string | null;
   };
-  /** Routes proxied hub requests itself; otherwise they go to `hub.origin`. */
-  readonly upstream?: (
-    hubPath: string,
-    search: URLSearchParams,
-  ) => Effect.Effect<HubUpstream | null>;
 }
 
 export interface DeviceHostAgentReady extends DeviceHostReady {
-  /** Null when each device has its own daemon; see `DeviceOperations.agentEndpoint`. */
   readonly agentDevice: AgentDeviceEndpoint | null;
 }
 

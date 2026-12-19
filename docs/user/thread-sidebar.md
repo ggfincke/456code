@@ -28,7 +28,7 @@ starts the thread in that project instead of asking which project to use.
 On mobile, **New thread** starts in the current thread's project, or else in the
 project the thread list is filtered to, or else in the last project you opened
 or chose on that device. If none is available, the project picker opens. Turn
-off **Settings → General → Use last project** to choose a project every time.
+off **Settings → App → Use last project** to choose a project every time.
 When you pick a project that is on more than one machine, the thread starts on
 a connected one if any is connected.
 
@@ -167,7 +167,7 @@ To generate a fresh title from the conversation, open a thread's menu and choose
 **Regenerate title**. The action is unavailable while title generation is in progress
 or when the connected environment needs a server update.
 
-To change how titles are written, add **Thread title instructions** in **Settings → Threads →
+To change how titles are written, add **Thread title instructions** in **Settings → Models & agents → Usage limits & fallback →
 Text generation**, under Advanced, such as a length limit or an identifier to put first. They apply to new and
 regenerated titles. Select a project to give it its own instructions.
 
@@ -186,7 +186,7 @@ there. A thread returns to the top of the active list when it finishes, fails, o
 answer. The Working section lists the thread you last sent work to first. Pinned threads stay in
 the pinned section, and threads in a [group](#thread-groups-beta) stay with their group.
 
-This is on by default. Turn it off with **Settings → General → Working section** on web and desktop,
+This is on by default. Turn it off with **Settings → App → Working section** on web and desktop,
 or **Settings → General → Working section** on iOS. Each device keeps its own
 choice.
 
@@ -215,7 +215,7 @@ by project.
   group. In **Active**, groups list above ungrouped threads.
 - **Threads an agent starts**: a thread started by another thread, or forked from it, joins its
   group. If the first thread has no group, both join a new one named after it. Subagents, side
-  chats, delegated tasks, and workflow steps do not join groups. A thread you take out stays out.
+  chats and delegated tasks do not join groups. A thread you take out stays out.
 - **Ask an agent**: agents can read each thread's group and add or remove threads, on this machine
   and on linked ones. Ask one to organize your threads, or schedule a task that keeps them
   organized.
@@ -274,7 +274,7 @@ Turn on **Auto-archive merged threads** to also archive a thread when its pull r
 or closes; an old pull request does not archive work you resumed after it closed. Your own
 messages count as resuming, and so does a message an agent sends with `t3_thread_send` or
 `t3 thread send`. A turn that finished background work or a pull request watch starts on its
-own does not. Turn on **Keep threads with a PR** in **Settings → Threads** to stop inactivity
+own does not. Turn on **Keep threads with a PR** in **Settings → Models & agents → Usage limits & fallback** to stop inactivity
 from archiving threads that have any pull request.
 
 To keep one thread out of the archived shelf no matter how long it sits idle, click its title
@@ -282,7 +282,7 @@ above the chat, choose **Auto-archive**, and pick **Never**. The current option 
 **Follow settings** to return to the usual rules. Manual archive and snooze still work while it
 is disabled.
 
-Change these rules in **Settings → Threads**.
+Change these rules in **Settings → Models & agents → Usage limits & fallback**.
 They continue to run when your apps are closed. On web and desktop, choose an environment at the
 top to change only its rules, or **All environments** to update connected environments together.
 Mixed values show where the selected environments disagree. Mobile applies these
@@ -316,7 +316,7 @@ On mobile, the thread list search also lists message matches and opens them at
 the matching message; on an iPad with a keyboard, `Cmd+K` opens the same
 palette.
 
-Use **Settings → Keybindings** to find or customize shortcuts for searching files
+Use **Settings → App → Keybindings** to find or customize shortcuts for searching files
 and copying a thread reference. A copied reference uses the thread's pull request
 link when available, otherwise a link to the thread, which opens it from anywhere
 you paste it and pastes into a composer as a thread chip (see
@@ -339,7 +339,7 @@ the continuation finishes. If the queue was held by a restart, resume it then.
 
 When the provider reports a reset time, choose **Resume at reset** to schedule a
 continuation. You can cancel it from the thread. Enable **Resume after
-usage limits** in **Settings → Threads** to schedule limit stops by default.
+usage limits** in **Settings → Models & agents → Usage limits & fallback** to schedule limit stops by default.
 The environment must be running when the reset arrives; it resumes overdue
 continuations after a restart. Stopping the thread, sending a new message,
 or archiving it prevents a pending continuation from starting.
@@ -395,7 +395,7 @@ click, or middle-click, to open it in the main view instead. With the keyboard,
 Enter and ⌘/Ctrl + Enter do the same. Right-click for **Open in side panel** and
 **Open in main view**.
 
-To make the main view the place a plain click opens them, set **Settings → Chat →
+To make the main view the place a plain click opens them, set **Settings → Chat & alerts →
 Open subagents and side chats in** to **Main view**. The modifier then opens
 the side panel.
 
@@ -478,7 +478,7 @@ not a permission: to enforce it, pick **Supervised** in the picker.
 
 ## Snooze until later
 
-To change the choices in the snooze menu, open **Settings → Threads → Snooze options**.
+To change the choices in the snooze menu, open **Settings → Models & agents → Usage limits & fallback → Snooze options**.
 Each option is a duration, such as 3 hours, or a time on a day, such as 9:00 PM
 tomorrow. A weekday means the next one after today. Menus list the options soonest
 first and hide a today option after its time passes. Saved with **All environments**
