@@ -10,18 +10,13 @@ import {
   selectableProviderOptionChoices,
 } from "@t3tools/client-runtime/model-traits";
 import type { ProviderOptionDescriptor, ProviderOptionSelection } from "@t3tools/contracts";
-import {
-  finckeEffortBarHeights,
-  finckeEffortBars,
-  isFinckeUltraEffort,
-} from "@t3tools/shared/fincke-effort-scale";
+import { isFinckeUltraEffort } from "@t3tools/shared/fincke-effort-scale";
 import {
   buildProviderOptionSelectionsFromDescriptors,
-  normalizeModelSlug,
+  DEFAULT_VARIANT_CHOICE_ID,
 } from "@t3tools/shared/model";
-import { useMessages } from "gt-react";
-// oxlint-disable-next-line t3code/no-sparkles-icon -- preserves the fork's approved ultra effort indicator
-import { RotateCcwIcon, SparklesIcon, ZapIcon } from "lucide-react";
+import { msg, T, useMessages } from "gt-react";
+import { BrainIcon, ZapIcon } from "lucide-react";
 import { type ComponentProps, memo, type ReactNode, useRef, useState } from "react";
 
 import { useComposerDraftStore } from "../composerDraftStore";
@@ -39,40 +34,22 @@ import {
   SelectTrigger,
   SelectValue,
 } from "../components/ui/select";
+import { Switch } from "../components/ui/switch";
 import { Toggle, ToggleGroup } from "../components/ui/toggle-group";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../components/ui/tooltip";
 import { useClientSettings } from "../hooks/useSettings";
 import { cn } from "../lib/utils";
-import { EffortSegments } from "./EffortSegments";
+import { EffortIcon, EffortSegments } from "./EffortSegments";
 import { type EffortLevel, EffortSlider } from "./EffortSlider";
 
 type SelectDescriptor = Extract<ProviderOptionDescriptor, { type: "select" }>;
 type BooleanDescriptor = Extract<ProviderOptionDescriptor, { type: "boolean" }>;
 
-// the chip's icon: one rising bar per ordinary level, lit up to the current one
-function EffortBars(props: { count: number; filled: number; size: "sm" | "xs" }) {
-  return (
-    <span aria-hidden="true" data-slot="effort-bars" className="flex shrink-0 items-end gap-px">
-      {finckeEffortBarHeights(props.count, props.size === "xs" ? 10 : 12).map((height, index) => (
-        <span
-          key={height}
-          className={cn("w-0.5 rounded-full bg-current", index >= props.filled && "opacity-25")}
-          style={{ height }}
-        />
-      ))}
-    </span>
-  );
-}
-
-// codex exposes speed as a service tier select; the bolt toggles standard <-> its fast tier
+// only a binary speed choice fits the switch
 function codexSpeedTier(descriptor: SelectDescriptor | undefined) {
-  if (!descriptor) return null;
-  const fast =
-    descriptor.options.find(({ label }) => label === "Fast") ??
-    descriptor.options.find(({ label }) => label === "Ultrafast");
-  const standard =
-    descriptor.options.find(({ id }) => id === "default") ??
-    descriptor.options.find(({ id }) => id !== fast?.id);
+  if (!descriptor || descriptor.options.length !== 2) return null;
+  const fast = descriptor.options.find(({ label }) => label === "Fast" || label === "Ultrafast");
+  const standard = descriptor.options.find(({ id }) => id === "default");
   return fast && standard ? { fast, standard } : null;
 }
 
@@ -112,7 +89,7 @@ export const EffortPicker = memo(function EffortPicker(
   const [previewIndex, setPreviewIndex] = useState<number | null>(null);
   const trackRef = useRef<HTMLDivElement | null>(null);
   const segmentRef = useRef<HTMLButtonElement | null>(null);
-  const segmented = useClientSettings((settings) => settings.effortControl) === "segments";
+  const prefersSegments = useClientSettings((settings) => settings.effortControl) === "segments";
   const setProviderModelOptions = useComposerDraftStore((store) => store.setProviderModelOptions);
 
   const selected = getTraitsSectionVisibility({
@@ -126,7 +103,8 @@ export const EffortPicker = memo(function EffortPicker(
   });
   const reasoning = selected.selectDescriptors.find((descriptor) => isReasoningControl(descriptor));
   if (!selected.hasAnyControls) return null;
-  if (selected.modelIsUnavailable || !reasoning || reasoning.options.length < 2) {
+  const choices = reasoning ? selectableProviderOptionChoices(reasoning) : [];
+  if (selected.modelIsUnavailable || !reasoning || choices.length < 2) {
     return <TraitsPicker {...props} />;
   }
 
@@ -166,27 +144,23 @@ export const EffortPicker = memo(function EffortPicker(
 
   const isPrimary = reasoning.id === selected.primarySelectDescriptor?.id;
   const levelLocked = isPrimary && selected.ultrathinkInBodyText;
-  const levels: ReadonlyArray<EffortLevel> = selectableProviderOptionChoices(reasoning).map(
-    (option) => ({
-      id: option.id,
-      label: option.label,
-      description: option.description,
-      isDefault: option.isDefault,
-      ultra: isFinckeUltraEffort(option.id),
-    }),
-  );
-  const currentValue =
-    isPrimary && selected.ultrathinkPromptControlled
-      ? "ultrathink"
-      : getDescriptorStringValue(reasoning, modelSelection, reportedModelSelection);
-  const defaultIndex = Math.max(
-    0,
-    levels.findIndex((level) => level.isDefault),
-  );
-  const currentIndex = levels.findIndex((level) => level.id === currentValue);
-  // a reported value outside the catalog sits on the default stop
-  const levelIndex = currentIndex >= 0 ? currentIndex : defaultIndex;
+  // opencode's default sends no variant, even when a specific level is marked as inferred
+  const defaultLevel =
+    choices.find((option) => option.id === DEFAULT_VARIANT_CHOICE_ID) ??
+    choices.find((option) => option.isDefault);
+  const levels: ReadonlyArray<EffortLevel> = choices.map((option) => ({
+    ...option,
+    isDefault: option === defaultLevel,
+    ultra: isFinckeUltraEffort(option.id),
+  }));
+  const promptControlled = isPrimary && selected.ultrathinkPromptControlled;
+  const currentValue = promptControlled
+    ? "ultrathink"
+    : getDescriptorStringValue(reasoning, modelSelection, reportedModelSelection);
+  const levelIndex = levels.findIndex((option) => option.id === currentValue);
   const level = levels[levelIndex];
+  // a slider needs a real stop, which prompt-only and unreported values lack
+  const segmented = prefersSegments || !level;
   const shownLevel = levels[previewIndex ?? levelIndex] ?? level;
   const commitLevel = (index: number) => {
     const next = levels[index];
@@ -198,14 +172,14 @@ export const EffortPicker = memo(function EffortPicker(
     provider === "codex"
       ? selected.selectDescriptors.find((descriptor) => descriptor.id === "serviceTier")
       : undefined;
-  const speedTier = codexSpeedTier(serviceTier);
+  const speedTier = fastMode ? null : codexSpeedTier(serviceTier);
   const serviceTierValue = serviceTier ? getDescriptorStringValue(serviceTier) : null;
   // codex names its speed tiers by label, the same way buildTraitsTriggerDisplay reads them
   const serviceTierLabel = serviceTier?.options.find(({ id }) => id === serviceTierValue)?.label;
   const ultrafastOn = fastMode === null && serviceTierLabel === "Ultrafast";
   const fastOn = fastMode
     ? fastMode.currentValue === true
-    : speedTier !== null && (serviceTierLabel === "Fast" || ultrafastOn);
+    : serviceTierLabel === "Fast" || ultrafastOn;
   // the bolt lights for the speed that is running, not the one asked for
   const fastStatus = fastMode
     ? resolveFastModeStatus(fastMode, reportedFastMode)
@@ -224,13 +198,18 @@ export const EffortPicker = memo(function EffortPicker(
   const selectRows = selected.selectDescriptors.filter(
     (descriptor) =>
       descriptor.id !== reasoning.id &&
-      !(descriptor === serviceTier && speedTier !== null && descriptor.options.length <= 2),
+      !(descriptor === serviceTier && speedTier !== null) &&
+      !(
+        descriptor.id === "cyberAccessProgram" &&
+        descriptor.options.length === 1 &&
+        descriptor.options[0]?.id === "standard"
+      ),
   );
   const booleanRows = selected.booleanDescriptors.filter(
     (descriptor) => descriptor.id !== "fastMode",
   );
 
-  const { label: triggerLabel } = buildTraitsTriggerDisplay({
+  const { label: traitsLabel } = buildTraitsTriggerDisplay({
     descriptors: selected.descriptors,
     primarySelectDescriptorId: selected.primarySelectDescriptor?.id ?? null,
     ultrathinkPromptControlled: selected.ultrathinkPromptControlled,
@@ -238,15 +217,11 @@ export const EffortPicker = memo(function EffortPicker(
     reportedModelSelection,
     reportedFastMode,
   });
-  const modelName =
-    models.find((candidate) => candidate.slug === normalizeModelSlug(model, provider))?.name ??
-    model;
   const isCodexStyle = provider === "codex";
-  const chipUltra = level?.ultra === true;
-  const bars = finckeEffortBars(
-    levels.map((option) => option.id),
-    level?.id,
-  );
+  const effortLabel = promptControlled ? "Ultrathink" : (level?.label ?? reasoning.label);
+  const triggerLabel = traitsLabel || effortLabel;
+  const speedLabel =
+    speedTier?.fast.label === "Ultrafast" ? speedTier.fast.label : resolve(msg("Fast mode"));
 
   return (
     <Popover
@@ -265,8 +240,7 @@ export const EffortPicker = memo(function EffortPicker(
                   disabled={disabled}
                   aria-label={triggerLabel}
                   data-composer-shortcut={isComposerOwned ? "composer.effort" : undefined}
-                  data-effort-ultra={chipUltra ? "" : undefined}
-                  data-effort-level={level?.id}
+                  data-effort-level={currentValue ?? undefined}
                   size={size}
                   className={cn(
                     isCodexStyle
@@ -291,14 +265,9 @@ export const EffortPicker = memo(function EffortPicker(
                 }
               />
             ) : null}
-            {/* ultra levels sit above the scale, so they keep their sparkle */}
-            {chipUltra ? (
-              <ComposerControlIcon icon={SparklesIcon} size={size} className="text-current" />
-            ) : (
-              <EffortBars count={bars.count} filled={bars.filled} size={size} />
-            )}
+            <EffortIcon levels={levels} id={currentValue} size={size} />
             <span data-composer-control-label className="min-w-0 truncate text-start">
-              {level?.label ?? triggerLabel}
+              {effortLabel}
             </span>
           </span>
         </TooltipTrigger>
@@ -310,9 +279,14 @@ export const EffortPicker = memo(function EffortPicker(
         {...(isComposerOwned ? composerMenuProps : {})}
         side={props.popupSide ?? "top"}
         align={props.popupAlign ?? "start"}
-        width="md"
+        width={segmented ? "auto" : "md"}
+        className={
+          segmented
+            ? "w-max min-w-[min(20rem,100vw-2rem)] max-w-[min(34rem,100vw-2rem)]"
+            : undefined
+        }
         padding="compact"
-        initialFocus={levelLocked ? true : segmented ? segmentRef : trackRef}
+        initialFocus={levelLocked || !level ? true : segmented ? segmentRef : trackRef}
       >
         {/* reusing the chip's level attribute gives the panel the chip's level tint */}
         <div
@@ -320,65 +294,63 @@ export const EffortPicker = memo(function EffortPicker(
           data-effort-level={shownLevel?.id}
           className="flex flex-col gap-3 py-1"
         >
-          <div className="flex items-center gap-2">
-            {toggleFast ? (
-              <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <button
-                      type="button"
-                      data-slot="effort-fast"
-                      data-fast-status={fastStatus}
-                      aria-pressed={fastOn}
-                      aria-label={fastNote ?? "Fast mode"}
-                      onClick={toggleFast}
-                    />
-                  }
-                >
-                  <ZapIcon aria-hidden="true" className="size-4" />
-                </TooltipTrigger>
-                <TooltipPopup side="top">{fastNote ?? "Fast mode"}</TooltipPopup>
-              </Tooltip>
-            ) : (
-              <span aria-hidden="true" className="size-7 shrink-0" />
-            )}
-            <div className="min-w-0 flex-1 text-center leading-tight">
-              {/* segments already name every level, so only the slider needs the readout */}
-              {segmented ? null : (
-                <div
+          <div className="flex flex-wrap items-center gap-x-1 gap-y-1 sm:gap-x-2">
+            <div className="flex min-w-0 flex-1 items-center gap-2 font-medium text-xs sm:text-sm">
+              <BrainIcon
+                aria-hidden="true"
+                className="hidden size-4 shrink-0 text-muted-foreground sm:block"
+              />
+              {segmented ? (
+                <span className="wrap-anywhere">
+                  {reasoning.label === "Reasoning" ? <T>Reasoning effort</T> : reasoning.label}
+                </span>
+              ) : (
+                <span
                   key={shownLevel?.id}
                   data-slot="effort-level"
-                  className="truncate font-semibold"
+                  className="wrap-anywhere font-semibold"
                   data-ultra={shownLevel?.ultra ? "" : undefined}
                   data-preview={
                     previewIndex !== null && previewIndex !== levelIndex ? "" : undefined
                   }
                 >
                   {shownLevel?.label}
-                </div>
+                </span>
               )}
-              <div className="truncate text-muted-foreground text-xs">{modelName}</div>
             </div>
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <Button
-                    size="icon-sm"
-                    variant="ghost-muted"
-                    aria-label="Reset to default"
-                    disabled={levelLocked || levelIndex === defaultIndex}
-                    onClick={() => {
-                      const defaultLevel = levels[defaultIndex];
-                      if (defaultLevel) selectValue(reasoning, defaultLevel.id);
-                    }}
-                  />
-                }
+            {defaultLevel ? (
+              <Button
+                size="compact"
+                variant="ghost-muted"
+                aria-label="Reset to default"
+                aria-description={defaultLevel.label}
+                disabled={levelLocked || currentValue === defaultLevel.id}
+                onClick={() => selectValue(reasoning, defaultLevel.id)}
               >
-                <RotateCcwIcon />
-              </TooltipTrigger>
-              <TooltipPopup side="top">Reset to default</TooltipPopup>
-            </Tooltip>
+                <T>Reset</T>
+              </Button>
+            ) : null}
+            {toggleFast ? (
+              <label className="flex cursor-pointer items-center gap-1.5 border-l pl-2 text-muted-foreground text-xs sm:pl-3">
+                <ZapIcon
+                  aria-hidden="true"
+                  className={cn(
+                    "hidden size-3.5 sm:block",
+                    fastStatus === "on" && "text-(--fincke-yellow,var(--warning))",
+                  )}
+                />
+                {speedLabel}
+                <Switch
+                  size="sm"
+                  checked={fastOn}
+                  onCheckedChange={toggleFast}
+                  aria-label={speedLabel}
+                  aria-description={fastNote ?? undefined}
+                />
+              </label>
+            ) : null}
           </div>
+          {fastNote ? <p className="text-muted-foreground text-xs">{fastNote}</p> : null}
           {segmented ? (
             <EffortSegments
               levels={levels}
@@ -460,7 +432,7 @@ function SelectOptionControl(props: {
   onChange: (value: string) => void;
 }) {
   const options = selectableProviderOptionChoices(props.descriptor);
-  if (options.length <= 3) {
+  if (options.length <= 3 && options.every((option) => option.label.length <= 8)) {
     return (
       <ToggleGroup
         aria-label={props.descriptor.label}

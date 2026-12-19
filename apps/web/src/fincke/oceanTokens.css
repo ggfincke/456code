@@ -114,27 +114,41 @@ html[data-theme-id="fincke-ocean"] .lucide-git-branch {
   color: var(--fincke-purple);
 }
 
-/* the effort chip warms from teal to red as the level rises; ultra keeps its own gradient */
-html[data-theme-id="fincke-ocean"]
-  :is([data-effort-level="minimal"], [data-effort-level="low"]):not([data-effort-ultra]) {
-  --fincke-effort-tint: var(--fincke-teal);
-}
+/* the same level tint follows the selection from the strip to the composer */
+html[data-theme-id="fincke-ocean"] {
+  [data-effort-level] {
+    --fincke-effort-tint: var(--fincke-teal);
+  }
 
-html[data-theme-id="fincke-ocean"] [data-effort-level="medium"]:not([data-effort-ultra]) {
-  --fincke-effort-tint: var(--fincke-yellow);
-}
+  [data-effort-level="medium"] {
+    --fincke-effort-tint: var(--fincke-blue);
+  }
 
-html[data-theme-id="fincke-ocean"] [data-effort-level="high"]:not([data-effort-ultra]) {
-  --fincke-effort-tint: var(--fincke-orange);
-}
+  [data-effort-level="high"] {
+    --fincke-effort-tint: var(--fincke-orange);
+  }
 
-html[data-theme-id="fincke-ocean"]
-  :is([data-effort-level="xhigh"], [data-effort-level="max"]):not([data-effort-ultra]) {
-  --fincke-effort-tint: var(--fincke-red);
-}
+  [data-effort-level="xhigh"] {
+    --fincke-effort-tint: var(--fincke-red);
+  }
 
-html[data-theme-id="fincke-ocean"]
-  [data-effort-level]
-  :is([data-composer-control-label], [data-slot="effort-bars"], .lucide-brain, .lucide-gauge) {
-  color: var(--fincke-effort-tint, inherit);
+  [data-effort-level="max"] {
+    --fincke-effort-tint: #ee80a5;
+  }
+
+  :is(
+    [data-effort-level="ultra"],
+    [data-effort-level="ultracode"],
+    [data-effort-level="ultrathink"]
+  ) {
+    --fincke-effort-tint: var(--fincke-purple);
+  }
+
+  [data-effort-level="persistent"] {
+    --fincke-effort-tint: var(--fincke-cyan);
+  }
+
+  [data-effort-level] svg.text-current {
+    color: var(--fincke-effort-tint);
+  }
 }
