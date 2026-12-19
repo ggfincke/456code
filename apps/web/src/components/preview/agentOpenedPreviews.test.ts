@@ -1,5 +1,6 @@
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
+  DEFAULT_CLIENT_SETTINGS,
   type DeviceServiceState,
   type EnvironmentId,
   type PreviewSessionSnapshot,
@@ -9,6 +10,7 @@ import {
 import { Atom, AtomRegistry } from "effect/reactivity";
 import { describe, expect, it, vi } from "vite-plus/test";
 
+import * as settings from "../../hooks/useSettings";
 import { browserMiniPlayerSource, usePreviewMiniPlayerStore } from "../../previewMiniPlayerStore";
 import {
   __testing as previewStateTesting,
@@ -324,6 +326,11 @@ describe("startAgentOpenedPreviews", () => {
     setup();
     return { [Symbol.dispose]: startAgentOpenedPreviews() };
   };
+  const enableFloatingPreviews = () =>
+    vi.spyOn(settings, "getClientSettings").mockReturnValue({
+      ...DEFAULT_CLIENT_SETTINGS,
+      browserAutoShowFloatingPreview: true,
+    });
   const navigated = (revision: number, snapshot: PreviewSessionSnapshot) =>
     applyPreviewServerEvent(ref, {
       type: "navigated",
@@ -345,6 +352,7 @@ describe("startAgentOpenedPreviews", () => {
       .map((surface) => surface.id);
 
   it("treats the first list as a baseline and floats tabs opened later", () => {
+    using _settings = enableFloatingPreviews();
     using _following = following();
     reconcilePreviewServerSessions(ref, {
       sessions: [serverTab({ tabId: "tab_restored" })],
@@ -425,6 +433,7 @@ describe("startAgentOpenedPreviews", () => {
   });
 
   it("follows background threads and closes the floating browser when its session ends", () => {
+    using _settings = enableFloatingPreviews();
     using _following = following();
     const other = scopeThreadRef("env-1" as EnvironmentId, ThreadId.make("thread-2"));
     reconcilePreviewServerSessions(other, {
