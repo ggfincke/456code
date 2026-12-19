@@ -48,10 +48,7 @@ The environment issues its own sessions and enforces their capabilities.
   `mcp-client` sessions (except the read-only thread relay and client-pairing routes restricted to
   [peer links](./05_remote.md#peer-links)). Every MCP tool must statically declare its access level in
   [`McpToolAccess.ts`](../../apps/server/src/mcp/McpToolAccess.ts), and thread-only tools must still
-  refuse outside callers in handlers—hiding from tool listings is only discovery. A workflow run
-  picks its own modes, so only a caller at the broadest mode a thread may run in here (full access,
-  or an administrator's ceiling below it) can start or change runs, change what workflows store, or
-  read webhook paths. Narrower callers can still read runs.
+  refuse outside callers in handlers. Hiding a tool from listings only affects discovery.
 - **A project's worktree layout commands run only as a person approved them.** The commands come
   from the project folder's `t3.json` and run as the server's OS user, so each runs only after a
   client session holding `terminal:operate` approved its exact text for that project.

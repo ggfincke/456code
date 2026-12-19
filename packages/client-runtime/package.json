@@ -3,7 +3,6 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./read-aloud": "./src/readAloud.ts",
     "./navigation-entries": {
       "types": "./src/navigationEntries.ts",
       "default": "./src/navigationEntries.ts"
@@ -59,10 +58,6 @@
     "./contract-labels": {
       "types": "./src/contractLabels.ts",
       "default": "./src/contractLabels.ts"
-    },
-    "./workflows": {
-      "types": "./src/workflows.ts",
-      "default": "./src/workflows.ts"
     },
     "./locales": {
       "types": "./src/locales.ts",
@@ -156,10 +151,6 @@
       "types": "./src/unconfirmedSideChatFork.ts",
       "default": "./src/unconfirmedSideChatFork.ts"
     },
-    "./scheduled-task-webhook": {
-      "types": "./src/scheduledTaskWebhook.ts",
-      "default": "./src/scheduledTaskWebhook.ts"
-    },
     "./scheduled-task-time-zone": {
       "types": "./src/scheduledTaskTimeZone.ts",
       "default": "./src/scheduledTaskTimeZone.ts"
@@ -236,10 +227,6 @@
       "types": "./src/providerSubProviders.ts",
       "default": "./src/providerSubProviders.ts"
     },
-    "./voice-input": {
-      "types": "./src/voice-input/index.ts",
-      "default": "./src/voice-input/index.ts"
-    },
     "./t3ToolSummary": {
       "types": "./src/t3ToolSummary.ts",
       "default": "./src/t3ToolSummary.ts"
@@ -267,10 +254,6 @@
     "./text-paste": {
       "types": "./src/textPaste.ts",
       "default": "./src/textPaste.ts"
-    },
-    "./webhook-address": {
-      "types": "./src/webhookAddress.ts",
-      "default": "./src/webhookAddress.ts"
     },
     "./queued-run-edit": {
       "types": "./src/queuedRunEdit.ts",
@@ -786,18 +769,14 @@
     "@t3tools/issue-tracker-linear": "workspace:*",
     "@t3tools/provider-acp-registry": "workspace:*",
     "@t3tools/provider-core": "workspace:*",
-    "@t3tools/provider-fx": "workspace:*",
-    "@t3tools/provider-kiro": "workspace:*",
     "@t3tools/provider-muse": "workspace:*",
     "@t3tools/provider-opencode": "workspace:*",
-    "@t3tools/provider-pi": "workspace:*",
     "@t3tools/secret-provider-definitions": "workspace:*",
     "@t3tools/shared": "workspace:*",
     "@t3tools/source-control-core": "workspace:*",
     "@t3tools/source-control-definitions": "workspace:*",
     "@zip.js/zip.js": "2.25.0",
     "effect": "catalog:",
-    "emojibase-data": "18.0.0",
     "gt-i18n": "2.0.0-samsara.15",
     "jszip": "3.10.1",
     "three": "0.180.0",

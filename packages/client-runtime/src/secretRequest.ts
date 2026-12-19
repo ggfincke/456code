@@ -241,7 +241,7 @@ export function secretRequestSources(
   return configuredSecretSources(providers, resolve);
 }
 
-export function configuredSecretSources(
+function configuredSecretSources(
   providers: ServerSettings["secretProviders"],
   resolve: M = mFallback,
 ): ReadonlyArray<SecretRequestSource> {

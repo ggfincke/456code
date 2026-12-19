@@ -11,10 +11,6 @@
       // Keep vendored reference repositories outside the root project.
       "project": ["*.{js,mjs,cjs,ts,mts,cts}"],
     },
-    "evals": {
-      // The grader loads these answers by path, as the server loads a definitions file.
-      "entry": ["workflow-authoring/fixtures/*.ts"],
-    },
     "scripts": {
       // knip loads its preprocessor through a cli option; native checks, worktree setup, branding
       // and local packaging helpers run directly. electron-builder loads the macOS signer and Linux afterPack hook and
@@ -24,7 +20,7 @@
         "fixtures/*/*.js",
         "knip-schemas.ts",
         "linux-after-pack.ts",
-        "mobile-behavior/fake-fx.ts",
+        "mobile-behavior/scripted-agent.ts",
         "mobile-behavior/run.ts",
         "mobile-native-client.ts",
         // e2e loads its config and the scenarios by path, and starts the app script.
@@ -49,20 +45,13 @@
         "src/cartographerWorker.ts!",
         "src/process-launcher.ts!",
         "scripts/cli.ts",
-        "scripts/fetch-expo-schema.ts",
         // builds usage-archive.json by hand (docs/operations/thin-fork.md)
         "scripts/fincke-import-usage.ts",
         "scripts/probe-claude-fork-local-rollback-replay.ts",
         "scripts/update-test-shard-weights.ts",
         "scripts/verify-background-live.ts",
         "src/provider/testFixtures/*.mjs",
-        // graphqlgen reads its config.
-        "graphql.config.ts",
       ],
-      // The generated operations export every selection's class.
-      "ignoreIssues": {
-        "**/*.graphql.ts": ["exports", "types", "namespaceMembers"],
-      },
       // Keep the transitive Effect runtime pinned for standalone npm installs.
       // the web build prerequisite and native runtime packages stay external
       // the cartographer worker resolves its parser at runtime
@@ -73,10 +62,6 @@
         "dependency-cruiser",
         "ffi-rs",
         "koffi",
-        "speech-rule-engine",
-        "transcribe-cpp",
-        // Required by name inside the cleanup tagger's inline worker.
-        "onnxruntime-node",
       ],
     },
     "apps/desktop": {

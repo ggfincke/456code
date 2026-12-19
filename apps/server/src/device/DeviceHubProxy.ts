@@ -101,14 +101,12 @@ export const upstreamWebSocketConstructor = Layer.effect(
 const proxyWebSocket = Effect.fn("DeviceHubProxy.proxyWebSocket")(function* (
   request: HttpServerRequest.HttpServerRequest,
   upstreamUrl: string,
-  protocols: ReadonlyArray<string> = [],
   headers: Readonly<Record<string, string>> = {},
 ) {
   const transport = NodeHttpServerRequest.toIncomingMessage(request).socket;
   const client = yield* request.upgrade;
   const upstream = yield* Socket.makeWebSocket(upstreamUrl, {
     openTimeout: "10 seconds",
-    ...(protocols.length > 0 ? { protocols: [...protocols] } : {}),
     ...(Object.keys(headers).length > 0 ? { headers: { ...headers } } : {}),
   }).pipe(Effect.provide(upstreamWebSocketConstructor));
   yield* Effect.scoped(
@@ -244,26 +242,12 @@ const handler = Effect.gen(function* () {
       headers: { "cache-control": "no-store, no-transform" },
     });
   }
-  // Hosts with several upstreams (one per cloud session) route and authenticate requests themselves.
-  const routed = ready.upstream ? yield* ready.upstream(hubPath, upstreamSearch) : undefined;
-  if (routed === null) {
-    // A host that ends devices itself (a Simlock lease at its maximum age) may still list a
-    // session on a device it no longer routes; refresh it so every client drops that session.
-    if (ready.devices.endsDevices) yield* devices.retryHost(ready.hostId).pipe(Effect.ignore);
-    return HttpServerResponse.text("Not Found", { status: 404 });
-  }
-  const upstreamUrl = routed?.url ?? `${ready.hub.origin}${hubPath}${search}`;
+  const upstreamUrl = `${ready.hub.origin}${hubPath}${search}`;
   const upstreamHeaders =
-    routed?.headers ??
-    (ready.hub.token === undefined ? undefined : { authorization: `Bearer ${ready.hub.token}` });
+    ready.hub.token === undefined ? undefined : { authorization: `Bearer ${ready.hub.token}` };
   if (upgrade) {
     return yield* Effect.raceFirst(
-      proxyWebSocket(
-        request,
-        upstreamUrl.replace(/^http/, "ws"),
-        routed?.protocols,
-        upstreamHeaders,
-      ),
+      proxyWebSocket(request, upstreamUrl.replace(/^http/, "ws"), upstreamHeaders),
       invalidated.pipe(Effect.as(HttpServerResponse.empty())),
     );
   }

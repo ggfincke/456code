@@ -81,8 +81,6 @@ import * as ProjectHandlers from "./toolkits/project/handlers.ts";
 import { AttachmentToolkit } from "./toolkits/attachment/tools.ts";
 import * as AttachmentHandlers from "./toolkits/attachment/handlers.ts";
 import { ThreadToolkit } from "./toolkits/thread/tools.ts";
-import { WorkflowToolkit } from "./toolkits/workflow/tools.ts";
-import * as WorkflowHandlers from "./toolkits/workflow/handlers.ts";
 import * as ThreadHandlers from "./toolkits/thread/handlers.ts";
 import * as ThreadMetadataMcpService from "./ThreadMetadataMcpService.ts";
 import * as McpSessionRegistry from "./McpSessionRegistry.ts";
@@ -322,11 +320,9 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
   );
   const settingsFlags = serverSettings.getSettings.pipe(
     Effect.map((settings) => ({
-      workflows: settings.workflowsEnabled,
       threadGroups: settings.threadGroupsEnabled,
     })),
     Effect.orElseSucceed(() => ({
-      workflows: false,
       threadGroups: false,
     })),
   );
@@ -406,7 +402,7 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
     );
     if (asked === undefined) return invalidModeLimit;
     const limited = McpInvocationContext.withRuntimeModeCeiling(asked, runtimeModeCeiling);
-    const { workflows, threadGroups } = yield* settingsFlags;
+    const { threadGroups } = yield* settingsFlags;
     if (limited.client?.linked === true && linksDisabled !== undefined) {
       return linkedEnvironmentsOff;
     }
@@ -426,7 +422,6 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
     return {
       ...limited,
       linkedEnvironments: linksDisabled === undefined,
-      workflows,
       threadGroups,
       origin,
       ...(forge === undefined ? {} : { forge }),
@@ -1328,7 +1323,6 @@ export const layerOrchestratorToolkit = toolkitRegistration(
 ).pipe(Layer.provide(OrchestratorMcpService.layer), Layer.provide(ThreadMetadataMcpService.layer));
 
 export const layerThreadToolkit = toolkitRegistration(ThreadToolkit, ThreadHandlers.layer);
-const layerWorkflowToolkit = toolkitRegistration(WorkflowToolkit, WorkflowHandlers.layer);
 
 export const layerMessageToolkit = toolkitRegistration(MessageToolkit, MessageHandlers.layer);
 
@@ -1414,7 +1408,6 @@ export const layerTools = Layer.mergeAll(
   layerPreviewToolkit,
   layerOrchestratorToolkit,
   layerThreadToolkit,
-  layerWorkflowToolkit,
   layerAttachmentToolkit,
   layerProjectRegistration,
   layerEnvironmentToolkit,
@@ -1679,14 +1672,6 @@ export const layerMilestoneEvents = Layer.effectDiscard(
     const events = yield* MilestoneEvents.make;
     for (const options of events.threads) {
       yield* McpServer.registerEvent({ ...options, annotations });
-    }
-    // Listed only while Labs → Workflows is on, since no run can reach them otherwise.
-    const workflowAnnotations = Context.make(
-      McpSchema.EnabledWhen,
-      McpInvocationContext.hiddenUnlessWorkflowEvents,
-    );
-    for (const options of events.workflows) {
-      yield* McpServer.registerEvent({ ...options, annotations: workflowAnnotations });
     }
   }),
 ).pipe(

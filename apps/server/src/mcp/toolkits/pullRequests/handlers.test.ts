@@ -378,11 +378,6 @@ describe("pull request toolkit handlers", () => {
     { url: "https://vcs.example.com/review/123456", number: 123456 },
     { url: "file:///review/123456", repository: "team/project", number: 123456 },
     { url: "https://github.com/team/project/issues/5", repository: "team/project", number: 5 },
-    {
-      url: "https://gitlab.acme.com/team/project/-/issues/5",
-      repository: "team/project",
-      number: 5,
-    },
   ])("rejects an invalid or incomplete URL target %j", (input) =>
     Effect.gen(function* () {
       const harness = yield* makeHarness();
@@ -402,13 +397,13 @@ describe("pull request toolkit handlers", () => {
             remoteName: "origin",
             remoteUrl: "git@code.acme.com:team/project.git",
           },
-          provider: SourceControlProviderKind.make("gitlab"),
+          provider: SourceControlProviderKind.make("github"),
           displayName: "team/project",
         }),
       });
       const error = yield* harness
         .call("link_pull_request", {
-          url: "https://code.acme.com/team/project/-/issues/5",
+          url: "https://code.acme.com/team/project/issues/5",
           repository: "team/project",
           number: 5,
         })
@@ -421,28 +416,28 @@ describe("pull request toolkit handlers", () => {
     Effect.gen(function* () {
       const harness = yield* makeHarness({
         project: makeProject({
-          canonicalKey: "gitlab.com/group/sub/project",
+          canonicalKey: "ghe.company.test/group/project",
           locator: {
             source: "git-remote",
             remoteName: "origin",
-            remoteUrl: "git@gitlab.com:group/sub/project.git",
+            remoteUrl: "git@ghe.company.test:group/project.git",
           },
-          provider: SourceControlProviderKind.make("gitlab"),
-          displayName: "group/sub/project",
+          provider: SourceControlProviderKind.make("github"),
+          displayName: "group/project",
         }),
       });
       const result = yield* harness.call("link_pull_request", {
-        repository: "group/sub/project",
+        repository: "group/project",
         number: 42,
       });
-      expect(result.url).toBe("https://gitlab.com/group/sub/project/-/merge_requests/42");
-      expect(result.host).toBe("gitlab.com");
+      expect(result.url).toBe("https://ghe.company.test/group/project/pull/42");
+      expect(result.host).toBe("ghe.company.test");
       const other = yield* harness.call("link_pull_request", {
-        host: "gitlab.example.test",
+        host: "ghe.example.test",
         repository: "team/repo",
         number: 7,
       });
-      expect(other.url).toBe("https://gitlab.example.test/team/repo/-/merge_requests/7");
+      expect(other.url).toBe("https://ghe.example.test/team/repo/pull/7");
       const onGitHub = yield* harness.call("link_pull_request", {
         host: "github.com",
         repository: "acme/web",
@@ -766,40 +761,6 @@ describe("source control tools", () => {
       expect(commentsOnly.conversation?.truncated).toBe(false);
       const threadsOnly = yield* harness.call("pull_request_read", { include: ["threads"] });
       expect(threadsOnly.conversation?.truncated).toBe(true);
-    }),
-  );
-
-  it.effect("reads an Azure DevOps PR by number at its organization and project", () =>
-    Effect.gen(function* () {
-      const asked: Array<PullRequestRef> = [];
-      const harness = yield* makeHarness({
-        project: makeProject({
-          canonicalKey: "dev.azure.com/contoso/project/_git/repo",
-          locator: {
-            source: "git-remote",
-            remoteName: "origin",
-            remoteUrl: "https://contoso@dev.azure.com/contoso/project/_git/repo",
-          },
-          provider: SourceControlProviderKind.make("azure-devops"),
-          displayName: "contoso/project/_git/repo",
-          owner: "contoso",
-          name: "repo",
-        }),
-        pullRequests: {
-          detail: (ref) => Effect.sync(() => asked.push(ref)).pipe(Effect.as(detail)),
-          activity: () => Effect.succeed(activity),
-        },
-      });
-      const result = yield* harness.call("pull_request_read", { number: 123 });
-      expect(result).toMatchObject({
-        host: "dev.azure.com",
-        repository: "contoso/project/_git/repo",
-        number: 123,
-        url: "https://dev.azure.com/contoso/project/_git/repo/pullrequest/123",
-      });
-      expect(asked).toMatchObject([
-        { host: "dev.azure.com", repository: "contoso/project/_git/repo", number: 123 },
-      ]);
     }),
   );
 

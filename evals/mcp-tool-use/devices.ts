@@ -758,8 +758,8 @@ export const makeDeviceTools = Effect.fn("evaluateMcpToolUse.makeDeviceTools")(f
         // Older refs install the CLI through agentCli; makeWithHosts has none to install.
         ...("agentCli" in service ? { agentCli: Effect.succeed(agentEntry) } : {}),
         list: failing(service.list),
-        open: Effect.fn("DeviceService.DeviceService.open")((input, context) =>
-          failing(service.open(input, context)),
+        open: Effect.fn("DeviceService.DeviceService.open")((input) =>
+          failing(service.open(input)),
         ),
         screenshot: Effect.fn("DeviceService.DeviceService.screenshot")((input) =>
           failing(service.screenshot(input)),

@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import * as Schema from "effect/Schema";
 
-import { DEFAULT_READ_ALOUD_SETTINGS } from "./readAloud.ts";
 import { type CommandId, ProjectId } from "./baseSchemas.ts";
 import {
   ProviderDriverKind,
@@ -185,20 +184,20 @@ describe("ClientSettings quit confirmation", () => {
 
 describe("provider enabled defaults", () => {
   it("resolves instance enabled state with explicit false winning", () => {
-    const pi = ProviderDriverKind.make("pi");
+    const muse = ProviderDriverKind.make("muse");
     const codex = ProviderDriverKind.make("codex");
-    expect(resolveProviderInstanceEnabled({ driver: pi, config: {} })).toBe(false);
+    expect(resolveProviderInstanceEnabled({ driver: muse, config: {} })).toBe(false);
     expect(resolveProviderInstanceEnabled({ driver: codex, config: {} })).toBe(true);
     expect(
       resolveProviderInstanceEnabled({ driver: ProviderDriverKind.make("ollama"), config: {} }),
     ).toBe(true);
-    expect(resolveProviderInstanceEnabled({ driver: pi, enabled: true, config: {} })).toBe(true);
+    expect(resolveProviderInstanceEnabled({ driver: muse, enabled: true, config: {} })).toBe(true);
     expect(resolveProviderInstanceEnabled({ driver: codex, enabled: false, config: {} })).toBe(
       false,
     );
-    expect(resolveProviderInstanceEnabled({ driver: pi, config: { enabled: true } })).toBe(true);
+    expect(resolveProviderInstanceEnabled({ driver: muse, config: { enabled: true } })).toBe(true);
     expect(
-      resolveProviderInstanceEnabled({ driver: pi, enabled: true, config: { enabled: false } }),
+      resolveProviderInstanceEnabled({ driver: muse, enabled: true, config: { enabled: false } }),
     ).toBe(false);
     expect(
       resolveProviderInstanceEnabled({ driver: codex, enabled: false, config: { enabled: true } }),
@@ -328,25 +327,3 @@ describe("server model preferences", () => {
     expect(decodeServerSettingsPatch(input)).toEqual(input);
   });
 });
-
-it.each(["chatgpt", "openai"])(
-  "disables retired %s read aloud without resetting other preferences",
-  (provider) => {
-    const settings = decodeClientSettings({
-      speechCorrectionWord: "correct",
-      readAloud: {
-        ...DEFAULT_READ_ALOUD_SETTINGS,
-        provider,
-        speed: 1.25,
-        backgroundPlayback: false,
-      },
-    });
-    expect(settings.readAloud).toEqual({
-      ...DEFAULT_READ_ALOUD_SETTINGS,
-      provider: "off",
-      speed: 1.25,
-      backgroundPlayback: false,
-    });
-    expect(settings.speechCorrectionWord).toBe("correct");
-  },
-);

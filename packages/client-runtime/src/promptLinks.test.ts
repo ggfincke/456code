@@ -19,23 +19,11 @@ const github = (path: string) => ({
   url: `https://github.com/${path}`,
 });
 
-const forgejoMounted = {
-  host: "forgejo.example.com",
-  path: "a/b/src/branch/owner/repo",
-  url: "https://forgejo.example.com/a/b/src/branch/owner/repo",
-};
-
-const tanstack = {
-  host: "source.tanstack.com",
-  path: "@TanStack/router",
-  url: "https://source.tanstack.com/@TanStack/router",
-};
-
 describe("parseNewThreadLink", () => {
   const parse = (params: Record<string, string>) =>
     parseNewThreadLink(new URLSearchParams(params).toString());
 
-  it("reads a repository by GitHub short form or by any known host's URL", () => {
+  it("reads a repository by GitHub short form or by URL", () => {
     expect(
       parseNewThreadLink(
         "?prompt=Rate+me&repo=https://github.com/pingdotgg/t3code.git&provider=Codex&model=gpt-5",
@@ -62,112 +50,22 @@ describe("parseNewThreadLink", () => {
         "https://github.com/octocat/Hello-World/commit/0123456789abcdef0123456789abcdef01234567",
         github("octocat/Hello-World"),
       ],
-      [
-        "https://bitbucket.org/atlassian/radar/pull-requests/92",
-        {
-          host: "bitbucket.org",
-          path: "atlassian/radar",
-          url: "https://bitbucket.org/atlassian/radar",
-        },
-      ],
-      [
-        "https://gitlab.com/group/sub/project/-/merge_requests/4",
-        {
-          host: "gitlab.com",
-          path: "group/sub/project",
-          url: "https://gitlab.com/group/sub/project",
-        },
-      ],
-      [
-        "https://bitbucket.org/atlassian/python-bitbucket/src/main/README.md",
-        {
-          host: "bitbucket.org",
-          path: "atlassian/python-bitbucket",
-          url: "https://bitbucket.org/atlassian/python-bitbucket",
-        },
-      ],
-      [
-        "https://dev.azure.com/org/project/_git/web.git",
-        {
-          host: "dev.azure.com",
-          path: "org/project/_git/web.git",
-          url: "https://dev.azure.com/org/project/_git/web.git",
-        },
-      ],
-      ...(
-        [
-          "https://cursor.com/codebase/acme/app",
-          "https://cursor.com/codebase/acme/app/tree/main",
-          "https://cursor.com/codebase/acme/app/pull/42",
-          "https://cursor.com/codebase/acme/app/commit/0123456",
-          "https://cursor.com/codebase/acme/app/commit/0123456789abcdef0123456789abcdef01234567",
-        ] as const
-      ).map(
-        (page) =>
-          [
-            page,
-            {
-              host: "origin.cursor.com",
-              path: "acme/app",
-              url: "https://origin.cursor.com/acme/app",
-            },
-          ] as const,
-      ),
-      ...(
-        [
-          "https://forgejo.example.com/a/b/src/branch/owner/repo/commit/0123456789abcdef0123456789abcdef01234567",
-          "https://forgejo.example.com/a/b/src/branch/owner/repo/pulls/1",
-        ] as const
-      ).map((page) => [page, forgejoMounted] as const),
-      [
-        "https://gitlab.com/group/sub/project",
-        {
-          host: "gitlab.com",
-          path: "group/sub/project",
-          url: "https://gitlab.com/group/sub/project",
-        },
-      ],
-      ["https://source.tanstack.com/@TanStack/router", tanstack],
-      [
-        "https://git.cafe/owner/repo",
-        { host: "git.cafe", path: "owner/repo", url: "https://git.cafe/owner/repo" },
-      ],
     ] as const) {
       const link = parse({ prompt: "x", repo });
       expect(link.ok && link.value.kind === "new" && link.value.repository).toEqual(repository);
     }
   });
 
-  it("reads a pull request by GitHub short form or by any known host's URL", () => {
+  it("reads a pull request by GitHub short form or by URL", () => {
     const t3code = { repository: github("pingdotgg/t3code"), number: 42 };
     for (const [pr, pullRequest] of [
       ["pingdotgg/t3code/42", t3code],
       ["pingdotgg/t3code#42", t3code],
       ["https://github.com/pingdotgg/t3code/pull/42/files", t3code],
-      [
-        "https://bitbucket.org/atlassian/python-bitbucket/pull-requests/7/overview",
-        {
-          repository: {
-            host: "bitbucket.org",
-            path: "atlassian/python-bitbucket",
-            url: "https://bitbucket.org/atlassian/python-bitbucket",
-          },
-          number: 7,
-        },
-      ],
-      ["https://source.tanstack.com/TanStack/router/pull/42", { repository: tanstack, number: 42 }],
-      [
-        "https://forgejo.example.com/a/b/src/branch/owner/repo/pulls/1",
-        { repository: forgejoMounted, number: 1 },
-      ],
     ] as const) {
-      const route =
-        { "bitbucket.org": "pull-requests", "forgejo.example.com": "pulls" }[
-          pullRequest.repository.host
-        ] ?? "pull";
       const expected = {
         ...pullRequest,
-        url: `${pullRequest.repository.url}/${route}/${pullRequest.number}`,
+        url: `${pullRequest.repository.url}/pull/${pullRequest.number}`,
       };
       expect(parse({ pr })).toEqual({
         ok: true,
@@ -224,21 +122,6 @@ describe("findPromptLinkProjects", () => {
     expect(ids("me/t3code")).toEqual(["fork"]);
     expect(ids("gitlab/x")).toEqual([]);
   });
-
-  it("matches a Bitbucket checkout cloned over its SSH host", () => {
-    const projects = [
-      { id: "ssh", repositoryIdentity: identity("altssh.bitbucket.org/acme/web") },
-      { id: "github", repositoryIdentity: identity("github.com/acme/web") },
-    ];
-    const repository = {
-      host: "bitbucket.org",
-      path: "Acme/Web",
-      url: "https://bitbucket.org/Acme/Web",
-    };
-    expect(findPromptLinkProjects(projects, repository).map((project) => project.id)).toEqual([
-      "ssh",
-    ]);
-  });
 });
 
 describe("findPromptLinkPullRequestThread", () => {
@@ -276,10 +159,10 @@ describe("findPromptLinkPullRequestThread", () => {
       updatedAt,
       pullRequests: [
         {
-          host: "forgejo.example.com",
+          host: "github.example.com",
           repository: "owner/repo",
           number: 1,
-          url: `${origin}/owner/repo/pulls/1`,
+          url: `${origin}/owner/repo/pull/1`,
           source: "manual",
           linkedAt: "2026-01-01T00:00:00.000Z",
           snapshot: null,
@@ -288,14 +171,14 @@ describe("findPromptLinkPullRequestThread", () => {
       ],
     });
     const parsed = parseNewThreadLink(
-      new URLSearchParams({ pr: "https://forgejo.example.com:3000/owner/repo/pulls/1" }).toString(),
+      new URLSearchParams({ pr: "https://github.example.com:3000/owner/repo/pull/1" }).toString(),
     );
     if (!parsed.ok || parsed.value.kind !== "pull-request") throw new Error("unparsed link");
     const found = findPromptLinkPullRequestThread(
       [
-        thread("port-3000", "2026-01-01T00:00:00.000Z", "https://forgejo.example.com:3000"),
-        thread("port-3001", "2026-01-02T00:00:00.000Z", "https://forgejo.example.com:3001"),
-        thread("default-port", "2026-01-03T00:00:00.000Z", "https://forgejo.example.com"),
+        thread("port-3000", "2026-01-01T00:00:00.000Z", "https://github.example.com:3000"),
+        thread("port-3001", "2026-01-02T00:00:00.000Z", "https://github.example.com:3001"),
+        thread("default-port", "2026-01-03T00:00:00.000Z", "https://github.example.com"),
       ],
       parsed.value.pullRequest,
     );

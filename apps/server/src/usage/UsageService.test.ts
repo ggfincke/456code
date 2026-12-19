@@ -271,7 +271,6 @@ const layerService = (input: {
       Layer.succeed(HostProcess.Environment, {
         HOME: input.home,
         GROK_HOME: NodePath.join(input.home, "grok"),
-        PI_CODING_AGENT_DIR: NodePath.join(input.home, "pi"),
         OPENCODE_DATA_DIR: NodePath.join(input.home, "opencode"),
         ANTIGRAVITY_DATA_DIR: NodePath.join(input.home, "antigravity"),
         XDG_CONFIG_HOME: NodePath.join(input.home, "config"),
@@ -657,194 +656,6 @@ describe("UsageService", () => {
                   output_cost_per_token_priority: 2,
                   input_cost_per_token_ultrafast: 0,
                   output_cost_per_token_ultrafast: 6,
-                },
-              },
-            }),
-          ),
-        );
-      }),
-  );
-
-  it.effect(
-    "reads Pi per-model usage and auxiliary costs once across forks and repeated entries",
-    () =>
-      Effect.gen(function* () {
-        const { home, settings } = yield* setup;
-        const dir = NodePath.join(home, "pi", "sessions", "project");
-        const usage = {
-          input: 10,
-          output: 5,
-          cacheRead: 20,
-          cacheWrite: 3,
-          reasoning: 2,
-          totalTokens: 38,
-          cost: { input: 0.1, output: 0.2, cacheRead: 0.3, cacheWrite: 0.4, total: 1 },
-        };
-        const parent = {
-          type: "message",
-          id: "a123abcd",
-          parentId: null,
-          timestamp: "2026-08-01T10:00:00Z",
-          message: {
-            role: "assistant",
-            provider: "anthropic",
-            model: "requested-model",
-            responseModel: "actual-model",
-            usage,
-          },
-        };
-        const auxiliary = [
-          {
-            type: "message",
-            id: "tool",
-            message: { role: "toolResult", toolName: "classify", usage },
-          },
-          {
-            type: "message",
-            id: "image",
-            message: {
-              role: "toolResult",
-              toolName: "image",
-              usage: { ...usage, input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-            },
-          },
-          { type: "compaction", id: "compact", usage },
-          { type: "branch_summary", id: "summary", usage },
-        ].map((entry) => ({ ...entry, timestamp: "2026-08-01T11:00:00Z" }));
-        yield* Effect.promise(async () => {
-          await NodeFSP.mkdir(dir, { recursive: true });
-          await NodeFSP.writeFile(
-            NodePath.join(dir, "parent.jsonl"),
-            [
-              { type: "session", id: "parent" },
-              parent,
-              ...auxiliary,
-              {
-                type: "usage",
-                id: "warm",
-                timestamp: "2026-08-01T12:00:00Z",
-                kind: "cache_warm",
-                provider: "openai",
-                model: "actual-model",
-                usage: { ...usage, cost: { ...usage.cost, total: 0 } },
-              },
-            ]
-              .map((line) => encodeUnknownJsonString(line))
-              .join("\n") + "\n",
-          );
-          await NodeFSP.writeFile(
-            NodePath.join(dir, "fork.jsonl"),
-            [
-              { type: "session", id: "fork", parentSession: NodePath.join(dir, "parent.jsonl") },
-              { ...parent, parentId: "relinked" },
-              parent,
-              ...auxiliary,
-              {
-                ...parent,
-                timestamp: "2026-08-01T13:00:00Z",
-                message: { ...parent.message, provider: "openai", responseModel: "another-model" },
-              },
-              { type: "get_session_stats", usage: { ...usage, cost: { total: 1000 } } },
-            ]
-              .map((line) => encodeUnknownJsonString(line))
-              .join("\n") + "\n",
-          );
-        });
-        yield* Effect.gen(function* () {
-          const service = yield* UsageService.make;
-          const first = yield* service.readSummary(WINDOW);
-          const pi = first.buckets.filter((bucket) => bucket.provider === "pi");
-          assert.strictEqual(
-            pi.reduce((total, bucket) => total + bucket.costUsd, 0),
-            44,
-          );
-          assert.strictEqual(
-            pi.reduce((total, bucket) => total + totalTokens(bucket.totals), 0),
-            228,
-          );
-          assert.deepStrictEqual(pi.map((bucket) => bucket.model).sort(), [
-            "Tools/summaries",
-            "anthropic/actual-model",
-            "openai/actual-model",
-            "openai/another-model",
-          ]);
-          const assistant = pi.find((bucket) => bucket.model === "anthropic/actual-model");
-          assert.deepStrictEqual(assistant?.totals, {
-            uncachedInputTokens: 10,
-            outputTokens: 5,
-            cachedInputTokens: 20,
-            cacheCreationTokens: 3,
-            reasoningTokens: 2,
-          });
-          assert.strictEqual(assistant?.costSource, "providerReported");
-          assert.approximately(assistant?.categoryCostUsd?.input ?? NaN, 10 / 38, 1e-6);
-          assert.approximately(assistant?.categoryCostUsd?.cacheRead ?? NaN, 2 / 38, 1e-6);
-          assert.approximately(assistant?.categoryCostUsd?.cacheWrite ?? NaN, 6 / 38, 1e-6);
-          assert.approximately(assistant?.categoryCostUsd?.output ?? NaN, 20 / 38, 1e-6);
-          assert.strictEqual(assistant?.cacheSavingsUsd, 18);
-          const warm = pi.find((bucket) => bucket.model === "openai/actual-model");
-          assert.strictEqual(warm?.costSource, "modelPriced");
-          assert.strictEqual(warm?.costUsd, 38);
-          assert.deepStrictEqual(warm?.categoryCostUsd, {
-            input: 10,
-            cacheRead: 2,
-            cacheWrite: 6,
-            output: 20,
-          });
-          assert.strictEqual(warm?.cacheSavingsUsd, 18);
-          assert.strictEqual(
-            first.sources.filter((source) => source.fingerprint.provider === "pi").length,
-            1,
-          );
-          yield* Effect.promise(() =>
-            NodeFSP.appendFile(
-              NodePath.join(dir, "fork.jsonl"),
-              encodeUnknownJsonString({
-                ...parent,
-                id: "new",
-                timestamp: "2026-08-01T14:00:00Z",
-                message: { ...parent.message, responseModel: "latest-model" },
-              }) + "\n",
-            ),
-          );
-          const grown = yield* service.readSummary(WINDOW);
-          assert.strictEqual(
-            grown.buckets
-              .filter((bucket) => bucket.provider === "pi")
-              .reduce((total, bucket) => total + bucket.costUsd, 0),
-            45,
-          );
-          yield* service.awaitPersisted;
-          const restarted = yield* UsageService.make;
-          assert.deepStrictEqual((yield* restarted.readSummary(WINDOW)).buckets, grown.buckets);
-        }).pipe(
-          Effect.scoped,
-          Effect.provide(
-            layerService({
-              prefix: "usage-pi-fork",
-              home,
-              ratesDocument: {
-                "actual-model": {
-                  input_cost_per_token: 1,
-                  output_cost_per_token: 4,
-                  cache_read_input_token_cost: 0.1,
-                  cache_creation_input_token_cost: 2,
-                },
-              },
-              settings: {
-                ...settings,
-                providerInstances: {
-                  ...withDefaultInstances(settings, "pi").providerInstances,
-                  [ProviderInstanceId.make("pi-extra")]: {
-                    driver: ProviderDriverKind.make("pi"),
-                    environment: [
-                      {
-                        name: "PI_CODING_AGENT_DIR",
-                        value: NodePath.join(home, "pi"),
-                        sensitive: false,
-                      },
-                    ],
-                  },
                 },
               },
             }),
@@ -2584,7 +2395,7 @@ describe("UsageService", () => {
         const secretToken = "sk-ant-super-secret-usage-test-token";
         const cursorSecret = "cur_live_secret_account_key_1";
         const mcpSecret = "mcp-header-super-secret-value";
-        const piSessionDir = NodePath.join(home, "pi-custom-sessions");
+        const codexHome = NodePath.join(home, "codex-custom");
         const settingsWithSecrets = {
           ...settings,
           providerInstances: {
@@ -2601,10 +2412,11 @@ describe("UsageService", () => {
                 },
               ],
             },
-            [ProviderInstanceId.make("pi")]: {
-              driver: ProviderDriverKind.make("pi"),
+            [ProviderInstanceId.make("codex")]: {
+              driver: ProviderDriverKind.make("codex"),
               enabled: true,
-              config: { launchArgs: `--session-dir ${piSessionDir} --no-mcp` },
+              environment: [{ name: "CODEX_HOME", value: codexHome, sensitive: false }],
+              config: { launchArgs: "--no-mcp" },
             },
             [ProviderInstanceId.make("cursor")]: {
               driver: ProviderDriverKind.make("cursor"),
@@ -2649,7 +2461,7 @@ describe("UsageService", () => {
           assert.notInclude(persistedText, cursorSecret);
           assert.notInclude(persistedText, mcpSecret);
           assert.notInclude(persistedText, "--no-mcp");
-          assert.include(persistedText, piSessionDir);
+          assert.include(persistedText, codexHome);
           assert.include(persistedText, "sha256:");
 
           // Restart serves provisional directly from usage-summary-cache-v1.json with refreshing: true.
@@ -2691,22 +2503,25 @@ describe("UsageService", () => {
         yield* TestClock.setTime(Date.parse("2026-08-02T15:00:00Z"));
         const { transcript, settings, home } = yield* setup;
         const sharedDir = NodePath.join(home, "claude", "projects");
-        const piTranscript = NodePath.join(sharedDir, "proj", "pi-session.jsonl");
+        const codexTranscript = NodePath.join(sharedDir, "proj", "codex-session.jsonl");
+        const codexHome = NodePath.join(home, "codex-custom");
+        yield* Effect.promise(async () => {
+          await NodeFSP.mkdir(codexHome, { recursive: true });
+          await NodeFSP.symlink(sharedDir, NodePath.join(codexHome, "sessions"), "junction");
+        });
         yield* Effect.promise(async () => {
           await NodeFSP.writeFile(transcript, claudeLine(1, 5));
           await NodeFSP.writeFile(
-            piTranscript,
+            codexTranscript,
             [
-              { type: "session", id: "pi-session" },
+              { type: "session_meta", payload: { id: "codex-session" } },
+              { type: "turn_context", payload: { model: "gpt-6-astra" } },
               {
-                type: "message",
-                id: "pi-msg-1",
+                type: "event_msg",
                 timestamp: "2026-08-01T10:00:00Z",
-                message: {
-                  role: "assistant",
-                  provider: "anthropic",
-                  model: "claude-fable-5",
-                  usage: { input: 10, output: 11 },
+                payload: {
+                  type: "token_count",
+                  info: { last_token_usage: { input_tokens: 10, output_tokens: 11 } },
                 },
               },
             ]
@@ -2715,15 +2530,13 @@ describe("UsageService", () => {
           );
         });
         const sharedSettings = {
-          ...withDefaultInstances(settings, "pi"),
+          ...withDefaultInstances(settings, "codex"),
           providerInstances: {
-            ...withDefaultInstances(settings, "pi").providerInstances,
-            [ProviderInstanceId.make("pi")]: {
-              driver: ProviderDriverKind.make("pi"),
+            ...withDefaultInstances(settings, "codex").providerInstances,
+            [ProviderInstanceId.make("codex")]: {
+              driver: ProviderDriverKind.make("codex"),
               enabled: true,
-              environment: [
-                { name: "PI_CODING_AGENT_SESSION_DIR", value: sharedDir, sensitive: false },
-              ],
+              environment: [{ name: "CODEX_HOME", value: codexHome, sensitive: false }],
             },
           },
         };
@@ -2756,11 +2569,11 @@ describe("UsageService", () => {
         assert.strictEqual(totalOutputTokens(strict), 25);
         assert.isTrue(
           strict.buckets.some((bucket) => bucket.provider === "claude"),
-          "Claude usage must remain present when sharing a directory with Pi",
+          "Claude usage must remain present when sharing a directory with Codex",
         );
         assert.isTrue(
-          strict.buckets.some((bucket) => bucket.provider === "pi"),
-          "Pi usage must remain present when sharing a directory with Claude",
+          strict.buckets.some((bucket) => bucket.provider === "codex"),
+          "Codex usage must remain present when sharing a directory with Claude",
         );
       }),
   );

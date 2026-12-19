@@ -15,12 +15,16 @@ import { sourceControlDefinitions } from "./sourceControlDefinitions.ts";
 export const SOURCE_CONTROL_HOST_SECRET_FIELDS: ReadonlyMap<
   string,
   ReadonlyArray<string>
-> = new Map(
-  sourceControlDefinitions.definitions.flatMap((definition) => {
+> = new Map<string, ReadonlyArray<string>>([
+  ...sourceControlDefinitions.definitions.flatMap((definition) => {
     const fields = definition.settings ? secretSettingsFields(definition.settings) : [];
     return fields.length > 0 ? [[definition.kind, fields] as const] : [];
   }),
-);
+  // keep masking stored credentials for retired drivers.
+  ["bitbucket", ["accessToken", "apiToken"]],
+  ["gitcafe", ["token"]],
+  ["tanstack-source", ["tokens"]],
+]);
 
 export interface SourceControlHostSecretSlot {
   readonly kind: string;
@@ -104,27 +108,11 @@ const collectUsageLimitSecretReferences = (
     isSecretReference(managementKey) ? [managementKey] : [],
   );
 
-const collectDeviceHostSecretReferences = (
-  settings: Pick<ServerSettings, "easDeviceHosts" | "simlockDeviceHosts">,
-): ReadonlyArray<SecretReference> =>
-  [
-    ...settings.easDeviceHosts.map(({ accessToken }) => accessToken),
-    ...settings.simlockDeviceHosts.map(({ agentToken }) => agentToken),
-  ].filter(isSecretReference);
-
 /** Settings that cannot be read clear every cached secret, so a refresh never keeps a stale one. */
 export const invalidateSettingsSecrets = Effect.fn("SettingsSecrets.invalidate")(function* <E>(
   resolver: SecretResolver.SecretResolver["Service"],
   settings: Effect.Effect<
-    Pick<
-      ServerSettings,
-      | "sourceControlHosts"
-      | "usageLimitSources"
-      | "textGenerators"
-      | "easDeviceHosts"
-      | "simlockDeviceHosts"
-      | "cloudSpeechCredentials"
-    >,
+    Pick<ServerSettings, "sourceControlHosts" | "usageLimitSources" | "textGenerators">,
     E
   >,
 ) {
@@ -135,8 +123,6 @@ export const invalidateSettingsSecrets = Effect.fn("SettingsSecrets.invalidate")
       ...Object.values(current.textGenerators).flatMap(({ apiKey }) =>
         isSecretReference(apiKey) ? [apiKey] : [],
       ),
-      ...collectDeviceHostSecretReferences(current),
-      ...Object.values(current.cloudSpeechCredentials).filter(isSecretReference),
     ]),
     Effect.orElseSucceed(() => undefined),
   );

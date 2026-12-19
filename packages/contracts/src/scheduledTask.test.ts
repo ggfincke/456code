@@ -21,13 +21,3 @@ describe("ScheduledTaskSchedule", () => {
     }
   });
 });
-
-it.each(["literal", "{{body.bad", "{{unknown.field}}"])(
-  "rejects invalid dedupe template %s",
-  (replayKey) => {
-    expect(() => decodeUpsertSchedule({ type: "webhook", dedupe: { replayKey } })).toThrow();
-    expect(() =>
-      decodeUpsertSchedule({ type: "webhook", dedupe: { coalesceKey: replayKey } }),
-    ).toThrow();
-  },
-);

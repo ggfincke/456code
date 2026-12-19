@@ -1060,13 +1060,6 @@ describe("PullRequestSyncReactor", () => {
       linked: [124],
     },
     {
-      name: "a GitLab merge request",
-      input: "glab mr create --fill --yes",
-      output:
-        "!3 Fix the thing (feature)\n https://gitlab.com/owner/repository/-/merge_requests/3\n",
-      linked: [3],
-    },
-    {
       name: "a create whose quoted heredoc body has a lone quote and mentions a listing command",
       input:
         'gh pr create --title "x" --body "$(cat <<\'EOF\'\nA 5" margin; see gh pr status\nuses gh api\nEOF\n)"',

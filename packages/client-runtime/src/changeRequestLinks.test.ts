@@ -158,21 +158,4 @@ describe("projectChangeRequestUrl", () => {
       "https://github.com/acme/other/pull/42",
     );
   });
-
-  it("builds the project's own Azure repository from its full path, not its short selector", () => {
-    const azure: RepositoryIdentity = {
-      canonicalKey: "dev.azure.com/org/project/_git/web",
-      provider: SourceControlProviderKind.make("azure-devops"),
-      owner: "org",
-      name: "web",
-      locator: {
-        source: "git-remote",
-        remoteName: "origin",
-        remoteUrl: "https://dev.azure.com/org/project/_git/web",
-      },
-    };
-    expect(projectChangeRequestUrl(azure, "web", 42)).toBe(
-      "https://dev.azure.com/org/project/_git/web/pullrequest/42",
-    );
-  });
 });

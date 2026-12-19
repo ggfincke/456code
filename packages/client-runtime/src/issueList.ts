@@ -406,7 +406,7 @@ export function issueProjectChoiceKey(environmentId: EnvironmentId, projectId: P
 
 /**
  * One choice per project on an issues-capable environment: projects on one repository can read
- * different Linear or Jira bindings, and scratch projects stay since Settings can bind one.
+ * different Linear bindings, and scratch projects stay since Settings can bind one.
  */
 export function issueProjectChoices<Project extends IssueFilterProject>(
   projects: ReadonlyArray<Project>,
