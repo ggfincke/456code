@@ -184,6 +184,10 @@ export interface Preferences {
   readonly lastThreadProject?: typeof ThreadProject.Type;
   /** The model the last cross-check ran on, preselected for the next one. */
   readonly crossCheckModel?: ModelSelection;
+  /** Models the last `/consult` ran with, preselected for the next one. */
+  readonly consultationConsultModels?: ReadonlyArray<ModelSelection>;
+  /** Models the last `/debate` ran with, preselected for the next one. */
+  readonly consultationDebateModels?: ReadonlyArray<ModelSelection>;
   readonly modelFavorites?: ReadonlyArray<{
     readonly provider: ProviderInstanceId;
     readonly model: string;
@@ -284,6 +288,8 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     useLastProjectForNewThreads?: boolean;
     lastThreadProject?: typeof ThreadProject.Type;
     crossCheckModel?: ModelSelection;
+    consultationConsultModels?: ReadonlyArray<ModelSelection>;
+    consultationDebateModels?: ReadonlyArray<ModelSelection>;
     modelFavorites?: Preferences["modelFavorites"];
     threadListSettledShelfExpanded?: boolean;
     threadListSnoozedShelfExpanded?: boolean;
@@ -442,6 +448,13 @@ function sanitizePreferences(parsed: Preferences): Preferences {
   }
   if (isModelSelection(parsed.crossCheckModel)) {
     preferences.crossCheckModel = parsed.crossCheckModel;
+  }
+  if (Array.isArray(parsed.consultationConsultModels)) {
+    preferences.consultationConsultModels =
+      parsed.consultationConsultModels.filter(isModelSelection);
+  }
+  if (Array.isArray(parsed.consultationDebateModels)) {
+    preferences.consultationDebateModels = parsed.consultationDebateModels.filter(isModelSelection);
   }
   if (Array.isArray(parsed.modelFavorites)) {
     preferences.modelFavorites = parsed.modelFavorites.filter(

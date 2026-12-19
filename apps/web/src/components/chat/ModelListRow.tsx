@@ -1,11 +1,12 @@
 import { type ProviderDriverKind, type ProviderInstanceId } from "@t3tools/contracts";
 import { T, useGT } from "gt-react";
-import { memo } from "react";
+import { memo, type ReactNode } from "react";
 import { CheckIcon, StarIcon } from "lucide-react";
 import { getDisplayModelName } from "./providerIconUtils";
 import { ComboboxItem } from "../ui/combobox";
 import { Button } from "../ui/button";
 import { Badge } from "../ui/badge";
+import { CheckboxMark } from "../ui/checkbox";
 import { Kbd } from "../ui/kbd";
 import { cn } from "~/lib/utils";
 import { modelPickerModelKey } from "./modelPickerKeys";
@@ -35,6 +36,10 @@ export const ModelListRow = memo(function ModelListRow(props: {
   disabledReason?: string | null;
   /** A short trailing label, such as who used this model last. */
   note?: string | null;
+  /** Leads with a checkbox in place of the trailing check, for pickers that gather several models. */
+  checkbox?: boolean;
+  /** A control after the note; clicks and keys stay with it, not the row. */
+  trailing?: ReactNode;
   onToggleFavorite: (instanceId: ProviderInstanceId, slug: string) => void;
 }) {
   const gt = useGT();
@@ -57,6 +62,7 @@ export const ModelListRow = memo(function ModelListRow(props: {
           "data-disabled:pointer-events-auto data-disabled:cursor-not-allowed",
       )}
     >
+      {props.checkbox ? <CheckboxMark checked={props.isSelected} /> : null}
       {/* One row shape in every tab: the logo names the provider, so Favorites needs no second line. */}
       <ProviderInstanceIcon
         driverKind={props.driverKind}
@@ -83,7 +89,9 @@ export const ModelListRow = memo(function ModelListRow(props: {
           {/* The logo is decorative, so name the provider for screen readers. */}
           <span className="sr-only">, {props.providerDisplayName}</span>
         </div>
-        {props.isSelected ? <CheckIcon className="size-3.5 shrink-0" aria-hidden="true" /> : null}
+        {props.isSelected && !props.checkbox ? (
+          <CheckIcon className="size-3.5 shrink-0" aria-hidden="true" />
+        ) : null}
         {props.subProvider ? (
           <span className="min-w-0 shrink truncate text-xs text-muted-foreground/70">
             {props.subProvider}
@@ -106,6 +114,18 @@ export const ModelListRow = memo(function ModelListRow(props: {
 
       <div className="flex shrink-0 items-center gap-1.5">
         {props.note ? <span className="text-2xs text-muted-foreground">{props.note}</span> : null}
+        {props.trailing ? (
+          <span
+            className="flex items-center"
+            onClick={(event) => event.stopPropagation()}
+            onPointerDown={(event) => event.stopPropagation()}
+            onKeyDown={(event) => {
+              if (event.key !== "Escape") event.stopPropagation();
+            }}
+          >
+            {props.trailing}
+          </span>
+        ) : null}
         <SharedTooltipTrigger
           render={
             <Button

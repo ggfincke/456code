@@ -362,6 +362,17 @@ import { promptSuggestionToAccept, usePromptSuggestion } from "./usePromptSugges
 import { useFreshSessionArmed } from "./freshSessionArms";
 import type { CrossCheckPick } from "@t3tools/client-runtime/cross-check";
 import { CrossCheckPicker, type CrossCheckPickerTarget } from "../../fincke/CrossCheckPicker";
+import {
+  ConsultationPicker,
+  offeredParticipants,
+  rememberConsultationPick,
+  type ConsultationPick,
+  type ConsultationPickerTarget,
+} from "../../fincke/ConsultationPicker";
+import {
+  consultationMinimum,
+  type ConsultationCommand,
+} from "@t3tools/client-runtime/consultation";
 
 function consumePasteAsTextShortcut(deadline: { current: number }): boolean {
   const armed = Date.now() <= deadline.current;
@@ -418,6 +429,11 @@ export interface ChatComposerHandle {
   toggleModelPicker: () => void;
   /** Opens the checker picker, over the model control by default; false where none can start. */
   openCrossCheck: (target?: CrossCheckPickerTarget) => boolean;
+  /**
+   * The models a `/consult` or `/debate` names, when they are offered and enough; otherwise
+   * opens the picker seeded with the offered ones and returns null.
+   */
+  resolveConsultation: (command: ConsultationCommand) => ReadonlyArray<ModelSelection> | null;
   openControl: (command: KeybindingCommand) => void;
   isModelPickerOpen: () => boolean;
   isCaretAtStart: () => boolean;
@@ -501,6 +517,8 @@ export interface ChatComposerProps {
   sideChatDisabledReason?: string | null;
   /** Runs the picked cross-check; absent where none can start. */
   onCrossCheckPick?: ((pick: CrossCheckPick) => void) | undefined;
+  /** Sends the draft's `/consult` or `/debate` with the picked models; absent where none can run. */
+  onConsultationPick?: ((pick: ConsultationPick) => void) | undefined;
   /** Arms a fresh session for the next message; absent where `/clear` is unavailable. */
   onFreshSession?: (() => void) | undefined;
   environmentUnavailable: {
@@ -1289,6 +1307,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const [isComposerPrimaryActionsCompact, setIsComposerPrimaryActionsCompact] = useState(false);
   const [isComposerModelPickerOpen, setIsComposerModelPickerOpen] = useState(false);
   const [crossCheckTarget, setCrossCheckTarget] = useState<CrossCheckPickerTarget | null>(null);
+  const [consultationTarget, setConsultationTarget] = useState<ConsultationPickerTarget | null>(
+    null,
+  );
   const isMobileViewport = useMediaQuery("max-sm");
   const isSoftwareKeyboardOpen = useSoftwareKeyboardOpen();
   const [isComposerFocused, setIsComposerFocused] = useState(false);
@@ -1420,6 +1441,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     sideChatAvailable: props.sideChatAvailable === true,
     sideChatDisabledReason: props.sideChatDisabledReason ?? null,
     crossCheckAvailable: props.onCrossCheckPick !== undefined,
+    consultationsAvailable: props.onConsultationPick !== undefined,
     freshSessionAvailable: props.onFreshSession !== undefined,
     compactSlashCommandAvailable,
     selectedProvider,
@@ -2143,8 +2165,15 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         }
         return;
       }
-      if (item.command === "side" || item.command === "btw" || item.command === "crosscheck") {
-        if (item.command !== "crosscheck" && props.sideChatDisabledReason) return;
+      if (
+        item.command === "side" ||
+        item.command === "btw" ||
+        item.command === "crosscheck" ||
+        item.command === "consult" ||
+        item.command === "debate"
+      ) {
+        if ((item.command === "side" || item.command === "btw") && props.sideChatDisabledReason)
+          return;
         const applied = applyPromptReplacement(
           trigger.rangeStart,
           trigger.rangeEnd,
@@ -2647,6 +2676,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const composerMenusClosed = composerControlsHidden || hiddenThread;
   if (hiddenThread && crossCheckTarget !== null) {
     setCrossCheckTarget(null);
+  }
+  if (hiddenThread && consultationTarget !== null) {
+    setConsultationTarget(null);
   }
   if (composerMenusClosed && isComposerModelPickerOpen) {
     setIsComposerModelPickerOpen(false);
@@ -3538,6 +3570,34 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     return true;
   });
 
+  const closeConsultationStable = useStableCallback(() => setConsultationTarget(null));
+  const resolveConsultationStable = useStableCallback((command: ConsultationCommand) => {
+    if (command.mode === "continue") return [];
+    const named = offeredParticipants(command.participants, modelOptionsByInstance);
+    if (
+      !command.unresolved?.length &&
+      named.length === command.participants.length &&
+      named.length >= consultationMinimum(command.mode)
+    ) {
+      rememberConsultationPick({ mode: command.mode, participants: named });
+      return named;
+    }
+    setConsultationTarget({
+      missing: [
+        ...(command.unresolved ?? []),
+        ...command.participants
+          .filter((item) => !named.includes(item))
+          .map((item) => item.instanceId + "/" + item.model),
+      ],
+      mode: command.mode,
+      seed: named,
+      anchor:
+        composerFormRef.current?.querySelector("[data-chat-provider-model-picker]") ??
+        composerFormRef.current,
+    });
+    return null;
+  });
+
   const composerBelongsToThread = (threadRef: ScopedThreadRef) =>
     threadRef.environmentId === environmentId && threadRef.threadId === activeThreadId;
 
@@ -3683,6 +3743,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         }
       },
       openCrossCheck: openCrossCheckStable,
+      resolveConsultation: resolveConsultationStable,
       openControl: (command) => {
         if (composerBlurFrameRef.current !== null) {
           window.cancelAnimationFrame(composerBlurFrameRef.current);
@@ -3866,6 +3927,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       isComposerModelPickerOpen,
       openModelPickerStable,
       openCrossCheckStable,
+      resolveConsultationStable,
       readComposerSnapshotStable,
       resetComposerTrigger,
       setComposerTrigger,
@@ -4039,6 +4101,22 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           onOpenProviderSetup={onOpenProviderSetup}
           getModelDisabledReason={getModelDisabledReason}
           onPick={props.onCrossCheckPick}
+        />
+      ) : null}
+      {props.onConsultationPick ? (
+        <ConsultationPicker
+          target={consultationTarget}
+          onClose={closeConsultationStable}
+          environmentId={environmentId}
+          workspaceCwd={gitCwd}
+          instanceEntries={providerInstanceEntries}
+          modelOptionsByInstance={modelOptionsByInstance}
+          keybindings={keybindings}
+          terminalOpen={terminalOpen}
+          planModeEnabled={settings.planModeEnabled}
+          threadSelection={selectedModelSelection}
+          onOpenProviderSetup={onOpenProviderSetup}
+          onPick={props.onConsultationPick}
         />
       ) : null}
       <ComposerBanner.Dock>

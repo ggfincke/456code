@@ -1,3 +1,4 @@
+import { isConsultationCommandName } from "@t3tools/client-runtime/consultation";
 import { threadPullRequestKeyOf } from "@t3tools/client-runtime/thread-pull-requests";
 import * as Dialog from "../../components/ui/Dialog";
 import type {
@@ -129,6 +130,7 @@ export function buildComposerSlashCommandItems(
     readonly offersFreshSession?: boolean;
     readonly offersSideChat?: boolean;
     readonly offersCrossCheck?: boolean;
+    readonly offersConsultation?: boolean;
     readonly allowInteractionMode?: boolean;
     readonly selectedProviderStatus: Pick<
       ServerProvider,
@@ -188,6 +190,21 @@ export function buildComposerSlashCommandItems(
       description: resolve(msg("Fork this thread and have another model check it")),
     });
   }
+  if (input.offersConsultation) {
+    for (const [command, description] of [
+      ["consult", resolve(msg("Consult other models independently"))],
+      ["debate", resolve(msg("Have models debate and rebut each other"))],
+    ] as const) {
+      if (!command.includes(query)) continue;
+      items.push({
+        id: `cmd:${command}`,
+        type: "slash-command",
+        command,
+        label: `/${command}`,
+        description,
+      });
+    }
+  }
   if (input.offersFreshSession && "clear".includes(query)) {
     items.push({
       id: "cmd:clear",
@@ -198,8 +215,10 @@ export function buildComposerSlashCommandItems(
     });
   }
   for (const command of input.selectedProviderStatus?.slashCommands ?? []) {
-    if (!command.name.toLowerCase().includes(query)) continue;
+    const normalizedCommand = command.name.toLowerCase();
+    if (!normalizedCommand.includes(query)) continue;
     if (command.name === "clear" && input.offersFreshSession) continue;
+    if (isConsultationCommandName(normalizedCommand)) continue;
     if (command.name === "compact" && !input.hasCompactableConversation) continue;
     if (command.name === USAGE_LIMITS_COMMAND.name && input.offersUsageLimits && !input.hasThread) {
       continue;
@@ -326,6 +345,7 @@ export function useComposerCommandMenu({
   onFreshSession,
   offersSideChat = false,
   offersCrossCheck = false,
+  offersConsultation = false,
 }: {
   readonly draftMessage: string;
   readonly ownerKey: string | null;
@@ -357,6 +377,7 @@ export function useComposerCommandMenu({
   readonly onFreshSession?: () => void;
   readonly offersSideChat?: boolean;
   readonly offersCrossCheck?: boolean;
+  readonly offersConsultation?: boolean;
 }) {
   const gt = useGT();
   const messages = useMessages();
@@ -467,6 +488,7 @@ export function useComposerCommandMenu({
           offersFreshSession: onFreshSession !== undefined,
           offersSideChat,
           offersCrossCheck,
+          offersConsultation,
           allowInteractionMode: onUpdateInteractionMode !== undefined,
           selectedProviderStatus: selectedProviderStatus
             ? {
@@ -484,6 +506,7 @@ export function useComposerCommandMenu({
 
       const skillItems = visibleSkills
         .flatMap((skill) => {
+          if (isConsultationCommandName(skill.name)) return [];
           const score = scoreSlashSkillQuery(skill, q);
           return score === null ? [] : [{ skill, score }];
         })

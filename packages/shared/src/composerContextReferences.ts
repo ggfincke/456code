@@ -3,6 +3,7 @@ import {
   ComposerContextId,
   type ComposerContextKind,
   type ComposerContextRecord,
+  type ConsultationContextRecord,
   type CrossCheckContextRecord,
   type ElementContextDetails,
   type EnvironmentId,
@@ -369,6 +370,26 @@ function formatElementDetails(element: ElementContextDetails): string[] {
   return lines;
 }
 
+function consultationRequest(record: ConsultationContextRecord, note: string): string {
+  const { mode, participants, contextId: requestId } = record;
+  const start = mode === "continue" ? { mode, requestId } : { mode, requestId, participants };
+  return [
+    mode === "continue"
+      ? "Continue the latest completed debate here for exactly one more round. Keep the panel and topic."
+      : mode === "debate"
+        ? "Run independent openings and one rebuttal round with the selected models."
+        : "Consult the selected models independently for one round.",
+    note.trim() ||
+      (mode === "continue"
+        ? "No additional evidence."
+        : "Use our current discussion as the question."),
+    "Prepare a neutral, self-contained brief with constraints, evidence and relevant paths. Exclude secrets. For continuation include only the new focus or evidence.",
+    `Call consult_models once with these exact arguments plus brief: ${JSON.stringify(start)}. Use tool search if necessary. If unavailable, explain and stop. Do not launch children yourself or substitute models.`,
+    `Follow the tool's next instruction. While pending, end the turn. On each completion wake call consult_models with ${JSON.stringify({ mode: "resume", requestId })}. Never poll.`,
+    "Verify concrete claims independently. Report missing replies, agreement and dissent, explain changed positions, and give your recommendation. Do not edit anything or start extra rounds.",
+  ].join("\n\n");
+}
+
 function formatComposerContextProviderPayload(record: KnownComposerContextRecord): string {
   switch (record.kind) {
     case "image":
@@ -451,6 +472,8 @@ function formatComposerContextProviderPayload(record: KnownComposerContextRecord
     }
     case "crosscheck":
       return crossCheckPrompt(record);
+    case "consultation":
+      return record.label;
     case "environment":
       return [
         `label: ${record.label}`,
@@ -488,12 +511,22 @@ export function projectComposerContextForProvider(input: {
   const inline = codeRanges(input.text, true);
   const isExample = ({ contextId, start, end }: ComposerContextReferenceOccurrence) =>
     !recordsById.has(contextId) && inline.some((code) => code.start <= start && end <= code.end);
-  // A cross-check is the user's request, not reference material, so its prompt leads the message.
+  // Only a leading consultation chip initiates work. Quoted chips are references.
+  let consultation: ConsultationContextRecord | undefined;
   let crossCheck: CrossCheckContextRecord | undefined;
   const note = expandAssistantCitationsForProvider(
     replaceComposerContextReferences(input.text, (occurrence) => {
       if (isExample(occurrence)) return occurrence.source;
       const record = recordsById.get(occurrence.contextId);
+      if (
+        occurrence.start === 0 &&
+        record?.kind === "consultation" &&
+        occurrence.kind === record.kind &&
+        "participants" in record
+      ) {
+        consultation = record;
+        return "";
+      }
       if (record?.kind === "crosscheck" && "threadId" in record) {
         crossCheck ??= record;
         return "";
@@ -505,14 +538,18 @@ export function projectComposerContextForProvider(input: {
       );
     }),
   );
-  const body = crossCheck === undefined ? note : crossCheckRequest(crossCheck, note);
+  const body = consultation
+    ? consultationRequest(consultation, note)
+    : crossCheck === undefined
+      ? note
+      : crossCheckRequest(crossCheck, note);
   const seen = new Set<ComposerContextId>();
   const entries: string[] = [];
   for (const occurrence of occurrences) {
     if (seen.has(occurrence.contextId) || isExample(occurrence)) continue;
     seen.add(occurrence.contextId);
     const record = recordsById.get(occurrence.contextId);
-    if (record?.kind === "crosscheck") continue;
+    if (record?.kind === "crosscheck" || (consultation && record === consultation)) continue;
     const entry = formatEnvelopeEntry(
       record?.kind ?? occurrence.kind,
       occurrence.contextId,

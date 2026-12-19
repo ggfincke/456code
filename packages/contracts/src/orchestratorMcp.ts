@@ -328,6 +328,95 @@ export const OrchestratorMcpTaskCancelResult = Schema.Struct({
 });
 export type OrchestratorMcpTaskCancelResult = typeof OrchestratorMcpTaskCancelResult.Type;
 
+export const OrchestratorMcpConsultMode = Schema.Literals([
+  "consult",
+  "debate",
+  "continue",
+  "resume",
+]);
+export type OrchestratorMcpConsultMode = typeof OrchestratorMcpConsultMode.Type;
+
+export const OrchestratorMcpConsultParticipant = Schema.Struct({
+  instanceId: ProviderInstanceId,
+  model: TrimmedNonEmptyString,
+  options: Schema.optional(Schema.Array(ProviderOptionSelection)),
+});
+export type OrchestratorMcpConsultParticipant = typeof OrchestratorMcpConsultParticipant.Type;
+
+const OrchestratorMcpConsultParticipants = Schema.Array(OrchestratorMcpConsultParticipant);
+
+export const OrchestratorMcpConsultInput = Schema.Struct({
+  mode: OrchestratorMcpConsultMode.annotate({
+    description:
+      "'consult' or 'debate' starts one. 'continue' adds one round to this thread's latest finished debate. 'resume' advances `requestId` after a completion wakes you.",
+  }),
+  requestId: OrchestratorMcpClientRequestId.check(Schema.isMaxLength(128)).annotate({
+    description:
+      "From the user's invocation. Stable across retries; 'resume' uses the start's or continue's id.",
+  }),
+  brief: Schema.optional(
+    OrchestratorMcpPrompt.annotate({
+      description:
+        "Start: neutral question and context, no secrets. Continue: new evidence. Omit on resume.",
+    }),
+  ),
+  // Some providers send nested arrays as JSON text.
+  participants: Schema.optional(
+    Schema.Union([
+      OrchestratorMcpConsultParticipants,
+      Schema.fromJsonString(OrchestratorMcpConsultParticipants),
+    ]).annotate({
+      description: "Start only: the user's picks, exactly as given. Omit on continue and resume.",
+    }),
+  ),
+});
+export type OrchestratorMcpConsultInput = typeof OrchestratorMcpConsultInput.Type;
+
+export const OrchestratorMcpConsultEntryStatus = Schema.Literals([
+  "running",
+  "completed",
+  "failed",
+  "unavailable",
+  "cancelled",
+]);
+export type OrchestratorMcpConsultEntryStatus = typeof OrchestratorMcpConsultEntryStatus.Type;
+
+export const OrchestratorMcpConsultEntry = Schema.Struct({
+  label: Schema.String,
+  instanceId: ProviderInstanceId,
+  model: Schema.String,
+  status: OrchestratorMcpConsultEntryStatus,
+  taskId: Schema.NullOr(NodeId),
+  childThreadId: Schema.NullOr(ThreadId),
+  link: Schema.optional(Schema.String),
+  text: Schema.NullOr(Schema.String),
+  error: Schema.NullOr(Schema.String),
+  waitingOn: Schema.optional(Schema.Literals(["approval", "question"])),
+});
+export type OrchestratorMcpConsultEntry = typeof OrchestratorMcpConsultEntry.Type;
+
+export const OrchestratorMcpConsultRound = Schema.Struct({
+  round: PositiveInt,
+  phase: Schema.Literals(["answer", "opening", "rebuttal", "continuation"]),
+  evidence: Schema.NullOr(Schema.String),
+  entries: Schema.Array(OrchestratorMcpConsultEntry),
+});
+export type OrchestratorMcpConsultRound = typeof OrchestratorMcpConsultRound.Type;
+
+export const OrchestratorMcpConsultResult = Schema.Struct({
+  requestId: Schema.String,
+  kind: Schema.Literals(["consult", "debate"]),
+  continuesRequestId: Schema.NullOr(Schema.String),
+  status: Schema.Literals(["waiting", "ready", "insufficient", "stopped"]).annotate({
+    description:
+      "waiting: children still running. ready: synthesize. insufficient: too few answers to go on. stopped: a participant was stopped.",
+  }),
+  next: Schema.String,
+  brief: Schema.String,
+  rounds: Schema.Array(OrchestratorMcpConsultRound),
+});
+export type OrchestratorMcpConsultResult = typeof OrchestratorMcpConsultResult.Type;
+
 export const OrchestratorMcpCreateThreadRequest = Schema.Struct({
   prompt: Schema.optional(OrchestratorMcpPrompt),
   title: Schema.optional(OrchestratorMcpTitle),

@@ -164,6 +164,9 @@ export function summarizeT3ToolCalls(
   });
   let label: string;
   switch (action) {
+    case "consult":
+      label = done ? resolve(msg`Consulted models`) : resolve(msg`Tried to consult models`);
+      break;
     case "delegate": {
       const count = countEntities(entityIds("taskId"));
       label = done

@@ -1,3 +1,15 @@
+import {
+  consultationMessage,
+  consultationMinimum,
+  parseConsultationCommand,
+} from "@t3tools/client-runtime/consultation";
+import {
+  canLeadConsultation,
+  registerConsultationSubmitter,
+  resolveConsultationParticipants,
+  type ConsultationSheetParams,
+} from "../../fincke/consultation";
+import { uuidv4 } from "../../lib/uuid";
 import { withFastMode } from "@t3tools/client-runtime/fast-mode";
 import { T, useGT, useMessages, Var } from "gt-react-native";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
@@ -14,7 +26,7 @@ import { scopedProjectKey } from "../../lib/scopedEntities";
 import { connectionTone } from "../connection/connectionTone";
 import { runtimeConnectionErrorText } from "../connection/environmentStatusText";
 import { AppBar } from "../../components/ui/AppBar";
-import { ThreadId } from "@t3tools/contracts";
+import { ThreadId, type ModelSelection } from "@t3tools/contracts";
 
 import * as Dialog from "../../components/ui/Dialog";
 import { useAtomValue } from "@effect/atom-react";
@@ -107,7 +119,7 @@ import { newTaskFlowKey } from "./new-task-flow-state";
 import { EnvironmentMachineSymbol } from "../../components/EnvironmentMachineSymbol";
 import { ConnectionStatusDot } from "../connection/ConnectionStatusDot";
 import { appAtomRegistry } from "../../state/atom-registry";
-import { mobilePreferencesAtom } from "../../state/preferences";
+import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
 
 import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
 
@@ -611,6 +623,11 @@ export function NewTaskDraftScreen(props: {
     locked: isComposerInteractionLocked,
   });
 
+  const savePreferences = useAtomCommand(saveMobilePreferences, { reportFailure: false });
+  const releasePicker = useRef<(() => void) | null>(null);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- drop the pending sheet callback when leaving this draft
+  useEffect(() => () => releasePicker.current?.(), []);
+
   async function handleStart(): Promise<import("@t3tools/contracts").MessageId | null> {
     const selectedProject = flow.selectedProject;
     const draftKey = flow.draftKey;
@@ -701,43 +718,122 @@ export function NewTaskDraftScreen(props: {
       return null;
     }
 
-    const message = flow.buildPendingTaskMessage(creationMetadata, {
+    const pending = flow.buildPendingTaskMessage(creationMetadata, {
       currentCheckoutBranch: queuesInsteadOfStarting ? null : flow.currentCheckoutBranchName,
     });
-    if (!message) {
-      return null;
-    }
-    // Persist locally before clearing or leaving the draft; server setup runs on the thread.
-    flow.setSubmitting(true);
-    const queued = await settlePromise(() => enqueueThreadOutboxMessage(message));
-    flow.setSubmitting(false);
-    if (AsyncResult.isFailure(queued)) {
-      const error = squashAtomCommandFailure(queued);
-      Dialog.alert(
-        gt`Could not queue task`,
-        errorDisplayMessage(error, m) ?? gt`The task could not be saved to the outbox.`,
-      );
-      return null;
-    }
-    promptInputRef.current?.blur();
-    navigation.dispatch(
-      CommonActions.setParams(
-        submittedThreadParams(String(message.environmentId), String(message.threadId)),
-      ),
+    if (!pending) return null;
+    const command = parseConsultationCommand(
+      initialMessageText,
+      selectedEnvironmentServerConfig?.providers,
     );
-    // The composer has moved to the submitted thread; a pick still converting
-    // would otherwise resurrect this draft.
-    abortComposerDraftOperations(draftKey);
-    const draftSnapshot = getComposerDraftSnapshot(draftKey);
-    // The queued message owns the attachments now, so the sweep is deferred
-    // until the write confirms it.
-    clearComposerDraftContent(draftKey, {
-      clearModelSelection: true,
-      clearWorkspaceSelection: true,
-      deferAttachmentCleanup: true,
-    });
-    scheduleUnusedComposerAttachmentCleanup(draftSnapshot.attachments);
-    return message.messageId;
+    const submit = async (participants: readonly ModelSelection[]) => {
+      let message = pending;
+      if (command) {
+        const built = consultationMessage({
+          ...command,
+          participants,
+          requestId: uuidv4(),
+          context: pending.context,
+        });
+        const blocked = composerContextSendBlockReason(built.context);
+        if (blocked) {
+          Dialog.alert(gt`Too much context`, blocked);
+          return null;
+        }
+        message = { ...pending, ...built };
+        void savePreferences(
+          command.mode === "consult"
+            ? { consultationConsultModels: [...participants] }
+            : { consultationDebateModels: [...participants] },
+        );
+      }
+      // Persist locally before clearing or leaving the draft; server setup runs on the thread.
+      flow.setSubmitting(true);
+      const queued = await settlePromise(() => enqueueThreadOutboxMessage(message));
+      flow.setSubmitting(false);
+      if (AsyncResult.isFailure(queued)) {
+        const error = squashAtomCommandFailure(queued);
+        Dialog.alert(
+          gt`Could not queue task`,
+          errorDisplayMessage(error, m) ?? gt`The task could not be saved to the outbox.`,
+        );
+        return null;
+      }
+      promptInputRef.current?.blur();
+      navigation.dispatch(
+        CommonActions.setParams(
+          submittedThreadParams(String(message.environmentId), String(message.threadId)),
+        ),
+      );
+      // The composer has moved to the submitted thread; a pick still converting
+      // would otherwise resurrect this draft.
+      abortComposerDraftOperations(draftKey);
+      const draftSnapshot = getComposerDraftSnapshot(draftKey);
+      // The queued message owns the attachments now, so the sweep is deferred
+      // until the write confirms it.
+      clearComposerDraftContent(draftKey, {
+        clearModelSelection: true,
+        clearWorkspaceSelection: true,
+        deferAttachmentCleanup: true,
+      });
+      scheduleUnusedComposerAttachmentCleanup(draftSnapshot.attachments);
+      return message.messageId;
+    };
+    if (command) {
+      if (
+        command.mode === "continue" ||
+        !canLeadConsultation(selectedEnvironmentServerConfig, modelSelection)
+      ) {
+        Dialog.alert(
+          gt`Consultation not started`,
+          command.mode === "continue"
+            ? gt`Continue a debate in the thread where it started.`
+            : gt`Choose a lead model and server that support consultations.`,
+        );
+        return null;
+      }
+      const { resolved, unresolved } = resolveConsultationParticipants(
+        command.participants,
+        selectedEnvironmentServerConfig,
+        flow.workspaceCwd,
+        selectedProject.id,
+      );
+      const unresolvedCount = unresolved.length + (command.unresolved?.length ?? 0);
+      if (unresolvedCount || resolved.length < consultationMinimum(command.mode)) {
+        const submitKey = uuidv4();
+        releasePicker.current?.();
+        releasePicker.current = registerConsultationSubmitter(submitKey, async (participants) => {
+          const current = getComposerDraftSnapshot(draftKey);
+          if (
+            current.text !== draft.text ||
+            current.attachments.length !== draft.attachments.length ||
+            current.attachments.some(
+              (attachment, index) => attachment.id !== draft.attachments[index]?.id,
+            )
+          )
+            return false;
+          return (await submit(participants)) !== null;
+        });
+        promptInputRef.current?.blur();
+        void KeyboardController.dismiss({ animated: true });
+        navigation.dispatch(
+          StackActions.push("Consultation", {
+            environmentId: selectedProject.environmentId,
+            projectId: selectedProject.id,
+            cwd: flow.workspaceCwd,
+            lead: modelSelection,
+            mode: command.mode,
+            submitKey,
+            explicitParticipants: resolved,
+            hasExplicitMentions: command.participants.length > 0 || unresolvedCount > 0,
+            unresolvedCount,
+          } satisfies ConsultationSheetParams),
+        );
+        return null;
+      }
+      return submit(resolved);
+    }
+    return submit([]);
   }
 
   // Keep the current surface until the local draft selection is ready. Publishing
@@ -1135,6 +1231,10 @@ export function NewTaskDraftScreen(props: {
         onSendMessage={handleStart}
         offersSideChat={false}
         offersCrossCheck={false}
+        offersConsultation={canLeadConsultation(
+          selectedEnvironmentServerConfig,
+          flow.selectedModel,
+        )}
         onSendCommand={async () => null}
         onReconnectEnvironment={() => onReconnectEnvironment(selectedProject.environmentId)}
         canSwitchThreadProvider

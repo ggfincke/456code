@@ -34,7 +34,9 @@ export type ComposerSlashCommand =
   | "side"
   | "btw"
   | "clear"
-  | "crosscheck";
+  | "crosscheck"
+  | "consult"
+  | "debate";
 export type ComposerSubmissionIntent = "foreground" | "background" | "next" | "alternate";
 
 export interface ComposerTrigger {
@@ -337,7 +339,10 @@ export function composerStateAtPromptEnd(
 
 export function parseStandaloneComposerSlashCommand(
   text: string,
-): Exclude<ComposerSlashCommand, "model" | "side" | "btw" | "clear" | "crosscheck"> | null {
+): Exclude<
+  ComposerSlashCommand,
+  "model" | "side" | "btw" | "clear" | "crosscheck" | "consult" | "debate"
+> | null {
   const match = /^\/(plan|default)\s*$/i.exec(text.trim());
   if (!match) {
     return null;

@@ -370,6 +370,11 @@ import { resolveScrollToEndClearance } from "./composerFooterLayout";
 import { ChatHeader } from "./chat/ChatHeader";
 import { type CrossCheckPick, hasCrossCheckableRun } from "@t3tools/client-runtime/cross-check";
 import { parseCrossCheckCommand } from "@t3tools/shared/composerTrigger";
+import {
+  consultationLeadHasMcp,
+  parseConsultationCommand,
+} from "@t3tools/client-runtime/consultation";
+import type { ConsultationPick } from "../fincke/ConsultationPicker";
 import { crossCheckSourceModel, useCrossCheck } from "../fincke/useCrossCheck";
 import { useSideChat } from "./chat/useSideChat";
 import { sideThreadComposer, sideThreadKindOf } from "@t3tools/client-runtime/side-thread";
@@ -3388,6 +3393,18 @@ export default function ChatView(props: ChatViewProps) {
       if (activeThread) setThreadError(activeThread.id, message);
     },
   });
+  const consultationDisabledReason =
+    serverConfig?.environment.capabilities.consultations !== true
+      ? gt`Update this server to use /consult and /debate.`
+      : isSubagentThread
+        ? gt`Subagent threads cannot run consultations.`
+        : !consultationLeadHasMcp({
+              instanceId: activeProviderInstanceId,
+              driver: selectedProvider,
+              projection: serverProjection,
+            })
+          ? gt`This model does not support MCP tools required for consultations. Switch to another model.`
+          : null;
   const openCrossCheckForRunStable = useStableCallback(
     (run: NonNullable<CrossCheckPick["run"]>, anchor: Element) => {
       composerRef.current?.openCrossCheck({ run, anchor });
@@ -3568,6 +3585,7 @@ export default function ChatView(props: ChatViewProps) {
     onSideChat: sideChat.available ? sendSideChatStable : undefined,
     sideChatDisabledReason,
     onCrossCheck: crossCheck.available ? crossCheck.start : undefined,
+    consultationDisabledReason,
     handleNewThreadInActiveProject,
     persistThreadSettingsForNextTurn,
     linkCheckoutPullRequest,
@@ -3591,6 +3609,11 @@ export default function ChatView(props: ChatViewProps) {
       return;
     }
     void crossCheck.start(pick);
+  });
+  // Sends only while the draft still holds the command the picker opened for.
+  const onConsultationPickStable = useStableCallback((pick: ConsultationPick) => {
+    if (parseConsultationCommand(promptRef.current)?.mode !== pick.mode) return;
+    void onSend(undefined, "auto", "foreground", undefined, undefined, pick.participants);
   });
   const sendPreviewAnnotation = (
     annotation: PreviewAnnotationPayload,
@@ -4369,6 +4392,11 @@ export default function ChatView(props: ChatViewProps) {
                                 sideChatDisabledReason={sideChatDisabledReason}
                                 onCrossCheckPick={
                                   crossCheck.available ? onCrossCheckPickStable : undefined
+                                }
+                                onConsultationPick={
+                                  consultationDisabledReason === null
+                                    ? onConsultationPickStable
+                                    : undefined
                                 }
                                 onFreshSession={
                                   freshSessionCommandAvailable ? armFreshSessionStable : undefined

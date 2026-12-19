@@ -139,6 +139,10 @@
       "types": "./src/linkedThread.ts",
       "default": "./src/linkedThread.ts"
     },
+    "./consultation": {
+      "types": "./src/consultation.ts",
+      "default": "./src/consultation.ts"
+    },
     "./cross-check": {
       "types": "./src/crossCheck.ts",
       "default": "./src/crossCheck.ts"

@@ -59,6 +59,7 @@ import {
   slashCommandItemsForPromptPosition,
 } from "./composerSlashCommandSearch";
 import { groupSlashMenuItems, isSlashMenuBrowse } from "../../fincke/slashMenu";
+import { isConsultationCommandName } from "@t3tools/client-runtime/consultation";
 
 const COMPOSER_PULL_REQUEST_LIST_LIMIT = 99;
 const COMPOSER_PULL_REQUEST_RESULT_LIMIT = 12;
@@ -79,6 +80,7 @@ export function useComposerMenuItems({
   sideChatAvailable,
   sideChatDisabledReason,
   crossCheckAvailable,
+  consultationsAvailable,
   freshSessionAvailable,
   compactSlashCommandAvailable,
   selectedProvider,
@@ -101,6 +103,8 @@ export function useComposerMenuItems({
   readonly sideChatAvailable: boolean;
   readonly sideChatDisabledReason: string | null;
   readonly crossCheckAvailable: boolean;
+  /** Offers native `/consult` & `/debate`; provider commands & skills of those names never show. */
+  readonly consultationsAvailable: boolean;
   readonly freshSessionAvailable: boolean;
   readonly compactSlashCommandAvailable: boolean;
   readonly selectedProvider: ProviderDriverKind;
@@ -322,6 +326,24 @@ export function useComposerMenuItems({
               },
             ] as const)
           : []),
+        ...(consultationsAvailable
+          ? ([
+              {
+                id: "slash:consult",
+                type: "slash-command",
+                command: "consult",
+                label: "/consult",
+                description: gt`Ask other models for their take in this thread`,
+              },
+              {
+                id: "slash:debate",
+                type: "slash-command",
+                command: "debate",
+                label: "/debate",
+                description: gt`Have models debate in this thread`,
+              },
+            ] as const)
+          : []),
         ...(freshSessionAvailable
           ? ([
               {
@@ -367,10 +389,14 @@ export function useComposerMenuItems({
       const visibleProviderSlashCommandItems = providerSlashCommandItems.filter(
         (item) =>
           (item.command.name !== "compact" || compactSlashCommandAvailable) &&
-          (item.command.name !== "clear" || !freshSessionAvailable),
+          (item.command.name !== "clear" || !freshSessionAvailable) &&
+          !isConsultationCommandName(item.command.name),
+      );
+      const visibleSkillItems = skillItems.filter(
+        (item) => !isConsultationCommandName(item.skill.name),
       );
       const slashCommandItems = slashCommandItemsForPromptPosition(
-        [...builtInSlashCommandItems, ...visibleProviderSlashCommandItems, ...skillItems],
+        [...builtInSlashCommandItems, ...visibleProviderSlashCommandItems, ...visibleSkillItems],
         composerTrigger.rangeStart === 0,
       );
       const matches = dedupeSlashMenuItems(searchSlashCommandItems(slashCommandItems, query));

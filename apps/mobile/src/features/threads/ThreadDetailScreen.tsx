@@ -335,6 +335,7 @@ export interface ThreadDetailScreenProps {
   readonly missingWorkspace?: ReturnType<typeof useMissingWorkspace>;
   readonly offersSideChat: boolean;
   readonly offersCrossCheck: boolean;
+  readonly offersConsultation: boolean;
   readonly onSendMessage: (
     followUp?: ActiveTurnComposerAction,
     beforeDispatch?: (
@@ -2142,6 +2143,14 @@ function ThreadDetailBody(
                           : {})}
                         offersCrossCheck={
                           props.offersCrossCheck &&
+                          !props.draftMode &&
+                          props.canOperateThread &&
+                          props.queuedRunEdit === null &&
+                          props.activePendingApproval === null &&
+                          props.activePendingUserInput === null
+                        }
+                        offersConsultation={
+                          props.offersConsultation &&
                           !props.draftMode &&
                           props.canOperateThread &&
                           props.queuedRunEdit === null &&

@@ -121,6 +121,13 @@ const knownRecords: Record<(typeof COMPOSER_CONTEXT_KINDS)[number], Record<strin
     title: "Audit the gate",
     model: "GPT-6.2-Astra",
   },
+  consultation: {
+    ...base,
+    kind: "consultation",
+    label: "/consult",
+    mode: "consult",
+    participants: [{ instanceId: "codex", model: "test" }],
+  },
   environment: {
     ...base,
     kind: "environment",
