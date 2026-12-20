@@ -1,6 +1,7 @@
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 
+import type { ComposerHandleRef } from "../composerHandleContext";
 import { selectThreadRightPanelState, useRightPanelStore } from "../rightPanelStore";
 import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../terminalUiStateStore";
 
@@ -50,6 +51,11 @@ let enteredThreadKey: string | null = null;
 // Drawer visibility reruns reuse the root; a remounted chat must not inherit parked requests.
 const lastEnteredThreadByRoot = new WeakMap<HTMLElement, string>();
 let navigationRequestThreadKey: string | null = null;
+const reentryTargets = new Set<{
+  readonly threadKey: string;
+  readonly doc: Document;
+  readonly restore: () => void;
+}>();
 
 function isPending(threadKey: string, terminalId: string): boolean {
   return pendingFocus?.threadKey === threadKey && pendingFocus.terminalId === terminalId;
@@ -141,7 +147,6 @@ export function restoreFocusOnThreadEnter(
   lastEnteredThreadByRoot.set(content.root, threadKey);
   navigationRequestThreadKey = null;
   enteredThreadKey = threadKey;
-  const previous = lastThreadFocus.get(threadKey);
   const isTerminalElement = (element: Element) =>
     element.closest("[data-terminal-owner]") !== null ||
     Array.from(focusTargets).some((target) => target.element?.contains(element));
@@ -192,7 +197,8 @@ export function restoreFocusOnThreadEnter(
   content.root.ownerDocument.addEventListener("focusin", onFocusIn);
   content.root.ownerDocument.addEventListener("pointerdown", onPointerDown, true);
   content.root.ownerDocument.addEventListener("keydown", onKeyDown, true);
-  if (!requestedByHandler) {
+  const restore = () => {
+    const previous = lastThreadFocus.get(threadKey);
     const drawer = selectThreadTerminalUiState(
       useTerminalUiStateStore.getState().terminalUiStateByThreadKey,
       threadRef,
@@ -216,15 +222,64 @@ export function restoreFocusOnThreadEnter(
     } else if (drawer.terminalOpen && drawer.activeTerminalId) {
       focusTerminal(threadRef, drawer.activeTerminalId);
     } else content.focusComposer();
-  }
+  };
   if (requestedByHandler) remember();
+  else restore();
+  const reentry = { threadKey, doc: content.root.ownerDocument, restore };
+  reentryTargets.add(reentry);
   return () => {
+    reentryTargets.delete(reentry);
     content.root.ownerDocument.removeEventListener("focusin", onFocusIn);
     content.root.ownerDocument.removeEventListener("pointerdown", onPointerDown, true);
     content.root.ownerDocument.removeEventListener("keydown", onKeyDown, true);
     // A handler navigating elsewhere marks its target before this cleanup runs.
     if (enteredThreadKey === threadKey) enteredThreadKey = null;
   };
+}
+
+/**
+ * Navigating to the thread a window already shows changes no route state, so
+ * thread entry never reruns; this restores its focus as entry would have.
+ */
+function restoreFocusOnThreadReenter(threadRef: ScopedThreadRef, doc: Document): void {
+  const threadKey = scopedThreadKey(threadRef);
+  for (const target of reentryTargets) {
+    if (target.threadKey !== threadKey || target.doc !== doc) continue;
+    cancelTerminalFocus(threadRef);
+    target.restore();
+  }
+}
+
+// clicking the open row skips route-entry focus. both sidebars must return typing to the same surface.
+export function refocusThreadFromSidebar(
+  threadRef: ScopedThreadRef,
+  doc: Document,
+  composer: ComposerHandleRef | null,
+  rename: (() => void) | null,
+): void {
+  if (composer && !doc.defaultView?.matchMedia("(pointer: coarse)").matches) {
+    const { terminalOpen } = selectThreadTerminalUiState(
+      useTerminalUiStateStore.getState().terminalUiStateByThreadKey,
+      threadRef,
+    );
+    if (!terminalOpen) composer.current?.focusAtEnd();
+  }
+  restoreFocusOnThreadReenter(threadRef, doc);
+  if (!rename) return;
+  // focus left the row. intercept only an immediate F2 so it never reaches a running terminal.
+  const disarm = () => {
+    doc.removeEventListener("keydown", onNextKey, true);
+    doc.removeEventListener("pointerdown", disarm, true);
+  };
+  const onNextKey = (event: KeyboardEvent) => {
+    disarm();
+    if (event.key !== "F2" || event.defaultPrevented) return;
+    event.preventDefault();
+    event.stopPropagation();
+    rename();
+  };
+  doc.addEventListener("keydown", onNextKey, true);
+  doc.addEventListener("pointerdown", disarm, true);
 }
 
 function cancelTerminalFocus(threadRef: ScopedThreadRef): void {

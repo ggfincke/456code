@@ -10,6 +10,7 @@ it.effect("resolves T3CODE_FEATURE_FLAGS lists", () =>
     > = [
       [undefined, {}],
       [" secret_providers=1 ", { secretProviders: true }],
+      [" secret_providers , typo_flag ", { secretProviders: true }],
       // One bad value turns every flag off rather than failing startup.
       ["secret_providers=maybe", {}],
     ];

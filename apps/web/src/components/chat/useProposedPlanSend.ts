@@ -19,6 +19,7 @@ import type {
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { truncate } from "@t3tools/shared/String";
 import { useNavigate } from "@tanstack/react-router";
+import { msg, useMessages } from "gt-react";
 import type { Dispatch, SetStateAction } from "react";
 import { newMessageId, newThreadId } from "~/lib/utils";
 import { useComposerDraftStore } from "../../composerDraftStore";
@@ -30,7 +31,7 @@ import {
 } from "../../proposedPlan";
 import type { LatestProposedPlanState } from "../../session-logic";
 import { readEnvironmentScope } from "../../state/session";
-import { threadEnvironment } from "../../state/threads";
+import { startComposerTurn, threadEnvironment } from "../../state/threads";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import type { ChatMessage } from "../../types";
 import { stackedThreadToast, toastManager } from "../ui/toast";
@@ -78,6 +79,7 @@ interface PlanFollowUpSendInput extends PlanSendBase {
  * (which links the turn to the plan). Resolves whether the turn started.
  */
 export function usePlanFollowUpSend(input: PlanFollowUpSendInput) {
+  const m = useMessages();
   const {
     environmentId,
     routeThreadKey,
@@ -95,7 +97,7 @@ export function usePlanFollowUpSend(input: PlanFollowUpSendInput) {
     anchorNewTurn,
     persistThreadSettingsForNextTurn,
   } = input;
-  const startThreadTurn = useOrchestrationCommand(threadEnvironment.startTurn, {
+  const startThreadTurn = useOrchestrationCommand(startComposerTurn, {
     reportFailure: false,
   });
   const setComposerDraftInteractionMode = useComposerDraftStore(
@@ -224,7 +226,7 @@ export function usePlanFollowUpSend(input: PlanFollowUpSendInput) {
       const error = squashAtomCommandFailure(failure);
       setThreadError(
         threadIdForSend,
-        error instanceof Error ? error.message : "Failed to send plan follow-up.",
+        error instanceof Error ? error.message : m(msg("Failed to send plan follow-up.")),
       );
     }
     sendInFlightRef.current = false;
@@ -244,6 +246,7 @@ interface ImplementPlanInNewThreadInput extends PlanSendBase {
  * thread is deleted again if it cannot be started or opened.
  */
 export function useImplementPlanInNewThread(input: ImplementPlanInNewThreadInput) {
+  const m = useMessages();
   const {
     environmentId,
     routeThreadKey,
@@ -262,7 +265,7 @@ export function useImplementPlanInNewThread(input: ImplementPlanInNewThreadInput
   const navigate = useNavigate();
   const createThread = useOrchestrationCommand(threadEnvironment.create, { reportFailure: false });
   const deleteThread = useOrchestrationCommand(threadEnvironment.delete, { reportFailure: false });
-  const startThreadTurn = useOrchestrationCommand(threadEnvironment.startTurn, {
+  const startThreadTurn = useOrchestrationCommand(startComposerTurn, {
     reportFailure: false,
   });
   const { sendInFlight: sendInFlightRef } = draftSendState(routeThreadKey);
@@ -382,11 +385,11 @@ export function useImplementPlanInNewThread(input: ImplementPlanInNewThreadInput
         toastManager.add(
           stackedThreadToast({
             type: "error",
-            title: "Could not start implementation thread",
+            title: m(msg("Could not start implementation thread")),
             description:
               error instanceof Error
                 ? error.message
-                : "An error occurred while creating the new thread.",
+                : m(msg("An error occurred while creating the new thread.")),
           }),
         );
       }

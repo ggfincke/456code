@@ -38,7 +38,10 @@ type AudioPreviewProps = {
 
 export function AudioPreview(props: AudioPreviewProps) {
   return props.compact ? (
-    <AudioChip key={`${props.revision ?? props.src}:${!!props.failed}`} {...props} />
+    <AudioChip
+      key={`${props.src.startsWith("blob:") ? props.src : (props.revision ?? props.src)}:${!!props.failed}`}
+      {...props}
+    />
   ) : (
     <StandardAudioPreview {...props} />
   );
@@ -47,7 +50,11 @@ export function AudioPreview(props: AudioPreviewProps) {
 function StandardAudioPreview(props: AudioPreviewProps) {
   const onUnmount = useContext(AudioPreviewUnmountContext);
   const audioRef = useStableCallback((audio: HTMLAudioElement | null) => {
-    if (audio) return () => onUnmount?.(audio);
+    if (audio)
+      return () => {
+        onUnmount?.(audio);
+        cancelDetachedAudio(audio);
+      };
   });
   const [loadedSource, setLoadedSource] = useState<{ src: string; revision: string } | null>(null);
   const [playing, setPlaying] = useState(false);
@@ -82,6 +89,16 @@ function StandardAudioPreview(props: AudioPreviewProps) {
   );
 }
 
+// Removing an audio element pauses it but leaves its download open.
+// React can reattach the ref in the same commit, so check once the commit has finished.
+function cancelDetachedAudio(audio: HTMLAudioElement) {
+  queueMicrotask(() => {
+    if (audio.isConnected) return;
+    audio.removeAttribute("src");
+    audio.load();
+  });
+}
+
 function audioTime(seconds: number) {
   return `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
 }
@@ -102,11 +119,59 @@ function AudioChip(props: AudioPreviewProps) {
       return () => {
         element.pause();
         onUnmount?.(element);
+        cancelDetachedAudio(element);
         audio.current = null;
       };
   });
   const loading = !props.failed && !ready;
   const open = props.onOpen ?? (props.failed ? props.onRetry : undefined);
+  const toggle = () => {
+    if (props.failed) {
+      open?.();
+      return;
+    }
+    const element = audio.current;
+    if (!element) return;
+    if (!element.paused) element.pause();
+    else
+      void element.play().catch((error: unknown) => {
+        if (!(error instanceof DOMException && error.name === "AbortError")) props.onError?.();
+      });
+  };
+  const player =
+    props.src && !props.failed ? (
+      <audio
+        ref={audioRef}
+        hidden
+        preload="metadata"
+        src={src}
+        aria-label={props.name}
+        onLoadedMetadata={(event) => {
+          setLoadedSource(src);
+          setReady(true);
+          const value = event.currentTarget.duration;
+          setDuration(Number.isFinite(value) ? value : 0);
+        }}
+        onLoadedData={() => setReady(true)}
+        onCanPlay={() => setReady(true)}
+        onDurationChange={(event) => {
+          const value = event.currentTarget.duration;
+          setDuration(Number.isFinite(value) ? value : 0);
+        }}
+        onTimeUpdate={(event) => setElapsed(event.currentTarget.currentTime)}
+        onPlay={() => setPlaying(true)}
+        onPause={() => setPlaying(false)}
+        onEnded={() => setPlaying(false)}
+        onError={() => {
+          if (src === props.src) props.onError?.();
+          else {
+            setPlaying(false);
+            setReady(false);
+            setLoadedSource(null);
+          }
+        }}
+      />
+    ) : null;
   const actionLabel = props.failed
     ? props.onOpen
       ? gt`Audio unavailable. Open ${{ name: props.name }}`
@@ -141,20 +206,7 @@ function AudioChip(props: AudioPreviewProps) {
         className="ml-0 [&_svg]:size-[1em]"
         aria-label={actionLabel}
         disabled={loading}
-        onClick={() => {
-          if (props.failed) {
-            open?.();
-            return;
-          }
-          const element = audio.current;
-          if (!element) return;
-          if (!element.paused) element.pause();
-          else
-            void element.play().catch((error: unknown) => {
-              if (!(error instanceof DOMException && error.name === "AbortError"))
-                props.onError?.();
-            });
-        }}
+        onClick={toggle}
       >
         {loading && props.src ? <Spinner aria-hidden /> : <Icon aria-hidden />}
       </ContextChipAction>
@@ -187,39 +239,7 @@ function AudioChip(props: AudioPreviewProps) {
                 : audioTime(duration)
               : audioTime(elapsed)}
       </span>
-      {props.src && !props.failed ? (
-        <audio
-          ref={audioRef}
-          hidden
-          preload="metadata"
-          src={src}
-          aria-label={props.name}
-          onLoadedMetadata={(event) => {
-            setLoadedSource(src);
-            setReady(true);
-            const value = event.currentTarget.duration;
-            setDuration(Number.isFinite(value) ? value : 0);
-          }}
-          onLoadedData={() => setReady(true)}
-          onCanPlay={() => setReady(true)}
-          onDurationChange={(event) => {
-            const value = event.currentTarget.duration;
-            setDuration(Number.isFinite(value) ? value : 0);
-          }}
-          onTimeUpdate={(event) => setElapsed(event.currentTarget.currentTime)}
-          onPlay={() => setPlaying(true)}
-          onPause={() => setPlaying(false)}
-          onEnded={() => setPlaying(false)}
-          onError={() => {
-            if (src === props.src) props.onError?.();
-            else {
-              setPlaying(false);
-              setReady(false);
-              setLoadedSource(null);
-            }
-          }}
-        />
-      ) : null}
+      {player}
     </ContextChip>
   );
 }

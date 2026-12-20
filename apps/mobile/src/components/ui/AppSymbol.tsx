@@ -9,6 +9,7 @@ import IconGitPullRequest from "@tabler/icons-react-native/IconGitPullRequest";
 import IconFileDiff from "@tabler/icons-react-native/IconFileDiff";
 import IconZoomCheck from "@tabler/icons-react-native/IconZoomCheck";
 import IconRobot from "@tabler/icons-react-native/IconRobot";
+import IconUserExclamation from "@tabler/icons-react-native/IconUserExclamation";
 import { SymbolView as ExpoSymbolView } from "expo-symbols";
 import { withUniwind } from "uniwind";
 
@@ -26,6 +27,7 @@ const CUSTOM_ICONS = {
   "git.issue": IconCircleDot,
   robot: IconRobot,
   "cross-check": IconZoomCheck,
+  "user.exclamation": IconUserExclamation,
 };
 
 // iOS-only fork: the Android tabler map that used to define the name set is gone.

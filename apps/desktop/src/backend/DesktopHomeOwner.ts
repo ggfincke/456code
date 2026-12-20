@@ -90,12 +90,26 @@ export const readLiveHomeOwner = Effect.fn("DesktopHomeOwner.readLiveHomeOwner")
   );
 });
 
-export const homeOwnedMessage = (owner: Option.Option<HomeOwner>): string =>
-  Option.match(owner, {
-    onNone: () =>
-      m(
+/**
+ * For a home whose owner is unknown. `baseDir` is the data directory itself (not its `userdata`),
+ * or null when the backend's home is not known here, as for a WSL distro without an absolute T3CODE_HOME.
+ */
+export const unknownHomeOwnerMessage = (baseDir: string | null): string =>
+  baseDir === null
+    ? m(
         msg`Another ${{ app: DESKTOP_APP_NAME }} server is using this data directory. Stop that server, then reopen ${{ app: DESKTOP_APP_NAME }}. You can also set a separate T3CODE_HOME and pair with the running server.`,
-      ),
+      )
+    : m(
+        msg`Another ${{ app: DESKTOP_APP_NAME }} server is using this data directory (${{ baseDir }}). Stop that server, then reopen ${{ app: DESKTOP_APP_NAME }}. You can also set a separate T3CODE_HOME and pair with the running server.`,
+      );
+
+/** `baseDir` is the data directory itself, not its `userdata` state directory. */
+export const homeOwnedMessage = (
+  owner: Option.Option<HomeOwner>,
+  baseDir: string | null = null,
+): string =>
+  Option.match(owner, {
+    onNone: () => unknownHomeOwnerMessage(baseDir),
     onSome: (owner) => {
       const variables = {
         app: DESKTOP_APP_NAME,

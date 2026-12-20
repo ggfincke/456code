@@ -58,6 +58,11 @@ export class DesktopLifecycle extends Context.Service<
   {
     readonly relaunch: (
       reason: string,
+      channelSwitch?: {
+        readonly execPath: string;
+        /** Shown before exiting when the switch cannot finish; the user reopens the target. */
+        readonly reportFailure: Effect.Effect<void>;
+      },
     ) => Effect.Effect<void, never, DesktopLifecycleRuntimeServices>;
     readonly register: Effect.Effect<
       void,
@@ -193,7 +198,8 @@ function handleBeforeQuit(
       const state = yield* DesktopState.DesktopState;
       const electronWindow = yield* ElectronWindow.ElectronWindow;
       yield* startWaitingForShutdown(quit);
-      yield* Ref.set(state.quitting, true);
+      const wasQuitting = yield* Ref.getAndSet(state.quitting, true);
+      if (!wasQuitting) yield* Ref.set(state.quitClosedWindows, true);
       yield* logLifecycleInfo("before-quit received");
       yield* requestDesktopShutdownAndWait(
         electronWindow.destroyAll.pipe(
@@ -243,7 +249,7 @@ function quitFromSignal(
 
 /** @public */
 export const make = DesktopLifecycle.of({
-  relaunch: Effect.fn("desktop.lifecycle.relaunch")(function* (reason) {
+  relaunch: Effect.fn("desktop.lifecycle.relaunch")(function* (reason, channelSwitch) {
     const electronApp = yield* ElectronApp.ElectronApp;
     const environment = yield* DesktopEnvironment.DesktopEnvironment;
     const state = yield* DesktopState.DesktopState;
@@ -251,31 +257,44 @@ export const make = DesktopLifecycle.of({
     yield* Effect.gen(function* () {
       yield* Effect.yieldNow;
       yield* Ref.set(state.quitting, true);
-      yield* requestDesktopShutdownAndWait();
-      if (environment.isDevelopment) {
+      const shutdown = requestDesktopShutdownAndWait();
+      yield* channelSwitch ? shutdown.pipe(Effect.timeout(SHUTDOWN_STALL_THRESHOLD)) : shutdown;
+      if (environment.isDevelopment && !channelSwitch) {
         yield* electronApp.exit(75);
         return;
       }
+      // Startup already acted on the app link that launched it; passing it on replays it.
       const appLinkPrefixes = [
         `${ElectronProtocol.getDesktopScheme(environment.isDevelopment)}:`,
         environment.isDevelopment ? "t3code-dev:" : "t3code:",
       ];
       const argv = yield* HostProcess.Arguments;
-      const executablePath = yield* HostProcess.ExecutablePath;
-      const args = argv
-        .slice(1)
-        .filter((arg) => !appLinkPrefixes.some((prefix) => arg.toLowerCase().startsWith(prefix)));
+      const executablePath = channelSwitch?.execPath ?? (yield* HostProcess.ExecutablePath);
+      const args = channelSwitch
+        ? []
+        : argv
+            .slice(1)
+            .filter(
+              (arg) => !appLinkPrefixes.some((prefix) => arg.toLowerCase().startsWith(prefix)),
+            );
       // process.execPath sits in the AppImage's /tmp/.mount_* dir, which is
       // unmounted once this process exits, so the relaunch must start the AppImage.
       yield* Option.match(environment.appImagePath, {
         onNone: () => electronApp.relaunch({ execPath: executablePath, args }),
-        onSome: (appImagePath) => spawnAppImageRelaunch(appImagePath, args),
+        onSome: (appImagePath) =>
+          spawnAppImageRelaunch(channelSwitch?.execPath ?? appImagePath, args),
       });
       yield* electronApp.exit(0);
     }).pipe(
       Effect.catchCause((cause) => {
         const error = new DesktopLifecycleRelaunchError({ reason, cause });
-        return logLifecycleError(error.message, { error });
+        const logged = logLifecycleError(error.message, { error });
+        if (!channelSwitch) return logged;
+        // Teardown may already have stopped the backend. Release the profile even if the dialog fails.
+        return logged.pipe(
+          Effect.andThen(channelSwitch.reportFailure),
+          Effect.ensuring(electronApp.exit(1)),
+        );
       }),
       Effect.forkDetach,
       Effect.asVoid,

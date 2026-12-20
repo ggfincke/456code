@@ -21,7 +21,7 @@ const APP_BUNDLE_ID = isDevelopment
   ? `com.ggfincke.456code.thin.dev.${devBundleIdSuffix || "local"}`
   : "com.ggfincke.456code.thin";
 const APP_PROTOCOL_SCHEMES = isDevelopment ? ["code456-thin-dev"] : ["code456-thin"];
-const LAUNCHER_VERSION = 21;
+const LAUNCHER_VERSION = 23;
 const developmentMacIconPngPath = NodePath.join(
   repoRoot,
   "assets",

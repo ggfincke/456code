@@ -101,6 +101,33 @@ it.layer(layer)("cascadeRebaseStack", (it) => {
     }),
   );
 
+  it.effect("reports a signing failure without overriding the user's git config", () =>
+    Effect.gen(function* () {
+      const repo = yield* setup;
+      const fs = yield* FileSystem.FileSystem;
+      const home = yield* fs.makeTempDirectoryScoped({ prefix: "t3-cascade-signing-" });
+      yield* fs.writeFileString(
+        `${home}/gitconfig`,
+        "[commit]\n\tgpgsign = true\n[gpg]\n\tprogram = false\n",
+      );
+      yield* Effect.acquireRelease(
+        Effect.sync(() => vi.stubEnv("GIT_CONFIG_GLOBAL", `${home}/gitconfig`)),
+        () => Effect.sync(() => vi.unstubAllEnvs()),
+      );
+
+      const failure = yield* Effect.flip(
+        cascadeRebaseStack({
+          host: "github.com",
+          repository: "acme/web",
+          base: "main",
+          layers: repo.layers,
+          remote: repo.remote,
+        }),
+      );
+      assert.strictEqual(failure._tag, "GitHubStackRebaseGitError");
+    }),
+  );
+
   it.effect("drops a squash-merged lower layer's commits from the layer above it", () =>
     Effect.gen(function* () {
       const repo = yield* setup;

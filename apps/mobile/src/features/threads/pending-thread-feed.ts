@@ -6,9 +6,9 @@ import {
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import { threadHasCaughtUpTo } from "@t3tools/client-runtime/state/threads";
 import { resolveUserMessageGrouping } from "@t3tools/client-runtime/user-message";
-import { msg } from "gt-react-native";
+import { mSource, msg } from "gt-react-native";
 
-import { m, type MessageResolver } from "../../i18n/messages";
+import type { MessageResolver } from "../../i18n/messages";
 import type {
   AcknowledgedThreadMessage,
   QueuedThreadMessage,
@@ -149,7 +149,10 @@ export function appendAcceptedThreadMessages(
   acknowledged: ReadonlyArray<QueuedThreadMessage>,
   creation: QueuedThreadMessage | null,
 ): ReadonlyArray<PendingThreadFeedEntry> {
-  const accepted = creation === null ? acknowledged : [...acknowledged, creation];
+  const accepted =
+    creation === null || acknowledged.some((message) => message.messageId === creation.messageId)
+      ? acknowledged
+      : [...acknowledged, creation];
   if (accepted.length === 0) return feed;
   return appendPendingThreadMessages(feed, feed, accepted).map((entry) =>
     entry.pendingMessage ? { ...entry, acknowledged: true } : entry,
@@ -167,7 +170,7 @@ export function createPendingTurnAppender() {
   return (
     feed: ReadonlyArray<PendingThreadFeedEntry>,
     options: { readonly zen: boolean },
-    resolve: MessageResolver = m,
+    resolve: MessageResolver = mSource,
   ): ReadonlyArray<PendingThreadFeedEntry | PendingFoldFeedEntry> => {
     const last = feed.at(-1);
     if (

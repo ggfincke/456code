@@ -6,15 +6,15 @@ import { getThreadSortTimestamp } from "@t3tools/client-runtime/state/thread-sor
 
 import type { HomeProjectScope } from "../features/home/homeThreadList";
 import {
-  buildThreadListV2Items,
-  buildThreadListV2ListItems,
-  resolveThreadListV2Status,
+  buildThreadListItems,
+  buildThreadListRowItems,
+  resolveThreadListStatus,
   threadHasUnseenCompletion,
-  threadListV2ListItemsAreEqual,
-  type ThreadListV2ListItem,
-  type ThreadListV2PendingListItem,
-  type ThreadListV2ThreadListItem,
-} from "../features/threads/threadListV2";
+  threadListRowsAreEqual,
+  type ThreadListPendingListItem,
+  type ThreadListRowItem,
+  type ThreadListThreadRow,
+} from "../features/threads/threadList";
 import { scopedProjectKey } from "../lib/scopedEntities";
 import type { PendingNewTask } from "../state/use-pending-new-tasks";
 import {
@@ -45,9 +45,9 @@ export interface FinckeProjectMoreItem {
   readonly expanded: boolean;
 }
 
-type ProjectChildItem = ThreadListV2ThreadListItem | ThreadListV2PendingListItem;
+type ProjectChildItem = ThreadListThreadRow | ThreadListPendingListItem;
 export type FinckeProjectListItem = FinckeProjectHeaderItem | FinckeProjectMoreItem;
-export type FinckeSidebarListItem = ThreadListV2ListItem | FinckeProjectListItem;
+export type FinckeSidebarListItem = ThreadListRowItem | FinckeProjectListItem;
 
 export function isFinckeProjectListItem(item: {
   readonly type: string;
@@ -77,16 +77,16 @@ export function finckeSidebarItemsAreEqual(
       previous.expanded === item.expanded
     );
   }
-  return !isFinckeProjectListItem(previous) && threadListV2ListItemsAreEqual(previous, item);
+  return !isFinckeProjectListItem(previous) && threadListRowsAreEqual(previous, item);
 }
 
 export function buildProjectSidebarItems(input: {
   // the activity view's own inputs; shelves & paging are flattened here
-  readonly layoutInput: Parameters<typeof buildThreadListV2Items>[0];
+  readonly layoutInput: Parameters<typeof buildThreadListItems>[0];
   readonly pendingTasks: ReadonlyArray<PendingNewTask>;
   readonly snoozeLabelNow: string;
   readonly snoozeEnvironmentIds: Parameters<
-    typeof buildThreadListV2ListItems
+    typeof buildThreadListRowItems
   >[0]["snoozeEnvironmentIds"];
   readonly queuedThreadKeys: ReadonlySet<string>;
   // already filtered & sorted for the sidebar
@@ -96,14 +96,14 @@ export function buildProjectSidebarItems(input: {
   readonly selectedThreadKey: string | null;
   readonly selectedPendingKey: string | null;
 }): FinckeSidebarListItem[] {
-  const layout = buildThreadListV2Items({
+  const layout = buildThreadListItems({
     ...input.layoutInput,
     workingShelfEnabled: false,
     snoozedShelfExpanded: true,
     // archived threads stay in the activity view's shelf; only the open one shows here
     settledShelfExpanded: false,
   });
-  const listItems = buildThreadListV2ListItems({
+  const listItems = buildThreadListRowItems({
     items: layout.items,
     pendingTasks: input.pendingTasks,
     snoozeLabelNow: input.snoozeLabelNow,
@@ -121,12 +121,12 @@ export function buildProjectSidebarItems(input: {
   );
   const childrenByScope = new Map<string, ProjectChildItem[]>();
   for (const item of listItems) {
-    if (item.type !== "v2-thread" && item.type !== "v2-pending") continue;
-    const ref = item.type === "v2-thread" ? item.item.thread : item.pendingTask;
+    if (item.type !== "list-thread" && item.type !== "list-pending") continue;
+    const ref = item.type === "list-thread" ? item.item.thread : item.pendingTask;
     const scopeKey = scopeKeyByProjectKey.get(scopedProjectKey(ref.environmentId, ref.projectId));
     if (scopeKey === undefined) continue;
     // drafts sit inside their project, so the activity view's "Unsent" divider does not apply
-    const child = item.type === "v2-pending" ? { ...item, showPendingDivider: false } : item;
+    const child = item.type === "list-pending" ? { ...item, showPendingDivider: false } : item;
     const children = childrenByScope.get(scopeKey);
     if (children) children.push(child);
     else childrenByScope.set(scopeKey, [child]);
@@ -140,7 +140,7 @@ export function buildProjectSidebarItems(input: {
     if (searching && children.length === 0) continue;
     const collapsed = input.collapsedScopeKeys.has(scope.key);
     const isSelected = (child: ProjectChildItem) =>
-      child.type === "v2-thread"
+      child.type === "list-thread"
         ? `${child.item.thread.environmentId}:${child.item.thread.id}` === input.selectedThreadKey
         : child.pendingTask.key === input.selectedPendingKey;
     result.push({
@@ -153,9 +153,9 @@ export function buildProjectSidebarItems(input: {
       status: collapsed
         ? mostUrgentSidebarStatus(
             children.map((child) =>
-              child.type === "v2-thread"
+              child.type === "list-thread"
                 ? resolveSidebarStatus(
-                    resolveThreadListV2Status(child.item.thread),
+                    resolveThreadListStatus(child.item.thread),
                     threadHasUnseenCompletion(child.item.thread),
                   )
                 : null,
@@ -199,7 +199,7 @@ function moreItem(scopeKey: string, hiddenCount: number, expanded: boolean): Fin
 // drafts first, then threads by latest activity (desktop's updated_at order)
 function sortProjectChildren(children: ProjectChildItem[]): ProjectChildItem[] {
   const timestamp = (child: ProjectChildItem) =>
-    child.type === "v2-thread"
+    child.type === "list-thread"
       ? getThreadSortTimestamp(child.item.thread, "updated_at")
       : Number.POSITIVE_INFINITY;
   return children

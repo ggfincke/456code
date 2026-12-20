@@ -89,7 +89,7 @@ const make = Effect.gen(function* () {
     setAllowDowngrade: ignoreFeedSetting,
     setFullChangelog: ignoreFeedSetting,
     setDisableDifferentialDownload: ignoreFeedSetting,
-    checkForUpdates: Effect.gen(function* () {
+    checkForUpdates: Effect.fn("StagedUpdater.checkForUpdates")(function* (_manualInstall) {
       emit("checking-for-update");
       offered = yield* readNewerStagedBuild;
       if (offered === null) emit("update-not-available");
@@ -107,6 +107,7 @@ const make = Effect.gen(function* () {
       emit("download-progress", { percent: 100 });
       emit("update-downloaded", { version: staged.version });
     }),
+    prepareInstall: Effect.void,
     quitAndInstall: Effect.fn("StagedUpdater.quitAndInstall")(function* ({
       isSilent,
       isForceRunAfter,

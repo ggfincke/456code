@@ -1,5 +1,5 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { m } from "~/i18n/messages";
+
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import {
   isModifierPairShortcut,
@@ -12,7 +12,7 @@ import { PlayIcon } from "lucide-react";
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
 import * as Cause from "effect/Cause";
 import { useContext, useRef, useState } from "react";
-import { T, useGT, useMessages } from "gt-react";
+import { msg, T, useGT, useMessages } from "gt-react";
 
 import { useClientSettings, updateClientSettings } from "../../hooks/useSettings";
 import { getDesktopSnapShotBridge } from "../../lib/desktopSnapShot";
@@ -98,7 +98,10 @@ export function SnapShotSettings() {
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const bridge = getDesktopSnapShotBridge();
   const registry = useContext(RegistryContext);
-  const { state, refreshError } = useAtomValue(desktopSnapShotAtom);
+  const { state, refreshError: failure } = useAtomValue(desktopSnapShotAtom);
+  const refreshError =
+    failure &&
+    snapShotSetupError(messages(msg("Couldn't check capture setup")), failure.cause, messages);
   const [setupBusy, setSetupBusy] = useState(false);
   const [setupError, setSetupError] = useState<SnapShotSetupError | null>(null);
   // macOS can quit the app from a permission prompt; until the user opens or closes the wizard
@@ -116,7 +119,7 @@ export function SnapShotSettings() {
         : null;
   // The wizard shows errors inline; outside it there is nowhere to, so they become a toast.
   const reportSetupError = (title: string, error: unknown) => {
-    const report = snapShotSetupError(title, error);
+    const report = snapShotSetupError(title, error, messages);
     setSetupError(report);
     if (!wizard)
       toastManager.add({ type: "error", title: report.title, description: report.message });
@@ -236,7 +239,7 @@ export function SnapShotSettings() {
           available: false,
           message:
             error instanceof Error
-              ? (thrownErrorMessage(error, m) ?? error.message)
+              ? (thrownErrorMessage(error, messages) ?? error.message)
               : gt`Could not check this shortcut.`,
         },
       });
@@ -245,6 +248,7 @@ export function SnapShotSettings() {
 
   const {
     recording,
+    hint: recordingHint,
     stopRecording,
     input: shortcutInput,
   } = useSnapShotShortcutRecorder({
@@ -267,7 +271,7 @@ export function SnapShotSettings() {
   });
 
   const shortcutStatus = recording
-    ? gt`Press your shortcut. Esc cancels.`
+    ? (recordingHint ?? gt`Press your shortcut. Esc cancels.`)
     : candidateConflict
       ? gt`${{ app: APP_BASE_NAME }} already uses this for "${{ command: commandLabel(candidateConflict, messages) }}".`
       : shortcutCheck.status === "checking"
@@ -434,7 +438,13 @@ export function SnapShotSettings() {
                     ? gt`Choose a window to capture from any app.`
                     : gt`Capture the window you're using without switching apps.`
                 }
-                status={managedShortcut ? undefined : shortcutStatus}
+                status={
+                  managedShortcut ? undefined : (
+                    <span role="status" className={shortcutStatus ? undefined : "sr-only"}>
+                      {shortcutStatus}
+                    </span>
+                  )
+                }
                 control={
                   managedShortcut ? (
                     <Button

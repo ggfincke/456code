@@ -15,9 +15,9 @@ import * as EffectAcpErrors from "effect-acp/errors";
 import { makeProviderFailure } from "@t3tools/provider-core/server/failure";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import {
-  AcpProviderCapabilitiesV2,
-  makeAcpAdapterV2,
-  type AcpAdapterV2Options,
+  AcpProviderCapabilities,
+  makeAcpAdapter,
+  type AcpAdapterOptions,
 } from "@t3tools/provider-acp/server/adapter";
 import {
   applyCoralAcpModelSelection,
@@ -33,30 +33,30 @@ import {
 const DRIVER = ProviderDriverKind.make("coral");
 const isAcpRequestError = Schema.is(EffectAcpErrors.AcpRequestError);
 const CAPABILITIES = {
-  ...AcpProviderCapabilitiesV2,
+  ...AcpProviderCapabilities,
   sessions: {
-    ...AcpProviderCapabilitiesV2.sessions,
+    ...AcpProviderCapabilities.sessions,
     supportsModelSwitchInSession: true,
     // applyRuntimePolicy pushes the mode before each prompt, so a switch keeps the session
     supportsRuntimeModeSwitchInSession: true,
   },
   threads: {
-    ...AcpProviderCapabilitiesV2.threads,
+    ...AcpProviderCapabilities.threads,
     canRollbackThread: false,
   },
   turns: {
-    ...AcpProviderCapabilitiesV2.turns,
+    ...AcpProviderCapabilities.turns,
     supportsActiveSteering: false,
     supportsSteeringByInterruptRestart: false,
     supportsQueuedMessages: true,
   },
   planning: {
-    ...AcpProviderCapabilitiesV2.planning,
+    ...AcpProviderCapabilities.planning,
     supportsStructuredQuestions: false,
   },
 } satisfies OrchestrationV2ProviderCapabilities;
 
-export interface CoralAdapterLiveOptions extends Omit<AcpAdapterV2Options, "flavor"> {
+export interface CoralAdapterLiveOptions extends Omit<AcpAdapterOptions, "flavor"> {
   readonly environment: NodeJS.ProcessEnv;
   readonly onSessionSetup?: (
     sessionSetupResult: Parameters<typeof coralModelsFromSessionSetup>[0],
@@ -64,7 +64,7 @@ export interface CoralAdapterLiveOptions extends Omit<AcpAdapterV2Options, "flav
 }
 
 // runtime policy resolves a saved auto selection to auto-accept edits before session setup
-const validatePolicy = (policy: ProviderAdapter.ProviderAdapterV2RuntimePolicy) =>
+const validatePolicy = (policy: ProviderAdapter.ProviderAdapterRuntimePolicy) =>
   isCoralRuntimeMode(policy.runtimeMode) && policy.interactionMode === "default"
     ? Effect.void
     : Effect.fail(
@@ -76,9 +76,7 @@ const validatePolicy = (policy: ProviderAdapter.ProviderAdapterV2RuntimePolicy) 
       );
 
 // validatePolicy rejects other modes first; supervised is only the type-level fallback
-const coralRuntimeMode = (
-  policy: ProviderAdapter.ProviderAdapterV2RuntimePolicy,
-): CoralRuntimeMode =>
+const coralRuntimeMode = (policy: ProviderAdapter.ProviderAdapterRuntimePolicy): CoralRuntimeMode =>
   isCoralRuntimeMode(policy.runtimeMode) ? policy.runtimeMode : "approval-required";
 
 // coral takes a model and a hosted reasoning effort; its permission mode comes from the runtime policy
@@ -105,7 +103,7 @@ export const makeCoralAdapter = Effect.fn("makeCoralAdapter")(function* (
 ) {
   const crypto = yield* SecureRandom.SecureRandom;
   const childProcessSpawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-  const adapter = yield* makeAcpAdapterV2({
+  const adapter = yield* makeAcpAdapter({
     ...options,
     flavor: {
       driver: DRIVER,
@@ -160,9 +158,9 @@ export const makeCoralAdapter = Effect.fn("makeCoralAdapter")(function* (
         options.onSessionSetup?.({ configOptions }) ?? Effect.void,
     },
   });
-  return ProviderAdapter.ProviderAdapterV2.of({
+  return ProviderAdapter.ProviderAdapter.of({
     ...adapter,
-    openSession: Effect.fn("CoralAdapterV2.openSession")((input) =>
+    openSession: Effect.fn("CoralAdapter.openSession")((input) =>
       validatePolicy(input.runtimePolicy).pipe(
         Effect.andThen(
           adapter.openSession({

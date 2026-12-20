@@ -14,12 +14,11 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { MessageId, type ScopedThreadRef, ThreadId } from "@t3tools/contracts";
-import { msg, useGT } from "gt-react-native";
+import { msg, useGT, useMessages } from "gt-react-native";
 
 import * as Dialog from "../components/ui/Dialog";
 import { useSelectWorkspaceDetail } from "../features/layout/workspace/useSelectWorkspaceDetail";
 import { waitForThreadShell } from "../features/threads/threadForkNavigation";
-import { m } from "../i18n/messages";
 import { uuidv4 } from "../lib/uuid";
 import { appAtomRegistry } from "../state/atom-registry";
 import { environmentThreadShells, threadEnvironment } from "../state/threads";
@@ -39,6 +38,7 @@ const STEP_FAILURES = {
 
 export function useStartCrossCheck() {
   const gt = useGT();
+  const m = useMessages();
   const fork = useAtomCommand(threadEnvironment.forkFromRun, { reportFailure: false });
   const deleteThread = useAtomCommand(threadEnvironment.delete, { reportFailure: false });
   const setRuntimeMode = useAtomCommand(threadEnvironment.setRuntimeMode, {

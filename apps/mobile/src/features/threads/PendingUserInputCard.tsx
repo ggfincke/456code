@@ -13,7 +13,7 @@ import {
 } from "@t3tools/shared/textDirection";
 import { useCallback, useRef, useState } from "react";
 import { useNavigation } from "@react-navigation/native";
-import { Plural, T, useGT, Var, plural, part } from "gt-react-native";
+import { T, useGT, plural, part } from "gt-react-native";
 import { Platform, Pressable, ScrollView, View, type LayoutChangeEvent } from "react-native";
 import Animated, {
   useAnimatedStyle,
@@ -24,6 +24,8 @@ import Animated, {
 
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
+import { Chip } from "../../components/ui/Chip";
+import { useControlTheme } from "../../components/ui/useControlTheme";
 import { ControlPill } from "../../components/ui/ControlPill";
 import { cn } from "../../lib/cn";
 import { resolveMarkdownLinkPresentation } from "../../lib/markdownLinks";
@@ -35,7 +37,9 @@ import {
   resolveFileLinkPath,
   resolveWorkspaceRelativeFilePath,
 } from "../files/filePath";
+import { appAtomRegistry } from "../../state/atom-registry";
 import { useLiveThreadLinkLabels } from "../../state/entities";
+import { serverEnvironment } from "../../state/server";
 import {
   isPendingUserInputQuestionAnswered,
   type PendingUserInput,
@@ -101,7 +105,11 @@ function QuestionText(props: {
       void openPullRequest(href);
       return;
     }
-    const path = resolveFileLinkPath(props.workspaceRoot, link.path);
+    const path = resolveFileLinkPath(
+      props.workspaceRoot,
+      link.path,
+      appAtomRegistry.get(serverEnvironment.configValueAtom(props.environmentId))?.homeDirectory,
+    );
     if (path === null) return;
     navigation.navigate("ThreadFile", {
       environmentId: String(props.environmentId),
@@ -130,8 +138,10 @@ function QuestionText(props: {
 /** Callers key this card by request, so its step starts over for each new request. */
 export function PendingUserInputCard(props: PendingUserInputCardProps) {
   const gt = useGT();
+  const { colorScheme } = useControlTheme();
   const questions = props.pendingUserInput.questions;
   const questionCount = questions.length;
+  const count = questionCount;
   const canRespond = props.pendingUserInput.responseCapability !== "not_resumable";
   const isResponding = props.respondingUserInputId === props.pendingUserInput.requestId;
   const responseDisabled = !canRespond || isResponding;
@@ -240,62 +250,50 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
   }));
   const overlayHeightStyle = useAnimatedStyle(() => ({ height: maxHeight.value }));
 
-  const stopButton = props.onStopThread ? (
-    <ControlPill
-      accessibilityLabel={gt({ context: "verb, stops the thread" })`Stop`}
-      icon="stop.fill"
-      variant="danger"
-      className="h-9 w-9"
-      disabled={!props.canOperateThread}
-      onPress={props.onStopThread}
-    />
-  ) : null;
+  const stopButton = (compact: boolean) =>
+    props.onStopThread ? (
+      <ControlPill
+        accessibilityLabel={gt({ context: "verb, stops the thread" })`Stop`}
+        icon="stop.fill"
+        iconNode={
+          compact ? (
+            <SymbolView name="stop.fill" size={13} tintColorClassName="accent-danger-foreground" />
+          ) : undefined
+        }
+        variant="danger"
+        className={compact ? "bg-transparent" : undefined}
+        disabled={!props.canOperateThread}
+        onPress={props.onStopThread}
+      />
+    ) : null;
   const bar = (
     <View
       onLayout={handleBarLayout}
       pointerEvents={props.collapsed ? "auto" : "none"}
       accessibilityElementsHidden={!props.collapsed}
       importantForAccessibility={props.collapsed ? "auto" : "no-hide-descendants"}
-      className="flex-row items-center gap-2 rounded-full border border-border bg-card-alt py-1.5 pl-4 pr-1.5"
+      className="flex-row items-center justify-center gap-2"
     >
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={gt`${plural(
-          { count: questionCount },
+          { count },
           {
-            one: part`Expand user input, ${{ count: questionCount }} question`,
-            other: part`Expand user input, ${{ count: questionCount }} questions`,
+            one: part`Expand user input, ${{ count }} question`,
+            other: part`Expand user input, ${{ count }} questions`,
           },
         )}`}
         onPress={props.onToggleCollapsed}
-        className="min-h-10 flex-1 flex-row items-center gap-2 active:opacity-70"
+        className="min-h-[44px] shrink justify-center active:opacity-70"
       >
-        <Text className="font-t3-bold text-2xs uppercase tracking-[1.1px] text-foreground-secondary">
-          <T>User input needed</T>
-        </Text>
-        <Text className="font-sans text-xs text-foreground-muted">
-          <T>
-            <Plural
-              n={questionCount}
-              one={
-                <>
-                  <Var>{questionCount}</Var> question
-                </>
-              }
-            >
-              <Var>{questionCount}</Var> questions
-            </Plural>
-          </T>
-        </Text>
-        <View className="flex-1" />
-        <SymbolView
-          name="chevron.up"
-          size={12}
-          tintColorClassName={"accent-icon-subtle"}
-          type="monochrome"
+        <Chip
+          glass
+          colorScheme={colorScheme}
+          label={gt`${plural({ count }, { one: part`${{ count }} question`, other: part`${{ count }} questions` })}`}
+          trailingIcon="chevron.up"
         />
       </Pressable>
-      {stopButton}
+      {stopButton(false)}
     </View>
   );
   const card = (
@@ -353,7 +351,7 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
           </ScrollView>
         ) : (
           <Text className="flex-1 font-t3-bold text-xs uppercase tracking-[1px] text-foreground-muted">
-            {activeQuestion?.header ?? "User input needed"}
+            {activeQuestion?.header ?? gt`User input needed`}
           </Text>
         )}
         <Pressable
@@ -369,7 +367,7 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
             type="monochrome"
           />
         </Pressable>
-        {stopButton}
+        {stopButton(true)}
       </View>
       <ScrollView
         bounces={false}

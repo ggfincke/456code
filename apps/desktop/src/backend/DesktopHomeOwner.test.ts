@@ -6,6 +6,7 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as TestClock from "effect/testing/TestClock";
 
@@ -70,4 +71,20 @@ describe("DesktopHomeOwner.awaitHomeOwnershipRelease", () => {
       }),
     ),
   );
+});
+describe("DesktopHomeOwner.homeOwnedMessage", () => {
+  it("names a known home when no owner is recorded, and stays generic when the home is unknown", () => {
+    assert.include(
+      DesktopHomeOwner.unknownHomeOwnerMessage("/home/me/.456code"),
+      "/home/me/.456code",
+    );
+    assert.notInclude(DesktopHomeOwner.unknownHomeOwnerMessage(null), "/home/me");
+    assert.include(
+      DesktopHomeOwner.homeOwnedMessage(
+        Option.some({ pid: 24684, port: 3773, serverVersion: "0.1.16" }),
+        "/home/me/.456code",
+      ),
+      "PID 24684",
+    );
+  });
 });

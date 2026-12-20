@@ -52,7 +52,7 @@ it("decodes HEIC under the desktop content security policy", async () => {
   }
 });
 
-it("decodes a TIFF with one strip per row and rejects strips beyond its rows", async () => {
+function stripTiff(rowsPerStrip: number) {
   // libtiff's default 8 KB strips hold one row of a 4K RGB image, so strips track height.
   const rows = 2049;
   const pixels = 122 + rows * 8;
@@ -85,11 +85,16 @@ it("decodes a TIFF with one strip per row and rejects strips beyond its rows", a
     view.setUint32(122 + row * 4, pixels + row, true);
     view.setUint32(122 + (rows + row) * 4, 1, true);
   }
+  view.setUint16(10 + 7 * 12 + 8, rowsPerStrip, true);
+  return { bytes, rows };
+}
+
+it("decodes a TIFF with one strip per row and rejects strips beyond its rows", async () => {
   for (const [rowsPerStrip, expected] of [
     [1, null],
     [2, "Unsupported TIFF strip layout."],
   ] as const) {
-    view.setUint16(10 + 7 * 12 + 8, rowsPerStrip, true);
+    const { bytes, rows } = stripTiff(rowsPerStrip);
     const src = URL.createObjectURL(new Blob([bytes]));
     try {
       const decoded = decodeImagePreview(src, false, new AbortController().signal);

@@ -5,7 +5,7 @@ import type {
   ProviderOptionDescriptor,
   ProviderOptionSelection,
 } from "@t3tools/contracts";
-import { mFallback, msg, type M } from "gt-i18n";
+import { mSource, msg, type M } from "gt-i18n";
 
 type FastModeDescriptor = Extract<ProviderOptionDescriptor, { type: "boolean" }>;
 
@@ -37,7 +37,7 @@ export function resolveFastModeStatus(
 export function formatFastModeStatus(
   status: FastModeStatus,
   reported: OrchestrationV2ReportedFastMode | null | undefined,
-  resolve: M = mFallback,
+  resolve: M = mSource,
 ): string | null {
   switch (status) {
     case "off":

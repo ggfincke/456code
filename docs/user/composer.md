@@ -258,34 +258,15 @@ Type `/` for commands or `$` to add a skill from the selected environment and
 provider. On mobile, both are also available before starting a thread on
 **New task**.
 
-The slash menu also includes skills unless you turn off **Settings → Chat & alerts →
-Show skills in slash menu**, under Advanced. Only skills enabled for the provider are listed.
+Type `:skill-name` to use the same skill picker as a text expander on web, desktop, or mobile. Choosing a local skill inserts its instructions into your draft, without the YAML metadata. Edit or remove the text before sending; the skill file stays available for reuse. Unreadable or truncated files leave your draft unchanged. Remote-only skills still use `$` invocation.
 
-After you add or change skills, plugins, or MCP servers, use **Restart agent
-session** in the command palette on web and desktop. The conversation continues,
-and your next message starts the agent again with the new setup.
-
-Provider commands must start the message to run. 456code commands such as
-`/model` and skill mentions work on any line.
-
-Send `/compact` in an existing conversation to reduce context usage when the
-provider supports it.
-
-Send `/clear` on its own, or pick it from the slash menu, to start a fresh session
-in the same thread. Your next message goes to a new provider session that doesn't see the
-earlier messages, and the thread marks where it began with **New session**.
-Earlier messages and diffs stay in the thread. Dismiss the notice above the
-composer to keep the current session instead.
-
-Send `/crosscheck` to have another model check the thread. See
-[Cross-checks](./thread-sidebar.md#cross-checks).
-
-On web and desktop, turn on **Context window** in **Settings → Appearance →
-Thread details** to see context usage in the thread details card. It appears
-once the provider reports usage.
-
-Claude instances can also compact idle threads for you. See
-[compact long conversations](./providers-claude.md#compact-long-conversations).
+- Skills also appear in the `/` menu unless you disable **Settings → Chat → Show skills in slash menu** (under Advanced).
+- Provider commands must start the message. `/model` and `$` skills work on any line.
+- `/fork` opens a new thread with the conversation through the last completed agent reply.
+- `/compact` reduces context usage when supported by the provider.
+- `/clear` starts a fresh provider session in the same thread (earlier messages and diffs stay visible above a **New session** divider).
+- After adding or changing skills, plugins, or MCP servers, run **Restart agent session** from the command palette so your next message picks up the new config.
+- Turn on **Settings → Appearance → Thread details → Context window** to view reported context usage. For automatic idle compaction on Claude, see [compact long conversations](./providers-claude.md#compact-long-conversations).
 
 ## Goals
 

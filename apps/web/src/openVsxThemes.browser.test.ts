@@ -1,8 +1,14 @@
 import { sha256 } from "@noble/hashes/sha2";
+import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import { getMessages } from "gt-react";
 import JSZip from "jszip";
 import { describe, expect, it, vi } from "vite-plus/test";
 
-import { importOpenVsxThemeExtension, type OpenVsxThemeExtension } from "./openVsxThemes";
+import {
+  importOpenVsxThemeExtension,
+  searchOpenVsxThemes,
+  type OpenVsxThemeExtension,
+} from "@t3tools/shared/openVsxThemes";
 
 const ASSET_ROOT = "https://open-vsx.org/api/demo/theme/1.0.0/file";
 const EXTENSION: OpenVsxThemeExtension = {
@@ -83,4 +89,12 @@ describe("Open VSX themes", () => {
       string: { color: "#22ccff" },
     });
   });
+});
+
+it("shows a failed search when Open VSX is unavailable", async () => {
+  using _fetch = vi.spyOn(window, "fetch").mockResolvedValue(new Response(null, { status: 503 }));
+  const failure = await searchOpenVsxThemes("dark").catch((cause: unknown) => cause);
+  expect(thrownErrorMessage(failure, await getMessages())).toBe(
+    "Open VSX search is unavailable right now.",
+  );
 });

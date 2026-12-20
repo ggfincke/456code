@@ -29,6 +29,10 @@ allowBuilds:
   workerd: false
 
 catalog:
+  "@pierre/icons": 2.0.0-beta.6
+  "@types/culori": ^4.0.1
+  culori: ^4.0.2
+  jszip: 3.10.1
   "@effect/atom-react": 4.2.0
   "@effect/graphql-generator": 4.2.0
   "@effect/openapi-generator": 4.2.0
@@ -94,6 +98,10 @@ catalog:
   unified: 11.0.5
 
 overrides:
+  micromark-core-commonmark: 2.0.3
+  micromark-extension-gfm-footnote: 2.1.0
+  expo-camera: 58.0.14
+  "@pierre/trees": 1.0.0
   # Pin every patched package, including transitive dependencies, so lockfile-free
   # release installs cannot drift past the patch. Update these with patchedDependencies.
   "@react-native/normalize-colors": 0.88.1
@@ -200,6 +208,9 @@ packageExtensions:
       vite-plus: "catalog:"
 
 patchedDependencies:
+  micromark-core-commonmark@2.0.3: patches/micromark-core-commonmark@2.0.3.patch
+  micromark-extension-gfm-footnote@2.1.0: patches/micromark-extension-gfm-footnote@2.1.0.patch
+  "@pierre/trees@1.0.0": patches/@pierre__trees@1.0.0.patch
   # Mobile's GB18030 TextDecoder polyfill imports these typings; their unused Node reference would
   # give the React Native program Node's globals.
   "@exodus/bytes@1.15.1": patches/@exodus__bytes@1.15.1.patch
@@ -319,20 +330,21 @@ minimumReleaseAgeExclude:
   - "@voidzero-dev/vite-plus-win32-arm64-msvc@1.9.0"
   - "@voidzero-dev/vite-plus-win32-x64-msvc@1.9.0"
   - vite-plus@1.9.0
-  - "@generaltranslation/api@0.7.0-samsara.4"
-  - "@generaltranslation/auth@0.1.0-samsara.3"
-  - "@generaltranslation/compiler@2.0.0-samsara.14"
-  - "@generaltranslation/format@1.0.0-samsara.13"
-  - "@generaltranslation/icu@1.0.0-samsara.11"
-  - "@generaltranslation/python-extractor@1.0.0-samsara.8"
-  - "@generaltranslation/react-core@12.0.0-samsara.15"
-  - "@generaltranslation/supported-locales@2.1.49-samsara.6"
-  - "@generaltranslation/svelte-extractor@1.0.0-samsara.15"
-  - "@generaltranslation/vue-extractor@1.0.0-samsara.7"
-  - generaltranslation@10.0.0-samsara.14
-  - gt-i18n@2.0.0-samsara.15
-  - gt-react-native@12.0.0-samsara.15
-  - gt-react@12.0.0-samsara.15
-  - gt@3.0.0-samsara.16
+  - "@generaltranslation/api@12.0.0-samsara.21"
+  - "@generaltranslation/auth@12.0.0-samsara.21"
+  - "@generaltranslation/compiler@12.0.0-samsara.21"
+  - "@generaltranslation/format@12.0.0-samsara.21"
+  - "@generaltranslation/icu@12.0.0-samsara.21"
+  - "@generaltranslation/python-extractor@12.0.0-samsara.21"
+  - "@generaltranslation/react-core@12.0.0-samsara.21"
+  - "@generaltranslation/supported-locales@12.0.0-samsara.21"
+  - "@generaltranslation/svelte-extractor@12.0.0-samsara.21"
+  - "@generaltranslation/vue-extractor@12.0.0-samsara.21"
+  - generaltranslation@12.0.0-samsara.21
+  - gt-i18n@12.0.0-samsara.21
+  - gt-react-native@12.0.0-samsara.21
+  - gt-react@12.0.0-samsara.21
+  - gt-remark@12.0.0-samsara.21
+  - gt@12.0.0-samsara.21
   - knip@6.53.0
   - agent-device@0.22.0

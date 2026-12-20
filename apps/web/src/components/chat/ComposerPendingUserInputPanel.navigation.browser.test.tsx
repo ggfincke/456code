@@ -19,9 +19,11 @@ vi.mock(import("../ChatMarkdown"), () => ({
 
 import { act, fakeTimers, render } from "../../../test/render";
 import { useComposerDraftStore } from "../../composerDraftStore";
+import { questionAttachmentDraftId } from "../../questionAttachments";
 import { makeThreadProjectionFixture } from "../../test-fixtures";
 import { ComposerPendingUserInputPanel } from "./ComposerPendingUserInputPanel";
 import { toastManager } from "../ui/toast";
+import { pendingDraftWork } from "./pendingDraftWork";
 import { usePendingThreadRequests, usePendingUserInputDraft } from "./usePendingThreadRequests";
 
 const threadRef = { environmentId: EnvironmentId.make("env"), threadId: ThreadId.make("thread") };
@@ -219,10 +221,11 @@ function QuestionPositionProbe(props: ProbeProps) {
   );
 }
 
-it("stays on an unanswered question when the composer submits", async () => {
+it("stays on an unanswered question or one with pending draft work when the composer submits", async () => {
+  const environmentId = EnvironmentId.make("unanswered-environment");
   await using screen = await render(
     <QuestionPositionProbe
-      environmentId={EnvironmentId.make("unanswered-environment")}
+      environmentId={environmentId}
       projection={questionProjection(threadRef.threadId)}
     />,
   );
@@ -231,8 +234,72 @@ it("stays on an unanswered question when the composer submits", async () => {
   await expect.element(screen.getByRole("status")).toHaveTextContent("Question 1");
 
   await userEvent.click(screen.getByRole("button", { name: "Choose Incremental" }));
+  const questionKey = questionAttachmentDraftId(
+    environmentId,
+    threadRef.threadId,
+    "first",
+    "question-0",
+  );
+  pendingDraftWork.begin(questionKey);
+  try {
+    await userEvent.click(submit);
+    await expect.element(screen.getByRole("status")).toHaveTextContent("Question 1");
+  } finally {
+    pendingDraftWork.end(questionKey);
+  }
+
   await userEvent.click(submit);
   await expect.element(screen.getByRole("status")).toHaveTextContent("Question 2");
+});
+
+function PanelProbe(props: ProbeProps) {
+  const state = useProbeRequests(props);
+  return (
+    <>
+      <button type="button">Elsewhere</button>
+      <ComposerPendingUserInputPanel
+        pendingUserInputs={state.pendingUserInputs}
+        cwd={undefined}
+        threadRef={threadRef}
+        respondingRequestIds={[]}
+        answers={state.activePendingDraftAnswers}
+        questionIndex={state.activePendingQuestionIndex}
+        attachmentBlockReason={null}
+        onToggleOption={state.onSelectActivePendingUserInputOption}
+        onChangeCustomAnswer={state.onChangeActivePendingUserInputCustomAnswer}
+        onPasteFiles={() => {}}
+        onSelectQuestion={state.onSelectActivePendingUserInputQuestion}
+        onAdvance={state.onAdvanceActivePendingUserInput}
+        onDismiss={() => {}}
+      />
+    </>
+  );
+}
+
+it("keeps keyboard focus on the options when an answer moves to the next question", async () => {
+  await using screen = await render(
+    <PanelProbe
+      environmentId={EnvironmentId.make("focus-environment")}
+      projection={questionProjection(threadRef.threadId)}
+    />,
+  );
+  using _timers = fakeTimers();
+  const option = screen.getByRole("button", { name: /Incremental/ });
+  option.element().focus();
+  await userEvent.keyboard("{Enter}");
+  await act(() => vi.advanceTimersByTime(300));
+  await expect.element(screen.getByText("Choose for question 2")).toBeVisible();
+  await expect.element(option).toHaveFocus();
+  await expect
+    .element(screen.getByRole("group", { name: "Choose for question 2" }))
+    .toContainElement(option.element() as HTMLElement);
+
+  const elsewhere = screen.getByRole("button", { name: "Elsewhere" });
+  elsewhere.element().focus();
+  await userEvent.keyboard("1");
+  await act(() => vi.advanceTimersByTime(300));
+  await expect.element(screen.getByText("Choose for question 3")).toBeVisible();
+  await expect.element(elsewhere).toHaveFocus();
 });
 
 it("isolates drafts by environment, thread and request and discards only resolved requests", async () => {

@@ -16,13 +16,13 @@ import {
 } from "react";
 
 import { copyThreadReference } from "../../lib/copyThreadReference";
-import { m } from "../../i18n/messages";
+
 import {
   firstWorkspaceDetailOpen,
   workspaceHasColumns,
 } from "../layout/workspace/workspace-selection-store";
 import { T3KeyboardCommands } from "../../native/T3KeyboardCommands";
-import { useThreadShell } from "../../state/entities";
+import { useQuietThreadShell } from "../../state/entities";
 import type { GitActionProgress } from "../../state/use-vcs-action-state";
 import { GitActionProgressOverlay } from "../threads/GitActionProgressOverlay";
 import { CommandPalette } from "./CommandPalette";
@@ -64,7 +64,8 @@ export function HardwareKeyboardCommandProvider({
     setPaletteOpen(true);
   });
   const activeThreadRef = useMemo(() => parseActiveThreadPath(pathname), [pathname]);
-  const activeThread = useThreadShell(activeThreadRef);
+  // Quiet, so a streaming thread does not rebuild the copy target, `onCommand` and the palette.
+  const activeThread = useQuietThreadShell(activeThreadRef);
   const copyTarget = useMemo(
     () =>
       activeThreadRef === null
@@ -159,7 +160,7 @@ export function HardwareKeyboardCommandProvider({
               : {
                   phase: "error",
                   label: copyTarget.failureTitle,
-                  description: m(msg("Try again.")),
+                  description: messages(msg("Try again.")),
                 },
           );
         });
@@ -197,7 +198,7 @@ export function HardwareKeyboardCommandProvider({
         navigation.navigate("ThreadReview", thread);
       }
     },
-    [copyTarget, navigation, pathname, showCopyFeedback],
+    [messages, copyTarget, navigation, pathname, showCopyFeedback],
   );
 
   const palette = useMemo(

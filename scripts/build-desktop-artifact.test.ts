@@ -14,6 +14,7 @@ import * as Path from "effect/Path";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 import {
+  assertStagedPathWithinStageDir,
   buildDesktopBundles,
   BundleNotSelfContainedError,
   BuildCommandFailedError,
@@ -25,6 +26,7 @@ import {
   resolveMacWebAuthnEntitlements,
   resolveMacPasskeySigningConfiguration,
   resolveMergedStageDependencies,
+  StagePackageMutationOutsideStageError,
   stageWslRuntimeArchive,
   validateLinuxPackagedPayload,
   validateMacPackagedPayload,
@@ -926,6 +928,51 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
         assert.deepStrictEqual(staged, source);
         const hash = yield* fs.readFileString(hashPath);
         assert.equal(hash, `${NodeCrypto.createHash("sha256").update(source).digest("hex")}\n`);
+      }),
+    ),
+  );
+
+  it.effect("refuses staged paths that resolve outside the stage", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-stage-gvs-guard-" });
+        const externalStore = path.join(root, "global-virtual-store/native-pkg");
+        const stageDir = path.join(root, "stage");
+
+        yield* fs.makeDirectory(externalStore, { recursive: true });
+        yield* fs.makeDirectory(path.join(stageDir, "node_modules"), { recursive: true });
+
+        yield* fs.symlink(externalStore, path.join(stageDir, "node_modules/native-pkg"));
+
+        const exit = yield* Effect.exit(
+          assertStagedPathWithinStageDir(
+            stageDir,
+            path.join(stageDir, "node_modules/native-pkg"),
+            "stage native binaries",
+          ),
+        );
+        assert.isTrue(Exit.isFailure(exit));
+        if (Exit.isFailure(exit)) {
+          const err = Cause.squash(exit.cause);
+          assert.instanceOf(err, StagePackageMutationOutsideStageError);
+        }
+
+        const localStore = path.join(
+          stageDir,
+          "node_modules/.pnpm/native-pkg@1.0.0/node_modules/native-pkg",
+        );
+        yield* fs.makeDirectory(localStore, { recursive: true });
+        yield* fs.remove(path.join(stageDir, "node_modules/native-pkg"));
+        yield* fs.symlink(localStore, path.join(stageDir, "node_modules/native-pkg"));
+
+        const resolved = yield* assertStagedPathWithinStageDir(
+          stageDir,
+          path.join(stageDir, "node_modules/native-pkg"),
+          "stage native binaries",
+        );
+        assert.equal(resolved, yield* fs.realPath(localStore));
       }),
     ),
   );

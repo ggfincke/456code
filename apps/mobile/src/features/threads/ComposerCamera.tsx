@@ -10,7 +10,7 @@ import { KeyboardController } from "react-native-keyboard-controller";
 
 import { CameraPanel } from "../../components/ui/CameraPanel";
 import * as Dialog from "../../components/ui/Dialog";
-import { removeTemporaryPhoto } from "../../lib/composerImages";
+import { removeTemporaryCapture } from "../../lib/composerImages";
 import { NativeWorkspaceTabActivityContext } from "../../native/v5-workspace-context";
 
 type Capture = {
@@ -34,7 +34,7 @@ export function useComposerCamera() {
     };
   }, [active]);
 
-  const takePhoto = () => {
+  const captureMedia = () => {
     if (!active || pending.current) return Promise.resolve(null);
     const { promise, resolve, reject } = Promise.withResolvers<ImagePickerResult | null>();
     const request: Capture = {
@@ -81,7 +81,7 @@ export function useComposerCamera() {
     return promise;
   };
 
-  return { camera: capture && <ComposerCamera request={capture} />, takePhoto };
+  return { camera: capture && <ComposerCamera request={capture} />, captureMedia };
 }
 
 async function capturePhoto(camera: CameraView, previewRatio: number) {
@@ -154,7 +154,7 @@ function ComposerCamera({ request }: { request: Capture }) {
           { uri, width, height, type: "image", mimeType: "image/jpeg", fileName: "photo.jpg" },
         ],
       });
-      if (!accepted) await removeTemporaryPhoto(uri);
+      if (!accepted) await removeTemporaryCapture(uri);
     } catch (error) {
       request.reject(error);
     }

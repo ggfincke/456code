@@ -1,15 +1,13 @@
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { buildPendingUserInputAnswers } from "@t3tools/client-runtime/state/pending-user-input";
 import { describe, expect, it } from "vite-plus/test";
-
-import { derivePendingUserInputProgress } from "./pendingUserInput";
-
-import { formatInlineContextReference } from "./lib/composerContextReferences";
+import { formatInlineContextReference } from "@t3tools/client-runtime/composer-editor/inline-context-references";
 import { threadContextRecord } from "@t3tools/shared/composerContextReferences";
 
 import {
   answerContextRecords,
   carryDisplacedCustomAnswerIntoPrompt,
+  derivePendingUserInputProgress,
   projectPendingUserInputAnswer,
   withdrawDisplacedCustomAnswerFromPrompt,
 } from "./pendingUserInput";

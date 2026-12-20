@@ -24,9 +24,9 @@ import {
   getProviderOptionCurrentValue,
   getProviderOptionDescriptors,
 } from "@t3tools/shared/model";
-import { msg } from "gt-react-native";
+import { mSource, msg } from "gt-react-native";
 
-import { m, type MessageResolver } from "../i18n/messages";
+import type { MessageResolver } from "../i18n/messages";
 import { buildModelOptions, serverConfigForCwd, type ModelOption } from "../lib/modelOptions";
 import {
   applyProviderOptionSelection,
@@ -74,7 +74,7 @@ export function consultationUnavailableReason(
     readonly modelSelection: ModelSelection | null | undefined;
     readonly projection: ThreadStructure | null | undefined;
   },
-  resolve: MessageResolver = m,
+  resolve: MessageResolver = mSource,
 ): string | null {
   if (!input.thread || !input.serverConfig) {
     return resolve(msg("Consultations are not ready yet. Try again in a moment."));

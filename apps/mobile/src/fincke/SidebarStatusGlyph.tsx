@@ -5,9 +5,9 @@ import { View } from "react-native";
 import Svg, { Circle, Path } from "react-native-svg";
 
 import type { MobileThemeVariables } from "../lib/mobileTheme";
-import type { ThreadListV2Status } from "../features/threads/threadListV2";
+import type { ThreadListStatus } from "../features/threads/threadList";
 
-export type SidebarStatusTone = Exclude<ThreadListV2Status, "ready"> | "done";
+export type SidebarStatusTone = Exclude<ThreadListStatus, "ready"> | "done";
 type SidebarGlyphKind = "working" | "attention" | "failed" | "dot";
 
 export interface SidebarStatus {
@@ -21,6 +21,7 @@ const STATUS_LABEL: Record<SidebarStatusTone, string> = {
   waiting: "Waiting",
   approval: "Approval",
   input: "Input",
+  action: "Needs you",
   limited: "Limited",
   failed: "Failed",
   offline: "Offline",
@@ -33,6 +34,7 @@ const STATUS_LABEL: Record<SidebarStatusTone, string> = {
 const STATUS_PRIORITY: Record<SidebarStatusTone, number> = {
   approval: 6,
   input: 5,
+  action: 5,
   failed: 4,
   limited: 4,
   working: 3,
@@ -45,7 +47,7 @@ const STATUS_PRIORITY: Record<SidebarStatusTone, number> = {
 };
 
 export function resolveSidebarStatus(
-  status: ThreadListV2Status,
+  status: ThreadListStatus,
   unread: boolean,
   goalActive = false,
 ): SidebarStatus | null {
@@ -74,6 +76,7 @@ const OCEAN_STATUS_COLOR: Record<SidebarStatusTone, string> = {
   waiting: "#80cbc4",
   approval: "#ffcb6b",
   input: "#ffcb6b",
+  action: "#ffcb6b",
   limited: "#f78c6c",
   failed: "#f07178",
   offline: "#8f93a2",
@@ -99,6 +102,7 @@ export function sidebarStatusColor(
       return theme["--color-foreground-muted"];
     case "approval":
     case "input":
+    case "action":
     case "limited":
       return theme["--color-warning-foreground"];
     case "failed":
@@ -116,6 +120,7 @@ function glyphKind(tone: SidebarStatusTone): SidebarGlyphKind {
       return "working";
     case "approval":
     case "input":
+    case "action":
       return "attention";
     case "limited":
     case "failed":

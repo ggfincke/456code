@@ -63,8 +63,8 @@ export default mergeConfig(
     run: {
       tasks: {
         dev: {
-          command: "node scripts/dev.ts",
-          dependsOn: ["@t3tools/cartographer-core#build"],
+          // the parallel dev runner starts dependencies concurrently, but the server imports built snapshots at startup.
+          command: "vp run --filter @t3tools/cartographer-core build && node scripts/dev.ts",
           cache: false,
         },
         test: {

@@ -15,11 +15,10 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import type { ModelSelection, ScopedThreadRef, ServerProvider } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
-import { msg } from "gt-react";
+import { msg, useMessages } from "gt-react";
 import { useRef } from "react";
 
 import { useStableCallback } from "../hooks/useStableCallback";
-import { m } from "../i18n/messages";
 import { newMessageId, newThreadId } from "../lib/utils";
 import { readThreadShell, waitForThreadShell } from "../state/entities";
 import { threadEnvironment } from "../state/threads";
@@ -62,6 +61,7 @@ export function useCrossCheck(input: {
   readonly model: string;
   readonly onError: (message: string) => void;
 }) {
+  const m = useMessages();
   const pendingRef = useRef(false);
   const navigate = useNavigate();
   const fork = useAtomCommand(threadEnvironment.forkFromRun, { reportFailure: false });
