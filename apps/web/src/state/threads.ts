@@ -1,3 +1,6 @@
+// apps/web/src/state/threads.ts
+// shares thread shells and live conversation state across web views
+
 import { createChildThreadApprovalsAtom } from "@t3tools/client-runtime/state/thread-requests";
 import { useAtomValue } from "@effect/atom-react";
 import {
@@ -55,6 +58,8 @@ export const environmentThreadShells = createEnvironmentThreadShellAtoms({
   threadGroupsEnabledAtom: serverEnvironment.threadGroupsEnabledAtom,
 });
 export const childThreadApprovalsAtom = createChildThreadApprovalsAtom({
+  threadShellAtom: environmentThreadShells.threadShellAtom,
+  providersValueAtom: serverEnvironment.providersValueAtom,
   childThreadInputsAtom: environmentThreadShells.childThreadInputsAtom,
   pendingRequestsAtom: environmentThreadDetails.pendingRequestsAtom,
 });

@@ -109,8 +109,8 @@ transient failures preserve its last good value. Empty inventory is explicit.
 Text sessions support cancellation, model changes and native resume. The
 permission picker offers Supervised, Auto-accept edits and Full access, which
 Coral enforces itself. A mode change keeps the live session and reaches Coral
-before the next turn's prompt. Auto is not offered for Coral; a thread set to
-Auto runs Supervised there. In an approval prompt, "Always allow this session"
+before the next turn's prompt. Coral runs a thread set to Auto with Auto-accept
+edits, so commands can still prompt. In an approval prompt, "Always allow this session"
 allows that tool for the rest of the Coral session. Coral builds without these
 modes support only Supervised, and other modes fail with an update prompt.
 Attachments and client MCP servers are rejected; app-MCP access remains

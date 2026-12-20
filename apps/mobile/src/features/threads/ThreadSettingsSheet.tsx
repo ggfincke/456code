@@ -1,7 +1,7 @@
-import { formatFastModeStatus, resolveFastModeStatus } from "@t3tools/client-runtime/fast-mode";
 // apps/mobile/src/features/threads/ThreadSettingsSheet.tsx
 // presents native model runtime and reasoning settings
 
+import { formatFastModeStatus, resolveFastModeStatus } from "@t3tools/client-runtime/fast-mode";
 import {
   getPromptControlledTraits,
   getTraitSelectChange,
@@ -127,7 +127,7 @@ import type { AppBarSearch } from "../../components/ui/AppBar";
 import { ModelRow, ChoiceRow } from "./ThreadSettingsRows";
 import {
   compatibleRuntimeModeForChoices,
-  runtimeModeChoicesForBoth,
+  runtimeModeChoicesForPick,
   runtimeModeChoicesForSupportedModes,
   withManagedRuntimeModeLimits,
   withProviderRuntimeModeLimits,
@@ -401,7 +401,10 @@ type ThreadSettingsSessionValue = {
 const ThreadSettingsSessionContext = createContext<ThreadSettingsSessionValue | null>(null);
 
 function ThreadSettingsSessionProvider(
-  props: ThreadSettingsSessionProps & { readonly children: ReactNode },
+  props: ThreadSettingsSessionProps & {
+    readonly children: ReactNode;
+    readonly confirm?: ThreadSettingsConfirm | undefined;
+  },
 ) {
   const parentNavigation =
     useNavigation<NativeStackNavigationProp<Record<string, object | undefined>>>();
@@ -639,14 +642,17 @@ function ThreadSettingsSessionProvider(
     );
   const appliedRuntimeModeChoices = runtimeModeChoicesFor(appliedModel, appliedRuntimeModeLimits);
   const runtimeModeChoices = pendingModel
-    ? runtimeModeChoicesForBoth(
+    ? runtimeModeChoicesForPick(
         runtimeModeChoicesFor(displayedModel, pendingRuntimeModeLimits),
         appliedRuntimeModeChoices,
+        props.confirm ? "fork" : "thread",
       )
     : appliedRuntimeModeChoices;
   const compatibleRuntimeMode = compatibleRuntimeModeForChoices(
     props.runtimeMode,
-    runtimeModeChoices,
+    props.confirm
+      ? runtimeModeChoices.filter((choice) => !choice.disabledReason)
+      : runtimeModeChoices,
   );
 
   const hasLegacyModels = props.providerGroups.some((group) =>

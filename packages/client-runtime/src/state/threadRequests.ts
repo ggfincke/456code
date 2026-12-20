@@ -1,3 +1,7 @@
+// packages/client-runtime/src/state/threadRequests.ts
+// projects pending questions and approvals for the thread and its children
+
+import { compatibleRuntimeMode, isRuntimeModeAbove } from "@t3tools/contracts";
 import type {
   EnvironmentId,
   ScopedThreadRef,
@@ -11,6 +15,8 @@ import type {
   ProviderApprovalDecision,
   ProviderRequestKind,
   RuntimeRequestId,
+  RuntimeMode,
+  ServerProvider,
 } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 import { parseThreadKey, threadKey } from "./entities.ts";
@@ -622,6 +628,54 @@ export interface ChildThreadApproval {
   readonly thread: ScopedThreadRef;
   readonly title: string;
   readonly approval: ThreadPendingApproval;
+  readonly mode: RuntimeMode;
+  readonly unavailableMode?: RuntimeMode;
+  readonly linkLimit?: RuntimeMode;
+}
+
+const modeNames = {
+  "approval-required": msg("Supervised"),
+  "auto-accept-edits": msg("Auto-accept edits"),
+  auto: msg("Auto"),
+  "full-access": msg("Full access"),
+};
+
+export function childApprovalMode(entry: ChildThreadApproval, resolve: M = mFallback) {
+  const mode = resolve(modeNames[entry.mode]);
+  if (entry.unavailableMode) {
+    const unavailable = resolve(modeNames[entry.unavailableMode]);
+    return resolve(msg`${{ mode }} · This provider doesn’t offer ${{ unavailable }}.`);
+  }
+  if (entry.linkLimit) {
+    const limit = resolve(modeNames[entry.linkLimit]);
+    return resolve(msg`${{ mode }} · The environment link allows up to ${{ limit }}.`);
+  }
+  return mode;
+}
+
+function childPermissionLimits(
+  child: EnvironmentThreadShell,
+  parentMode: RuntimeMode | undefined,
+  supported: ReadonlyArray<RuntimeMode> | undefined,
+) {
+  const mode = compatibleRuntimeMode(child.runtimeMode, supported);
+  const access = child.delegatedFrom && child.linkOrigin?.access;
+  const linkLimit =
+    access && access !== "read-only" && parentMode && isRuntimeModeAbove(parentMode, access)
+      ? access
+      : undefined;
+  // a delegate can already have stepped down at launch, before the provider starts a turn
+  const inherited = linkLimit ?? parentMode;
+  const requested = mode === child.runtimeMode ? inherited : child.runtimeMode;
+  const unavailableMode =
+    requested && requested !== mode && compatibleRuntimeMode(requested, supported) === mode
+      ? requested
+      : undefined;
+  return {
+    mode,
+    ...(unavailableMode ? { unavailableMode } : {}),
+    ...(linkLimit ? { linkLimit } : {}),
+  };
 }
 
 export function createChildThreadApprovalsAtom(input: {
@@ -629,6 +683,12 @@ export function createChildThreadApprovalsAtom(input: {
     ref: ScopedThreadRef,
   ) => Atom.Atom<ReadonlyArray<EnvironmentThreadShell>>;
   readonly pendingRequestsAtom: (ref: ScopedThreadRef) => Atom.Atom<PendingThreadRequests | null>;
+  readonly threadShellAtom: (ref: ScopedThreadRef) => Atom.Atom<EnvironmentThreadShell | null>;
+  readonly providersValueAtom: (
+    id: EnvironmentId,
+  ) => Atom.Atom<ReadonlyArray<
+    Pick<ServerProvider, "instanceId" | "supportedRuntimeModes">
+  > | null>;
 }) {
   const family = Atom.family((key: string) => {
     let previous: ReadonlyArray<ChildThreadApproval> = [];
@@ -636,11 +696,23 @@ export function createChildThreadApprovalsAtom(input: {
       const next = get(input.childThreadInputsAtom(parseThreadKey(key))).flatMap((child) => {
         if (!child.hasPendingApprovals) return [];
         const thread = { environmentId: child.environmentId, threadId: child.id };
+        const parent =
+          child.delegatedFrom ??
+          (child.lineage.parentThreadId === null
+            ? null
+            : { environmentId: child.environmentId, threadId: child.lineage.parentThreadId });
+        const parentMode = parent ? get(input.threadShellAtom(parent))?.runtimeMode : undefined;
+        const providers = get(input.providersValueAtom(child.environmentId));
+        const supported = providers?.find(
+          (provider) => provider.instanceId === child.providerInstanceId,
+        )?.supportedRuntimeModes;
+        const permissions = childPermissionLimits(child, parentMode, supported);
         // Only children asking for approval need a detail subscription.
         return (get(input.pendingRequestsAtom(thread))?.approvals ?? []).map((approval) => ({
           thread,
           title: child.title,
           approval,
+          ...permissions,
         }));
       });
       if (
@@ -649,6 +721,9 @@ export function createChildThreadApprovalsAtom(input: {
           const old = previous[index]!;
           return (
             old.approval === entry.approval &&
+            old.mode === entry.mode &&
+            old.unavailableMode === entry.unavailableMode &&
+            old.linkLimit === entry.linkLimit &&
             old.title === entry.title &&
             threadKey(old.thread) === threadKey(entry.thread)
           );

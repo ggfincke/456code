@@ -1,3 +1,6 @@
+// apps/server/src/orchestration-v2/RuntimePolicy.test.ts
+// checks provider and managed limits at turn startup
+
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import {
@@ -167,7 +170,7 @@ const layerTaskFolderPolicy = layerWithPolicy(
 ).pipe(Layer.provideMerge(layerTaskFolderStore));
 
 it.layer(layerTest)("RuntimePolicyV2", (it) => {
-  it.effect("runs a mode the provider does not offer in Supervised", () =>
+  it.effect("steps unsupported modes down to the nearest available permission level", () =>
     Effect.gen(function* () {
       const policy = yield* RuntimePolicy.RuntimePolicyV2;
       const now = yield* DateTime.now;
@@ -180,6 +183,7 @@ it.layer(layerTest)("RuntimePolicyV2", (it) => {
           .pipe(Effect.map((resolved) => resolved.runtimeMode));
 
       assert.equal(yield* modeFor(grokInstanceId, "auto-accept-edits"), "approval-required");
+      assert.equal(yield* modeFor(antigravityInstanceId, "auto"), "auto-accept-edits");
       assert.equal(yield* modeFor(grokInstanceId, "auto"), "auto");
       assert.equal(yield* modeFor(grokInstanceId, "full-access"), "full-access");
       assert.equal(yield* modeFor(providerInstanceId, "auto-accept-edits"), "auto-accept-edits");

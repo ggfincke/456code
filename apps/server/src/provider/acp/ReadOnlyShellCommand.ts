@@ -1,3 +1,6 @@
+// apps/server/src/provider/acp/ReadOnlyShellCommand.ts
+// identifies shell reads eligible for antigravity auto
+
 // Reject control chars (except \t and \n) and Unicode spaces so shell IFS never disagrees with us.
 const CONTROL_OR_NON_ASCII_SPACE =
   /[\x00-\x08\x0b-\x1f\x7f\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]/;
@@ -127,8 +130,11 @@ function splitCommands(commandLine: string): Array<ParsedCommand> | undefined {
       const close = commandLine.indexOf('"', index + 1);
       if (close === -1) return undefined;
       const quoted = commandLine.slice(index + 1, close);
-      // A backslash can escape the closing quote, which would hide the real one.
-      if (/[$`\\]/.test(quoted)) return undefined;
+      if (/[$`]/.test(quoted)) return undefined;
+      // the shell preserves these rg escapes. a trailing backslash could hide the closing quote.
+      if (quoted.includes("\\") && (words[0] !== "rg" || /\\(?![.bBdDsSwW])/.test(quoted))) {
+        return undefined;
+      }
       word = (word ?? "") + quoted;
       expectingCommand = false;
       index = close;
@@ -261,6 +267,8 @@ function isReadOnlyCommand({ words: [name, ...args], hasUnquotedGlob }: ParsedCo
   // Unquoted globs can expand into flags (`-delete`, `-i`, `-o…`) or a second `uniq` operand.
   if (hasUnquotedGlob) return false;
   switch (name) {
+    case "sha256sum":
+      return args.length > 0 && args.every((arg) => !arg.startsWith("-"));
     case "tail":
       // `-f`/`-F`/`--follow` blocks until the command timeout.
       return !args.some((arg) => arg.startsWith("--f") || (/^-[^-]/.test(arg) && /[fF]/.test(arg)));

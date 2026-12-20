@@ -1,3 +1,6 @@
+// apps/server/src/mcp/ConsultModelsService.test.ts
+// checks advisory rounds, retries and participant isolation
+
 import {
   EnvironmentId,
   NodeId,
@@ -168,8 +171,8 @@ it.effect("starts one advisory child per distinct pick and replays a retried sta
         call.mode,
       ]),
       [
-        ["gpt-5", "approval-required", "shared", "async"],
-        ["opus", "approval-required", "shared", "async"],
+        ["gpt-5", undefined, "shared", "async"],
+        ["opus", undefined, "shared", "async"],
       ],
     );
     assert.notStrictEqual(
@@ -357,6 +360,9 @@ it.effect("continues the latest settled debate by exactly one round per invocati
       ["opening", "rebuttal", "continuation"],
     );
     const added = orchestrator.calls.slice(beforeContinue);
+    assert.isTrue(
+      orchestrator.calls.every((call) => (call.runtimeMode ?? "inherit") === "inherit"),
+    );
     assert.deepStrictEqual(
       added.map((call) => call.target?.model),
       ["gpt-5", "opus"],

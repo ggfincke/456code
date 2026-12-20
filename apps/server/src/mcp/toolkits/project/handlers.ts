@@ -1,3 +1,6 @@
+// apps/server/src/mcp/toolkits/project/handlers.ts
+// handles project and thread tools within the caller's access
+
 import {
   CommandId,
   type EnvironmentId,
@@ -570,8 +573,15 @@ const launchesThread = McpToolAccess.startsThreads(
           message:
             "Pass modelSelection: the project has no default model. orchestrator_capabilities lists providers and models.",
         });
+      // a linked delegate already carries its parent's mode capped by the link and managed policy
+      const linkedDelegate =
+        scope.client?.linked === true &&
+        scope.client.narrowedTo !== undefined &&
+        input.delegatedFrom !== undefined &&
+        scope.client.senderThread?.threadId === input.delegatedFrom.threadId &&
+        scope.client.senderThread.environmentId === input.delegatedFrom.environmentId;
       let startedRuntimeMode =
-        projectDefaults !== undefined && input.runtimeMode === undefined
+        projectDefaults !== undefined && input.runtimeMode === undefined && !linkedDelegate
           ? yield* resolveRuntimeMode(runtimeMode, projectDefaults.defaultRuntimeMode).pipe(
               Effect.orElseSucceed(() => runtimeMode),
             )

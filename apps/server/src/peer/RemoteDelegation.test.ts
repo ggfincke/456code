@@ -1,3 +1,6 @@
+// apps/server/src/peer/RemoteDelegation.test.ts
+// checks delegated work across linked environments
+
 import * as DocumentText from "../provider/DocumentText.ts";
 import { NodeHttpServer } from "@effect/platform-node";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
@@ -254,7 +257,10 @@ const boxQueuedRunId = RunId.make("run:box-queued");
 const boxWakeRunId = RunId.make("run:box-wake");
 const continuationOf = (runId: RunId) => RunId.make(`${runId}:restarted`);
 
-const boxToolkitLayer = (thread: BoxThread) => {
+const boxToolkitLayer = (
+  thread: BoxThread,
+  defaultRuntimeMode: LaunchedWith["runtimeMode"] = "full-access",
+) => {
   const runId = boxRunId;
   const interrupts = new Set<string>();
   const shellOf = (threadId: ThreadId) =>
@@ -726,7 +732,7 @@ const boxToolkitLayer = (thread: BoxThread) => {
     ),
     Layer.provide(Layer.mock(ProjectCloneTracker.ProjectCloneTracker)({})),
     Layer.provide(Layer.mock(SecretRequests.SecretRequests)({})),
-    Layer.provide(ServerSettings.layerTest()),
+    Layer.provide(ServerSettings.layerTest({ defaultRuntimeMode })),
     Layer.provide(NodeServices.layer),
   );
 };
@@ -1344,7 +1350,8 @@ it.effect("a task named only by environment inherits the parent's model, within 
   Effect.scoped(
     Effect.gen(function* () {
       const thread = yield* makeBoxThread;
-      const b = yield* serveBox(thread);
+      // a narrower project default applies to independent launches, not to a delegated child
+      const b = yield* servePeer(box, boxToolkitLayer(thread, "approval-required"));
       const offers = yield* SubscriptionRef.make<
         ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>
       >([]);

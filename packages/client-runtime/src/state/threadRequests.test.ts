@@ -1,3 +1,6 @@
+// packages/client-runtime/src/state/threadRequests.test.ts
+// checks pending request state and cross-environment approval routing
+
 import { presentThreadShell } from "./models.ts";
 import { threadKey } from "./entities.ts";
 import {
@@ -428,6 +431,13 @@ it("loads only child approvals and retains their destination across environments
       ...presentThreadShell(environmentId, v2ThreadShell),
       id: childId,
       title: environmentId,
+      runtimeMode: "auto-accept-edits" as const,
+      lineage: { ...v2ThreadShell.lineage, parentThreadId: parent.threadId },
+      delegatedFrom: environmentId === remote ? { ...parent, title: "Parent" } : null,
+      linkOrigin:
+        environmentId === remote
+          ? { sessionId: "peer", label: "Local", access: "auto-accept-edits" as const }
+          : null,
       hasPendingApprovals: true,
     })),
   );
@@ -445,7 +455,19 @@ it("loads only child approvals and retains their destination across environments
     }),
   );
   const readDetails = vi.fn((ref: ScopedThreadRef) => details(threadKey(ref)));
+  const parentShell = Atom.make({
+    ...presentThreadShell(local, v2ThreadShell),
+    runtimeMode: "auto" as const,
+  });
+  const providers = Atom.make([
+    {
+      instanceId: v2ThreadShell.providerInstanceId,
+      supportedRuntimeModes: ["approval-required", "auto-accept-edits", "full-access"] as const,
+    },
+  ]);
   const approvalsAtom = createChildThreadApprovalsAtom({
+    threadShellAtom: () => parentShell,
+    providersValueAtom: () => providers,
     childThreadInputsAtom: () => children,
     pendingRequestsAtom: readDetails,
   });
@@ -456,6 +478,9 @@ it("loads only child approvals and retains their destination across environments
     [local, remote].map((environmentId) => ({ environmentId, threadId: childId })),
   );
   expect(pending.map((entry) => entry.title)).toEqual(["local", "remote"]);
+  expect(pending[0]).toMatchObject({ mode: "auto-accept-edits", unavailableMode: "auto" });
+  expect(pending[1]).toMatchObject({ mode: "auto-accept-edits", linkLimit: "auto-accept-edits" });
+  expect(pending[1]?.unavailableMode).toBeUndefined();
   registry.set(details(threadKey({ environmentId: remote, threadId: childId })), {
     approvals: [],
     userInputs: [],

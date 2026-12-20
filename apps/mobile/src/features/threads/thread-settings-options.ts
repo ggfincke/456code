@@ -11,12 +11,13 @@ import {
   isReasoningControl,
   selectableProviderOptionChoices,
 } from "@t3tools/client-runtime/model-traits";
-import type {
-  ManagedPolicySummary,
-  ProviderRuntimeModeLimit,
-  ModelSelection,
-  ProviderOptionDescriptor,
-  RuntimeMode,
+import {
+  compatibleRuntimeMode,
+  type ManagedPolicySummary,
+  type ProviderRuntimeModeLimit,
+  type ModelSelection,
+  type ProviderOptionDescriptor,
+  type RuntimeMode,
 } from "@t3tools/contracts";
 import { msg } from "gt-react-native";
 
@@ -97,13 +98,15 @@ export function withProviderRuntimeModeLimits(
 }
 
 /**
- * The modes a staged model offers that the applied model also takes. Runtime applies at once, to
- * the applied model, so a choice made before the pick is cancelled must still suit it.
+ * A cross-check applies permissions only to the fork. Ordinary choices apply immediately,
+ * so they must also suit the current model if the staged pick is cancelled.
  */
-export function runtimeModeChoicesForBoth(
+export function runtimeModeChoicesForPick(
   staged: ReadonlyArray<RuntimeModeChoice>,
   applied: ReadonlyArray<RuntimeModeChoice>,
+  target: "thread" | "fork",
 ): ReadonlyArray<RuntimeModeChoice> {
+  if (target === "fork") return staged;
   return staged.flatMap((choice) => {
     const appliedChoice = applied.find((entry) => entry.mode === choice.mode);
     if (!appliedChoice) return [];
@@ -131,9 +134,10 @@ export function compatibleRuntimeModeForChoices(
   runtimeMode: RuntimeMode,
   choices: ReadonlyArray<{ readonly mode: RuntimeMode }>,
 ): RuntimeMode {
-  return choices.some((choice) => choice.mode === runtimeMode)
-    ? runtimeMode
-    : (choices[0]?.mode ?? runtimeMode);
+  return compatibleRuntimeMode(
+    runtimeMode,
+    choices.map((choice) => choice.mode),
+  );
 }
 
 export { selectableProviderOptionChoices as selectableChoices } from "@t3tools/client-runtime/model-traits";

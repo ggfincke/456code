@@ -1,3 +1,6 @@
+// apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.ts
+// translates claude sessions, tools and permissions into orchestration events
+
 import * as DocumentText from "../../provider/DocumentText.ts";
 import {
   compactDynamicToolOutput,
@@ -5406,6 +5409,7 @@ const CLAUDE_NO_STANDING_GRANT_OPTIONS = [
 
 export function claudeApprovalPresentation(input: {
   readonly permissionMode: PermissionMode;
+  readonly requestedMode?: PermissionMode;
   readonly prompt: string;
   readonly callbackOptions: Pick<
     Parameters<CanUseTool>[2],
@@ -5417,9 +5421,20 @@ export function claudeApprovalPresentation(input: {
   readonly options?: ReadonlyArray<ProviderApprovalOption>;
 } {
   // The reason can carry terminal escapes from the CLI's own prompt renderer.
-  const reason = NodeUtil.stripVTControlCharacters(
+  const decision = NodeUtil.stripVTControlCharacters(
     input.callbackOptions.decisionReason ?? "",
   ).trim();
+  const fallback =
+    input.requestedMode === "bypassPermissions" && input.permissionMode === "auto"
+      ? "Claude couldn't use Full access here and is using Auto."
+      : input.requestedMode === "bypassPermissions" && input.permissionMode === "default"
+        ? "Claude couldn't use Full access here and is using Supervised."
+        : input.requestedMode === "auto" && input.permissionMode === "default"
+          ? "Claude couldn't use Auto here and is using Supervised."
+          : undefined;
+  const reason = [fallback, decision === input.prompt ? undefined : decision]
+    .filter(Boolean)
+    .join(" ");
   // Bypass auto-allows everything it can, so any ask that still reaches the
   // callback is one bypass refused. The SDK drops the CLI's decision_reason_type,
   // leaving the matched ask rule as the only way to tell the two causes apart.
@@ -5430,7 +5445,7 @@ export function claudeApprovalPresentation(input: {
         ? "provider_check"
         : "ask_rule";
   return {
-    ...(reason === "" || reason === input.prompt ? {} : { reason }),
+    ...(reason === "" ? {} : { reason }),
     ...(fullAccessOverride === undefined ? {} : { fullAccessOverride }),
     ...(input.callbackOptions.suppressAlwaysAllowRule === true
       ? { options: CLAUDE_NO_STANDING_GRANT_OPTIONS }
@@ -14652,7 +14667,8 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             requestKind,
             prompt,
             presentation: claudeApprovalPresentation({
-              permissionMode: context.queryPolicy.permissionMode,
+              permissionMode: activePermissionMode,
+              requestedMode: permissionModeForClaudeRuntimePolicy(context.input.runtimePolicy),
               prompt,
               callbackOptions,
             }),

@@ -21,7 +21,7 @@ import {
 import {
   RUNTIME_MODE_CHOICES,
   resolveNewThreadRuntimeMode,
-  runtimeModeChoicesForBoth,
+  runtimeModeChoicesForPick,
   withManagedRuntimeModeLimits,
 } from "./thread-settings-options";
 
@@ -75,7 +75,7 @@ const effortDescriptor: Extract<ProviderOptionDescriptor, { type: "select" }> = 
 };
 
 describe("runtime choices while a model is staged", () => {
-  it("offers only modes the applied model also takes, with its reasons", () => {
+  it("keeps the current model's limits on the thread but not on a cross-check fork", () => {
     const choice = (mode: RuntimeMode, disabledReason?: string) => ({
       ...RUNTIME_MODE_CHOICES.find((entry) => entry.mode === mode)!,
       ...(disabledReason === undefined ? {} : { disabledReason }),
@@ -83,7 +83,8 @@ describe("runtime choices while a model is staged", () => {
     const staged = [choice("approval-required"), choice("auto"), choice("full-access")];
     const applied = [choice("approval-required"), choice("full-access", "Capped by policy")];
 
-    expect(runtimeModeChoicesForBoth(staged, applied)).toEqual([
+    expect(runtimeModeChoicesForPick(staged, applied, "fork")).toEqual(staged);
+    expect(runtimeModeChoicesForPick(staged, applied, "thread")).toEqual([
       choice("approval-required"),
       choice("full-access", "Capped by policy"),
     ]);

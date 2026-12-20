@@ -1,3 +1,6 @@
+// packages/contracts/src/providerPolicy.ts
+// defines provider permission modes and approval contracts
+
 import {
   ChatImageAttachment,
   ChatFileAttachment,
@@ -22,6 +25,7 @@ export const ProviderSandboxMode = Schema.Literals([
 ]);
 export type ProviderSandboxMode = typeof ProviderSandboxMode.Type;
 
+// narrowest first, shared by permission ceilings and provider fallback
 export const RuntimeMode = Schema.Literals([
   "approval-required",
   "auto-accept-edits",
@@ -31,16 +35,23 @@ export const RuntimeMode = Schema.Literals([
 export type RuntimeMode = typeof RuntimeMode.Type;
 export const DEFAULT_RUNTIME_MODE: RuntimeMode = "full-access";
 
-const RUNTIME_MODE_RANK: Record<RuntimeMode, number> = {
-  "approval-required": 0,
-  "auto-accept-edits": 1,
-  auto: 2,
-  "full-access": 3,
-};
-
 /** Whether `mode` grants the agent more than `ceiling`; no ceiling allows every mode. */
 export const isRuntimeModeAbove = (mode: RuntimeMode, ceiling: RuntimeMode | undefined): boolean =>
-  ceiling !== undefined && RUNTIME_MODE_RANK[mode] > RUNTIME_MODE_RANK[ceiling];
+  ceiling !== undefined &&
+  RuntimeMode.literals.indexOf(mode) > RuntimeMode.literals.indexOf(ceiling);
+
+/** Inherited and stored modes may step down to the closest mode a provider offers. */
+export function compatibleRuntimeMode(
+  mode: RuntimeMode,
+  supported: ReadonlyArray<RuntimeMode> | undefined,
+): RuntimeMode {
+  if (supported === undefined || supported.length === 0 || supported.includes(mode)) return mode;
+  return (
+    RuntimeMode.literals.findLast(
+      (candidate) => !isRuntimeModeAbove(candidate, mode) && supported.includes(candidate),
+    ) ?? "approval-required"
+  );
+}
 
 export const ProviderInteractionMode = Schema.Literals(["default", "plan"]);
 export type ProviderInteractionMode = typeof ProviderInteractionMode.Type;
