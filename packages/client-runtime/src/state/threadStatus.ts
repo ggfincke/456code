@@ -7,6 +7,7 @@ export type ThreadListStatus =
   | "offline"
   | "approval"
   | "input"
+  | "action"
   | "preparing"
   | "working"
   | "waiting"
@@ -25,10 +26,12 @@ export type ThreadListStatusInput = Pick<
   | "remoteWorking"
 > & {
   readonly pendingBackgroundTasks?: EnvironmentThreadShell["pendingBackgroundTasks"] | undefined;
+  readonly source?: Pick<EnvironmentThreadShell["source"], "pendingRuntimeRequest"> | undefined;
 };
 
 export type ThreadUnseenCompletionInput = Pick<EnvironmentThreadShell, "latestRun"> & {
   readonly lastVisitedAt?: string | null | undefined;
+  readonly source?: Pick<EnvironmentThreadShell["source"], "latestRunQuiet"> | undefined;
 };
 
 export type ThreadListRowStatusInput = ThreadListStatusInput & ThreadUnseenCompletionInput;
@@ -39,6 +42,8 @@ export function hasUnseenCompletion(thread: ThreadUnseenCompletionInput): boolea
   if (thread.latestRun?.status === "interrupted" || thread.latestRun?.status === "cancelled") {
     return false;
   }
+  // A scheduled check that said nothing has no result to mark Done.
+  if (thread.source?.latestRunQuiet === true) return false;
   const completedAtMs = Date.parse(completedAt);
   if (Number.isNaN(completedAtMs)) return false;
   if (!thread.lastVisitedAt) return false;
@@ -47,13 +52,33 @@ export function hasUnseenCompletion(thread: ThreadUnseenCompletionInput): boolea
   return completedAtMs > lastVisitedAtMs;
 }
 
-export function resolveThreadListStatus(thread: ThreadListStatusInput): ThreadListStatus {
+/** Input with no question to answer: the agent waits on work only the user can finish. */
+export function waitsOnlyOnUserAction(
+  thread: Pick<
+    ThreadListStatusInput,
+    "pendingSubagentRequest" | "source" | "pendingBackgroundTasks"
+  >,
+): boolean {
+  return (
+    thread.pendingSubagentRequest !== "user_input" &&
+    thread.source?.pendingRuntimeRequest?.kind !== "user_input" &&
+    (thread.pendingBackgroundTasks ?? []).some((task) => task.needsUserAction === true)
+  );
+}
+
+export function resolveThreadRequest(thread: ThreadListStatusInput) {
   if (thread.hasPendingApprovals || thread.pendingSubagentRequest === "approval") {
     return "approval";
   }
   if (thread.hasPendingUserInput || thread.pendingSubagentRequest === "user_input") {
-    return "input";
+    return waitsOnlyOnUserAction(thread) ? "action" : "input";
   }
+  return null;
+}
+
+export function resolveThreadListStatus(thread: ThreadListStatusInput): ThreadListStatus {
+  const request = resolveThreadRequest(thread);
+  if (request) return request;
   const connectionStatus = resolveThreadConnectionStatus(thread);
   if (connectionStatus !== null) return connectionStatus;
   if (thread.runtime?.status === "running" && thread.blockedOnThreadWait === true) {
@@ -94,7 +119,7 @@ export function shouldRecedeThreadListRow(input: {
   readonly isActive: boolean;
   readonly isSelected: boolean;
 }): boolean {
-  if (input.isActive || input.isSelected || input.status === "input") {
+  if (input.isActive || input.isSelected || input.status === "input" || input.status === "action") {
     return false;
   }
   if (input.status === "preparing" || input.status === "working" || input.status === "waiting") {

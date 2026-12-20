@@ -40,7 +40,7 @@ const isTranscript = (path: string) =>
   !/^(\._.*|history\.jsonl|session_index\.jsonl|files\.jsonl)$/.test(NodePath.basename(path));
 
 async function listTranscripts(dir: string): Promise<readonly string[]> {
-  const { files, failedPaths } = await listTranscriptFiles(NodePath.resolve(dir), 0);
+  const { files, failedPaths } = await listTranscriptFiles([NodePath.resolve(dir)], 0);
   const transcripts = files.map((file) => file.path).filter(isTranscript);
   // an incomplete archive would look complete, so nothing is written past a failure
   if (failedPaths > 0) throw new Error(`${failedPaths} path(s) under ${dir} could not be read`);

@@ -1,3 +1,12 @@
+import {
+  changeThreadSwipe,
+  DEFAULT_THREAD_SWIPES,
+  hasDefaultThreadSwipes,
+  THREAD_SWIPE_ACTIONS,
+} from "@t3tools/client-runtime/state/thread-list";
+import { Menu } from "../../components/ui/Menu";
+import { Button } from "../../components/ui/Button";
+import { SettingsRow } from "./components/SettingsRow";
 import { msg, useGT, useMessages } from "gt-react-native";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
 import { useAtomValue } from "@effect/atom-react";
@@ -45,6 +54,23 @@ export function SettingsProjectGroupingRouteScreen() {
   const preferencesResult = useAtomValue(mobilePreferencesAtom);
   const savePreferences = useAtomCommand(saveMobilePreferences);
   const preferencesReady = AsyncResult.isSuccess(preferencesResult) && !preferencesResult.waiting;
+  const swipes =
+    (preferencesReady ? preferencesResult.value.threadSwipes : undefined) ?? DEFAULT_THREAD_SWIPES;
+  const swipeLabels = {
+    settle: gt({ context: "verb, thread action" })`Archive`,
+    pin: gt({ context: "verb, thread action" })`Pin`,
+    "copy-thread": gt`Copy thread`,
+    "mark-unread": gt`Mark unread`,
+    snooze: gt({ context: "verb, thread action" })`Snooze`,
+  };
+  const swipeRows = [
+    { slot: "full", title: gt`Full swipe`, choices: THREAD_SWIPE_ACTIONS },
+    {
+      slot: "secondary",
+      title: gt`Second button`,
+      choices: THREAD_SWIPE_ACTIONS.filter((id) => id !== swipes.full),
+    },
+  ] as const;
   const selectedMode = AsyncResult.isSuccess(preferencesResult)
     ? resolveMobileProjectGroupingSettings(preferencesResult.value).sidebarProjectGroupingMode
     : null;
@@ -74,6 +100,50 @@ export function SettingsProjectGroupingRouteScreen() {
           ))}
         </SettingsSection>
         <WorkingSectionSettings />
+        <SettingsSection
+          title={gt`Swipe actions`}
+          footer={gt`A full swipe runs the first button. Snooze opens a time picker.`}
+        >
+          {swipeRows.map(({ slot, title, choices }) => (
+            <Menu
+              key={slot}
+              title={title}
+              actions={choices.map((id) => ({
+                id,
+                title: swipeLabels[id],
+                state: id === swipes[slot] ? ("on" as const) : ("off" as const),
+              }))}
+              onPressAction={({ nativeEvent }) => {
+                const id = nativeEvent.event;
+                void savePreferences({
+                  transform: (current) => ({
+                    threadSwipes: changeThreadSwipe(
+                      current.threadSwipes ?? DEFAULT_THREAD_SWIPES,
+                      slot,
+                      id,
+                    ),
+                  }),
+                });
+              }}
+            >
+              <SettingsRow
+                disabled={!preferencesReady}
+                icon={slot === "full" ? "arrow.left" : "ellipsis"}
+                label={title}
+                valuePosition="trailing"
+                value={swipeLabels[swipes[slot]]}
+              />
+            </Menu>
+          ))}
+          {!hasDefaultThreadSwipes(swipes) ? (
+            <Button
+              label={gt`Reset swipe actions`}
+              tone="text"
+              fullWidth
+              onPress={() => void savePreferences({ threadSwipes: DEFAULT_THREAD_SWIPES })}
+            />
+          ) : null}
+        </SettingsSection>
         <NewThreadSettingsSection />
       </ScrollView>
     </SettingsScreen>

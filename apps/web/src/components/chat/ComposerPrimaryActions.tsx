@@ -3,10 +3,12 @@
 import {
   memo,
   useEffect,
+  useImperativeHandle,
   useState,
   type MouseEventHandler,
   type PointerEventHandler,
   type ReactNode,
+  type Ref,
 } from "react";
 import { useGT } from "gt-react";
 import {
@@ -60,6 +62,7 @@ interface ComposerPrimaryActionsProps {
   onResume?: () => void;
   onInterrupt: () => void;
   onImplementPlanInNewThread: () => void;
+  stopRef?: Ref<ComposerStopHandle | null>;
   compactBeforeSendTokens?: number | null;
   hideCompactToggle?: boolean;
   keepFullHistory?: boolean;
@@ -79,13 +82,22 @@ const preventPointerFocus: PointerEventHandler<HTMLElement> = (event) => {
 
 type StopPhase = "pending" | "timedOut" | "landed" | null;
 
+/** Lets the stop shortcut go through the same pending Stop state as a click. */
+export interface ComposerStopHandle {
+  requestStop: () => void;
+}
+
 function useStopPhase(input: {
   runId: string | null;
   canInterrupt: boolean;
   canOperateThread: boolean;
+  onInterrupt: () => void;
+  stopRef: Ref<ComposerStopHandle | null> | undefined;
 }) {
-  const { runId, canInterrupt, canOperateThread } = input;
+  const { runId, canInterrupt, canOperateThread, onInterrupt, stopRef } = input;
   const [stopPhase, setStopPhase] = useState<StopPhase>(null);
+  // Only a clicked Stop needs the landed guard; a shortcut leaves no pointer over the swapped-in action.
+  const [stopClicked, setStopClicked] = useState(false);
   const [stopRunId, setStopRunId] = useState(runId);
   if (runId !== null && stopRunId !== runId) {
     setStopRunId(runId);
@@ -93,7 +105,7 @@ function useStopPhase(input: {
   } else if (canOperateThread) {
     // Losing permission also clears canInterrupt; it does not acknowledge the stop.
     if ((stopPhase === "pending" || stopPhase === "timedOut") && !canInterrupt)
-      setStopPhase("landed");
+      setStopPhase(stopClicked ? "landed" : null);
     else if (stopPhase === "landed" && canInterrupt) setStopPhase(null);
   }
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- timers that re-enable an unsettled Stop and end the landed click guard
@@ -107,7 +119,14 @@ function useStopPhase(input: {
       return () => clearTimeout(timeout);
     }
   }, [stopPhase]);
-  return [stopPhase, setStopPhase] as const;
+  const requestStop = (clicked: boolean) => {
+    if (!canOperateThread || stopPhase === "pending") return;
+    setStopPhase("pending");
+    setStopClicked(clicked);
+    onInterrupt();
+  };
+  useImperativeHandle(stopRef, () => ({ requestStop: () => requestStop(false) }));
+  return [stopPhase, requestStop] as const;
 }
 
 function StopGenerationButton({
@@ -115,15 +134,13 @@ function StopGenerationButton({
   canOperateThread,
   stopShortcutLabel,
   preserveComposerFocusOnPointerDown,
-  onStopRequested,
-  onInterrupt,
+  onStop,
 }: {
   stopPhase: StopPhase;
   canOperateThread: boolean;
   stopShortcutLabel: string | null;
   preserveComposerFocusOnPointerDown: boolean;
-  onStopRequested: () => void;
-  onInterrupt: () => void;
+  onStop: () => void;
 }) {
   const gt = useGT();
   const isStopDisabled = stopPhase === "pending";
@@ -137,11 +154,7 @@ function StopGenerationButton({
           data-stop-phase={stopPhase ?? undefined}
           onPointerDown={preserveComposerFocusOnPointerDown ? preventPointerFocus : undefined}
           disabled={!canOperateThread || isStopDisabled}
-          onClick={() => {
-            if (!canOperateThread || isStopDisabled) return;
-            onStopRequested();
-            onInterrupt();
-          }}
+          onClick={onStop}
           aria-label={stopPhase === "pending" ? gt`Stopping` : gt`Stop generation`}
         />
       }
@@ -171,6 +184,7 @@ export function CollapsedComposerStopAction({
   hasSendableContent,
   isEditingQueuedMessage,
   onInterrupt,
+  stopRef,
 }: {
   children: ReactNode;
   stopShortcutLabel?: string | null;
@@ -180,8 +194,15 @@ export function CollapsedComposerStopAction({
   hasSendableContent: boolean;
   isEditingQueuedMessage: boolean;
   onInterrupt: () => void;
+  stopRef?: Ref<ComposerStopHandle | null>;
 }) {
-  const [stopPhase, setStopPhase] = useStopPhase({ runId, canInterrupt, canOperateThread });
+  const [stopPhase, requestStop] = useStopPhase({
+    runId,
+    canInterrupt,
+    canOperateThread,
+    onInterrupt,
+    stopRef,
+  });
   const guardLandedClick: MouseEventHandler = (event) => {
     if (stopPhase === "landed") event.stopPropagation();
   };
@@ -207,8 +228,7 @@ export function CollapsedComposerStopAction({
         canOperateThread={canOperateThread}
         stopShortcutLabel={stopShortcutLabel}
         preserveComposerFocusOnPointerDown
-        onStopRequested={() => setStopPhase("pending")}
-        onInterrupt={onInterrupt}
+        onStop={() => requestStop(true)}
       />
     </span>
   );
@@ -239,6 +259,7 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
   onResume,
   onInterrupt,
   onImplementPlanInNewThread,
+  stopRef,
   compactBeforeSendTokens = null,
   hideCompactToggle = false,
   keepFullHistory = false,
@@ -246,7 +267,13 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
 }: ComposerPrimaryActionsProps) {
   const gt = useGT();
   const formattingLocale = useFormattingLocale();
-  const [stopPhase, setStopPhase] = useStopPhase({ runId, canInterrupt, canOperateThread });
+  const [stopPhase, requestStop] = useStopPhase({
+    runId,
+    canInterrupt,
+    canOperateThread,
+    onInterrupt,
+    stopRef,
+  });
   const pointerFocusProps = preserveComposerFocusOnPointerDown
     ? { onPointerDown: preventPointerFocus }
     : undefined;
@@ -275,8 +302,7 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
       canOperateThread={canOperateThread}
       stopShortcutLabel={stopShortcutLabel}
       preserveComposerFocusOnPointerDown={preserveComposerFocusOnPointerDown}
-      onStopRequested={() => setStopPhase("pending")}
-      onInterrupt={onInterrupt}
+      onStop={() => requestStop(true)}
     />
   );
 

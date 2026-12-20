@@ -201,7 +201,7 @@ const runStubbedDesktop = (stub: StubbedDesktop) =>
     return yield* runApp.pipe(
       Effect.provide(
         Layer.mergeAll(
-          Layer.mock(DesktopInstance.DesktopInstance, { configure: Effect.void }),
+          Layer.mock(DesktopInstance.DesktopInstance, { configure: () => Effect.void }),
           Layer.mock(DesktopCustomFrontend.DesktopCustomFrontend, {
             current: () => undefined,
             start: Effect.void,

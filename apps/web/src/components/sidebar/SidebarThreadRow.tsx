@@ -6,6 +6,7 @@ import { ThreadHoverCard, ThreadHoverCardTrigger } from "../ThreadHoverCard";
 import { ThreadTerminalStatusButton } from "../ThreadStatusIndicators";
 import { discardComposerDraft } from "../../lib/discardComposerDraft";
 import { formatWorktreePathForDisplay } from "../../worktreeCleanup";
+import { projectIconTintClassName } from "../../projectIconColors";
 import { contextMenuSourceOf } from "../../contextMenuSource";
 import { requestCustomSnooze } from "../customSnoozeDialogStore";
 import { useSupportsMultiplePullRequests } from "~/hooks/useSupportsMultiplePullRequests";
@@ -36,6 +37,7 @@ import {
   type ContextMenuSource,
   type EnvironmentId,
   type EnvironmentMachineKind,
+  type ProjectIconColor,
   type ScopedThreadRef,
 } from "@t3tools/contracts";
 
@@ -48,16 +50,13 @@ import {
   ArrowRightLeftIcon,
   CheckIcon,
   CircleAlertIcon,
-  CircleCheckIcon,
   CircleDashedIcon,
   CircleDotDashedIcon,
   ClockIcon,
   FolderGit2Icon,
   GitBranchIcon,
-  MessageCircleQuestionIcon,
   PinIcon,
   PinOffIcon,
-  ShieldQuestionIcon,
   SquarePenIcon,
   TerminalIcon,
   Undo2Icon,
@@ -91,22 +90,32 @@ import {
   useEnvironmentScope,
   useEnvironmentScopeDenied,
 } from "../../state/session";
-import { formatRelativeTime } from "../../timestampFormat";
+import { formatRelativeTime, parseTimestampDate } from "../../timestampFormat";
 import type { SidebarThreadSummary } from "../../types";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { cn } from "~/lib/utils";
 import { textDirection } from "~/textDirection";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import {
-  animateSidebarLayoutChanges,
+  AlarmClockFilledIcon,
+  CircleAlertFilledIcon,
+  CircleCheckFilledIcon,
+  CircleHelpFilledIcon,
+  ShieldAlertFilledIcon,
+  UserAlertFilledIcon,
+} from "../Icons";
+import {
   hasUnseenCompletion,
-  isSidebarThreadWoke,
+  resolveThreadListRowStatus,
+  shouldRecedeThreadListRow,
+  type ThreadListStatus,
+} from "@t3tools/client-runtime/state/thread-status";
+import {
+  animateSidebarLayoutChanges,
   resolveSidebarRowAccessibility,
   type SidebarDropVerb,
-  resolveSidebarRowStatus,
   type SidebarSection,
   resolveThreadLastVisitedAt,
-  shouldRecedeSidebarThread,
   resolveWorkingStartedAt,
   useRetainedValue,
   withoutRemovedCheckout,
@@ -124,8 +133,13 @@ import {
   useLinkedThreadPullRequest,
   ThreadSearchPullRequestNumber,
 } from "../ThreadStatusIndicators";
-import { pickSnoozePreset, resolveSnoozePresets, type SnoozePreset } from "../Sidebar.snooze";
-import { useThreadShell } from "../../state/entities";
+import {
+  pickSnoozePreset,
+  resolveSnoozePresets,
+  snoozeWakeLabel,
+  type SnoozePreset,
+} from "../Sidebar.snooze";
+import { useQuietThreadShell } from "../../state/entities";
 import { ProjectFavicon, type ProjectFaviconProject } from "../ProjectFavicon";
 import { ThreadSearchMatchExcerpt } from "../ThreadSearchMatch";
 import { makeWorkspaceFileDropHandlers } from "../chat/workspaceFileDrop";
@@ -184,12 +198,18 @@ function PendingSyncLabel() {
 
 // Subscribes to the minute tick itself, so only the label re-renders each
 // minute. The minute is passed as the clock so it is the formatter's input.
-function RelativeTimeLabel(props: { timestamp: string | null }) {
+export function RelativeTimeLabel(props: { timestamp: string | null }) {
   const nowMinute = useNowMinute();
   const m = useMessages();
   return props.timestamp === null
     ? null
     : compactSidebarTimeLabel(props.timestamp, Date.parse(`${nowMinute}:00.000Z`), m);
+}
+
+export function SnoozeWakeLabel(props: { snoozedUntil: string }) {
+  const nowMinute = useNowMinute();
+  const m = useMessages();
+  return snoozeWakeLabel(props.snoozedUntil, { now: `${nowMinute}:00.000Z` }, m);
 }
 
 export function JumpHintBadge(props: { label: string }) {
@@ -237,7 +257,7 @@ function terminalProcessLabel(count: number, resolve: MessageResolver): string {
 const DIMMED_PROJECT_ICON_CLASS_NAME =
   "opacity-40 grayscale group-focus-within/sidebar-row:opacity-100 group-focus-within/sidebar-row:grayscale-0 group-hover/sidebar-row:opacity-100 group-hover/sidebar-row:grayscale-0";
 
-function SidebarProviderIcon(props: {
+export function SidebarProviderStack(props: {
   thread: SidebarThreadSummary;
   providerEntryByInstanceId: ReadonlyMap<string, SidebarProviderEntry>;
 }) {
@@ -347,7 +367,12 @@ function SidebarThreadTooltip({
               kind={environmentMachine}
               className="size-3 shrink-0 stroke-muted-foreground"
             />
-            <div className="min-w-0 truncate text-foreground/75">{environmentLabel}</div>
+            <div
+              className="min-w-0 truncate text-foreground/75"
+              dir={textDirection(environmentLabel)}
+            >
+              {environmentLabel}
+            </div>
           </div>
         ) : null}
         {thread.branch ? (
@@ -440,8 +465,10 @@ function SnoozeMenuButton(props: {
   onSnooze: (preset: Pick<SnoozePreset, "snoozedUntil">) => void;
   timestampFormat: TimestampFormat;
   environmentId: EnvironmentId;
+  /** Set while the thread shows Woke: the button turns into the Woke alarm and the menu leads with Dismiss. */
+  onDismissWoke: (() => void) | null;
 }) {
-  const { open, onOpenChange, onSnooze, timestampFormat, environmentId } = props;
+  const { open, onOpenChange, onSnooze, timestampFormat, environmentId, onDismissWoke } = props;
   const gt = useGT();
   const messages = useMessages();
   const presets = open
@@ -456,29 +483,53 @@ function SnoozeMenuButton(props: {
             render={
               <button
                 type="button"
-                aria-label={gt`Snooze thread`}
+                aria-label={onDismissWoke ? gt`Woke from snooze` : gt`Snooze thread`}
                 onClick={(event) => event.stopPropagation()}
                 onDoubleClick={(event) => event.stopPropagation()}
-                className="inline-flex h-full cursor-pointer items-center gap-0.5 rounded-md bg-transparent px-1.5 text-xs text-muted-foreground hover:text-foreground"
+                className={cn(
+                  "inline-flex h-full cursor-pointer items-center gap-0.5 rounded-md bg-transparent px-1.5 text-xs",
+                  onDismissWoke
+                    ? "text-info-foreground"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
               />
             }
           />
         }
-        label={
-          <>
-            <T>Snooze thread</T>
-          </>
-        }
+        label={onDismissWoke ? gt`Woke from snooze` : <T>Snooze thread</T>}
       >
-        <ClockIcon className="size-3" />
+        {onDismissWoke ? (
+          <AlarmClockFilledIcon className="size-3" />
+        ) : (
+          <ClockIcon className="size-3" />
+        )}
       </SharedTooltipTrigger>
       <MenuPopup side="bottom" align="end">
+        {onDismissWoke ? (
+          <>
+            <MenuItem
+              onClick={(event) => {
+                event.stopPropagation();
+                onDismissWoke();
+              }}
+            >
+              <T>Dismiss Woke notification</T>
+            </MenuItem>
+            <MenuSeparator />
+          </>
+        ) : null}
         {presets.map((preset) => (
           <MenuItem
             key={preset.id}
             onClick={(event) => {
               event.stopPropagation();
-              const picked = pickSnoozePreset(presets, preset.id, timestampFormat, environmentId);
+              const picked = pickSnoozePreset(
+                presets,
+                preset.id,
+                timestampFormat,
+                environmentId,
+                messages,
+              );
               if (picked) onSnooze(picked);
             }}
           >
@@ -554,9 +605,8 @@ export function SortableThreadRow(
     transition: contextDrag && isDragging ? "transform 150ms ease-out" : transition,
     isDragging: isDragging && !contextDrag,
   };
-  // The sidebar arranges rows from quiet shells, which hold still while a
-  // thread streams; reading the live shell here re-renders only this row.
-  const liveThread = useThreadShell(
+  // Quiet shells skip opens increments and running streaming-tick count/preview churn.
+  const liveThread = useQuietThreadShell(
     scopeThreadRef(rowProps.thread.environmentId, rowProps.thread.id),
   );
   // A runtime on the arranged copy but not the run-less live shell is the list's launch overlay.
@@ -607,16 +657,163 @@ const TOP_STATUS_ICONS = {
   connection: UnplugIcon,
   working: CircleDashedIcon,
   waiting: CircleDotDashedIcon,
-  input: MessageCircleQuestionIcon,
-  approval: ShieldQuestionIcon,
-  failed: CircleAlertIcon,
-  done: CircleCheckIcon,
-  woke: AlarmClockIcon,
+  input: CircleHelpFilledIcon,
+  action: UserAlertFilledIcon,
+  approval: ShieldAlertFilledIcon,
+  failed: CircleAlertFilledIcon,
+  done: CircleCheckFilledIcon,
+  woke: AlarmClockFilledIcon,
 } as const;
 
-function TopStatusIcon(props: { icon: keyof typeof TOP_STATUS_ICONS; className: string }) {
+export function TopStatusIcon(props: {
+  icon: keyof typeof TOP_STATUS_ICONS;
+  className?: string | undefined;
+}) {
   const Icon = TOP_STATUS_ICONS[props.icon];
-  return <Icon aria-hidden className={cn("shrink-0", props.className)} />;
+  // Icons center on the line box; Inter's caps sit half a pixel above its middle.
+  return (
+    <Icon aria-hidden className={cn("size-3.5 shrink-0 -translate-y-[0.5px]", props.className)} />
+  );
+}
+
+/** A thread's status as rows show it: label, icon and color. Null when there is nothing to show. */
+export function resolveThreadStatusPresentation(
+  gt: ReturnType<typeof useGT>,
+  input: {
+    readonly status: ThreadListStatus;
+    /** The thread works on an active goal. */
+    readonly goal: boolean;
+    readonly woke: boolean;
+    readonly unread: boolean;
+  },
+) {
+  return input.status === "preparing" || input.status === "working"
+    ? {
+        label:
+          input.status === "preparing"
+            ? gt`Setting up`
+            : input.goal
+              ? gt({ context: "thread status: working on a goal" })`Goal`
+              : gt({ context: "thread status" })`Working`,
+        icon: "working" as const,
+        className: "text-info-foreground",
+      }
+    : input.status === "waiting"
+      ? {
+          label: gt({ context: "thread status" })`Waiting`,
+          icon: "waiting" as const,
+          className: "text-muted-foreground",
+        }
+      : input.status === "approval"
+        ? {
+            label: gt({ context: "thread status: needs approval" })`Approval`,
+            icon: "approval" as const,
+            className: "text-warning-foreground",
+          }
+        : input.status === "input"
+          ? {
+              label: gt({ context: "thread status: needs user input" })`Input`,
+              icon: "input" as const,
+              className: "text-indigo-600 dark:text-indigo-300",
+            }
+          : input.status === "action"
+            ? {
+                label: gt({
+                  context:
+                    "thread status: the agent waits until the user does something outside the thread",
+                })`Needs you`,
+                icon: "action" as const,
+                className: "text-indigo-600 dark:text-indigo-300",
+              }
+            : input.status === "limited"
+              ? {
+                  label: gt({ context: "thread status: usage limited" })`Limited`,
+                  icon: "failed" as const,
+                  className: "text-warning-foreground",
+                }
+              : input.status === "failed"
+                ? {
+                    label: gt({ context: "thread status" })`Failed`,
+                    icon: "failed" as const,
+                    className: "text-error-foreground",
+                  }
+                : input.woke
+                  ? {
+                      label: gt({ context: "thread status: woke from snooze" })`Woke`,
+                      icon: "woke" as const,
+                      className: "text-info-foreground",
+                    }
+                  : input.unread
+                    ? {
+                        label: gt({ context: "thread status" })`Done`,
+                        icon: "done" as const,
+                        className: "text-success-foreground",
+                      }
+                    : null;
+}
+
+/** Resolves a thread row's status and top-right badge; null `topStatus` leaves the slot to time. */
+export function resolveSidebarThreadStatus(
+  thread: SidebarThreadSummary,
+  lastVisitedAt: string | undefined,
+  wokeAt: string | null,
+  gt: ReturnType<typeof useGT>,
+) {
+  const isUnread = hasUnseenCompletion({ ...thread, lastVisitedAt });
+  const status = resolveThreadListRowStatus({ ...thread, lastVisitedAt });
+  const wokeAtDate = wokeAt === null ? null : parseTimestampDate(wokeAt);
+  const lastVisitedDate = lastVisitedAt === undefined ? null : parseTimestampDate(lastVisitedAt);
+  const isWoke =
+    wokeAtDate !== null &&
+    (lastVisitedDate === null || lastVisitedDate < wokeAtDate) &&
+    thread.settledOverride !== "settled";
+  const topStatus =
+    status === "connecting" || status === "reconnecting" || status === "offline"
+      ? {
+          label:
+            status === "connecting"
+              ? gt`Connecting`
+              : status === "reconnecting"
+                ? gt`Reconnecting`
+                : gt`Offline`,
+          icon: "connection" as const,
+          className: "text-muted-foreground",
+        }
+      : resolveThreadStatusPresentation(gt, {
+          status,
+          goal: thread.goal?.status === "active",
+          woke: isWoke,
+          unread: isUnread,
+        });
+  return { status, topStatus, isWoke, isUnread };
+}
+
+export function ThreadTopStatusLabel(props: {
+  topStatus: NonNullable<ReturnType<typeof resolveSidebarThreadStatus>["topStatus"]>;
+  status: ThreadListStatus;
+  thread: Pick<SidebarThreadSummary, "environmentId" | "latestRun" | "runtime">;
+}) {
+  const { topStatus, status, thread } = props;
+  const durationStart =
+    status === "preparing" || status === "working"
+      ? resolveWorkingStartedAt(thread)
+      : status === "waiting"
+        ? (thread.latestRun?.completedAt ?? null)
+        : null;
+  return (
+    <span className={cn("inline-flex items-center gap-1 font-medium", topStatus.className)}>
+      <TopStatusIcon icon={topStatus.icon} />
+      {/* Not a live region: a collapsed sidebar is inert, so
+          BackgroundThreadAnnouncer and the open thread's
+          timeline speak status changes instead. */}
+      {topStatus.label}
+      {durationStart !== null ? (
+        <span aria-hidden>
+          <WorkingDuration environmentId={thread.environmentId} startedAt={durationStart} />
+        </span>
+      ) : null}
+    </span>
+  );
 }
 
 type SidebarThreadRowProps = {
@@ -633,6 +830,8 @@ type SidebarThreadRowProps = {
   dragInGroup?: boolean | null | undefined;
   /** Outline rows: the open thread is in this group. */
   activeGroup?: boolean | undefined;
+  /** Outline rows: the group's color, drawn behind the row. */
+  groupTint?: ProjectIconColor | undefined;
   navigationParent?: string | undefined;
   /** Read by the list motion, which fades a row that moves into or out of Working. */
   section?: SidebarSection | undefined;
@@ -645,7 +844,7 @@ type SidebarThreadRowProps = {
   dropVerb: SidebarDropVerb | null;
   dragOverPinned: boolean;
   sweepAction: SidebarSweepAction | null;
-  snoozeWakeLabelText: string | null;
+  snoozedUntil: string | null;
   wokeAt: string | null;
   isActive: boolean;
   // Set on the active row only; scrolls it into view when a reveal is owed.
@@ -745,7 +944,6 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
     onCancelRename,
     onCommitRename,
     onContextMenu,
-    onAcknowledgeWoke,
     onFileDropThreads,
     onRenameTitleChange,
     onSettle,
@@ -757,6 +955,7 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
     onUnsettle,
     onUnsnooze,
     onUnpin,
+    onAcknowledgeWoke,
     readOpensPullRequestsInRightPanel,
     renamingTitle,
     thread,
@@ -836,88 +1035,19 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
     ? resolveThreadCurrentPullRequestLink(thread.pullRequests)
     : null;
 
-  const isUnread = hasUnseenCompletion({ ...thread, lastVisitedAt });
-  const status = resolveSidebarRowStatus({ ...thread, lastVisitedAt });
-  const isWoke = isSidebarThreadWoke({
-    wokeAt: props.wokeAt,
+  const { isUnread, status, isWoke, topStatus } = resolveSidebarThreadStatus(
+    thread,
     lastVisitedAt,
-    settledOverride: thread.settledOverride,
-  });
-  const shouldRecede = shouldRecedeSidebarThread({
+    props.wokeAt,
+    gt,
+  );
+  const shouldRecede = shouldRecedeThreadListRow({
     status,
     isUnread,
     isWoke,
     isActive: props.isActive,
     isSelected,
   });
-  const runStatus =
-    status === "preparing" || status === "working"
-      ? {
-          label:
-            status === "preparing"
-              ? gt`Setting up`
-              : thread.goal?.status === "active"
-                ? gt({ context: "thread status: working on a goal" })`Goal`
-                : gt({ context: "thread status" })`Working`,
-          icon: "working" as const,
-          className: "text-info-foreground",
-        }
-      : status === "waiting"
-        ? {
-            label: gt({ context: "thread status" })`Waiting`,
-            icon: "waiting" as const,
-            className: "text-muted-foreground",
-          }
-        : status === "approval"
-          ? {
-              label: gt({ context: "thread status: needs approval" })`Approval`,
-              icon: "approval" as const,
-              className: "text-warning-foreground",
-            }
-          : status === "input"
-            ? {
-                label: gt({ context: "thread status: needs user input" })`Input`,
-                icon: "input" as const,
-                className: "text-indigo-600 dark:text-indigo-300",
-              }
-            : status === "limited"
-              ? {
-                  label: gt({ context: "thread status: usage limited" })`Limited`,
-                  icon: "failed" as const,
-                  className: "text-warning-foreground",
-                }
-              : status === "failed"
-                ? {
-                    label: gt({ context: "thread status" })`Failed`,
-                    icon: "failed" as const,
-                    className: "text-error-foreground",
-                  }
-                : isWoke
-                  ? {
-                      label: gt({ context: "thread status: woke from snooze" })`Woke`,
-                      icon: "woke" as const,
-                      className: "text-warning-foreground",
-                    }
-                  : isUnread
-                    ? {
-                        label: gt({ context: "thread status" })`Done`,
-                        icon: "done" as const,
-                        className: "text-success-foreground",
-                      }
-                    : null;
-  const topStatus =
-    status === "connecting" || status === "reconnecting" || status === "offline"
-      ? {
-          label:
-            status === "connecting"
-              ? gt`Connecting`
-              : status === "reconnecting"
-                ? gt`Reconnecting`
-                : gt`Offline`,
-          icon: "connection" as const,
-          className: "text-muted-foreground",
-        }
-      : runStatus;
   const isWokeStatus = topStatus?.icon === "woke";
 
   const branchMismatch = resolveLocalCheckoutBranchMismatch({
@@ -964,12 +1094,8 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
   const handleClick = (event: ReactMouseEvent) => {
     onThreadClick(event, threadRef);
   };
-  const handleAcknowledgeWokeClick = (event: ReactMouseEvent) => {
-    event.preventDefault();
-    event.stopPropagation();
-    if (props.wokeAt === null) return;
-    onAcknowledgeWoke(threadRef, props.wokeAt);
-  };
+  const wokeAt = isWoke ? props.wokeAt : null;
+  const handleDismissWoke = wokeAt === null ? null : () => onAcknowledgeWoke(threadRef, wokeAt);
   const handleContextMenu = (event: ReactMouseEvent) => {
     event.preventDefault();
     onContextMenu(threadRef, { x: event.clientX, y: event.clientY }, contextMenuSourceOf(event));
@@ -1043,16 +1169,19 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
     onSnooze(threadRef, preset);
   };
   const [snoozeMenuOpenRaw, setSnoozeMenuOpen] = useState(false);
-  // The React Compiler caches render results on their inputs, so a clock read
-  // here would stay frozen until `thread` changes and a queued-turn gate would
-  // never reopen. The gate's clock is state, reset with the thread.
+  // If the turn isn't queued even at zero message age, no clock reading
+  // could make it queued. Skip the clock reset and its extra render as the
+  // thread streams. Otherwise keep the clock in state so the compiler can't freeze it.
+  const snoozeGateKey = hasQueuedTurnStart(thread, { now: thread.latestUserMessageAt ?? "" })
+    ? thread
+    : null;
   const [snoozeGateClock, setSnoozeGateClock] = useState(() => ({
-    thread,
+    key: snoozeGateKey,
     now: new Date().toISOString(),
   }));
-  if (snoozeGateClock.thread !== thread) {
+  if (snoozeGateClock.key !== snoozeGateKey) {
     // oxlint-disable-next-line react/purity -- Reseeds the snooze gate clock only in the render-phase adjustment that runs when the thread changes.
-    setSnoozeGateClock({ thread, now: new Date().toISOString() });
+    setSnoozeGateClock({ key: snoozeGateKey, now: new Date().toISOString() });
   }
   const snoozeGateNow = snoozeGateClock.now;
   const snoozeGateExpiryMs = hasQueuedTurnStart(thread, { now: snoozeGateNow })
@@ -1066,7 +1195,7 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
       : null;
   const snoozeGateOpened = useDeadlinePassed(snoozeGateOpensAt);
   if (snoozeGateOpened && snoozeGateOpensAt !== null) {
-    setSnoozeGateClock({ thread, now: new Date(snoozeGateOpensAt).toISOString() });
+    setSnoozeGateClock({ key: snoozeGateKey, now: new Date(snoozeGateOpensAt).toISOString() });
   }
   const showSnoozeButton =
     canTriageThread && props.snoozeSupported && canSnooze(thread, { now: snoozeGateNow });
@@ -1180,7 +1309,7 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
                 "truncate group-focus-within/sidebar-row:text-foreground group-hover/sidebar-row:text-foreground",
                 shouldRecede
                   ? "text-secondary-label"
-                  : props.isActive || isWoke || status === "input"
+                  : props.isActive || isWoke || status === "input" || status === "action"
                     ? "text-foreground"
                     : isUnread
                       ? "text-muted-foreground"
@@ -1345,7 +1474,7 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
         aria-hidden
         className="pointer-events-none ml-auto inline-flex shrink-0 items-center gap-1"
       >
-        <SidebarProviderIcon
+        <SidebarProviderStack
           thread={thread}
           providerEntryByInstanceId={props.providerEntryByInstanceId}
         />
@@ -1354,7 +1483,7 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
   );
   const titleLineIcons = metaLineEmpty ? (
     <span aria-hidden className="inline-flex shrink-0 items-center gap-1">
-      <SidebarProviderIcon
+      <SidebarProviderStack
         thread={thread}
         providerEntryByInstanceId={props.providerEntryByInstanceId}
       />
@@ -1381,6 +1510,11 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
     // Outline rows show no time, so the hover controls take their own room instead of covering
     // the traits at the end of the line.
     const controlsTakeRoom = outline && "group-any-hover/sidebar-row:static";
+    // The label only steps aside for a control that takes its place.
+    const hoverControlRenders =
+      variantAction === "unsnooze"
+        ? props.snoozeSupported
+        : props.settlementSupported || (variantAction !== "unsettle" && showSnoozeButton);
     return (
       <li
         data-thread-item={threadKey}
@@ -1395,6 +1529,15 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
           // A dragged row sits at the depth the drop gives it.
           (props.dragInGroup ?? outline) && "ps-5",
           outline && "relative",
+          // A thread dragged on its own can land in another group, so it drops its tint.
+          outline &&
+            props.groupTint &&
+            props.dragInGroup == null &&
+            cn(
+              "isolate before:absolute before:inset-x-0 before:-top-px before:bottom-0 before:-z-10",
+              props.lastInGroup && "before:rounded-b-md",
+              projectIconTintClassName(props.groupTint),
+            ),
         )}
       >
         {outline && props.dragInGroup !== false ? (
@@ -1510,49 +1653,27 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
                 <span
                   className={cn(
                     "inline-flex justify-end tabular-nums text-secondary-label transition-opacity",
-                    !isWoke && "group-any-hover/sidebar-row:opacity-0",
+                    hoverControlRenders && "group-any-hover/sidebar-row:opacity-0",
                     // Snooze and Settle are wider than the time, so they take its place instead of
                     // covering the title. Hidden, it must not take their clicks.
-                    ((variantAction === "settle" && showSnoozeButton) || outline) &&
-                      !isWoke &&
+                    hoverControlRenders &&
+                      ((variantAction === "settle" && showSnoozeButton) || outline) &&
                       "group-any-hover/sidebar-row:pointer-events-none group-any-hover/sidebar-row:absolute group-any-hover/sidebar-row:right-0",
                     // The open menu takes the row's hover, so it holds the label where hover put it.
-                    // A Woke label stays in the layout, or the buttons slide from under the pointer.
-                    snoozeMenuOpen && !isWoke && "pointer-events-none absolute right-0 opacity-0",
+                    snoozeMenuOpen && "pointer-events-none absolute right-0 opacity-0",
                   )}
                 >
                   {pendingSync ? (
                     <span className="text-xs">
                       <PendingSyncLabel />
                     </span>
-                  ) : variantAction === "unsnooze" && props.snoozeWakeLabelText !== null ? (
+                  ) : variantAction === "unsnooze" && props.snoozedUntil !== null ? (
                     <span className="inline-flex items-center gap-1 text-xs text-info-foreground tabular-nums">
                       {/* The clock tells a wake time from an age at a glance. */}
                       <AlarmClockIcon aria-hidden className="size-3" />
-                      {props.snoozeWakeLabelText}
+                      <SnoozeWakeLabel snoozedUntil={props.snoozedUntil} />
                     </span>
-                  ) : (inFolder ? isWokeStatus : isWoke) ? (
-                    <SharedTooltipTrigger
-                      render={
-                        <button
-                          type="button"
-                          aria-label={gt`Dismiss Woke notification`}
-                          onClick={handleAcknowledgeWokeClick}
-                          className="inline-flex cursor-pointer items-center gap-1 rounded-sm text-xs font-medium text-warning-foreground outline-none hover:underline focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-                        >
-                          <AlarmClockIcon aria-hidden className="size-3" />
-                          <span role="status">
-                            <T context="thread status: woke from snooze">Woke</T>
-                          </span>
-                        </button>
-                      }
-                      label={
-                        <>
-                          <T>Dismiss Woke notification</T>
-                        </>
-                      }
-                    />
-                  ) : inFolder && topStatus ? (
+                  ) : (inFolder || isWokeStatus) && topStatus ? (
                     // Folder rows have no status line, so the status takes the time slot.
                     // Outline rows keep the room for the title and show the icon alone.
                     <span
@@ -1561,7 +1682,7 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
                         topStatus.className,
                       )}
                     >
-                      <TopStatusIcon icon={topStatus.icon} className="size-3" />
+                      <TopStatusIcon icon={topStatus.icon} />
                       {outline ? null : topStatus.label}
                     </span>
                   ) : outline ? null : (
@@ -1576,25 +1697,20 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
                     </span>
                   )}
                 </span>
-                {variantAction === "unsnooze" ? (
-                  !props.snoozeSupported ? null : (
-                    <button
-                      type="button"
-                      aria-label={gt`Wake thread now`}
-                      onClick={handleUnsnoozeClick}
-                      onPointerDown={handleActionPointerDown}
-                      className={cn(
-                        "pointer-events-none absolute inset-y-0 right-0 -mr-1 inline-flex cursor-pointer items-center gap-1 rounded-md bg-transparent px-1.5 text-xs text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus-visible:pointer-events-auto focus-visible:opacity-100 group-any-hover/sidebar-row:pointer-events-auto group-any-hover/sidebar-row:opacity-100",
-                        isWoke && "group-any-hover/sidebar-row:static",
-                        controlsTakeRoom,
-                      )}
-                    >
-                      <AlarmClockOffIcon className="mb-px size-3" />
-                    </button>
-                  )
-                ) : !props.settlementSupported &&
-                  (variantAction === "unsettle" || !showSnoozeButton) ? null : variantAction ===
-                  "unsettle" ? (
+                {!hoverControlRenders ? null : variantAction === "unsnooze" ? (
+                  <button
+                    type="button"
+                    aria-label={gt`Wake thread now`}
+                    onClick={handleUnsnoozeClick}
+                    onPointerDown={handleActionPointerDown}
+                    className={cn(
+                      "pointer-events-none absolute inset-y-0 right-0 -mr-1 inline-flex cursor-pointer items-center gap-1 rounded-md bg-transparent px-1.5 text-xs text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus-visible:pointer-events-auto focus-visible:opacity-100 group-any-hover/sidebar-row:pointer-events-auto group-any-hover/sidebar-row:opacity-100",
+                      controlsTakeRoom,
+                    )}
+                  >
+                    <AlarmClockOffIcon className="mb-px size-3" />
+                  </button>
+                ) : variantAction === "unsettle" ? (
                   <SharedTooltipTrigger
                     side="right"
                     render={
@@ -1605,7 +1721,6 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
                         onPointerDown={handleActionPointerDown}
                         className={cn(
                           "pointer-events-none absolute inset-y-0 right-0 -mr-1 inline-flex cursor-pointer items-center gap-1 rounded-md bg-transparent px-1.5 text-xs text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus-visible:pointer-events-auto focus-visible:opacity-100 group-any-hover/sidebar-row:pointer-events-auto group-any-hover/sidebar-row:opacity-100",
-                          isWoke && "group-any-hover/sidebar-row:static",
                           controlsTakeRoom,
                         )}
                       />
@@ -1622,7 +1737,7 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
                   <span
                     className={cn(
                       "pointer-events-none absolute inset-y-0 right-0 -mr-2 flex items-stretch self-stretch opacity-0 transition-opacity has-[:focus-visible]:pointer-events-auto has-[:focus-visible]:opacity-100 group-any-hover/sidebar-row:pointer-events-auto group-any-hover/sidebar-row:opacity-100",
-                      (isWoke || showSnoozeButton) && "group-any-hover/sidebar-row:static",
+                      showSnoozeButton && "group-any-hover/sidebar-row:static",
                       controlsTakeRoom,
                       showSnoozeButton && "has-[:focus-visible]:static",
                       snoozeMenuOpen && "pointer-events-auto static opacity-100",
@@ -1635,6 +1750,7 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
                         onSnooze={handleSnoozePreset}
                         timestampFormat={props.timestampFormat}
                         environmentId={thread.environmentId}
+                        onDismissWoke={handleDismissWoke}
                       />
                     ) : null}
                     {props.settlementSupported ? (
@@ -1754,72 +1870,19 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
                     // With no controls to swap in, the label stays put and hover cannot reflow the title.
                     !hasStatusSlotControls
                       ? undefined
-                      : isWokeStatus && !pendingSync
-                        ? "pointer-events-auto"
-                        : cn(
-                            "pointer-events-none group-has-[:focus-visible]/sidebar-status-slot:absolute group-has-[:focus-visible]/sidebar-status-slot:right-0 group-has-[:focus-visible]/sidebar-status-slot:opacity-0 group-any-hover/sidebar-row:absolute group-any-hover/sidebar-row:right-0 group-any-hover/sidebar-row:opacity-0",
-                            // The open menu takes the row's hover, so it holds the label where hover
-                            // put it. A Woke label stays in the layout, or the buttons slide from
-                            // under the pointer.
-                            snoozeMenuOpen && "absolute right-0 opacity-0",
-                          ),
+                      : cn(
+                          "pointer-events-none group-has-[:focus-visible]/sidebar-status-slot:absolute group-has-[:focus-visible]/sidebar-status-slot:right-0 group-has-[:focus-visible]/sidebar-status-slot:opacity-0 group-any-hover/sidebar-row:absolute group-any-hover/sidebar-row:right-0 group-any-hover/sidebar-row:opacity-0",
+                          // The open menu takes the row's hover, so it holds the label where hover
+                          // put it.
+                          snoozeMenuOpen && "absolute right-0 opacity-0",
+                        ),
                     "flex items-center self-center justify-self-end tabular-nums text-secondary-label",
                   )}
                 >
                   {pendingSync ? (
                     <PendingSyncLabel />
                   ) : topStatus ? (
-                    isWokeStatus ? (
-                      <SharedTooltipTrigger
-                        render={
-                          <button
-                            type="button"
-                            aria-label={gt`Dismiss Woke notification`}
-                            onClick={handleAcknowledgeWokeClick}
-                            className={cn(
-                              "inline-flex cursor-pointer items-center gap-1 rounded-sm font-medium outline-none hover:underline focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-                              topStatus.className,
-                            )}
-                          >
-                            <AlarmClockIcon aria-hidden className="size-4 shrink-0" />
-                            <span role="status">{topStatus.label}</span>
-                          </button>
-                        }
-                        label={
-                          <>
-                            <T>Dismiss Woke notification</T>
-                          </>
-                        }
-                      />
-                    ) : (
-                      <span
-                        className={cn(
-                          "inline-flex items-center gap-1 font-medium",
-                          topStatus.className,
-                        )}
-                      >
-                        <TopStatusIcon icon={topStatus.icon} className="size-4" />
-                        {/* Not a live region: a collapsed sidebar is inert, so
-                            BackgroundThreadAnnouncer and the open thread's
-                            timeline speak status changes instead. */}
-                        {topStatus.label}
-                        {status === "preparing" || status === "working" ? (
-                          <span aria-hidden>
-                            <WorkingDuration
-                              environmentId={thread.environmentId}
-                              startedAt={resolveWorkingStartedAt(thread)}
-                            />
-                          </span>
-                        ) : status === "waiting" ? (
-                          <span aria-hidden>
-                            <WorkingDuration
-                              environmentId={thread.environmentId}
-                              startedAt={thread.latestRun?.completedAt ?? null}
-                            />
-                          </span>
-                        ) : null}
-                      </span>
-                    )
+                    <ThreadTopStatusLabel topStatus={topStatus} status={status} thread={thread} />
                   ) : (
                     <RelativeTimeLabel timestamp={resolveThreadActivityTimestamp(thread)} />
                   )}
@@ -1859,6 +1922,7 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
                         onSnooze={handleSnoozePreset}
                         timestampFormat={props.timestampFormat}
                         environmentId={thread.environmentId}
+                        onDismissWoke={handleDismissWoke}
                       />
                     ) : null}
                     {props.settlementSupported ? (
@@ -1927,6 +1991,7 @@ export const SidebarSearchResultRow = memo(function SidebarSearchResultRow(props
   environmentMachine: EnvironmentMachineKind;
   providerEntryByInstanceId: ReadonlyMap<string, SidebarProviderEntry>;
   isHighlighted: boolean;
+  isKeyboardHighlighted?: boolean;
   scrollIntoView: boolean;
   isRouteActive: boolean;
   resultId: string;
@@ -1945,7 +2010,8 @@ export const SidebarSearchResultRow = memo(function SidebarSearchResultRow(props
 }) {
   const messages = useMessages();
   const thread =
-    useThreadShell(scopeThreadRef(props.thread.environmentId, props.thread.id)) ?? props.thread;
+    useQuietThreadShell(scopeThreadRef(props.thread.environmentId, props.thread.id)) ??
+    props.thread;
   const accessibility = resolveSidebarRowAccessibility({
     title: thread.title,
     statusLabel: null,
@@ -2072,10 +2138,14 @@ export const SidebarSearchResultRow = memo(function SidebarSearchResultRow(props
               );
             }}
             className={cn(
-              "group/sidebar-row group/v2-row flex min-h-9 w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-1 text-left text-sm outline-none",
+              "group/sidebar-row flex min-h-9 w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-1 text-left text-sm outline-none",
               props.isHighlighted || props.isRouteActive
                 ? "bg-sidebar-row-active text-sidebar-foreground"
                 : "text-sidebar-muted-foreground/75 hover:bg-sidebar-row-hover hover:text-sidebar-foreground",
+              // Show the focus ring only for keyboard navigation; keep the forced-colors outline for active selection.
+              props.isKeyboardHighlighted && "ring-2 ring-inset ring-ring",
+              props.isHighlighted &&
+                "forced-colors:outline-solid forced-colors:outline-2 forced-colors:-outline-offset-2",
               isFileDragOver && "ring-1 ring-inset ring-primary/70",
               isFileDragOver && !props.isRouteActive && "bg-sidebar-row-hover",
             )}

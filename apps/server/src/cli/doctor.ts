@@ -66,6 +66,7 @@ export const runDoctor = Effect.fn("runDoctor")(function* (
   const databasePath = paths.dbPath;
   const maintenance = yield* DatabaseMaintenance.DatabaseMaintenance;
   const status = yield* maintenance.inspect(databasePath);
+  const incrementalVacuumEnabled = status.autoVacuum === 2;
   yield* Console.log(
     `Database: ${formatBytes(status.databaseBytes)}, ${formatBytes(status.reclaimableBytes)} reclaimable.`,
   );
@@ -85,19 +86,19 @@ export const runDoctor = Effect.fn("runDoctor")(function* (
     }
   }
   const repairs = [
-    ...(status.incrementalVacuumEnabled && status.reclaimableBytes === 0
+    ...(incrementalVacuumEnabled && status.reclaimableBytes === 0
       ? []
       : [
           {
             id: "database" as const,
             title: "Reclaim database space",
             description: `${
-              status.incrementalVacuumEnabled
+              incrementalVacuumEnabled
                 ? "Returns unused space to disk."
                 : "Returns unused space to disk and turns on automatic shrinking."
             }\n  Rewrites the whole ${formatBytes(status.databaseBytes)} database, which can take more than an hour on a large database or slow disk.\n  May need temporary disk space.`,
             recommended:
-              !status.incrementalVacuumEnabled ||
+              !incrementalVacuumEnabled ||
               status.reclaimableBytes >= DATABASE_COMPACTION_RECOMMENDED_BYTES,
           },
         ]),
@@ -157,18 +158,10 @@ export const runDoctor = Effect.fn("runDoctor")(function* (
   }
   if (selected.includes("database")) {
     // Check free space before pruning the event store.
-    const shortfall = yield* DatabaseMaintenance.reclaimSpaceShortfall(
+    yield* DatabaseMaintenance.checkReclaimSpace(
       databasePath,
       Math.max(0, status.databaseBytes - status.reclaimableBytes),
-    ).pipe(Effect.orElseSucceed(() => null));
-    if (shortfall !== null) {
-      return yield* new DatabaseMaintenance.DatabaseInsufficientSpaceError({
-        path: databasePath,
-        directory: shortfall.directory,
-        neededBytes: shortfall.neededBytes,
-        freeBytes: shortfall.freeBytes,
-      });
-    }
+    );
     yield* Console.log("\nReclaiming database space. Each step is shown as it starts.");
     const startedAt = yield* Clock.monotonicTimeNanos;
     const reportStep = (step: DatabaseMaintenance.DatabaseCompactStep) =>
@@ -178,7 +171,7 @@ export const runDoctor = Effect.fn("runDoctor")(function* (
         ),
       );
     yield* lockServerHome(paths).pipe(
-      Effect.andThen(maintenance.compact(databasePath, reportStep)),
+      Effect.andThen(maintenance.compact(databasePath, status, reportStep)),
       Effect.tap((result) =>
         Clock.monotonicTimeNanos.pipe(
           Effect.flatMap((now) =>

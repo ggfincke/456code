@@ -32,6 +32,7 @@ import {
   type ContextMenuSource,
   type EnvironmentId,
   type EnvironmentMachineKind,
+  type ProjectIconColor,
   type ScopedThreadRef,
 } from "@t3tools/contracts";
 
@@ -135,6 +136,7 @@ import { MiddleTruncate } from "../components/ui/middle-truncate";
 import { useThreadHasUnsentDraft } from "../composerDraftStore";
 import {
   SortableThreadRow as FolderThreadRow,
+  SnoozeWakeLabel,
   draftPenClassName,
   draftSurfaceClassName,
   SIDEBAR_GROUP_DRAG_OFFSET,
@@ -274,7 +276,12 @@ function SidebarThreadTooltip({
               kind={environmentMachine}
               className="size-3 shrink-0 stroke-muted-foreground"
             />
-            <div className="min-w-0 truncate text-foreground/75">{environmentLabel}</div>
+            <div
+              className="min-w-0 truncate text-foreground/75"
+              dir={textDirection(environmentLabel)}
+            >
+              {environmentLabel}
+            </div>
           </div>
         ) : null}
         {thread.branch ? (
@@ -530,6 +537,8 @@ type SidebarThreadRowProps = {
   dragInGroup?: boolean | null | undefined;
   // outline rows: the open thread is in this group
   activeGroup?: boolean | undefined;
+  /** Outline rows: the group's color, drawn behind the row. */
+  groupTint?: ProjectIconColor | undefined;
   navigationParent?: string | undefined;
   // read by the list motion, which fades a row that moves into or out of Working
   section?: SidebarSection | undefined;
@@ -542,7 +551,7 @@ type SidebarThreadRowProps = {
   dropVerb: SidebarDropVerb | null;
   dragOverPinned: boolean;
   sweepAction: SidebarSweepAction | null;
-  snoozeWakeLabelText: string | null;
+  snoozedUntil: string | null;
   wokeAt: string | null;
   isActive: boolean;
   // everything in Needs you is waiting on the user, so it never fades
@@ -1330,11 +1339,11 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
                     <span className="text-xs">
                       <PendingSyncLabel />
                     </span>
-                  ) : variantAction === "unsnooze" && props.snoozeWakeLabelText !== null ? (
+                  ) : variantAction === "unsnooze" && props.snoozedUntil !== null ? (
                     <span className="inline-flex items-center gap-1 text-xs text-info-foreground tabular-nums">
                       {/* The clock tells a wake time from an age at a glance. */}
                       <AlarmClockIcon aria-hidden className="hidden size-3 redesign:block" />
-                      {props.snoozeWakeLabelText}
+                      <SnoozeWakeLabel snoozedUntil={props.snoozedUntil} />
                     </span>
                   ) : isWoke ? (
                     <Tooltip>

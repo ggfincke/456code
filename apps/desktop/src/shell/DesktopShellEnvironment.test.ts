@@ -1,6 +1,7 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import { WindowsPathRegistry, type WindowsPathReader } from "@t3tools/shared/shell";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -110,6 +111,7 @@ function runShellEnvironment(input: {
   readonly env: NodeJS.ProcessEnv;
   readonly platform: NodeJS.Platform;
   readonly userShell?: string;
+  readonly windowsPath?: WindowsPathReader;
   readonly stateDir?: string;
   readonly use?: (
     service: DesktopShellEnvironment.DesktopShellEnvironment["Service"],
@@ -155,7 +157,14 @@ function runShellEnvironment(input: {
   }).pipe(
     Effect.provide(
       DesktopShellEnvironment.layer.pipe(
-        Layer.provide(Layer.mergeAll(layerEnvironment, NodeServices.layer, layerSpawner)),
+        Layer.provide(
+          Layer.mergeAll(
+            layerEnvironment,
+            NodeServices.layer,
+            layerSpawner,
+            Layer.succeed(WindowsPathRegistry, input.windowsPath),
+          ),
+        ),
       ),
     ),
   );
@@ -823,6 +832,31 @@ describe("DesktopShellEnvironment", () => {
       }),
   );
 
+  it.effect("reads the no-profile Windows PATH from the registry instead of PowerShell", () =>
+    Effect.gen(function* () {
+      const env: NodeJS.ProcessEnv = { Path: "C:\\Windows\\System32" };
+      const withoutProfile: Array<boolean> = [];
+      const prepared = yield* runShellEnvironment({
+        env,
+        platform: "win32",
+        windowsPath: async () => [
+          { value: "C:\\Windows\\System32;C:\\Program Files\\Git\\cmd", expand: false },
+          { value: "C:\\Users\\testuser\\bin", expand: false },
+        ],
+        handler: (command) => {
+          if (command._tag !== "StandardCommand") return "";
+          withoutProfile.push(command.args.includes("-NoProfile"));
+          return envOutput({ PATH: "C:\\Profile\\Node;C:\\Windows\\System32" });
+        },
+      });
+      assert.isTrue(prepared);
+      assert.deepEqual(withoutProfile, [false]);
+      assert.equal(
+        env.PATH,
+        "C:\\Profile\\Node;C:\\Windows\\System32;C:\\Program Files\\Git\\cmd;C:\\Users\\testuser\\bin",
+      );
+    }),
+  );
   it.effect("replaces a Path-spelled Windows PATH instead of adding a second key", () =>
     Effect.gen(function* () {
       const env: NodeJS.ProcessEnv = { Path: "C:\\Windows\\System32" };

@@ -9,11 +9,11 @@ import { AudioPreview } from "./AudioPreview";
 
 export function InlineAudioPreview(props: {
   readonly name: string;
-  readonly environmentId?: EnvironmentId;
-  readonly resource?: AssetResource;
+  readonly environmentId?: EnvironmentId | undefined;
+  readonly resource?: AssetResource | undefined;
   readonly src?: string;
   readonly copyMarkdown?: string;
-  readonly onOpen?: () => void;
+  readonly onOpen?: (() => void) | undefined;
   readonly variant?: "chip" | "bubble";
   readonly workspaceMutationId?: string | null | undefined;
 }) {

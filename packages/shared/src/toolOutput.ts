@@ -30,6 +30,8 @@ const MAX_CONTENT_BLOCKS = 32;
 const MAX_ENVELOPE_DEPTH = 4;
 const MAX_ENVELOPE_NODES = 128;
 const encoder = new TextEncoder();
+const NON_ASCII = /[\u0080-\uffff]/;
+const JSON_ENVELOPE_START = /^[\t\n\r ]*[{["]/;
 // Antigravity's terminal tool prefixes an `acp-mcp-call` result's stdout with timestamps and exit status.
 const TERMINAL_OUTPUT_MARKER = "\nCommand output:\n";
 
@@ -74,12 +76,13 @@ function readResult(value: unknown, budget: ResultReadBudget, depth = 0): Result
       budget.exceeded = true;
       return { failed: false };
     }
-    const bytes = encoder.encode(value).byteLength;
+    const bytes = NON_ASCII.test(value) ? encoder.encode(value).byteLength : value.length;
     if (bytes > budget.remainingBytes) {
       budget.exceeded = true;
       return { failed: false };
     }
     budget.remainingBytes -= bytes;
+    if (!JSON_ENVELOPE_START.test(value)) return { failed: false };
     try {
       return readResult(JSON.parse(value), budget, depth + 1);
     } catch {
@@ -238,14 +241,16 @@ export function compactDynamicToolOutput(
       }
     }
   }
+  if (Object.keys(output).length === 0) return undefined;
   const oversized = () => encoder.encode(JSON.stringify(output)).byteLength > MAX_METADATA_BYTES;
-  if (oversized()) {
-    delete output.threads;
-    delete output.threadId;
-    delete output.status;
-    delete output.guides;
-    delete output.checks;
+  if (!oversized()) {
+    return output;
   }
+  delete output.threads;
+  delete output.threadId;
+  delete output.status;
+  delete output.guides;
+  delete output.checks;
   const app = output[MCP_APP_OUTPUT_KEY];
   if (app?.csp !== undefined && oversized()) {
     const { csp: _csp, ...rest } = app;
@@ -361,6 +366,9 @@ export function toolOutputIndicatesFailure(text: string): boolean {
       (/cannot find path/i.test(text) && /because it does not exist/i.test(text)) ||
       (/is not recognized/i.test(text) && /the term '/i.test(text)) ||
       /exit(?:ed)? with exit code\s+[1-9]\d*/i.test(text) ||
+      /^[ \t]*(?:(?:command|process)[ \t]+)?exit(?:ed)? with code[ \t]+[1-9]\d*\.?[ \t]*\r?$/im.test(
+        text,
+      ) ||
       /exit code\s*[:\s]\s*[1-9]\d*\b/i.test(text))
   );
 }

@@ -11,6 +11,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "../components/ui/button";
 import { useAtomCommand } from "../state/use-atom-command";
 import { formatEnvironmentQueryError } from "../state/query";
+import { useMessages } from "gt-react";
 import { useRightPanelStore } from "../rightPanelStore";
 import {
   ArchitectureGraphCanvas,
@@ -37,6 +38,7 @@ export default function CartographerPanel({
   );
   const canReadSource = useAtomValue(cartographer.source.permissionAtom(threadRef.environmentId));
   const [view, setView] = useState<CartographerView | null>(null);
+  const m = useMessages();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [query, setQuery] = useState("");
@@ -86,7 +88,7 @@ export default function CartographerPanel({
         setSourceView(null);
       }
       setView(result.value);
-    } else setError(formatEnvironmentQueryError(result.cause));
+    } else setError(formatEnvironmentQueryError(result.cause, m));
     setBusy(false);
   };
 
@@ -119,7 +121,7 @@ export default function CartographerPanel({
     });
     if (token !== detailRequest.current) return;
     if (result._tag === "Success") setEvidence(result.value);
-    else setError(formatEnvironmentQueryError(result.cause));
+    else setError(formatEnvironmentQueryError(result.cause, m));
   };
   const openSource = async (side: "base" | "target") => {
     if (!view || !selected || !canReadSource) return;
@@ -131,7 +133,7 @@ export default function CartographerPanel({
     });
     if (token !== detailRequest.current) return;
     if (result._tag === "Success") setSourceView({ file: selected, side, content: result.value });
-    else setError(formatEnvironmentQueryError(result.cause));
+    else setError(formatEnvironmentQueryError(result.cause, m));
   };
   const nodes = (view?.nodes ?? []).map((node, i) => ({
     id: node.id,

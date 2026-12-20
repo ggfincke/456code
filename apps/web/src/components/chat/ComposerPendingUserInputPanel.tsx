@@ -9,12 +9,14 @@ import {
   use,
   useEffect,
   useEffectEvent,
+  useId,
   useRef,
   useState,
   useSyncExternalStore,
   type ClipboardEvent as ReactClipboardEvent,
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
+import { flushSync } from "react-dom";
 import { BackgroundThreadContext } from "./backgroundThread";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { type PendingUserInput } from "../../session-logic";
@@ -100,6 +102,8 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
   const autoAdvanceTimerRef = useRef<number | null>(null);
   const customAnswerInputRef = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null);
   const [collapsedQuestionId, setCollapsedQuestionId] = useState<string | null>(null);
+  const optionsRef = useRef<HTMLDivElement>(null);
+  const questionTextId = useId();
   const advance = useStableCallback(onAdvance);
   const [optimisticSingleSelect, setOptimisticSingleSelect] = useState<{
     questionId: string;
@@ -159,6 +163,9 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
     return cancel;
   }, [activeQuestion?.id, disabled]);
 
+  // The panel's own window: a thread pop-out has its own keys and focus.
+  const ownerDocument = useOwnerWindow().document;
+
   const handleOptionSelection = (questionId: string, optionValue: string) => {
     if (responseDisabled) return;
     const typed = progress.customAnswer;
@@ -180,7 +187,15 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
     setAdvancingQuestionId(questionId);
     autoAdvanceTimerRef.current = window.setTimeout(() => {
       autoAdvanceTimerRef.current = null;
-      advance();
+      const hadFocus = optionsRef.current?.contains(ownerDocument.activeElement) ?? false;
+      flushSync(advance);
+      // The next question's options replace the focused one, so focus would fall to <body>.
+      const options = optionsRef.current;
+      if (!hadFocus || !options || options.contains(ownerDocument.activeElement)) return;
+      (
+        options.querySelector<HTMLElement>('[aria-pressed="true"]') ??
+        options.querySelector<HTMLElement>("button")
+      )?.focus();
     }, SINGLE_SELECT_ADVANCE_DELAY_MS);
   };
 
@@ -208,7 +223,8 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
     onSelectQuestion(index);
   };
 
-  // Enter on an option or the custom answer moves on; buttons keep their own Enter.
+  // Enter on the custom answer or an already-chosen option moves on; unselected option buttons
+  // keep their native Enter-to-click so keyboard users can select them.
   const handleCardKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (event.key !== "Enter" || event.shiftKey || event.altKey || event.nativeEvent.isComposing) {
       return;
@@ -219,6 +235,11 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
     }
     const multiline = target instanceof HTMLTextAreaElement;
     if (multiline !== (event.metaKey || event.ctrlKey)) return;
+    const optionButton = target.closest("button[data-pending-user-input-enter]");
+    if (optionButton) {
+      const selected = optionButton.getAttribute("aria-pressed") === "true";
+      if (!activeQuestion?.multiSelect ? !selected : !canGoNext) return;
+    }
     // The card sits inside the composer form, so an unhandled Enter would send the message.
     event.preventDefault();
     goNext();
@@ -233,8 +254,6 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
     activeQuestion && !responseDisabled && !isCollapsed && !backgroundThread
       ? Math.min(activeQuestion.options.length + (allowsCustomAnswer ? 1 : 0), 9)
       : 0;
-  // The panel's own window: a thread pop-out has its own keys and focus.
-  const ownerDocument = useOwnerWindow().document;
   const typingElementFocused = useSyncExternalStore(
     (onChange) => subscribeToDocumentFocus(ownerDocument, onChange),
     () => isTypingElement(ownerDocument.activeElement),
@@ -426,17 +445,25 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
         </ComposerBanner.Actions>
       </ComposerBanner.Row>
       <CollapsiblePanel>
-        <ComposerBanner.Scroll>
+        {/* A new question starts at the top, not at the previous question's scroll offset. */}
+        <ComposerBanner.Scroll key={activeQuestion.id}>
           <ComposerBanner.Body className="ps-6 pe-4 pb-1 wrap-anywhere sm:ps-5.5">
-            <ChatMarkdown
-              text={activeQuestion.question}
-              cwd={cwd}
-              threadRef={threadRef}
-              lineBreaks
-              className={cn("pt-0.5 text-foreground/85", questionTextAlign)}
-            />
+            <div id={questionTextId}>
+              <ChatMarkdown
+                text={activeQuestion.question}
+                cwd={cwd}
+                threadRef={threadRef}
+                lineBreaks
+                className={cn("pt-0.5 text-foreground/85", questionTextAlign)}
+              />
+            </div>
             {/* Rows span the header row's width so the radios align with the question text and the shortcut column sits under the dismiss button. */}
-            <div className="-ms-2 mt-1.5 sm:-ms-1.5">
+            <div
+              ref={optionsRef}
+              role="group"
+              aria-labelledby={questionTextId}
+              className="-ms-2 mt-1.5 sm:-ms-1.5"
+            >
               {activeQuestion.options.map((option, index) => {
                 const optionValue = option.value ?? option.label;
                 const isOptimisticallySelected =

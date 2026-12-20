@@ -2,16 +2,29 @@
 // checks child approval details and retry behavior
 
 import type { ChildThreadApproval } from "@t3tools/client-runtime/state/thread-requests";
-import { EnvironmentId, RuntimeRequestId, ThreadId } from "@t3tools/contracts";
+import {
+  AuthSettingsWriteScope,
+  EnvironmentId,
+  RuntimeRequestId,
+  ThreadId,
+} from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { expect, it, vi } from "vite-plus/test";
 
 import { render } from "../../../test/render";
 
-const state = vi.hoisted(() => ({ respond: vi.fn(), approvalsAtom: null as unknown }));
+const state = vi.hoisted(() => ({
+  respond: vi.fn(),
+  writableEnvironment: "",
+  approvalsAtom: null as unknown,
+}));
 
-vi.mock("../../state/session", () => ({ useEnvironmentScope: () => true }));
+vi.mock("../../state/session", async (original) => ({
+  ...(await original<typeof import("../../state/session")>()),
+  useEnvironmentScope: (id: EnvironmentId, scope: string) =>
+    scope !== AuthSettingsWriteScope || id === state.writableEnvironment,
+}));
 vi.mock("../../state/use-atom-command", () => ({ useAtomCommand: () => state.respond }));
 vi.mock("../../state/threads", () => ({
   childThreadApprovalsAtom: () => state.approvalsAtom,
@@ -20,7 +33,8 @@ vi.mock("../../state/threads", () => ({
 
 import { ChildThreadApprovals } from "./ChildThreadApprovals";
 
-function setup() {
+function setup(writableEnvironment = "") {
+  state.writableEnvironment = writableEnvironment;
   state.respond.mockReset();
   state.respond
     .mockResolvedValueOnce(AsyncResult.failure(Cause.fail(new Error("Child environment offline"))))
@@ -39,6 +53,10 @@ function setup() {
         requestId: RuntimeRequestId.make("approval"),
         requestKind: "command",
         detail: "Run compiler",
+        options: [
+          { decision: "accept", label: "Approve" },
+          { decision: "acceptAlways", scope: "project", label: "Remember" },
+        ],
         createdAt: "2026-11-01T00:00:00.000Z",
         responseCapability: "live",
       },
@@ -56,3 +74,27 @@ it("shows a failed decision and clears the error when the user retries", async (
   await screen.getByRole("button", { name: "Approve", exact: true }).click();
   await expect.element(screen.getByRole("alert")).not.toBeInTheDocument();
 });
+
+it.each(["parent-env", "child-env"])(
+  "checks the child's settings permission when only %s is writable",
+  async (writableEnvironment) => {
+    setup(writableEnvironment);
+    const parent = {
+      environmentId: EnvironmentId.make("parent-env"),
+      threadId: ThreadId.make("parent"),
+    };
+    await using screen = await render(<ChildThreadApprovals threadRef={parent} />);
+    await expect
+      .element(screen.getByRole("button", { name: "Approve", exact: true }))
+      .toBeEnabled();
+    const more = screen.getByRole("button", { name: "More approval options" });
+    if (writableEnvironment === "parent-env") {
+      await expect.element(more).not.toBeInTheDocument();
+      return;
+    }
+    await more.click();
+    await expect
+      .element(screen.getByRole("menuitem", { name: "Always allow in this project" }))
+      .toBeVisible();
+  },
+);

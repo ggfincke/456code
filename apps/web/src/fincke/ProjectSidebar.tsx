@@ -95,7 +95,8 @@ import { useStableCallback } from "../hooks/useStableCallback";
 import { useOpenPrLink } from "../lib/openPullRequestLink";
 import { releaseProjectDraftUploads } from "../lib/composerDraftUploads";
 import { isPreviewFocused } from "../lib/previewFocus";
-import { isTerminalFocused } from "../lib/terminalFocus";
+import { useComposerHandleContext } from "../composerHandleContext";
+import { isTerminalFocused, refocusThreadFromSidebar } from "../lib/terminalFocus";
 import { selectActiveRightPanel, useRightPanelStore } from "../rightPanelStore";
 import { isMacPlatform } from "../lib/utils";
 import { useSidebarPendingFileDropStore } from "../sidebarPendingFileDropStore";
@@ -104,8 +105,7 @@ import {
   readThreadShell,
   useDelegatedUnderParent,
   useProjects,
-  useThreadShells,
-  useThreadShellsForProjectRefs,
+  useVisibleThreadShells,
   waitForProjectRemoval,
 } from "../state/entities";
 import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../terminalUiStateStore";
@@ -117,7 +117,7 @@ import {
   ORCHESTRATION_OPERATE_DENIED_MESSAGE,
   useOrchestrationCommand,
 } from "../state/use-orchestration-command";
-import { m } from "../i18n/messages";
+import { mSource } from "gt-react";
 import { previewEnvironment } from "../state/preview";
 import { readEnvironmentScope, useEnvironmentScope } from "../state/session";
 import {
@@ -142,7 +142,7 @@ import { useDesktopUpdateState } from "../state/desktopUpdate";
 
 import { useThreadActions } from "../hooks/useThreadActions";
 import { projectEnvironment } from "../state/projects";
-import { threadEnvironment, useEnvironmentThread } from "../state/threads";
+import { environmentThreadShells, threadEnvironment, useEnvironmentThread } from "../state/threads";
 import { readUnloadedThreadCount } from "../state/olderSettledShelf";
 import { useEnvironment, useEnvironments, usePrimaryEnvironmentId } from "../state/environments";
 import { buildThreadRouteParams, resolveActiveThreadRouteRef } from "../threadRoutes";
@@ -161,7 +161,6 @@ import {
   isDesktopUpdateButtonDisabled,
   resolveDesktopUpdateButtonAction,
   shouldShowArm64IntelBuildWarning,
-  shouldToastDesktopUpdateActionResult,
 } from "../components/desktopUpdate.logic";
 import { showDesktopUpdateDownloadedToast } from "../components/desktopUpdate.toast";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "../components/ui/alert";
@@ -417,7 +416,7 @@ function checkTaskPermission(environmentId: EnvironmentId): boolean {
     stackedThreadToast({
       type: "error",
       title: "Action unavailable",
-      description: m(ORCHESTRATION_OPERATE_DENIED_MESSAGE),
+      description: mSource(ORCHESTRATION_OPERATE_DENIED_MESSAGE),
     }),
   );
   return false;
@@ -735,6 +734,7 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
         role="button"
         tabIndex={0}
         data-active={isActive}
+        data-sidebar-row={threadKey}
         data-slot="sidebar-menu-sub-button"
         data-sidebar="menu-sub-button"
         data-size="sm"
@@ -1258,7 +1258,9 @@ function useProjectThreads(project: SidebarProjectSnapshot) {
   const threadSortOrder = useClientSettings<SidebarThreadSortOrder>(
     (settings) => settings.sidebarThreadSortOrder,
   );
-  const sidebarThreads = useThreadShellsForProjectRefs(project.memberProjectRefs);
+  const sidebarThreads = useAtomValue(
+    environmentThreadShells.threadShellsForProjectRefsAtom(project.memberProjectRefs),
+  );
   const threadLastVisitedAts = useUiStateStore(
     useShallow((state) =>
       sidebarThreads.map(
@@ -1493,6 +1495,7 @@ const SidebarProjectItem = memo(function SidebarProjectItem(props: SidebarProjec
     orderedProjectThreadKeys,
     lastVisitedAtByThreadKey,
   } = useProjectThreads(project);
+  const composerRef = useComposerHandleContext();
   const readSidebarThreadByKey = useStableCallback(() => sidebarThreadByKey);
   const projectPreferenceKeys = projectExpansionPreferenceKeys(project);
   const projectExpanded = useUiStateStore((state) =>
@@ -1886,7 +1889,7 @@ const SidebarProjectItem = memo(function SidebarProjectItem(props: SidebarProjec
     });
   };
   const handleThreadFileDrop = async (threadRef: ScopedThreadRef, files: File[]) => {
-    const dropId = queuePendingFileDrop({ threadRef, files });
+    const dropId = queuePendingFileDrop({ target: threadRef, files });
     const targetPathname = router.buildLocation({
       to: "/$environmentId/$threadId",
       params: buildThreadRouteParams(threadRef),
@@ -1943,6 +1946,18 @@ const SidebarProjectItem = memo(function SidebarProjectItem(props: SidebarProjec
       to: "/$environmentId/$threadId",
       params: buildThreadRouteParams(threadRef),
     });
+    if (activeRouteThreadKey !== threadKey) return;
+    refocusThreadFromSidebar(
+      threadRef,
+      event.currentTarget.ownerDocument,
+      event.detail === 1 && !isMobile ? composerRef : null,
+      renamingThreadKey === threadKey
+        ? null
+        : () => {
+            const thread = readSidebarThreadByKey().get(threadKey);
+            if (thread) startThreadRename(threadKey, thread.title);
+          },
+    );
   };
 
   const handleMultiSelectContextMenu = async (position: { x: number; y: number }) => {
@@ -2341,7 +2356,7 @@ const SidebarProjectItem = memo(function SidebarProjectItem(props: SidebarProjec
 
       if (clicked === "popout") {
         if (wasPoppedOut) closeThreadPopout(threadRef);
-        else popOutThread(threadRef);
+        else popOutThread(threadRef, mSource);
         return;
       }
       if (clicked === "project-settings") {
@@ -3270,7 +3285,6 @@ function useLegacySidebarProjects() {
   });
   return {
     projectsLength: projects.length,
-    orderedProjects,
     physicalToLogicalKey,
     projectPhysicalKeyByScopedRef,
     sidebarProjects,
@@ -3290,7 +3304,7 @@ function useSortedLegacySidebarProjects(input: {
     projectPhysicalKeyByScopedRef,
     sidebarProjectSortOrder,
   } = input;
-  const sidebarThreads = useThreadShells();
+  const sidebarThreads = useVisibleThreadShells();
   const delegatedUnderParent = useDelegatedUnderParent();
   const sidebarProjectByKey = new Map(
     sidebarProjects.map((project) => [project.projectKey, project] as const),
@@ -3345,7 +3359,7 @@ function useLegacySidebarThreads(input: {
     sidebarThreadPreviewCount,
     expandedThreadListsByProject,
   } = input;
-  const sidebarThreads = useThreadShells();
+  const sidebarThreads = useVisibleThreadShells();
   const projectExpandedById = useUiStateStore((store) => store.projectExpandedById);
   const sidebarThreadByKey = new Map(
     sidebarThreads.map(
@@ -3486,13 +3500,8 @@ export default function LegacySidebar({ routeReveal }: { routeReveal: SidebarRou
   const clearSelection = useThreadSelectionStore((s) => s.clearSelection);
   const setSelectionAnchor = useThreadSelectionStore((s) => s.setAnchor);
   const platform = navigator.platform;
-  const {
-    projectsLength,
-    orderedProjects,
-    physicalToLogicalKey,
-    projectPhysicalKeyByScopedRef,
-    sidebarProjects,
-  } = useLegacySidebarProjects();
+  const { projectsLength, physicalToLogicalKey, projectPhysicalKeyByScopedRef, sidebarProjects } =
+    useLegacySidebarProjects();
   const { sortedProjects, sortedProjectKeys } = useSortedLegacySidebarProjects({
     sidebarProjects,
     physicalToLogicalKey,
@@ -3551,14 +3560,10 @@ export default function LegacySidebar({ routeReveal }: { routeReveal: SidebarRou
     dragInProgressRef.current = false;
     const { active, over } = event;
     if (!over || active.id === over.id) return;
-    const activeProject = sidebarProjects.find((project) => project.projectKey === active.id);
-    const overProject = sidebarProjects.find((project) => project.projectKey === over.id);
-    if (!activeProject || !overProject) return;
-    const activeMemberKeys = activeProject.memberProjects.map(
-      (member) => member.physicalProjectKey,
-    );
-    const overMemberKeys = overProject.memberProjects.map((member) => member.physicalProjectKey);
-    reorderProjects(orderedProjects.map(getProjectOrderKey), activeMemberKeys, overMemberKeys);
+    const activeIndex = sidebarProjects.findIndex((project) => project.projectKey === active.id);
+    const overIndex = sidebarProjects.findIndex((project) => project.projectKey === over.id);
+    if (activeIndex < 0 || overIndex < 0) return;
+    reorderProjects(sidebarProjects, activeIndex, overIndex);
   });
 
   const handleProjectDragStart = useStableCallback((_event: DragStartEvent) => {
@@ -3713,9 +3718,8 @@ export default function LegacySidebar({ routeReveal }: { routeReveal: SidebarRou
         .downloadUpdate()
         .then((result) => {
           if (result.completed) {
-            showDesktopUpdateDownloadedToast(bridge, result.state);
+            showDesktopUpdateDownloadedToast(bridge, result.state, mSource);
           }
-          if (!shouldToastDesktopUpdateActionResult(result)) return;
           const actionError = getDesktopUpdateActionError(result);
           if (!actionError) return;
           toastManager.add(
@@ -3763,7 +3767,6 @@ export default function LegacySidebar({ routeReveal }: { routeReveal: SidebarRou
       void bridge
         .installUpdate()
         .then((result) => {
-          if (!shouldToastDesktopUpdateActionResult(result)) return;
           const actionError = getDesktopUpdateActionError(result);
           if (!actionError) return;
           toastManager.add(
@@ -3852,7 +3855,7 @@ export default function LegacySidebar({ routeReveal }: { routeReveal: SidebarRou
           attachProjectListAutoAnimateRef={attachProjectListAutoAnimateRef}
           projectsLength={projectsLength}
         />
-        <SidebarChromeFooter />
+        <SidebarChromeFooter isElectron={isElectron} />
       </SidebarFolderDrop>
     </RevealActiveRowContext>
   );

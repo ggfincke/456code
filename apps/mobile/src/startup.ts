@@ -22,6 +22,8 @@ const EARLY_STARTUP_CAP_MS = 25;
 const CONNECTION_KICKOFF_YIELD_MS = 4;
 
 void SplashScreen.preventAutoHideAsync().catch(() => {});
+// Fade out the splash screen smoothly on iOS rather than cutting abruptly.
+if (Platform.OS === "ios") SplashScreen.setOptions({ fade: true, duration: 250 });
 
 /**
  * On wide iOS layouts (iPad / unfolded columns), starts reading the remembered thread's cached

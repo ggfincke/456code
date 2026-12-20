@@ -21,7 +21,9 @@ import {
 import {
   RUNTIME_MODE_CHOICES,
   resolveNewThreadRuntimeMode,
+  compatibleRuntimeModeForChoices,
   runtimeModeChoicesForPick,
+  runtimeModeChoicesForSupportedModes,
   withManagedRuntimeModeLimits,
 } from "./thread-settings-options";
 
@@ -88,6 +90,24 @@ describe("runtime choices while a model is staged", () => {
       choice("approval-required"),
       choice("full-access", "Capped by policy"),
     ]);
+  });
+});
+
+describe("runtime choices when switching models", () => {
+  it("keeps supported modes and steps down to the closest lower supported mode", () => {
+    const choices = runtimeModeChoicesForSupportedModes([
+      "approval-required",
+      "auto-accept-edits",
+      "full-access",
+    ]);
+    expect(compatibleRuntimeModeForChoices("auto", choices)).toBe("auto-accept-edits");
+    expect(compatibleRuntimeModeForChoices("full-access", choices)).toBe("full-access");
+    expect(
+      compatibleRuntimeModeForChoices(
+        "auto",
+        runtimeModeChoicesForSupportedModes(["approval-required", "full-access"]),
+      ),
+    ).toBe("approval-required");
   });
 });
 

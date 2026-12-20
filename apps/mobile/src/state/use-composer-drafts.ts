@@ -25,7 +25,7 @@ import * as Schema from "effect/Schema";
 import { useEffect, useState } from "react";
 import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
 import * as Option from "effect/Option";
-import { parseScopedThreadKey, scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { lazyScopedThreadKeySet, parseScopedThreadKey } from "@t3tools/client-runtime/environment";
 import type {
   EnvironmentShellState,
   EnvironmentThreadShell,
@@ -86,6 +86,22 @@ export function setComposerContextImporting(draftKey: string, importing: boolean
   appAtomRegistry.set(composerContextImportsAtom, next);
 }
 
+// An imported reference replaces its captured selection only while the source text still matches.
+export function waitForComposerContextImport(draftKey: string, signal: AbortSignal) {
+  if (signal.aborted || !appAtomRegistry.get(composerContextImportsAtom)[draftKey]) return;
+  return new Promise<void>((resolve) => {
+    const finish = () => {
+      unsubscribe();
+      signal.removeEventListener("abort", finish);
+      resolve();
+    };
+    const unsubscribe = appAtomRegistry.subscribe(composerContextImportsAtom, (imports) => {
+      if (!imports[draftKey]) finish();
+    });
+    signal.addEventListener("abort", finish, { once: true });
+  });
+}
+
 interface ComposerDraftSelection {
   readonly text: string;
   readonly start: number;
@@ -106,7 +122,8 @@ const NO_COMPOSER_DRAFT_SELECTION_ATOM = Atom.make<ComposerDraftSelection | null
 // sees a later reset numbered below one it already applied.
 let lastComposerDraftReset = 0;
 const composerDraftResetAtom = Atom.family((_draftKey: string) =>
-  Atom.make(0).pipe(Atom.withLabel("mobile:composer-draft-reset")),
+  // A recording can outlive every editor for this draft. Losing the stamp would look like a reset.
+  Atom.make(0).pipe(Atom.keepAlive, Atom.withLabel("mobile:composer-draft-reset")),
 );
 const NO_COMPOSER_DRAFT_RESET_ATOM = Atom.make(0);
 
@@ -654,15 +671,15 @@ function restoreMissingComposerFileReferences(
   draft: ComposerDraft,
   attachments = draft.attachments,
 ): ComposerDraft {
+  let text = draft.text;
+  let changed = false;
   const records = [...(draft.context?.records ?? [])];
   const usedIds = new Set<string>(records.map((record) => record.contextId));
   const referenced = new Set(
-    collectComposerContextReferences(draft.text).map(
+    collectComposerContextReferences(text).map(
       (reference) => `${reference.kind}:${reference.contextId}`,
     ),
   );
-  let text = draft.text;
-  let changed = false;
   for (const attachment of attachments) {
     if (
       attachment.type === "image" ||
@@ -691,7 +708,9 @@ function restoreMissingComposerFileReferences(
     referenced.add(key);
     changed = true;
   }
-  return changed ? { ...draft, text, context: { version: 1, records } } : draft;
+  return changed
+    ? { ...draft, text, context: records.length ? { version: 1, records } : undefined }
+    : draft;
 }
 
 function normalizeDraft(draft: ComposerDraft | undefined): ComposerDraft {
@@ -1469,10 +1488,7 @@ export function subscribeComposerDraftModelReconciliation(input: {
   const unsubscribeDrafts = appAtomRegistry.subscribe(composerDraftsAtom, (drafts) =>
     input.registry.set(draftsAtom, drafts),
   );
-  const threadKeysAtom = Atom.map(
-    input.threadRefsAtom,
-    (refs) => new Set(refs.map(scopedThreadKey)),
-  );
+  const threadKeysAtom = Atom.map(input.threadRefsAtom, lazyScopedThreadKeySet);
   const matchesAtom = Atom.make((get) => {
     const threadKeys = get(threadKeysAtom);
     const matches: Array<readonly [string, ComposerDraft]> = [];
@@ -1643,7 +1659,7 @@ export function mergeComposerDraftContentState(
   }
   return {
     ...current,
-    // The composer shows non-image files only as inline chips, so a shared file
+    // The composer shows documents only as inline chips, so a shared file
     // merged without one would be attached but invisible until sent. Other
     // merges carry their own text, and appending chips to it would defeat
     // mergeComposerDraftText's duplicate check on a retried merge.

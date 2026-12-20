@@ -1,3 +1,4 @@
+import { RegistryContext, useAtomMount } from "@effect/atom-react";
 import { useIsFocused } from "@react-navigation/native";
 import { formatAttachmentSize } from "@t3tools/client-runtime/state/attachments";
 import { useFormattingLocale } from "../../i18n/formattingLocale";
@@ -6,6 +7,9 @@ import { useGT, useMessages } from "gt-react-native";
 import { useContext, useEffect, useRef, useState } from "react";
 import { AppState, Pressable, View } from "react-native";
 import type { FilePreviewSource } from "../../components/ui/FilePreviewModal";
+import * as Effect from "effect/Effect";
+import { AtomRegistry } from "effect/reactivity";
+import { localAttachmentPreviewAtom } from "../../lib/localAttachmentPreview";
 import { filePreviewKey } from "../../lib/filePreviewGallery";
 import { PierreEntryIcon } from "../../components/PierreEntryIcon";
 import { AppText as Text } from "../../components/ui/AppText";
@@ -25,7 +29,8 @@ import { usePlaybackAudioPlayer } from "../files/usePlaybackAudioPlayer";
 type PreviewProps = {
   readonly source: FilePreviewSource;
   readonly sizeBytes?: number;
-  readonly onOpen: () => void;
+  readonly draft?: boolean;
+  readonly onOpen?: () => void;
   readonly onPlaybackStart?: () => void;
   readonly onLongPress?: () => void;
 };
@@ -214,16 +219,14 @@ function InlineAudio(
     status.duration > 0 ? Math.min(1, Math.max(0, status.currentTime / status.duration)) : 0;
   const playing = playbackRequested || status.playing;
   const busy = loading || (playbackRequested && status.isBuffering);
+  const open = () => {
+    requestPlayback(false);
+    pauseAudioPlayer(player);
+    props.onOpen?.();
+  };
   return (
     <>
-      <FileCardHeader
-        {...props}
-        onOpen={() => {
-          requestPlayback(false);
-          pauseAudioPlayer(player);
-          props.onOpen();
-        }}
-      />
+      <FileCardHeader {...props} onOpen={open} />
       <View className="h-14 flex-row items-center gap-3 px-3 pb-2">
         <Pressable
           accessibilityRole="button"
@@ -271,7 +274,17 @@ function VisibleFilePreview(
     "environmentId" in source ? source.environmentId : null,
     resource,
   );
-  const resolveUri = () => ("uri" in source ? Promise.resolve({ url: source.uri }) : refresh());
+  const registry = useContext(RegistryContext);
+  const local = localAttachmentPreviewAtom("attachment" in source ? source.attachment : null);
+  useAtomMount(local);
+  const resolveUri = () => {
+    if ("attachment" in source) {
+      return Effect.runPromise(
+        AtomRegistry.getResult(registry, local, { suspendOnWaiting: true }),
+      ).then(({ uri }) => ({ url: uri }));
+    }
+    return "uri" in source ? Promise.resolve({ url: source.uri }) : refresh();
+  };
   const revisioned =
     resource?._tag === "media-file" ||
     resource?._tag === "workspace-file" ||
@@ -292,18 +305,20 @@ export function ThreadInlineFilePreview(props: PreviewProps) {
     setPlaybackActive(active);
     retainRow(active);
   };
+  const player =
+    focused && (props.draft || visible || playbackActive) ? (
+      <VisibleFilePreview
+        key={filePreviewKey(props.source)}
+        {...props}
+        onPlaybackActivityChange={onPlaybackActivityChange}
+      />
+    ) : null;
   return (
     <View
       className="my-1 overflow-hidden rounded-xl border border-border bg-card"
       style={{ width: 280, maxWidth: "100%" }}
     >
-      {focused && (visible || playbackActive) ? (
-        <VisibleFilePreview
-          key={filePreviewKey(props.source)}
-          {...props}
-          onPlaybackActivityChange={onPlaybackActivityChange}
-        />
-      ) : (
+      {player ?? (
         <>
           <FileCardHeader {...props} />
           <View className="h-14" />

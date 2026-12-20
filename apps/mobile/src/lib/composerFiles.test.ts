@@ -258,7 +258,7 @@ describe("composer file attachments", () => {
     );
   });
 
-  describe("photo library videos", () => {
+  describe("composer media", () => {
     const image: ImagePickerAsset = {
       uri: "file:///picker/photo.png",
       type: "image",
@@ -282,6 +282,22 @@ describe("composer file attachments", () => {
       width: 1920,
       height: 1080,
     };
+
+    it("keeps the camera photo before removing the capture without requesting video", async () => {
+      mocks.pickMedia.mockResolvedValue({ canceled: false, assets: [image] });
+      mocks.size.mockReturnValue(image.fileSize);
+
+      const result = await pickComposerMedia({
+        existingCount: 0,
+        source: { captureMedia: mocks.pickMedia },
+        maxVideoBytes: 25 * 1024 * 1024,
+      });
+
+      expect(mocks.pickMedia).toHaveBeenCalledWith();
+      expect(result.attachments).toMatchObject([{ type: "image", fileUri: `${STORED}-photo.png` }]);
+      expect(mocks.copy).toHaveBeenCalledBefore(mocks.delete);
+      expect(mocks.delete).toHaveBeenCalledWith(image.uri);
+    });
 
     it("retains mixed photos and videos, keeping video bytes in durable file storage", async () => {
       mocks.pickMedia.mockResolvedValue({ canceled: false, assets: [image, video] });

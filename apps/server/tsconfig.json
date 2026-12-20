@@ -6,9 +6,12 @@
   },
   "include": [
     "src",
+    "stories",
+    "replays",
+    "testkit",
     "vite.config.ts",
     "scripts",
-    "integration",
+    "benchmarks",
     "../../scripts/lib",
     "../../tests/apps/server"
   ]

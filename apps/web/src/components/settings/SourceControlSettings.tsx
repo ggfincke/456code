@@ -3,6 +3,7 @@ import { ChevronDownIcon } from "lucide-react";
 import { useAtomValue } from "@effect/atom-react";
 import * as Option from "effect/Option";
 import { useState, type ReactNode } from "react";
+import { textDirection } from "../../textDirection";
 import type {
   SourceControlDiscoveryResult,
   SourceControlProviderAuth,
@@ -31,8 +32,8 @@ import {
 } from "../ui/empty";
 import { Skeleton } from "../ui/skeleton";
 import { Switch } from "../ui/switch";
-import { msg, T, useGT, useMessages, Var } from "gt-react";
-import { m, type MessageResolver } from "../../i18n/messages";
+import { mSource, msg, T, useGT, useMessages, Var } from "gt-react";
+import type { MessageResolver } from "../../i18n/messages";
 
 import { GitIcon, type Icon } from "../Icons";
 import { IssueTrackerSettings } from "./IssueTrackerSettings";
@@ -77,7 +78,7 @@ function isProviderDiscoveryItem(
 
 function authPresentation(
   auth: SourceControlProviderAuth,
-  resolve: MessageResolver = m,
+  resolve: MessageResolver = mSource,
 ): {
   readonly label: string;
   readonly badge: "secondary" | null;
@@ -353,7 +354,7 @@ function SourceControlSectionSkeleton({
   title,
   headerAction,
 }: {
-  readonly title: string;
+  readonly title: ReactNode;
   readonly headerAction?: ReactNode;
 }) {
   return (
@@ -435,7 +436,13 @@ export function SourceControlSettingsPanel() {
   const environmentId =
     environment?.connection.phase === "connected" ? environment.environmentId : null;
   const aggregate = scope.environmentIds.length !== 1 && connectedEnvironments.length > 1;
-  const environmentSuffix = aggregate && environment ? ` · ${environment.label}` : "";
+  const environmentSuffix =
+    aggregate && environment ? (
+      <>
+        {" · "}
+        <span dir={textDirection(environment.label)}>{environment.label}</span>
+      </>
+    ) : null;
   const discovery = useEnvironmentQuery(
     environmentId === null
       ? null
@@ -546,7 +553,12 @@ export function SourceControlSettingsPanel() {
       ) : isInitialScanPending ? (
         <>
           <SourceControlSectionSkeleton
-            title={`${gt`Version Control`}${environmentSuffix}`}
+            title={
+              <>
+                {gt`Version Control`}
+                {environmentSuffix}
+              </>
+            }
             headerAction={scanButton}
           />
           <SourceControlSectionSkeleton title={gt`Source control providers`} />
@@ -556,7 +568,12 @@ export function SourceControlSettingsPanel() {
           {hasVersionControlSystems ? (
             <SettingsSection
               id={searchableSetting("source-control").id}
-              title={`${gt`Version Control`}${environmentSuffix}`}
+              title={
+                <>
+                  {gt`Version Control`}
+                  {environmentSuffix}
+                </>
+              }
               headerAction={scanButton}
             >
               {result.versionControlSystems.map((item) => (
@@ -569,9 +586,14 @@ export function SourceControlSettingsPanel() {
             <SettingsSection
               id={hasVersionControlSystems ? undefined : searchableSetting("source-control").id}
               title={
-                hasVersionControlSystems
-                  ? gt`Source control providers`
-                  : `${gt`Source control providers`}${environmentSuffix}`
+                hasVersionControlSystems ? (
+                  gt`Source control providers`
+                ) : (
+                  <>
+                    {gt`Source control providers`}
+                    {environmentSuffix}
+                  </>
+                )
               }
               headerAction={hasVersionControlSystems ? null : scanButton}
             >

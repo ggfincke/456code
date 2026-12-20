@@ -9,6 +9,7 @@ import {
   ConnectionProfile,
 } from "../connection/catalog.ts";
 import { type ConnectionTarget, PersistedConnectionTarget } from "../connection/model.ts";
+import { connectionRouteId } from "../connection/routes.ts";
 import { StoredPullRequestRoutingPermission } from "../connection/pullRequestRoutingPermissions.ts";
 
 export const StoredConnectionCredential = Schema.Struct({
@@ -16,6 +17,12 @@ export const StoredConnectionCredential = Schema.Struct({
   credential: ConnectionCredential,
 });
 export type StoredConnectionCredential = typeof StoredConnectionCredential.Type;
+
+export const StoredLastConnectedRoute = Schema.Struct({
+  environmentId: EnvironmentId,
+  routeId: Schema.String,
+});
+export type StoredLastConnectedRoute = typeof StoredLastConnectedRoute.Type;
 
 const ConnectionCatalogFields = {
   schemaVersion: Schema.Literal(1),
@@ -31,6 +38,7 @@ const ConnectionCatalogFields = {
   pinnedEnvironmentIds: Schema.Array(EnvironmentId).pipe(
     Schema.withDecodingDefaultKey(Effect.succeed([])),
   ),
+  lastConnectedRoutes: Schema.optionalKey(Schema.Array(StoredLastConnectedRoute)),
 };
 
 // SSH environments, relay routes and T3 Connect authorized routes were removed; their saved
@@ -171,9 +179,17 @@ export function setRoutesInCatalog(
       ? others.length
       : document.targets.slice(0, firstIndex).filter((t) => t.environmentId !== environmentId)
           .length;
+  const keptRouteIds = new Set(routes.map(connectionRouteId));
+  const lastConnectedRoutes =
+    document.lastConnectedRoutes === undefined
+      ? undefined
+      : document.lastConnectedRoutes.filter(
+          (entry) => entry.environmentId !== environmentId || keptRouteIds.has(entry.routeId),
+        );
   return {
     ...removeRouteMetadata(document, dropped),
     targets: [...others.slice(0, insertAt), ...routes, ...others.slice(insertAt)],
+    ...(lastConnectedRoutes === undefined ? {} : { lastConnectedRoutes }),
   };
 }
 
@@ -257,5 +273,43 @@ export function setConnectionPinnedInCatalog(
   return {
     ...document,
     pinnedEnvironmentIds: pinned ? [...without, environmentId] : without,
+  };
+}
+export function lastConnectedRoutesFromCatalog(
+  document: ConnectionCatalogDocument,
+): ReadonlyMap<EnvironmentId, string> {
+  return new Map(
+    (document.lastConnectedRoutes ?? []).map((entry) => [entry.environmentId, entry.routeId]),
+  );
+}
+
+export function setLastConnectedRouteInCatalog(
+  document: ConnectionCatalogDocument,
+  environmentId: EnvironmentId,
+  routeId: string | null,
+): ConnectionCatalogDocument {
+  const existing = document.lastConnectedRoutes ?? [];
+  const current = existing.find((entry) => entry.environmentId === environmentId)?.routeId ?? null;
+  if (current === routeId) return document;
+  if (routeId === null) {
+    return {
+      ...document,
+      lastConnectedRoutes: removeCatalogValue(
+        existing,
+        (value) => value.environmentId,
+        environmentId,
+      ),
+    };
+  }
+  const hasRoute = document.targets.some(
+    (target) => target.environmentId === environmentId && connectionRouteId(target) === routeId,
+  );
+  if (!hasRoute) return document;
+  return {
+    ...document,
+    lastConnectedRoutes: replaceCatalogValue(existing, (value) => value.environmentId, {
+      environmentId,
+      routeId,
+    }),
   };
 }

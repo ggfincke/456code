@@ -15,11 +15,13 @@ import {
   ConnectionCatalogDocument,
   EMPTY_CONNECTION_CATALOG_DOCUMENT,
   catalogRoutes,
+  lastConnectedRoutesFromCatalog,
   setRoutesInCatalog,
   registerConnectionInCatalog,
   removeConnectionFromCatalog,
   setConnectionEnabledInCatalog,
   setConnectionPinnedInCatalog,
+  setLastConnectedRouteInCatalog,
 } from "./storageDocument.ts";
 
 const decodeConnectionCatalogDocument = Schema.decodeUnknownEffect(ConnectionCatalogDocument);
@@ -315,5 +317,69 @@ describe("ConnectionCatalogDocument", () => {
     expect(secondOnly.targets).toEqual([second]);
     expect(secondOnly.profiles).toEqual([]);
     expect(secondOnly.credentials).toEqual([]);
+  });
+
+  it("remembers the last connected route and prunes it when removed or cleared", () => {
+    const secondTarget = new BearerConnectionTarget({
+      environmentId: ENVIRONMENT_ID,
+      label: "Primary",
+      connectionId: "second-bearer",
+    });
+    const secondProfile = new BearerConnectionProfile({
+      connectionId: "second-bearer",
+      environmentId: ENVIRONMENT_ID,
+      label: "Primary",
+      wsBaseUrl: "wss://second.example.test",
+      httpBaseUrl: "https://second.example.test",
+    });
+    const withRoutes = registerConnectionInCatalog(
+      registerConnectionInCatalog(
+        EMPTY_CONNECTION_CATALOG_DOCUMENT,
+        new BearerConnectionRegistration({
+          target: BEARER_TARGET,
+          profile: BEARER_PROFILE,
+          credential: BEARER_CREDENTIAL,
+        }),
+      ),
+      new BearerConnectionRegistration({
+        target: secondTarget,
+        profile: secondProfile,
+        credential: BEARER_CREDENTIAL,
+      }),
+      [BEARER_TARGET, secondTarget],
+    );
+
+    const remembered = setLastConnectedRouteInCatalog(withRoutes, ENVIRONMENT_ID, "second-bearer");
+    expect(lastConnectedRoutesFromCatalog(remembered).get(ENVIRONMENT_ID)).toBe("second-bearer");
+    expect(setLastConnectedRouteInCatalog(remembered, ENVIRONMENT_ID, "second-bearer")).toBe(
+      remembered,
+    );
+    expect(setLastConnectedRouteInCatalog(remembered, ENVIRONMENT_ID, "missing-route")).toBe(
+      remembered,
+    );
+
+    // Dropping the remembered route clears its entry; keeping it preserves it.
+    expect(
+      lastConnectedRoutesFromCatalog(
+        setRoutesInCatalog(remembered, ENVIRONMENT_ID, [secondTarget]),
+      ).get(ENVIRONMENT_ID),
+    ).toBe("second-bearer");
+    expect(
+      lastConnectedRoutesFromCatalog(
+        setRoutesInCatalog(remembered, ENVIRONMENT_ID, [BEARER_TARGET]),
+      ).get(ENVIRONMENT_ID),
+    ).toBeUndefined();
+
+    // Clearing explicitly or removing the environment forgets it.
+    expect(
+      lastConnectedRoutesFromCatalog(
+        setLastConnectedRouteInCatalog(remembered, ENVIRONMENT_ID, null),
+      ).get(ENVIRONMENT_ID),
+    ).toBeUndefined();
+    expect(
+      lastConnectedRoutesFromCatalog(removeConnectionFromCatalog(remembered, ENVIRONMENT_ID)).get(
+        ENVIRONMENT_ID,
+      ),
+    ).toBeUndefined();
   });
 });

@@ -23,7 +23,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Sqlite from "../../../../apps/server/src/persistence/Sqlite.ts";
 import { makeCoralAdapter } from "../../../../apps/server/src/provider/Layers/CoralAdapter.ts";
-import { CodexProviderCapabilitiesV2 } from "../../../../apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.ts";
+import { CodexProviderCapabilities } from "../../../../apps/server/src/orchestration-v2/Adapters/CodexAdapterSupport.ts";
 import { resolveMessageDispatchIntent } from "../../../../apps/server/src/orchestration-v2/CommandPolicy.ts";
 import * as EffectOutbox from "../../../../apps/server/src/orchestration-v2/EffectOutbox.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
@@ -33,7 +33,7 @@ import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAda
 import * as TestProviderHost from "@t3tools/provider-testing/TestProviderHost";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import * as ProviderAdapterRegistry from "../../../../apps/server/src/orchestration-v2/ProviderAdapterRegistry.ts";
-import { layerWithRegistry } from "../../../../apps/server/src/orchestration-v2/testkit/ProviderReplayHarness.ts";
+import { layerWithRegistry } from "../../../../apps/server/testkit/ProviderReplayHarness.ts";
 import { checkpointWorkspace } from "@t3tools/provider-testing/replayWorkspace";
 
 const coralInstanceId = ProviderInstanceId.make("coral");
@@ -47,10 +47,10 @@ const registryLayer = Layer.unwrap(
       environment: {},
     });
     const noProviderProcess = () => Effect.die("queue ownership needs no provider process");
-    const codex: ProviderAdapter.ProviderAdapterV2["Service"] = {
+    const codex: ProviderAdapter.ProviderAdapter["Service"] = {
       instanceId: codexInstanceId,
       driver: ProviderDriverKind.make("codex"),
-      getCapabilities: () => Effect.succeed(CodexProviderCapabilitiesV2),
+      getCapabilities: () => Effect.succeed(CodexProviderCapabilities),
       planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" }),
       openSession: noProviderProcess,
     };

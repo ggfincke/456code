@@ -1,9 +1,7 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import type { DesktopBridge, DesktopUpdateChannel, DesktopUpdateState } from "@t3tools/contracts";
 import { acceptsTrackSwitchRelease } from "@t3tools/shared/cliRelease";
-import { msg } from "gt-react";
-
-import { m } from "../../i18n/messages";
+import { getMessages, msg } from "gt-react";
 
 type TrackSwitchBridge = Pick<DesktopBridge, "setUpdateChannel">;
 
@@ -22,6 +20,7 @@ export async function prepareLocalTrackSwitch(
   | { readonly ok: true; readonly local: DesktopUpdateState | null }
   | { readonly ok: false; readonly message: string }
 > {
+  const m = await getMessages();
   let local: DesktopUpdateState;
   try {
     // A build on another track re-checks the feed, older releases allowed down to the checked one.

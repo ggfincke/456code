@@ -55,6 +55,7 @@ it("treats only the commands the composer runs itself as local", () => {
     crossCheck: false,
     usageLimits: false,
     freshSession: false,
+    fork: false,
   };
   const all = {
     ...none,
@@ -62,8 +63,9 @@ it("treats only the commands the composer runs itself as local", () => {
     crossCheck: true,
     usageLimits: true,
     freshSession: true,
+    fork: true,
   };
-  for (const text of ["/btw why?", "/crosscheck the plan", "/usage-limits", "/clear"]) {
+  for (const text of ["/btw why?", "/crosscheck the plan", "/usage-limits", "/clear", "/fork"]) {
     expect(composerRunsDraftLocally({ ...all, text })).toBe(true);
     expect(composerRunsDraftLocally({ ...none, text })).toBe(false);
   }

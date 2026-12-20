@@ -25,6 +25,8 @@ function setup(prompt: string, composerRichTextEnabled: boolean) {
     followUpBehavior: "queue",
     isSoftwareKeyboardOpen: false,
     planModeUiEnabled: false,
+    hasSoftwareKeyboard: false,
+    isLiteralPendingAnswer: false,
     toggleInteractionMode: vi.fn(),
     readPromptHistory: () => ({ entries: [], earlier: null }),
     canRecallPromptHistory: () => false,
@@ -40,6 +42,8 @@ function setup(prompt: string, composerRichTextEnabled: boolean) {
         pasteAtCodeBlockEnd: () => false,
         readSelectionRange: () => ({ start: prompt.length, end: prompt.length }),
         captureAttachmentInsertion: () => undefined,
+        waitForComposition: () => undefined,
+        requestSelectionRange: vi.fn(),
         requestCitationComment: vi.fn(),
         readSnapshot: () => ({
           value: prompt,
@@ -164,6 +168,23 @@ describe("composer menu arrows", () => {
       submitComposer,
     };
   }
+
+  it.each(["ctrlKey", "metaKey", "altKey"] as const)(
+    "leaves %s Tab shortcuts out of menu selection and list indentation",
+    (modifier) => {
+      const { onKey, onSelectComposerItem } = setupOpenMenu();
+      for (const shift of [false, true]) {
+        const event = { ...keyEvent("Tab", shift), [modifier]: true };
+        expect(onKey("Tab", event)).toBe(false);
+        const list = setup("  - item", true);
+        expect(list.onKey("Tab", event)).toBe(false);
+        expect(list.applyPromptReplacement).not.toHaveBeenCalled();
+      }
+      expect(onSelectComposerItem).not.toHaveBeenCalled();
+      expect(onKey("Tab", keyEvent("Tab", false))).toBe(true);
+      expect(onSelectComposerItem).toHaveBeenCalledOnce();
+    },
+  );
 
   it("moves the highlight on a plain arrow", () => {
     const { onKey, nudgeComposerMenuHighlight } = setupOpenMenu();

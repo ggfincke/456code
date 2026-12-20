@@ -12,7 +12,7 @@ type SlashSearchItem = Extract<
   { type: "slash-command" | "provider-slash-command" | "skill" }
 >;
 
-/** Provider commands, `/side`, `/btw`, `/crosscheck`, `/consult`, `/debate` and `/clear` work only at the message start. */
+/** Only skills, `/model`, `/plan`, and `/default` work inside a message. */
 export function slashCommandItemsForPromptPosition(
   items: ReadonlyArray<SlashSearchItem>,
   isAtPromptStart: boolean,
@@ -24,12 +24,7 @@ export function slashCommandItemsForPromptPosition(
     (item) =>
       item.type === "skill" ||
       (item.type === "slash-command" &&
-        item.command !== "side" &&
-        item.command !== "btw" &&
-        item.command !== "crosscheck" &&
-        item.command !== "consult" &&
-        item.command !== "debate" &&
-        item.command !== "clear"),
+        (item.command === "model" || item.command === "plan" || item.command === "default")),
   );
 }
 

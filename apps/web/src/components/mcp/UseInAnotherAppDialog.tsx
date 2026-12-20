@@ -272,7 +272,6 @@ function ConnectStep({
       access={access}
     />
   );
-
   return (
     <section className="space-y-4">
       <p className="text-sm">

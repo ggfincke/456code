@@ -15,6 +15,7 @@ import {
   resolveIdleCompaction,
   resolveProjectProviderInstanceEnabled,
   resolveProviderInstanceEnabled,
+  resolveReportedProviderEnabled,
   ServerSettings,
   ServerSettingsPatch,
   withIdleCompaction,
@@ -278,6 +279,35 @@ describe("ServerSettings project overrides across versions", () => {
       addedByNewerServer: { mode: "kept" },
     });
   });
+});
+
+describe("resolveReportedProviderEnabled", () => {
+  const projectId = ProjectId.make("project-a");
+
+  it.each(["grok", "cursor", "fx", "kiro", "pi"])(
+    "keeps retired %s disabled even if a server reports it live",
+    (driver) => {
+      const instanceId = ProviderInstanceId.make(driver);
+      const settings: ServerSettings = {
+        ...DEFAULT_SERVER_SETTINGS,
+        providerInstances: {
+          [instanceId]: { driver: ProviderDriverKind.make(driver), enabled: true },
+        },
+        projectSettingsOverrides: {
+          [projectId]: { providerInstances: { [instanceId]: { enabled: true } } },
+        },
+      };
+      const live = {
+        instanceId,
+        driver,
+        enabled: true,
+        installed: true,
+        auth: { status: "authenticated" },
+      };
+      expect(resolveReportedProviderEnabled(settings, null, live)).toBe(false);
+      expect(resolveReportedProviderEnabled(settings, projectId, live)).toBe(false);
+    },
+  );
 });
 
 describe("resolveProjectProviderInstanceEnabled", () => {

@@ -3,17 +3,23 @@
 import {
   FULL_ACCESS_OVERRIDE_QUESTION,
   fullAccessOverrideExplanation,
+  PROJECT_APPROVAL_LABEL,
+  PUSH_HOOKS_APPROVAL_LABEL,
+  PUSH_HOOKS_APPROVAL_QUESTION,
 } from "@t3tools/client-runtime/state/thread-requests";
-import type {
-  ProviderApprovalDecision,
-  ProviderApprovalOption,
-  RuntimeRequestId,
+import {
+  AuthSettingsWriteScope,
+  type EnvironmentId,
+  type ProviderApprovalDecision,
+  type ProviderApprovalOption,
+  type RuntimeRequestId,
 } from "@t3tools/contracts";
 import { useMessages } from "gt-react";
 import { CircleAlertIcon, EllipsisIcon, TriangleAlertIcon } from "lucide-react";
 import { memo, type ReactElement } from "react";
 
 import { DEFAULT_APPROVAL_OPTIONS } from "../components/chat/ComposerPendingApprovalActions";
+import { PushHooksApprovalDetails } from "../components/chat/PushHooksApprovalDetails";
 import { composerFloatingLayerProps } from "../components/chat/composerEventScope";
 import { Button, InlineButton } from "../components/ui/button";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../components/ui/menu";
@@ -21,6 +27,7 @@ import { Popover, PopoverPopup, PopoverTrigger } from "../components/ui/popover"
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../components/ui/tooltip";
 import { cn } from "../lib/utils";
 import type { PendingApproval } from "../session-logic";
+import { useEnvironmentScope } from "../state/session";
 
 // wording matches ComposerPendingApprovalPanel so screen readers hear the same labels
 function approvalLabels(requestKind: PendingApproval["requestKind"]) {
@@ -53,6 +60,7 @@ const BUTTON_VARIANT = {
 } as const;
 
 export const FinckeApprovalCard = memo(function FinckeApprovalCard(props: {
+  environmentId: EnvironmentId;
   approval: PendingApproval;
   pendingCount: number;
   disabled: boolean;
@@ -63,20 +71,29 @@ export const FinckeApprovalCard = memo(function FinckeApprovalCard(props: {
   ) => Promise<unknown>;
 }) {
   const { approval, disabled, isResponding } = props;
-  const { label, detail } = approvalLabels(approval.requestKind);
+  const m = useMessages();
+  const canRememberApproval = useEnvironmentScope(props.environmentId, AuthSettingsWriteScope);
+  const { pushHooks } = approval;
+  const labels = approvalLabels(approval.requestKind);
+  const label = pushHooks ? m(PUSH_HOOKS_APPROVAL_LABEL) : labels.label;
+  const detail = labels.detail;
   const Detail = approval.requestKind === "mcp-elicitation" ? "span" : "code";
   const canRespond = approval.responseCapability === "live";
-  const m = useMessages();
   // the default labels are encoded messages; provider-sent options are plain text
-  const options: ReadonlyArray<ProviderApprovalOption> =
+  const allOptions: ReadonlyArray<ProviderApprovalOption> =
     approval.options ??
     DEFAULT_APPROVAL_OPTIONS.map((option) => ({ ...option, label: m(option.label) }));
+  const options = allOptions.filter((option) => option.scope !== "project" || canRememberApproval);
+  const optionLabel = (option: ProviderApprovalOption) =>
+    option.scope === "project" ? m(PROJECT_APPROVAL_LABEL) : option.label;
   const buttonOptions = BUTTON_ORDER.flatMap((decision) =>
     options.filter((option) => option.decision === decision),
   );
   const menuOptions = options.filter((option) => !BUTTON_ORDER.includes(option.decision));
   const respond = (decision: ProviderApprovalDecision) => {
-    if (!disabled && !isResponding) void props.onRespondToApproval(approval.requestId, decision);
+    if (!disabled && !isResponding && canRespond) {
+      void props.onRespondToApproval(approval.requestId, decision);
+    }
   };
   const withWarning = (option: ProviderApprovalOption, element: ReactElement) =>
     option.warning ? (
@@ -106,16 +123,16 @@ export const FinckeApprovalCard = memo(function FinckeApprovalCard(props: {
         {approval.fullAccessOverride ? (
           <Popover>
             <PopoverTrigger openOnHover render={<InlineButton tone="muted" />}>
-              {FULL_ACCESS_OVERRIDE_QUESTION}
+              {m(FULL_ACCESS_OVERRIDE_QUESTION)}
             </PopoverTrigger>
             <PopoverPopup
               {...composerFloatingLayerProps}
-              aria-label={FULL_ACCESS_OVERRIDE_QUESTION}
+              aria-label={m(FULL_ACCESS_OVERRIDE_QUESTION)}
               tooltipStyle
               side="top"
               className="max-w-[min(22rem,calc(100vw-2rem))] whitespace-normal"
             >
-              {fullAccessOverrideExplanation(approval.fullAccessOverride)}
+              {fullAccessOverrideExplanation(approval.fullAccessOverride, m)}
             </PopoverPopup>
           </Popover>
         ) : null}
@@ -126,21 +143,30 @@ export const FinckeApprovalCard = memo(function FinckeApprovalCard(props: {
         ) : null}
       </div>
       <div className="flex min-w-0 flex-col gap-2 px-3 py-2.5">
-        <Detail
-          aria-label={detail}
-          className={cn(
-            "block w-full min-w-0 overflow-auto rounded-md bg-background px-2.5 py-2 text-xs text-foreground [scrollbar-width:thin] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70 [&::-webkit-scrollbar]:h-1.5",
-            approval.requestKind === "mcp-elicitation"
-              ? "max-h-20 whitespace-pre-wrap font-sans wrap-break-word"
-              : "max-h-40 whitespace-pre-wrap font-mono wrap-anywhere",
-          )}
-          data-approval-detail="complete"
-          tabIndex={0}
-        >
-          {approval.responseCapability === "not_resumable"
-            ? "Provider process is gone. Interrupt or restart the run to respond."
-            : approval.detail || label}
-        </Detail>
+        {pushHooks && approval.responseCapability !== "not_resumable" ? (
+          <div className="flex w-full min-w-0 flex-col gap-2 rounded-md bg-background px-2.5 py-2 text-xs text-foreground">
+            <span className="block min-w-0 text-foreground select-text! wrap-anywhere">
+              {m(PUSH_HOOKS_APPROVAL_QUESTION)}
+            </span>
+            <PushHooksApprovalDetails pushHooks={pushHooks} />
+          </div>
+        ) : (
+          <Detail
+            aria-label={detail}
+            className={cn(
+              "block w-full min-w-0 overflow-auto rounded-md bg-background px-2.5 py-2 text-xs text-foreground [scrollbar-width:thin] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70 [&::-webkit-scrollbar]:h-1.5",
+              approval.requestKind === "mcp-elicitation"
+                ? "max-h-20 whitespace-pre-wrap font-sans wrap-break-word"
+                : "max-h-40 whitespace-pre-wrap font-mono wrap-anywhere",
+            )}
+            data-approval-detail="complete"
+            tabIndex={0}
+          >
+            {approval.responseCapability === "not_resumable"
+              ? "Provider process is gone. Interrupt or restart the run to respond."
+              : approval.detail || label}
+          </Detail>
+        )}
         {approval.reason ? (
           <span className="w-full min-w-0 text-2xs text-muted-foreground wrap-break-word">
             {approval.reason}
@@ -163,14 +189,14 @@ export const FinckeApprovalCard = memo(function FinckeApprovalCard(props: {
                 onClick={() => respond(option.decision)}
               >
                 {option.warning ? <TriangleAlertIcon className="size-3 shrink-0" /> : null}
-                <span className="max-w-40 truncate">{option.label}</span>
+                <span className="max-w-40 truncate">{optionLabel(option)}</span>
               </Button>,
             ),
           )}
           {menuOptions.length > 0 ? (
             <Menu>
               <MenuTrigger
-                disabled={disabled || isResponding}
+                disabled={disabled || isResponding || !canRespond}
                 render={
                   <Button size="icon-xs" variant="ghost-muted" aria-label="More approval options" />
                 }
@@ -183,7 +209,7 @@ export const FinckeApprovalCard = memo(function FinckeApprovalCard(props: {
                     option,
                     <MenuItem
                       key={option.decision}
-                      disabled={disabled || isResponding}
+                      disabled={disabled || isResponding || !canRespond}
                       aria-description={option.warning}
                       onClick={() => respond(option.decision)}
                     >
@@ -191,7 +217,7 @@ export const FinckeApprovalCard = memo(function FinckeApprovalCard(props: {
                         <TriangleAlertIcon className="size-3 text-warning" />
                       ) : null}
                       <span className="min-w-0 whitespace-normal wrap-break-word">
-                        {option.label}
+                        {optionLabel(option)}
                       </span>
                     </MenuItem>,
                   ),

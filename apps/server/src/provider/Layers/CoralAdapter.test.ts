@@ -33,9 +33,9 @@ import * as TestProviderHost from "@t3tools/provider-testing/TestProviderHost";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import type {
-  ProviderAdapterV2Event,
-  ProviderAdapterV2RuntimePolicy,
-  ProviderAdapterV2TurnInput,
+  ProviderAdapterEvent,
+  ProviderAdapterRuntimePolicy,
+  ProviderAdapterTurnInput,
 } from "@t3tools/provider-core/server/ProviderAdapter";
 import { makeCoralAdapter } from "./CoralAdapter.ts";
 
@@ -75,7 +75,7 @@ const fixture = Effect.fn("coral.test.fixture")(function* (
       ...environment,
     },
   });
-  const runtimePolicy: ProviderAdapterV2RuntimePolicy = {
+  const runtimePolicy: ProviderAdapterRuntimePolicy = {
     runtimeMode: "approval-required",
     interactionMode: "default",
     cwd,
@@ -98,7 +98,7 @@ const fixture = Effect.fn("coral.test.fixture")(function* (
           : {}),
       })
       .pipe(Effect.provideService(Scope.Scope, scope));
-    const events = yield* Queue.unbounded<ProviderAdapterV2Event>();
+    const events = yield* Queue.unbounded<ProviderAdapterEvent>();
     yield* Stream.runForEach(session.events, (event) => Queue.offer(events, event)).pipe(
       Effect.forkIn(scope, { startImmediately: true }),
     );
@@ -109,7 +109,7 @@ const fixture = Effect.fn("coral.test.fixture")(function* (
       ...(existingProviderThread ? { existingProviderThread } : {}),
     });
     const waitFor = Effect.fn("coral.test.waitFor")(function* (
-      predicate: (event: ProviderAdapterV2Event) => boolean,
+      predicate: (event: ProviderAdapterEvent) => boolean,
     ) {
       while (true) {
         const event = yield* Queue.take(events);
@@ -139,12 +139,12 @@ const fixture = Effect.fn("coral.test.fixture")(function* (
 function makeTurnInput(input: {
   readonly threadId: ThreadId;
   readonly providerThread: OrchestrationV2ProviderThread;
-  readonly runtimePolicy: ProviderAdapterV2RuntimePolicy;
+  readonly runtimePolicy: ProviderAdapterRuntimePolicy;
   readonly now: DateTime.Utc;
   readonly ordinal: number;
   readonly modelSelection: ModelSelection;
   readonly text: string;
-}): ProviderAdapterV2TurnInput {
+}): ProviderAdapterTurnInput {
   const suffix = `${input.threadId}:${input.ordinal}`;
   return {
     appThread: {
@@ -189,7 +189,7 @@ function makeTurnInput(input: {
   };
 }
 
-const terminal = (event: ProviderAdapterV2Event) => event.type === "turn.terminal";
+const terminal = (event: ProviderAdapterEvent) => event.type === "turn.terminal";
 
 it.effect("uses multi-turn ACP, model selection, native resume, and isolated sessions", () =>
   Effect.gen(function* () {

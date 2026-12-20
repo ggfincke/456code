@@ -60,7 +60,8 @@ const check = Effect.fn(function* () {
   for (const event of ["update-available", "update-not-available", "update-downloaded"]) {
     yield* updater.on(event, (payload: unknown) => events.push({ event, payload }));
   }
-  yield* updater.checkForUpdates;
+  yield* updater.checkForUpdates(false);
+  yield* updater.prepareInstall;
   return { updater, events };
 });
 

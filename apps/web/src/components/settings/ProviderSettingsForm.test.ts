@@ -17,6 +17,36 @@ import {
 } from "./ProviderSettingsForm";
 
 describe("ProviderSettingsForm helpers", () => {
+  it("preserves description links on annotated settings fields", () => {
+    const settingsSchema = makeProviderSettingsSchema({
+      token: TrimmedString.pipe(
+        Schema.annotateKey({
+          description: "Stored separately on the host.",
+          providerSettingsForm: {
+            control: "password",
+            descriptionLink: {
+              label: "Create a token",
+              href: "https://github.com/settings/personal-access-tokens/new",
+            },
+          },
+        }),
+      ),
+    });
+    const field = deriveProviderSettingsFields({ settingsSchema }).find(
+      (candidate) => candidate.key === "token",
+    );
+
+    expect(field).toMatchObject({
+      control: "password",
+      secret: true,
+      description: "Stored separately on the host.",
+      descriptionLink: {
+        label: "Create a token",
+        href: "https://github.com/settings/personal-access-tokens/new",
+      },
+    });
+  });
+
   it("keeps every masked field as a stored secret and offers a reference only where typed so", () => {
     const settingsSchema = makeProviderSettingsSchema({
       token: TrimmedString.pipe(

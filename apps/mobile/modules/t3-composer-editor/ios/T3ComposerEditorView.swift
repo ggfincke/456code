@@ -36,6 +36,7 @@ private struct ComposerControlledDocumentPayload: Decodable {
   let tokensJson: String
   let mostRecentEventCount: Int
   let isNativeEcho: Bool
+  let dictationId: Int?
   let resetGeneration: Int
 }
 
@@ -127,6 +128,7 @@ private final class ComposerTextView: UITextView {
   var onPasteImages: (([String]) -> Void)?
   /// Change in how many pasted images are still loading: +n when a paste is accepted, -n once it settles.
   var onPasteImagesPending: ((Int) -> Void)?
+  var imagePasteGeneration = 0
   var onPasteContext: (([String: String]) -> Void)?
   var onPasteText: ((String, NSRange) -> Void)?
   var clipboardFragment = ""
@@ -350,6 +352,7 @@ private final class ComposerTextView: UITextView {
 
   func loadImages(from providers: [NSItemProvider]) {
     guard !providers.isEmpty else { return }
+    let generation = imagePasteGeneration
     onPasteImagesPending?(providers.count)
     let group = DispatchGroup()
     let lock = NSLock()
@@ -380,7 +383,7 @@ private final class ComposerTextView: UITextView {
     }
 
     group.notify(queue: .main) { [weak self] in
-      guard let self else {
+      guard let self, self.imagePasteGeneration == generation else {
         return
       }
       defer { self.onPasteImagesPending?(-providers.count) }
@@ -555,6 +558,7 @@ public final class T3ComposerEditorView: ExpoView, UITextViewDelegate, UITextDro
   private var isReadOnly = false
   private var isApplyingControlledValue = false
   private var nativeEventCount = 0
+  private var dictationId = 0
   // Count of the latest intercepted paste, so a flush can tell whether JS has received it.
   private var lastPasteEventCount = 0
   private var hasControlledDocument = false
@@ -605,10 +609,12 @@ public final class T3ComposerEditorView: ExpoView, UITextViewDelegate, UITextDro
       }
     }
     textView.onPasteImages = { [weak self] urls in
-      self?.onComposerPasteImages(["uris": urls])
+      guard let self else { return }
+      self.onComposerPasteImages(["uris": urls, "resetGeneration": self.resetGeneration])
     }
     textView.onPasteImagesPending = { [weak self] delta in
-      self?.onComposerPasteImagesPending(["delta": delta])
+      guard let self else { return }
+      self.onComposerPasteImagesPending(["delta": delta, "resetGeneration": self.resetGeneration])
     }
     textView.onPasteContext = { [weak self] context in
       guard let self else { return }
@@ -619,6 +625,7 @@ public final class T3ComposerEditorView: ExpoView, UITextViewDelegate, UITextDro
       payload["value"] = self.textView.serializedText()
       payload["eventCount"] = self.nativeEventCount
       payload["resetGeneration"] = self.resetGeneration
+      payload["dictationId"] = self.dictationId
       payload["selection"] = ["start": selection.start, "end": selection.end]
       self.onComposerPasteContext(payload)
     }
@@ -631,6 +638,7 @@ public final class T3ComposerEditorView: ExpoView, UITextViewDelegate, UITextDro
         "value": self.textView.serializedText(),
         "eventCount": self.nativeEventCount,
         "resetGeneration": self.resetGeneration,
+        "dictationId": self.dictationId,
         "text": text,
         "selection": ["start": selection.start, "end": selection.end],
       ])
@@ -788,6 +796,7 @@ public final class T3ComposerEditorView: ExpoView, UITextViewDelegate, UITextDro
     }
     if isReset {
       resetGeneration = document.resetGeneration
+      textView.imagePasteGeneration = resetGeneration
       // JS drops a paste from before the reset by generation, so the flush must not wait for it.
       lastPasteEventCount = 0
       endComposition()
@@ -798,6 +807,12 @@ public final class T3ComposerEditorView: ExpoView, UITextViewDelegate, UITextDro
     if document.isNativeEcho && !isReset && hasControlledDocument && textView.serializedText() != document.value {
       return
     }
+    // A transcript based on this revision includes the marked text. Commit it before rebuilding
+    // so the next IME update cannot republish the pre-dictation document.
+    if let id = document.dictationId, id != dictationId {
+      endComposition()
+    }
+    dictationId = document.dictationId ?? 0
     hasControlledDocument = true
     if tokensJson != document.tokensJson {
       tokensJson = document.tokensJson
@@ -973,6 +988,7 @@ public final class T3ComposerEditorView: ExpoView, UITextViewDelegate, UITextDro
       "selection": ["start": selection.start, "end": selection.end],
       "eventCount": nativeEventCount,
       "resetGeneration": resetGeneration,
+      "dictationId": dictationId,
       "pasteEventCount": lastPasteEventCount,
     ]
   }
@@ -1321,6 +1337,7 @@ public final class T3ComposerEditorView: ExpoView, UITextViewDelegate, UITextDro
       "selection": ["start": selection.start, "end": selection.end],
       "eventCount": nativeEventCount,
       "resetGeneration": resetGeneration,
+      "dictationId": dictationId,
     ])
     updatePlaceholderVisibility()
     emitContentSizeIfNeeded()
@@ -1338,6 +1355,7 @@ public final class T3ComposerEditorView: ExpoView, UITextViewDelegate, UITextDro
       "selection": ["start": selection.start, "end": selection.end],
       "eventCount": nativeEventCount,
       "resetGeneration": resetGeneration,
+      "dictationId": dictationId,
     ])
   }
 
