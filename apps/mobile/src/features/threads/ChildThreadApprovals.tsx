@@ -1,11 +1,17 @@
+// apps/mobile/src/features/threads/ChildThreadApprovals.tsx
+// routes child approval decisions from the parent conversation on ios
+
 import { useAtomValue } from "@effect/atom-react";
 import { AuthOrchestrationOperateScope, type ScopedThreadRef } from "@t3tools/contracts";
-import type { ChildThreadApproval } from "@t3tools/client-runtime/state/thread-requests";
+import {
+  childApprovalMode,
+  type ChildThreadApproval,
+} from "@t3tools/client-runtime/state/thread-requests";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import { T, useGT, Var } from "gt-react-native";
+import { T, useGT, useMessages, Var } from "gt-react-native";
 import { useState } from "react";
 import { useEnvironmentScope } from "../../state/session";
 import { ScrollView, View } from "react-native";
@@ -17,6 +23,7 @@ import { PendingApprovalCard } from "./PendingApprovalCard";
 
 function ChildApproval({ entry }: { entry: ChildThreadApproval }) {
   const gt = useGT();
+  const mode = childApprovalMode(entry, useMessages());
   const canRespond = useEnvironmentScope(entry.thread.environmentId, AuthOrchestrationOperateScope);
   const respond = useAtomCommand(threadEnvironment.respondToApproval, { reportFailure: false });
   const [responding, setResponding] = useState(false);
@@ -27,6 +34,7 @@ function ChildApproval({ entry }: { entry: ChildThreadApproval }) {
         <T>
           Approval from <Var>{entry.title}</Var>
         </T>
+        <AppText className="text-foreground-muted"> · {mode}</AppText>
       </AppText>
       <PendingApprovalCard
         canOperateThread={canRespond}

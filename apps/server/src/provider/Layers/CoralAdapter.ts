@@ -63,7 +63,7 @@ export interface CoralAdapterLiveOptions extends Omit<AcpAdapterV2Options, "flav
   ) => Effect.Effect<void>;
 }
 
-// runtime policy resolution coerces auto to approval-required via the snapshot's supported modes
+// runtime policy resolves a saved auto selection to auto-accept edits before session setup
 const validatePolicy = (policy: ProviderAdapter.ProviderAdapterV2RuntimePolicy) =>
   isCoralRuntimeMode(policy.runtimeMode) && policy.interactionMode === "default"
     ? Effect.void

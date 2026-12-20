@@ -1,3 +1,6 @@
+// apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts
+// checks claude session transitions, approvals and event delivery
+
 // oxlint-disable effecttsgo/node-builtin-import -- workflow fixtures use files and the fake Claude CLI uses Node streams
 import * as NodeEvents from "node:events";
 import * as NodeFS from "node:fs";
@@ -860,6 +863,18 @@ describe("ClaudeAdapterV2 T3 tool instructions", () => {
 });
 
 describe("ClaudeAdapterV2 approval presentation", () => {
+  it("explains a refused bypass without losing the provider's reason", () => {
+    const presentation = ClaudeAdapterV2.claudeApprovalPresentation({
+      requestedMode: "bypassPermissions",
+      permissionMode: "default",
+      prompt: "Read file",
+      callbackOptions: { decisionReason: "Outside the working directory" },
+    });
+    assert.include(presentation.reason ?? "", "Supervised");
+    assert.include(presentation.reason ?? "", "Outside the working directory");
+    assert.isUndefined(presentation.fullAccessOverride);
+  });
+
   it("marks asks that full access could not auto-allow and keeps the CLI's reason", () => {
     const presentation = ClaudeAdapterV2.claudeApprovalPresentation({
       permissionMode: "bypassPermissions",

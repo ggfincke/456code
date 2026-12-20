@@ -3,6 +3,7 @@
 import {
   type AuthMcpClientAccess,
   type EnvironmentId,
+  isRuntimeModeAbove,
   McpCapabilityUnavailableError,
   OrchestratorMcpFailure,
   PreviewAutomationUnavailableError,
@@ -93,12 +94,6 @@ export interface ClientModes {
   readonly interactionMode: ProviderInteractionMode;
 }
 
-const runtimeModeRank: Record<RuntimeMode, number> = {
-  "approval-required": 0,
-  "auto-accept-edits": 1,
-  auto: 2,
-  "full-access": 3,
-};
 const interactionModeRank: Record<ProviderInteractionMode, number> = { plan: 0, default: 1 };
 
 /**
@@ -116,10 +111,9 @@ export const clientModeCeiling = (client: McpClientCaller | undefined): ClientMo
   const asked = client?.narrowedTo;
   if (asked === undefined) return approved;
   return {
-    runtimeMode:
-      runtimeModeRank[asked.runtimeMode] < runtimeModeRank[approved.runtimeMode]
-        ? asked.runtimeMode
-        : approved.runtimeMode,
+    runtimeMode: isRuntimeModeAbove(approved.runtimeMode, asked.runtimeMode)
+      ? asked.runtimeMode
+      : approved.runtimeMode,
     interactionMode:
       interactionModeRank[asked.interactionMode] < interactionModeRank[approved.interactionMode]
         ? asked.interactionMode
@@ -145,7 +139,7 @@ export const withRuntimeModeCeiling = (
       ...scope.client,
       narrowedTo: {
         runtimeMode:
-          asked !== undefined && runtimeModeRank[asked.runtimeMode] < runtimeModeRank[ceiling]
+          asked !== undefined && isRuntimeModeAbove(ceiling, asked.runtimeMode)
             ? asked.runtimeMode
             : ceiling,
         interactionMode: asked?.interactionMode ?? "default",

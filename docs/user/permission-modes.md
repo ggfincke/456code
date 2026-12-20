@@ -13,6 +13,10 @@ Configure the default for new threads in **Settings → Models & agents → Perm
 
 Permission modes never stop an agent from asking clarifying questions. Subagent approval requests appear in the parent conversation with the subagent's name so you can approve without switching threads.
 
+New delegated tasks, including consult and debate participants, inherit the parent thread's mode unless you request a narrower one. Changing the parent later leaves existing children alone. Advisors are instructed to leave files untouched, but **Full access** still allows them to write.
+
+Environment links can limit a remote child's permissions. If a provider doesn't offer a saved or inherited mode, 456code uses the closest supported mode below it. For example, Coral runs **Auto** as **Auto-accept edits**. An explicit request to delegate with an unsupported mode fails.
+
 ## Git push hooks below Full access
 
 When an agent below **Full access** opens a PR using 456code's built-in pull request tool and the push would execute local Git hooks (`pre-push`, `reference-transaction`, or `hook.<name>.command`), 456code prompts you every time—naming the branch and hook files/commands—before pushing.
@@ -25,7 +29,7 @@ When an agent below **Full access** opens a PR using 456code's built-in pull req
 
 Providers enforce permissions differently, and some read-only actions proceed even in **Supervised**:
 
-- **Auto mode**: Supported by Codex, Claude and Antigravity (account-dependent; falls back to Supervised if unavailable). Providers without an equivalent (including OpenCode) fall back to asking.
+- **Auto mode**: Supported by Codex, Claude and some Antigravity accounts. With Antigravity accounts that lack Auto, a saved Auto selection uses **Auto-accept edits**. OpenCode can still ask about commands and edits in Auto.
 - **Claude**: In **Auto**, asks about actions its review leaves open (unavailable if disabled in Claude settings or by the model). In **Full access**, Claude's own settings can still require approval or block dangerous removals. While an approval is pending, typing a reply declines it with feedback directly to that agent or subagent.
 - **Codex**: In **Full access**, skips dangerous-command prompts, though managed network restrictions can still prompt unless commands were allowed for the session.
 - **Muse Code**: No **Auto-accept edits** (falls back to Supervised).

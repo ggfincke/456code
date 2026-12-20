@@ -1,3 +1,6 @@
+// apps/server/src/mcp/ConsultModelsService.ts
+// coordinates consult and debate rounds through delegated tasks
+
 import {
   OrchestratorMcpFailure,
   type OrchestratorMcpConsultInput,
@@ -373,7 +376,6 @@ export function makeConsultModels({
             },
             isolation: "shared",
             mode: "async",
-            runtimeMode: "approval-required",
             clientRequestId: entry.clientRequestId,
           },
           "consultation",

@@ -20,6 +20,8 @@ describe("isReadOnlyShellCommand", () => {
   it.each([
     "rg --files --no-ignore dev-docs/dual-lift-turn",
     "rg --files --max-depth 3 /home/user/Projects/Tools/agentic-scratch",
+    String.raw`rg -n "13\.5|\bmeta\b" src tests`,
+    'sha256sum src/main.ts && rg -n "main" tests',
     'ls -la /tmp/engine && echo "---tools---" && ls -la /tmp/tools 2>/dev/null || true',
     "sed -n '1,200p' src/main.ts",
     "sed -n '1,200p;201q' src/main.ts",
@@ -75,6 +77,9 @@ describe("isReadOnlyShellCommand", () => {
     "git log --show-signature",
     "git log --help",
     "rg --pre ./script pattern",
+    String.raw`rg "term\"; rm file; echo \"" src`,
+    String.raw`rg "13\.5$(touch marker)" src`,
+    "sha256sum --check hashes",
     "rg -z pattern",
     "rg foo *",
     "sed -i 's/a/b/' file",

@@ -1,7 +1,11 @@
+// apps/web/src/components/chat/ChildThreadApprovals.tsx
+// routes child approval decisions from the parent conversation
+
 import { useAtomValue } from "@effect/atom-react";
 import { AuthOrchestrationOperateScope, type ScopedThreadRef } from "@t3tools/contracts";
 import type { ChildThreadApproval } from "@t3tools/client-runtime/state/thread-requests";
 import {
+  childApprovalMode,
   fullAccessOverrideExplanation,
   PUSH_HOOKS_APPROVAL_QUESTION,
 } from "@t3tools/client-runtime/state/thread-requests";
@@ -26,6 +30,7 @@ function ChildApproval({ entry }: { entry: ChildThreadApproval }) {
   const [responding, setResponding] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { approval } = entry;
+  const mode = childApprovalMode(entry, messages);
   return (
     <section
       aria-label={gt`Approval from ${{ title: entry.title }}`}
@@ -35,6 +40,7 @@ function ChildApproval({ entry }: { entry: ChildThreadApproval }) {
         <T>
           Approval needed from <Var>{entry.title}</Var>
         </T>
+        <span className="text-muted-foreground"> · {mode}</span>
       </p>
       {approval.pushHooks ? (
         <>

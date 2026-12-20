@@ -29,7 +29,11 @@ import { resolveProviderOptionDescriptors } from "../lib/providerOptions";
 import { scopedThreadKey } from "../lib/scopedEntities";
 import { mobilePreferencesAtom, saveMobilePreferences } from "../state/preferences";
 import { uploadComposerAttachmentShared } from "../state/composer-attachment-uploads";
-import { clearComposerDraftContent, getComposerDraftSnapshot } from "../state/use-composer-drafts";
+import {
+  clearComposerDraftContent,
+  getComposerDraftSnapshot,
+  useComposerDraftSettings,
+} from "../state/use-composer-drafts";
 import { useAtomCommand } from "../state/use-atom-command";
 import { withRememberedModelOptions } from "../state/use-model-option-memory";
 import { useSelectedThreadWorktree } from "../state/use-selected-thread-worktree";
@@ -47,6 +51,8 @@ export function CrossCheckSheet({ route }: StaticScreenProps<CrossCheckSheetPara
   const gt = useGT();
   const navigation = useNavigation();
   const { environmentId, threadId, run } = route.params;
+  const threadKey = scopedThreadKey(environmentId, threadId);
+  const draftSettings = useComposerDraftSettings(threadKey);
   const { selectedThread, selectedEnvironmentRuntime } = useThreadSelection();
   const { selectedThreadCwd } = useSelectedThreadWorktree();
   const preferences = useAtomValue(mobilePreferencesAtom);
@@ -82,11 +88,10 @@ export function CrossCheckSheet({ route }: StaticScreenProps<CrossCheckSheetPara
     (lastChecker && optionFor(lastChecker)?.isUnavailable !== true && optionFor(lastChecker)
       ? lastChecker
       : selectedThread.modelSelection);
-  const runtimeMode = pickedMode ?? selectedThread.runtimeMode;
+  const runtimeMode = pickedMode ?? draftSettings.runtimeMode ?? selectedThread.runtimeMode;
 
   const start = async (selection: ModelSelection, mode: RuntimeMode) => {
     if (startingRef.current) return;
-    const threadKey = scopedThreadKey(environmentId, threadId);
     const draft = getComposerDraftSnapshot(threadKey);
     const command = run ? null : parseCrossCheckCommand(draft.text);
     const attachments = command ? draft.attachments : [];
