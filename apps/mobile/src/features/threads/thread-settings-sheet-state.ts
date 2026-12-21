@@ -89,7 +89,7 @@ export function favoriteCatalogModels(
   if (favoriteKeys.size === 0) {
     return [];
   }
-  return providerGroups.flatMap((group) =>
+  const models = providerGroups.flatMap((group) =>
     group.models.filter(
       (model) =>
         favoriteKeys.has(model.key) &&
@@ -100,6 +100,8 @@ export function favoriteCatalogModels(
         ),
     ),
   );
+  const rank = new Map([...favoriteKeys].map((key, index) => [key, index]));
+  return models.sort((left, right) => rank.get(left.key)! - rank.get(right.key)!);
 }
 
 export function pendingModelAfterPress(input: {

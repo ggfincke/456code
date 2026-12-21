@@ -118,6 +118,7 @@ export const ModelListRow = memo(function ModelListRow(props: {
         {props.note ? <span className="text-2xs text-muted-foreground">{props.note}</span> : null}
         {props.trailing ? (
           <span
+            data-model-row-control
             className="flex items-center"
             onClick={(event) => event.stopPropagation()}
             onPointerDown={(event) => event.stopPropagation()}

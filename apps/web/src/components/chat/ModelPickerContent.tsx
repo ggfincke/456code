@@ -28,6 +28,8 @@ import {
   type RefObject,
 } from "react";
 import { ChevronRightIcon } from "lucide-react";
+import { pendingRouteOrder } from "@t3tools/client-runtime/connection";
+import { FavoriteModelList } from "./FavoriteModelList";
 import { ModelListRow } from "./ModelListRow";
 import { ModelPickerSidebar } from "./ModelPickerSidebar";
 import { useProviderWorkspaceSnapshotRefresh } from "./useProviderWorkspaceSnapshotRefresh";
@@ -61,6 +63,7 @@ import {
 import {
   useEnvironmentModelPreferences,
   useToggleEnvironmentModelFavorite,
+  useUpdateEnvironmentModelPreferences,
 } from "~/hooks/useSettings";
 import { announce } from "~/lib/announce";
 import { cn } from "~/lib/utils";
@@ -75,7 +78,7 @@ import {
   shouldShowInstanceBadge,
   type ProviderInstanceEntry,
 } from "../../providerInstances";
-import { providerModelKey, sortProviderModelItems } from "../../modelOrdering";
+import { moveFavoriteKey, providerModelKey, sortProviderModelItems } from "../../modelOrdering";
 import { ModelPickerLimitsLine } from "../../fincke/ModelPickerLimitsLine";
 import { hasRuntimeModelCatalog } from "../../providerModels";
 
@@ -282,11 +285,14 @@ function ModelPickerList({
   itemKeys,
   extraData,
   renderItem,
+  onReorder,
 }: {
   listRef: RefObject<LegendListRef | null>;
   itemKeys: ReadonlyArray<string>;
   extraData: unknown;
   renderItem: (props: { item: string; index: number }) => ReactNode;
+  /** Makes the rows draggable. */
+  onReorder?: ((movedKey: string, targetKey: string) => void) | undefined;
 }) {
   const gt = useGT();
   const [showTopScrollFade, setShowTopScrollFade] = useState(false);
@@ -298,6 +304,13 @@ function ModelPickerList({
     setShowBottomScrollFade(!metrics.isAtEnd);
   };
   const scrollRef = useLegendListRef(listRef, updateScrollFades);
+  const listClassName = cn(
+    "scrollbar-gutter-stable h-full overflow-x-hidden overscroll-y-contain py-1.5 [&::-webkit-scrollbar-track]:my-2",
+    getVirtualizedScrollFadeClassName({
+      top: showTopScrollFade,
+      bottom: showBottomScrollFade,
+    }),
+  );
 
   return (
     <div
@@ -307,28 +320,35 @@ function ModelPickerList({
       )}
     >
       <ComboboxListVirtualized aria-label={gt`Models`}>
-        <LegendList<string>
-          ref={scrollRef}
-          data={itemKeys}
-          extraData={extraData}
-          keyExtractor={(modelKey) => modelKey}
-          renderItem={renderItem}
-          estimatedItemSize={MODEL_LIST_ESTIMATED_ITEM_SIZE}
-          drawDistance={480}
-          recycleItems
-          contentContainerClassName="pl-2 pr-px"
-          ItemSeparatorComponent={ModelListSeparator}
-          onLayout={updateScrollFades}
-          onScroll={updateScrollFades}
-          onReady={updateScrollFades}
-          className={cn(
-            "scrollbar-gutter-stable h-full overflow-x-hidden overscroll-y-contain py-1.5 [&::-webkit-scrollbar-track]:my-2",
-            getVirtualizedScrollFadeClassName({
-              top: showTopScrollFade,
-              bottom: showBottomScrollFade,
-            }),
-          )}
-        />
+        {onReorder ? (
+          <FavoriteModelList
+            itemKeys={itemKeys}
+            renderItem={renderItem}
+            onReorder={onReorder}
+            onScrollEdgesChange={({ atStart, atEnd }) => {
+              setShowTopScrollFade(!atStart);
+              setShowBottomScrollFade(!atEnd);
+            }}
+            className={listClassName}
+          />
+        ) : (
+          <LegendList<string>
+            ref={scrollRef}
+            data={itemKeys}
+            extraData={extraData}
+            keyExtractor={(modelKey) => modelKey}
+            renderItem={renderItem}
+            estimatedItemSize={MODEL_LIST_ESTIMATED_ITEM_SIZE}
+            drawDistance={480}
+            recycleItems
+            contentContainerClassName="pl-2 pr-px"
+            ItemSeparatorComponent={ModelListSeparator}
+            onLayout={updateScrollFades}
+            onScroll={updateScrollFades}
+            onReady={updateScrollFades}
+            className={listClassName}
+          />
+        )}
       </ComboboxListVirtualized>
     </div>
   );
@@ -406,6 +426,14 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
   useLayoutEffect(() => registerModelPickerContent(view.document), [view]);
   const highlightedModelKeyRef = useRef<string | null>(null);
   const { favorites } = useEnvironmentModelPreferences(props.environmentId);
+  const savedFavoriteKeys = favorites.map((fav) => providerModelKey(fav.provider, fav.model));
+  const [pendingFavoriteKeys, setPendingFavoriteKeys] = useState<ReadonlyArray<string> | null>(
+    null,
+  );
+  const shownPendingKeys = pendingRouteOrder(pendingFavoriteKeys, savedFavoriteKeys);
+  // Dropped during render so a stale order never outlives the save it was for.
+  if (pendingFavoriteKeys !== null && shownPendingKeys === null) setPendingFavoriteKeys(null);
+  const favoriteKeys = shownPendingKeys ?? savedFavoriteKeys;
   const activeEntry = props.instanceEntries.find(
     (entry) => entry.instanceId === props.activeInstanceId,
   );
@@ -482,7 +510,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
     gitCwd: props.workspaceCwd ?? null,
     instanceId: selectedInstanceId === "favorites" ? undefined : selectedInstanceId,
   });
-  const favoritesSet = new Set(favorites.map((fav) => providerModelKey(fav.provider, fav.model)));
+  const favoritesSet = new Set(favoriteKeys);
   const [expandedLegacyInstances, setExpandedLegacyInstances] = useState(
     () =>
       new Set<ProviderInstanceId>(
@@ -505,6 +533,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
   const keybindings = providedKeybindings ?? serverKeybindings;
   const [searchHeight, setSearchHeight] = useState(0);
   const toggleFavorite = useToggleEnvironmentModelFavorite(props.environmentId);
+  const updateModelPreferences = useUpdateEnvironmentModelPreferences(props.environmentId);
 
   const focusSearchInput = () => {
     searchInputRef.current?.focus({ preventScroll: true });
@@ -711,7 +740,6 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
     return [...available, ...disabled];
   })();
   const showSidebar = !isSearching && sidebarInstanceEntries.length > 0;
-  const instanceOrder = instanceEntries.map((entry) => entry.instanceId);
 
   const filteredModels = (() => {
     let result = flatModels;
@@ -746,7 +774,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
     return sortProviderModelItems(result, {
       favoriteModelKeys: favoritesSet,
       groupFavorites: selectedInstanceId !== "favorites",
-      instanceOrder: selectedInstanceId === "favorites" ? instanceOrder : [],
+      keyOrder: selectedInstanceId === "favorites" ? favoriteKeys : [],
     });
   })();
 
@@ -895,6 +923,28 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
       ),
     ))();
 
+  const reorderFavorites = (movedKey: string, targetKey: string) => {
+    const favoriteKeyOf = (itemKey: string) => {
+      const model = filteredModelByKey.get(itemKey);
+      return model ? providerModelKey(model.instanceId, model.slug) : itemKey;
+    };
+    const nextKeys = moveFavoriteKey(
+      favoriteKeys,
+      filteredItemKeys.map(favoriteKeyOf),
+      favoriteKeyOf(movedKey),
+      favoriteKeyOf(targetKey),
+    );
+    const favoriteByKey = new Map(
+      favorites.map((fav) => [providerModelKey(fav.provider, fav.model), fav]),
+    );
+    setPendingFavoriteKeys(nextKeys);
+    void updateModelPreferences({
+      favorites: nextKeys.flatMap((key) => favoriteByKey.get(key) ?? []),
+    }).then((result) => {
+      if (result?._tag !== "Success") setPendingFavoriteKeys(null);
+    });
+  };
+
   const modelJumpLabelByKey = modelJumpLabelsByKey(
     modelJumpModelKeys,
     keybindings,
@@ -1038,6 +1088,9 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
                 index: eventDetails.index,
                 animated: false,
               });
+              pickerContentRef.current
+                ?.querySelector(`[data-favorite-model-index="${eventDetails.index}"]`)
+                ?.scrollIntoView({ block: "nearest" });
             }
           }}
           onValueChange={(value, details) => {
@@ -1176,6 +1229,11 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
               listRef={modelListRef}
               itemKeys={filteredItemKeys}
               extraData={modelListExtraData}
+              onReorder={
+                selectedInstanceId === "favorites" && !isSearching && props.environmentId !== null
+                  ? reorderFavorites
+                  : undefined
+              }
               renderItem={({ item: modelKey, index }) => {
                 if (legacySection?.key === modelKey) {
                   return (

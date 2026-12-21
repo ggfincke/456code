@@ -1,3 +1,4 @@
+import { arrayMove } from "@dnd-kit/sortable";
 import type { ProviderInstanceId } from "@t3tools/contracts";
 import * as Arr from "effect/Array";
 import * as Order from "effect/Order";
@@ -60,13 +61,11 @@ export function sortProviderModelItems<T extends ProviderModelItem>(
   options?: {
     readonly favoriteModelKeys?: ReadonlySet<string> | ReadonlyArray<string>;
     readonly groupFavorites?: boolean;
-    readonly instanceOrder?: ReadonlyArray<ProviderInstanceId>;
+    readonly keyOrder?: ReadonlyArray<string>;
   },
 ): T[] {
   const favoriteModelKeys = toSet(options?.favoriteModelKeys);
-  const instanceOrder = new Map(
-    Arr.map(options?.instanceOrder ?? [], (instanceId, index) => [instanceId, index] as const),
-  );
+  const keyOrder = rankByValue(options?.keyOrder ?? []);
   const originalOrder = rankByValue(
     Arr.map(items, (item) => providerModelKey(item.instanceId, item.slug)),
   );
@@ -78,9 +77,24 @@ export function sortProviderModelItems<T extends ProviderModelItem>(
           ),
         ]
       : []),
-    byOptionalRank((item) => instanceOrder.get(item.instanceId)),
+    byOptionalRank((item) => keyOrder.get(providerModelKey(item.instanceId, item.slug))),
     byOptionalRank((item) => originalOrder.get(providerModelKey(item.instanceId, item.slug))),
   ];
 
   return Arr.sort(items, Order.combineAll(orders));
+}
+
+/** Moves a favorite among the listed ones. Favorites the list leaves out keep their places. */
+export function moveFavoriteKey(
+  favoriteKeys: ReadonlyArray<string>,
+  listedKeys: ReadonlyArray<string>,
+  movedKey: string,
+  targetKey: string,
+): ReadonlyArray<string> {
+  const from = listedKeys.indexOf(movedKey);
+  const to = listedKeys.indexOf(targetKey);
+  if (from < 0 || to < 0) return favoriteKeys;
+  const listed = new Set(listedKeys);
+  const reordered = arrayMove([...listedKeys], from, to).values();
+  return favoriteKeys.map((key) => (listed.has(key) ? (reordered.next().value ?? key) : key));
 }
