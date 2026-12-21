@@ -300,5 +300,13 @@ it.effect("keys terminal failure items by provider turn across retries and fallb
     assert.notEqual(firstAttempt.id, retriedAttempt.id);
     assert.equal(firstAttempt.id, ingestorFallback.id);
     assert.equal(firstAttempt.ordinal, 101);
+
+    const cutReply = makeProviderFailureTurnItem({
+      ...base,
+      providerTurnId: firstTurnId,
+      failure: makeProviderFailure({ code: "max_tokens", class: "provider_error" }),
+    });
+    assert.equal(firstAttempt.title, "Provider error");
+    assert.equal(cutReply.title, "Reply incomplete");
   }).pipe(Effect.provide(IdAllocator.layer.pipe(Layer.provide(NodeCrypto.layerSecureRandom)))),
 );

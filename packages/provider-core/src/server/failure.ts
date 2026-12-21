@@ -377,6 +377,12 @@ export function makeProviderFailure(input: {
   };
 }
 
+function failureTitle(failure: OrchestrationV2ProviderFailure): string {
+  if (failure.class === "usage_limit") return "Usage limit reached";
+  // ACP agents stop with this code when the reply was cut short, not when a provider failed.
+  return failure.code === "max_tokens" ? "Reply incomplete" : "Provider error";
+}
+
 export function makeProviderFailureTurnItem(input: {
   // Defaults to the turn's single failure row.
   readonly id?: TurnItemId;
@@ -408,7 +414,7 @@ export function makeProviderFailureTurnItem(input: {
     parentItemId: null,
     ordinal: input.itemOrdinal,
     status: "failed",
-    title: input.failure.class === "usage_limit" ? "Usage limit reached" : "Provider error",
+    title: failureTitle(input.failure),
     startedAt: input.retryStartedAt ?? input.occurredAt,
     completedAt: input.occurredAt,
     updatedAt: input.occurredAt,
