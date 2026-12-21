@@ -311,6 +311,9 @@ function commandOutput(result: ProviderMaintenanceCommandResult): string | null 
 
 const NPM_ERROR_DETAIL =
   /^npm (?:error|ERR!)(?: (?:code|syscall|path|dest|errno|file) | A complete log of this run|$)/;
+// mise ends failures with `mise ERROR Version:` / `Run with --verbose` trailers and may
+// print `installation failed; ...` after the real `mise ERROR` cause.
+const MISE_ERROR_TRAILER = /^mise ERROR (?:Version:|Run with --verbose\b)/;
 
 // Updaters report on stderr, but may follow their error with hints (`claude update`
 // ends with "Try running claude doctor"), so prefer the last line naming an error.
@@ -334,9 +337,14 @@ function failureReason(result: ProviderMaintenanceCommandResult): string | null 
   return (
     npmError ??
     lastMatching((line) => /\bE(?!RROR\b)[A-Z]{2,}: /.test(line)) ??
+    lastMatching((line) => /^mise ERROR /.test(line) && !MISE_ERROR_TRAILER.test(line)) ??
     lastMatching(
-      (line) => /error|fail/i.test(line) && !/A complete log of this run can be found/.test(line),
+      (line) =>
+        /error|fail/i.test(line) &&
+        !/A complete log of this run can be found/.test(line) &&
+        !MISE_ERROR_TRAILER.test(line),
     ) ??
+    lastMatching((line) => !MISE_ERROR_TRAILER.test(line)) ??
     streams.map((lines) => lines.at(-1)).find(Boolean) ??
     null
   );
