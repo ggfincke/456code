@@ -217,4 +217,34 @@ describe("Antigravity Auto read-only work", () => {
       ),
     ).toBe("allow");
   });
+
+  it("allows read-only shell commands in Plan under Auto and Full access while asking on python3 and denying edits", () => {
+    for (const runtimeMode of ["auto", "full-access"] as const) {
+      const policy = { runtimeMode, interactionMode: "plan" as const, cwd: "/workspace" };
+      for (const command of ["ls", "rg --files src", "git status --short"]) {
+        expect(antigravityPermissionDisposition(policy, shellRequest(command))).toBe("allow");
+      }
+      expect(antigravityPermissionDisposition(policy, shellRequest("python3 -c 'print(1)'"))).toBe(
+        "ask",
+      );
+      expect(
+        antigravityPermissionDisposition(policy, {
+          sessionId: "session-1",
+          toolCall: {
+            toolCallId: "call-1",
+            title: "Edit",
+            kind: "edit",
+            locations: [{ path: "/workspace/file.ts" }],
+          },
+          options: [{ optionId: "allow", name: "Allow", kind: "allow_once" }],
+        }),
+      ).toBe("deny");
+    }
+    expect(
+      antigravityPermissionDisposition(
+        { runtimeMode: "approval-required", interactionMode: "plan", cwd: "/workspace" },
+        shellRequest("ls"),
+      ),
+    ).toBe("ask");
+  });
 });

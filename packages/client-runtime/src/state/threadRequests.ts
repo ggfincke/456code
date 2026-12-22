@@ -14,6 +14,7 @@ import type {
   ProviderApprovalOption,
   ProviderApprovalPushHooks,
   ProviderApprovalDecision,
+  ProviderInteractionMode,
   ProviderRequestKind,
   RuntimeRequestId,
   RuntimeMode,
@@ -686,6 +687,7 @@ export interface ChildThreadApproval {
   readonly title: string;
   readonly approval: ThreadPendingApproval;
   readonly mode: RuntimeMode;
+  readonly interactionMode?: ProviderInteractionMode;
   readonly unavailableMode?: RuntimeMode;
   readonly linkLimit?: RuntimeMode;
 }
@@ -698,7 +700,9 @@ const modeNames = {
 };
 
 export function childApprovalMode(entry: ChildThreadApproval, resolve: M = mSource) {
-  const mode = resolve(modeNames[entry.mode]);
+  const runtimeMode = resolve(modeNames[entry.mode]);
+  const mode =
+    entry.interactionMode === "plan" ? resolve(msg`Plan · ${{ mode: runtimeMode }}`) : runtimeMode;
   if (entry.unavailableMode) {
     const unavailable = resolve(modeNames[entry.unavailableMode]);
     return resolve(msg`${{ mode }} · This provider doesn’t offer ${{ unavailable }}.`);
@@ -769,6 +773,7 @@ export function createChildThreadApprovalsAtom(input: {
           thread,
           title: child.title,
           approval,
+          interactionMode: child.interactionMode,
           ...permissions,
         }));
       });
@@ -779,6 +784,7 @@ export function createChildThreadApprovalsAtom(input: {
           return (
             old.approval === entry.approval &&
             old.mode === entry.mode &&
+            old.interactionMode === entry.interactionMode &&
             old.unavailableMode === entry.unavailableMode &&
             old.linkLimit === entry.linkLimit &&
             old.title === entry.title &&

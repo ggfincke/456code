@@ -2296,6 +2296,7 @@ const make = Effect.gen(function* () {
           providerTurns: childControls.providerTurns,
           messages: [...childControls.messages, ...resultRecords.messages],
           turnItems: resultRecords.turnItems,
+          runtimeRequests: childControls.runtimeRequests,
           runs: run.id === taskResultRun?.id ? reportRuns : [],
         },
         run,

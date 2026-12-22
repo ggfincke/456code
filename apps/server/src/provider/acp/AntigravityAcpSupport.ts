@@ -248,35 +248,120 @@ const ANTIGRAVITY_T3_MCP_TITLE = /^Run mcp_t3-code_(?<tool>[A-Za-z0-9_]+)\??$/;
 // rawInput is the tool's own arguments.
 const ANTIGRAVITY_PROXIED_MCP_TITLE = /^MCP Tool (?<tool>[A-Za-z0-9_]+)\??$/;
 
-const isAntigravityT3McpTool = (
-  tool: string,
-  toolArgs: Record<string, unknown> | undefined,
-): boolean => {
-  if (T3_MCP_TOOL_NAMES.has(tool) || tool === TOOL_SEARCH) return true;
-  if (tool !== TOOL_CALL) return false;
-  const target = typeof toolArgs?.name === "string" ? toolArgs.name.trim() : "";
-  return (
-    target.length > 0 &&
-    target !== TOOL_CALL &&
-    target !== TOOL_SEARCH &&
-    T3_MCP_TOOL_NAMES.has(target)
-  );
-};
+const ANTIGRAVITY_PLAN_SAFE_T3_MCP_TOOLS: ReadonlySet<string> = new Set([
+  TOOL_SEARCH,
+  "ci_logs",
+  "consult_models",
+  "device_list",
+  "device_screenshot",
+  "html_preview",
+  "html_render",
+  "list_issues",
+  "list_scheduled_tasks",
+  "list_thread_issues",
+  "list_thread_pull_requests",
+  "orchestrator_capabilities",
+  "preview_status",
+  "preview_wait_for",
+  "pull_request_list",
+  "pull_request_read",
+  "read_issue",
+  "read_pull_request_guide",
+  "send_to_user",
+  "t3_background_wait",
+  "t3_environment_links",
+  "t3_environment_read",
+  "t3_mcp_servers_read",
+  "t3_preview_list",
+  "t3_project_list",
+  "t3_project_read",
+  "t3_submit_output",
+  "t3_theme_read",
+  "t3_thread_list",
+  "t3_thread_read",
+  "t3_thread_search",
+  "t3_thread_wait",
+  "t3_worktree_list",
+  "t3_worktree_status",
+  "task_cancel",
+  "task_status",
+]);
 
-function isAntigravityT3McpRequest(request: EffectAcpSchema.RequestPermissionRequest): boolean {
+function parseDelegateTaskTarget(target: unknown): Record<string, unknown> | undefined | "invalid" {
+  if (target === undefined || target === null) return undefined;
+  const record = unknownRecord(target);
+  if (record !== undefined) return record;
+  if (typeof target === "string") {
+    try {
+      return unknownRecord(JSON.parse(target)) ?? "invalid";
+    } catch {
+      return "invalid";
+    }
+  }
+  return "invalid";
+}
+
+function isPlanSafeDelegateTaskArgs(args: Record<string, unknown> | undefined): boolean {
+  if (args === undefined) return false;
+  if (args.isolation !== undefined && args.isolation !== null && args.isolation !== "shared") {
+    return false;
+  }
+  const target = parseDelegateTaskTarget(args.target);
+  if (target === "invalid") return false;
+  if (target !== undefined) {
+    const environmentId = target.environmentId;
+    if (
+      environmentId !== undefined &&
+      environmentId !== null &&
+      (typeof environmentId !== "string" || environmentId.trim().length > 0)
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function resolveAntigravityT3McpCall(
+  request: EffectAcpSchema.RequestPermissionRequest,
+): { readonly tool: string; readonly toolArgs: Record<string, unknown> | undefined } | undefined {
   const title = request.toolCall.title?.trim() ?? "";
   const rawInput = unknownRecord(request.toolCall.rawInput);
   const proxiedTool = ANTIGRAVITY_PROXIED_MCP_TITLE.exec(title)?.groups?.tool;
+  let tool: string | undefined;
+  let toolArgs: Record<string, unknown> | undefined;
   if (proxiedTool !== undefined) {
-    return (
-      rawInput?.ServerName === "t3-code" &&
-      rawInput.ToolName === proxiedTool &&
-      isAntigravityT3McpTool(proxiedTool, unknownRecord(rawInput.Arguments))
-    );
+    if (rawInput?.ServerName !== "t3-code" || rawInput.ToolName !== proxiedTool) {
+      return undefined;
+    }
+    tool = proxiedTool;
+    toolArgs = unknownRecord(rawInput.Arguments);
+  } else {
+    if (typeof rawInput?.CommandLine === "string") return undefined;
+    tool = ANTIGRAVITY_T3_MCP_TITLE.exec(title)?.groups?.tool;
+    toolArgs = rawInput;
   }
-  if (typeof rawInput?.CommandLine === "string") return false;
-  const tool = ANTIGRAVITY_T3_MCP_TITLE.exec(title)?.groups?.tool;
-  return tool !== undefined && isAntigravityT3McpTool(tool, rawInput);
+  if (tool === undefined) return undefined;
+  if (tool === TOOL_CALL) {
+    const target = typeof toolArgs?.name === "string" ? toolArgs.name.trim() : "";
+    if (
+      target.length === 0 ||
+      target === TOOL_CALL ||
+      target === TOOL_SEARCH ||
+      !T3_MCP_TOOL_NAMES.has(target)
+    ) {
+      return undefined;
+    }
+    return { tool: target, toolArgs: unknownRecord(toolArgs?.arguments) };
+  }
+  return T3_MCP_TOOL_NAMES.has(tool) || tool === TOOL_SEARCH ? { tool, toolArgs } : undefined;
+}
+
+function isPlanSafeAntigravityT3McpCall(call: {
+  readonly tool: string;
+  readonly toolArgs: Record<string, unknown> | undefined;
+}): boolean {
+  if (ANTIGRAVITY_PLAN_SAFE_T3_MCP_TOOLS.has(call.tool)) return true;
+  return call.tool === "delegate_task" && isPlanSafeDelegateTaskArgs(call.toolArgs);
 }
 
 function isAntigravityMcpCall(request: EffectAcpSchema.RequestPermissionRequest): boolean {
@@ -311,12 +396,16 @@ export function antigravityPermissionDisposition(
   const disposition = acpPermissionDisposition(policy, request);
   if (disposition === "deny") return "deny";
   const unreviewed = policy.approvalPolicy === undefined || policy.approvalPolicy === "never";
-  // T3 authorizes its own MCP server, so Auto and Auto-accept edits run it unasked, as Claude does.
-  if (
-    (policy.runtimeMode === "auto" || policy.runtimeMode === "auto-accept-edits") &&
+  const isPlan = policy.interactionMode === "plan";
+  // T3 authorizes its own MCP server; Plan narrows auto-approval to read-only and local-delegation tools.
+  const t3McpCall =
     unreviewed &&
-    isAntigravityT3McpRequest(request)
-  ) {
+    (policy.runtimeMode === "auto" ||
+      policy.runtimeMode === "auto-accept-edits" ||
+      (isPlan && policy.runtimeMode === "full-access"))
+      ? resolveAntigravityT3McpCall(request)
+      : undefined;
+  if (t3McpCall !== undefined && (!isPlan || isPlanSafeAntigravityT3McpCall(t3McpCall))) {
     return "allow";
   }
   const hasAllowOnce = request.options.some((option) => option.kind === "allow_once");
@@ -325,9 +414,9 @@ export function antigravityPermissionDisposition(
     (request.toolCall.kind === "read" ||
       request.toolCall.kind === "search" ||
       request.toolCall.kind === "think");
-  // Auto also runs read tools and read-only shell commands unasked, without persisting allow_always.
+  // Auto (and Plan under Auto or Full access) runs read tools and read-only shell commands unasked, without allow_always.
   if (
-    policy.runtimeMode === "auto" &&
+    (policy.runtimeMode === "auto" || (isPlan && policy.runtimeMode === "full-access")) &&
     unreviewed &&
     hasAllowOnce &&
     (reads || isAntigravityReadOnlyCommand(request))

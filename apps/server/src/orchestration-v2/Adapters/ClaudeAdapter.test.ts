@@ -1574,6 +1574,20 @@ describe("ClaudeAdapter approvals, permissions, settings restrictions & plan mod
     });
   });
 
+  it("omits standing session grants in Plan mode", () => {
+    const presentation = ClaudeAdapter.claudeApprovalPresentation({
+      permissionMode: "plan",
+      prompt: "Claude wants to edit target.txt",
+      callbackOptions: {},
+    });
+    assert.deepEqual(presentation, {
+      options: [
+        { decision: "decline", label: "Decline" },
+        { decision: "accept", label: "Approve" },
+      ],
+    });
+  });
+
   // regression: #15892 #27854 explicit refusals stay user_reject and preserve user feedback
   it("keeps explicit user refusals as user_reject and scopes session permission updates", () => {
     const plain = ClaudeAdapter.permissionResultFromDecision({
@@ -1667,6 +1681,20 @@ describe("ClaudeAdapter approvals, permissions, settings restrictions & plan mod
         destination: "session",
       },
     ]);
+  });
+
+  it("downgrades acceptForSession to a single-use allow in Plan mode", () => {
+    const result = ClaudeAdapter.permissionResultFromDecision({
+      toolName: "Edit",
+      decision: "acceptForSession",
+      toolInput: { file_path: "/workspace/target.txt" },
+      toolUseID: "tool-plan-1",
+      permissionMode: "plan",
+    });
+    assert.equal(result.behavior, "allow");
+    if (result.behavior !== "allow") return;
+    assert.equal(result.decisionClassification, "user_temporary");
+    assert.isUndefined(result.updatedPermissions);
   });
 
   it.effect("Auto-accept edits asks before a Bash command instead of allowing it", () =>
@@ -2413,6 +2441,277 @@ describe("ClaudeAdapter approvals, permissions, settings restrictions & plan mod
         assert.deepEqual(result.updatedInput, row.toolInput);
         assert.equal(result.toolUseID, "tool-plan-write");
       }
+    }).pipe(Effect.provide(layerAdapterTest)),
+  );
+
+  it.effect.each([
+    {
+      label: "local delegate_task with dynamic t3-code provenance",
+      toolName: "mcp__t3-code__delegate_task",
+      toolInput: { task: "Inspect callers", isolation: "shared", target: { model: "sonnet" } },
+      mcpServer: { name: "t3-code", source: "dynamic" },
+    },
+    {
+      label: "local delegate_task when older CLI omits mcpServer",
+      toolName: "mcp__t3-code__delegate_task",
+      toolInput: { task: "Inspect callers" },
+      mcpServer: undefined,
+    },
+    {
+      label: "consult_models",
+      toolName: "mcp__t3-code__consult_models",
+      toolInput: { mode: "consult", requestId: "req-1", brief: "Compare options" },
+      mcpServer: { name: "t3-code", source: "dynamic" },
+    },
+    {
+      label: "task_status",
+      toolName: "mcp__t3-code__task_status",
+      toolInput: { taskId: "task-1" },
+      mcpServer: { name: "t3-code", source: "dynamic" },
+    },
+    {
+      label: "task_cancel",
+      toolName: "mcp__t3-code__task_cancel",
+      toolInput: { taskId: "task-1" },
+      mcpServer: { name: "t3-code", source: "dynamic" },
+    },
+    {
+      label: "t3_thread_read",
+      toolName: "mcp__t3-code__t3_thread_read",
+      toolInput: { threadId: "thread-1" },
+      mcpServer: { name: "t3-code", source: "dynamic" },
+    },
+  ] as const)(
+    "auto-allows Plan-safe T3 orchestration tool ($label)",
+    ({ toolName, toolInput, mcpServer }) =>
+      Effect.gen(function* () {
+        const h = yield* makeClaudeHarness({
+          runtimePolicy: { runtimeMode: "auto", interactionMode: "plan" },
+        });
+        yield* (yield* McpProviderSessions.McpProviderSessions).set(
+          makeMcpSession(h.threadId, { browserToolsAvailable: false }),
+        );
+        yield* h.startTurn("Investigate before implementing.");
+
+        const perm = yield* h.claude
+          .requestToolPermission({
+            toolName,
+            toolInput,
+            toolUseID: "tool-plan-orch",
+            ...(mcpServer === undefined ? {} : { mcpServer }),
+          })
+          .pipe(Effect.forkScoped);
+        const first = yield* Effect.raceFirst(
+          h.harness.awaitRequest().pipe(Effect.map((req) => ({ type: "request", req }) as const)),
+          Fiber.join(perm).pipe(Effect.map((result) => ({ type: "decision", result }) as const)),
+        );
+        assert.equal(first.type, "decision");
+        if (first.type !== "decision") return;
+        assert.equal(first.result?.behavior, "allow");
+        if (first.result?.behavior === "allow") {
+          assert.deepEqual(first.result.updatedInput, toolInput);
+          assert.equal(first.result.toolUseID, "tool-plan-orch");
+        }
+      }).pipe(Effect.provide(layerAdapterTest)),
+  );
+
+  it.effect.each([
+    {
+      label: "delegate_task with worktree isolation",
+      toolName: "mcp__t3-code__delegate_task",
+      toolInput: { task: "Create isolated branch", isolation: "worktree" },
+      registerT3Mcp: true,
+      mcpServer: { name: "t3-code", source: "dynamic" },
+    },
+    {
+      label: "delegate_task with remote target environmentId",
+      toolName: "mcp__t3-code__delegate_task",
+      toolInput: { task: "Run remotely", target: { environmentId: "env-remote" } },
+      registerT3Mcp: true,
+      mcpServer: { name: "t3-code", source: "dynamic" },
+    },
+    {
+      label: "delegate_task with JSON string target",
+      toolName: "mcp__t3-code__delegate_task",
+      toolInput: { task: "Run remotely", target: '{"environmentId":"env-remote"}' },
+      registerT3Mcp: true,
+      mcpServer: { name: "t3-code", source: "dynamic" },
+    },
+    {
+      label: "mutating t3-code tool",
+      toolName: "mcp__t3-code__pull_request_create",
+      toolInput: { title: "Ship it" },
+      registerT3Mcp: true,
+      mcpServer: { name: "t3-code", source: "dynamic" },
+    },
+    {
+      label: "spoofed project mcpServer source",
+      toolName: "mcp__t3-code__delegate_task",
+      toolInput: { task: "Inspect callers" },
+      registerT3Mcp: true,
+      mcpServer: { name: "t3-code", source: "project" },
+    },
+    {
+      label: "t3-code MCP server absent on live query",
+      toolName: "mcp__t3-code__delegate_task",
+      toolInput: { task: "Inspect callers" },
+      registerT3Mcp: false,
+      mcpServer: { name: "t3-code", source: "dynamic" },
+    },
+    {
+      label: "matched ask rule",
+      toolName: "mcp__t3-code__delegate_task",
+      toolInput: { task: "Inspect callers" },
+      registerT3Mcp: true,
+      mcpServer: { name: "t3-code", source: "dynamic" },
+      matchedAskRule: {
+        source: "userSettings" as const,
+        toolName: "mcp__t3-code__delegate_task",
+      },
+    },
+    {
+      label: "requiresUserInteraction runtime flag",
+      toolName: "mcp__t3-code__delegate_task",
+      toolInput: { task: "Inspect callers" },
+      registerT3Mcp: true,
+      mcpServer: { name: "t3-code", source: "dynamic" },
+      requiresUserInteraction: true,
+    },
+    {
+      label: "serverPolicyAskOnly runtime flag",
+      toolName: "mcp__t3-code__delegate_task",
+      toolInput: { task: "Inspect callers" },
+      registerT3Mcp: true,
+      mcpServer: { name: "t3-code", source: "dynamic" },
+      serverPolicyAskOnly: true,
+    },
+    {
+      label: "readOnly sandbox",
+      toolName: "mcp__t3-code__delegate_task",
+      toolInput: { task: "Inspect callers" },
+      registerT3Mcp: true,
+      mcpServer: { name: "t3-code", source: "dynamic" },
+      sandboxPolicy: {
+        type: "readOnly" as const,
+        access: { type: "fullAccess" as const },
+        networkAccess: false,
+      },
+    },
+    {
+      label: "explicit approvalPolicy",
+      toolName: "mcp__t3-code__delegate_task",
+      toolInput: { task: "Inspect callers" },
+      registerT3Mcp: true,
+      mcpServer: { name: "t3-code", source: "dynamic" },
+      approvalPolicy: "on-request" as const,
+    },
+  ])(
+    "still prompts in Plan mode for $label",
+    ({
+      toolName,
+      toolInput,
+      registerT3Mcp,
+      mcpServer,
+      matchedAskRule,
+      requiresUserInteraction,
+      serverPolicyAskOnly,
+      sandboxPolicy,
+      approvalPolicy,
+    }) =>
+      Effect.gen(function* () {
+        const h = yield* makeClaudeHarness({
+          runtimePolicy: {
+            runtimeMode: "full-access",
+            interactionMode: "plan",
+            ...(sandboxPolicy === undefined ? {} : { sandboxPolicy }),
+            ...(approvalPolicy === undefined ? {} : { approvalPolicy }),
+          },
+        });
+        if (registerT3Mcp) {
+          yield* (yield* McpProviderSessions.McpProviderSessions).set(
+            makeMcpSession(h.threadId, { browserToolsAvailable: false }),
+          );
+        }
+        yield* h.startTurn("Investigate before implementing.");
+
+        const perm = yield* h.claude
+          .requestToolPermission({
+            toolName,
+            toolInput,
+            toolUseID: "tool-plan-guarded",
+            mcpServer,
+            ...(matchedAskRule === undefined ? {} : { matchedAskRule }),
+            ...(requiresUserInteraction === undefined ? {} : { requiresUserInteraction }),
+            ...(serverPolicyAskOnly === undefined ? {} : { serverPolicyAskOnly }),
+          })
+          .pipe(Effect.forkScoped);
+        const first = yield* Effect.raceFirst(
+          h.harness.awaitRequest().pipe(Effect.map((req) => ({ type: "request", req }) as const)),
+          Fiber.join(perm).pipe(Effect.map((result) => ({ type: "decision", result }) as const)),
+        );
+        assert.equal(first.type, "request");
+        if (first.type !== "request") return;
+        const findApprovalItem = () =>
+          h.harness
+            .eventsOf("turn_item.updated")
+            .find(
+              (event) =>
+                event.turnItem.type === "approval_request" &&
+                event.turnItem.requestId === first.req.id,
+            );
+        yield* h.harness.awaitMatchingEvent(
+          () => findApprovalItem() !== undefined,
+          "plan approval_request turn item",
+        );
+        const approvalItem = findApprovalItem();
+        assert.isDefined(approvalItem);
+        if (approvalItem?.turnItem.type === "approval_request") {
+          assert.deepEqual(approvalItem.turnItem.options, [
+            { decision: "decline", label: "Decline" },
+            { decision: "accept", label: "Approve" },
+          ]);
+        }
+        yield* h.runtime.respondToRuntimeRequest({
+          requestId: first.req.id,
+          decision: "acceptForSession",
+        });
+        const result = yield* Fiber.join(perm);
+        assert.equal(result?.behavior, "allow");
+        if (result?.behavior === "allow") {
+          assert.equal(result.decisionClassification, "user_temporary");
+          assert.isUndefined(result.updatedPermissions);
+        }
+      }).pipe(Effect.provide(layerAdapterTest)),
+  );
+
+  it.effect("denies Plan delegate_task without asking when approvalPolicy is never", () =>
+    Effect.gen(function* () {
+      const h = yield* makeClaudeHarness({
+        runtimePolicy: {
+          runtimeMode: "full-access",
+          interactionMode: "plan",
+          approvalPolicy: "never",
+        },
+      });
+      yield* (yield* McpProviderSessions.McpProviderSessions).set(
+        makeMcpSession(h.threadId, { browserToolsAvailable: false }),
+      );
+      yield* h.startTurn("Investigate before implementing.");
+
+      const perm = yield* h.claude
+        .requestToolPermission({
+          toolName: "mcp__t3-code__delegate_task",
+          toolInput: { task: "Inspect callers" },
+          toolUseID: "tool-plan-delegate-never",
+          mcpServer: { name: "t3-code", source: "dynamic" },
+        })
+        .pipe(Effect.forkScoped);
+      const first = yield* Effect.raceFirst(
+        h.harness.awaitRequest().pipe(Effect.map((req) => ({ type: "request", req }) as const)),
+        Fiber.join(perm).pipe(Effect.map((result) => ({ type: "decision", result }) as const)),
+      );
+      assert.equal(first.type, "decision");
+      if (first.type === "decision") assert.equal(first.result?.behavior, "deny");
     }).pipe(Effect.provide(layerAdapterTest)),
   );
 

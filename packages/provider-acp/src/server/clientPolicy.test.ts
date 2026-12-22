@@ -170,6 +170,89 @@ describe("acpPermissionDisposition", () => {
     }
   });
 
+  it("plan mode denies mutations across all runtime modes, allows reads, and never auto-allows execution", () => {
+    for (const runtimeMode of [
+      "full-access",
+      "auto",
+      "auto-accept-edits",
+      "approval-required",
+    ] as const) {
+      const planPolicy: AcpRuntimePolicy = {
+        runtimeMode,
+        interactionMode: "plan",
+        cwd,
+      };
+      for (const kind of ["edit", "delete", "move"] as const) {
+        assert.equal(
+          acpPermissionDisposition(planPolicy, permissionRequest(kind, [{ path: "src/a.ts" }])),
+          "deny",
+        );
+        assert.equal(
+          acpPermissionDisposition(
+            { ...planPolicy, sandboxPolicy: { type: "dangerFullAccess" } },
+            permissionRequest(kind, [{ path: "src/a.ts" }]),
+          ),
+          "deny",
+        );
+      }
+      for (const kind of ["read", "search", "think"] as const) {
+        assert.equal(acpPermissionDisposition(planPolicy, permissionRequest(kind)), "allow");
+      }
+      for (const kind of ["execute", "fetch", "other"] as const) {
+        assert.equal(acpPermissionDisposition(planPolicy, permissionRequest(kind)), "ask");
+        assert.equal(
+          acpPermissionDisposition(
+            { ...planPolicy, sandboxPolicy: { type: "dangerFullAccess" } },
+            permissionRequest(kind),
+          ),
+          "ask",
+        );
+        assert.equal(
+          acpPermissionDisposition(
+            { ...planPolicy, approvalPolicy: "never" },
+            permissionRequest(kind),
+          ),
+          "deny",
+        );
+        assert.equal(
+          acpPermissionDisposition(
+            { ...planPolicy, sandboxPolicy: { type: "readOnly" } },
+            permissionRequest(kind),
+          ),
+          "deny",
+        );
+      }
+      const commandRequest: EffectAcpSchema.RequestPermissionRequest = {
+        ...permissionRequest("read"),
+        subject: { type: "command", command: "ls", cwd },
+      };
+      assert.equal(acpPermissionDisposition(planPolicy, commandRequest), "ask");
+      assert.equal(
+        acpPermissionDisposition({ ...planPolicy, approvalPolicy: "never" }, commandRequest),
+        "deny",
+      );
+      assert.equal(
+        acpPermissionDisposition(
+          { ...planPolicy, sandboxPolicy: { type: "readOnly" } },
+          commandRequest,
+        ),
+        "deny",
+      );
+    }
+    assert.equal(
+      acpPermissionDisposition(
+        {
+          runtimeMode: "full-access",
+          interactionMode: "plan",
+          cwd,
+          sandboxPolicy: { type: "unknownSandbox" },
+        },
+        permissionRequest("read"),
+      ),
+      "deny",
+    );
+  });
+
   it("asks about a file change whose path may mean another file to the agent", () => {
     const autoAcceptEdits: AcpRuntimePolicy = { runtimeMode: "auto-accept-edits", cwd };
     const edit = (path: unknown) =>
@@ -435,6 +518,44 @@ describe("acpMcpToolApprovalElicitationDisposition", () => {
         _meta: { codex_approval_kind: "mcp_tool_call" },
       }),
     );
+    for (const runtimeMode of [
+      "full-access",
+      "auto",
+      "auto-accept-edits",
+      "approval-required",
+    ] as const) {
+      assert.equal(
+        acpMcpToolApprovalElicitationDisposition(
+          { runtimeMode, interactionMode: "plan", cwd: process.cwd() },
+          tagged,
+        ),
+        "ask",
+      );
+      assert.equal(
+        acpMcpToolApprovalElicitationDisposition(
+          {
+            runtimeMode,
+            interactionMode: "plan",
+            cwd: process.cwd(),
+            approvalPolicy: "never",
+          },
+          tagged,
+        ),
+        "deny",
+      );
+      assert.equal(
+        acpMcpToolApprovalElicitationDisposition(
+          {
+            runtimeMode,
+            interactionMode: "plan",
+            cwd: process.cwd(),
+            sandboxPolicy: { type: "readOnly" },
+          },
+          tagged,
+        ),
+        "deny",
+      );
+    }
   });
 });
 
@@ -446,6 +567,38 @@ describe("client terminal disposition", () => {
     assert.equal(acpClientExecuteDisposition({ runtimeMode: "auto-accept-edits", cwd }), "ask");
     assert.equal(acpClientExecuteDisposition({ runtimeMode: "auto", cwd }), "allow");
     assert.equal(acpClientExecuteDisposition({ runtimeMode: "full-access", cwd }), "allow");
+  });
+
+  it("never auto-allows client terminals in plan mode", () => {
+    for (const runtimeMode of [
+      "full-access",
+      "auto",
+      "auto-accept-edits",
+      "approval-required",
+    ] as const) {
+      assert.equal(
+        acpClientExecuteDisposition({ runtimeMode, interactionMode: "plan", cwd }),
+        "ask",
+      );
+      assert.equal(
+        acpClientExecuteDisposition({
+          runtimeMode,
+          interactionMode: "plan",
+          cwd,
+          approvalPolicy: "never",
+        }),
+        "deny",
+      );
+      assert.equal(
+        acpClientExecuteDisposition({
+          runtimeMode,
+          interactionMode: "plan",
+          cwd,
+          sandboxPolicy: { type: "readOnly" },
+        }),
+        "deny",
+      );
+    }
   });
 
   it("denies terminals under explicit read-only and workspace-write sandboxes", () => {

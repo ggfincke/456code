@@ -194,6 +194,218 @@ describe("MuseAdapter", () => {
     }).pipe(Effect.scoped, Effect.provide(MUSE_TEST_LAYER)),
   );
 
+  it.effect(
+    "pins Plan mode to ask-me permissions, sandboxed host launch, and read-only instructions",
+    () =>
+      Effect.gen(function* () {
+        for (const runtimeMode of ["full-access", "auto"] as const) {
+          const launchedModes: Array<string | undefined> = [];
+          const fresh = yield* makeMuse();
+          const { thread } = yield* openMuse(fresh, {
+            runtimePolicy: { runtimeMode, interactionMode: "plan" },
+            adapterOverrides: {
+              createHost: async (options) => {
+                launchedModes.push(options.runtimeMode);
+                fresh.observeProcessExit(options.onProcessExit);
+                return fresh.host;
+              },
+            },
+          });
+          const started = yield* fresh.takeCall("session/start");
+          assert.deepStrictEqual(launchedModes, ["approval-required"]);
+          assert.strictEqual(started.params.permissionProfile, ":ask-me");
+          assert.strictEqual(started.params.approvalMode, "promptUnmatched");
+          yield* thread.startTurn("Hello Muse");
+          const turn = yield* fresh.takeCall("turn/start");
+          assert.include(JSON.stringify(turn.params.input), "## 456code interaction mode: Plan");
+
+          const saved = yield* makeMuse();
+          yield* openMuse(saved, {
+            initialNativeThreadId: "saved-session",
+            runtimePolicy: { runtimeMode, interactionMode: "plan" },
+            adapterOverrides: {
+              createHost: async (options) => {
+                launchedModes.push(options.runtimeMode);
+                saved.observeProcessExit(options.onProcessExit);
+                return saved.host;
+              },
+            },
+          });
+          const resumed = yield* saved.takeCall("session/resume");
+          assert.strictEqual(resumed.params.permissionProfile, ":ask-me");
+          const mode = yield* saved.takeCall("session/setApprovalMode");
+          assert.strictEqual(mode.params.mode, "promptUnmatched");
+          assert.deepStrictEqual(launchedModes, ["approval-required", "approval-required"]);
+        }
+      }).pipe(Effect.scoped, Effect.provide(MUSE_TEST_LAYER)),
+  );
+
+  it.effect(
+    "auto-declines file write approvals in Plan mode while surfacing file reads and shell commands",
+    () =>
+      Effect.gen(function* () {
+        const fake = yield* makeMuse();
+        const { harness, thread } = yield* openMuse(fake, {
+          runtimePolicy: { runtimeMode: "full-access", interactionMode: "plan" },
+        });
+        const { nativeId } = yield* startTurn(thread, fake);
+        const fileWrite = {
+          ...approval(nativeId),
+          approvalId: "approval-write",
+          currentRequirementId: { approvalId: "approval-write", sourceIndex: 0 },
+          subject: { kind: "fileAccess", access: "write", path: "src/app.ts" },
+        };
+        const beforeWrite = harness.events().length;
+        yield* fake.emit("approval/requested", fileWrite);
+        const writeDecision = yield* fake.takeCall("approval/decide");
+        assert.strictEqual(writeDecision.params.approvalId, "approval-write");
+        assert.strictEqual(writeDecision.params.choiceId, "deny");
+        assert.deepStrictEqual(
+          harness
+            .events()
+            .slice(beforeWrite)
+            .filter(
+              (event) =>
+                event.type === "runtime_request.updated" || event.type === "turn_item.updated",
+            ),
+          [],
+        );
+        const snapshot = yield* harness.session.readThreadSnapshot!({
+          providerThread: thread.currentProviderThread(),
+        });
+        assert.deepStrictEqual(snapshot.runtimeRequests, []);
+        yield* fake.emit("approval/resolved", {
+          approvalId: "approval-write",
+          turnId: nativeId,
+          decision: "denied",
+        });
+        const resolvedWrite = yield* harness.awaitEventOf(
+          "runtime_request.updated",
+          (event) =>
+            event.runtimeRequest.nativeRequestRef?.nativeId === "approval-write" &&
+            event.runtimeRequest.status === "resolved",
+        );
+        assert.strictEqual(resolvedWrite.runtimeRequest.kind, "file-change");
+        assert.strictEqual(resolvedWrite.runtimeRequest.decision, "decline");
+
+        const childWrite = {
+          ...fileWrite,
+          approvalId: "approval-child-write",
+          turnId: "child-run-1",
+          currentRequirementId: { approvalId: "approval-child-write", sourceIndex: 0 },
+          subagentOrigin: { subagentId: "a7" },
+        };
+        yield* fake.emit("approval/requested", childWrite);
+        const childWriteDecision = yield* fake.takeCall("approval/decide");
+        assert.strictEqual(childWriteDecision.params.approvalId, "approval-child-write");
+        assert.strictEqual(childWriteDecision.params.choiceId, "deny");
+        yield* fake.emit("approval/resolved", {
+          approvalId: "approval-child-write",
+          turnId: "child-run-1",
+          subagentOrigin: { subagentId: "a7" },
+          decision: "denied",
+        });
+        yield* harness.awaitEventOf(
+          "runtime_request.updated",
+          (event) =>
+            event.runtimeRequest.nativeRequestRef?.nativeId === "approval-child-write" &&
+            event.runtimeRequest.status === "resolved",
+        );
+
+        const decideCountBeforePrompts = fake.calls.filter(
+          (call) => call.method === "approval/decide",
+        ).length;
+        const fileRead = {
+          ...approval(nativeId),
+          approvalId: "approval-read",
+          currentRequirementId: { approvalId: "approval-read", sourceIndex: 0 },
+          subject: { kind: "fileAccess", access: "read", path: "README.md" },
+        };
+        yield* fake.emit("approval/requested", fileRead);
+        const pendingRead = yield* harness.awaitEventOf(
+          "runtime_request.updated",
+          (event) =>
+            event.runtimeRequest.nativeRequestRef?.nativeId === "approval-read" &&
+            event.runtimeRequest.status === "pending",
+        );
+        assert.strictEqual(pendingRead.runtimeRequest.kind, "file-read");
+
+        yield* fake.emit("approval/requested", approval(nativeId));
+        const pendingShell = yield* harness.awaitEventOf(
+          "runtime_request.updated",
+          (event) =>
+            event.runtimeRequest.nativeRequestRef?.nativeId === "approval-1" &&
+            event.runtimeRequest.status === "pending",
+        );
+        assert.strictEqual(pendingShell.runtimeRequest.kind, "command");
+
+        const childShell = {
+          ...approval("child-run-2"),
+          approvalId: "approval-child-shell",
+          currentRequirementId: { approvalId: "approval-child-shell", sourceIndex: 0 },
+          subagentOrigin: { subagentId: "a8" },
+        };
+        yield* fake.emit("approval/requested", childShell);
+        const pendingChildShell = yield* harness.awaitEventOf(
+          "runtime_request.updated",
+          (event) =>
+            event.runtimeRequest.nativeRequestRef?.nativeId === "approval-child-shell" &&
+            event.runtimeRequest.status === "pending",
+        );
+        assert.strictEqual(pendingChildShell.runtimeRequest.kind, "command");
+        yield* Effect.yieldNow;
+        assert.strictEqual(
+          fake.calls.filter((call) => call.method === "approval/decide").length,
+          decideCountBeforePrompts,
+        );
+      }).pipe(Effect.scoped, Effect.provide(MUSE_TEST_LAYER)),
+  );
+
+  it.effect(
+    "restarts the host with updated permissions when switching between plan and default modes",
+    () =>
+      Effect.gen(function* () {
+        const planHost = yield* makeMuse("plan");
+        const defaultHost = yield* makeMuse("default");
+        const launchedModes: Array<string | undefined> = [];
+        let hostIndex = 0;
+        const { thread } = yield* openMuse(planHost, {
+          replacement: defaultHost,
+          runtimePolicy: { runtimeMode: "full-access", interactionMode: "plan" },
+          adapterOverrides: {
+            createHost: async (options) => {
+              launchedModes.push(options.runtimeMode);
+              const selected = hostIndex++ === 0 ? planHost : defaultHost;
+              selected.observeProcessExit(options.onProcessExit);
+              return selected.host;
+            },
+          },
+        });
+        const first = yield* startTurn(thread, planHost);
+        yield* planHost.emit("turn/completed", { turnId: first.nativeId, terminal: "completed" });
+        yield* first.turn.awaitTerminal();
+
+        yield* thread.startTurn("Implement it", {
+          runtimePolicy: { runtimeMode: "full-access", interactionMode: "default" },
+        });
+        const resumed = yield* defaultHost.takeCall("session/resume");
+        assert.strictEqual(
+          resumed.params.sessionId,
+          thread.currentProviderThread().nativeThreadRef?.nativeId,
+        );
+        assert.strictEqual(resumed.params.permissionProfile, ":unrestricted");
+        const mode = yield* defaultHost.takeCall("session/setApprovalMode");
+        assert.strictEqual(mode.params.mode, "allowAll");
+        const secondTurn = yield* defaultHost.takeCall("turn/start");
+        assert.notInclude(
+          JSON.stringify(secondTurn.params.input),
+          "## 456code interaction mode: Plan",
+        );
+        assert.strictEqual(planHost.closeCount(), 1);
+        assert.deepStrictEqual(launchedModes, ["approval-required", "full-access"]);
+      }).pipe(Effect.scoped, Effect.provide(MUSE_TEST_LAYER)),
+  );
+
   it.effect("retries a missing native session with a cleared ref on the same healthy host", () =>
     Effect.gen(function* () {
       const now = yield* DateTime.now;
