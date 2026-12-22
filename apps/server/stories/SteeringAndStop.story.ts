@@ -620,7 +620,7 @@ describe("Regressions: Steering & Stop Safety", () => {
       Story.when(Thread.send(target, text, { ...agent, linkedSender }));
     return story(
       Story.runningTurn(target, "first"),
-      send("/context"),
+      send("/compact"),
       send("same sender", { ...sender, title: "Renamed" }),
       Story.runs(target, ["running", "queued", "queued"]),
 
@@ -631,7 +631,7 @@ describe("Regressions: Steering & Stop Safety", () => {
       Story.call(Provider.steerTurn, { threadId: target, text: /other environment$/ }),
       Story.succeed(Provider.steerTurn),
 
-      Story.when(Thread.send(target, "/help", agent)),
+      Story.when(Thread.send(target, "/logout", agent)),
       Story.when(Thread.send(target, "unknown sender", agent)),
       Story.runs(target, ["running", "queued", "queued", "queued", "queued"]),
     );

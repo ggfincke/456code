@@ -208,6 +208,10 @@ function selectOpenCodeRuntimeAdapter(input: {
     }),
     planSelectionTransition: (transition) =>
       Effect.flatMap(hot, (adapter) => adapter.planSelectionTransition(transition)),
+    needsOwnTurn: (request) =>
+      Effect.flatMap(hot, (adapter) =>
+        adapter.needsOwnTurn ? adapter.needsOwnTurn(request) : Effect.succeed(false),
+      ),
     openSession: (session) =>
       Effect.flatMap(pick(input.resolve), (adapter) => adapter.openSession(session)),
   };
@@ -376,6 +380,7 @@ export const OpenCodeDriver: ProviderDriver<
     const openCodeV1Adapter = yield* makeLazyProviderAdapter({
       instanceId,
       driver: DRIVER_KIND,
+      hasNeedsOwnTurn: true,
       getCapabilities: () => Effect.succeed(OpenCodeProviderCapabilities),
       planSelectionTransition: () => Effect.succeed(turnScopedSelectionTransition()),
       loadModule: () => import("./adapter.ts"),
@@ -416,6 +421,7 @@ export const OpenCodeDriver: ProviderDriver<
     const openCodeV2Adapter = yield* makeLazyProviderAdapter({
       instanceId,
       driver: DRIVER_KIND,
+      hasNeedsOwnTurn: true,
       getCapabilities: () => Effect.succeed(OpenCode2ProviderCapabilities),
       planSelectionTransition: () => Effect.succeed(turnScopedSelectionTransition()),
       loadModule: () => import("./v2/adapter.ts"),

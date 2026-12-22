@@ -75,6 +75,7 @@ import { buildRuntimeInstructions } from "@t3tools/provider-core/server/runtimeI
 import { t3OrchestrationSystemPrompt } from "@t3tools/provider-core/server/orchestrationInstructions";
 import { splitsSurrogatePair } from "@t3tools/shared/assistantCitations";
 import { SKILL_MENTION_PATTERN } from "@t3tools/shared/composerInlineTokens";
+import { parseLeadingSlashCommandName } from "@t3tools/shared/composerTrigger";
 import { HTML_RENDER_TOOL_NAME } from "@t3tools/shared/htmlRender";
 import {
   htmlRenderFromToolItem,
@@ -838,6 +839,8 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
     return yield* Deferred.await(lent);
   });
 
+  const knownNonSkillCommands = new Map<string, ReadonlySet<string>>();
+
   const openSession = Effect.fn("OpenCode2Adapter.openSession")(function* (
     input: Parameters<ProviderAdapter.ProviderAdapter["Service"]["openSession"]>[0],
     initial: {
@@ -860,6 +863,32 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
     };
     let client = connection.client;
     const sessionScope = yield* Effect.scope;
+    let sessionClosed = false;
+    const sessionKnownNonSkillCommands = new Map<string, ReadonlySet<string>>();
+    const rememberNonSkillCommands = (providerThreadId: string, commands: ReadonlySet<string>) => {
+      if (sessionClosed) return;
+      knownNonSkillCommands.set(providerThreadId, commands);
+      sessionKnownNonSkillCommands.set(providerThreadId, commands);
+    };
+    const forgetNonSkillCommands = (providerThreadId: string) => {
+      const commands = sessionKnownNonSkillCommands.get(providerThreadId);
+      if (commands === undefined) return;
+      sessionKnownNonSkillCommands.delete(providerThreadId);
+      if (knownNonSkillCommands.get(providerThreadId) === commands) {
+        knownNonSkillCommands.delete(providerThreadId);
+      }
+    };
+    yield* Effect.addFinalizer(() =>
+      Effect.sync(() => {
+        sessionClosed = true;
+        for (const [providerThreadId, commands] of sessionKnownNonSkillCommands) {
+          if (knownNonSkillCommands.get(providerThreadId) === commands) {
+            knownNonSkillCommands.delete(providerThreadId);
+          }
+        }
+        sessionKnownNonSkillCommands.clear();
+      }),
+    );
     const platform = yield* HostProcess.Platform;
     const directoryKey = (directory: string) => {
       const normalized =
@@ -5210,12 +5239,15 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
       yield* stopStrays(state);
     });
 
-    const listSkills = (location: { readonly directory: string }) =>
+    const readSkills = (location: { readonly directory: string }) =>
       client.skill.list({ location }).pipe(
         Effect.timeout(INVENTORY_TIMEOUT),
         Effect.map((list) => new Set<string>(list.data.map((skill) => skill.id))),
-        Effect.orElseSucceed(() => new Set<string>()),
+        Effect.orElseSucceed(() => undefined),
       );
+
+    const listSkills = (location: { readonly directory: string }) =>
+      readSkills(location).pipe(Effect.map((skills) => skills ?? new Set<string>()));
 
     // A directory OpenCode is still scanning lists none or some of its skills.
     // OpenCode 2.2.5 answers its model list only once the scan has ended (observed, not documented).
@@ -5681,7 +5713,14 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
                     }),
                   },
                   "broken",
-                ).pipe(Effect.andThen(Effect.sync(() => threads.delete(sessionId)))),
+                ).pipe(
+                  Effect.andThen(
+                    Effect.sync(() => {
+                      threads.delete(sessionId);
+                      forgetNonSkillCommands(state.providerThread.id);
+                    }),
+                  ),
+                ),
             }),
             Effect.tapError((cause) =>
               state.active === turn
@@ -5729,6 +5768,53 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
           }
           const inboxID = steerPromptId(sessionId, steerInput.message.messageId);
           if (turn.settledInbox.has(inboxID)) return;
+          const location = { directory: directoryOf(turn.input.runtimePolicy.cwd) };
+          const leadingCommand = parseLeadingSlashCommandName(steerInput.message);
+          let leadingSkill: string | undefined;
+          if (leadingCommand !== null) {
+            const [commands, knownSkills] = yield* Effect.all(
+              [
+                client.command.list({ location }).pipe(
+                  Effect.timeout(INVENTORY_TIMEOUT),
+                  Effect.map((list) => list.data),
+                  Effect.orElseSucceed(() => undefined),
+                ),
+                readSkills(location),
+              ],
+              { concurrency: "unbounded" },
+            );
+            let nonSkillCommands: ReadonlySet<string> | undefined;
+            // Only overwrite the cache when we can separate commands from skills without guessing.
+            if (commands !== undefined && (knownSkills !== undefined || commands.length === 0)) {
+              nonSkillCommands = new Set(
+                commands.map((entry) => entry.name).filter((name) => !knownSkills?.has(name)),
+              );
+              if (threads.get(sessionId) === state) {
+                rememberNonSkillCommands(steerInput.providerThread.id, nonSkillCommands);
+              }
+            } else {
+              nonSkillCommands = knownNonSkillCommands.get(steerInput.providerThread.id);
+            }
+            if (
+              !(knownSkills?.has(leadingCommand) ?? false) &&
+              (nonSkillCommands?.has(leadingCommand) ?? false) &&
+              (commands === undefined || commands.some((entry) => entry.name === leadingCommand))
+            ) {
+              return yield* new ProviderAdapter.ProviderAdapterSteerDeclinedError({
+                driver: OPENCODE_PROVIDER,
+                providerThreadId: steerInput.providerThread.id,
+                providerTurnId: steerInput.providerTurnId,
+              });
+            }
+            if (knownSkills?.has(leadingCommand)) leadingSkill = leadingCommand;
+            if (turn.settledInbox.has(inboxID)) return;
+            if (state.active !== turn || turn.interrupted) {
+              return yield* new ProviderAdapter.ProviderAdapterProtocolError({
+                driver: OPENCODE_PROVIDER,
+                detail: `OpenCode turn ${steerInput.providerTurnId} is not active`,
+              });
+            }
+          }
           const steer = {
             type: "steer.updated",
             driver,
@@ -5757,10 +5843,11 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
                 resolveExtractedTextPath: host.resolveExtractedTextPath,
               }),
             );
-            const skills = yield* skillsMentioned(
-              { directory: directoryOf(turn.input.runtimePolicy.cwd) },
-              steerInput.message.text,
-            );
+            const mentioned = yield* skillsMentioned(location, steerInput.message.text);
+            const skills =
+              leadingSkill === undefined || mentioned.includes(leadingSkill)
+                ? mentioned
+                : [leadingSkill, ...mentioned];
             return { files, messageText, skills };
           }).pipe(
             Effect.onInterrupt(() =>
@@ -5987,6 +6074,7 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
           return;
         }
         threads.delete(nativeId);
+        forgetNonSkillCommands(state.providerThread.id);
         for (const [child, owner] of childOwners) {
           if (owner !== state) continue;
           childOwners.delete(child);
@@ -6251,6 +6339,24 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
     }),
     planSelectionTransition: Effect.fn("OpencodeAdapter.planSelectionTransition")(function () {
       return Effect.succeed(turnScopedSelectionTransition());
+    }),
+    needsOwnTurn: Effect.fn("OpenCode2Adapter.needsOwnTurn")(function ({
+      text,
+      attachments,
+      providerThreadId,
+    }: {
+      readonly text: string;
+      readonly attachments?: ReadonlyArray<ChatAttachment>;
+      readonly providerThreadId: string;
+    }) {
+      const commandName = parseLeadingSlashCommandName({
+        text,
+        attachments: attachments ?? [],
+      });
+      return Effect.succeed(
+        commandName !== null &&
+          (knownNonSkillCommands.get(providerThreadId)?.has(commandName) ?? false),
+      );
     }),
     // The session borrows the instance's server for as long as it is open, so a
     // spawned server is not idle-stopped under a long tool call.

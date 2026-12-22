@@ -12,8 +12,10 @@ import type {
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import { getModelSelectionStringOptionValue, trimMessageText } from "@t3tools/shared/model";
+import { parseLeadingSlashCommandName } from "@t3tools/shared/composerTrigger";
 import { causeErrorTag } from "@t3tools/shared/observability";
 import {
+  type ChatAttachment,
   defaultInstanceIdForDriver,
   type ModelSelection,
   type OrchestrationV2AppThread,
@@ -1178,6 +1180,8 @@ export const makeOpenCodeAdapter = Effect.fn("makeOpenCodeAdapter")(function* (
     return openCodePermissionRules(policy, tools?.disabledSkills);
   });
 
+  const knownNonSkillCommands = new Map<string, ReadonlySet<string>>();
+
   return ProviderAdapter.ProviderAdapter.of({
     instanceId: options.instanceId,
     driver: OPENCODE_PROVIDER,
@@ -1187,6 +1191,24 @@ export const makeOpenCodeAdapter = Effect.fn("makeOpenCodeAdapter")(function* (
     }),
     planSelectionTransition: Effect.fn("OpencodeAdapter.planSelectionTransition")(function () {
       return Effect.succeed(turnScopedSelectionTransition());
+    }),
+    needsOwnTurn: Effect.fn("OpencodeAdapter.needsOwnTurn")(function ({
+      text,
+      attachments,
+      providerThreadId,
+    }: {
+      readonly text: string;
+      readonly attachments?: ReadonlyArray<ChatAttachment>;
+      readonly providerThreadId: string;
+    }) {
+      const commandName = parseLeadingSlashCommandName({
+        text,
+        attachments: attachments ?? [],
+      });
+      return Effect.succeed(
+        commandName !== null &&
+          (knownNonSkillCommands.get(providerThreadId)?.has(commandName) ?? false),
+      );
     }),
     openSession: Effect.fn("OpenCodeAdapter.openSession")(
       function* (input: ProviderAdapter.ProviderAdapterOpenSessionInput) {
@@ -1361,6 +1383,15 @@ export const makeOpenCodeAdapter = Effect.fn("makeOpenCodeAdapter")(function* (
         // oxlint-disable-next-line effecttsgo/abort-controller-in-effect -- Session closure aborts this stream independently of the creation fiber.
         const abortController = new AbortController();
         let closing = false;
+        const sessionKnownNonSkillCommands = new Map<string, ReadonlySet<string>>();
+        const rememberNonSkillCommands = (
+          providerThreadId: string,
+          commands: ReadonlySet<string>,
+        ) => {
+          if (closing) return;
+          knownNonSkillCommands.set(providerThreadId, commands);
+          sessionKnownNonSkillCommands.set(providerThreadId, commands);
+        };
         let hasConnected = false;
         // Orders native events with turn installation, so a held wake replays before later events.
         const eventPermit = Semaphore.makeUnsafe(1);
@@ -3585,6 +3616,12 @@ export const makeOpenCodeAdapter = Effect.fn("makeOpenCodeAdapter")(function* (
           scope,
           Effect.sync(() => {
             closing = true;
+            for (const [providerThreadId, commands] of sessionKnownNonSkillCommands) {
+              if (knownNonSkillCommands.get(providerThreadId) === commands) {
+                knownNonSkillCommands.delete(providerThreadId);
+              }
+            }
+            sessionKnownNonSkillCommands.clear();
             for (const state of threads.values()) state.wake = null;
           }),
         );
@@ -3780,6 +3817,7 @@ export const makeOpenCodeAdapter = Effect.fn("makeOpenCodeAdapter")(function* (
           },
           abortController: AbortController,
           messageText: string,
+          allowSlashCommand = true,
         ) {
           const sendIfLive =
             <A>(send: (signal: AbortSignal) => Promise<A>) =>
@@ -3803,7 +3841,9 @@ export const makeOpenCodeAdapter = Effect.fn("makeOpenCodeAdapter")(function* (
             ...payloadWithoutVariant,
             ...(selectedVariant === undefined ? {} : { variant: selectedVariant }),
           };
-          const match = messageText.trim().match(/^\/(\S+)(?:\s+([\s\S]*))?$/);
+          const match = allowSlashCommand
+            ? messageText.trim().match(/^\/(\S+)(?:\s+([\s\S]*))?$/)
+            : null;
           const command = match
             ? (yield* OpenCodeRuntime.loadOpenCodeCommands(client, abortController.signal).pipe(
                 Effect.timeout("10 seconds"),
@@ -4939,6 +4979,34 @@ export const makeOpenCodeAdapter = Effect.fn("makeOpenCodeAdapter")(function* (
                   `OpenCode model '${turn.modelSelection.model}' must use provider/model format`,
                 );
               }
+              const leadingCommand = parseLeadingSlashCommandName(steerInput.message);
+              if (leadingCommand !== null) {
+                const commands = yield* OpenCodeRuntime.loadOpenCodeCommands(client).pipe(
+                  Effect.timeout("10 seconds"),
+                  Effect.orElseSucceed(() => undefined),
+                );
+                let nonSkillCommands: ReadonlySet<string> | undefined;
+                if (commands !== undefined) {
+                  nonSkillCommands = new Set(
+                    commands.filter((entry) => entry.source !== "skill").map((entry) => entry.name),
+                  );
+                  rememberNonSkillCommands(steerInput.providerThread.id, nonSkillCommands);
+                } else {
+                  nonSkillCommands = knownNonSkillCommands.get(steerInput.providerThread.id);
+                }
+                if (nonSkillCommands?.has(leadingCommand)) {
+                  return yield* new ProviderAdapter.ProviderAdapterSteerDeclinedError({
+                    driver: OPENCODE_PROVIDER,
+                    providerThreadId: steerInput.providerThread.id,
+                    providerTurnId: steerInput.providerTurnId,
+                  });
+                }
+                if (state.activeTurn !== turn || turn.interrupted || turn.finalized) {
+                  return yield* protocolError(
+                    `OpenCode turn ${steerInput.providerTurnId} is not active`,
+                  );
+                }
+              }
               const text = trimMessageText(
                 yield* providerMessageTextWithAttachmentPaths({
                   text: steerInput.message.text,
@@ -5012,6 +5080,7 @@ export const makeOpenCodeAdapter = Effect.fn("makeOpenCodeAdapter")(function* (
                 },
                 admissionAbortController!,
                 steerInput.message.text,
+                false,
               ).pipe(
                 Effect.tapError((error) => {
                   if (!promptAdmissionIsCurrent(state, turn, generation)) return Effect.void;
@@ -5037,14 +5106,15 @@ export const makeOpenCodeAdapter = Effect.fn("makeOpenCodeAdapter")(function* (
             },
             (effect, steerInput) =>
               effect.pipe(
-                Effect.mapError(
-                  (cause) =>
-                    new ProviderAdapter.ProviderAdapterSteerRunError({
-                      driver: OPENCODE_PROVIDER,
-                      providerThreadId: steerInput.providerThread.id,
-                      providerTurnId: steerInput.providerTurnId,
-                      cause,
-                    }),
+                Effect.mapError((cause) =>
+                  cause._tag === "ProviderAdapterSteerDeclinedError"
+                    ? cause
+                    : new ProviderAdapter.ProviderAdapterSteerRunError({
+                        driver: OPENCODE_PROVIDER,
+                        providerThreadId: steerInput.providerThread.id,
+                        providerTurnId: steerInput.providerTurnId,
+                        cause,
+                      }),
                 ),
               ),
           ),

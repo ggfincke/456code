@@ -232,6 +232,26 @@ export function isSlashCommand(message: {
   return message.attachments.length === 0 && /^\/[\w:-]+(?:\s|$)/u.test(message.text.trim());
 }
 
+/** Leading slash command name on an attachment-free message, or null for prose or paths like `/src/a.ts`. */
+export function parseLeadingSlashCommandName(message: {
+  readonly text: string;
+  readonly attachments: ReadonlyArray<unknown>;
+}): string | null {
+  if (message.attachments.length !== 0) return null;
+  const match = /^\/([\w][\w.:-]*)(?:\s|$)/u.exec(message.text.trim());
+  return match?.[1] ?? null;
+}
+
+/** `/compact` (with optional instructions) or `/logout` without attachments: must run as its own turn. */
+export function isMaintenanceSlashCommand(message: {
+  readonly text: string;
+  readonly attachments: ReadonlyArray<unknown>;
+}): boolean {
+  if (message.attachments.length !== 0) return false;
+  const trimmed = message.text.trim();
+  return /^\/compact(?:\s|$)/i.test(trimmed) || /^\/logout$/i.test(trimmed);
+}
+
 /** `/clear` as the whole message arms a fresh session instead of sending. */
 export function isClearComposerCommand(text: string): boolean {
   return /^\/clear\s*$/i.test(text.trim());

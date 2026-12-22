@@ -1060,10 +1060,11 @@ export class ProviderAdapter extends Context.Service<
     ) => Effect.Effect<ProviderSelectionTransitionPlan, ProviderAdapterError>;
     /**
      * True when `steerTurn` on the provider thread's running turn would decline this text, so
-     * promoting it can only run it next. Runs inside a command decision, so it must not do I/O.
+     * sending or promoting it can only run it next. Runs inside a command decision, so it must not do I/O.
      */
     readonly needsOwnTurn?: (input: {
       readonly text: string;
+      readonly attachments?: ReadonlyArray<ChatAttachment>;
       readonly providerThreadId: ProviderThreadId;
     }) => Effect.Effect<boolean>;
     readonly openSession: (
