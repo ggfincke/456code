@@ -250,6 +250,199 @@ describe("Antigravity Auto", () => {
   );
 });
 
+describe("Antigravity Plan", () => {
+  const mcpRequest = (
+    title: string,
+    rawInput?: Record<string, unknown>,
+  ): EffectAcpSchema.RequestPermissionRequest => ({
+    sessionId: "session-1",
+    toolCall: { toolCallId: "call-1", title, kind: "execute", rawInput },
+    options: [{ optionId: "allow", name: "Allow", kind: "allow_once" }],
+  });
+
+  const shellRequest = (commandLine: string): EffectAcpSchema.RequestPermissionRequest => ({
+    sessionId: "session-1",
+    toolCall: {
+      toolCallId: "call-1",
+      title: commandLine,
+      kind: "execute",
+      rawInput: { CommandLine: commandLine },
+    },
+    options: [{ optionId: "allow", name: "Allow", kind: "allow_once" }],
+  });
+
+  it("passes plan session mode through unchanged", () => {
+    const modeState = {
+      currentModeId: "default",
+      availableModes: ["default", "auto_edit", "auto", "plan"].map((id) => ({ id, name: id })),
+    };
+    expect(antigravitySessionMode("plan", modeState)).toBe("plan");
+  });
+
+  it("denies edits and confines shell commands and reads under Plan", () => {
+    for (const runtimeMode of [
+      "full-access",
+      "auto",
+      "auto-accept-edits",
+      "approval-required",
+    ] as const) {
+      const policy = { runtimeMode, interactionMode: "plan" as const, cwd: "/workspace" };
+      for (const kind of ["edit", "delete", "move"] as const) {
+        expect(
+          antigravityPermissionDisposition(policy, {
+            sessionId: "session-1",
+            toolCall: {
+              toolCallId: "call-1",
+              title: "Edit",
+              kind,
+              locations: [{ path: "/workspace/file.ts" }],
+            },
+            options: [{ optionId: "allow", name: "Allow", kind: "allow_once" }],
+          }),
+        ).toBe("deny");
+      }
+      for (const kind of ["read", "search", "think"] as const) {
+        expect(
+          antigravityPermissionDisposition(policy, {
+            sessionId: "session-1",
+            toolCall: { toolCallId: "call-1", title: "Read", kind },
+            options: [{ optionId: "allow", name: "Allow", kind: "allow_once" }],
+          }),
+        ).toBe("allow");
+      }
+      for (const command of ["python3 -c 'print(1)'", "curl https://example.com"]) {
+        expect(antigravityPermissionDisposition(policy, shellRequest(command))).toBe("ask");
+        expect(
+          antigravityPermissionDisposition(
+            { ...policy, approvalPolicy: "never" },
+            shellRequest(command),
+          ),
+        ).toBe("deny");
+        expect(
+          antigravityPermissionDisposition(
+            { ...policy, sandboxPolicy: { type: "readOnly" } },
+            shellRequest(command),
+          ),
+        ).toBe("deny");
+      }
+    }
+
+    for (const command of ["ls -la", "rg --files src", "git status --short"]) {
+      for (const runtimeMode of ["auto", "full-access"] as const) {
+        expect(
+          antigravityPermissionDisposition(
+            { runtimeMode, interactionMode: "plan", cwd: "/workspace" },
+            shellRequest(command),
+          ),
+        ).toBe("allow");
+      }
+      for (const runtimeMode of ["approval-required", "auto-accept-edits"] as const) {
+        expect(
+          antigravityPermissionDisposition(
+            { runtimeMode, interactionMode: "plan", cwd: "/workspace" },
+            shellRequest(command),
+          ),
+        ).toBe("ask");
+      }
+    }
+  });
+
+  it("auto-allows only Plan-safe T3 MCP calls under Plan and asks on mutating or remote ones", () => {
+    const planSafeCalls = [
+      mcpRequest("Run mcp_t3-code_tool_search?"),
+      mcpRequest("Run mcp_t3-code_task_status?", { taskId: "task-1" }),
+      mcpRequest("Run mcp_t3-code_task_cancel?", { taskId: "task-1" }),
+      mcpRequest("Run mcp_t3-code_consult_models?", { mode: "consult" }),
+      mcpRequest("Run mcp_t3-code_t3_thread_read?", { threadId: "thread-1" }),
+      mcpRequest("Run mcp_t3-code_delegate_task?", { task: "Inspect auth" }),
+      mcpRequest("Run mcp_t3-code_delegate_task?", {
+        task: "Inspect auth",
+        isolation: "shared",
+        target: { model: "gemini-test-low" },
+      }),
+      mcpRequest("MCP Tool delegate_task", {
+        ServerName: "t3-code",
+        ToolName: "delegate_task",
+        Arguments: { task: "Inspect auth" },
+      }),
+      mcpRequest("Run mcp_t3-code_tool_call?", {
+        name: "t3_thread_read",
+        arguments: { threadId: "thread-1" },
+      }),
+      mcpRequest("MCP Tool tool_call", {
+        ServerName: "t3-code",
+        ToolName: "tool_call",
+        Arguments: {
+          name: "t3_thread_read",
+          arguments: { threadId: "thread-1" },
+        },
+      }),
+      mcpRequest("MCP Tool tool_call", {
+        ServerName: "t3-code",
+        ToolName: "tool_call",
+        Arguments: {
+          name: "delegate_task",
+          arguments: { task: "Inspect auth" },
+        },
+      }),
+    ];
+
+    const unsafeCalls = [
+      mcpRequest("Run mcp_t3-code_delegate_task?"),
+      mcpRequest("MCP Tool delegate_task", { ServerName: "t3-code", ToolName: "delegate_task" }),
+      mcpRequest("Run mcp_t3-code_delegate_task?", {
+        task: "Inspect auth",
+        isolation: "worktree",
+      }),
+      mcpRequest("Run mcp_t3-code_delegate_task?", {
+        task: "Inspect auth",
+        target: { environmentId: "env-remote" },
+      }),
+      mcpRequest("Run mcp_t3-code_delegate_task?", {
+        task: "Inspect auth",
+        target: JSON.stringify({ environmentId: "env-remote" }),
+      }),
+      mcpRequest("MCP Tool tool_call", {
+        ServerName: "t3-code",
+        ToolName: "tool_call",
+        Arguments: {
+          name: "delegate_task",
+          arguments: { task: "Inspect auth", isolation: "worktree" },
+        },
+      }),
+      mcpRequest("Run mcp_t3-code_pull_request_create?", { title: "PR" }),
+      mcpRequest("Run mcp_t3-code_pull_request_merge?", { number: 1 }),
+      mcpRequest("Run mcp_t3-code_t3_worktree_handoff?", { branch: "feat/x" }),
+      mcpRequest("Run mcp_t3-code_schedule_task?", { prompt: "Ping" }),
+      mcpRequest("Run mcp_t3-code_t3_thread_send?", { threadId: "t-1", text: "Go" }),
+      mcpRequest("MCP Tool tool_call", {
+        ServerName: "t3-code",
+        ToolName: "tool_call",
+        Arguments: { name: "pull_request_create", arguments: { title: "PR" } },
+      }),
+    ];
+
+    for (const runtimeMode of ["auto", "full-access", "auto-accept-edits"] as const) {
+      const policy = { runtimeMode, interactionMode: "plan" as const, cwd: "/workspace" };
+      for (const call of planSafeCalls) {
+        expect(antigravityPermissionDisposition(policy, call)).toBe("allow");
+      }
+      for (const call of unsafeCalls) {
+        expect(antigravityPermissionDisposition(policy, call)).toBe("ask");
+      }
+    }
+
+    const supervisedPlan = {
+      runtimeMode: "approval-required" as const,
+      interactionMode: "plan" as const,
+      cwd: "/workspace",
+    };
+    for (const call of [...planSafeCalls, ...unsafeCalls]) {
+      expect(antigravityPermissionDisposition(supervisedPlan, call)).toBe("ask");
+    }
+  });
+});
+
 describe("applyAntigravityAcpModelSelection", () => {
   it.effect("restores the saved model instead of the cold-resume default", () =>
     Effect.gen(function* () {

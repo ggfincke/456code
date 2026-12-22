@@ -198,6 +198,12 @@ const TOOLS_WITH_NATIVE_ROWS = new Set(["write_todos", "request_user_input", "wo
 // Reminder children and other runtime items can start while the model is still retrying.
 const MODEL_OUTPUT_KINDS = new Set(["agentMessage", "reasoning", "toolCall"]);
 const responseAnswerSchema = Schema.Union([Schema.String, Schema.Array(Schema.String)]);
+const MUSE_PLAN_MODE_INSTRUCTIONS = `## 456code interaction mode: Plan
+
+Investigate with read-only actions and do not edit files or otherwise execute the implementation. File edit approvals are declined automatically in Plan mode. Return your findings or plan without modifying files.`;
+const museEffectiveRuntimeMode = (
+  policy: Pick<ProviderAdapter.ProviderAdapterRuntimePolicy, "runtimeMode" | "interactionMode">,
+) => (policy.interactionMode === "plan" ? "approval-required" : policy.runtimeMode);
 
 export const makeMuseAdapter = Effect.fn("makeMuseAdapter")(function* (
   options: MuseAdapterOptions,
@@ -227,8 +233,6 @@ export const makeMuseAdapter = Effect.fn("makeMuseAdapter")(function* (
       input: ProviderAdapter.ProviderAdapterOpenSessionInput,
     ) {
       if (!options.settings.enabled) return yield* protocolError("Muse Code is disabled");
-      if (input.runtimePolicy.interactionMode === "plan")
-        return yield* protocolError("Muse Code does not support dedicated Plan mode");
       const scope = yield* Effect.scope;
       // Native realpath also corrects filesystem case, which Muse validates.
       const requestedCwd = input.runtimePolicy.cwd ?? providerHost.paths.cwd;
@@ -260,6 +264,8 @@ export const makeMuseAdapter = Effect.fn("makeMuseAdapter")(function* (
       const eventPermit = yield* Semaphore.make(1);
       let host: MuseSdkHost;
       let hostEpoch = 0;
+      let hostEffectiveRuntimeMode = museEffectiveRuntimeMode(input.runtimePolicy);
+      let currentInteractionMode = input.runtimePolicy.interactionMode;
       let closed = false;
       let broken = false;
       // Only idle host failures can be retried on this runtime.
@@ -1236,19 +1242,28 @@ export const makeMuseAdapter = Effect.fn("makeMuseAdapter")(function* (
                   required: true,
                 })),
               };
-        // Muse does not propagate allowAll to workflow children; T3 answers for them.
-        const autoApprove = child && input.runtimePolicy.runtimeMode === "full-access";
+        const inPlanMode =
+          (turn?.input.runtimePolicy.interactionMode ?? currentInteractionMode) === "plan";
+        // Muse does not propagate allowAll to workflow children; Plan mode declines file writes.
+        const autoDecision: ProviderApprovalDecision | undefined =
+          native.type !== "approval"
+            ? undefined
+            : inPlanMode && kind === "file-change"
+              ? "decline"
+              : child && !inPlanMode && hostEffectiveRuntimeMode === "full-access"
+                ? "accept"
+                : undefined;
         const entry: PendingRequest = {
           native,
           request: runtimeRequest,
           node,
           item,
-          shown: !autoApprove || previous?.shown === true,
+          shown: autoDecision === undefined || previous?.shown === true,
         };
         pending.set(requestId, entry);
         if (entry.shown) yield* showRequest(entry);
-        if (autoApprove)
-          yield* decideApproval(entry, "accept").pipe(
+        if (autoDecision)
+          yield* decideApproval(entry, autoDecision).pipe(
             Effect.catch(() =>
               Effect.gen(function* () {
                 // Native updates may settle or replace this entry while the RPC is in flight.
@@ -1711,7 +1726,9 @@ export const makeMuseAdapter = Effect.fn("makeMuseAdapter")(function* (
         ),
         Effect.forkIn(scope),
       );
-      const launchHost = Effect.fnUntraced(function* () {
+      const launchHost = Effect.fnUntraced(function* (
+        effectiveRuntimeMode = hostEffectiveRuntimeMode,
+      ) {
         const epoch = ++hostEpoch;
         const mcpSession = yield* mcpSessions.read(input.threadId);
         const environment = McpProviderSession.withAgentDeviceEnvironment(
@@ -1745,7 +1762,7 @@ export const makeMuseAdapter = Effect.fn("makeMuseAdapter")(function* (
               launchArgs: launch.args,
               cwd,
               environment,
-              runtimeMode: input.runtimePolicy.runtimeMode,
+              runtimeMode: effectiveRuntimeMode,
               onProcessExit: (exit) => {
                 Deferred.doneUnsafe(processExited, Effect.succeed(exit));
               },
@@ -1788,6 +1805,7 @@ export const makeMuseAdapter = Effect.fn("makeMuseAdapter")(function* (
           { interruptible: true },
         ).pipe(Effect.provideService(Scope.Scope, scope));
         host = created;
+        hostEffectiveRuntimeMode = effectiveRuntimeMode;
         created.connection.onNotification((notification) => {
           Queue.offerUnsafe(inbox, {
             type: "notification",
@@ -1847,12 +1865,15 @@ export const makeMuseAdapter = Effect.fn("makeMuseAdapter")(function* (
 
       const register = Effect.fnUntraced(function* (
         args: ProviderAdapter.ProviderAdapterEnsureThreadInput,
+        logRelaunchWarning = true,
       ) {
         if (closed || (broken && !relaunchable))
           return yield* protocolError("Muse host is unavailable; reopen the session");
+        const effectiveRuntimeMode = museEffectiveRuntimeMode(args.runtimePolicy);
         if (broken) {
-          yield* Effect.logWarning("Relaunching the Muse host after a failure");
-          yield* launchHost();
+          if (logRelaunchWarning)
+            yield* Effect.logWarning("Relaunching the Muse host after a failure");
+          yield* launchHost(effectiveRuntimeMode);
           broken = false;
           relaunchable = false;
           thread = undefined;
@@ -1899,7 +1920,8 @@ export const makeMuseAdapter = Effect.fn("makeMuseAdapter")(function* (
               }
             : undefined;
           const startModel = yield* resolveModel(args.modelSelection);
-          const permissionProfile = musePermissionProfile(args.runtimePolicy.runtimeMode);
+          const permissionProfile = musePermissionProfile(effectiveRuntimeMode);
+          const approvalMode = museApprovalMode(effectiveRuntimeMode);
           if (requestedId) yield* reportStartupPhase("resume");
           const result = yield* request(
             requestedId ? "session/resume" : "session/start",
@@ -1910,7 +1932,7 @@ export const makeMuseAdapter = Effect.fn("makeMuseAdapter")(function* (
                   ...(config ? { config } : {}),
                   ...(startModel ? { modelId: startModel } : {}),
                   providerId: "meta",
-                  approvalMode: museApprovalMode(args.runtimePolicy.runtimeMode),
+                  approvalMode,
                   permissionProfile,
                 },
           ).pipe(
@@ -1932,8 +1954,9 @@ export const makeMuseAdapter = Effect.fn("makeMuseAdapter")(function* (
             );
           if (requestedId)
             yield* request("session/setApprovalMode", {
-              mode: museApprovalMode(args.runtimePolicy.runtimeMode),
+              mode: approvalMode,
             });
+          currentInteractionMode = args.runtimePolicy.interactionMode;
           const createdAt = yield* DateTime.now;
           thread = existing
             ? {
@@ -2037,13 +2060,37 @@ export const makeMuseAdapter = Effect.fn("makeMuseAdapter")(function* (
             detail: "Muse already has an active turn; queue through the orchestrator",
             reason: "previous_turn_active",
           });
-        if (turnInput.runtimePolicy.interactionMode === "plan")
-          return yield* protocolError("Muse does not support dedicated Plan mode");
         if (turnInput.runtimePolicy.runtimeMode !== input.runtimePolicy.runtimeMode)
           return yield* protocolError("Runtime policy changes require a fresh Muse host");
         const continuation =
           turnInput.message.createdBy === "agent" &&
           turnInput.message.creationSource === "provider";
+        const targetEffectiveMode = museEffectiveRuntimeMode(turnInput.runtimePolicy);
+        if (!compact && !continuation && targetEffectiveMode !== hostEffectiveRuntimeMode) {
+          if (observedChildren.size > 0 || wake !== undefined || pending.size > 0)
+            return yield* protocolError("Runtime policy changes require a fresh Muse host");
+          const previousHost = host;
+          hostEpoch++;
+          broken = true;
+          relaunchable = true;
+          thread = undefined;
+          nativeSessionId = undefined;
+          yield* Effect.tryPromise({
+            try: () => previousHost.close(),
+            catch: (cause) => new MuseSdkError({ operation: "close", cause }),
+          }).pipe(Effect.ignore);
+          yield* register(
+            {
+              threadId: turnInput.threadId,
+              modelSelection: turnInput.modelSelection,
+              runtimePolicy: turnInput.runtimePolicy,
+              existingProviderThread: turnInput.providerThread,
+            },
+            false,
+          );
+        }
+        if (!compact && !continuation)
+          currentInteractionMode = turnInput.runtimePolicy.interactionMode;
         const adopted = continuation ? wake : undefined;
         const effort = continuation ? undefined : yield* selectionEffort(turnInput.modelSelection);
         const parts = compact || continuation ? [] : yield* prompt(turnInput.message);
@@ -2152,7 +2199,10 @@ export const makeMuseAdapter = Effect.fn("makeMuseAdapter")(function* (
                         reasoningEffort: effort,
                         runtimePolicy: turnInput.runtimePolicy,
                       }) +
-                      (hasBrowserTools ? `\n${T3_CODE_BROWSER_TOOL_INSTRUCTIONS.trim()}\n` : ""),
+                      (hasBrowserTools ? `\n${T3_CODE_BROWSER_TOOL_INSTRUCTIONS.trim()}\n` : "") +
+                      (turnInput.runtimePolicy.interactionMode === "plan"
+                        ? `\n${MUSE_PLAN_MODE_INSTRUCTIONS}\n`
+                        : ""),
                   },
                   ...parts,
                 ],

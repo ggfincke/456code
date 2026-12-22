@@ -3146,6 +3146,68 @@ describe("AntigravityAdapter runtime mode ceiling", () => {
       assert.deepEqual(agy.controller().modeWrites().at(-1), "default");
     }).pipe(Effect.provide(layerSession)),
   );
+
+  it.effect(
+    "entering Plan switches directly to plan without flashing auto or sending duplicate setConfigOption, and restores auto on exit",
+    () =>
+      Effect.gen(function* () {
+        const advertisedModes = ["default", "auto_edit", "auto", "plan"] as const;
+        let currentConfig: ReadonlyArray<EffectAcpSchema.SessionConfigOption> = [
+          ...agyConfigOptions(),
+          {
+            id: "mode",
+            name: "Mode",
+            category: "mode",
+            type: "select",
+            currentValue: "default",
+            options: advertisedModes.map((id) => ({ value: id, name: id })),
+          },
+        ];
+        const agy = yield* openAgyHarness({
+          instanceId: ProviderInstanceId.make("antigravity-plan-direct-test"),
+          runtimeMode: "auto",
+          interactionMode: "plan",
+          runtime: {
+            modes: {
+              currentModeId: "default",
+              availableModes: advertisedModes.map((id) => ({ id, name: id })),
+            },
+            configOptions: currentConfig,
+            onSetConfigOption: (configId, value) =>
+              Effect.sync(() => {
+                currentConfig = currentConfig.map((option) =>
+                  option.id === configId && option.type === "select" && typeof value === "string"
+                    ? { ...option, currentValue: value }
+                    : option,
+                );
+                return { configOptions: currentConfig };
+              }),
+          },
+        });
+        const modeConfigWrites = () =>
+          agy
+            .controller()
+            .configWrites()
+            .filter((write) => write.configId === "mode")
+            .map((write) => write.value);
+
+        assert.deepEqual(agy.controller().modeWrites(), []);
+        assert.deepEqual(modeConfigWrites(), ["plan"]);
+
+        // Switching permission mode while remaining in Plan must not flash or resend mode.
+        yield* agy.thread.turn("inspect", {
+          runtimePolicy: { runtimeMode: "full-access", interactionMode: "plan" },
+        });
+        assert.deepEqual(agy.controller().modeWrites(), []);
+        assert.deepEqual(modeConfigWrites(), ["plan"]);
+
+        yield* agy.thread.turn("implement", {
+          runtimePolicy: { runtimeMode: "auto", interactionMode: "default" },
+        });
+        assert.deepEqual(agy.controller().modeWrites(), []);
+        assert.deepEqual(modeConfigWrites(), ["plan", "auto"]);
+      }).pipe(Effect.provide(layerSession)),
+  );
 });
 
 // regression: #39917 a runtime replacing a dead agent must resume rather than dropping the model list

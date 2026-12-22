@@ -15,6 +15,10 @@ import { assert, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
+import {
+  DECLINED_APPROVAL_EMPTY_CHILD_RESULT_MESSAGE,
+  withExecutedModelNote,
+} from "@t3tools/provider-core/server/subagentProjection";
 import * as Consultations from "../persistence/Consultations.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ConsultModelsService from "./ConsultModelsService.ts";
@@ -407,5 +411,32 @@ it.effect("recovers an accepted task after a lost receipt and a new MCP session"
     fake.finish("gpt-5");
     assert.strictEqual((yield* resume()).status, "ready");
     assert.strictEqual(fake.tasks.size, 1);
+  }).pipe(Effect.provide(testLayer(fake)));
+});
+
+it.effect("marks a declined-approval empty child as failed rather than completed", () => {
+  const fake = fakeOrchestrator();
+  return Effect.gen(function* () {
+    yield* consult({
+      mode: "consult",
+      requestId: "req-declined-empty",
+      brief: "Audit the config.",
+      participants: [pick(ProviderInstanceId.make("antigravity"), "neon"), pick(claude, "opus")],
+    });
+    fake.finish("neon", "completed", DECLINED_APPROVAL_EMPTY_CHILD_RESULT_MESSAGE);
+    fake.finish(
+      "opus",
+      "completed",
+      withExecutedModelNote(DECLINED_APPROVAL_EMPTY_CHILD_RESULT_MESSAGE, "opus", "sonnet"),
+    );
+    const settled = yield* consult({ mode: "resume", requestId: "req-declined-empty" });
+    assert.strictEqual(settled.status, "insufficient");
+    assert.deepStrictEqual(
+      settled.rounds[0]?.entries.map((entry) => [entry.model, entry.status, entry.error]),
+      [
+        ["neon", "failed", "An approval was declined and the advisor returned no answer."],
+        ["opus", "failed", "An approval was declined and the advisor returned no answer."],
+      ],
+    );
   }).pipe(Effect.provide(testLayer(fake)));
 });

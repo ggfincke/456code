@@ -8,6 +8,10 @@ import {
   type OrchestratorMcpConsultResult,
   type OrchestratorMcpDelegateTaskResult,
 } from "@t3tools/contracts";
+import {
+  DECLINED_APPROVAL_EMPTY_CHILD_RESULT_MESSAGE,
+  isEmptySubagentResult,
+} from "@t3tools/provider-core/server/subagentProjection";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -262,9 +266,17 @@ function readEntry(entry: ConsultationEntry, task: OrchestratorMcpDelegateTaskRe
   const text = summary === null ? null : clip(summary, STORED_TEXT_MAX, "stored answer cut");
   switch (task.status) {
     case "completed":
-      return text === null || text.endsWith("Child task completed without an assistant result.")
-        ? { ...settledBase, status: "failed" as const, error: "Finished without an answer." }
-        : { ...settledBase, status: "completed" as const, text };
+      if (text === null || isEmptySubagentResult(text)) {
+        return {
+          ...settledBase,
+          status: "failed" as const,
+          error:
+            text !== null && text.endsWith(DECLINED_APPROVAL_EMPTY_CHILD_RESULT_MESSAGE)
+              ? "An approval was declined and the advisor returned no answer."
+              : "Finished without an answer.",
+        };
+      }
+      return { ...settledBase, status: "completed" as const, text };
     case "failed":
       return { ...settledBase, status: "failed" as const, error: text ?? "The task failed." };
     default:

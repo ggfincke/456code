@@ -1,11 +1,12 @@
 // oxlint-disable effecttsgo/node-builtin-import -- the path policy is synchronous: lstatSync and realpathSync.native resolve symlinks before containment
-import type { RuntimeMode } from "@t3tools/contracts";
+import type { ProviderInteractionMode, RuntimeMode } from "@t3tools/contracts";
 import type * as EffectAcpSchema from "effect-acp/compat";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 
 export interface AcpRuntimePolicy {
   readonly runtimeMode: RuntimeMode;
+  readonly interactionMode?: ProviderInteractionMode | undefined;
   readonly cwd: string | null;
   readonly approvalPolicy?: unknown;
   readonly sandboxPolicy?: unknown;
@@ -262,6 +263,13 @@ function acpOperationDisposition(
   if (isAcpReadKind(toolKind)) {
     return acpReadDisposition(runtimePolicy);
   }
+  if (runtimePolicy.interactionMode === "plan") {
+    if (isAcpMutationKind(toolKind)) return "deny";
+    const sandboxPolicy = unknownRecord(runtimePolicy.sandboxPolicy);
+    return runtimePolicy.approvalPolicy === "never" || sandboxPolicy?.type === "readOnly"
+      ? "deny"
+      : "ask";
+  }
   if (acpPolicyRequiresApproval(runtimePolicy)) {
     return "ask";
   }
@@ -320,13 +328,16 @@ export function acpMcpToolApprovalElicitationDisposition(
   runtimePolicy: AcpRuntimePolicy,
   request: EffectAcpSchema.CreateElicitationRequest,
   nativeRequestId?: string,
-): "ask" | "allow" | undefined {
+): AcpPermissionDisposition | undefined {
   if (
     request.mode !== "form" ||
     (unknownRecord(request._meta)?.codex_approval_kind !== "mcp_tool_call" &&
       nativeRequestId?.startsWith("mcp_tool_call_approval_") !== true)
   ) {
     return undefined;
+  }
+  if (runtimePolicy.interactionMode === "plan") {
+    return acpOperationDisposition(runtimePolicy, { kind: "other", changedPaths: [] });
   }
   // T3's authenticated MCP endpoint enforces scope; only explicit approval mode needs a user prompt.
   return acpPolicyRequiresApproval(runtimePolicy) ? "ask" : "allow";
