@@ -17,11 +17,13 @@ import { resolveAttachmentPath } from "../../attachmentStore.ts";
 import {
   applyAntigravityAcpModelSelection,
   antigravityAuthMethodId,
+  antigravityHasVerifiedPlanReadOnlySandbox,
   antigravityPermissionDisposition,
   antigravityProfileMcpPollSchedule,
   antigravityServesT3Code,
   antigravitySessionMeta,
   antigravitySessionMode,
+  antigravitySupportsPlanReadOnlySandbox,
   buildAntigravityPrompt,
   makeAntigravityAcpRuntime,
   readAntigravityProfileMcpNames,
@@ -277,6 +279,143 @@ describe("Antigravity Plan", () => {
       availableModes: ["default", "auto_edit", "auto", "plan"].map((id) => ({ id, name: id })),
     };
     expect(antigravitySessionMode("plan", modeState)).toBe("plan");
+  });
+
+  it("gates the plan read-only sandbox at agy 1.5.30", () => {
+    expect(antigravitySupportsPlanReadOnlySandbox("1.5.29")).toBe(false);
+    expect(antigravitySupportsPlanReadOnlySandbox("1.5.30")).toBe(true);
+    expect(antigravitySupportsPlanReadOnlySandbox("1.6.2")).toBe(true);
+    expect(antigravitySupportsPlanReadOnlySandbox(null)).toBe(false);
+    expect(antigravitySupportsPlanReadOnlySandbox(undefined)).toBe(false);
+  });
+
+  it("verifies the plan read-only sandbox only when armed on 1.5.30+ with auto advertised", () => {
+    const startResult = (version: string | undefined, availableModes: ReadonlyArray<string>) => ({
+      sessionId: "session-1",
+      initializeResult: {
+        protocolVersion: 1,
+        ...(version === undefined ? {} : { agentInfo: { name: "agy", version } }),
+      },
+      sessionSetupResult: {
+        sessionId: "session-1",
+        modes: {
+          currentModeId: "default",
+          availableModes: availableModes.map((id) => ({ id, name: id })),
+        },
+      },
+    });
+    const withAuto = ["default", "accept-edits", "auto", "plan"];
+    const withoutAuto = ["default", "accept-edits", "plan"];
+
+    expect(
+      antigravityHasVerifiedPlanReadOnlySandbox({
+        armed: true,
+        started: startResult("1.6.2", withAuto),
+      }),
+    ).toBe(true);
+    expect(
+      antigravityHasVerifiedPlanReadOnlySandbox({
+        armed: false,
+        started: startResult("1.6.2", withAuto),
+      }),
+    ).toBe(false);
+    expect(
+      antigravityHasVerifiedPlanReadOnlySandbox({
+        armed: true,
+        started: startResult("1.5.29", withAuto),
+      }),
+    ).toBe(false);
+    expect(
+      antigravityHasVerifiedPlanReadOnlySandbox({
+        armed: true,
+        started: startResult("1.6.2", withoutAuto),
+      }),
+    ).toBe(false);
+  });
+
+  it("allows sandboxed commands under Plan + Auto/Full access only when verified, and still asks on BypassSandbox", () => {
+    const commandRequest = (rawInput: Record<string, unknown>) => ({
+      sessionId: "session-1",
+      toolCall: {
+        toolCallId: "cmd-1",
+        title: String(rawInput.CommandLine ?? rawInput.command_line ?? "cmd"),
+        kind: "execute" as const,
+        rawInput,
+      },
+      options: [{ optionId: "allow", name: "Allow", kind: "allow_once" as const }],
+    });
+    const sandboxedFalse = commandRequest({
+      CommandLine: "python3 -B -c 'print(1)'",
+      BypassSandbox: false,
+    });
+    const sandboxedOmitted = commandRequest({
+      CommandLine: "python3 -B -c 'print(1)'",
+    });
+    const unsandboxedTrue = commandRequest({
+      CommandLine: "touch should_fail.txt",
+      BypassSandbox: true,
+    });
+    const unsandboxedSnake = commandRequest({
+      CommandLine: "touch should_fail.txt",
+      bypass_sandbox: true,
+    });
+    const unsandboxedString = commandRequest({
+      CommandLine: "touch should_fail.txt",
+      BypassSandbox: "true",
+    });
+    const unsandboxedReadOnly = commandRequest({
+      CommandLine: "git status --short",
+      BypassSandbox: true,
+    });
+
+    for (const runtimeMode of ["auto", "full-access"] as const) {
+      const planPolicy = { runtimeMode, interactionMode: "plan" as const, cwd: "/workspace" };
+      expect(
+        antigravityPermissionDisposition(planPolicy, sandboxedFalse, {
+          planReadOnlySandbox: true,
+        }),
+      ).toBe("allow");
+      expect(
+        antigravityPermissionDisposition(planPolicy, sandboxedOmitted, {
+          planReadOnlySandbox: true,
+        }),
+      ).toBe("allow");
+      expect(
+        antigravityPermissionDisposition(planPolicy, unsandboxedReadOnly, {
+          planReadOnlySandbox: true,
+        }),
+      ).toBe("allow");
+      for (const unsandboxed of [unsandboxedTrue, unsandboxedSnake, unsandboxedString]) {
+        expect(
+          antigravityPermissionDisposition(planPolicy, unsandboxed, {
+            planReadOnlySandbox: true,
+          }),
+        ).toBe("ask");
+      }
+      expect(
+        antigravityPermissionDisposition(planPolicy, sandboxedFalse, {
+          planReadOnlySandbox: false,
+        }),
+      ).toBe("ask");
+      expect(antigravityPermissionDisposition(planPolicy, sandboxedFalse)).toBe("ask");
+    }
+
+    for (const runtimeMode of ["approval-required", "auto-accept-edits"] as const) {
+      expect(
+        antigravityPermissionDisposition(
+          { runtimeMode, interactionMode: "plan", cwd: "/workspace" },
+          sandboxedFalse,
+          { planReadOnlySandbox: true },
+        ),
+      ).toBe("ask");
+    }
+    expect(
+      antigravityPermissionDisposition(
+        { runtimeMode: "auto", interactionMode: "default", cwd: "/workspace" },
+        sandboxedFalse,
+        { planReadOnlySandbox: true },
+      ),
+    ).toBe("ask");
   });
 
   it("denies edits and confines shell commands and reads under Plan", () => {

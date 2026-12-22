@@ -30,6 +30,7 @@ export const ANTIGRAVITY_AUTH_STDOUT_PREFIX =
 export const ANTIGRAVITY_AUTH_BROWSER_MARKER = "__T3_ANTIGRAVITY_AUTH_URL__";
 export const ANTIGRAVITY_SIGN_IN_REQUIRED_MESSAGE =
   "Sign in to Antigravity in Settings before you continue.";
+export const ANTIGRAVITY_PLAN_CLI_DIR_NAME = "plan-readonly";
 
 const maxAuthorizationUrlLength = 16_384;
 const maxBrowserHelperLineLength =
@@ -46,6 +47,11 @@ const ProfileSettingsFile = Schema.Struct({
     Schema.Struct({
       project: Schema.optional(Schema.String),
       location: Schema.optional(Schema.String),
+    }),
+  ),
+  permissions: Schema.optional(
+    Schema.Struct({
+      deny: Schema.optional(Schema.Array(Schema.String)),
     }),
   ),
 });
@@ -140,11 +146,21 @@ export function antigravityAuthConfigIssue(auth: AntigravityAuthConfig): string 
   }
 }
 
+// `write_file(*)` denies file-edit tools; `write_file(.)` mounts workspace roots read-only in agy's terminal sandbox.
+const ANTIGRAVITY_PLAN_READ_ONLY_PERMISSIONS = {
+  deny: ["write_file(*)", "write_file(.)"],
+} as const;
+
 /**
  * `auth.type` names the selected method so a native logout clears only that method's credentials
  * instead of every stored token. Never holds a credential.
  */
-function antigravityProfileSettings(auth: AntigravityAuthConfig): string {
+function antigravityProfileSettings(
+  auth: AntigravityAuthConfig,
+  permissions?: {
+    readonly deny?: ReadonlyArray<string>;
+  },
+): string {
   const gcp = {
     ...(auth.gcpProject ? { project: auth.gcpProject } : {}),
     ...(auth.gcpLocation ? { location: auth.gcpLocation } : {}),
@@ -152,6 +168,7 @@ function antigravityProfileSettings(auth: AntigravityAuthConfig): string {
   return `${encodeProfileSettings({
     auth: { type: auth.authMethod },
     ...(Object.keys(gcp).length > 0 ? { gcp } : {}),
+    ...(permissions === undefined ? {} : { permissions }),
   })}\n`;
 }
 
@@ -666,6 +683,7 @@ export const prepareAntigravityProfile = Effect.fn("prepareAntigravityProfile")(
 
   const geminiHome = path.resolve(input.profileDirectory);
   const acpDirectory = path.join(geminiHome, "antigravity-acp");
+  const planReadOnlyDirectory = path.join(acpDirectory, ANTIGRAVITY_PLAN_CLI_DIR_NAME);
   const caBundlePath = yield* resolveAntigravityCaBundle(platform, input.baseEnv ?? process.env);
   const profile: AntigravityProfile = {
     platform,
@@ -715,7 +733,7 @@ export const prepareAntigravityProfile = Effect.fn("prepareAntigravityProfile")(
     ),
   );
 
-  for (const directory of [geminiHome, acpDirectory]) {
+  for (const directory of [geminiHome, acpDirectory, planReadOnlyDirectory]) {
     yield* fs
       .makeDirectory(directory, { recursive: true, mode: 0o700 })
       .pipe(
@@ -735,6 +753,16 @@ export const prepareAntigravityProfile = Effect.fn("prepareAntigravityProfile")(
   }
   yield* fs
     .writeFileString(path.join(acpDirectory, "settings.json"), antigravityProfileSettings(auth))
+    .pipe(
+      Effect.mapError(() =>
+        authSupportError("The Antigravity profile settings could not be written."),
+      ),
+    );
+  yield* fs
+    .writeFileString(
+      path.join(planReadOnlyDirectory, "settings.json"),
+      antigravityProfileSettings(auth, ANTIGRAVITY_PLAN_READ_ONLY_PERMISSIONS),
+    )
     .pipe(
       Effect.mapError(() =>
         authSupportError("The Antigravity profile settings could not be written."),
@@ -767,6 +795,7 @@ export function buildAntigravityAcpSpawnInput(input: {
   readonly baseEnv?: NodeJS.ProcessEnv;
   readonly auth?: AntigravityAuthConfig;
   readonly logFile?: string | undefined;
+  readonly planReadOnly?: boolean;
 }): AcpSessionRuntime.AcpSpawnInput {
   return {
     command: input.installation.executablePath,
@@ -777,6 +806,9 @@ export function buildAntigravityAcpSpawnInput(input: {
       "--app-data-dir",
       // The CLI joins this beneath gemini-dir, including when the value is absolute.
       "antigravity-acp",
+      ...(input.planReadOnly === true
+        ? ["--cli_dir_name", ANTIGRAVITY_PLAN_CLI_DIR_NAME, "--sandbox"]
+        : []),
       ...(input.logFile === undefined ? [] : ["--log-file", input.logFile]),
     ],
     cwd: input.cwd,

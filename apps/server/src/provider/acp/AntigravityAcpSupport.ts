@@ -34,6 +34,7 @@ import {
   unknownRecord,
   type AcpRuntimePolicy,
 } from "@t3tools/provider-acp/server/clientPolicy";
+import { parseSessionModeState } from "@t3tools/provider-acp/server/runtimeModel";
 import { imageMimeTypeFromBytes } from "@t3tools/shared/image";
 import { T3_MCP_TOOL_NAMES } from "@t3tools/shared/t3McpToolPresentation";
 import packageJson from "../../../package.json" with { type: "json" };
@@ -95,6 +96,18 @@ export interface AntigravityAcpRuntimeInput extends Omit<
 const PROMPT_STEERING_RELEASE = [1, 5, 0] as const;
 // `agy` 1.5.26 lazy-loads client MCP servers via `call_mcp_tool` unless `_meta` names them eager.
 const EAGER_MCP_SERVERS_RELEASE = [1, 5, 26] as const;
+// `agy` 1.5.30 fixed `agy acp` ignoring `permissions` rules in `settings.json`.
+const PLAN_READ_ONLY_SANDBOX_RELEASE = [1, 5, 30] as const;
+
+/** agy 1.5.30+ enforces permissions.deny/ask from settings.json in ACP sessions. */
+export const antigravitySupportsPlanReadOnlySandbox = (
+  version: string | null | undefined,
+): boolean => {
+  const parsed = parseAntigravityVersion(version);
+  return (
+    parsed !== undefined && compareAntigravityVersions(parsed, PLAN_READ_ONLY_SANDBOX_RELEASE) >= 0
+  );
+};
 export const antigravitySteersWithPrompt = (
   initializeResult: EffectAcpSchema.InitializeResponse,
 ) => {
@@ -233,6 +246,23 @@ export function antigravityPermissionMode(runtimeMode: RuntimeMode): string {
     case "approval-required":
       return "default";
   }
+}
+
+/** True when agy 1.5.30+ launched with `--cli_dir_name plan-readonly --sandbox` and confirmed OS sandbox support. */
+export function antigravityHasVerifiedPlanReadOnlySandbox(input: {
+  readonly armed: boolean;
+  readonly started: Pick<
+    AcpSessionRuntime.AcpSessionRuntimeStartResult,
+    "initializeResult" | "sessionSetupResult"
+  >;
+}): boolean {
+  if (!input.armed) return false;
+  if (!antigravitySupportsPlanReadOnlySandbox(input.started.initializeResult.agentInfo?.version)) {
+    return false;
+  }
+  const modeState = parseSessionModeState(input.started.sessionSetupResult);
+  // agy withholds `auto` when the host lacks a working OS terminal sandbox.
+  return modeState?.availableModes.some((mode) => mode.id === "auto") === true;
 }
 
 /**
@@ -389,9 +419,20 @@ function isAntigravityReadOnlyCommand(request: EffectAcpSchema.RequestPermission
   );
 }
 
+function isAntigravitySandboxedCommand(request: EffectAcpSchema.RequestPermissionRequest): boolean {
+  if (isAntigravityMcpCall(request)) return false;
+  if (request.toolCall.kind !== "execute") return false;
+  const rawInput = unknownRecord(request.toolCall.rawInput);
+  if (rawInput === undefined) return false;
+  if (extractAntigravityCommand({ data: { rawInput } }) === undefined) return false;
+  const bypass = rawInput.BypassSandbox ?? rawInput.bypass_sandbox;
+  return bypass === undefined || bypass === false;
+}
+
 export function antigravityPermissionDisposition(
   policy: AcpRuntimePolicy,
   request: EffectAcpSchema.RequestPermissionRequest,
+  options?: { readonly planReadOnlySandbox?: boolean },
 ) {
   const disposition = acpPermissionDisposition(policy, request);
   if (disposition === "deny") return "deny";
@@ -414,12 +455,15 @@ export function antigravityPermissionDisposition(
     (request.toolCall.kind === "read" ||
       request.toolCall.kind === "search" ||
       request.toolCall.kind === "think");
-  // Auto (and Plan under Auto or Full access) runs read tools and read-only shell commands unasked, without allow_always.
+  // Auto (and Plan under Auto or Full access) runs reads, read-only shell commands, and
+  // verified read-only sandbox commands unasked, without allow_always.
   if (
     (policy.runtimeMode === "auto" || (isPlan && policy.runtimeMode === "full-access")) &&
     unreviewed &&
     hasAllowOnce &&
-    (reads || isAntigravityReadOnlyCommand(request))
+    (reads ||
+      isAntigravityReadOnlyCommand(request) ||
+      (isPlan && options?.planReadOnlySandbox === true && isAntigravitySandboxedCommand(request)))
   ) {
     return "allow";
   }

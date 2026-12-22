@@ -5333,4 +5333,116 @@ describe("AcpAdapter", () => {
       );
     }).pipe(Effect.provide(layerTest)),
   );
+
+  it.effect(
+    "restarts and resumes the same native session when requiresRuntimeRestartForPolicy returns true",
+    () =>
+      Effect.gen(function* () {
+        const resumedSessionIds: Array<string> = [];
+        const acp = yield* openAcpHarness({
+          flavor: {
+            preferResumeSession: true,
+            requiresRuntimeRestartForPolicy: (previous, next) =>
+              previous.interactionMode !== next.interactionMode,
+          },
+          runtime: (index) => ({
+            sessionId: index === 0 ? SESSION_ID : `unexpected-session-${index}`,
+            onResumeSession: (id) => {
+              resumedSessionIds.push(id);
+              return Effect.succeed(acpStartResult(id));
+            },
+          }),
+        });
+
+        assert.equal(acp.spawnCount(), 1);
+        assert.equal(acp.runtimeInputs[0]?.runtimePolicy?.interactionMode, "default");
+
+        yield* acp.thread.turn("Stay in default.", {
+          runtimePolicy: { interactionMode: "default" },
+        });
+        assert.equal(acp.spawnCount(), 1);
+        assert.deepEqual(resumedSessionIds, []);
+
+        const planCwd = NodePath.join(process.cwd(), "plan-workspace");
+        const extraRoot = NodePath.join(process.cwd(), "extra-root");
+        yield* acp.thread.turn("Enter plan mode.", {
+          runtimePolicy: {
+            interactionMode: "plan",
+            cwd: planCwd,
+            workspace: {
+              folders: [{ name: "extra", path: extraRoot, isGitRepository: false }],
+              extraRoots: [extraRoot],
+            },
+          },
+        });
+        assert.equal(acp.spawnCount(), 2);
+        assert.deepEqual(resumedSessionIds, [SESSION_ID]);
+        assert.equal(acp.runtimeInputs[1]?.runtimePolicy?.interactionMode, "plan");
+        assert.equal(acp.runtimeInputs[1]?.cwd, planCwd);
+        assert.deepEqual(acp.runtimeInputs[1]?.extraRoots, [extraRoot]);
+        assert.equal(acp.controller().prompts().length, 1);
+
+        yield* acp.thread.turn("Stay in plan mode.", {
+          runtimePolicy: { interactionMode: "plan" },
+        });
+        assert.equal(acp.spawnCount(), 2);
+        assert.deepEqual(resumedSessionIds, [SESSION_ID]);
+
+        yield* acp.thread.resume({ runtimePolicy: { interactionMode: "default" } });
+        assert.equal(acp.spawnCount(), 3);
+        assert.deepEqual(resumedSessionIds, [SESSION_ID, SESSION_ID]);
+        assert.equal(acp.runtimeInputs[2]?.runtimePolicy?.interactionMode, "default");
+
+        yield* acp.thread.turn("Back in default.", {
+          runtimePolicy: { interactionMode: "default" },
+        });
+        assert.equal(acp.spawnCount(), 3);
+      }).pipe(Effect.provide(layerTest)),
+  );
+
+  it.effect(
+    "passes the active runtime into permissionDisposition before and after a policy-triggered restart",
+    () =>
+      Effect.gen(function* () {
+        const seenRuntimes: Array<unknown> = [];
+        const acp = yield* openAcpHarness({
+          flavor: {
+            preferResumeSession: true,
+            requiresRuntimeRestartForPolicy: (previous, next) =>
+              previous.interactionMode !== next.interactionMode,
+            permissionDisposition: (_policy, _request, context) => {
+              seenRuntimes.push(context?.runtime);
+              return "allow";
+            },
+          },
+          runtime: (index) => ({
+            sessionId: index === 0 ? SESSION_ID : `unexpected-session-${index}`,
+            onResumeSession: (id) => Effect.succeed(acpStartResult(id)),
+            onPrompt: (_request, _options, controller) =>
+              Effect.gen(function* () {
+                const reply = yield* controller.requestPermission({
+                  sessionId: SESSION_ID,
+                  toolCall: { toolCallId: `call-${index}`, kind: "execute", title: "echo hi" },
+                  options: [{ optionId: "allow", name: "Allow", kind: "allow_once" }],
+                });
+                assert.equal(reply.outcome.outcome, "selected");
+                return END_TURN;
+              }),
+          }),
+        });
+
+        yield* acp.thread.turn("First turn in default.", {
+          runtimePolicy: { interactionMode: "default" },
+        });
+        yield* acp.thread.turn("Second turn in plan.", {
+          runtimePolicy: { interactionMode: "plan" },
+        });
+
+        assert.equal(acp.spawnCount(), 2);
+        assert.equal(seenRuntimes.length, 2);
+        assert.isDefined(seenRuntimes[0]);
+        assert.isDefined(seenRuntimes[1]);
+        assert.notEqual(seenRuntimes[0], seenRuntimes[1]);
+      }).pipe(Effect.provide(layerTest)),
+  );
 });

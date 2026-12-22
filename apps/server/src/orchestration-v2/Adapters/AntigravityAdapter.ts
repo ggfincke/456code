@@ -22,6 +22,7 @@ import type { AntigravityAuth } from "../../provider/AntigravityAuth.ts";
 import type * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
 import {
   antigravityAppendsSystemPrompt,
+  antigravityHasVerifiedPlanReadOnlySandbox,
   antigravityPermissionDisposition,
   antigravityPermissionMode,
   antigravityRuntimeModeForSessionMode,
@@ -97,6 +98,8 @@ export type AntigravityAdapterRuntimeInput = Omit<
 > & {
   readonly processEnvironment?: NodeJS.ProcessEnv;
   readonly profileMcpLogFile?: string;
+  readonly planReadOnly?: boolean;
+  readonly onPlanReadOnlySandboxArmed?: (armed: boolean) => void;
 };
 
 export interface AntigravityAdapterOptions {
@@ -165,6 +168,10 @@ export function makeAntigravityAcpAdapterFlavor(
   options: AntigravityAdapterOptions & AntigravityFlavorServices,
 ): AcpAdapterFlavor {
   const { profileDirectory } = options;
+  const verifiedPlanReadOnlySandboxByRuntime = new WeakMap<
+    AcpSessionRuntime.AcpSessionRuntime["Service"],
+    boolean
+  >();
   const antigravityClientFileRoots = (cwd: string | null, extraRoots: ReadonlyArray<string>) => [
     ...(cwd === null ? [] : [cwd]),
     ...extraRoots,
@@ -184,12 +191,18 @@ export function makeAntigravityAcpAdapterFlavor(
             );
       let profileMcpChecked = false;
       let stopProfileMcpWait: Deferred.Deferred<void> | undefined;
+      const planReadOnly = input.runtimePolicy?.interactionMode === "plan";
+      let armed: boolean | undefined;
       const runtime = yield* options
         .withProcess(
           Scope.close(scope, Exit.void),
           options.makeRuntime({
             ...input,
             ...(profileMcpLogFile === undefined ? {} : { profileMcpLogFile }),
+            planReadOnly,
+            onPlanReadOnlySandboxArmed: (value) => {
+              armed = value;
+            },
             clientFileReads: true,
             sessionSystemPromptAppend: PULL_REQUEST_LINKING_INSTRUCTIONS,
             eagerMcpServers: ["t3-code"],
@@ -215,8 +228,35 @@ export function makeAntigravityAcpAdapterFlavor(
       let startupDone = false;
       let cancels = 0;
       let projectUpdate: Parameters<typeof runtime.handleSessionUpdate>[0] | undefined;
-      return {
+      const recordVerifiedPlanSandbox = (
+        started: AcpSessionRuntime.AcpSessionRuntimeStartResult,
+      ) => {
+        verifiedPlanReadOnlySandboxByRuntime.set(
+          wrappedRuntime,
+          antigravityHasVerifiedPlanReadOnlySandbox({
+            armed: armed ?? planReadOnly,
+            started,
+          }),
+        );
+      };
+      const wrappedRuntime: typeof runtime = {
         ...runtime,
+        newSession: (sessionOptions) =>
+          runtime
+            .newSession(sessionOptions)
+            .pipe(Effect.tap((started) => Effect.sync(() => recordVerifiedPlanSandbox(started)))),
+        loadSession: (sessionId, sessionOptions) =>
+          runtime
+            .loadSession(sessionId, sessionOptions)
+            .pipe(Effect.tap((started) => Effect.sync(() => recordVerifiedPlanSandbox(started)))),
+        resumeSession: (sessionId, sessionOptions) =>
+          runtime
+            .resumeSession(sessionId, sessionOptions)
+            .pipe(Effect.tap((started) => Effect.sync(() => recordVerifiedPlanSandbox(started)))),
+        forkSession: (sessionId, sessionOptions, meta) =>
+          runtime
+            .forkSession(sessionId, sessionOptions, meta)
+            .pipe(Effect.tap((started) => Effect.sync(() => recordVerifiedPlanSandbox(started)))),
         handleReadTextFile: (handler) =>
           runtime.handleReadTextFile((request, context) =>
             handler(request, context).pipe(
@@ -353,16 +393,20 @@ export function makeAntigravityAcpAdapterFlavor(
             }
             return yield* runtime.start();
           },
-          Effect.tap(
-            (started) =>
-              options.onSessionStarted?.(started, input.cwd, {
-                resumed:
-                  input.resumeSessionId !== undefined &&
-                  started.sessionId === input.resumeSessionId,
-              }) ?? Effect.void,
+          Effect.tap((started) =>
+            Effect.sync(() => recordVerifiedPlanSandbox(started)).pipe(
+              Effect.andThen(
+                options.onSessionStarted?.(started, input.cwd, {
+                  resumed:
+                    input.resumeSessionId !== undefined &&
+                    started.sessionId === input.resumeSessionId,
+                }) ?? Effect.void,
+              ),
+            ),
           ),
         ),
-      } satisfies typeof runtime;
+      };
+      return wrappedRuntime;
     },
     Effect.provideService(SecureRandom.SecureRandom, options.random),
     Effect.mapError((cause): EffectAcpErrors.AcpError =>
@@ -438,6 +482,8 @@ export function makeAntigravityAcpAdapterFlavor(
       });
     }),
     sessionModeForPolicy: (policy) => antigravityPermissionMode(policy.runtimeMode),
+    requiresRuntimeRestartForPolicy: (previous, next) =>
+      (previous.interactionMode === "plan") !== (next.interactionMode === "plan"),
     runtimeModeForSessionMode: antigravityRuntimeModeForSessionMode,
     clientFileSystem: {
       readTextFile: (request, cwd, extraRoots) =>
@@ -449,7 +495,12 @@ export function makeAntigravityAcpAdapterFlavor(
           request,
         }),
     },
-    permissionDisposition: antigravityPermissionDisposition,
+    permissionDisposition: (policy, request, context) =>
+      antigravityPermissionDisposition(policy, request, {
+        planReadOnlySandbox:
+          context !== undefined &&
+          verifiedPlanReadOnlySandboxByRuntime.get(context.runtime) === true,
+      }),
     approvalOptions: antigravityApprovalOptions,
     approvalPresentation: antigravityApprovalPresentation,
     extractPermissionQuestion: (request) => {
