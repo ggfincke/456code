@@ -8,11 +8,12 @@ import {
   type ModelSelection,
   type OrchestrationV2Run,
   OrchestrationV2ThreadProjection,
+  parseGoalCommand,
   ProviderInstanceId,
   type RunId,
   ThreadId,
 } from "@t3tools/contracts";
-import { isSlashCommand } from "@t3tools/shared/composerTrigger";
+import { isMaintenanceSlashCommand } from "@t3tools/shared/composerTrigger";
 import { modelSelectionsEqual } from "@t3tools/shared/model";
 import { latestExecutedRun } from "@t3tools/shared/orchestrationV2ThreadError";
 import * as Context from "effect/Context";
@@ -122,8 +123,9 @@ export function resolveMessageDispatch(
     message.dispatchMode,
     message.deliveryIntent,
   );
-  // A provider runs a steered command in place of the turn's task, so commands wait.
-  return mode.type === "steer_active" && isSlashCommand(message)
+  // Maintenance and goal commands replace or end the turn, so they wait for their own turn.
+  return mode.type === "steer_active" &&
+    (isMaintenanceSlashCommand(message) || parseGoalCommand(message) !== null)
     ? { type: "queue_after_active" }
     : mode;
 }

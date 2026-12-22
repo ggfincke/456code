@@ -1,10 +1,11 @@
 import {
   type ChatAttachment,
   isCompactionCommandMessage,
+  parseGoalCommand,
   type OrchestrationV2ProviderCapabilities,
 } from "@t3tools/contracts";
 import { copySorted } from "@t3tools/shared/Array";
-import { isSlashCommand } from "@t3tools/shared/composerTrigger";
+import { isMaintenanceSlashCommand } from "@t3tools/shared/composerTrigger";
 import { mSource, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 
@@ -228,7 +229,12 @@ export function deriveThreadQueueWorkflowState(
       text: message?.text ?? resolve(msg("Queued message")),
       attachments: message?.attachments ?? [],
       messageId: run.userMessageId,
-      stopBlocksPromotion: stopRequested && !(message !== undefined && isSlashCommand(message)),
+      stopBlocksPromotion:
+        stopRequested &&
+        !(
+          message !== undefined &&
+          (isMaintenanceSlashCommand(message) || parseGoalCommand(message) !== null)
+        ),
       startsOwnTurn: run.freshContext === true || run.outputSchema !== undefined,
       ...(message?.context ? { context: message.context } : {}),
       ...(message ? { message } : {}),

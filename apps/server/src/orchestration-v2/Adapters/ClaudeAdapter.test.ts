@@ -3021,14 +3021,25 @@ describe("ClaudeAdapter attachments, native fork & background compaction", () =>
         assert.deepEqual(h.claude.offers()[0]?.message.content, expectedContent);
 
         const steerResult = h.steerTurn(turn, prompt, { attachments: [image, document] });
-        if (prompt.includes("$implement")) {
-          assert.equal((yield* Effect.flip(steerResult))._tag, "ProviderAdapterSteerDeclinedError");
-          assert.lengthOf(h.claude.offers(), 1);
-          return;
-        }
+        const expectedSteerContent = prompt.includes("$implement")
+          ? [
+              expectedImage,
+              expectedDoc,
+              {
+                type: "text" as const,
+                text:
+                  (ultrathink ? "Ultrathink:\n" : "") +
+                  prompt.replace(
+                    "$implement",
+                    `$implement [The user invoked this skill. Follow the instructions at: ${path.join(claudeHome, "skills", "implement", "SKILL.md")}]`,
+                  ) +
+                  notes,
+              },
+            ]
+          : expectedContent;
         yield* steerResult;
         assert.equal(h.claude.offers()[1]?.priority, "next");
-        assert.deepEqual(h.claude.offers()[1]?.message.content, expectedContent);
+        assert.deepEqual(h.claude.offers()[1]?.message.content, expectedSteerContent);
 
         // PDF validation & fallback matrix on steer
         for (const scenario of [
@@ -4277,9 +4288,9 @@ describe("ClaudeAdapter skills, steering & model/selection updates", () => {
     }).pipe(Effect.provide(layerAdapterTest)),
   );
 
-  // regression: #48542 #34393 installed skills decline steering and ignore handoff history
+  // regression: #48542 #34393 installed skills steer inline while native commands decline, and handoff history stays plain
   it.effect(
-    "declines steering an installed skill and ignores skills inside inline handoff history",
+    "steers installed skills inline, declines native non-skill commands, and ignores handoff history",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -4293,6 +4304,7 @@ describe("ClaudeAdapter skills, steering & model/selection updates", () => {
             `---\nname: ${name}\n---\nShip it.\n`,
           );
         }
+        const fullSendPath = path.join(homePath, "skills", "full-send", "SKILL.md");
         const h = yield* makeClaudeHarness({
           settings: { ...DEFAULT_CLAUDE_SETTINGS, homePath },
           runtimePolicy: { cwd: homePath },
@@ -4310,19 +4322,44 @@ describe("ClaudeAdapter skills, steering & model/selection updates", () => {
         assert.isFalse(blocks.some((b) => b.startsWith("/review")));
         assert.include(blocks.join("\n"), "$review the diff");
 
+        yield* h.claude.emitAndWait(
+          F.init({
+            slash_commands: ["compact", "context", "full-send"],
+            skills: ["full-send"],
+          }),
+        );
+
         const needsOwnTurn = (prompt: string) =>
           h.adapter.needsOwnTurn!({ text: prompt, providerThreadId: h.providerThread.id });
-        assert.isTrue(yield* needsOwnTurn("then fix it with $full-send . Ask it"));
+        assert.isFalse(yield* needsOwnTurn("then fix it with $full-send . Ask it"));
+        assert.isFalse(yield* needsOwnTurn("/full-send now"));
         assert.isFalse(yield* needsOwnTurn("also check $HOME/cache and $unknown-skill"));
+        assert.isTrue(yield* needsOwnTurn("/context all"));
 
-        const declined = yield* h
-          .steerTurn(turn, "then fix it with $full-send . Ask it")
-          .pipe(Effect.flip);
+        const declined = yield* h.steerTurn(turn, "/context all").pipe(Effect.flip);
         assert.equal(declined._tag, "ProviderAdapterSteerDeclinedError");
         assert.lengthOf(h.claude.offers(), 1);
 
-        yield* h.steerTurn(turn, "also check $HOME/cache and $unknown-skill");
+        yield* h.steerTurn(turn, "then fix it with $full-send . Ask it");
         assert.equal(h.claude.offers()[1]?.priority, "next");
+        assert.equal(
+          h.claude.offers()[1]?.message.content,
+          `Ultrathink:\nthen fix it with $full-send [The user invoked this skill. Follow the instructions at: ${fullSendPath}] . Ask it`,
+        );
+
+        yield* h.steerTurn(turn, "/full-send now");
+        assert.equal(h.claude.offers()[2]?.priority, "next");
+        assert.equal(
+          h.claude.offers()[2]?.message.content,
+          `Ultrathink:\n$full-send [The user invoked this skill. Follow the instructions at: ${fullSendPath}] now`,
+        );
+
+        yield* h.steerTurn(turn, "also check $HOME/cache and $unknown-skill");
+        assert.equal(h.claude.offers()[3]?.priority, "next");
+        assert.equal(
+          h.claude.offers()[3]?.message.content,
+          "Ultrathink:\nalso check $HOME/cache and $unknown-skill",
+        );
       }).pipe(Effect.provide(layerAdapterTest)),
   );
 

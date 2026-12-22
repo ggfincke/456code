@@ -113,7 +113,7 @@ import { userFacingDispatchErrorMessage } from "./UserFacingErrors.ts";
 import * as WorktreeSetupTracker from "../project/WorktreeSetupTracker.ts";
 import { withoutParentSpan } from "../serverActivation.ts";
 import { recordThreadOpen } from "@t3tools/shared/paletteSearch";
-import { isSlashCommand } from "@t3tools/shared/composerTrigger";
+import { isMaintenanceSlashCommand } from "@t3tools/shared/composerTrigger";
 import {
   backgroundWorkHoldsCompletion,
   backgroundWorkNeedsUserAction,
@@ -7198,6 +7198,30 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     },
   );
 
+  const messageNeedsOwnTurn = Effect.fnUntraced(function* (
+    target: OrchestrationV2Run | undefined,
+    message: {
+      readonly text: string;
+      readonly attachments: ReadonlyArray<ChatAttachment>;
+    },
+  ) {
+    if (target === undefined || !isLiveRun(target) || target.providerThreadId === null) {
+      return false;
+    }
+    const providerThreadId = target.providerThreadId;
+    return yield* providerAdapters.get(target.providerInstanceId).pipe(
+      Effect.flatMap(
+        (adapter) =>
+          adapter.needsOwnTurn?.({
+            text: message.text,
+            attachments: message.attachments,
+            providerThreadId,
+          }) ?? Effect.succeed(false),
+      ),
+      Effect.orElseSucceed(() => false),
+    );
+  });
+
   const ensureSteeringMessage = Effect.fn("Orchestrator.ensureSteeringMessage")(function* (
     command: Extract<
       OrchestrationV2Command,
@@ -7312,7 +7336,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     }
     yield* ensureSteeringMessage(input.command, input);
     // An explicit restart already gives up the turn, so only steering holds commands back.
-    if (!input.forceRestart && isSlashCommand(input)) {
+    if (
+      !input.forceRestart &&
+      (isMaintenanceSlashCommand(input) ||
+        parseGoalCommand(input) !== null ||
+        (yield* messageNeedsOwnTurn(targetRun, input)))
+    ) {
       return yield* new OrchestratorDispatchError({
         commandId: input.command.commandId,
         commandType: input.command.type,
@@ -8536,6 +8565,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
                 turn.status !== "running"))))
       ) {
         dispatchMode = { type: "start_immediately" };
+      } else if (
+        goalCommand === null &&
+        dispatchMode.type === "steer_active" &&
+        (parsedGoalCommand !== null || (yield* messageNeedsOwnTurn(target, command)))
+      ) {
+        dispatchMode = { type: "queue_after_active" };
       }
     }
     // Stop leaves the run reading as running until its provider stops. A plain
@@ -8808,7 +8843,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       // A steer follow-up was declined by the active turn; steering it again loses it.
       command.steerFollowUpOfRunId === undefined &&
       // Steering refuses a command, so a notice that reads like one stays queued.
-      !isSlashCommand(command) &&
+      !isMaintenanceSlashCommand(command) &&
+      parsedGoalCommand === null &&
       (delegatedCompletion !== undefined
         ? delegatedCompletion.taskIds.every(
             (id) =>
@@ -8831,7 +8867,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         activeTurn !== undefined &&
         providerThread?.providerSessionId != null &&
         (!goalNotice || providerThread.goal?.status === "active") &&
-        (activeMessage === undefined || !isNativeMaintenanceCommand(activeMessage))
+        (activeMessage === undefined || !isNativeMaintenanceCommand(activeMessage)) &&
+        !(yield* messageNeedsOwnTurn(active, command))
       ) {
         const session = yield* providerSessions
           .get(providerThread.providerSessionId)
@@ -13539,7 +13576,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     if (
       command.unattended === true &&
       (parsedGoalCommand !== null ||
-        isSlashCommand(queuedMessage) ||
+        isMaintenanceSlashCommand(queuedMessage) ||
+        (yield* messageNeedsOwnTurn(target, queuedMessage)) ||
         !unattendedSteerAllowed(
           projection,
           command.targetRunId,
@@ -13611,23 +13649,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       });
     }
     // A steered command replaces the turn's task, so promoting one only moves it first.
-    const isCommand = goalCommand !== null || isSlashCommand(queuedMessage);
+    const isCommand = parsedGoalCommand !== null || isMaintenanceSlashCommand(queuedMessage);
     // The agent would decline this steer and queue it again, so it runs next like a command.
-    const needsOwnTurn =
-      !isCommand && target !== undefined && isLiveRun(target)
-        ? yield* providerAdapters.get(target.providerInstanceId).pipe(
-            Effect.flatMap(
-              (adapter) =>
-                (target.providerThreadId === null
-                  ? undefined
-                  : adapter.needsOwnTurn?.({
-                      text: queuedMessage.text,
-                      providerThreadId: target.providerThreadId,
-                    })) ?? Effect.succeed(false),
-            ),
-            Effect.orElseSucceed(() => false),
-          )
-        : false;
+    const needsOwnTurn = !isCommand && (yield* messageNeedsOwnTurn(target, queuedMessage));
     if (isCommand || needsOwnTurn) {
       if (command.unattended === true) return yield* unattendedRefusal;
       if (goalCommand !== null) {
@@ -13651,9 +13675,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         return yield* new OrchestratorDispatchError({
           commandId: command.commandId,
           commandType: command.type,
-          cause: isCommand
-            ? "Commands can't be sent into a running turn; it will run next."
-            : "Skills can't join a running turn; this message will run when the turn ends.",
+          cause: "Commands can't be sent into a running turn; it will run next.",
         });
       }
       yield* emitEvent({
@@ -14053,16 +14075,21 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       command.modelSelection === undefined
         ? queuedRun
         : { ...queuedRun, modelSelection, providerInstanceId: modelSelection.instanceId };
-    if (
-      updatedRun.steerWhenReadyRunId !== undefined &&
-      (isSlashCommand({
+    if (updatedRun.steerWhenReadyRunId !== undefined) {
+      const editedMessage = {
         text: command.text,
         attachments: command.attachments ?? queuedMessage.attachments,
-      }) ||
-        (yield* limitForbidsParkedSteer))
-    ) {
-      const { steerWhenReadyRunId: _, ...queued } = updatedRun;
-      updatedRun = queued;
+      };
+      const steerTarget = projection.runs.find((run) => run.id === updatedRun.steerWhenReadyRunId);
+      if (
+        isMaintenanceSlashCommand(editedMessage) ||
+        parseGoalCommand(editedMessage) !== null ||
+        (yield* messageNeedsOwnTurn(steerTarget, editedMessage)) ||
+        (yield* limitForbidsParkedSteer)
+      ) {
+        const { steerWhenReadyRunId: _, ...queued } = updatedRun;
+        updatedRun = queued;
+      }
     }
     if (updatedRun !== queuedRun) {
       yield* emitEvent({

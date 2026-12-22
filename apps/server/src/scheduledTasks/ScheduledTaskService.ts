@@ -15,6 +15,7 @@ import {
   type ScheduledTaskSetEnabledInput,
   type ScheduledTaskThreadMode,
   type ScheduledTaskUpsertInput,
+  parseGoalCommand,
   scheduledTaskEffectiveSendMode,
   scheduledTaskThreadMode,
   managedRuntimeModeDenial,
@@ -25,7 +26,7 @@ import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
-import { isSlashCommand } from "@t3tools/shared/composerTrigger";
+import { isMaintenanceSlashCommand } from "@t3tools/shared/composerTrigger";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as FiberMap from "effect/FiberMap";
@@ -1116,7 +1117,8 @@ export const layer = Layer.effect(
               occurrence.state === "queued" &&
               scheduledTaskThreadMode(active) === "continue" &&
               active.sendMode === "auto" &&
-              !isSlashCommand(occurrence.message);
+              !isMaintenanceSlashCommand(occurrence.message) &&
+              parseGoalCommand(occurrence.message) === null;
             // A pause or edit during the lookup wins over promoting the waiting copy.
             if (promotes && (yield* findTask(active.id))?.updatedAt !== active.updatedAt) {
               return { task: active, threadId: null, dispatchFailed: false };

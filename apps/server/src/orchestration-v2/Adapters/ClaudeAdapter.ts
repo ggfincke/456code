@@ -113,6 +113,7 @@ import * as ProviderProcesses from "../../process/providerProcesses.ts";
 import * as SpawnWorker from "../../process/SpawnWorker.ts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { applyClaudePromptEffortPrefix } from "@t3tools/shared/model";
+import { parseLeadingSlashCommandName } from "@t3tools/shared/composerTrigger";
 import { quoteGitPatchPath } from "@t3tools/shared/gitPatchPath";
 import { compareSemverVersions } from "@t3tools/shared/semver";
 import {
@@ -204,8 +205,10 @@ import {
 } from "../../provider/Drivers/ClaudeExecutable.ts";
 import * as ProviderInstallationGate from "../../provider/ProviderInstallationGate.ts";
 import {
+  findClaudeSkill,
   hasClaudeSkillMention,
   planClaudeSkillDispatch,
+  rewriteClaudeSkillSteer,
   type ClaudeSkillTarget,
 } from "../../provider/Drivers/ClaudeSkillDispatch.ts";
 import {
@@ -6632,6 +6635,11 @@ export interface ClaudeAdapterOptions {
   readonly resolveSettings?: typeof resolveClaudeSettings;
 }
 
+interface ClaudeSessionSlashCatalog {
+  readonly nativeCommands: ReadonlySet<string>;
+  readonly initSkills: ReadonlySet<string>;
+}
+
 export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
   adapterOptions: ClaudeAdapterOptions,
 ) {
@@ -6877,6 +6885,8 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
     string,
     { readonly providerTurnId: string; readonly skills: ReadonlyMap<string, ClaudeSkillTarget> }
   >();
+  // Session slash commands from `system/init`, split into non-skill native commands vs skills.
+  const sessionSlashCatalog = new Map<string, ClaudeSessionSlashCatalog>();
 
   return ProviderAdapter.ProviderAdapter.of({
     instanceId: adapterOptions.instanceId,
@@ -6887,19 +6897,29 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
     planSelectionTransition: Effect.fn("ClaudeAdapter.planSelectionTransition")(function () {
       return Effect.succeed(turnScopedSelectionTransition());
     }),
-    // A skill expands only from a `/name` block, which Claude Code holds for a turn of its own,
-    // so a steer naming one would sit unread until the running turn ends.
+    // Native non-skill Claude commands (e.g. /context) replace or block a running turn, so they wait.
     needsOwnTurn: Effect.fn("ClaudeAdapter.needsOwnTurn")(function ({
       text,
+      attachments,
       providerThreadId,
     }: {
       readonly text: string;
+      readonly attachments?: ReadonlyArray<ChatAttachment>;
       readonly providerThreadId: string;
     }) {
+      const commandName = parseLeadingSlashCommandName({
+        text,
+        attachments: attachments ?? [],
+      });
+      if (commandName === null) return Effect.succeed(false);
       const skills = runningTurnSkills.get(providerThreadId)?.skills;
-      return Effect.succeed(
-        skills !== undefined && planClaudeSkillDispatch(text, skills) !== undefined,
-      );
+      if (skills !== undefined && findClaudeSkill(skills, commandName) !== undefined) {
+        return Effect.succeed(false);
+      }
+      const catalog = sessionSlashCatalog.get(providerThreadId);
+      const lower = commandName.toLowerCase();
+      if (catalog?.initSkills.has(lower)) return Effect.succeed(false);
+      return Effect.succeed(catalog?.nativeCommands.has(lower) ?? false);
     }),
     openSession: Effect.fn("ClaudeAdapter.openSession")(
       function* (input: ProviderAdapter.ProviderAdapterOpenSessionInput) {
@@ -6920,6 +6940,8 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
         );
         const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterEvent>();
         const activeTurn = yield* Ref.make<ActiveClaudeTurnContext | null>(null);
+        let sessionClosed = false;
+        const ownedSlashCatalogs = new Map<string, ClaudeSessionSlashCatalog>();
         const taskOutputTails = new Map<
           string,
           { readonly fiber: Fiber.Fiber<void>; readonly stop: Deferred.Deferred<void> }
@@ -15823,6 +15845,27 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
                     }
                   }
                   if (message.type === "system" && message.subtype === "init") {
+                    const catalogThreadId =
+                      (yield* Ref.get(activeTurn))?.input.providerThread.id ??
+                      turnInput.providerThread.id;
+                    if (!sessionClosed && !context.stopping) {
+                      const initSkills = new Set(
+                        (message.skills ?? [])
+                          .map((name) => name.trim().toLowerCase())
+                          .filter((name) => name.length > 0),
+                      );
+                      const nativeCommands = new Set(
+                        (message.slash_commands ?? [])
+                          .map((name) => name.trim().toLowerCase())
+                          .filter((name) => name.length > 0 && !initSkills.has(name)),
+                      );
+                      const catalog: ClaudeSessionSlashCatalog = {
+                        nativeCommands,
+                        initSkills,
+                      };
+                      sessionSlashCatalog.set(catalogThreadId, catalog);
+                      ownedSlashCatalogs.set(catalogThreadId, catalog);
+                    }
                     for (const server of message.mcp_servers ?? []) {
                       if (server.status === "connected") {
                         yield* mcpSessions.reportStartup(
@@ -16622,17 +16665,38 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
                 detail: `Claude provider turn ${turnInput.providerTurnId} is not the active turn.`,
               });
             }
-            // A skill expands only from a `/name` block, which Claude Code holds for a turn of its own,
-            // so a steer naming one would sit unread until this turn ends. Declining runs it next.
-            if (hasClaudeSkillMention(turnInput.message.text)) {
+            // Native non-skill commands (e.g. /context) must run in their own turn, while skills
+            // steer mid-turn as inline skill-file instructions so Claude Code does not hold a `/name` block.
+            const bareLeadingCommand = parseLeadingSlashCommandName(turnInput.message);
+            const leadingCommand = parseLeadingSlashCommandName({
+              text: turnInput.message.text,
+              attachments: [],
+            });
+            let steerText = turnInput.message.text;
+            if (hasClaudeSkillMention(turnInput.message.text) || leadingCommand !== null) {
               const skills = yield* userInvocableSkills(currentTurn.input.runtimePolicy.cwd);
-              if (planClaudeSkillDispatch(turnInput.message.text, skills) !== undefined) {
+              runningTurnSkills.set(turnInput.providerThread.id, {
+                providerTurnId: currentTurn.providerTurnId,
+                skills,
+              });
+              const catalog = sessionSlashCatalog.get(turnInput.providerThread.id);
+              if (
+                bareLeadingCommand !== null &&
+                findClaudeSkill(skills, bareLeadingCommand) === undefined &&
+                !catalog?.initSkills.has(bareLeadingCommand.toLowerCase()) &&
+                catalog?.nativeCommands.has(bareLeadingCommand.toLowerCase())
+              ) {
                 return yield* new ProviderAdapter.ProviderAdapterSteerDeclinedError({
                   driver: CLAUDE_PROVIDER,
                   providerThreadId: turnInput.providerThread.id,
                   providerTurnId: turnInput.providerTurnId,
                 });
               }
+              steerText = rewriteClaudeSkillSteer(
+                turnInput.message.text,
+                skills,
+                catalog?.initSkills,
+              );
             }
             // Claude echoes this uuid once it accepts the steer.
             const steerUuid = yield* random.uuidV4().pipe(
@@ -16672,7 +16736,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
                 ? steerSelection
                 : undefined;
             const promptText = applyClaudePromptEffortPrefix(
-              turnInput.message.text,
+              steerText,
               (
                 liveSteerSelection ??
                 compileClaudeModelSelection(
@@ -16785,6 +16849,13 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
         );
 
         const closeSession = Effect.fnUntraced(function* () {
+          sessionClosed = true;
+          for (const [providerThreadId, catalog] of ownedSlashCatalogs) {
+            if (sessionSlashCatalog.get(providerThreadId) === catalog) {
+              sessionSlashCatalog.delete(providerThreadId);
+            }
+          }
+          ownedSlashCatalogs.clear();
           const existing = yield* Ref.get(queryContext);
           if (existing !== null) {
             // Marked first so a concurrent Stop skips or tolerates writes to the closing CLI;

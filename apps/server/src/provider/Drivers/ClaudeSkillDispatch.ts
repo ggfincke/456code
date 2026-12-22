@@ -13,6 +13,75 @@ export function hasClaudeSkillMention(text: string): boolean {
 
 export type ClaudeSkillTarget = Pick<ServerProviderSkill, "path" | "userInvocationOnly">;
 
+const LEADING_SLASH_SKILL_PATTERN = /^(\s*)\/([\w][\w.:-]*)(?=\s|$)/u;
+
+export function findClaudeSkill(
+  skills: ReadonlyMap<string, ClaudeSkillTarget>,
+  name: string,
+): { readonly name: string; readonly target: ClaudeSkillTarget } | undefined {
+  const exact = skills.get(name);
+  if (exact !== undefined) return { name, target: exact };
+  const lower = name.toLowerCase();
+  for (const [candidate, target] of skills) {
+    if (candidate.toLowerCase() === lower) return { name: candidate, target };
+  }
+  return undefined;
+}
+
+/**
+ * Claude Code holds `/name` blocks for a turn of their own instead of steering the running turn.
+ * Rewriting steered skills into inline instructions lets Claude act on them mid-turn.
+ */
+export function rewriteClaudeSkillSteer(
+  prompt: string,
+  skills: ReadonlyMap<string, ClaudeSkillTarget>,
+  initSkills?: ReadonlySet<string>,
+): string {
+  const annotated = new Set<string>();
+  let result = prompt;
+  let scanFrom = 0;
+
+  const leading = LEADING_SLASH_SKILL_PATTERN.exec(prompt);
+  if (leading !== null) {
+    const indent = leading[1] ?? "";
+    const rawName = leading[2] ?? "";
+    const lower = rawName.toLowerCase();
+    const matched = findClaudeSkill(skills, rawName);
+    if (matched !== undefined) {
+      const replacement = `${indent}$${matched.name} [The user invoked this skill. Follow the instructions at: ${matched.target.path}]`;
+      result = `${replacement}${prompt.slice(leading[0].length)}`;
+      scanFrom = replacement.length;
+      annotated.add(lower);
+    } else if (initSkills?.has(lower)) {
+      const replacement = `${indent}$${rawName} [The user invoked this skill.]`;
+      result = `${replacement}${prompt.slice(leading[0].length)}`;
+      scanFrom = replacement.length;
+      annotated.add(lower);
+    }
+  }
+
+  const mentions = [...result.slice(scanFrom).matchAll(SKILL_MENTION_PATTERN)].flatMap((match) => {
+    const rawName = match[2] ?? "";
+    const matched = findClaudeSkill(skills, rawName);
+    if (matched === undefined) return [];
+    const start = scanFrom + (match.index ?? 0) + (match[1]?.length ?? 0);
+    const end = scanFrom + (match.index ?? 0) + match[0].length;
+    return [{ name: matched.name, path: matched.target.path, start, end }];
+  });
+  if (mentions.length === 0) return result;
+
+  let rewritten = "";
+  let cursor = 0;
+  for (const mention of mentions) {
+    const lower = mention.name.toLowerCase();
+    if (annotated.has(lower)) continue;
+    annotated.add(lower);
+    rewritten += `${result.slice(cursor, mention.start)}$${mention.name} [The user invoked this skill. Follow the instructions at: ${mention.path}]`;
+    cursor = mention.end;
+  }
+  return cursor === 0 ? result : `${rewritten}${result.slice(cursor)}`;
+}
+
 export interface ClaudeSkillDispatch {
   /** The whole prompt with mentions as `/name`, or `undefined` when the mention opens it. */
   readonly leadingText: string | undefined;
