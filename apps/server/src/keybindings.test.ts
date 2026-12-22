@@ -583,4 +583,149 @@ it.layer(NodeServices.layer)("keybindings", (it) => {
       assert.equal(persistedRaw, "{ not-json");
     }).pipe(Effect.provide(layerKeybindings())),
   );
+
+  it.effect(
+    "removes retired built-in keybindings on startup while preserving custom rules and backfilling defaults",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const { keybindingsConfigPath } = yield* ServerConfig.ServerConfig;
+        const custom = { key: "mod+r", command: "script.run-tests.run", note: "mine" };
+        yield* fs.writeFileString(
+          keybindingsConfigPath,
+          JSON.stringify([
+            { key: "mod+shift+d", command: "composer.dictation" },
+            { key: "mod+shift+e", command: "composer.toggleRichText" },
+            { key: "mod+shift+n", command: "chat.newSameGitState" },
+            custom,
+            { key: "mod+shift+3", command: "usage.period.month", when: "usagePageOpen" },
+          ]),
+        );
+
+        const keybindings = yield* Keybindings.Keybindings;
+        yield* keybindings.syncDefaultKeybindingsOnStartup;
+
+        const persistedRaw: Array<Record<string, unknown>> = JSON.parse(
+          yield* fs.readFileString(keybindingsConfigPath),
+        );
+        for (const retired of [
+          "composer.dictation",
+          "composer.toggleRichText",
+          "chat.newSameGitState",
+        ]) {
+          assert.isFalse(persistedRaw.some((entry) => entry.command === retired));
+        }
+        assert.deepEqual(
+          persistedRaw.find((entry) => entry.command === "script.run-tests.run"),
+          custom,
+        );
+
+        const persisted = yield* readKeybindingsConfig(keybindingsConfigPath);
+        const persistedCommands = new Set(persisted.map((entry) => entry.command));
+        for (const defaultRule of SharedKeybindings.DEFAULT_KEYBINDINGS) {
+          assert.isTrue(
+            persistedCommands.has(defaultRule.command),
+            `expected ${defaultRule.command}`,
+          );
+        }
+        assert.deepEqual(
+          persisted.filter((entry) => entry.command === "usage.period.month"),
+          [
+            { key: "mod+alt+3", command: "usage.period.month", when: "usagePageOpen && isMac" },
+            { key: "mod+shift+3", command: "usage.period.month", when: "usagePageOpen && !isMac" },
+          ],
+        );
+
+        const configState = yield* keybindings.loadConfigState;
+        assert.deepEqual(configState.issues, []);
+      }).pipe(Effect.provide(layerKeybindings())),
+  );
+
+  it.effect(
+    "prunes retired commands on startup even with unknown commands present, without touching malformed JSON",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const { keybindingsConfigPath } = yield* ServerConfig.ServerConfig;
+        const custom = { key: "mod+r", command: "script.run-tests.run", note: "mine" };
+        const futureCommand = {
+          key: "mod+shift+k",
+          command: "command.from-a-newer-build",
+          extra: true,
+        };
+        yield* fs.writeFileString(
+          keybindingsConfigPath,
+          JSON.stringify([
+            { key: "mod+shift+d", command: "composer.dictation" },
+            custom,
+            futureCommand,
+          ]),
+        );
+
+        const keybindings = yield* Keybindings.Keybindings;
+        yield* keybindings.syncDefaultKeybindingsOnStartup;
+
+        assert.deepEqual(JSON.parse(yield* fs.readFileString(keybindingsConfigPath)), [
+          custom,
+          futureCommand,
+        ]);
+        const configState = yield* keybindings.loadConfigState;
+        assert.deepEqual(configState.issues, [
+          {
+            kind: "keybindings.invalid-entry",
+            index: 1,
+            message: 'Unknown command "command.from-a-newer-build" in keybinding 2.',
+          },
+        ]);
+
+        yield* fs.writeFileString(keybindingsConfigPath, "{ not-json");
+        yield* keybindings.syncDefaultKeybindingsOnStartup;
+        assert.equal(yield* fs.readFileString(keybindingsConfigPath), "{ not-json");
+        const malformedState = yield* keybindings.loadConfigState;
+        assert.equal(malformedState.issues.length, 1);
+        assert.equal(malformedState.issues[0]?.kind, "keybindings.malformed-config");
+      }).pipe(Effect.provide(layerKeybindings())),
+  );
+
+  it.effect("reports concise unknown-command and missing-command messages", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const { keybindingsConfigPath } = yield* ServerConfig.ServerConfig;
+      yield* fs.writeFileString(
+        keybindingsConfigPath,
+        JSON.stringify([
+          { key: "mod+x", command: "command.from-a-newer-build" },
+          { key: "mod+y", command: "   " },
+          { key: "mod+z", command: null },
+          { key: "mod+a", command: "x".repeat(70) },
+        ]),
+      );
+
+      const keybindings = yield* Keybindings.Keybindings;
+      const configState = yield* keybindings.loadConfigState;
+
+      assert.deepEqual(configState.issues, [
+        {
+          kind: "keybindings.invalid-entry",
+          index: 0,
+          message: 'Unknown command "command.from-a-newer-build" in keybinding 1.',
+        },
+        {
+          kind: "keybindings.invalid-entry",
+          index: 1,
+          message: "Keybinding 2 needs a command name.",
+        },
+        {
+          kind: "keybindings.invalid-entry",
+          index: 2,
+          message: "Keybinding 3 needs a command name.",
+        },
+        {
+          kind: "keybindings.invalid-entry",
+          index: 3,
+          message: `Unknown command "${"x".repeat(64)}…" in keybinding 4.`,
+        },
+      ]);
+    }).pipe(Effect.provide(layerKeybindings())),
+  );
 });
