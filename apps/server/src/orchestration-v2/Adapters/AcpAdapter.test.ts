@@ -7,7 +7,9 @@ import {
   CheckpointId,
   EnvironmentId,
   McpServerName,
+  MessageId,
   type ModelSelection,
+  NodeId,
   type OrchestrationV2ProviderThread,
   type OrchestrationV2TurnItem,
   type OrchestrationV2UserInputQuestion,
@@ -15,6 +17,8 @@ import {
   ProviderInstanceId,
   ProviderSessionId,
   type ProviderUserInputAnswers,
+  RunAttemptId,
+  RunId,
   type RuntimeMode,
   ThreadId,
 } from "@t3tools/contracts";
@@ -5443,6 +5447,369 @@ describe("AcpAdapter", () => {
         assert.isDefined(seenRuntimes[0]);
         assert.isDefined(seenRuntimes[1]);
         assert.notEqual(seenRuntimes[0], seenRuntimes[1]);
+      }).pipe(Effect.provide(layerTest)),
+  );
+
+  it.effect(
+    "cleans up detached commands, pendingBackgroundTasks, and carryover subagents on a policy-triggered restart",
+    () =>
+      Effect.gen(function* () {
+        const childSessionId = "019f44a6-4820-7402-925d-bc862ee711ee";
+        let phase: "spawn" | "complete" = "spawn";
+        let promptCall = 0;
+        const acp = yield* openAcpHarness({
+          continuation: true,
+          flavor: {
+            preferResumeSession: true,
+            enablePostSettleContinuation: true,
+            followAgentWorkState: true,
+            isBackgroundCommandTool: (tool) => tool.toolCallId.startsWith("tool-call-bg-cmd-"),
+            extractBackgroundTaskId: (tool) =>
+              tool.toolCallId.startsWith("tool-call-bg-cmd-")
+                ? tool.toolCallId.replace("tool-call-", "task-")
+                : undefined,
+            extractSubagentUpdate: makeBgSubagentExtractor(() => phase, childSessionId),
+            requiresRuntimeRestartForPolicy: (previous, next) =>
+              previous.interactionMode !== next.interactionMode,
+          },
+          runtime: (index) => ({
+            sessionId: index === 0 ? SESSION_ID : `unexpected-session-${index}`,
+            initializeResult: acpInit({ protocolVersion: 2 }),
+            onResumeSession: (id) =>
+              Effect.succeed(
+                acpStartResult(id, { initializeResult: acpInit({ protocolVersion: 2 }) }),
+              ),
+            onPrompt: (_request, _options, ctrl) =>
+              Effect.gen(function* () {
+                const call = ++promptCall;
+                yield* ctrl.emitSessionUpdate(u.user(`turn ${call}`));
+                if (call === 1 || call === 3) {
+                  const suffix = call === 1 ? 1 : 2;
+                  yield* emit(
+                    ctrl,
+                    u.tc(
+                      `tool-call-bg-cmd-${suffix}`,
+                      `dev server ${suffix}`,
+                      "execute",
+                      "in_progress",
+                      { rawInput: { command: `pnpm dev ${suffix}` } },
+                    ),
+                    u.tc("tool-call-generic-1", "spawn_subagent", "other", "completed", {
+                      rawInput: {
+                        description: "background subagent",
+                        prompt: "background subagent",
+                      },
+                    }),
+                    u.state("idle", {
+                      stopReason: "end_turn",
+                      background: [{ type: "terminal", terminalId: `term-bg-${suffix}` }],
+                    }),
+                  );
+                  return END_TURN;
+                }
+                yield* ctrl.emitSessionUpdate(u.state("idle", { stopReason: "end_turn" }));
+                return END_TURN;
+              }),
+          }),
+        });
+        const pendingWork = acp.harness.session.hasPendingBackgroundWork!;
+
+        const t1 = yield* acp.thread.turn("Start detached work in default.", {
+          runtimePolicy: { interactionMode: "default" },
+        });
+        assert.equal(t1.terminal.status, "completed");
+        assert.isTrue(yield* pendingWork);
+        assert.deepEqual(acp.thread.currentProviderThread().pendingBackgroundTasks, [
+          { taskId: "term-bg-1", kind: "command" },
+        ]);
+        const firstController = acp.controller();
+        const firstSubagentItem = acp.harness
+          .turnItems(t1.turn)
+          .findLast((item) => item.type === "subagent");
+        assert.isDefined(firstSubagentItem);
+        assert.equal(firstSubagentItem?.status, "running");
+
+        // Policy restart via startTurn fails turn 1's detached work and does not carry it into turn 2.
+        const eventsBeforeTurn2 = acp.eventsOf("provider_thread.updated").length;
+        const t2 = yield* acp.thread.turn("Enter plan mode.", {
+          runtimePolicy: { interactionMode: "plan" },
+        });
+        assert.equal(t2.terminal.status, "completed");
+        assert.equal(acp.spawnCount(), 2);
+        assert.isFalse(yield* pendingWork);
+        assert.deepEqual(acp.thread.currentProviderThread().pendingBackgroundTasks, []);
+        assert.isEmpty(acp.harness.turnItems(t2.turn).filter((item) => item.type === "subagent"));
+        assert.equal(
+          acp
+            .items()
+            .filter((item) => item.nativeItemRef?.nativeId === "tool-call-bg-cmd-1")
+            .at(-1)?.status,
+          "failed",
+        );
+        assert.equal(
+          acp
+            .eventsOf("turn_item.updated")
+            .findLast((event) => event.turnItem.id === firstSubagentItem!.id)?.turnItem.status,
+          "failed",
+        );
+        const turn2ThreadEvents = acp.eventsOf("provider_thread.updated").slice(eventsBeforeTurn2);
+        assert.isTrue(
+          turn2ThreadEvents.some(
+            (event) =>
+              event.providerThread.pendingBackgroundTasks !== undefined &&
+              event.providerThread.pendingBackgroundTasks.length === 0,
+          ),
+        );
+        assert.isFalse(
+          turn2ThreadEvents.some((event) =>
+            event.providerThread.pendingBackgroundTasks?.some(
+              (task) => task.taskId === "term-bg-1",
+            ),
+          ),
+        );
+
+        // Late updates from the killed runtime must be quarantined and must not revive dead work.
+        phase = "complete";
+        yield* firstController.emitSessionUpdate(
+          u.done("tool-call-generic-1", {
+            title: "background subagent",
+            kind: "other",
+            rawOutput: { content: "STALE_SUB_DONE" },
+          }),
+          childSessionId,
+        );
+        yield* Effect.yieldNow;
+        assert.equal(
+          acp
+            .eventsOf("turn_item.updated")
+            .findLast((event) => event.turnItem.id === firstSubagentItem!.id)?.turnItem.status,
+          "failed",
+        );
+        assert.isFalse(yield* pendingWork);
+
+        // Turn 3 creates fresh detached work on the second runtime before a resumeThread policy restart.
+        phase = "spawn";
+        const t3 = yield* acp.thread.turn("Start detached work in plan.", {
+          runtimePolicy: { interactionMode: "plan" },
+        });
+        assert.equal(t3.terminal.status, "completed");
+        assert.equal(acp.spawnCount(), 2);
+        assert.isTrue(yield* pendingWork);
+        assert.deepEqual(acp.thread.currentProviderThread().pendingBackgroundTasks, [
+          { taskId: "term-bg-2", kind: "command" },
+        ]);
+        const secondController = acp.controller();
+        const secondSubagentItem = acp.harness
+          .turnItems(t3.turn)
+          .findLast((item) => item.type === "subagent");
+        assert.isDefined(secondSubagentItem);
+
+        const eventsBeforeResume = acp.eventsOf("provider_thread.updated").length;
+        const resumed = yield* acp.thread.resume({
+          runtimePolicy: { interactionMode: "default" },
+        });
+        assert.equal(acp.spawnCount(), 3);
+        assert.isFalse(yield* pendingWork);
+        assert.deepEqual(resumed.pendingBackgroundTasks, []);
+        const clearedThreadEvent = yield* acp.harness.awaitEventOf(
+          "provider_thread.updated",
+          (event) =>
+            acp.eventsOf("provider_thread.updated").indexOf(event) >= eventsBeforeResume &&
+            event.providerThread.pendingBackgroundTasks !== undefined &&
+            event.providerThread.pendingBackgroundTasks.length === 0,
+        );
+        assert.deepEqual(clearedThreadEvent.providerThread.pendingBackgroundTasks, []);
+        assert.equal(
+          acp
+            .items()
+            .filter((item) => item.nativeItemRef?.nativeId === "tool-call-bg-cmd-2")
+            .at(-1)?.status,
+          "failed",
+        );
+        assert.equal(
+          acp
+            .eventsOf("turn_item.updated")
+            .findLast((event) => event.turnItem.id === secondSubagentItem!.id)?.turnItem.status,
+          "failed",
+        );
+
+        yield* secondController.emitSessionUpdate(
+          u.state("running", {
+            background: [{ type: "terminal", terminalId: "term-bg-2" }],
+          }),
+        );
+        yield* Effect.yieldNow;
+        assert.isFalse(yield* pendingWork);
+
+        const t4 = yield* acp.thread.turn("Clean turn after resume.", {
+          runtimePolicy: { interactionMode: "default" },
+        });
+        assert.equal(t4.terminal.status, "completed");
+        assert.isFalse(yield* pendingWork);
+        assert.deepEqual(acp.thread.currentProviderThread().pendingBackgroundTasks, []);
+        assert.isEmpty(acp.harness.turnItems(t4.turn).filter((item) => item.type === "subagent"));
+      }).pipe(Effect.provide(layerTest)),
+  );
+
+  it.effect(
+    "passes the active runtime into requiresRuntimeRestartForPolicy before and after restart",
+    () =>
+      Effect.gen(function* () {
+        const seenRuntimes: Array<unknown> = [];
+        const acp = yield* openAcpHarness({
+          flavor: {
+            preferResumeSession: true,
+            requiresRuntimeRestartForPolicy: (previous, next, context) => {
+              seenRuntimes.push(context?.runtime);
+              return previous.interactionMode !== next.interactionMode;
+            },
+          },
+          runtime: (index) => ({
+            sessionId: index === 0 ? SESSION_ID : `unexpected-session-${index}`,
+            onResumeSession: (id) => Effect.succeed(acpStartResult(id)),
+          }),
+        });
+
+        yield* acp.thread.turn("Stay in default.", {
+          runtimePolicy: { interactionMode: "default" },
+        });
+        yield* acp.thread.turn("Enter plan mode.", {
+          runtimePolicy: { interactionMode: "plan" },
+        });
+        yield* acp.thread.resume({ runtimePolicy: { interactionMode: "default" } });
+        yield* acp.thread.turn("Stay back in default.", {
+          runtimePolicy: { interactionMode: "default" },
+        });
+
+        assert.equal(acp.spawnCount(), 3);
+        assert.equal(seenRuntimes.length, 4);
+        assert.isDefined(seenRuntimes[0]);
+        assert.equal(seenRuntimes[0], seenRuntimes[1]);
+        assert.isDefined(seenRuntimes[2]);
+        assert.notEqual(seenRuntimes[1], seenRuntimes[2]);
+        assert.isDefined(seenRuntimes[3]);
+        assert.notEqual(seenRuntimes[2], seenRuntimes[3]);
+      }).pipe(Effect.provide(layerTest)),
+  );
+
+  it.effect(
+    "refuses a policy-triggered resumeThread restart while a turn is active without stranding the turn",
+    () =>
+      Effect.gen(function* () {
+        const promptGate = yield* Deferred.make<void>();
+        const acp = yield* openAcpHarness({
+          flavor: {
+            preferResumeSession: true,
+            requiresRuntimeRestartForPolicy: (previous, next) =>
+              previous.interactionMode !== next.interactionMode,
+          },
+          runtime: (index) => ({
+            sessionId: index === 0 ? SESSION_ID : `unexpected-session-${index}`,
+            onResumeSession: (id) => Effect.succeed(acpStartResult(id)),
+            onPrompt: () =>
+              index === 0
+                ? Deferred.await(promptGate).pipe(Effect.as(END_TURN))
+                : Effect.succeed(END_TURN),
+          }),
+        });
+
+        const running = yield* acp.thread.startTurn("Active turn.", {
+          runtimePolicy: { interactionMode: "default" },
+        });
+        yield* Effect.yieldNow;
+
+        const resumeError = yield* acp.thread
+          .resume({ runtimePolicy: { interactionMode: "plan" } })
+          .pipe(Effect.flip);
+        assert.instanceOf(resumeError, ProviderAdapter.ProviderAdapterThreadInUseError);
+        assert.equal(acp.spawnCount(), 1);
+
+        yield* Deferred.succeed(promptGate, undefined);
+        assert.equal((yield* running.awaitTerminal()).status, "completed");
+
+        const nextTurn = yield* acp.thread.turn("Switch to plan after completion.", {
+          runtimePolicy: { interactionMode: "plan" },
+        });
+        assert.equal(nextTurn.terminal.status, "completed");
+        assert.equal(acp.spawnCount(), 2);
+      }).pipe(Effect.provide(layerTest)),
+  );
+
+  it.effect(
+    "keeps stale pendingBackgroundTasks cleared when startTurn receives an old thread snapshot after a resumeThread restart",
+    () =>
+      Effect.gen(function* () {
+        const acp = yield* openAcpHarness({
+          flavor: {
+            preferResumeSession: true,
+            requiresRuntimeRestartForPolicy: (previous, next) =>
+              previous.interactionMode !== next.interactionMode,
+          },
+          runtime: (index) => ({
+            sessionId: index === 0 ? SESSION_ID : `unexpected-session-${index}`,
+            onResumeSession: (id) => Effect.succeed(acpStartResult(id)),
+          }),
+        });
+
+        const staleThread: OrchestrationV2ProviderThread = {
+          ...acp.thread.currentProviderThread(),
+          pendingBackgroundTasks: [
+            {
+              kind: "command",
+              taskId: "stale-bg-task",
+              description: "old dev server",
+            },
+          ],
+        };
+        const resumed = yield* acp.harness.session.resumeThread({
+          providerThread: staleThread,
+          runtimePolicy: {
+            cwd: process.cwd(),
+            runtimeMode: "auto",
+            interactionMode: "plan",
+          },
+        });
+        assert.deepEqual(resumed.pendingBackgroundTasks, []);
+        assert.equal(acp.spawnCount(), 2);
+
+        const eventsBeforeTurn = acp.eventsOf("provider_thread.updated").length;
+        const terminalsBeforeTurn = acp.eventsOf("turn.terminal").length;
+        yield* acp.harness.session.startTurn({
+          appThread: acp.thread.appThread,
+          threadId: acp.thread.appThread.id,
+          runId: RunId.make("run-stale-snapshot"),
+          runOrdinal: 1,
+          providerTurnOrdinal: 1,
+          attemptId: RunAttemptId.make("attempt-stale-snapshot"),
+          rootNodeId: NodeId.make("node-stale-snapshot"),
+          providerThread: staleThread,
+          message: {
+            createdBy: "user",
+            creationSource: "web",
+            messageId: MessageId.make("message-stale-snapshot"),
+            text: "After resume with stale snapshot.",
+            attachments: [],
+          },
+          modelSelection: {
+            instanceId: acp.thread.currentProviderThread().providerInstanceId,
+            model: "default",
+          },
+          runtimePolicy: {
+            cwd: process.cwd(),
+            runtimeMode: "auto",
+            interactionMode: "plan",
+          },
+        });
+        const terminal = yield* acp.harness.awaitEventOf(
+          "turn.terminal",
+          (event) => acp.eventsOf("turn.terminal").indexOf(event) >= terminalsBeforeTurn,
+        );
+        assert.equal(terminal.status, "completed");
+        const turnThreadEvents = acp.eventsOf("provider_thread.updated").slice(eventsBeforeTurn);
+        assert.isNotEmpty(turnThreadEvents);
+        for (const event of turnThreadEvents) {
+          assert.deepEqual(event.providerThread.pendingBackgroundTasks ?? [], []);
+        }
       }).pipe(Effect.provide(layerTest)),
   );
 });

@@ -2768,6 +2768,9 @@ export const layer: Layer.Layer<
         ) {
           return yield* loadFromProvider(Effect.fail(resumed.failure));
         }
+        if (resumed._tag === "Failure" && (yield* hasPendingWork(providerThread))) {
+          return yield* failForPendingWork;
+        }
 
         yield* Effect.logWarning("Recovering provider context in a fresh native session", {
           driver: session.driver,
@@ -2786,6 +2789,10 @@ export const layer: Layer.Layer<
         });
         // Until a replacement starts, a retry must not resume or prompt the abandoned native
         // session, even when opening the replacement fails (an initialize timeout).
+        const clearedPendingTasks =
+          providerThread.pendingBackgroundTasks === undefined
+            ? {}
+            : { pendingBackgroundTasks: [] as const };
         if (providerThread.status !== "error") {
           const abandonedAt = yield* DateTime.now;
           const abandoned = yield* eventSink.writeIfRunCurrent({
@@ -2801,7 +2808,12 @@ export const layer: Layer.Layer<
                 driver: session.driver,
                 providerInstanceId: providerThread.providerInstanceId,
                 occurredAt: abandonedAt,
-                payload: { ...providerThread, status: "error", updatedAt: abandonedAt },
+                payload: {
+                  ...providerThread,
+                  ...clearedPendingTasks,
+                  status: "error",
+                  updatedAt: abandonedAt,
+                },
               },
             ],
           });
@@ -2822,7 +2834,11 @@ export const layer: Layer.Layer<
             runtimePolicy: resolvedRuntimePolicy,
             providerSessionId,
             // Clear the native ref to force a fresh session while preserving row identity.
-            existingProviderThread: { ...providerThread, nativeThreadRef: null },
+            existingProviderThread: {
+              ...providerThread,
+              ...clearedPendingTasks,
+              nativeThreadRef: null,
+            },
             // A fresh session that never loaded the broken history needs no replacement.
             ...(opensFreshSession && resumed._tag === "Failure"
               ? {}

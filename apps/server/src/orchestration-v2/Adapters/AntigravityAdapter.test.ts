@@ -64,6 +64,7 @@ import * as EffectAcpErrors from "effect-acp/errors";
 
 import * as ServerConfig from "../../config.ts";
 import * as SqlitePersistence from "../../persistence/Sqlite.ts";
+import { antigravitySupportsPlanReadOnlySandbox } from "../../provider/acp/AntigravityAcpSupport.ts";
 import { normalizeAntigravitySessionUpdate } from "../../provider/acp/AntigravityProtocol.ts";
 import { ANTIGRAVITY_SIGN_IN_REQUIRED_MESSAGE } from "../../provider/antigravityAuthSupport.ts";
 import * as ProviderInstanceRegistry from "../../provider/ProviderInstanceRegistry.ts";
@@ -3147,7 +3148,7 @@ describe("AntigravityAdapter runtime mode ceiling", () => {
       yield* agy.thread.turn("proceed", {
         runtimePolicy: { runtimeMode: "approval-required", interactionMode: "default" },
       });
-      assert.equal(agy.spawnCount(), 2);
+      assert.equal(agy.spawnCount(), 1);
       assert.deepEqual(agy.controller().modeWrites().at(-1), "default");
     }).pipe(Effect.provide(layerSession)),
   );
@@ -3230,10 +3231,10 @@ describe("AntigravityAdapter runtime mode ceiling", () => {
         yield* agy.thread.turn("implement", {
           runtimePolicy: { runtimeMode: "auto", interactionMode: "default" },
         });
-        assert.equal(agy.spawnCount(), 2);
-        assert.deepEqual(resumedSessions, [SESSION_ID]);
+        assert.equal(agy.spawnCount(), 1);
+        assert.deepEqual(resumedSessions, []);
         assert.deepEqual(agy.controller().modeWrites(), []);
-        assert.deepEqual(modeConfigWrites(), ["auto"]);
+        assert.deepEqual(modeConfigWrites(), ["plan", "auto"]);
       }).pipe(Effect.provide(layerSession)),
   );
 
@@ -3242,6 +3243,8 @@ describe("AntigravityAdapter runtime mode ceiling", () => {
     options: {
       readonly agentVersion: string;
       readonly armed?: boolean;
+      readonly supported?: boolean;
+      readonly reportSandboxState?: boolean;
       readonly planReadOnlySpawns: Array<boolean | undefined>;
       readonly resumedSessions: Array<string>;
       readonly onPrompt?: FakeAcpRuntimeOptions["onPrompt"];
@@ -3252,8 +3255,13 @@ describe("AntigravityAdapter runtime mode ceiling", () => {
       runtimeInput: AntigravityAdapterRuntimeInput,
     ): FakeAcpRuntimeOptions => {
       options.planReadOnlySpawns.push(runtimeInput.planReadOnly);
-      if (options.armed !== undefined) {
-        runtimeInput.onPlanReadOnlySandboxArmed?.(options.armed);
+      if (options.reportSandboxState !== false) {
+        const supported =
+          options.supported ?? antigravitySupportsPlanReadOnlySandbox(options.agentVersion);
+        runtimeInput.onPlanReadOnlySandboxState?.({
+          armed: Boolean(runtimeInput.planReadOnly) && (options.armed ?? supported),
+          supported,
+        });
       }
       let currentConfig: ReadonlyArray<EffectAcpSchema.SessionConfigOption> = [
         ...agyConfigOptions(),
@@ -3495,6 +3503,112 @@ describe("AntigravityAdapter runtime mode ceiling", () => {
         assert.deepEqual(reply, {
           outcome: { outcome: "selected", optionId: "deny" },
         });
+      }).pipe(Effect.provide(layerSession)),
+  );
+
+  it.effect.each([
+    { label: "agy 1.5.29", agentVersion: "1.5.29", supported: undefined },
+    { label: "unversioned binary (supported: false)", agentVersion: "1.6.2", supported: false },
+  ])(
+    "does not restart on Plan <-> Build toggles when the sandbox is unsupported ($label)",
+    ({ agentVersion, supported }) =>
+      Effect.gen(function* () {
+        const planReadOnlySpawns: Array<boolean | undefined> = [];
+        const resumedSessions: Array<string> = [];
+        const agy = yield* openAgyHarness({
+          instanceId: ProviderInstanceId.make("antigravity-plan-unsupported-toggle-test"),
+          agentVersion,
+          runtimeMode: "auto",
+          interactionMode: "plan",
+          runtime: makeModeAwareRuntime(["default", "auto_edit", "auto", "plan"], {
+            agentVersion,
+            ...(supported === undefined ? {} : { supported }),
+            planReadOnlySpawns,
+            resumedSessions,
+          }),
+        });
+        const modeConfigWrites = () =>
+          agy
+            .controller()
+            .configWrites()
+            .filter((write) => write.configId === "mode")
+            .map((write) => write.value);
+
+        assert.equal(agy.spawnCount(), 1);
+        assert.deepEqual(planReadOnlySpawns, [true]);
+        assert.deepEqual(modeConfigWrites(), ["plan"]);
+
+        yield* agy.thread.turn("build", {
+          runtimePolicy: { runtimeMode: "auto", interactionMode: "default" },
+        });
+        assert.equal(agy.spawnCount(), 1);
+        assert.deepEqual(resumedSessions, []);
+        assert.deepEqual(modeConfigWrites(), ["plan", "auto"]);
+
+        yield* agy.thread.turn("plan again", {
+          runtimePolicy: { runtimeMode: "auto", interactionMode: "plan" },
+        });
+        assert.equal(agy.spawnCount(), 1);
+        assert.deepEqual(resumedSessions, []);
+        assert.deepEqual(modeConfigWrites(), ["plan", "auto", "plan"]);
+      }).pipe(Effect.provide(layerSession)),
+  );
+
+  it.effect(
+    "fails closed when onPlanReadOnlySandboxState is never called: asks on sandboxed python3 and does not restart on Plan -> Build",
+    () =>
+      Effect.gen(function* () {
+        const planReadOnlySpawns: Array<boolean | undefined> = [];
+        const resumedSessions: Array<string> = [];
+        let reply: EffectAcpSchema.RequestPermissionResponse | undefined;
+        let askPython = true;
+        const agy = yield* openAgyHarness({
+          instanceId: ProviderInstanceId.make("antigravity-plan-unreported-sandbox-test"),
+          agentVersion: "1.6.2",
+          runtimeMode: "auto",
+          interactionMode: "plan",
+          runtime: makeModeAwareRuntime(["default", "auto_edit", "auto", "plan"], {
+            agentVersion: "1.6.2",
+            reportSandboxState: false,
+            planReadOnlySpawns,
+            resumedSessions,
+            onPrompt: (_prompt, _options, ctrl) =>
+              Effect.gen(function* () {
+                if (askPython) {
+                  reply = yield* ctrl.requestPermission({
+                    sessionId: SESSION_ID,
+                    toolCall: {
+                      toolCallId: "py-unreported",
+                      kind: "execute",
+                      title: "python3 -B -c 'print(1)'",
+                      rawInput: { CommandLine: "python3 -B -c 'print(1)'", BypassSandbox: false },
+                    },
+                    options: [
+                      { optionId: "allow", name: "Allow", kind: "allow_once" },
+                      { optionId: "deny", name: "Deny", kind: "reject_once" },
+                    ],
+                  });
+                }
+                return END_TURN;
+              }),
+          }),
+        });
+
+        assert.deepEqual(planReadOnlySpawns, [true]);
+        const turn = yield* agy.thread.startTurn("inspect with python");
+        const opened = yield* turn.awaitRequest();
+        yield* turn.respond({ requestId: opened.id, decision: "decline" });
+        assert.equal((yield* turn.awaitTerminal()).status, "completed");
+        assert.deepEqual(reply, {
+          outcome: { outcome: "selected", optionId: "deny" },
+        });
+
+        askPython = false;
+        yield* agy.thread.turn("build without restart", {
+          runtimePolicy: { runtimeMode: "auto", interactionMode: "default" },
+        });
+        assert.equal(agy.spawnCount(), 1);
+        assert.deepEqual(resumedSessions, []);
       }).pipe(Effect.provide(layerSession)),
   );
 });

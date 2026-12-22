@@ -2988,7 +2988,9 @@ export const layerWithOptions = (
                 }),
               ),
               Effect.andThen(
-                isProviderThreadLoaded({ providerSessionId, threadId, providerThreadKey }),
+                input.providerThread.status === "error"
+                  ? Effect.succeed(false)
+                  : isProviderThreadLoaded({ providerSessionId, threadId, providerThreadKey }),
               ),
               Effect.flatMap((loaded) =>
                 loaded ? Effect.succeed(input.providerThread) : runtime.resumeThread(input),
@@ -4242,11 +4244,12 @@ export const layerWithOptions = (
           Ref.update(sessions, (current) => {
             const key = sessionKey(input.providerSessionId);
             const entry = current.get(key);
-            // Only the matching load: a different key belongs to a later load of this thread.
+            const loadedKey = entry?.loadedProviderThreadKeyByThread.get(input.threadId);
+            // Only the matching native thread: a different native ref belongs to a later replacement.
             if (
               entry === undefined ||
-              entry.loadedProviderThreadKeyByThread.get(input.threadId) !==
-                providerThreadLoadKey({ ...input, runtime: entry.runtime })
+              loadedKey === undefined ||
+              !isLoadKeyFor(loadedKey, input.providerThread)
             ) {
               return current;
             }

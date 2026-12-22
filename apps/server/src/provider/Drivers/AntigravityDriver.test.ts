@@ -25,6 +25,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
@@ -1570,10 +1571,32 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
       Effect.gen(function* () {
         const h = yield* makeHarness();
         const modelSelection = { instanceId: h.instance.instanceId, model: "gemini-test-low" };
-        const openFor = (
+        const armedArgs = [
+          "acp",
+          "--gemini-dir",
+          h.profileDirectory,
+          "--app-data-dir",
+          "antigravity-acp",
+          "--cli_dir_name",
+          ANTIGRAVITY_PLAN_CLI_DIR_NAME,
+          "--sandbox",
+          "--log-file",
+          expect.any(String),
+        ];
+        const plainArgs = [
+          "acp",
+          "--gemini-dir",
+          h.profileDirectory,
+          "--app-data-dir",
+          "antigravity-acp",
+          "--log-file",
+          expect.any(String),
+        ];
+        const runFor = (
           suffix: string,
-          interactionMode: "default" | "plan",
+          initialMode: "default" | "plan",
           executable: AntigravityInstallation.AntigravityExecutable,
+          turnModes: ReadonlyArray<"default" | "plan">,
         ) =>
           Effect.scoped(
             Effect.gen(function* () {
@@ -1581,20 +1604,86 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
                 prefix: `t3-ag-plan-sandbox-${suffix}-`,
               });
               h.controls.selected = executable;
+              const launchesBefore = h.launches.filter((launch) => launch.agent).length;
               const threadId = ThreadId.make(`thread-antigravity-plan-sandbox-${suffix}`);
-              const runtimePolicy = ProviderAdapter.ProviderAdapterRuntimePolicy.make({
+              const initialPolicy = ProviderAdapter.ProviderAdapterRuntimePolicy.make({
                 runtimeMode: "auto",
-                interactionMode,
+                interactionMode: initialMode,
                 cwd: workspace,
               });
               const session = yield* h.instance.orchestrationAdapter.openSession({
                 threadId,
                 providerSessionId: ProviderSessionId.make(`provider-session-plan-${suffix}`),
                 modelSelection,
-                runtimePolicy,
+                runtimePolicy: initialPolicy,
               });
-              yield* session.ensureThread({ threadId, modelSelection, runtimePolicy });
-              return h.launches.filter((launch) => launch.agent).at(-1)?.args;
+              const providerThread = yield* session.ensureThread({
+                threadId,
+                modelSelection,
+                runtimePolicy: initialPolicy,
+              });
+              const now = yield* DateTime.now;
+              for (const [index, interactionMode] of turnModes.entries()) {
+                const runtimePolicy = ProviderAdapter.ProviderAdapterRuntimePolicy.make({
+                  runtimeMode: "auto",
+                  interactionMode,
+                  cwd: workspace,
+                });
+                yield* session.startTurn({
+                  appThread: {
+                    createdBy: "user",
+                    creationSource: "web",
+                    id: threadId,
+                    projectId: ProjectId.make(`project-antigravity-plan-${suffix}`),
+                    title: "Antigravity plan sandbox",
+                    providerInstanceId: h.instance.instanceId,
+                    modelSelection,
+                    runtimeMode: "auto",
+                    interactionMode,
+                    branch: null,
+                    worktreePath: null,
+                    activeProviderThreadId: providerThread.id,
+                    lineage: {
+                      parentThreadId: null,
+                      relationshipToParent: null,
+                      rootThreadId: threadId,
+                    },
+                    forkedFrom: null,
+                    createdAt: now,
+                    updatedAt: now,
+                    archivedAt: null,
+                    settledOverride: null,
+                    settledAt: null,
+                    lastVisitedAt: null,
+                    deletedAt: null,
+                  },
+                  threadId,
+                  runId: RunId.make(`run-plan-${suffix}-${index + 1}`),
+                  runOrdinal: index + 1,
+                  providerTurnOrdinal: index + 1,
+                  attemptId: RunAttemptId.make(`attempt-plan-${suffix}-${index + 1}`),
+                  rootNodeId: NodeId.make(`node-plan-${suffix}-${index + 1}`),
+                  providerThread,
+                  message: {
+                    createdBy: "user",
+                    creationSource: "web",
+                    messageId: MessageId.make(`message-plan-${suffix}-${index + 1}`),
+                    text: "Say ok.",
+                    attachments: [],
+                  },
+                  modelSelection,
+                  runtimePolicy,
+                });
+                const terminal = yield* session.events.pipe(
+                  Stream.filter((event) => event.type === "turn.terminal"),
+                  Stream.runHead,
+                );
+                expect(Option.isSome(terminal) && terminal.value.status).toBe("completed");
+              }
+              return h.launches
+                .filter((launch) => launch.agent)
+                .slice(launchesBefore)
+                .map((launch) => launch.args);
             }),
           );
 
@@ -1606,31 +1695,23 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
           version: null,
         };
 
-        expect(yield* openFor("plan-1530", "plan", v1530)).toEqual([
-          "acp",
-          "--gemini-dir",
-          h.profileDirectory,
-          "--app-data-dir",
-          "antigravity-acp",
-          "--cli_dir_name",
-          ANTIGRAVITY_PLAN_CLI_DIR_NAME,
-          "--sandbox",
-          "--log-file",
-          expect.any(String),
+        // 1.5.30 Plan ({ armed: true, supported: true }) restarts into plain Build.
+        expect(yield* runFor("plan-1530", "plan", v1530, ["default"])).toEqual([
+          armedArgs,
+          plainArgs,
         ]);
-        for (const [suffix, interactionMode, executable] of [
-          ["build-1530", "default", v1530],
-          ["plan-1529", "plan", v1529],
-          ["plan-null", "plan", unversioned],
+        // 1.5.30 Build ({ armed: false, supported: true }) restarts into armed Plan.
+        expect(yield* runFor("build-1530", "default", v1530, ["plan"])).toEqual([
+          plainArgs,
+          armedArgs,
+        ]);
+        // 1.5.29 and unversioned Plan ({ armed: false, supported: false }) never arm or restart.
+        for (const [suffix, executable] of [
+          ["plan-1529", v1529],
+          ["plan-null", unversioned],
         ] as const) {
-          expect(yield* openFor(suffix, interactionMode, executable)).toEqual([
-            "acp",
-            "--gemini-dir",
-            h.profileDirectory,
-            "--app-data-dir",
-            "antigravity-acp",
-            "--log-file",
-            expect.any(String),
+          expect(yield* runFor(suffix, "plan", executable, ["default", "plan"])).toEqual([
+            plainArgs,
           ]);
         }
         yield* h.assertClosed;
