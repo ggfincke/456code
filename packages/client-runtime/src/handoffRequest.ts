@@ -1,9 +1,11 @@
 import { mSource, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
-import type {
-  AuthMcpClientAccess,
-  EnvironmentId,
-  OrchestrationV2TurnItem,
+import {
+  type AuthMcpClientAccess,
+  type EnvironmentId,
+  type OrchestrationV2TurnItem,
+  type RuntimeMode,
+  runtimeModeOverLink,
 } from "@t3tools/contracts";
 
 import type { LinkableMachine } from "./linkRequest.ts";
@@ -47,6 +49,40 @@ export function handoffRequestDisplay(
 
 /** What a link made from the move card lets agents here do there, until the user picks. */
 export const HANDOFF_LINK_DEFAULT_ACCESS: AuthMcpClientAccess = "approval-required";
+
+/** The mode a thread drops to when its link allows less than it runs in here. */
+export interface HandoffModeDrop {
+  readonly from: RuntimeMode;
+  readonly to: RuntimeMode;
+  readonly reason: string;
+}
+
+/** What to tell the user before a move lowers the thread's mode, or null when it keeps it. */
+export function handoffModeDrop(
+  input: {
+    readonly runtimeMode: RuntimeMode | undefined;
+    readonly linkAccess: AuthMcpClientAccess | undefined;
+    readonly machine: string;
+  },
+  resolve: M = mSource,
+): HandoffModeDrop | null {
+  const { runtimeMode: from, linkAccess, machine } = input;
+  if (from === undefined || linkAccess === undefined) return null;
+  const to = runtimeModeOverLink(from, linkAccess);
+  if (to === from) return null;
+  return { from, to, reason: resolve(modeDropReason(to, machine)) };
+}
+
+const modeDropReason = (to: RuntimeMode, machine: string) => {
+  switch (to) {
+    case "approval-required":
+      return msg`The link to ${{ machine }} is set to Supervised, so this thread will ask before commands and file changes.`;
+    case "auto-accept-edits":
+      return msg`The link to ${{ machine }} is set to Auto-accept edits, so this thread will ask before anything but edits.`;
+    default:
+      return msg`The link to ${{ machine }} is set to Auto, so this thread may ask before some actions.`;
+  }
+};
 
 /**
  * Machines the thread's environment has no link to yet, which this client is connected to and

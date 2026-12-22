@@ -1,9 +1,10 @@
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
+import { handoffModeDrop } from "@t3tools/client-runtime/handoff-request";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId, ThreadHandoffOption, ThreadId } from "@t3tools/contracts";
 import * as Haptics from "expo-haptics";
 import { msg, T, useGT, useMessages } from "gt-react-native";
 import { useState } from "react";
@@ -11,6 +12,7 @@ import { Platform, Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Button } from "../../components/ui/Button";
+import { HandoffModeNotice } from "./HandoffModeNotice";
 import { useHandoffProject } from "./useHandoffProject";
 import { AppBar } from "../../components/ui/AppBar";
 import { AppText as Text } from "../../components/ui/AppText";
@@ -18,6 +20,7 @@ import { ScreenContent } from "../../components/ui/ScreenContent";
 import { SheetHeader } from "../../components/ui/SheetHeader";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import { NativeStackScreenOptions } from "../../native/StackHeader";
+import { useThreadShell } from "../../state/entities";
 import { useEnvironmentQuery } from "../../state/query";
 import { threadHandoffEnvironment } from "../../state/threadHandoff";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -70,6 +73,10 @@ export function ThreadHandoffSheet({ route }: StaticScreenProps<HandoffTarget>) 
   const options = targets.data?.options ?? [];
   const chosen = options.find((option) => option.environmentId === picked);
   const needsProject = chosen?.projectSelectionRequired === true;
+  const runtimeMode = useThreadShell({ environmentId, threadId })?.runtimeMode;
+  const modeDropFor = (option: ThreadHandoffOption) =>
+    handoffModeDrop({ runtimeMode, linkAccess: option.linkAccess, machine: option.label }, m);
+  const modeDrop = chosen === undefined ? null : modeDropFor(chosen);
   const project = useHandoffProject(
     { environmentId, threadId },
     picked,
@@ -116,7 +123,9 @@ export function ThreadHandoffSheet({ route }: StaticScreenProps<HandoffTarget>) 
               accessibilityState={{ disabled, busy: starting === option.environmentId }}
               disabled={disabled}
               onPress={() => {
-                if (option.projectSelectionRequired) setPicked(option.environmentId);
+                // A move that lowers the mode says so first, so it takes a second tap.
+                if (option.projectSelectionRequired || modeDropFor(option) !== null)
+                  setPicked(option.environmentId);
                 else void choose(option.environmentId);
               }}
               className="border-b border-border py-3.5 active:opacity-70 disabled:opacity-50"
@@ -133,8 +142,14 @@ export function ThreadHandoffSheet({ route }: StaticScreenProps<HandoffTarget>) 
           );
         })
       )}
+      {modeDrop === null ? null : (
+        <View className="pt-4">
+          <HandoffModeNotice drop={modeDrop} />
+        </View>
+      )}
       {project.picker}
-      {needsProject && picked !== undefined && (project.clone || project.projectId) ? (
+      {picked !== undefined &&
+      (needsProject ? project.clone || project.projectId : modeDrop !== null) ? (
         <Button
           label={project.clone ? gt`Add project and move` : gt`Move`}
           tone="primary"

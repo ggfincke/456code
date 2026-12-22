@@ -9,7 +9,7 @@ import {
   ClientSurface,
   TrimmedNonEmptyString,
 } from "./baseSchemas.ts";
-import { RuntimeMode } from "./providerPolicy.ts";
+import { isRuntimeModeAbove, RuntimeMode } from "./providerPolicy.ts";
 
 export const ServerAuthPolicy = Schema.Literals([
   "desktop-managed-local",
@@ -274,6 +274,10 @@ export const mcpClientScopes = (access: AuthMcpClientAccess): ReadonlyArray<Auth
           AuthSourceControlWriteScope,
         ]
       : [AuthOrchestrationReadScope, AuthOrchestrationOperateScope];
+
+/** The mode a thread moved over a link runs in: its own, lowered to the most the link allows. */
+export const runtimeModeOverLink = (mode: RuntimeMode, access: AuthMcpClientAccess): RuntimeMode =>
+  access !== "read-only" && isRuntimeModeAbove(mode, access) ? access : mode;
 
 /** The random part of a one-time pairing code: this many characters from this alphabet. */
 export const PAIRING_CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";

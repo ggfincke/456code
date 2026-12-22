@@ -587,6 +587,7 @@ it.live.each([
           {
             environmentId: box.environmentId,
             label: "Box",
+            linkAccess: "full-access",
             projectId: "project:box",
             reason: null,
           },
@@ -841,7 +842,13 @@ it.live("moves only this No project folder and resumes once after a lost reply",
       expect((yield* a.handoff.options(checkoutId)).scratch).toBe(false);
       yield* linkTo(a.links, b, "auto");
       expect((yield* a.handoff.options(threadId)).options).toEqual([
-        { environmentId: box.environmentId, label: "Box", projectId: null, reason: null },
+        {
+          environmentId: box.environmentId,
+          label: "Box",
+          linkAccess: "auto",
+          projectId: null,
+          reason: null,
+        },
       ]);
       const link = path.join(folder, "hardlink");
       yield* fs.link(path.join(folder, "results", "notes.md"), link);
@@ -896,6 +903,7 @@ it.live("a thread outside git does not arrive without its files", () =>
         {
           environmentId: box.environmentId,
           label: "Box",
+          linkAccess: "full-access",
           projectId: null,
           reason: "This thread's folder is not a Git repository with a commit, so it cannot move.",
         },

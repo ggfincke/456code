@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   HANDOFF_LINK_DEFAULT_ACCESS,
   handoffLinkCandidates,
+  handoffModeDrop,
   handoffRequestDisplay,
   type HandoffRequestItem,
   handoffRequestTarget,
@@ -32,6 +33,7 @@ import { Button } from "../../components/ui/Button";
 import { ListChoiceRow } from "../../components/ui/ListChoiceRow";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import { SettingsSection } from "../settings/components/SettingsSection";
+import { useThreadShell } from "../../state/entities";
 import { peerLinkEnvironment, useLinkableMachines } from "../../state/peerLinks";
 import { mintPairingCodeOn } from "../../state/peerPairingCode";
 import { useEnvironmentQuery } from "../../state/query";
@@ -39,6 +41,7 @@ import { useEnvironmentScope } from "../../state/session";
 import { threadHandoffEnvironment, useCanMoveThreads } from "../../state/threadHandoff";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { threadHasQueuedMessages, useQueuedThreadKeys } from "../../state/use-thread-outbox";
+import { HandoffModeNotice } from "./HandoffModeNotice";
 import { useHandoffProject } from "./useHandoffProject";
 import { LINK_ACCESS_CHOICES } from "./LinkRequestCard";
 
@@ -118,6 +121,18 @@ function PendingHandoffRequest(props: {
   const toLink = mayLink ? pickedLinkable : undefined;
   const chosen = pickedLinkable === undefined ? handoffRequestTarget(options, wanted) : undefined;
   const target = toLink ?? chosen;
+  const thread = useThreadShell({ environmentId: props.environmentId, threadId: item.threadId });
+  const modeDrop =
+    target === undefined
+      ? null
+      : handoffModeDrop(
+          {
+            runtimeMode: thread?.runtimeMode,
+            linkAccess: toLink === undefined ? chosen?.linkAccess : access,
+            machine: target.label,
+          },
+          m,
+        );
   const suggestedProject =
     target?.environmentId === item.environmentId ? item.projectId : undefined;
   const needsProject =
@@ -288,6 +303,7 @@ function PendingHandoffRequest(props: {
           </SettingsSection>
         </>
       ) : null}
+      {modeDrop === null ? null : <HandoffModeNotice drop={modeDrop} />}
       {project.picker}
       {needsProject && project.picker === null && project.clone === undefined ? (
         <Text className="font-sans text-xs text-foreground-muted">
