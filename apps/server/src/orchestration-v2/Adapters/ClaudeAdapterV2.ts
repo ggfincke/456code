@@ -3188,6 +3188,79 @@ export const CLAUDE_READ_ONLY_T3_MCP_ALLOWED_TOOLS: ReadonlyArray<string> = [
 // The name this adapter registers T3's MCP server under, and so the one Claude gives for it.
 const CLAUDE_T3_MCP_SERVER = "t3-code";
 
+const CLAUDE_PLAN_AUTO_ALLOW_T3_DELEGATE_TOOL = "mcp__t3-code__delegate_task";
+
+const CLAUDE_PLAN_AUTO_ALLOW_T3_ORCHESTRATION_TOOLS: ReadonlySet<string> = new Set([
+  "mcp__t3-code__consult_models",
+  "mcp__t3-code__task_status",
+  "mcp__t3-code__task_cancel",
+  "mcp__t3-code__t3_thread_read",
+]);
+
+// Runtime callback fields forwarded by @anthropic-ai/claude-agent-sdk 0.3.321 but omitted from sdk.d.ts.
+type ClaudeRuntimeCanUseToolOptions = Parameters<CanUseTool>[2] & {
+  readonly requiresUserInteraction?: unknown;
+  readonly serverPolicyAskOnly?: unknown;
+};
+
+function isLocalDelegateTaskTarget(target: unknown): boolean {
+  if (target === undefined) return true;
+  if (typeof target !== "object" || target === null || Array.isArray(target)) return false;
+  if (!("environmentId" in target)) return true;
+  const { environmentId } = target;
+  return (
+    environmentId === undefined ||
+    environmentId === null ||
+    (typeof environmentId === "string" && environmentId.trim() === "")
+  );
+}
+
+function isPlanSafeT3OrchestrationToolCall(
+  toolName: string,
+  toolInput: Record<string, unknown>,
+): boolean {
+  if (CLAUDE_PLAN_AUTO_ALLOW_T3_ORCHESTRATION_TOOLS.has(toolName)) {
+    return true;
+  }
+  if (toolName !== CLAUDE_PLAN_AUTO_ALLOW_T3_DELEGATE_TOOL) {
+    return false;
+  }
+  return (
+    (toolInput.isolation === undefined || toolInput.isolation === "shared") &&
+    isLocalDelegateTaskTarget(toolInput.target)
+  );
+}
+
+function shouldAutoAllowClaudePlanT3OrchestrationTool(input: {
+  readonly toolName: string;
+  readonly toolInput: Record<string, unknown>;
+  readonly callbackOptions: ClaudeRuntimeCanUseToolOptions;
+  readonly runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy;
+  readonly activePermissionMode: PermissionMode;
+  readonly t3McpServerRegistered: boolean;
+}): boolean {
+  if (
+    input.activePermissionMode !== "plan" ||
+    input.runtimePolicy.interactionMode !== "plan" ||
+    sandboxPolicyKindForClaudeRuntimePolicy(input.runtimePolicy) === "readOnly" ||
+    input.runtimePolicy.approvalPolicy !== undefined ||
+    input.callbackOptions.matchedAskRule !== undefined ||
+    input.callbackOptions.requiresUserInteraction === true ||
+    input.callbackOptions.serverPolicyAskOnly === true ||
+    !input.t3McpServerRegistered
+  ) {
+    return false;
+  }
+  const { mcpServer } = input.callbackOptions;
+  if (
+    mcpServer !== undefined &&
+    (mcpServer.name !== CLAUDE_T3_MCP_SERVER || mcpServer.source !== "dynamic")
+  ) {
+    return false;
+  }
+  return isPlanSafeT3OrchestrationToolCall(input.toolName, input.toolInput);
+}
+
 // request_secret can wait an hour; exceed Claude's default 60 s timeout.
 export const CLAUDE_T3_MCP_TOOL_TIMEOUT_MS = 65 * 60 * 1_000;
 
@@ -5447,7 +5520,7 @@ export function claudeApprovalPresentation(input: {
   return {
     ...(reason === "" ? {} : { reason }),
     ...(fullAccessOverride === undefined ? {} : { fullAccessOverride }),
-    ...(input.callbackOptions.suppressAlwaysAllowRule === true
+    ...(input.callbackOptions.suppressAlwaysAllowRule === true || input.permissionMode === "plan"
       ? { options: CLAUDE_NO_STANDING_GRANT_OPTIONS }
       : {}),
   };
@@ -5462,15 +5535,17 @@ export function permissionResultFromDecision(input: {
   readonly feedback?: string;
   /** Under an administrator's ceiling, T3 Code's mode is the only one; Claude cannot switch it. */
   readonly managedCeiling?: boolean;
+  readonly permissionMode?: PermissionMode;
 }): PermissionResult {
   if (input.decision === "accept" || input.decision === "acceptForSession") {
+    const acceptForSession =
+      input.decision === "acceptForSession" && input.permissionMode !== "plan";
     return {
       behavior: "allow",
       updatedInput: input.toolInput,
       toolUseID: input.toolUseID,
-      decisionClassification:
-        input.decision === "acceptForSession" ? "user_permanent" : "user_temporary",
-      ...(input.decision === "acceptForSession"
+      decisionClassification: acceptForSession ? "user_permanent" : "user_temporary",
+      ...(acceptForSession
         ? {
             updatedPermissions: toSessionPermissionUpdates(
               input.toolName,
@@ -14478,6 +14553,19 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             } satisfies PermissionResult;
           }
 
+          const liveQuery = yield* Ref.get(queryContext);
+          const activePermissionMode =
+            liveQuery?.permissionMode ?? context.queryPolicy.permissionMode;
+          const autoAllowPlanT3Orchestration = shouldAutoAllowClaudePlanT3OrchestrationTool({
+            toolName,
+            toolInput,
+            callbackOptions,
+            runtimePolicy: context.input.runtimePolicy,
+            activePermissionMode,
+            t3McpServerRegistered:
+              liveQuery?.options.mcpServers?.[CLAUDE_T3_MCP_SERVER] !== undefined,
+          });
+
           const nativeRequestId = callbackOptions.toolUseID;
           const nativeToolInput = claudeNativeToolInputFromRecord(toolInput);
           const heldForEcho = context.heldRootFrames.length > 0;
@@ -14504,6 +14592,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           if (
             heldForEcho &&
             toolName !== "ExitPlanMode" &&
+            !autoAllowPlanT3Orchestration &&
             (toolName === "AskUserQuestion" || requiresClaudeApproval(context))
           ) {
             // The SDK blocks prompt echoes on permission answers; release held output except for ExitPlanMode.
@@ -14621,6 +14710,14 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             } satisfies PermissionResult;
           }
 
+          if (autoAllowPlanT3Orchestration) {
+            return {
+              behavior: "allow",
+              updatedInput: toolInput,
+              toolUseID: callbackOptions.toolUseID,
+            } satisfies PermissionResult;
+          }
+
           if (!requiresClaudeApproval(context)) {
             return {
               behavior: "allow",
@@ -14629,8 +14726,6 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             } satisfies PermissionResult;
           }
 
-          const activePermissionMode =
-            (yield* Ref.get(queryContext))?.permissionMode ?? context.queryPolicy.permissionMode;
           const safetyReason = NodeUtil.stripVTControlCharacters(
             callbackOptions.decisionReason ?? "",
           ).trim();
@@ -14724,6 +14819,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             toolInput,
             toolUseID: callbackOptions.toolUseID,
             managedCeiling: context.input.runtimePolicy.maxRuntimeMode !== undefined,
+            permissionMode: activePermissionMode,
             ...(callbackOptions.suggestions === undefined
               ? {}
               : { suggestions: callbackOptions.suggestions }),

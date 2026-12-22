@@ -1,7 +1,7 @@
 // packages/client-runtime/src/state/threadRequests.test.ts
 // checks pending request state and cross-environment approval routing
 
-import { presentThreadShell } from "./models.ts";
+import { presentThreadShell, type EnvironmentThreadShell } from "./models.ts";
 import { threadKey } from "./entities.ts";
 import {
   EnvironmentId,
@@ -21,6 +21,7 @@ import * as Cause from "effect/Cause";
 import { applyOrchestrationV2ProjectionEvent } from "./orchestrationV2Projection.ts";
 import { v2Now, v2Projection, v2ThreadShell } from "./orchestrationV2TestFixtures.ts";
 import {
+  childApprovalMode,
   createQuestionHistoryProjector,
   createChildThreadApprovalsAtom,
   type PendingThreadRequests,
@@ -495,6 +496,71 @@ it("loads only child approvals and retains their destination across environments
   );
   expect(registry.get(approvalsAtom(parent))).toEqual([]);
   expect(readDetails).not.toHaveBeenCalled();
+  unmount();
+  registry.dispose();
+});
+
+it("propagates plan interaction mode on child approvals and formats it in childApprovalMode", () => {
+  const env = EnvironmentId.make("local");
+  const parent = { environmentId: env, threadId: ThreadId.make("parent-plan") };
+  const childId = ThreadId.make("child-plan");
+  const children = Atom.make<ReadonlyArray<EnvironmentThreadShell>>([
+    {
+      ...presentThreadShell(env, v2ThreadShell),
+      id: childId,
+      title: "Neon reviewer",
+      runtimeMode: "auto",
+      interactionMode: "plan",
+      lineage: { ...v2ThreadShell.lineage, parentThreadId: parent.threadId },
+      delegatedFrom: null,
+      linkOrigin: null,
+      hasPendingApprovals: true,
+    },
+  ]);
+  const details = Atom.make<PendingThreadRequests | null>({
+    approvals: [
+      {
+        requestId: RuntimeRequestId.make("plan-approval"),
+        requestKind: "command",
+        createdAt: "2026-12-22T00:00:00Z",
+        responseCapability: "live",
+      },
+    ],
+    userInputs: [],
+  });
+  const parentShell = Atom.make({
+    ...presentThreadShell(env, v2ThreadShell),
+    runtimeMode: "auto" as const,
+    interactionMode: "plan" as const,
+  });
+  const providers = Atom.make([
+    {
+      instanceId: v2ThreadShell.providerInstanceId,
+      supportedRuntimeModes: ["approval-required", "auto-accept-edits", "auto"] as const,
+    },
+  ]);
+  const approvalsAtom = createChildThreadApprovalsAtom({
+    threadShellAtom: () => parentShell,
+    providersValueAtom: () => providers,
+    childThreadInputsAtom: () => children,
+    pendingRequestsAtom: () => details,
+  });
+  const registry = AtomRegistry.make();
+  const unmount = registry.mount(approvalsAtom(parent));
+  const [entry] = registry.get(approvalsAtom(parent));
+  expect(entry).toMatchObject({ mode: "auto", interactionMode: "plan" });
+  expect(childApprovalMode(entry!)).toBe("Plan · Auto");
+  expect(childApprovalMode({ ...entry!, mode: "auto-accept-edits", unavailableMode: "auto" })).toBe(
+    "Plan · Auto-accept edits · This provider doesn’t offer Auto.",
+  );
+
+  registry.set(
+    children,
+    registry.get(children).map((child) => ({ ...child, interactionMode: "default" as const })),
+  );
+  const [updated] = registry.get(approvalsAtom(parent));
+  expect(updated?.interactionMode).toBe("default");
+  expect(childApprovalMode(updated!)).toBe("Auto");
   unmount();
   registry.dispose();
 });

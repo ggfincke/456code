@@ -10,6 +10,7 @@ import type {
   OrchestrationV2DomainEvent,
   OrchestrationV2ProviderRef,
   OrchestrationV2Run,
+  OrchestrationV2RuntimeRequest,
   OrchestrationV2ThreadProjection,
   OrchestrationV2TurnItem,
   ProviderInstanceId,
@@ -205,12 +206,29 @@ export function withExecutedModelNote(
     : `Requested model ${requestedModel}; the provider reported running ${executedModel}.\n\n${result}`;
 }
 
+export const EMPTY_CHILD_RESULT_MESSAGE = "Child task completed without an assistant result.";
+export const DECLINED_APPROVAL_EMPTY_CHILD_RESULT_MESSAGE =
+  "Child task ended without an assistant result after an approval was declined.";
+
+const EXECUTED_MODEL_NOTE_PREFIX =
+  /^Requested model [^\n]+; the provider reported running [^\n]+\.\n\n/;
+
+export function isEmptySubagentResult(text: string | null | undefined): boolean {
+  const value = trimmed(text);
+  if (value === undefined) return true;
+  const body = value.replace(EXECUTED_MODEL_NOTE_PREFIX, "");
+  return (
+    body === EMPTY_CHILD_RESULT_MESSAGE || body === DECLINED_APPROVAL_EMPTY_CHILD_RESULT_MESSAGE
+  );
+}
+
 /** Run signal of the notice that carries a provider's stop reason on a completed run. */
 export const PROVIDER_STOP_REASON_SIGNAL = "provider-stop-reason";
 
 /** Turn item types `subagentResultForRun` reads; load at least these for its projection. */
 export const SUBAGENT_RESULT_TURN_ITEM_TYPES = [
   "assistant_message",
+  "approval_request",
   "error",
   "system_notice",
   "run_interrupt_result",
@@ -307,12 +325,58 @@ export function delegatedTaskReportRuns(
   return end === -1 ? earlier : earlier.slice(0, end);
 }
 
+const NON_APPROVAL_REQUEST_KINDS = new Set<OrchestrationV2RuntimeRequest["kind"]>([
+  "dynamic_tool_call",
+  "user_input",
+  "auth_refresh",
+]);
+
+type SubagentResultProjection = Pick<
+  OrchestrationV2ThreadProjection,
+  "messages" | "turnItems" | "providerTurns"
+> & {
+  readonly runtimeRequests?: ReadonlyArray<OrchestrationV2RuntimeRequest>;
+};
+
+function hasDeclinedApprovalForRun(
+  projection: Pick<SubagentResultProjection, "turnItems" | "providerTurns" | "runtimeRequests">,
+  run: OrchestrationV2Run,
+): boolean {
+  const approvalItems = projection.turnItems.filter(
+    (item): item is Extract<OrchestrationV2TurnItem, { readonly type: "approval_request" }> =>
+      item.runId === run.id && item.type === "approval_request",
+  );
+  if (projection.runtimeRequests !== undefined) {
+    const runProviderTurnIds = new Set(
+      projection.providerTurns.flatMap((turn) =>
+        (run.activeAttemptId !== null && turn.runAttemptId === run.activeAttemptId) ||
+        (run.rootNodeId !== null && turn.nodeId === run.rootNodeId)
+          ? [turn.id]
+          : [],
+      ),
+    );
+    const approvalNodeIds = new Set(
+      approvalItems.flatMap((item) => (item.nodeId === null ? [] : [item.nodeId])),
+    );
+    const approvalRequestIds = new Set(approvalItems.map((item) => item.requestId));
+    return projection.runtimeRequests.some(
+      (request) =>
+        !NON_APPROVAL_REQUEST_KINDS.has(request.kind) &&
+        request.decision === "decline" &&
+        (approvalRequestIds.has(request.id) ||
+          approvalNodeIds.has(request.nodeId) ||
+          (request.providerTurnId !== null && runProviderTurnIds.has(request.providerTurnId))),
+    );
+  }
+  return approvalItems.some((item) => item.status === "cancelled");
+}
+
 /**
  * `runs` scopes where a run that completed without saying anything finds its report, see
  * `delegatedTaskReportRuns`. The projection must hold the assistant records of every run given.
  */
 export function subagentResultForRun(
-  projection: Pick<OrchestrationV2ThreadProjection, "messages" | "turnItems" | "providerTurns"> & {
+  projection: SubagentResultProjection & {
     readonly runs?: ReadonlyArray<OrchestrationV2Run>;
   },
   run: OrchestrationV2Run,
@@ -322,7 +386,8 @@ export function subagentResultForRun(
     run.status !== "completed" ||
     result.messageId !== null ||
     result.turnItemId !== null ||
-    subagentStopNotice(projection, run) !== undefined
+    subagentStopNotice(projection, run) !== undefined ||
+    hasDeclinedApprovalForRun(projection, run)
   )
     return result;
   for (const earlier of delegatedTaskReportRuns(
@@ -336,7 +401,7 @@ export function subagentResultForRun(
 }
 
 function resultOfRun(
-  projection: Pick<OrchestrationV2ThreadProjection, "messages" | "turnItems" | "providerTurns">,
+  projection: SubagentResultProjection,
   run: OrchestrationV2Run,
 ): {
   readonly text: string;
@@ -380,6 +445,10 @@ function resultOfRun(
       ? (message?.text ?? turnItem.text)
       : undefined;
   const report = message?.text ?? turnItem?.text;
+  const emptyCompletedMessage =
+    report === undefined && run.status === "completed" && hasDeclinedApprovalForRun(projection, run)
+      ? DECLINED_APPROVAL_EMPTY_CHILD_RESULT_MESSAGE
+      : EMPTY_CHILD_RESULT_MESSAGE;
   const text =
     (failure?.type === "error"
       ? reportBeforeFailure === undefined
@@ -391,7 +460,7 @@ function resultOfRun(
       run,
       report ??
         (run.status === "completed"
-          ? "Child task completed without an assistant result."
+          ? emptyCompletedMessage
           : `Child task ended with status ${run.status}.`),
     );
   const executedModel = latestProviderTurnForAttempt(

@@ -65,21 +65,26 @@ export interface CoralAdapterLiveOptions extends Omit<AcpAdapterV2Options, "flav
 
 // runtime policy resolves a saved auto selection to auto-accept edits before session setup
 const validatePolicy = (policy: ProviderAdapter.ProviderAdapterV2RuntimePolicy) =>
-  isCoralRuntimeMode(policy.runtimeMode) && policy.interactionMode === "default"
+  isCoralRuntimeMode(policy.runtimeMode) &&
+  (policy.interactionMode === "default" || policy.interactionMode === "plan")
     ? Effect.void
     : Effect.fail(
         new ProviderAdapter.ProviderAdapterProtocolError({
           driver: DRIVER,
           detail:
-            "Coral supports Supervised, Auto-accept edits and Full access in default interaction mode.",
+            "Coral supports Supervised, Auto-accept edits and Full access in Default or Plan mode.",
         }),
       );
 
-// validatePolicy rejects other modes first; supervised is only the type-level fallback
+// plan routes edits and commands through ACP permissions; supervised is also the type-level fallback
 const coralRuntimeMode = (
   policy: ProviderAdapter.ProviderAdapterV2RuntimePolicy,
 ): CoralRuntimeMode =>
-  isCoralRuntimeMode(policy.runtimeMode) ? policy.runtimeMode : "approval-required";
+  policy.interactionMode === "plan"
+    ? "approval-required"
+    : isCoralRuntimeMode(policy.runtimeMode)
+      ? policy.runtimeMode
+      : "approval-required";
 
 // coral takes a model and a hosted reasoning effort; its permission mode comes from the runtime policy
 const nativeCoralModelSelection = ({

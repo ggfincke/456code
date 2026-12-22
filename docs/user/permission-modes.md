@@ -15,6 +15,8 @@ Permission modes never stop an agent from asking clarifying questions. Subagent 
 
 New delegated tasks, including consult and debate participants, inherit the parent thread's mode unless you request a narrower one. Changing the parent later leaves existing children alone. Advisors are instructed to leave files untouched, but **Full access** still allows them to write.
 
+Subagents delegated from a **Plan** thread stay read-only and refuse file edits. Providers without native Plan mode enforce this by running in **Supervised** permissions, while Antigravity runs in its native Plan mode where non-read-only commands still ask for approval.
+
 Environment links can limit a remote child's permissions. If a provider doesn't offer a saved or inherited mode, 456code uses the closest supported mode below it. For example, Coral runs **Auto** as **Auto-accept edits**. An explicit request to delegate with an unsupported mode fails.
 
 ## Git push hooks below Full access

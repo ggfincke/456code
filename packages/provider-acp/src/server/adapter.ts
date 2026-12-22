@@ -9752,6 +9752,9 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                 if (mcpApprovalDisposition.value === "allow") {
                   return { action: "accept", content: {} } as const;
                 }
+                if (mcpApprovalDisposition.value === "deny") {
+                  return { action: "decline" } as const;
+                }
               }
               if (
                 params.mode === "url" &&
@@ -10575,65 +10578,93 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
             if (!advertisedValues.includes(selection.value)) continue;
             yield* runtime.setConfigOption(selection.id, selection.value);
           }
+          const selectPlanSensitiveOptions = (
+            options: ReadonlyArray<EffectAcpSchema.SessionConfigOption>,
+          ) =>
+            options.filter(
+              (
+                option,
+              ): option is Extract<
+                EffectAcpSchema.SessionConfigOption,
+                { readonly type: "select" }
+              > =>
+                option.type === "select" &&
+                (option.category === "mode" || option.category === "collaboration_mode"),
+            );
           const policyMode = flavor.sessionModeForPolicy?.(runtimePolicy);
           const modeLocked = flavor.lockSessionModeToPolicy && policyMode !== undefined;
-          if (policyMode !== undefined) {
-            yield* runtime.setMode(policyMode);
-          }
-          const modeState = yield* runtime.getModeState;
-          if (
-            !modeLocked &&
-            modeSelection !== undefined &&
-            typeof modeSelection.value === "string" &&
-            modeState?.availableModes.some((mode) => mode.id === modeSelection.value) === true &&
-            modeState.currentModeId !== modeSelection.value
-          ) {
-            yield* runtime.setMode(modeSelection.value);
-          }
-          const effectiveModeState = yield* runtime.getModeState;
-          const effectiveConfigOptions = yield* runtime.getConfigOptions;
-          const planSensitiveOptions = effectiveConfigOptions.filter(
-            (
-              option,
-            ): option is Extract<
-              EffectAcpSchema.SessionConfigOption,
-              { readonly type: "select" }
-            > =>
-              option.type === "select" &&
-              (option.category === "mode" || option.category === "collaboration_mode"),
-          );
+          const applyNonPlanMode = Effect.gen(function* () {
+            if (policyMode !== undefined) {
+              yield* runtime.setMode(policyMode);
+            }
+            const modeState = yield* runtime.getModeState;
+            const explicitModeSelectionApplies =
+              !modeLocked &&
+              modeSelection !== undefined &&
+              typeof modeSelection.value === "string" &&
+              modeState?.availableModes.some((mode) => mode.id === modeSelection.value) === true;
+            if (explicitModeSelectionApplies && modeState.currentModeId !== modeSelection.value) {
+              yield* runtime.setMode(modeSelection.value);
+            }
+            return explicitModeSelectionApplies;
+          });
+          const currentModeState = yield* runtime.getModeState;
+          const currentConfigOptions = yield* runtime.getConfigOptions;
           if (runtimePolicy.interactionMode === "plan") {
+            const currentPlanSensitiveOptions = selectPlanSensitiveOptions(currentConfigOptions);
+            const planMode = currentModeState?.availableModes.find((mode) =>
+              isAcpPlanModeId(mode.id),
+            );
+            const hasPlanModeConfigOption = currentPlanSensitiveOptions.some(
+              (option) =>
+                option.category === "mode" &&
+                flattenSelectChoices(option.options).some((choice) =>
+                  isAcpPlanModeId(choice.value),
+                ),
+            );
+            const skipNonPlanMode = planMode !== undefined || hasPlanModeConfigOption;
+            if (!skipNonPlanMode) {
+              yield* applyNonPlanMode;
+            }
+            const modeStateBeforePlan = skipNonPlanMode
+              ? currentModeState
+              : yield* runtime.getModeState;
+            const planSensitiveBeforePlan = skipNonPlanMode
+              ? currentPlanSensitiveOptions
+              : selectPlanSensitiveOptions(yield* runtime.getConfigOptions);
             if (!nativeBuildConfigurationBySessionId.has(startResult.sessionId)) {
               nativeBuildConfigurationBySessionId.set(startResult.sessionId, {
-                ...(effectiveModeState === undefined
+                ...(modeStateBeforePlan === undefined
                   ? {}
-                  : { modeId: effectiveModeState.currentModeId }),
-                configOptions: planSensitiveOptions.map((option) => ({
+                  : { modeId: modeStateBeforePlan.currentModeId }),
+                configOptions: planSensitiveBeforePlan.map((option) => ({
                   id: option.id,
                   value: option.currentValue,
                 })),
               });
             }
-            const planMode = effectiveModeState?.availableModes.find((mode) =>
-              isAcpPlanModeId(mode.id),
-            );
-            if (planMode !== undefined && effectiveModeState?.currentModeId !== planMode.id) {
+            if (planMode !== undefined && currentModeState?.currentModeId !== planMode.id) {
               yield* runtime.setMode(planMode.id);
             }
-            for (const option of planSensitiveOptions) {
-              const choices = option.options.flatMap((entry) =>
-                "value" in entry ? [entry.value] : entry.options.map((choice) => choice.value),
-              );
+            // Re-read after setMode so a mode option already switched to Plan is not sent again.
+            const refreshedPlanSensitiveOptions = selectPlanSensitiveOptions(
+              yield* runtime.getConfigOptions,
+            );
+            for (const option of refreshedPlanSensitiveOptions) {
+              const choices = flattenSelectChoices(option.options).map((choice) => choice.value);
               const requested = choices.find(isAcpPlanModeId);
               if (requested !== undefined && option.currentValue !== requested) {
                 yield* runtime.setConfigOption(option.id, requested);
               }
             }
           } else {
+            const explicitModeSelectionApplies = yield* applyNonPlanMode;
+            const effectiveModeState = yield* runtime.getModeState;
             const nativeBuild = nativeBuildConfigurationBySessionId.get(startResult.sessionId);
             if (nativeBuild !== undefined) {
               if (
                 policyMode === undefined &&
+                !explicitModeSelectionApplies &&
                 nativeBuild.modeId !== undefined &&
                 effectiveModeState?.currentModeId !== nativeBuild.modeId &&
                 effectiveModeState?.availableModes.some(
@@ -10642,6 +10673,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
               ) {
                 yield* runtime.setMode(nativeBuild.modeId);
               }
+              const effectiveConfigOptions = yield* runtime.getConfigOptions;
               for (const saved of nativeBuild.configOptions) {
                 const option = effectiveConfigOptions.find(
                   (candidate) => candidate.type === "select" && candidate.id === saved.id,
@@ -10649,12 +10681,11 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                 if (
                   option === undefined ||
                   option.type !== "select" ||
-                  (policyMode !== undefined && option.category === "mode")
+                  ((policyMode !== undefined || explicitModeSelectionApplies) &&
+                    option.category === "mode")
                 )
                   continue;
-                const choices = option.options.flatMap((entry) =>
-                  "value" in entry ? [entry.value] : entry.options.map((choice) => choice.value),
-                );
+                const choices = flattenSelectChoices(option.options).map((choice) => choice.value);
                 if (option.currentValue !== saved.value && choices.includes(saved.value)) {
                   yield* runtime.setConfigOption(option.id, saved.value);
                 }
@@ -13169,6 +13200,9 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
               return yield* runtimeTransitionPermit.withPermit(
                 Effect.gen(function* () {
                   yield* awaitRuntimeTeardown();
+                  if (threadInput.runtimePolicy !== undefined) {
+                    latestRuntimePolicy = threadInput.runtimePolicy;
+                  }
                   const sessionId = yield* nativeThreadId(driver, threadInput.providerThread);
                   const previousItemIdentityVersion = itemIdentityVersion;
                   useProviderThreadIdentity(threadInput.providerThread);

@@ -408,3 +408,213 @@ it.effect("rejects attachments before sending and keeps provider instances indep
     expect(yield* secondActive.waitFor(terminal)).toMatchObject({ status: "completed" });
   }).pipe(Effect.scoped, Effect.provide(testLayer), TestClock.withLive),
 );
+
+it.effect(
+  "accepts Plan mode, forces supervised Coral runtime mode, denies edits under Plan, and restores Full access on exit",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const cwd = yield* fs.makeTempDirectoryScoped({ prefix: "t3-coral-plan-" });
+      const logPath = path.join(cwd, "events.jsonl");
+      const agentPath = path.join(cwd, "coral-plan-agent.cjs");
+      const binaryPath = path.join(cwd, "coral");
+      yield* fs.writeFileString(logPath, "");
+      yield* fs.writeFileString(
+        agentPath,
+        `
+const fs = require("node:fs");
+const readline = require("node:readline");
+const logPath = ${JSON.stringify(logPath)};
+let runtimeMode = "full-access";
+let nextRequestId = 1;
+const pending = new Map();
+const log = (entry) => fs.appendFileSync(logPath, JSON.stringify(entry) + "\\n");
+const send = (payload) => process.stdout.write(JSON.stringify(payload) + "\\n");
+const configOptions = () => [
+  {
+    id: "model",
+    name: "Model",
+    category: "model",
+    type: "select",
+    currentValue: "default",
+    options: [{ value: "default", name: "Default" }],
+  },
+  {
+    id: "coral.runtime-mode",
+    name: "Permissions",
+    type: "select",
+    currentValue: runtimeMode,
+    options: [
+      { value: "approval-required", name: "Supervised" },
+      { value: "auto-accept-edits", name: "Auto-accept edits" },
+      { value: "full-access", name: "Full access" },
+    ],
+  },
+];
+readline.createInterface({ input: process.stdin }).on("line", (line) => {
+  if (!line.trim()) return;
+  const message = JSON.parse(line);
+  if (message.method === undefined) {
+    const resolve = pending.get(message.id);
+    if (resolve) {
+      pending.delete(message.id);
+      resolve(message.result);
+    }
+    return;
+  }
+  if (message.method === "initialize") {
+    send({
+      jsonrpc: "2.0",
+      id: message.id,
+      result: {
+        protocolVersion: 1,
+        agentInfo: { name: "coral", version: "fixture" },
+        agentCapabilities: { sessionCapabilities: { resume: {} } },
+        authMethods: [],
+      },
+    });
+    return;
+  }
+  if (message.method === "session/new") {
+    send({
+      jsonrpc: "2.0",
+      id: message.id,
+      result: { sessionId: "coral-plan-session", configOptions: configOptions() },
+    });
+    return;
+  }
+  if (message.method === "session/set_config_option") {
+    if (message.params.configId === "coral.runtime-mode") {
+      runtimeMode = message.params.value;
+      log({ type: "runtime-mode", value: runtimeMode });
+    }
+    send({ jsonrpc: "2.0", id: message.id, result: { configOptions: configOptions() } });
+    return;
+  }
+  if (message.method === "session/prompt") {
+    const promptText = message.params.prompt.map((part) => part.text).join("\\n");
+    log({ type: "prompt", text: promptText, runtimeMode });
+    const permissionId = "perm-" + nextRequestId++;
+    pending.set(permissionId, (result) => {
+      log({ type: "permission", result });
+      send({ jsonrpc: "2.0", id: message.id, result: { stopReason: "end_turn" } });
+    });
+    send({
+      jsonrpc: "2.0",
+      id: permissionId,
+      method: "session/request_permission",
+      params: {
+        sessionId: message.params.sessionId,
+        toolCall: {
+          toolCallId: "edit-" + permissionId,
+          title: "Edit file",
+          kind: "edit",
+          locations: [{ path: "src/app.ts" }],
+        },
+        options: [
+          { optionId: "allow-once", name: "Allow", kind: "allow_once" },
+          { optionId: "reject-once", name: "Reject", kind: "reject_once" },
+        ],
+      },
+    });
+  }
+});
+`,
+      );
+      yield* fs.writeFileString(
+        binaryPath,
+        `#!/bin/sh\nif [ "$1" = "--version" ]; then echo 'coral 1.2.3'; exit 0; fi\nexec ${shellQuote(process.execPath)} ${shellQuote(agentPath)} "$@"\n`,
+      );
+      yield* fs.chmod(binaryPath, 0o755);
+      const adapter = yield* makeCoralAdapter(decodeSettings({ enabled: true, binaryPath }), {
+        instanceId,
+        selfInvocation: yield* resolveSelfInvocation(),
+        environment: { ...process.env },
+      });
+      const threadId = ThreadId.make("coral-plan");
+      const modelSelection = { instanceId, model: "default" } as const;
+      const planPolicy: ProviderAdapterV2RuntimePolicy = {
+        runtimeMode: "full-access",
+        interactionMode: "plan",
+        cwd,
+      };
+      const defaultPolicy: ProviderAdapterV2RuntimePolicy = {
+        runtimeMode: "full-access",
+        interactionMode: "default",
+        cwd,
+      };
+      const session = yield* adapter.openSession({
+        threadId,
+        providerSessionId: ProviderSessionId.make("session:coral-plan"),
+        modelSelection,
+        runtimePolicy: planPolicy,
+      });
+      const events = yield* Queue.unbounded<ProviderAdapterV2Event>();
+      const pendingApprovals: Array<ProviderAdapterV2Event> = [];
+      yield* Stream.runForEach(session.events, (event) => {
+        if (event.type === "runtime_request.updated" && event.runtimeRequest.status === "pending") {
+          pendingApprovals.push(event);
+        }
+        return Queue.offer(events, event);
+      }).pipe(Effect.forkScoped);
+      const waitForTerminal = Effect.gen(function* () {
+        while (true) {
+          const event = yield* Queue.take(events);
+          if (event.type === "turn.terminal") return event;
+        }
+      });
+      const providerThread = yield* session.ensureThread({
+        threadId,
+        modelSelection,
+        runtimePolicy: planPolicy,
+      });
+
+      yield* session.startTurn(
+        makeTurnInput({
+          threadId,
+          providerThread,
+          runtimePolicy: planPolicy,
+          now: yield* DateTime.now,
+          ordinal: 1,
+          modelSelection,
+          text: "Plan a refactor",
+        }),
+      );
+      expect(yield* waitForTerminal).toMatchObject({ status: "completed" });
+      expect(pendingApprovals).toHaveLength(0);
+
+      yield* session.startTurn(
+        makeTurnInput({
+          threadId,
+          providerThread,
+          runtimePolicy: defaultPolicy,
+          now: yield* DateTime.now,
+          ordinal: 2,
+          modelSelection,
+          text: "Apply the refactor",
+        }),
+      );
+      expect(yield* waitForTerminal).toMatchObject({ status: "completed" });
+
+      const entries = (yield* fs.readFileString(logPath))
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line));
+      const modeChanges = entries
+        .filter((entry) => entry.type === "runtime-mode")
+        .map((entry) => entry.value);
+      expect(modeChanges).toEqual(["approval-required", "full-access"]);
+      const prompts = entries.filter((entry) => entry.type === "prompt");
+      expect(prompts[0]).toMatchObject({ runtimeMode: "approval-required" });
+      expect(prompts[0].text).toContain("456code interaction mode: Plan");
+      expect(prompts[1]).toMatchObject({ runtimeMode: "full-access" });
+      const permissions = entries
+        .filter((entry) => entry.type === "permission")
+        .map((entry) => entry.result);
+      expect(permissions).toEqual([
+        { outcome: { outcome: "selected", optionId: "reject-once" } },
+        { outcome: { outcome: "selected", optionId: "allow-once" } },
+      ]);
+    }).pipe(Effect.scoped, Effect.provide(testLayer), TestClock.withLive),
+);

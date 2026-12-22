@@ -16842,7 +16842,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       const resultRunIds = [childRun.id, ...reportRuns.map((run) => run.id)];
       const childResult = yield* projectionStore.getThreadRecords(
         childThreadId,
-        ["messages", "turnItems", "providerTurns", "attempts"],
+        ["messages", "turnItems", "providerTurns", "attempts", "runtimeRequests"],
         {
           messageRoles: ["assistant"],
           messageRunIds: resultRunIds,
@@ -16870,6 +16870,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         turnItems: childResult.turnItems,
         providerTurns: [...childResult.providerTurns, ...steeredTurns],
         attempts: childResult.attempts,
+        runtimeRequests: childResult.runtimeRequests,
       };
       const parentThreadId = childControls.thread.lineage.parentThreadId;
       // The task's node and turn item share its id.

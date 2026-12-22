@@ -4757,6 +4757,159 @@ describe("AntigravityAdapterV2 runtime mode ceiling", () => {
       assert.equal((yield* runtime!.getModeState)?.currentModeId, "default");
     }).pipe(Effect.provide(layerSession), Effect.scoped),
   );
+
+  it.effect(
+    "entering Plan switches directly to plan without flashing auto or sending duplicate setConfigOption, and restores auto on exit",
+    () =>
+      Effect.gen(function* () {
+        const childProcessSpawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+        const path = yield* Path.Path;
+        const crypto = yield* SecureRandom.SecureRandom;
+        const mockAgentPath = yield* path.fromFileUrl(
+          new URL("../../../scripts/acp-mock-agent.ts", import.meta.url),
+        );
+        type RuntimeService = AcpSessionRuntime.AcpSessionRuntime["Service"];
+        const advertisedModes = ["default", "auto_edit", "auto", "plan"] as const;
+        let currentModeId = "default";
+        const modeCalls: Array<string> = [];
+        const modeConfigCalls: Array<unknown> = [];
+        let runtime: RuntimeService | undefined;
+        const instanceId = ProviderInstanceId.make("antigravity-plan-direct-test");
+        const patchConfigOptions = (options: ReadonlyArray<EffectAcpSchema.SessionConfigOption>) =>
+          options.map((option) =>
+            option.id === "mode" && option.type === "select"
+              ? {
+                  ...option,
+                  currentValue: currentModeId,
+                  options: advertisedModes.map((id) => ({ value: id, name: id })),
+                }
+              : option,
+          );
+        const adapter = yield* makeAntigravityAdapterV2({
+          instanceId,
+          selfInvocation: yield* resolveSelfInvocation(),
+          makeRuntime: (input) =>
+            makeAntigravityAcpRuntime({
+              ...input,
+              childProcessSpawner,
+              spawn: {
+                command: process.execPath,
+                args: [mockAgentPath],
+                cwd: input.cwd,
+                env: { T3_ACP_ANTIGRAVITY: "1" },
+              },
+            }).pipe(
+              Effect.provideService(SecureRandom.SecureRandom, crypto),
+              Effect.map((made): RuntimeService => {
+                const wrapped: RuntimeService = {
+                  ...made,
+                  getModeState: Effect.sync(() => ({
+                    currentModeId,
+                    availableModes: advertisedModes.map((id) => ({ id, name: id })),
+                  })),
+                  getConfigOptions: made.getConfigOptions.pipe(Effect.map(patchConfigOptions)),
+                  setMode: (modeId) =>
+                    Effect.sync(() => {
+                      modeCalls.push(modeId);
+                      currentModeId = modeId;
+                      return {};
+                    }),
+                  setConfigOption: (configId, value, options) => {
+                    if (configId === "mode") {
+                      return Effect.sync(() => {
+                        modeConfigCalls.push(value);
+                        currentModeId = String(value);
+                      }).pipe(
+                        Effect.andThen(made.getConfigOptions),
+                        Effect.map((configOptions) => ({
+                          configOptions: patchConfigOptions(configOptions),
+                        })),
+                      );
+                    }
+                    return made.setConfigOption(configId, value, options);
+                  },
+                };
+                runtime = wrapped;
+                return wrapped;
+              }),
+            ),
+          withProcess: (_stop, task) => task,
+          defaultModel: Effect.undefined,
+        });
+        const threadId = ThreadId.make("thread-antigravity-plan-direct");
+        const modelSelection = { instanceId, model: "gemini-test-low" } as const;
+        const planAutoPolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+          runtimeMode: "auto",
+          interactionMode: "plan",
+          cwd: process.cwd(),
+        });
+        const session = yield* adapter.openSession({
+          threadId,
+          providerSessionId: ProviderSessionId.make("provider-session-antigravity-plan-direct"),
+          modelSelection,
+          runtimePolicy: planAutoPolicy,
+        });
+        assert.deepEqual(modeCalls, ["plan"]);
+        assert.deepEqual(modeConfigCalls, []);
+        assert.equal((yield* runtime!.getModeState)?.currentModeId, "plan");
+
+        const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
+        yield* session.events.pipe(
+          Stream.runForEach((event) => Queue.offer(events, event)),
+          Effect.forkScoped,
+        );
+        const providerThread = yield* session.ensureThread({
+          threadId,
+          modelSelection,
+          runtimePolicy: planAutoPolicy,
+        });
+        // Switching permission mode while remaining in Plan must not flash or resend mode.
+        yield* session.startTurn(
+          makeTurnInput({
+            threadId,
+            providerThread,
+            instanceId,
+            ordinal: 1,
+            runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+              runtimeMode: "full-access",
+              interactionMode: "plan",
+              cwd: process.cwd(),
+            }),
+            modelSelection,
+            now: yield* DateTime.now,
+          }),
+        );
+        yield* Stream.fromQueue(events).pipe(
+          Stream.filter((event) => event.type === "turn.terminal"),
+          Stream.runHead,
+        );
+        assert.deepEqual(modeCalls, ["plan"]);
+        assert.deepEqual(modeConfigCalls, []);
+
+        yield* session.startTurn(
+          makeTurnInput({
+            threadId,
+            providerThread,
+            instanceId,
+            ordinal: 2,
+            runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+              runtimeMode: "auto",
+              interactionMode: "default",
+              cwd: process.cwd(),
+            }),
+            modelSelection,
+            now: yield* DateTime.now,
+          }),
+        );
+        yield* Stream.fromQueue(events).pipe(
+          Stream.filter((event) => event.type === "turn.terminal"),
+          Stream.runHead,
+        );
+        assert.deepEqual(modeCalls, ["plan", "auto"]);
+        assert.deepEqual(modeConfigCalls, []);
+        assert.equal((yield* runtime!.getModeState)?.currentModeId, "auto");
+      }).pipe(Effect.provide(layerSession), Effect.scoped),
+  );
 });
 
 // regression: #39917 a runtime that replaced a dead agent loaded the session, lost the model list,

@@ -893,6 +893,20 @@ describe("ClaudeAdapterV2 approval presentation", () => {
       ],
     });
   });
+
+  it("omits standing session grants in Plan mode", () => {
+    const presentation = ClaudeAdapterV2.claudeApprovalPresentation({
+      permissionMode: "plan",
+      prompt: "Claude wants to edit target.txt",
+      callbackOptions: {},
+    });
+    assert.deepEqual(presentation, {
+      options: [
+        { decision: "decline", label: "Decline" },
+        { decision: "accept", label: "Approve" },
+      ],
+    });
+  });
 });
 
 describe("ClaudeAdapterV2 session permissions", () => {
@@ -1003,6 +1017,23 @@ describe("ClaudeAdapterV2 session permissions", () => {
         destination: "session",
       },
     ]);
+  });
+
+  it("downgrades acceptForSession to a single-use allow in Plan mode", () => {
+    const result = ClaudeAdapterV2.permissionResultFromDecision({
+      toolName: "Edit",
+      decision: "acceptForSession",
+      toolInput: { file_path: "/workspace/target.txt" },
+      toolUseID: "tool-plan-1",
+      permissionMode: "plan",
+    });
+
+    assert.equal(result.behavior, "allow");
+    if (result.behavior !== "allow") {
+      return;
+    }
+    assert.equal(result.decisionClassification, "user_temporary");
+    assert.isUndefined(result.updatedPermissions);
   });
 });
 
@@ -5259,14 +5290,33 @@ describe("ClaudeAdapterV2 background wake turns", () => {
   describe("Plan-mode tool approval", () => {
     const openPlanTurn = Effect.fn("openPlanTurn")(function* (
       runtimeMode: "auto" | "full-access",
-      approvalPolicy?: "never",
+      options?: {
+        readonly approvalPolicy?: "never" | "on-request";
+        readonly sandboxPolicy?: ProviderAdapter.ProviderAdapterV2RuntimePolicy["sandboxPolicy"];
+        readonly registerT3Mcp?: boolean;
+      },
     ) {
       const harness = yield* makeWakeHarness;
+      if (options?.registerT3Mcp === true) {
+        const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
+        yield* mcpSessions.set({
+          environmentId: EnvironmentId.make("environment-claude-plan"),
+          threadId: harness.threadId,
+          providerSessionId: "mcp-session-claude-plan",
+          providerInstanceId: ClaudeAdapterV2.CLAUDE_DEFAULT_INSTANCE_ID,
+          endpoint: "http://127.0.0.1:43123/mcp",
+          authorizationHeader: "Bearer secret-claude-token",
+          browserToolsAvailable: false,
+        });
+      }
       const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
         runtimeMode,
         interactionMode: "plan",
         cwd: "/workspace",
-        ...(approvalPolicy === undefined ? {} : { approvalPolicy }),
+        ...(options?.approvalPolicy === undefined
+          ? {}
+          : { approvalPolicy: options.approvalPolicy }),
+        ...(options?.sandboxPolicy === undefined ? {} : { sandboxPolicy: options.sandboxPolicy }),
       });
       const input = makeClaudeTestTurnInput({
         threadId: harness.threadId,
@@ -5287,19 +5337,45 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       return { ...harness, canUseTool: canUseTool! };
     });
 
+    type PlanCanUseToolOptions = Parameters<
+      NonNullable<ClaudeAdapterV2.ClaudeAgentSdkQueryOptions["canUseTool"]>
+    >[2];
+
     const requestWrite = Effect.fn("requestPlanWrite")(function* (
       turn: Effect.Success<ReturnType<typeof openPlanTurn>>,
       toolName: string,
       toolInput: Record<string, unknown>,
-      options?: { toolUseID: string; agentID?: string },
+      options?: {
+        readonly toolUseID?: string;
+        readonly agentID?: string;
+        readonly mcpServer?: PlanCanUseToolOptions["mcpServer"];
+        readonly matchedAskRule?: PlanCanUseToolOptions["matchedAskRule"];
+        readonly requiresUserInteraction?: boolean;
+        readonly serverPolicyAskOnly?: boolean;
+      },
     ) {
+      const signal = yield* Effect.abortSignal;
+      const callbackOptions: PlanCanUseToolOptions & {
+        requiresUserInteraction?: boolean;
+        serverPolicyAskOnly?: boolean;
+      } = {
+        signal,
+        toolUseID: options?.toolUseID ?? "tool-plan-write",
+        requestId: "request-plan-write",
+        ...(options?.agentID === undefined ? {} : { agentID: options.agentID }),
+        ...(options?.mcpServer === undefined ? {} : { mcpServer: options.mcpServer }),
+        ...(options?.matchedAskRule === undefined
+          ? {}
+          : { matchedAskRule: options.matchedAskRule }),
+        ...(options?.requiresUserInteraction === undefined
+          ? {}
+          : { requiresUserInteraction: options.requiresUserInteraction }),
+        ...(options?.serverPolicyAskOnly === undefined
+          ? {}
+          : { serverPolicyAskOnly: options.serverPolicyAskOnly }),
+      };
       const decision = yield* Effect.promise(() =>
-        turn.canUseTool(toolName, toolInput, {
-          signal: new AbortController().signal,
-          toolUseID: options?.toolUseID ?? "tool-plan-write",
-          requestId: "request-plan-write",
-          ...(options?.agentID === undefined ? {} : { agentID: options.agentID }),
-        }),
+        turn.canUseTool(toolName, toolInput, callbackOptions),
       ).pipe(Effect.forkScoped);
       const first = yield* Effect.raceFirst(
         Queue.take(turn.runtimeRequestReceipts).pipe(
@@ -5352,15 +5428,239 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
     );
 
+    it.effect.each([
+      {
+        label: "local delegate_task with dynamic t3-code provenance",
+        toolName: "mcp__t3-code__delegate_task",
+        toolInput: { task: "Inspect callers", isolation: "shared", target: { model: "sonnet" } },
+        mcpServer: { name: "t3-code", source: "dynamic" },
+      },
+      {
+        label: "local delegate_task when older CLI omits mcpServer",
+        toolName: "mcp__t3-code__delegate_task",
+        toolInput: { task: "Inspect callers" },
+        mcpServer: undefined,
+      },
+      {
+        label: "consult_models",
+        toolName: "mcp__t3-code__consult_models",
+        toolInput: { mode: "consult", requestId: "req-1", brief: "Compare options" },
+        mcpServer: { name: "t3-code", source: "dynamic" },
+      },
+      {
+        label: "task_status",
+        toolName: "mcp__t3-code__task_status",
+        toolInput: { taskId: "task-1" },
+        mcpServer: { name: "t3-code", source: "dynamic" },
+      },
+      {
+        label: "task_cancel",
+        toolName: "mcp__t3-code__task_cancel",
+        toolInput: { taskId: "task-1" },
+        mcpServer: { name: "t3-code", source: "dynamic" },
+      },
+      {
+        label: "t3_thread_read",
+        toolName: "mcp__t3-code__t3_thread_read",
+        toolInput: { threadId: "thread-1" },
+        mcpServer: { name: "t3-code", source: "dynamic" },
+      },
+    ] as const)(
+      "auto-allows Plan-safe T3 orchestration tool ($label)",
+      ({ toolName, toolInput, mcpServer }) =>
+        Effect.gen(function* () {
+          const turn = yield* openPlanTurn("auto", { registerT3Mcp: true });
+          const permission = yield* requestWrite(
+            turn,
+            toolName,
+            toolInput,
+            mcpServer === undefined ? undefined : { mcpServer },
+          );
+          assert.equal(permission.first.type, "decision");
+          if (permission.first.type !== "decision") return;
+          assert.equal(permission.first.result?.behavior, "allow");
+          if (permission.first.result?.behavior === "allow") {
+            assert.deepEqual(permission.first.result.updatedInput, toolInput);
+            assert.equal(permission.first.result.toolUseID, "tool-plan-write");
+          }
+        }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
+    );
+
+    it.effect.each([
+      {
+        label: "delegate_task with worktree isolation",
+        toolName: "mcp__t3-code__delegate_task",
+        toolInput: { task: "Create isolated branch", isolation: "worktree" },
+        registerT3Mcp: true,
+        mcpServer: { name: "t3-code", source: "dynamic" },
+      },
+      {
+        label: "delegate_task with remote target environmentId",
+        toolName: "mcp__t3-code__delegate_task",
+        toolInput: { task: "Run remotely", target: { environmentId: "env-remote" } },
+        registerT3Mcp: true,
+        mcpServer: { name: "t3-code", source: "dynamic" },
+      },
+      {
+        label: "delegate_task with JSON string target",
+        toolName: "mcp__t3-code__delegate_task",
+        toolInput: { task: "Run remotely", target: '{"environmentId":"env-remote"}' },
+        registerT3Mcp: true,
+        mcpServer: { name: "t3-code", source: "dynamic" },
+      },
+      {
+        label: "mutating t3-code tool",
+        toolName: "mcp__t3-code__pull_request_create",
+        toolInput: { title: "Ship it" },
+        registerT3Mcp: true,
+        mcpServer: { name: "t3-code", source: "dynamic" },
+      },
+      {
+        label: "spoofed project mcpServer source",
+        toolName: "mcp__t3-code__delegate_task",
+        toolInput: { task: "Inspect callers" },
+        registerT3Mcp: true,
+        mcpServer: { name: "t3-code", source: "project" },
+      },
+      {
+        label: "t3-code MCP server absent on live query",
+        toolName: "mcp__t3-code__delegate_task",
+        toolInput: { task: "Inspect callers" },
+        registerT3Mcp: false,
+        mcpServer: { name: "t3-code", source: "dynamic" },
+      },
+      {
+        label: "matched ask rule",
+        toolName: "mcp__t3-code__delegate_task",
+        toolInput: { task: "Inspect callers" },
+        registerT3Mcp: true,
+        mcpServer: { name: "t3-code", source: "dynamic" },
+        matchedAskRule: {
+          source: "userSettings" as const,
+          toolName: "mcp__t3-code__delegate_task",
+        },
+      },
+      {
+        label: "requiresUserInteraction runtime flag",
+        toolName: "mcp__t3-code__delegate_task",
+        toolInput: { task: "Inspect callers" },
+        registerT3Mcp: true,
+        mcpServer: { name: "t3-code", source: "dynamic" },
+        requiresUserInteraction: true,
+      },
+      {
+        label: "serverPolicyAskOnly runtime flag",
+        toolName: "mcp__t3-code__delegate_task",
+        toolInput: { task: "Inspect callers" },
+        registerT3Mcp: true,
+        mcpServer: { name: "t3-code", source: "dynamic" },
+        serverPolicyAskOnly: true,
+      },
+      {
+        label: "readOnly sandbox",
+        toolName: "mcp__t3-code__delegate_task",
+        toolInput: { task: "Inspect callers" },
+        registerT3Mcp: true,
+        mcpServer: { name: "t3-code", source: "dynamic" },
+        sandboxPolicy: {
+          type: "readOnly" as const,
+          access: { type: "fullAccess" as const },
+          networkAccess: false,
+        },
+      },
+      {
+        label: "explicit approvalPolicy",
+        toolName: "mcp__t3-code__delegate_task",
+        toolInput: { task: "Inspect callers" },
+        registerT3Mcp: true,
+        mcpServer: { name: "t3-code", source: "dynamic" },
+        approvalPolicy: "on-request" as const,
+      },
+    ])(
+      "still prompts in Plan mode for $label",
+      ({
+        toolName,
+        toolInput,
+        registerT3Mcp,
+        mcpServer,
+        matchedAskRule,
+        requiresUserInteraction,
+        serverPolicyAskOnly,
+        sandboxPolicy,
+        approvalPolicy,
+      }) =>
+        Effect.gen(function* () {
+          const turn = yield* openPlanTurn("full-access", {
+            registerT3Mcp,
+            ...(sandboxPolicy === undefined ? {} : { sandboxPolicy }),
+            ...(approvalPolicy === undefined ? {} : { approvalPolicy }),
+          });
+          const permission = yield* requestWrite(turn, toolName, toolInput, {
+            mcpServer,
+            ...(matchedAskRule === undefined ? {} : { matchedAskRule }),
+            ...(requiresUserInteraction === undefined ? {} : { requiresUserInteraction }),
+            ...(serverPolicyAskOnly === undefined ? {} : { serverPolicyAskOnly }),
+          });
+          assert.equal(permission.first.type, "request");
+          if (permission.first.type !== "request") return;
+          const request = permission.first.event.runtimeRequest;
+          const findApprovalItem = () =>
+            turn.events.find(
+              (event) =>
+                event.type === "turn_item.updated" &&
+                event.turnItem.type === "approval_request" &&
+                event.turnItem.requestId === request.id,
+            );
+          yield* turn.until(() => findApprovalItem() !== undefined);
+          const approvalItem = findApprovalItem();
+          assert.isDefined(approvalItem);
+          if (
+            approvalItem?.type === "turn_item.updated" &&
+            approvalItem.turnItem.type === "approval_request"
+          ) {
+            assert.deepEqual(approvalItem.turnItem.options, [
+              { decision: "decline", label: "Decline" },
+              { decision: "accept", label: "Approve" },
+            ]);
+          }
+          yield* turn.runtime.respondToRuntimeRequest({
+            requestId: request.id,
+            decision: "acceptForSession",
+          });
+          const result = yield* Fiber.join(permission.decision);
+          assert.equal(result?.behavior, "allow");
+          if (result?.behavior === "allow") {
+            assert.equal(result.decisionClassification, "user_temporary");
+            assert.isUndefined(result.updatedPermissions);
+          }
+        }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
+    );
+
     it.effect("denies Plan writes without asking when approvals are never allowed", () =>
       Effect.gen(function* () {
-        const turn = yield* openPlanTurn("full-access", "never");
+        const turn = yield* openPlanTurn("full-access", {
+          approvalPolicy: "never",
+          registerT3Mcp: true,
+        });
         const permission = yield* requestWrite(turn, "Bash", {
           command: "echo after > target.txt",
         });
         assert.equal(permission.first.type, "decision", "Never raised an approval request");
         if (permission.first.type !== "decision") return;
         assert.equal(permission.first.result?.behavior, "deny");
+
+        const delegatePermission = yield* requestWrite(
+          turn,
+          "mcp__t3-code__delegate_task",
+          { task: "Inspect callers" },
+          {
+            toolUseID: "tool-plan-delegate-never",
+            mcpServer: { name: "t3-code", source: "dynamic" },
+          },
+        );
+        assert.equal(delegatePermission.first.type, "decision");
+        if (delegatePermission.first.type !== "decision") return;
+        assert.equal(delegatePermission.first.result?.behavior, "deny");
       }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
     );
 
