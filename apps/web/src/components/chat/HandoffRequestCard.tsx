@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   HANDOFF_LINK_DEFAULT_ACCESS,
   handoffLinkCandidates,
+  handoffModeDrop,
   handoffRequestDisplay,
   type HandoffRequestItem,
   handoffRequestTarget,
@@ -25,6 +26,7 @@ import { useRef, useState } from "react";
 
 import { mintPairingCodeOn } from "~/state/peerPairingCode";
 import { peerLinkEnvironment, useLinkableMachines } from "~/state/peerLinks";
+import { useQuietThreadShellSelector } from "~/state/entities";
 import { useEnvironmentQuery } from "~/state/query";
 import { useEnvironmentsWithScope } from "~/state/session";
 import { canMoveThreadsAtom, threadHandoffEnvironment } from "~/state/threadHandoff";
@@ -32,6 +34,7 @@ import { useAtomCommand } from "~/state/use-atom-command";
 import { Button } from "../ui/button";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { LinkAccessPicker } from "../settings/LinkAccessPicker";
+import { HandoffModeNotice } from "./HandoffModeNotice";
 import { useHandoffProject } from "./useHandoffProject";
 import { WorkLogRow } from "./WorkLog";
 
@@ -107,6 +110,21 @@ function PendingHandoffRequest(props: {
   const toLink = linkable.find((machine) => machine.environmentId === wanted);
   const chosen = toLink === undefined ? handoffRequestTarget(options, wanted) : undefined;
   const target = toLink ?? chosen;
+  const runtimeMode = useQuietThreadShellSelector(
+    { environmentId: props.environmentId, threadId: item.threadId },
+    (shell) => shell?.runtimeMode,
+  );
+  const modeDrop =
+    target === undefined
+      ? null
+      : handoffModeDrop(
+          {
+            runtimeMode,
+            linkAccess: toLink === undefined ? chosen?.linkAccess : access,
+            machine: target.label,
+          },
+          m,
+        );
   const suggestedProject =
     target?.environmentId === item.environmentId ? item.projectId : undefined;
   const needsProject =
@@ -252,6 +270,9 @@ function PendingHandoffRequest(props: {
             <LinkAccessPicker value={access} onChange={setAccess} disabled={disabled} forWriting />
           </div>
         ) : null}
+        {modeDrop === null ? null : (
+          <HandoffModeNotice drop={modeDrop} linked={toLink === undefined} />
+        )}
         {project.picker}
         {needsProject && project.picker === null && project.clone === undefined ? (
           <p className="px-1 text-xs text-muted-foreground">

@@ -12,6 +12,7 @@ import {
   type OrchestratorMcpImportedMessage,
   type ProjectId,
   type RuntimeMode,
+  runtimeModeOverLink,
   type ThreadGroup,
   type ThreadHandoffOption,
   type ThreadHandoffProjectChoice,
@@ -33,7 +34,6 @@ import * as HttpBody from "effect/http/HttpBody";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 
-import { runtimeModeRank } from "../../mcp/delegatedTaskModes.ts";
 import type * as McpInvocationContext from "../../mcp/McpInvocationContext.ts";
 import { AttachmentToolkit } from "../../mcp/toolkits/attachment/tools.ts";
 import { ProjectToolkit } from "../../mcp/toolkits/project/tools.ts";
@@ -309,13 +309,7 @@ const make = Effect.gen(function* () {
     links.get(environmentId).pipe(
       Effect.map(Option.getOrUndefined),
       Effect.orElseSucceed(() => undefined),
-      Effect.map((link) =>
-        link === undefined ||
-        link.access === "read-only" ||
-        runtimeModeRank(mode) <= runtimeModeRank(link.access)
-          ? mode
-          : link.access,
-      ),
+      Effect.map((link) => (link === undefined ? mode : runtimeModeOverLink(mode, link.access))),
     );
 
   const inspectRemoteProject = Effect.fn("ThreadHandoff.inspectRemoteProject")(function* (
@@ -915,7 +909,11 @@ const make = Effect.gen(function* () {
         listed,
         (link) =>
           Effect.gen(function* () {
-            const destination = { environmentId: link.environmentId, label: link.label };
+            const destination = {
+              environmentId: link.environmentId,
+              label: link.label,
+              linkAccess: link.access,
+            };
             if (link.status !== "reachable" || link.access === "read-only") {
               return {
                 ...destination,

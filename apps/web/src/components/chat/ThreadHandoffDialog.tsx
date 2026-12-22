@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import { handoffModeDrop } from "@t3tools/client-runtime/handoff-request";
 import { defaultHandoffTarget } from "@t3tools/client-runtime/state/peerLinks";
 import {
   isAtomCommandInterrupted,
@@ -6,10 +7,11 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId, ProjectId, ScopedThreadRef } from "@t3tools/contracts";
 import { Link } from "@tanstack/react-router";
-import { T, useGT, Var } from "gt-react";
+import { T, useGT, useMessages, Var } from "gt-react";
 import { useState } from "react";
 
 import { useOwnerWindow } from "~/lib/ownerWindow";
+import { useQuietThreadShellSelector } from "~/state/entities";
 import { useEnvironmentMachines } from "~/state/environments";
 import { useEnvironmentQuery } from "~/state/query";
 import { threadHandoffDialog, threadHandoffEnvironment } from "~/state/threadHandoff";
@@ -28,6 +30,7 @@ import {
 } from "../ui/dialog";
 import { Radio, RadioGroup } from "../ui/radio-group";
 import { Spinner } from "../ui/spinner";
+import { HandoffModeNotice } from "./HandoffModeNotice";
 import { useHandoffProject } from "./useHandoffProject";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 
@@ -50,6 +53,7 @@ function ThreadHandoffDialog({
   readonly onClose: () => void;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const view = useOwnerWindow();
   const machines = useEnvironmentMachines();
   const targets = useEnvironmentQuery(
@@ -63,6 +67,11 @@ function ThreadHandoffDialog({
   const options = targets.data?.options ?? [];
   const chosen = defaultHandoffTarget(options, picked);
   const needsProject = chosen?.projectSelectionRequired === true;
+  const runtimeMode = useQuietThreadShellSelector(threadRef, (shell) => shell?.runtimeMode);
+  const modeDrop =
+    chosen === undefined
+      ? null
+      : handoffModeDrop({ runtimeMode, linkAccess: chosen.linkAccess, machine: chosen.label }, m);
   const project = useHandoffProject(
     threadRef,
     chosen?.environmentId,
@@ -171,6 +180,11 @@ function ThreadHandoffDialog({
                 </label>
               ))}
             </RadioGroup>
+          )}
+          {modeDrop === null ? null : (
+            <div className="mt-3">
+              <HandoffModeNotice drop={modeDrop} linked onLeave={onClose} />
+            </div>
           )}
           {project.picker}
         </DialogPanel>
