@@ -14,6 +14,7 @@ import { symlinksSupported } from "@t3tools/shared/testing/symlinks";
 import {
   ANTIGRAVITY_AUTH_BROWSER_MARKER,
   ANTIGRAVITY_AUTH_STDOUT_PREFIX,
+  ANTIGRAVITY_PLAN_CLI_DIR_NAME,
   ANTIGRAVITY_SIGN_IN_REQUIRED_MESSAGE,
   type AntigravityAuthConfig,
   type AntigravityProfile,
@@ -156,6 +157,47 @@ describe("Antigravity process environment", () => {
     });
     expect(personal.SSH_CONNECTION).toBe("127.0.0.1 0 127.0.0.1 0");
     expect(personal.AGY_CLI_FORCE_FILE_TOKEN_STORAGE).toBe("1");
+  });
+
+  it("adds plan read-only CLI profile and sandbox args only when planReadOnly is true", () => {
+    const baseInput = {
+      installation: { executablePath: "/usr/bin/agy" },
+      profile,
+      cwd: "/project",
+      baseEnv: { PATH: "/usr/bin" },
+      logFile: "/tmp/acp.log",
+    };
+
+    expect(buildAntigravityAcpSpawnInput(baseInput).args).toEqual([
+      "acp",
+      "--gemini-dir",
+      profile.geminiHome,
+      "--app-data-dir",
+      "antigravity-acp",
+      "--log-file",
+      "/tmp/acp.log",
+    ]);
+    expect(buildAntigravityAcpSpawnInput({ ...baseInput, planReadOnly: false }).args).toEqual([
+      "acp",
+      "--gemini-dir",
+      profile.geminiHome,
+      "--app-data-dir",
+      "antigravity-acp",
+      "--log-file",
+      "/tmp/acp.log",
+    ]);
+    expect(buildAntigravityAcpSpawnInput({ ...baseInput, planReadOnly: true }).args).toEqual([
+      "acp",
+      "--gemini-dir",
+      profile.geminiHome,
+      "--app-data-dir",
+      "antigravity-acp",
+      "--cli_dir_name",
+      ANTIGRAVITY_PLAN_CLI_DIR_NAME,
+      "--sandbox",
+      "--log-file",
+      "/tmp/acp.log",
+    ]);
   });
 });
 
@@ -747,16 +789,42 @@ it.layer(NodeServices.layer)("Antigravity profile preparation", (it) => {
         },
       });
       const settingsPath = path.join(profile.acpDirectory, "settings.json");
+      const planSettingsPath = path.join(
+        profile.acpDirectory,
+        ANTIGRAVITY_PLAN_CLI_DIR_NAME,
+        "settings.json",
+      );
       const first = yield* fs.readFileString(settingsPath);
       expect(decodeJson(first)).toEqual({
         auth: { type: "agent-platform" },
         gcp: { project: "proj", location: "us-central1" },
       });
       expect(first).not.toContain("vertex-secret");
+      const firstPlan = yield* fs.readFileString(planSettingsPath);
+      expect(decodeJson(firstPlan)).toEqual({
+        auth: { type: "agent-platform" },
+        gcp: { project: "proj", location: "us-central1" },
+        permissions: {
+          deny: ["write_file(*)", "write_file(.)"],
+        },
+      });
+      expect(firstPlan).not.toContain("vertex-secret");
+      if ((yield* HostProcess.Platform) !== "win32") {
+        expect(
+          (yield* fs.stat(path.join(profile.acpDirectory, ANTIGRAVITY_PLAN_CLI_DIR_NAME))).mode &
+            0o777,
+        ).toBe(0o700);
+      }
 
       yield* prepareAntigravityProfile({ profileDirectory: temporaryDirectory });
       expect(decodeJson(yield* fs.readFileString(settingsPath))).toEqual({
         auth: { type: "oauth-personal" },
+      });
+      expect(decodeJson(yield* fs.readFileString(planSettingsPath))).toEqual({
+        auth: { type: "oauth-personal" },
+        permissions: {
+          deny: ["write_file(*)", "write_file(.)"],
+        },
       });
     }),
   );

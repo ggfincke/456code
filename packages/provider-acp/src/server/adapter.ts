@@ -603,6 +603,10 @@ export interface AcpAdapterFlavor {
   readonly sessionModeForPolicy?: (
     policy: ProviderAdapter.ProviderAdapterRuntimePolicy,
   ) => string | undefined;
+  readonly requiresRuntimeRestartForPolicy?: (
+    previous: ProviderAdapter.ProviderAdapterRuntimePolicy,
+    next: ProviderAdapter.ProviderAdapterRuntimePolicy,
+  ) => boolean;
   /** Runs before every prompt so agents that switch runtime mode in session follow the turn's policy. */
   readonly applyRuntimePolicy?: (input: {
     readonly runtime: AcpSessionRuntime.AcpSessionRuntime["Service"];
@@ -647,6 +651,9 @@ export interface AcpAdapterFlavor {
   readonly permissionDisposition?: (
     policy: ProviderAdapter.ProviderAdapterRuntimePolicy,
     request: EffectAcpSchema.RequestPermissionRequest,
+    context?: {
+      readonly runtime: AcpSessionRuntime.AcpSessionRuntime["Service"];
+    },
   ) => AcpPermissionDisposition;
   readonly approvalOptions?: (
     request: EffectAcpSchema.RequestPermissionRequest,
@@ -3033,6 +3040,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
         // Client terminals run with server privileges; apply turn policy and prior user approvals.
         const clientPolicyGrants = makeAcpClientPolicyGrants();
         let latestRuntimePolicy: ProviderAdapter.ProviderAdapterRuntimePolicy = input.runtimePolicy;
+        let runtimeSpawnPolicy: ProviderAdapter.ProviderAdapterRuntimePolicy = input.runtimePolicy;
         const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterEvent>();
         const activeTurn = yield* Ref.make<ActiveAcpTurn | null>(null);
         const promptSuggestionsEnabled = input.promptSuggestions ?? Effect.succeed(false);
@@ -4040,12 +4048,11 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           onTermination: AcpAdapterRuntimeInput["onTermination"] = () =>
             handleRuntimeTerminationAtGeneration(runtimeGeneration),
         ): AcpAdapterRuntimeInput => {
+          const workspace = latestRuntimePolicy.workspace ?? input.runtimePolicy.workspace;
           return {
-            cwd: input.runtimePolicy.cwd ?? process.cwd(),
-            runtimePolicy: input.runtimePolicy,
-            ...(input.runtimePolicy.workspace === undefined
-              ? {}
-              : { extraRoots: input.runtimePolicy.workspace.extraRoots }),
+            cwd: latestRuntimePolicy.cwd ?? input.runtimePolicy.cwd ?? process.cwd(),
+            runtimePolicy: latestRuntimePolicy,
+            ...(workspace === undefined ? {} : { extraRoots: workspace.extraRoots }),
             mcpServers: mcpContext.servers,
             acpMcpServers: mcpContext.acpServers,
             httpMcpServers: mcpContext.httpServers,
@@ -10002,7 +10009,10 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
               const dispositionFor = (
                 policy: ProviderAdapter.ProviderAdapterRuntimePolicy,
                 request: EffectAcpSchema.RequestPermissionRequest,
-              ) => (flavor.permissionDisposition ?? acpPermissionDisposition)(policy, request);
+              ) =>
+                (flavor.permissionDisposition ?? acpPermissionDisposition)(policy, request, {
+                  runtime: targetRuntime,
+                });
               // Kiro leaves the kind off the permission request for a `tool_call` it already
               // sent, so policy takes it and the call's changed paths from that tool. Tool ids
               // are only unique within a session and these are the root session's tools, so
@@ -10425,6 +10435,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           runtimeMcpBridge = yield* makeRuntimeMcpBridge(mcpContext, runtimeScope);
           const runtimeGeneration = yield* Ref.get(runtimeCallbackGeneration);
           openAgentRequests = new Set();
+          const spawnPolicy = latestRuntimePolicy;
           runtime = yield* flavor
             .makeRuntime(
               makeRuntimeInput(runtimeGeneration, openAgentRequests, mcpContext, resumeSessionId),
@@ -10436,6 +10447,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
               Effect.provideService(AgentScope, agentScope),
               Effect.provideService(AgentScopeThreadId, threadId ?? undefined),
             );
+          runtimeSpawnPolicy = spawnPolicy;
         });
 
         const startAcpRuntime = Effect.fnUntraced(function* (
@@ -10504,6 +10516,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           const startup = Effect.gen(function* () {
             const mcpContext = yield* readMcpContext(threadId);
             replacementMcpBridge = yield* makeRuntimeMcpBridge(mcpContext, replacementScope);
+            const replacementSpawnPolicy = latestRuntimePolicy;
             const replacementRuntime = yield* flavor
               .makeRuntime(
                 makeRuntimeInput(
@@ -10526,7 +10539,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             );
             yield* wireAcpRuntimeMcpHandlers(replacementRuntime, replacementMcpBridge);
             const started = yield* replacementRuntime.start();
-            return { replacementRuntime, started };
+            return { replacementRuntime, started, replacementSpawnPolicy };
           });
           const replacementExit = yield* Effect.exit(
             (flavor.withRuntimeStartup?.(startup) ?? startup).pipe(
@@ -10570,6 +10583,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                   }
                   yield* quarantineNativeTransportAtGeneration(previousGeneration);
                   runtime = replacementExit.value.replacementRuntime;
+                  runtimeSpawnPolicy = replacementExit.value.replacementSpawnPolicy;
                   runtimeScope = replacementScope;
                   runtimeStartedAt = replacementStartedAt;
                   runtimeThreadId = threadId;
@@ -12769,6 +12783,12 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             useProviderThreadIdentity(turnInput.providerThread);
             // load/resume can invoke client methods; install the incoming policy before activation.
             latestRuntimePolicy = turnInput.runtimePolicy;
+            if (
+              flavor.requiresRuntimeRestartForPolicy?.(runtimeSpawnPolicy, latestRuntimePolicy) ===
+              true
+            ) {
+              yield* Ref.set(runtimeRestartRequired, true);
+            }
             const requestedSessionId = yield* nativeThreadId(driver, turnInput.providerThread);
             const restartAfterInterrupt = yield* restartRuntimeAfterTeardownIfRequired(
               turnInput.threadId,
@@ -13836,6 +13856,14 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                   yield* awaitRuntimeTeardown();
                   if (threadInput.runtimePolicy !== undefined) {
                     latestRuntimePolicy = threadInput.runtimePolicy;
+                    if (
+                      flavor.requiresRuntimeRestartForPolicy?.(
+                        runtimeSpawnPolicy,
+                        latestRuntimePolicy,
+                      ) === true
+                    ) {
+                      yield* Ref.set(runtimeRestartRequired, true);
+                    }
                   }
                   const sessionId = yield* nativeThreadId(driver, threadInput.providerThread);
                   const previousItemIdentityVersion = itemIdentityVersion;

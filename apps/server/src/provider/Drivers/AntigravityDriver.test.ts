@@ -39,6 +39,7 @@ import * as ServerSettings from "../../serverSettings.ts";
 import * as AntigravityInstallation from "../AntigravityInstallation.ts";
 import {
   ANTIGRAVITY_AUTH_STDOUT_PREFIX,
+  ANTIGRAVITY_PLAN_CLI_DIR_NAME,
   resolveAntigravityInstanceDirectories,
 } from "../antigravityAuthSupport.ts";
 import {
@@ -1561,5 +1562,78 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
       expect(usageArgs()).toEqual([["usage", "--json"]]);
       yield* h.assertClosed;
     }),
+  );
+
+  it.effect.skipIf(windowsHost)(
+    "arms the plan-readonly sandbox only for Plan sessions on agy 1.5.30+",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* makeHarness();
+        const modelSelection = { instanceId: h.instance.instanceId, model: "gemini-test-low" };
+        const openFor = (
+          suffix: string,
+          interactionMode: "default" | "plan",
+          executable: AntigravityInstallation.AntigravityExecutable,
+        ) =>
+          Effect.scoped(
+            Effect.gen(function* () {
+              const workspace = yield* h.fs.makeTempDirectoryScoped({
+                prefix: `t3-ag-plan-sandbox-${suffix}-`,
+              });
+              h.controls.selected = executable;
+              const threadId = ThreadId.make(`thread-antigravity-plan-sandbox-${suffix}`);
+              const runtimePolicy = ProviderAdapter.ProviderAdapterRuntimePolicy.make({
+                runtimeMode: "auto",
+                interactionMode,
+                cwd: workspace,
+              });
+              const session = yield* h.instance.orchestrationAdapter.openSession({
+                threadId,
+                providerSessionId: ProviderSessionId.make(`provider-session-plan-${suffix}`),
+                modelSelection,
+                runtimePolicy,
+              });
+              yield* session.ensureThread({ threadId, modelSelection, runtimePolicy });
+              return h.launches.filter((launch) => launch.agent).at(-1)?.args;
+            }),
+          );
+
+        const v1530 = yield* h.makeExecutable("1.5.30", { agentVersion: "1.5.30" });
+        const v1529 = yield* h.makeExecutable("1.5.29", { agentVersion: "1.5.29" });
+        const unversioned = {
+          ...(yield* h.makeExecutable("unversioned", { agentVersion: "1.6.2" })),
+          source: "path" as const,
+          version: null,
+        };
+
+        expect(yield* openFor("plan-1530", "plan", v1530)).toEqual([
+          "acp",
+          "--gemini-dir",
+          h.profileDirectory,
+          "--app-data-dir",
+          "antigravity-acp",
+          "--cli_dir_name",
+          ANTIGRAVITY_PLAN_CLI_DIR_NAME,
+          "--sandbox",
+          "--log-file",
+          expect.any(String),
+        ]);
+        for (const [suffix, interactionMode, executable] of [
+          ["build-1530", "default", v1530],
+          ["plan-1529", "plan", v1529],
+          ["plan-null", "plan", unversioned],
+        ] as const) {
+          expect(yield* openFor(suffix, interactionMode, executable)).toEqual([
+            "acp",
+            "--gemini-dir",
+            h.profileDirectory,
+            "--app-data-dir",
+            "antigravity-acp",
+            "--log-file",
+            expect.any(String),
+          ]);
+        }
+        yield* h.assertClosed;
+      }),
   );
 });

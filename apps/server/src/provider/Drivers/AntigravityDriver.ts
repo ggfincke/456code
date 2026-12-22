@@ -626,11 +626,13 @@ export const AntigravityDriver: ProviderDriver<
       cwd: string,
       baseEnv: NodeJS.ProcessEnv,
       profileMcpLogFile?: string,
+      planReadOnly = false,
     ): Effect.fn.Return<
       {
         readonly executable: AntigravityInstallation.AntigravityExecutable;
         readonly spawn: AcpSessionRuntime.AcpSpawnInput;
         readonly profileMcpNames: ReadonlyArray<string>;
+        readonly planReadOnlyArmed: boolean;
       },
       AcpErrors.AcpError | ProviderSetupError,
       Scope.Scope
@@ -675,7 +677,8 @@ export const AntigravityDriver: ProviderDriver<
         ),
       );
       // Read after the profile is prepared: on Windows that copies the user's current mcp_config.json.
-      const { readAntigravityProfileMcpNames } = yield* loadAcpSupport;
+      const { antigravitySupportsPlanReadOnlySandbox, readAntigravityProfileMcpNames } =
+        yield* loadAcpSupport;
       const profileMcpNames = yield* readAntigravityProfileMcpNames(profileDirectory).pipe(
         Effect.provideService(FileSystem.FileSystem, fileSystem),
         Effect.provideService(Path.Path, path),
@@ -690,9 +693,12 @@ export const AntigravityDriver: ProviderDriver<
                 Effect.as(profileMcpLogFile),
                 Effect.orElseSucceed(() => undefined),
               );
+      const armedPlanReadOnly =
+        planReadOnly && antigravitySupportsPlanReadOnlySandbox(executable.version);
       return {
         executable,
         profileMcpNames,
+        planReadOnlyArmed: armedPlanReadOnly,
         spawn: buildAntigravityAcpSpawnInput({
           installation: executable,
           profile,
@@ -700,6 +706,7 @@ export const AntigravityDriver: ProviderDriver<
           baseEnv,
           auth,
           logFile,
+          planReadOnly: armedPlanReadOnly,
         }),
       };
     });
@@ -764,14 +771,22 @@ export const AntigravityDriver: ProviderDriver<
     > {
       // `buildAntigravityAcpSpawnInput` sets `extendEnv: false`, so thread variables only reach the
       // agent's shell through `baseEnv`.
-      const { processEnvironment: threadEnvironment, profileMcpLogFile, ...runtimeInput } = input;
-      const { executable, spawn, profileMcpNames } = yield* prepareSpawn(
+      const {
+        processEnvironment: threadEnvironment,
+        profileMcpLogFile,
+        planReadOnly,
+        onPlanReadOnlySandboxArmed,
+        ...runtimeInput
+      } = input;
+      const { executable, spawn, profileMcpNames, planReadOnlyArmed } = yield* prepareSpawn(
         runtimeInput.cwd,
         threadEnvironment === undefined
           ? processEnvironment
           : { ...processEnvironment, ...threadEnvironment },
         profileMcpLogFile,
+        planReadOnly === true,
       );
+      onPlanReadOnlySandboxArmed?.(planReadOnlyArmed);
       const { makeAntigravityAcpRuntime } = yield* loadAcpSupport;
       const runtime = yield* makeAntigravityAcpRuntime({
         ...runtimeInput,

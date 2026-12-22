@@ -30,6 +30,7 @@ const ANY_ARGS = new Set([
   "readlink",
   "realpath",
   "stat",
+  "test",
   "tr",
   "true",
   "wc",
@@ -48,15 +49,67 @@ const FIND_ACTIONS = new Set([
   "-okdir",
 ]);
 
-// No `grep`: its `-O` opens matches in another program.
 const GIT_READ_SUBCOMMANDS = new Set([
   "blame",
+  "cat-file",
+  "check-ignore",
+  "describe",
   "diff",
   "log",
   "ls-files",
+  "merge-base",
+  "rev-list",
   "rev-parse",
   "show",
+  "show-ref",
   "status",
+]);
+
+const QUOTED_REGEX_ESCAPE_COMMANDS = new Set(["rg", "grep", "egrep", "fgrep"]);
+
+const GIT_WORKTREE_LIST_FLAGS = new Set(["--porcelain", "-v", "--verbose", "-z"]);
+
+const GIT_REF_LIST_FLAGS = new Set([
+  "--list",
+  "--ignore-case",
+  "--no-color",
+  "--color",
+  "--no-column",
+  "--column",
+  "--omit-empty",
+  "--no-omit-empty",
+]);
+
+const GIT_BRANCH_EXTRA_FLAGS = new Set([
+  "--all",
+  "--remotes",
+  "--verbose",
+  "--quiet",
+  "--show-current",
+  "--no-abbrev",
+  "--abbrev",
+]);
+
+const GIT_REF_LIST_VALUE_PREFIXES = [
+  "--color=",
+  "--column=",
+  "--format=",
+  "--sort=",
+  "--contains=",
+  "--no-contains=",
+  "--merged=",
+  "--no-merged=",
+  "--points-at=",
+];
+
+const GIT_REF_LIST_REQUIRED_VALUE_FLAGS = new Set(["--format", "--sort"]);
+
+const GIT_REF_LIST_OPTIONAL_VALUE_FLAGS = new Set([
+  "--contains",
+  "--no-contains",
+  "--merged",
+  "--no-merged",
+  "--points-at",
 ]);
 
 const UNIQ_VALUE_FLAGS = new Set([
@@ -73,7 +126,9 @@ const SED_PRINT_SCRIPT = /^(?:\d+|\$)(?:,(?:\+?\d+|\$))?p(?:;\d+q)?$/;
 
 interface ParsedCommand {
   readonly words: Array<string>;
+  readonly wordHasUnquotedGlob: Array<boolean>;
   readonly hasUnquotedGlob: boolean;
+  readonly hasUnsafeUnquotedGlob: boolean;
 }
 
 // Output discarded to /dev/null or merged between stdout/stderr writes nothing.
@@ -103,19 +158,42 @@ function splitCommands(commandLine: string): Array<ParsedCommand> | undefined {
   if (CONTROL_OR_NON_ASCII_SPACE.test(commandLine)) return undefined;
   const commands: Array<ParsedCommand> = [];
   let words: Array<string> = [];
+  let wordHasUnquotedGlob: Array<boolean> = [];
   let word: string | undefined;
+  let currentWordHasUnquotedGlob = false;
   let hasUnquotedGlob = false;
+  let hasUnsafeUnquotedGlob = false;
   let expectingCommand = false;
   const endWord = () => {
-    if (word !== undefined) words.push(word);
+    if (word !== undefined) {
+      if (currentWordHasUnquotedGlob) {
+        hasUnquotedGlob = true;
+        const first = word[0];
+        if (
+          words.length === 0 ||
+          first === undefined ||
+          first === "-" ||
+          first === "*" ||
+          first === "?" ||
+          first === "["
+        ) {
+          hasUnsafeUnquotedGlob = true;
+        }
+      }
+      words.push(word);
+      wordHasUnquotedGlob.push(currentWordHasUnquotedGlob);
+    }
     word = undefined;
+    currentWordHasUnquotedGlob = false;
   };
   const endCommand = () => {
     endWord();
     if (words.length === 0) return false;
-    commands.push({ words, hasUnquotedGlob });
+    commands.push({ words, wordHasUnquotedGlob, hasUnquotedGlob, hasUnsafeUnquotedGlob });
     words = [];
+    wordHasUnquotedGlob = [];
     hasUnquotedGlob = false;
+    hasUnsafeUnquotedGlob = false;
     return true;
   };
   for (let index = 0; index < commandLine.length; index++) {
@@ -131,8 +209,12 @@ function splitCommands(commandLine: string): Array<ParsedCommand> | undefined {
       if (close === -1) return undefined;
       const quoted = commandLine.slice(index + 1, close);
       if (/[$`]/.test(quoted)) return undefined;
-      // the shell preserves these rg escapes. a trailing backslash could hide the closing quote.
-      if (quoted.includes("\\") && (words[0] !== "rg" || /\\(?![.bBdDsSwW])/.test(quoted))) {
+      const allowsRegexEscape =
+        words[0] !== undefined &&
+        (QUOTED_REGEX_ESCAPE_COMMANDS.has(words[0]) ||
+          (words[0] === "git" && words.includes("grep")));
+      // POSIX double quotes preserve `\X` literally for these regex escapes; reject `\"`, `\\`, `\\\n`, or trailing `\`.
+      if (quoted.includes("\\") && (!allowsRegexEscape || /\\(?![.bBdDsSwW|+?()])/.test(quoted))) {
         return undefined;
       }
       word = (word ?? "") + quoted;
@@ -140,7 +222,11 @@ function splitCommands(commandLine: string): Array<ParsedCommand> | undefined {
       index = close;
     } else if (char === "\\") {
       const next = commandLine[index + 1];
-      if (next === undefined || next === "\n") return undefined;
+      if (next === undefined) return undefined;
+      if (next === "\n") {
+        index++;
+        continue;
+      }
       word = (word ?? "") + next;
       expectingCommand = false;
       index++;
@@ -180,14 +266,13 @@ function splitCommands(commandLine: string): Array<ParsedCommand> | undefined {
       // Braces expand and `#` comments can desync quotes across lines.
       return undefined;
     } else {
-      if (char === "*" || char === "?" || char === "[") hasUnquotedGlob = true;
+      if (char === "*" || char === "?" || char === "[") currentWordHasUnquotedGlob = true;
       word = (word ?? "") + char;
       expectingCommand = false;
     }
   }
-  endWord();
   if (expectingCommand) return undefined;
-  if (words.length > 0) commands.push({ words, hasUnquotedGlob });
+  endCommand();
   return commands;
 }
 
@@ -233,39 +318,164 @@ function isReadOnlySed(args: ReadonlyArray<string>): boolean {
   return hasExplicitScript || (operands[0] !== undefined && SED_PRINT_SCRIPT.test(operands[0]));
 }
 
-function isReadOnlyGit(args: ReadonlyArray<string>): boolean {
+function isReadOnlyGitWorktree(rest: ReadonlyArray<string>): boolean {
+  return rest[0] === "list" && rest.slice(1).every((arg) => GIT_WORKTREE_LIST_FLAGS.has(arg));
+}
+
+function isReadOnlyGitRemote(rest: ReadonlyArray<string>): boolean {
+  let index = 0;
+  while (rest[index] === "-v" || rest[index] === "--verbose") index++;
+  if (index === rest.length) return true;
+  const action = rest[index];
+  const actionArgs = rest.slice(index + 1);
+  if (action === "get-url") {
+    let remoteCount = 0;
+    for (const arg of actionArgs) {
+      if (arg === "--push" || arg === "--all") continue;
+      if (arg.startsWith("-")) return false;
+      remoteCount++;
+    }
+    return remoteCount === 1;
+  }
+  if (action === "show") {
+    let noQuery = false;
+    let remoteCount = 0;
+    for (const arg of actionArgs) {
+      if (arg === "-n") {
+        noQuery = true;
+        continue;
+      }
+      if (arg.startsWith("-")) return false;
+      remoteCount++;
+    }
+    return noQuery && remoteCount >= 1;
+  }
+  return false;
+}
+
+// Positional args create branches/tags unless `-l`/`--list` is explicit; globs without list can expand into extra positionals.
+function isReadOnlyGitRefList(
+  rest: ReadonlyArray<string>,
+  hasUnquotedGlob: boolean,
+  mode: "branch" | "tag",
+): boolean {
+  let hasList = false;
+  let hasPositional = false;
+  let afterDoubleDash = false;
+  for (let index = 0; index < rest.length; index++) {
+    const arg = rest[index]!;
+    if (afterDoubleDash) {
+      hasPositional = true;
+      continue;
+    }
+    if (arg === "--") {
+      afterDoubleDash = true;
+      continue;
+    }
+    if (arg === "--list") {
+      hasList = true;
+      continue;
+    }
+    if (mode === "branch" && /^-[arlvqi]+$/.test(arg)) {
+      if (arg.includes("l")) hasList = true;
+      continue;
+    }
+    if (mode === "tag" && (/^-[li]+$/.test(arg) || /^-n\d*$/.test(arg))) {
+      if (arg.includes("l")) hasList = true;
+      continue;
+    }
+    if (
+      GIT_REF_LIST_FLAGS.has(arg) ||
+      (mode === "branch" && (GIT_BRANCH_EXTRA_FLAGS.has(arg) || arg.startsWith("--abbrev="))) ||
+      GIT_REF_LIST_VALUE_PREFIXES.some((prefix) => arg.startsWith(prefix))
+    ) {
+      continue;
+    }
+    if (GIT_REF_LIST_REQUIRED_VALUE_FLAGS.has(arg)) {
+      if (index + 1 >= rest.length) return false;
+      index++;
+      continue;
+    }
+    if (GIT_REF_LIST_OPTIONAL_VALUE_FLAGS.has(arg)) {
+      const next = rest[index + 1];
+      if (next !== undefined && !next.startsWith("-")) index++;
+      continue;
+    }
+    if (arg.startsWith("-")) return false;
+    hasPositional = true;
+  }
+  return hasList || (!hasPositional && !hasUnquotedGlob);
+}
+
+function isReadOnlyGit(
+  args: ReadonlyArray<string>,
+  argHasUnquotedGlob: ReadonlyArray<boolean>,
+  hasUnquotedGlob: boolean,
+): boolean {
   let index = 0;
   while (index < args.length) {
     const arg = args[index]!;
-    if (arg === "--no-pager" || (arg.startsWith("-C") && arg.length > 2)) {
+    if (arg === "--no-pager") {
       index++;
-    } else if (arg === "-C") {
-      if (index + 1 >= args.length) return false;
+    } else if (
+      (arg.startsWith("-C") && arg.length > 2) ||
+      (arg.startsWith("--git-dir=") && arg.length > "--git-dir=".length)
+    ) {
+      if (argHasUnquotedGlob[index]) return false;
+      index++;
+    } else if (arg === "-C" || arg === "--git-dir") {
+      if (index + 1 >= args.length || argHasUnquotedGlob[index + 1]) return false;
       index += 2;
     } else {
       break;
     }
   }
   const subcommand = args[index];
-  if (subcommand === undefined || !GIT_READ_SUBCOMMANDS.has(subcommand)) return false;
+  if (subcommand === undefined || argHasUnquotedGlob[index]) return false;
   const rest = args.slice(index + 1);
-  // Git accepts abbreviated long options: `--ou…` writes a file, `--ext…` runs a diff program.
-  return !rest.some(
-    (arg) =>
-      arg.startsWith("--ou") ||
-      arg === "--ex" ||
-      arg.startsWith("--ext") ||
-      arg.startsWith("--textc") ||
-      arg.startsWith("--show-sig") ||
-      arg === "--help",
-  );
+  // Git accepts abbreviated long options: `--ou…` writes a file, `--ext…` runs a diff program, `--filters` runs smudge filters.
+  if (
+    rest.some(
+      (arg) =>
+        arg.startsWith("--ou") ||
+        arg === "--ex" ||
+        arg.startsWith("--ext") ||
+        arg.startsWith("--textc") ||
+        arg.startsWith("--show-sig") ||
+        arg.startsWith("--filters") ||
+        arg === "--help",
+    )
+  ) {
+    return false;
+  }
+  if (GIT_READ_SUBCOMMANDS.has(subcommand)) return true;
+  switch (subcommand) {
+    case "grep":
+      // `-O` / `--open-files-in-pager` opens matches in another program.
+      return !rest.some((arg) => /^-[^-]*O/.test(arg) || arg.startsWith("--op"));
+    case "worktree":
+      return !hasUnquotedGlob && isReadOnlyGitWorktree(rest);
+    case "remote":
+      return !hasUnquotedGlob && isReadOnlyGitRemote(rest);
+    case "branch":
+      return isReadOnlyGitRefList(rest, hasUnquotedGlob, "branch");
+    case "tag":
+      return isReadOnlyGitRefList(rest, hasUnquotedGlob, "tag");
+    default:
+      return false;
+  }
 }
 
-function isReadOnlyCommand({ words: [name, ...args], hasUnquotedGlob }: ParsedCommand): boolean {
-  if (name === undefined) return false;
+function isReadOnlyCommand({
+  words: [name, ...args],
+  wordHasUnquotedGlob: [nameHasUnquotedGlob, ...argHasUnquotedGlob],
+  hasUnquotedGlob,
+  hasUnsafeUnquotedGlob,
+}: ParsedCommand): boolean {
+  if (name === undefined || nameHasUnquotedGlob) return false;
   if (ANY_ARGS.has(name)) return true;
-  // Unquoted globs can expand into flags (`-delete`, `-i`, `-o…`) or a second `uniq` operand.
-  if (hasUnquotedGlob) return false;
+  // Leading globs or `-` globs can expand into flags (`-delete`, `-i`, `-o…`).
+  if (hasUnsafeUnquotedGlob) return false;
   switch (name) {
     case "sha256sum":
       return args.length > 0 && args.every((arg) => !arg.startsWith("-"));
@@ -294,11 +504,12 @@ function isReadOnlyCommand({ words: [name, ...args], hasUnquotedGlob }: ParsedCo
         (arg) => /^-[^-]*o/.test(arg) || arg.startsWith("--o") || arg.startsWith("--co"),
       );
     case "uniq":
-      return isReadOnlyUniq(args);
+      // Any unquoted glob can expand into a second operand, making `uniq` write to it.
+      return !hasUnquotedGlob && isReadOnlyUniq(args);
     case "sed":
       return isReadOnlySed(args);
     case "git":
-      return isReadOnlyGit(args);
+      return isReadOnlyGit(args, argHasUnquotedGlob, hasUnquotedGlob);
     default:
       return false;
   }

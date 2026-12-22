@@ -3139,10 +3139,15 @@ describe("AntigravityAdapter runtime mode ceiling", () => {
 
   it.effect("leaving Plan keeps the permission mode the thread has now", () =>
     Effect.gen(function* () {
-      const agy = yield* openAgyHarness({ runtimeMode: "full-access", interactionMode: "plan" });
+      const agy = yield* openAgyHarness({
+        runtimeMode: "full-access",
+        interactionMode: "plan",
+        runtime: { onSetMode: () => Effect.succeed({}) },
+      });
       yield* agy.thread.turn("proceed", {
         runtimePolicy: { runtimeMode: "approval-required", interactionMode: "default" },
       });
+      assert.equal(agy.spawnCount(), 2);
       assert.deepEqual(agy.controller().modeWrites().at(-1), "default");
     }).pipe(Effect.provide(layerSession)),
   );
@@ -3152,36 +3157,56 @@ describe("AntigravityAdapter runtime mode ceiling", () => {
     () =>
       Effect.gen(function* () {
         const advertisedModes = ["default", "auto_edit", "auto", "plan"] as const;
-        let currentConfig: ReadonlyArray<EffectAcpSchema.SessionConfigOption> = [
-          ...agyConfigOptions(),
-          {
-            id: "mode",
-            name: "Mode",
-            category: "mode",
-            type: "select",
-            currentValue: "default",
-            options: advertisedModes.map((id) => ({ value: id, name: id })),
-          },
-        ];
+        const resumedSessions: Array<string> = [];
         const agy = yield* openAgyHarness({
           instanceId: ProviderInstanceId.make("antigravity-plan-direct-test"),
           runtimeMode: "auto",
           interactionMode: "plan",
-          runtime: {
-            modes: {
-              currentModeId: "default",
-              availableModes: advertisedModes.map((id) => ({ id, name: id })),
-            },
-            configOptions: currentConfig,
-            onSetConfigOption: (configId, value) =>
-              Effect.sync(() => {
-                currentConfig = currentConfig.map((option) =>
-                  option.id === configId && option.type === "select" && typeof value === "string"
-                    ? { ...option, currentValue: value }
-                    : option,
-                );
-                return { configOptions: currentConfig };
-              }),
+          runtime: () => {
+            let currentConfig: ReadonlyArray<EffectAcpSchema.SessionConfigOption> = [
+              ...agyConfigOptions(),
+              {
+                id: "mode",
+                name: "Mode",
+                category: "mode",
+                type: "select",
+                currentValue: "default",
+                options: advertisedModes.map((id) => ({ value: id, name: id })),
+              },
+            ];
+            return {
+              modes: {
+                currentModeId: "default",
+                availableModes: advertisedModes.map((id) => ({ id, name: id })),
+              },
+              configOptions: currentConfig,
+              onResumeSession: (id) => {
+                resumedSessions.push(id);
+                return Effect.succeed({
+                  sessionId: id,
+                  initializeResult: agyInit(),
+                  sessionSetupResult: {
+                    sessionId: id,
+                    modes: {
+                      currentModeId: "default",
+                      availableModes: advertisedModes.map((id) => ({ id, name: id })),
+                    },
+                    models: agyModels(),
+                    configOptions: currentConfig,
+                  },
+                  modelConfigId: "model",
+                });
+              },
+              onSetConfigOption: (configId, value) =>
+                Effect.sync(() => {
+                  currentConfig = currentConfig.map((option) =>
+                    option.id === configId && option.type === "select" && typeof value === "string"
+                      ? { ...option, currentValue: value }
+                      : option,
+                  );
+                  return { configOptions: currentConfig };
+                }),
+            };
           },
         });
         const modeConfigWrites = () =>
@@ -3194,18 +3219,282 @@ describe("AntigravityAdapter runtime mode ceiling", () => {
         assert.deepEqual(agy.controller().modeWrites(), []);
         assert.deepEqual(modeConfigWrites(), ["plan"]);
 
-        // Switching permission mode while remaining in Plan must not flash or resend mode.
+        // Switching permission mode while remaining in Plan must not flash, resend mode, or restart.
         yield* agy.thread.turn("inspect", {
           runtimePolicy: { runtimeMode: "full-access", interactionMode: "plan" },
         });
+        assert.equal(agy.spawnCount(), 1);
         assert.deepEqual(agy.controller().modeWrites(), []);
         assert.deepEqual(modeConfigWrites(), ["plan"]);
 
         yield* agy.thread.turn("implement", {
           runtimePolicy: { runtimeMode: "auto", interactionMode: "default" },
         });
+        assert.equal(agy.spawnCount(), 2);
+        assert.deepEqual(resumedSessions, [SESSION_ID]);
         assert.deepEqual(agy.controller().modeWrites(), []);
-        assert.deepEqual(modeConfigWrites(), ["plan", "auto"]);
+        assert.deepEqual(modeConfigWrites(), ["auto"]);
+      }).pipe(Effect.provide(layerSession)),
+  );
+
+  const makeModeAwareRuntime = (
+    advertisedModes: ReadonlyArray<string>,
+    options: {
+      readonly agentVersion: string;
+      readonly armed?: boolean;
+      readonly planReadOnlySpawns: Array<boolean | undefined>;
+      readonly resumedSessions: Array<string>;
+      readonly onPrompt?: FakeAcpRuntimeOptions["onPrompt"];
+    },
+  ) => {
+    return (
+      _index: number,
+      runtimeInput: AntigravityAdapterRuntimeInput,
+    ): FakeAcpRuntimeOptions => {
+      options.planReadOnlySpawns.push(runtimeInput.planReadOnly);
+      if (options.armed !== undefined) {
+        runtimeInput.onPlanReadOnlySandboxArmed?.(options.armed);
+      }
+      let currentConfig: ReadonlyArray<EffectAcpSchema.SessionConfigOption> = [
+        ...agyConfigOptions(),
+        {
+          id: "mode",
+          name: "Mode",
+          category: "mode",
+          type: "select",
+          currentValue: "default",
+          options: advertisedModes.map((id) => ({ value: id, name: id })),
+        },
+      ];
+      const modes = {
+        currentModeId: "default",
+        availableModes: advertisedModes.map((id) => ({ id, name: id })),
+      };
+      return {
+        modes,
+        configOptions: currentConfig,
+        ...(options.onPrompt === undefined ? {} : { onPrompt: options.onPrompt }),
+        onResumeSession: (id) => {
+          options.resumedSessions.push(id);
+          return Effect.succeed({
+            sessionId: id,
+            initializeResult: agyInit(options.agentVersion),
+            sessionSetupResult: {
+              sessionId: id,
+              modes,
+              models: agyModels(),
+              configOptions: currentConfig,
+            },
+            modelConfigId: "model",
+          });
+        },
+        onSetConfigOption: (configId, value) =>
+          Effect.sync(() => {
+            currentConfig = currentConfig.map((option) =>
+              option.id === configId && option.type === "select" && typeof value === "string"
+                ? { ...option, currentValue: value }
+                : option,
+            );
+            return { configOptions: currentConfig };
+          }),
+      };
+    };
+  };
+
+  it.effect.each(["auto", "full-access"] as const)(
+    "Plan + %s on agy 1.6.2 keeps native plan mode, auto-allows sandboxed commands, still asks on BypassSandbox and Supervised, and restarts into Build",
+    (runtimeMode) =>
+      Effect.gen(function* () {
+        const planReadOnlySpawns: Array<boolean | undefined> = [];
+        const resumedSessions: Array<string> = [];
+        const permReplies: Array<EffectAcpSchema.RequestPermissionResponse> = [];
+        let turnStage: "sandboxed" | "unsandboxed" | "supervised" | "build" | "resumed-plan" =
+          "sandboxed";
+        const askCommand = (
+          ctrl: FakeAcpRuntimeController,
+          id: string,
+          commandLine: string,
+          bypassSandbox: boolean,
+        ) =>
+          ctrl.requestPermission({
+            sessionId: SESSION_ID,
+            toolCall: {
+              toolCallId: id,
+              kind: "execute",
+              title: commandLine,
+              rawInput: { CommandLine: commandLine, BypassSandbox: bypassSandbox },
+            },
+            options: [
+              { optionId: "allow", name: "Allow", kind: "allow_once" },
+              { optionId: "deny", name: "Deny", kind: "reject_once" },
+            ],
+          });
+        const agy = yield* openAgyHarness({
+          instanceId: ProviderInstanceId.make(`antigravity-plan-sandbox-${runtimeMode}`),
+          agentVersion: "1.6.2",
+          runtimeMode,
+          interactionMode: "plan",
+          runtime: makeModeAwareRuntime(["default", "auto_edit", "auto", "plan"], {
+            agentVersion: "1.6.2",
+            armed: true,
+            planReadOnlySpawns,
+            resumedSessions,
+            onPrompt: (_prompt, _options, ctrl) =>
+              Effect.gen(function* () {
+                if (turnStage === "sandboxed") {
+                  permReplies.push(
+                    yield* askCommand(ctrl, "py-sandboxed", "python3 -B -c 'print(1)'", false),
+                  );
+                } else if (turnStage === "unsandboxed") {
+                  permReplies.push(
+                    yield* askCommand(ctrl, "touch-unsandboxed", "touch should_fail.txt", true),
+                  );
+                } else if (turnStage === "supervised") {
+                  permReplies.push(
+                    yield* askCommand(ctrl, "py-supervised", "python3 -B -c 'print(2)'", false),
+                  );
+                } else if (turnStage === "resumed-plan") {
+                  permReplies.push(
+                    yield* askCommand(ctrl, "py-resumed", "python3 -B -c 'print(3)'", false),
+                  );
+                }
+                return END_TURN;
+              }),
+          }),
+        });
+        const modeConfigWrites = () =>
+          agy
+            .controller()
+            .configWrites()
+            .filter((write) => write.configId === "mode")
+            .map((write) => write.value);
+
+        assert.deepEqual(planReadOnlySpawns, [true]);
+        assert.deepEqual(agy.controller().modeWrites(), []);
+        assert.deepEqual(modeConfigWrites(), ["plan"]);
+
+        // Sandboxed python3 auto-approves without prompting the user.
+        turnStage = "sandboxed";
+        assert.equal((yield* agy.thread.turn("inspect with python")).terminal.status, "completed");
+        assert.deepEqual(permReplies.at(-1), {
+          outcome: { outcome: "selected", optionId: "allow" },
+        });
+        assert.equal(agy.harness.eventsOf("runtime_request.updated").length, 0);
+
+        // BypassSandbox: true still asks the user when the command is not read-only.
+        turnStage = "unsandboxed";
+        const unsandboxedTurn = yield* agy.thread.startTurn("touch unsandboxed");
+        const unsandboxedRequest = yield* unsandboxedTurn.awaitRequest();
+        yield* unsandboxedTurn.respond({ requestId: unsandboxedRequest.id, decision: "decline" });
+        assert.equal((yield* unsandboxedTurn.awaitTerminal()).status, "completed");
+        assert.deepEqual(permReplies.at(-1), {
+          outcome: { outcome: "selected", optionId: "deny" },
+        });
+
+        // Switching to Supervised while staying in Plan keeps the runtime and asks on sandboxed commands.
+        turnStage = "supervised";
+        const supervisedTurn = yield* agy.thread.startTurn("ask before running", {
+          runtimePolicy: { runtimeMode: "approval-required", interactionMode: "plan" },
+        });
+        assert.equal(agy.spawnCount(), 1);
+        const supervisedRequest = yield* supervisedTurn.awaitRequest();
+        yield* supervisedTurn.respond({ requestId: supervisedRequest.id, decision: "decline" });
+        assert.equal((yield* supervisedTurn.awaitTerminal()).status, "completed");
+        assert.deepEqual(permReplies.at(-1), {
+          outcome: { outcome: "selected", optionId: "deny" },
+        });
+
+        // Exiting Plan restarts without planReadOnly and resumes the same session in Build mode.
+        turnStage = "build";
+        yield* agy.thread.turn("build it", {
+          runtimePolicy: { runtimeMode: "auto", interactionMode: "default" },
+        });
+        assert.equal(agy.spawnCount(), 2);
+        assert.deepEqual(planReadOnlySpawns, [true, false]);
+        assert.deepEqual(resumedSessions, [SESSION_ID]);
+        assert.deepEqual(modeConfigWrites(), ["auto"]);
+
+        // Re-entering Plan restarts with planReadOnly, resumes, and restores sandboxed auto-allow.
+        turnStage = "resumed-plan";
+        assert.equal(
+          (yield* agy.thread.turn("plan again", {
+            runtimePolicy: { runtimeMode: "auto", interactionMode: "plan" },
+          })).terminal.status,
+          "completed",
+        );
+        assert.equal(agy.spawnCount(), 3);
+        assert.deepEqual(planReadOnlySpawns, [true, false, true]);
+        assert.deepEqual(resumedSessions, [SESSION_ID, SESSION_ID]);
+        assert.deepEqual(modeConfigWrites(), ["plan"]);
+        assert.deepEqual(permReplies.at(-1), {
+          outcome: { outcome: "selected", optionId: "allow" },
+        });
+      }).pipe(Effect.provide(layerSession)),
+  );
+
+  it.effect.each([
+    {
+      label: "the read-only sandbox was not armed",
+      agentVersion: "1.6.2",
+      advertisedModes: ["default", "auto_edit", "auto", "plan"] as const,
+      armed: false,
+    },
+    {
+      label: "auto mode is not advertised",
+      agentVersion: "1.6.2",
+      advertisedModes: ["default", "auto_edit", "plan"] as const,
+      armed: true,
+    },
+    {
+      label: "agy is older than 1.5.30",
+      agentVersion: "1.5.29",
+      advertisedModes: ["default", "auto_edit", "auto", "plan"] as const,
+      armed: true,
+    },
+  ])(
+    "Plan + Auto still asks on sandboxed python3 when $label",
+    ({ agentVersion, advertisedModes, armed }) =>
+      Effect.gen(function* () {
+        const planReadOnlySpawns: Array<boolean | undefined> = [];
+        let reply: EffectAcpSchema.RequestPermissionResponse | undefined;
+        const agy = yield* openAgyHarness({
+          instanceId: ProviderInstanceId.make("antigravity-plan-fallback-test"),
+          agentVersion,
+          runtimeMode: "auto",
+          interactionMode: "plan",
+          runtime: makeModeAwareRuntime(advertisedModes, {
+            agentVersion,
+            armed,
+            planReadOnlySpawns,
+            resumedSessions: [],
+            onPrompt: (_prompt, _options, ctrl) =>
+              Effect.gen(function* () {
+                reply = yield* ctrl.requestPermission({
+                  sessionId: SESSION_ID,
+                  toolCall: {
+                    toolCallId: "py-fallback",
+                    kind: "execute",
+                    title: "python3 -B -c 'print(1)'",
+                    rawInput: { CommandLine: "python3 -B -c 'print(1)'", BypassSandbox: false },
+                  },
+                  options: [
+                    { optionId: "allow", name: "Allow", kind: "allow_once" },
+                    { optionId: "deny", name: "Deny", kind: "reject_once" },
+                  ],
+                });
+                return END_TURN;
+              }),
+          }),
+        });
+
+        assert.deepEqual(planReadOnlySpawns, [true]);
+        const turn = yield* agy.thread.startTurn("inspect with python");
+        const opened = yield* turn.awaitRequest();
+        yield* turn.respond({ requestId: opened.id, decision: "decline" });
+        assert.equal((yield* turn.awaitTerminal()).status, "completed");
+        assert.deepEqual(reply, {
+          outcome: { outcome: "selected", optionId: "deny" },
+        });
       }).pipe(Effect.provide(layerSession)),
   );
 });
