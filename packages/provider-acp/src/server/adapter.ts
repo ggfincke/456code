@@ -606,6 +606,9 @@ export interface AcpAdapterFlavor {
   readonly requiresRuntimeRestartForPolicy?: (
     previous: ProviderAdapter.ProviderAdapterRuntimePolicy,
     next: ProviderAdapter.ProviderAdapterRuntimePolicy,
+    context?: {
+      readonly runtime: AcpSessionRuntime.AcpSessionRuntime["Service"];
+    },
   ) => boolean;
   /** Runs before every prompt so agents that switch runtime mode in session follow the turn's policy. */
   readonly applyRuntimePolicy?: (input: {
@@ -3041,6 +3044,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
         const clientPolicyGrants = makeAcpClientPolicyGrants();
         let latestRuntimePolicy: ProviderAdapter.ProviderAdapterRuntimePolicy = input.runtimePolicy;
         let runtimeSpawnPolicy: ProviderAdapter.ProviderAdapterRuntimePolicy = input.runtimePolicy;
+        let clearedPendingTasksSinceRestart = false;
         const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterEvent>();
         const activeTurn = yield* Ref.make<ActiveAcpTurn | null>(null);
         const promptSuggestionsEnabled = input.promptSuggestions ?? Effect.succeed(false);
@@ -3910,6 +3914,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           }
         });
         const clearTerminatedBackgroundWork = Effect.fnUntraced(function* () {
+          clearedPendingTasksSinceRestart = true;
           pendingWirePrompts.clear();
           yield* endReleasedTools("failed");
           agentRequests.clear();
@@ -12389,6 +12394,45 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
         ) {
           const restartRequired = yield* Ref.get(runtimeRestartRequired);
           if (!restartRequired) return false;
+          // Closing runtimeScope suppresses onTermination; quarantine old callbacks and fail dead background work here.
+          yield* runtimeCallbackPermit.withPermit(
+            Effect.gen(function* () {
+              yield* awaitAdmittedNativeResponses;
+              const previousGeneration = yield* Ref.get(runtimeCallbackGeneration);
+              yield* quarantineNativeTransportAtGeneration(previousGeneration);
+              const nextGeneration = yield* allocateRuntimeCallbackGeneration;
+              yield* Ref.set(runtimeCallbackGeneration, nextGeneration);
+            }),
+          );
+          if (followsAgentWorkState) {
+            agentWork = null;
+            for (const child of nativeChildren.values()) {
+              if (child.status !== "running") continue;
+              child.status = "failed";
+              child.result = null;
+            }
+            for (const child of nativeChildren.values()) {
+              if (
+                child.subagent === undefined ||
+                acpSubagentStatusIsTerminal(child.subagent.task.status)
+              ) {
+                continue;
+              }
+              child.result = null;
+              yield* publishNativeChildStatus(child, "failed");
+            }
+            nativeChildren.clear();
+          }
+          rootForegroundWork = undefined;
+          yield* clearTerminatedBackgroundWork();
+          yield* continuationPermit.withPermit(
+            Effect.gen(function* () {
+              yield* Ref.set(endedBackgroundTaskIds, new Set());
+              yield* Ref.set(handledBackgroundTaskIdsInActiveTurn, new Set());
+              yield* Ref.set(stoppedRunQuarantine, false);
+              yield* Ref.set(suppressPostSettleMonitorPrompt, false);
+            }),
+          );
           yield* reportStartupPhase("launch");
           yield* restartAcpRuntime(threadId).pipe(
             Effect.onError(() => reportStartupPhase(undefined)),
@@ -12784,8 +12828,9 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             // load/resume can invoke client methods; install the incoming policy before activation.
             latestRuntimePolicy = turnInput.runtimePolicy;
             if (
-              flavor.requiresRuntimeRestartForPolicy?.(runtimeSpawnPolicy, latestRuntimePolicy) ===
-              true
+              flavor.requiresRuntimeRestartForPolicy?.(runtimeSpawnPolicy, latestRuntimePolicy, {
+                runtime,
+              }) === true
             ) {
               yield* Ref.set(runtimeRestartRequired, true);
             }
@@ -13069,11 +13114,17 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             const runningAwaitedTaskIds = new Set(
               (yield* pendingDetachedAwaitedTasks(requestedSessionId)).map((task) => task.taskId),
             );
-            const knownPendingBackgroundTasks = (
-              turnInput.providerThread.pendingBackgroundTasks ??
-              (yield* Ref.get(providerThreadByNativeSessionId)).get(requestedSessionId)
-                ?.pendingBackgroundTasks
-            )?.filter((task) => task.awaited !== true || runningAwaitedTaskIds.has(task.taskId));
+            const pendingTasksInvalidated =
+              restartAfterInterrupt || clearedPendingTasksSinceRestart;
+            const knownPendingBackgroundTasks = pendingTasksInvalidated
+              ? []
+              : (
+                  turnInput.providerThread.pendingBackgroundTasks ??
+                  (yield* Ref.get(providerThreadByNativeSessionId)).get(requestedSessionId)
+                    ?.pendingBackgroundTasks
+                )?.filter(
+                  (task) => task.awaited !== true || runningAwaitedTaskIds.has(task.taskId),
+                );
             const activeProviderThread: OrchestrationV2ProviderThread = {
               ...turnInput.providerThread,
               providerSessionId: input.providerSessionId,
@@ -13098,6 +13149,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
               driver,
               providerThread: activeProviderThread,
             });
+            clearedPendingTasksSinceRestart = false;
             yield* rememberSnapshotMessage({
               createdBy: turnInput.message.createdBy,
               creationSource: turnInput.message.creationSource,
@@ -13854,14 +13906,32 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
               return yield* runtimeTransitionPermit.withPermit(
                 Effect.gen(function* () {
                   yield* awaitRuntimeTeardown();
-                  if (threadInput.runtimePolicy !== undefined) {
-                    latestRuntimePolicy = threadInput.runtimePolicy;
-                    if (
-                      flavor.requiresRuntimeRestartForPolicy?.(
-                        runtimeSpawnPolicy,
-                        latestRuntimePolicy,
-                      ) === true
-                    ) {
+                  const nextPolicy = threadInput.runtimePolicy;
+                  const needsPolicyRestart =
+                    nextPolicy !== undefined &&
+                    flavor.requiresRuntimeRestartForPolicy?.(runtimeSpawnPolicy, nextPolicy, {
+                      runtime,
+                    }) === true;
+                  const existingTurn = yield* Ref.get(activeTurn);
+                  if (
+                    existingTurn !== null &&
+                    (needsPolicyRestart || (yield* Ref.get(runtimeRestartRequired)))
+                  ) {
+                    const detail = `ACP provider turn ${existingTurn.providerTurnId} is still active`;
+                    return yield* new ProviderAdapter.ProviderAdapterThreadInUseError({
+                      driver,
+                      providerThreadId: threadInput.providerThread.id,
+                      detail,
+                      cause: new ProviderAdapter.ProviderAdapterProtocolError({
+                        driver,
+                        detail,
+                        reason: "previous_turn_active",
+                      }),
+                    });
+                  }
+                  if (nextPolicy !== undefined) {
+                    latestRuntimePolicy = nextPolicy;
+                    if (needsPolicyRestart) {
                       yield* Ref.set(runtimeRestartRequired, true);
                     }
                   }
@@ -13896,6 +13966,10 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                     ...threadInput.providerThread,
                     providerSessionId: input.providerSessionId,
                     status: "idle" as const,
+                    ...((restartAfterInterrupt || clearedPendingTasksSinceRestart) &&
+                    (threadInput.providerThread.pendingBackgroundTasks?.length ?? 0) > 0
+                      ? { pendingBackgroundTasks: [] }
+                      : {}),
                     updatedAt: now,
                   };
                 }),
@@ -13903,14 +13977,15 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             },
             (effect, threadInput) =>
               effect.pipe(
-                Effect.mapError(
-                  (cause) =>
-                    new ProviderAdapter.ProviderAdapterResumeThreadError({
-                      driver,
-                      providerSessionId: input.providerSessionId,
-                      providerThreadId: threadInput.providerThread.id,
-                      cause,
-                    }),
+                Effect.mapError((cause) =>
+                  cause._tag === "ProviderAdapterThreadInUseError"
+                    ? cause
+                    : new ProviderAdapter.ProviderAdapterResumeThreadError({
+                        driver,
+                        providerSessionId: input.providerSessionId,
+                        providerThreadId: threadInput.providerThread.id,
+                        cause,
+                      }),
                 ),
               ),
           ),

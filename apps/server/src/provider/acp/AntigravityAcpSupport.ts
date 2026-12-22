@@ -419,14 +419,20 @@ function isAntigravityReadOnlyCommand(request: EffectAcpSchema.RequestPermission
   );
 }
 
+function hasAntigravitySandboxBypass(rawInput: Record<string, unknown> | undefined): boolean {
+  if (rawInput === undefined) return false;
+  return Object.entries(rawInput).some(
+    ([key, value]) => /^bypass[_-]?sandbox$/i.test(key) && value !== undefined && value !== false,
+  );
+}
+
 function isAntigravitySandboxedCommand(request: EffectAcpSchema.RequestPermissionRequest): boolean {
   if (isAntigravityMcpCall(request)) return false;
   if (request.toolCall.kind !== "execute") return false;
   const rawInput = unknownRecord(request.toolCall.rawInput);
   if (rawInput === undefined) return false;
   if (extractAntigravityCommand({ data: { rawInput } }) === undefined) return false;
-  const bypass = rawInput.BypassSandbox ?? rawInput.bypass_sandbox;
-  return bypass === undefined || bypass === false;
+  return !hasAntigravitySandboxBypass(rawInput);
 }
 
 export function antigravityPermissionDisposition(
@@ -457,12 +463,17 @@ export function antigravityPermissionDisposition(
       request.toolCall.kind === "think");
   // Auto (and Plan under Auto or Full access) runs reads, read-only shell commands, and
   // verified read-only sandbox commands unasked, without allow_always.
+  // Commands explicitly bypassing a verified Plan read-only sandbox always ask.
+  const bypassesPlanSandbox =
+    isPlan &&
+    options?.planReadOnlySandbox === true &&
+    hasAntigravitySandboxBypass(unknownRecord(request.toolCall.rawInput));
   if (
     (policy.runtimeMode === "auto" || (isPlan && policy.runtimeMode === "full-access")) &&
     unreviewed &&
     hasAllowOnce &&
     (reads ||
-      isAntigravityReadOnlyCommand(request) ||
+      (!bypassesPlanSandbox && isAntigravityReadOnlyCommand(request)) ||
       (isPlan && options?.planReadOnlySandbox === true && isAntigravitySandboxedCommand(request)))
   ) {
     return "allow";

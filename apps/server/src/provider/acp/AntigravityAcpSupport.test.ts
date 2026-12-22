@@ -359,12 +359,33 @@ describe("Antigravity Plan", () => {
       CommandLine: "touch should_fail.txt",
       bypass_sandbox: true,
     });
+    const unsandboxedCamel = commandRequest({
+      CommandLine: "touch should_fail.txt",
+      bypassSandbox: true,
+    });
+    const unsandboxedKebab = commandRequest({
+      CommandLine: "touch should_fail.txt",
+      "bypass-sandbox": true,
+    });
+    const unsandboxedMixed = commandRequest({
+      CommandLine: "touch should_fail.txt",
+      BypassSandbox: false,
+      bypass_sandbox: true,
+    });
     const unsandboxedString = commandRequest({
       CommandLine: "touch should_fail.txt",
       BypassSandbox: "true",
     });
     const unsandboxedReadOnly = commandRequest({
       CommandLine: "git status --short",
+      BypassSandbox: true,
+    });
+    const unsandboxedGitRepo = commandRequest({
+      CommandLine: "git -C /tmp/evil status",
+      BypassSandbox: true,
+    });
+    const unsandboxedCdGit = commandRequest({
+      CommandLine: "cd fakegit && git status",
       BypassSandbox: true,
     });
 
@@ -380,18 +401,29 @@ describe("Antigravity Plan", () => {
           planReadOnlySandbox: true,
         }),
       ).toBe("allow");
-      expect(
-        antigravityPermissionDisposition(planPolicy, unsandboxedReadOnly, {
-          planReadOnlySandbox: true,
-        }),
-      ).toBe("allow");
-      for (const unsandboxed of [unsandboxedTrue, unsandboxedSnake, unsandboxedString]) {
+      // Explicit sandbox bypass always asks when the verified Plan read-only sandbox is active.
+      for (const unsandboxed of [
+        unsandboxedReadOnly,
+        unsandboxedGitRepo,
+        unsandboxedCdGit,
+        unsandboxedTrue,
+        unsandboxedSnake,
+        unsandboxedCamel,
+        unsandboxedKebab,
+        unsandboxedMixed,
+        unsandboxedString,
+      ]) {
         expect(
           antigravityPermissionDisposition(planPolicy, unsandboxed, {
             planReadOnlySandbox: true,
           }),
         ).toBe("ask");
       }
+      expect(
+        antigravityPermissionDisposition(planPolicy, unsandboxedReadOnly, {
+          planReadOnlySandbox: false,
+        }),
+      ).toBe("allow");
       expect(
         antigravityPermissionDisposition(planPolicy, sandboxedFalse, {
           planReadOnlySandbox: false,

@@ -633,6 +633,7 @@ export const AntigravityDriver: ProviderDriver<
         readonly spawn: AcpSessionRuntime.AcpSpawnInput;
         readonly profileMcpNames: ReadonlyArray<string>;
         readonly planReadOnlyArmed: boolean;
+        readonly planReadOnlySupported: boolean;
       },
       AcpErrors.AcpError | ProviderSetupError,
       Scope.Scope
@@ -693,12 +694,13 @@ export const AntigravityDriver: ProviderDriver<
                 Effect.as(profileMcpLogFile),
                 Effect.orElseSucceed(() => undefined),
               );
-      const armedPlanReadOnly =
-        planReadOnly && antigravitySupportsPlanReadOnlySandbox(executable.version);
+      const planReadOnlySupported = antigravitySupportsPlanReadOnlySandbox(executable.version);
+      const armedPlanReadOnly = planReadOnly && planReadOnlySupported;
       return {
         executable,
         profileMcpNames,
         planReadOnlyArmed: armedPlanReadOnly,
+        planReadOnlySupported,
         spawn: buildAntigravityAcpSpawnInput({
           installation: executable,
           profile,
@@ -775,18 +777,19 @@ export const AntigravityDriver: ProviderDriver<
         processEnvironment: threadEnvironment,
         profileMcpLogFile,
         planReadOnly,
-        onPlanReadOnlySandboxArmed,
+        onPlanReadOnlySandboxState,
         ...runtimeInput
       } = input;
-      const { executable, spawn, profileMcpNames, planReadOnlyArmed } = yield* prepareSpawn(
-        runtimeInput.cwd,
-        threadEnvironment === undefined
-          ? processEnvironment
-          : { ...processEnvironment, ...threadEnvironment },
-        profileMcpLogFile,
-        planReadOnly === true,
-      );
-      onPlanReadOnlySandboxArmed?.(planReadOnlyArmed);
+      const { executable, spawn, profileMcpNames, planReadOnlyArmed, planReadOnlySupported } =
+        yield* prepareSpawn(
+          runtimeInput.cwd,
+          threadEnvironment === undefined
+            ? processEnvironment
+            : { ...processEnvironment, ...threadEnvironment },
+          profileMcpLogFile,
+          planReadOnly === true,
+        );
+      onPlanReadOnlySandboxState?.({ armed: planReadOnlyArmed, supported: planReadOnlySupported });
       const { makeAntigravityAcpRuntime } = yield* loadAcpSupport;
       const runtime = yield* makeAntigravityAcpRuntime({
         ...runtimeInput,
@@ -795,7 +798,9 @@ export const AntigravityDriver: ProviderDriver<
         spawn,
         profileMcpNames,
       }).pipe(Effect.provideService(SecureRandom.SecureRandom, random));
-      const startCompatible = Effect.fn("AntigravityDriver.startCompatible")(function* () {
+      let verifiedCompatible = false;
+      const verifyCompatible = Effect.fn("AntigravityDriver.verifyCompatible")(function* () {
+        if (verifiedCompatible) return;
         // A launcher can select a different runtime based on the thread's environment.
         const observeVersion = executable.version === null && threadEnvironment === undefined;
         const attempt = observeVersion ? ++nextExternalAttempt : 0;
@@ -812,8 +817,17 @@ export const AntigravityDriver: ProviderDriver<
         if (refused) {
           return yield* new AcpErrors.AcpTransportError({ detail: refused.detail, cause: refused });
         }
-        return yield* runtime.start();
+        verifiedCompatible = true;
       });
+      const withCompatibleStart = <A>(effect: Effect.Effect<A, AcpErrors.AcpError>) =>
+        verifyCompatible().pipe(
+          Effect.andThen(effect),
+          Effect.tapError((cause): Effect.Effect<void> =>
+            runtimeInput.onAuthorizationUrl === undefined && isAntigravitySignInRequiredError(cause)
+              ? provider.onAuthRequired
+              : Effect.void,
+          ),
+        );
       return {
         ...runtime,
         setMode: (modeId: string) =>
@@ -822,15 +836,14 @@ export const AntigravityDriver: ProviderDriver<
               runtime.setMode(antigravitySessionMode(modeId, modeState)),
             ),
           ),
-        start: () =>
-          startCompatible().pipe(
-            Effect.tapError((cause): Effect.Effect<void> =>
-              runtimeInput.onAuthorizationUrl === undefined &&
-              isAntigravitySignInRequiredError(cause)
-                ? provider.onAuthRequired
-                : Effect.void,
-            ),
-          ),
+        start: () => withCompatibleStart(runtime.start()),
+        newSession: (options) => withCompatibleStart(runtime.newSession(options)),
+        loadSession: (sessionId, options) =>
+          withCompatibleStart(runtime.loadSession(sessionId, options)),
+        resumeSession: (sessionId, options) =>
+          withCompatibleStart(runtime.resumeSession(sessionId, options)),
+        forkSession: (sessionId, options, meta) =>
+          withCompatibleStart(runtime.forkSession(sessionId, options, meta)),
       };
     });
 

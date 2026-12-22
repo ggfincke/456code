@@ -99,7 +99,10 @@ export type AntigravityAdapterRuntimeInput = Omit<
   readonly processEnvironment?: NodeJS.ProcessEnv;
   readonly profileMcpLogFile?: string;
   readonly planReadOnly?: boolean;
-  readonly onPlanReadOnlySandboxArmed?: (armed: boolean) => void;
+  readonly onPlanReadOnlySandboxState?: (state: {
+    readonly armed: boolean;
+    readonly supported: boolean;
+  }) => void;
 };
 
 export interface AntigravityAdapterOptions {
@@ -172,6 +175,10 @@ export function makeAntigravityAcpAdapterFlavor(
     AcpSessionRuntime.AcpSessionRuntime["Service"],
     boolean
   >();
+  const planReadOnlySandboxStateByRuntime = new WeakMap<
+    AcpSessionRuntime.AcpSessionRuntime["Service"],
+    { readonly armed: boolean; readonly supported: boolean }
+  >();
   const antigravityClientFileRoots = (cwd: string | null, extraRoots: ReadonlyArray<string>) => [
     ...(cwd === null ? [] : [cwd]),
     ...extraRoots,
@@ -192,7 +199,7 @@ export function makeAntigravityAcpAdapterFlavor(
       let profileMcpChecked = false;
       let stopProfileMcpWait: Deferred.Deferred<void> | undefined;
       const planReadOnly = input.runtimePolicy?.interactionMode === "plan";
-      let armed: boolean | undefined;
+      let sandboxState: { readonly armed: boolean; readonly supported: boolean } | undefined;
       const runtime = yield* options
         .withProcess(
           Scope.close(scope, Exit.void),
@@ -200,8 +207,8 @@ export function makeAntigravityAcpAdapterFlavor(
             ...input,
             ...(profileMcpLogFile === undefined ? {} : { profileMcpLogFile }),
             planReadOnly,
-            onPlanReadOnlySandboxArmed: (value) => {
-              armed = value;
+            onPlanReadOnlySandboxState: (value) => {
+              sandboxState = value;
             },
             clientFileReads: true,
             sessionSystemPromptAppend: PULL_REQUEST_LINKING_INSTRUCTIONS,
@@ -209,6 +216,8 @@ export function makeAntigravityAcpAdapterFlavor(
           }),
         )
         .pipe(Effect.provideService(Scope.Scope, scope));
+      // Fail closed if the runtime factory never reports sandbox state.
+      const resolvedSandboxState = sandboxState ?? { armed: false, supported: false };
       const prompt: typeof runtime.prompt = (...args) =>
         runtime.prompt(...args).pipe(
           Effect.catchTags({
@@ -234,7 +243,7 @@ export function makeAntigravityAcpAdapterFlavor(
         verifiedPlanReadOnlySandboxByRuntime.set(
           wrappedRuntime,
           antigravityHasVerifiedPlanReadOnlySandbox({
-            armed: armed ?? planReadOnly,
+            armed: resolvedSandboxState.armed,
             started,
           }),
         );
@@ -406,6 +415,7 @@ export function makeAntigravityAcpAdapterFlavor(
           ),
         ),
       };
+      planReadOnlySandboxStateByRuntime.set(wrappedRuntime, resolvedSandboxState);
       return wrappedRuntime;
     },
     Effect.provideService(SecureRandom.SecureRandom, options.random),
@@ -482,8 +492,14 @@ export function makeAntigravityAcpAdapterFlavor(
       });
     }),
     sessionModeForPolicy: (policy) => antigravityPermissionMode(policy.runtimeMode),
-    requiresRuntimeRestartForPolicy: (previous, next) =>
-      (previous.interactionMode === "plan") !== (next.interactionMode === "plan"),
+    requiresRuntimeRestartForPolicy: (previous, next, context) => {
+      const enteringPlan = next.interactionMode === "plan";
+      if ((previous.interactionMode === "plan") === enteringPlan) return false;
+      const state =
+        context === undefined ? undefined : planReadOnlySandboxStateByRuntime.get(context.runtime);
+      if (state === undefined) return false;
+      return enteringPlan ? state.supported && !state.armed : state.armed;
+    },
     runtimeModeForSessionMode: antigravityRuntimeModeForSessionMode,
     clientFileSystem: {
       readTextFile: (request, cwd, extraRoots) =>

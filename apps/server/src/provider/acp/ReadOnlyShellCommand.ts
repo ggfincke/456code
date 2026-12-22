@@ -51,7 +51,6 @@ const FIND_ACTIONS = new Set([
 
 const GIT_READ_SUBCOMMANDS = new Set([
   "blame",
-  "cat-file",
   "check-ignore",
   "describe",
   "diff",
@@ -417,13 +416,10 @@ function isReadOnlyGit(
     const arg = args[index]!;
     if (arg === "--no-pager") {
       index++;
-    } else if (
-      (arg.startsWith("-C") && arg.length > 2) ||
-      (arg.startsWith("--git-dir=") && arg.length > "--git-dir=".length)
-    ) {
+    } else if (arg.startsWith("-C") && arg.length > 2) {
       if (argHasUnquotedGlob[index]) return false;
       index++;
-    } else if (arg === "-C" || arg === "--git-dir") {
+    } else if (arg === "-C") {
       if (index + 1 >= args.length || argHasUnquotedGlob[index + 1]) return false;
       index += 2;
     } else {
@@ -450,6 +446,11 @@ function isReadOnlyGit(
   }
   if (GIT_READ_SUBCOMMANDS.has(subcommand)) return true;
   switch (subcommand) {
+    case "cat-file":
+      // `--textconv` is the only `--t*` option on `cat-file`, and Git < 2.50 abbreviates `--filters` down to `--fi`.
+      return !rest.some(
+        (arg) => arg.startsWith("--t") || (arg.startsWith("--fi") && !arg.startsWith("--filter=")),
+      );
     case "grep":
       // `-O` / `--open-files-in-pager` opens matches in another program.
       return !rest.some((arg) => /^-[^-]*O/.test(arg) || arg.startsWith("--op"));
