@@ -2,7 +2,6 @@
 // the turning ring around the composer stop button while a turn runs
 import "./stopButton.css";
 
-// hidden outside fincke ocean, where the upstream red button stays as is
 export function FinckeStopRing() {
   return (
     <svg data-fincke-stop-ring="" viewBox="0 0 32 32" aria-hidden="true">
