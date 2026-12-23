@@ -631,11 +631,10 @@ export interface AcpAdapterFlavor {
    */
   readonly runtimeModeForSessionMode?: (modeId: string) => RuntimeMode | undefined;
   readonly clientFileSystem?: {
-    /** `extraRoots` are the folders the active policy grants besides `cwd`. */
     readonly readTextFile: (
       request: EffectAcpSchema.ReadTextFileRequest,
-      cwd: string | null,
-      extraRoots: ReadonlyArray<string>,
+      policy: ProviderAdapter.ProviderAdapterRuntimePolicy,
+      runtime: AcpSessionRuntime.AcpSessionRuntime["Service"],
     ) => Effect.Effect<EffectAcpSchema.ReadTextFileResponse, EffectAcpErrors.AcpError>;
     readonly writeTextFile?: (
       request: EffectAcpSchema.WriteTextFileRequest,
@@ -9938,11 +9937,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             yield* targetRuntime.handleReadTextFile((request) =>
               clientPolicyContext.pipe(
                 Effect.flatMap(({ policy }) =>
-                  clientFileSystem.readTextFile(
-                    request,
-                    policy.cwd,
-                    policy.workspace?.extraRoots ?? [],
-                  ),
+                  clientFileSystem.readTextFile(request, policy, targetRuntime),
                 ),
               ),
             );

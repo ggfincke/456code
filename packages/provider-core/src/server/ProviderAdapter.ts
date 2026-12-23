@@ -48,7 +48,7 @@ import type {
   ProviderSelectionTransitionPlan,
 } from "./selectionTransition.ts";
 
-/** The folders of a multi-folder thread besides `cwd`. Single-folder threads omit it. */
+/** The folders and read-only grants a thread needs besides `cwd`. */
 export const ProviderAdapterRuntimeWorkspace = Schema.Struct({
   folders: Schema.Array(
     Schema.Struct({
@@ -59,6 +59,8 @@ export const ProviderAdapterRuntimeWorkspace = Schema.Struct({
   ),
   /** Folder paths outside `cwd`. Adapters grant them as writable roots where the provider can. */
   extraRoots: Schema.Array(Schema.String),
+  /** Canonical checkouts for a read-only sandbox. Never part of the writable workspace. */
+  readOnlyRoots: Schema.optional(Schema.Array(Schema.String)),
 });
 export type ProviderAdapterRuntimeWorkspace = typeof ProviderAdapterRuntimeWorkspace.Type;
 

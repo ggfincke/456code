@@ -22,6 +22,7 @@ const resolveClientFilePath = Effect.fn("AntigravityClientFiles.resolveClientFil
     readonly path: Path.Path;
     readonly cwd?: string | null;
     readonly allowedRoots: ReadonlyArray<string>;
+    readonly readOnlyRoots?: ReadonlyArray<string>;
     readonly requestPath: string;
   }) {
     const { path } = input;
@@ -60,7 +61,11 @@ const resolveClientFilePath = Effect.fn("AntigravityClientFiles.resolveClientFil
     const roots = yield* Effect.forEach(input.allowedRoots, (root) =>
       input.fileSystem.realPath(root).pipe(Effect.orElseSucceed(() => root)),
     );
-    if (!roots.some((root) => isInsideRoot(path, root, real))) {
+    // keep the canonical paths from grant time so a replacement symlink can't redirect a read.
+    if (
+      !roots.some((root) => isInsideRoot(path, root, real)) &&
+      !input.readOnlyRoots?.some((root) => isInsideRoot(path, root, real))
+    ) {
       return yield* outside;
     }
     return real;
@@ -73,6 +78,7 @@ export const readAntigravityClientTextFile = Effect.fn("AntigravityClientFiles.r
     readonly path: Path.Path;
     readonly cwd?: string | null;
     readonly allowedRoots: ReadonlyArray<string>;
+    readonly readOnlyRoots?: ReadonlyArray<string>;
     readonly request: EffectAcpSchema.ReadTextFileRequest;
   }): Effect.fn.Return<EffectAcpSchema.ReadTextFileResponse, EffectAcpErrors.AcpError> {
     const filePath = yield* resolveClientFilePath({ ...input, requestPath: input.request.path });

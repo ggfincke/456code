@@ -184,6 +184,10 @@ export const layerFromProjectStore: Layer.Layer<
           .forThread({
             projectId: input.thread.projectId,
             worktreePath: input.thread.worktreePath,
+            includeProjectRepositories:
+              policy.interactionMode === "plan" &&
+              (policy.runtimeMode === "auto" || policy.runtimeMode === "full-access") &&
+              instance?.readsProjectRepositoriesInPlan?.(input.modelSelection.model) === true,
           })
           .pipe(
             Effect.catch((cause) =>
@@ -194,7 +198,9 @@ export const layerFromProjectStore: Layer.Layer<
           );
         return ProviderAdapter.ProviderAdapterRuntimePolicy.make({
           ...policy,
-          ...(workspace === undefined || workspace.folders.length === 0 ? {} : { workspace }),
+          ...(workspace && (workspace.folders.length > 0 || workspace.readOnlyRoots !== undefined)
+            ? { workspace }
+            : {}),
         });
       }),
     });

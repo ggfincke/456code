@@ -17,6 +17,8 @@ New delegated tasks, including consult and debate participants, inherit the pare
 
 Subagents delegated from a **Plan** thread stay read-only and refuse file edits. Providers without native Plan mode enforce this by running in **Supervised** permissions. On Antigravity 1.5.30+ with Auto available, Plan sessions under **Auto** and **Full access** run in Antigravity's native Plan mode inside a read-only terminal sandbox with file writes denied, so sandboxed commands run without approval prompts while commands leaving the sandbox still ask. Older releases, accounts without Auto, and **Supervised** or **Auto-accept edits** ask for non-read-only commands.
 
+With Gemini 4 Neon in **Plan** under **Auto** or **Full access**, the read-only sandbox also includes Git repositories registered in active projects on the same host and their linked worktrees. This includes delegated tasks. Switching to Build removes that extra access.
+
 Environment links can limit a remote child's permissions. If a provider doesn't offer a saved or inherited mode, 456code uses the closest supported mode below it. For example, Coral runs **Auto** as **Auto-accept edits**. An explicit request to delegate with an unsupported mode fails.
 
 ## Remembering 456code tool approvals

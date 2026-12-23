@@ -99,6 +99,7 @@ export type AntigravityAdapterRuntimeInput = Omit<
   readonly processEnvironment?: NodeJS.ProcessEnv;
   readonly profileMcpLogFile?: string;
   readonly planReadOnly?: boolean;
+  readonly planReadOnlyRoots?: ReadonlyArray<string>;
   readonly onPlanReadOnlySandboxState?: (state: {
     readonly armed: boolean;
     readonly supported: boolean;
@@ -207,6 +208,9 @@ export function makeAntigravityAcpAdapterFlavor(
             ...input,
             ...(profileMcpLogFile === undefined ? {} : { profileMcpLogFile }),
             planReadOnly,
+            ...(planReadOnly && input.runtimePolicy.workspace?.readOnlyRoots
+              ? { planReadOnlyRoots: input.runtimePolicy.workspace.readOnlyRoots }
+              : {}),
             onPlanReadOnlySandboxState: (value) => {
               sandboxState = value;
             },
@@ -494,20 +498,31 @@ export function makeAntigravityAcpAdapterFlavor(
     sessionModeForPolicy: (policy) => antigravityPermissionMode(policy.runtimeMode),
     requiresRuntimeRestartForPolicy: (previous, next, context) => {
       const enteringPlan = next.interactionMode === "plan";
-      if ((previous.interactionMode === "plan") === enteringPlan) return false;
       const state =
         context === undefined ? undefined : planReadOnlySandboxStateByRuntime.get(context.runtime);
       if (state === undefined) return false;
-      return enteringPlan ? state.supported && !state.armed : state.armed;
+      if ((previous.interactionMode === "plan") !== enteringPlan) {
+        return enteringPlan ? state.supported && !state.armed : state.armed;
+      }
+      if (!enteringPlan || !state.armed) return false;
+      // agy takes additional directories at session activation, including after a model switch.
+      const before = previous.workspace?.readOnlyRoots ?? [];
+      const after = next.workspace?.readOnlyRoots ?? [];
+      return before.length !== after.length || before.some((root, index) => root !== after[index]);
     },
     runtimeModeForSessionMode: antigravityRuntimeModeForSessionMode,
     clientFileSystem: {
-      readTextFile: (request, cwd, extraRoots) =>
+      readTextFile: (request, policy, runtime) =>
         readAntigravityClientTextFile({
           fileSystem: options.fileSystem,
           path: options.path,
-          cwd,
-          allowedRoots: antigravityClientFileRoots(cwd, extraRoots),
+          cwd: policy.cwd,
+          allowedRoots: antigravityClientFileRoots(policy.cwd, policy.workspace?.extraRoots ?? []),
+          readOnlyRoots:
+            policy.interactionMode === "plan" &&
+            verifiedPlanReadOnlySandboxByRuntime.get(runtime) === true
+              ? (policy.workspace?.readOnlyRoots ?? [])
+              : [],
           request,
         }),
     },
