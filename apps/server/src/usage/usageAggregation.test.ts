@@ -211,4 +211,131 @@ describe("UsageAggregator", () => {
       ["other", 1, ["session-a"]],
     ]);
   });
+
+  it("tracks incomplete cache coverage across direct and pre-aggregated buckets", () => {
+    const completeOnly = aggregate([record({ provider: "coral", model: "gemma4:31b-mlx" })]);
+    expect(completeOnly.buckets[0]?.cacheCoverage).toBeUndefined();
+
+    const mixedRows = [
+      record({
+        provider: "coral",
+        model: "gemma4:31b-mlx",
+        totals: {
+          uncachedInputTokens: 300,
+          cachedInputTokens: 700,
+          cacheCreationTokens: 50,
+          outputTokens: 80,
+          reasoningTokens: 0,
+        },
+      }),
+      record({
+        provider: "coral",
+        model: "gemma4:31b-mlx",
+        cacheSplit: "partial",
+        totals: {
+          uncachedInputTokens: 400,
+          cachedInputTokens: 100,
+          cacheCreationTokens: 0,
+          outputTokens: 60,
+          reasoningTokens: 0,
+        },
+      }),
+      record({
+        provider: "coral",
+        model: "gemma4:31b-mlx",
+        cacheSplit: "unknown",
+        totals: {
+          uncachedInputTokens: 800,
+          cachedInputTokens: 0,
+          cacheCreationTokens: 0,
+          outputTokens: 40,
+          reasoningTokens: 0,
+        },
+      }),
+    ];
+    const expectedCoverage = {
+      completeRecords: 1,
+      partialRecords: 1,
+      unknownRecords: 1,
+      completeInputTokens: 1050,
+      completeCachedInputTokens: 700,
+      unknownInputTokens: 1200,
+    };
+
+    const direct = aggregate(mixedRows);
+    expect(direct.buckets[0]?.cacheCoverage).toEqual(expectedCoverage);
+
+    const preAggregated = preAggregateFileRecords(mixedRows, { rates, timeZone: "UTC" });
+    const aggregator = new UsageAggregator({
+      timeZone: "UTC",
+      sinceDay: "2026-08-01",
+      untilDay: "2026-08-31",
+      rates,
+    });
+    for (const bucket of preAggregated.buckets) aggregator.addPreAggregated(bucket);
+    expect(aggregator.finish().buckets[0]?.cacheCoverage).toEqual(expectedCoverage);
+  });
+
+  it("keeps Coral model IDs verbatim without applying model aliases or list pricing", () => {
+    const modelAliases = resolveModelAliases({ "gemma4:31b-mlx": "claude-fable-5" });
+    const coralLocal = record({ provider: "coral", model: "gemma4:31b-mlx" });
+    const coralLookalike = record({ provider: "coral", model: "claude-fable-5" });
+    const coralHostedPriced = record({
+      provider: "coral",
+      model: "anthropic/claude-fable-5",
+      reportedCostUsd: 0.4,
+    });
+    const coralHostedUnpriced = record({
+      provider: "coral",
+      model: "anthropic/claude-fable-5",
+      reportedCostUsd: null,
+    });
+    const claudeAliased = record({ provider: "claude", model: "gemma4:31b-mlx" });
+
+    const aggregator = new UsageAggregator({
+      timeZone: "UTC",
+      sinceDay: "2026-08-01",
+      untilDay: "2026-08-31",
+      rates,
+      modelAliases,
+    });
+    aggregator.add(coralLocal);
+    aggregator.add(coralLookalike);
+    aggregator.add(coralHostedPriced);
+    aggregator.add(coralHostedUnpriced);
+    aggregator.add(claudeAliased);
+    const result = aggregator.finish();
+
+    const byKey = new Map(
+      result.buckets.map((bucket) => [`${bucket.provider}:${bucket.model}`, bucket]),
+    );
+    expect(byKey.get("coral:gemma4:31b-mlx")).toMatchObject({
+      costUsd: 0,
+      costSource: "unpriced",
+      unpricedRecords: 1,
+    });
+    expect(byKey.get("coral:claude-fable-5")).toMatchObject({
+      costUsd: 0,
+      costSource: "unpriced",
+      unpricedRecords: 1,
+    });
+    expect(byKey.get("coral:anthropic/claude-fable-5")).toMatchObject({
+      costUsd: 0.4,
+      costSource: "providerReported",
+      records: 2,
+      unpricedRecords: 1,
+    });
+    expect(byKey.get("claude:claude-fable-5")).toMatchObject({
+      costSource: "modelPriced",
+      unpricedRecords: 0,
+    });
+
+    const preAggregated = preAggregateFileRecords([coralLocal], {
+      rates,
+      timeZone: "UTC",
+      modelAliases,
+    });
+    expect(preAggregated.buckets[0]?.model).toBe("gemma4:31b-mlx");
+    expect(preAggregated.buckets[0]?.unpricedRecords).toBe(1);
+  });
 });

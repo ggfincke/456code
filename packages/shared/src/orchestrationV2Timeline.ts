@@ -1,25 +1,206 @@
 import type {
+  OrchestrationV2CoralTotals,
+  OrchestrationV2ProviderThread,
   OrchestrationV2ProviderTurn,
   OrchestrationV2Run,
   OrchestrationV2RunAttempt,
   OrchestrationV2TurnItem,
   OrchestrationV2UserMessageInputIntent,
+  ThreadTokenUsageSnapshot,
 } from "@t3tools/contracts";
+
+function mergeProviderTurnUsage(
+  previous: OrchestrationV2ProviderTurn,
+  next: OrchestrationV2ProviderTurn,
+): OrchestrationV2ProviderTurn {
+  // OpenCode's final step report omits the context size if the session compacted after that step.
+  const keepMissingTokenUsage =
+    next.nativeTurnRef?.driver === "opencode" &&
+    next.completedAt !== null &&
+    next.turnTokenUsage !== undefined;
+  const tokenUsage =
+    next.tokenUsage === undefined && !keepMissingTokenUsage ? previous.tokenUsage : undefined;
+  const turnTokenUsage = next.turnTokenUsage === undefined ? previous.turnTokenUsage : undefined;
+  if (tokenUsage === undefined && turnTokenUsage === undefined) return next;
+  return {
+    ...next,
+    ...(tokenUsage === undefined ? {} : { tokenUsage }),
+    ...(turnTokenUsage === undefined ? {} : { turnTokenUsage }),
+  };
+}
 
 export function withPreviousProviderTurnUsage(
   turns: ReadonlyArray<OrchestrationV2ProviderTurn>,
   next: OrchestrationV2ProviderTurn,
 ): OrchestrationV2ProviderTurn {
-  if (next.tokenUsage !== undefined) return next;
-  // OpenCode's final step report omits the context size if the session compacted after that step.
+  if (next.tokenUsage !== undefined && next.turnTokenUsage !== undefined) return next;
+  const previous = turns.find((turn) => turn.id === next.id);
+  return previous === undefined ? next : mergeProviderTurnUsage(previous, next);
+}
+
+export function isSettledProviderTurnStatus(
+  status: OrchestrationV2ProviderTurn["status"],
+): boolean {
+  return (
+    status === "completed" ||
+    status === "interrupted" ||
+    status === "failed" ||
+    status === "cancelled"
+  );
+}
+
+export function isCoralMainAgentProviderThread(
+  providerThread: Pick<OrchestrationV2ProviderThread, "driver" | "ownerNodeId">,
+): boolean {
+  return providerThread.driver === "coral" && providerThread.ownerNodeId === null;
+}
+
+export function isStaleCoralContextUsage(
+  stored: ThreadTokenUsageSnapshot | null | undefined,
+  incoming: ThreadTokenUsageSnapshot | null | undefined,
+): boolean {
+  const storedCoral = stored?.coral;
+  const incomingCoral = incoming?.coral;
+  if (storedCoral === undefined || incomingCoral === undefined) return false;
+  return (
+    storedCoral.generation === incomingCoral.generation &&
+    incomingCoral.revision < storedCoral.revision
+  );
+}
+
+interface CoralTurnContribution {
+  readonly inputTokens?: number;
+  readonly outputTokens?: number;
+  readonly cachedInputTokens?: number;
+  readonly partial: boolean;
+  readonly cachePartial: boolean;
+}
+
+function extractCoralTurnContribution(
+  turn: OrchestrationV2ProviderTurn,
+): CoralTurnContribution | null {
+  if (!isSettledProviderTurnStatus(turn.status)) return null;
+  const usage = turn.turnTokenUsage;
+  if (usage?.localCommand === true) return null;
   if (
-    next.nativeTurnRef?.driver === "opencode" &&
-    next.completedAt !== null &&
-    next.turnTokenUsage !== undefined
-  )
-    return next;
-  const tokenUsage = turns.find((turn) => turn.id === next.id)?.tokenUsage;
-  return tokenUsage === undefined ? next : { ...next, tokenUsage };
+    turn.promptDropped === true &&
+    usage?.inputTokens === undefined &&
+    usage?.outputTokens === undefined &&
+    usage?.cachedInputTokens === undefined
+  ) {
+    return null;
+  }
+  const partial =
+    usage === undefined ||
+    usage.usageScope !== "main_agent" ||
+    usage.usageStatus !== "complete" ||
+    usage.inputTokens === undefined ||
+    usage.outputTokens === undefined;
+  const cachePartial =
+    usage === undefined ||
+    usage.usageScope !== "main_agent" ||
+    usage.usageStatus !== "complete" ||
+    usage.cachePartial === true ||
+    usage.cachedInputTokens === undefined;
+  return {
+    ...(usage?.inputTokens === undefined ? {} : { inputTokens: usage.inputTokens }),
+    ...(usage?.outputTokens === undefined ? {} : { outputTokens: usage.outputTokens }),
+    ...(usage?.cachedInputTokens === undefined
+      ? {}
+      : { cachedInputTokens: usage.cachedInputTokens }),
+    partial,
+    cachePartial,
+  };
+}
+
+export function coralTotalsEqual(
+  left: OrchestrationV2CoralTotals | undefined,
+  right: OrchestrationV2CoralTotals | undefined,
+): boolean {
+  if (left === right) return true;
+  if (left === undefined || right === undefined) return false;
+  return (
+    left.inputTokens === right.inputTokens &&
+    left.outputTokens === right.outputTokens &&
+    left.cachedInputTokens === right.cachedInputTokens &&
+    left.partial === right.partial &&
+    left.cachePartial === right.cachePartial
+  );
+}
+
+export function withCoralTotals(
+  providerThread: OrchestrationV2ProviderThread,
+  coralTotals: OrchestrationV2CoralTotals | undefined,
+): OrchestrationV2ProviderThread {
+  if (coralTotalsEqual(providerThread.coralTotals, coralTotals)) return providerThread;
+  if (coralTotals === undefined) {
+    const { coralTotals: _omitted, ...rest } = providerThread;
+    return rest;
+  }
+  return { ...providerThread, coralTotals };
+}
+
+export function computeCoralProviderThreadTotals(
+  providerThreadId: OrchestrationV2ProviderThread["id"],
+  turns: ReadonlyArray<OrchestrationV2ProviderTurn>,
+): OrchestrationV2CoralTotals | undefined {
+  const deduped = new Map<OrchestrationV2ProviderTurn["id"], OrchestrationV2ProviderTurn>();
+  for (const turn of turns) {
+    if (turn.providerThreadId !== providerThreadId) continue;
+    const previous = deduped.get(turn.id);
+    deduped.set(turn.id, previous === undefined ? turn : mergeProviderTurnUsage(previous, turn));
+  }
+  let qualifyingTurns = 0;
+  let inputTokens: number | undefined;
+  let outputTokens: number | undefined;
+  let cachedInputTokens: number | undefined;
+  let partial = false;
+  let cachePartial = false;
+  for (const turn of deduped.values()) {
+    const contribution = extractCoralTurnContribution(turn);
+    if (contribution === null) continue;
+    qualifyingTurns += 1;
+    if (contribution.inputTokens !== undefined) {
+      inputTokens = (inputTokens ?? 0) + contribution.inputTokens;
+    }
+    if (contribution.outputTokens !== undefined) {
+      outputTokens = (outputTokens ?? 0) + contribution.outputTokens;
+    }
+    if (contribution.cachedInputTokens !== undefined) {
+      cachedInputTokens = (cachedInputTokens ?? 0) + contribution.cachedInputTokens;
+    }
+    if (contribution.partial) partial = true;
+    if (contribution.cachePartial) cachePartial = true;
+  }
+  if (qualifyingTurns === 0) return undefined;
+  return {
+    ...(inputTokens === undefined ? {} : { inputTokens }),
+    ...(outputTokens === undefined ? {} : { outputTokens }),
+    ...(cachedInputTokens === undefined ? {} : { cachedInputTokens }),
+    partial,
+    cachePartial,
+  };
+}
+
+export function mergeCoralProviderThreadUpdate(
+  previous: OrchestrationV2ProviderThread | undefined,
+  next: OrchestrationV2ProviderThread,
+): OrchestrationV2ProviderThread {
+  if (previous === undefined || next.driver !== "coral") return next;
+  const keepPreviousContextUsage = isStaleCoralContextUsage(
+    previous.contextUsage,
+    next.contextUsage,
+  );
+  const preservedTotals =
+    isCoralMainAgentProviderThread(next) && next.coralTotals === undefined
+      ? previous.coralTotals
+      : undefined;
+  if (!keepPreviousContextUsage && preservedTotals === undefined) return next;
+  return {
+    ...next,
+    ...(keepPreviousContextUsage ? { contextUsage: previous.contextUsage } : {}),
+    ...(preservedTotals === undefined ? {} : { coralTotals: preservedTotals }),
+  };
 }
 
 type TimelineRun = Pick<OrchestrationV2Run, "id" | "status"> &

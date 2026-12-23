@@ -109,6 +109,10 @@
       "types": "./src/projectMonogram.ts",
       "import": "./src/projectMonogram.ts"
     },
+    "./coralModelSettings": {
+      "types": "./src/coralModelSettings.ts",
+      "import": "./src/coralModelSettings.ts"
+    },
     "./model": {
       "types": "./src/model.ts",
       "import": "./src/model.ts"

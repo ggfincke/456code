@@ -76,7 +76,11 @@ import {
   SECRET_REQUEST_UNSAVED_NOTE,
 } from "@t3tools/contracts";
 import { expandAssistantCitationsForProvider } from "@t3tools/shared/assistantCitations";
-import { getProviderOptionCurrentValue, withLegacyUltracodeEffort } from "@t3tools/shared/model";
+import {
+  getProviderOptionCurrentValue,
+  selectDefaultProviderModelSlug,
+  withLegacyUltracodeEffort,
+} from "@t3tools/shared/model";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import { runRanAfter } from "@t3tools/shared/orchestrationV2ThreadError";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
@@ -457,9 +461,11 @@ const ACP_DRIVER_KIND = ProviderDriverKind.make("acpRegistry");
 
 const advertisedModel = (provider: ServerProvider, model: string) =>
   provider.models.find((candidate) => candidate.slug === model) ??
-  provider.models.find((candidate) =>
-    candidate.aliases?.some((alias) => alias.toLowerCase() === model.toLowerCase()),
-  );
+  (provider.driver === "coral"
+    ? undefined
+    : provider.models.find((candidate) =>
+        candidate.aliases?.some((alias) => alias.toLowerCase() === model.toLowerCase()),
+      ));
 
 /** Antigravity 1.3 IDs append the thinking level (`gemini-3.8-flash-high`); the agent still accepts them. */
 function antigravitySuffixedModel(provider: ServerProvider, model: string) {
@@ -1958,12 +1964,24 @@ const make = Effect.gen(function* () {
     const starred = new Set(
       (settings.favorites ?? [])
         .filter((favorite) => favorite.provider === provider.instanceId)
-        .map((favorite) => resolveModelFavoriteSlug([provider], favorite)),
+        .map((favorite) =>
+          provider.driver === "coral"
+            ? favorite.model.trim()
+            : resolveModelFavoriteSlug([provider], favorite),
+        ),
     );
     const models = visibleModels(
       provider,
       settings.providerModelPreferences?.[provider.instanceId],
     );
+    if (provider.driver === "coral") {
+      const starredModels = models.filter((model) => starred.has(model.slug));
+      return (
+        selectDefaultProviderModelSlug(provider.driver, starredModels) ??
+        selectDefaultProviderModelSlug(provider.driver, models) ??
+        selectDefaultProviderModelSlug(provider.driver, provider.models)
+      );
+    }
     return (models.find((model) => starred.has(model.slug)) ?? models[0] ?? provider.models[0])
       ?.slug;
   });
@@ -2063,7 +2081,9 @@ const make = Effect.gen(function* () {
         ? inheritedSelection.model
         : input.skipProjectEnablementFilter === true
           ? // A retry only replays its accepted command, so it resolves as before preferences.
-            provider.models[0]?.slug
+            provider.driver === "coral"
+            ? selectDefaultProviderModelSlug(provider.driver, provider.models)
+            : provider.models[0]?.slug
           : yield* instanceDefaultModel(provider));
     if (model === undefined) {
       return yield* failure(

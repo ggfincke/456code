@@ -7,6 +7,7 @@ import {
   ProviderDriverKind,
   ProviderInstanceId,
   type ServerProvider,
+  type ServerProviderModelCoral,
   type ServerSettings,
 } from "@t3tools/contracts";
 import {
@@ -15,6 +16,7 @@ import {
   normalizeCustomModelSlug,
   readCustomModelEntries,
   resolveSelectableModel,
+  selectDefaultProviderModelSlug,
 } from "@t3tools/shared/model";
 import { getComposerProviderState } from "./components/chat/composerProviderState";
 import { type ClientSettings, UnifiedSettings } from "@t3tools/contracts/settings";
@@ -72,6 +74,7 @@ export interface AppModelOption {
   isDefault?: boolean;
   isLegacy?: boolean;
   isUnavailable?: boolean;
+  coral?: ServerProviderModelCoral;
 }
 
 function appendUnavailableDynamicModelSelection(
@@ -109,6 +112,7 @@ function toAppModelOption(
   if (model.badge) option.badge = model.badge;
   if (model.isDefault) option.isDefault = true;
   if (model.isLegacy) option.isLegacy = true;
+  if (model.coral) option.coral = model.coral;
   return option;
 }
 
@@ -304,6 +308,9 @@ export function resolveAppModelSelectionForInstance(
       return unavailableSelection;
     }
   }
+  if (entry.driverKind === "coral") {
+    return selectDefaultProviderModelSlug(entry.driverKind, options) ?? null;
+  }
   return options.find((option) => option.isDefault)?.slug ?? options[0]?.slug ?? null;
 }
 
@@ -449,9 +456,11 @@ export function resolveAppModelSelectionState(
         DEFAULT_TEXT_GENERATION_MODEL_BY_PROVIDER[entry.driverKind],
         options,
       ) ??
-      options.find((option) => option.isDefault)?.slug ??
-      options[0]?.slug ??
-      entry.models.find((model) => model.supportsTextGeneration !== false)?.slug ??
+      (entry.driverKind === "coral"
+        ? selectDefaultProviderModelSlug(entry.driverKind, options)
+        : (options.find((option) => option.isDefault)?.slug ??
+          options[0]?.slug ??
+          entry.models.find((model) => model.supportsTextGeneration !== false)?.slug)) ??
       DEFAULT_TEXT_GENERATION_MODEL_BY_PROVIDER[entry.driverKind];
     if (!model) {
       return createModelSelection(entry.instanceId, "", []);

@@ -6,6 +6,7 @@ import {
   type EnvironmentId,
   type ProviderDriverKind,
   type ResolvedKeybindingsConfig,
+  type ServerProviderModelCoral,
   MODEL_PICKER_JUMP_KEYBINDING_COMMANDS,
 } from "@t3tools/contracts";
 import { resolveSelectableModel } from "@t3tools/shared/model";
@@ -29,6 +30,7 @@ import {
 } from "react";
 import { ChevronRightIcon } from "lucide-react";
 import { pendingRouteOrder } from "@t3tools/client-runtime/connection";
+import { CoralModelDetailsBar } from "./CoralModelPickerDetails";
 import { FavoriteModelList } from "./FavoriteModelList";
 import { ModelListRow } from "./ModelListRow";
 import { ModelPickerSidebar } from "./ModelPickerSidebar";
@@ -97,6 +99,7 @@ type ModelPickerItem = {
   continuationGroupKey?: string | undefined;
   isLegacy?: boolean | undefined;
   isUnavailable?: boolean | undefined;
+  coral?: ServerProviderModelCoral | undefined;
 };
 
 export function resolveModelPickerSelectedModel(input: {
@@ -400,6 +403,8 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
   onFocusEffort?: () => void;
   /** Closes the list column, inside the popup's fixed height. */
   listFooter?: ReactNode;
+  /** Current session pinned context window, shown alongside next-session estimates for Coral. */
+  currentPinnedWindow?: number | null;
   onAddProvider?: () => void;
 }) {
   const gt = useGT();
@@ -425,6 +430,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes this picker's mount to global keydown handlers
   useLayoutEffect(() => registerModelPickerContent(view.document), [view]);
   const highlightedModelKeyRef = useRef<string | null>(null);
+  const [highlightedModelKey, setHighlightedModelKey] = useState<string | null>(null);
   const { favorites } = useEnvironmentModelPreferences(props.environmentId);
   const savedFavoriteKeys = favorites.map((fav) => providerModelKey(fav.provider, fav.model));
   const [pendingFavoriteKeys, setPendingFavoriteKeys] = useState<ReadonlyArray<string> | null>(
@@ -660,6 +666,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
           ...(model.badge ? { badge: model.badge } : {}),
           ...(model.isLegacy ? { isLegacy: true } : {}),
           ...(model.isUnavailable ? { isUnavailable: true } : {}),
+          ...(model.coral ? { coral: model.coral } : {}),
           instanceId,
           driverKind: entry.driverKind,
           instanceDisplayName: entry.displayName,
@@ -821,6 +828,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
           key,
           name: subProvider.name,
           unavailableReason: subProvider.unavailableReason,
+          stale: subProvider.stale === true,
           models,
           isExpanded: expandedSubProviderKeys.has(key),
         };
@@ -971,7 +979,14 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
     activeModelKey,
     selectedModelKeySet,
     renderModelTrailing,
+    filteredModels,
   };
+  const inspectedCoralModel = (() => {
+    const highlighted = highlightedModelKey ? filteredModelByKey.get(highlightedModelKey) : null;
+    if (highlighted?.driverKind === "coral") return highlighted;
+    const active = activeModelKey ? filteredModelByKey.get(activeModelKey) : null;
+    return active?.driverKind === "coral" ? active : null;
+  })();
 
   const onWindowKeyDown = (event: globalThis.KeyboardEvent) => {
     if (
@@ -1082,7 +1097,9 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
           multiple={onToggleModel !== undefined}
           value={onToggleModel ? [...selectedModelKeySet] : activeModelKey}
           onItemHighlighted={(modelKey, eventDetails) => {
-            highlightedModelKeyRef.current = typeof modelKey === "string" ? modelKey : null;
+            const nextKey = typeof modelKey === "string" ? modelKey : null;
+            highlightedModelKeyRef.current = nextKey;
+            setHighlightedModelKey((current) => (current === nextKey ? current : nextKey));
             if (eventDetails.reason === "keyboard" && eventDetails.index >= 0) {
               void modelListRef.current?.scrollIndexIntoView?.({
                 index: eventDetails.index,
@@ -1273,6 +1290,12 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
                             <Badge variant="outline" size="sm">
                               {gt({ context: "backend cannot be used right now" })`Unavailable`}
                             </Badge>
+                          ) : subProviderSection.stale ? (
+                            <Badge variant="outline" size="sm">
+                              {gt({
+                                context: "cached provider model list from an earlier refresh",
+                              })`Stale`}
+                            </Badge>
                           ) : null}
                         </div>
                         <div className="mt-1 text-xs font-normal leading-snug text-muted-foreground">
@@ -1331,6 +1354,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
                     disabledReason={disabledReason}
                     note={getModelNote?.(model.instanceId, model.slug) ?? null}
                     checkbox={props.checkboxRows === true}
+                    coral={model.coral}
                     trailing={renderModelTrailing?.(model.instanceId, model.slug)}
                     onToggleFavorite={toggleFavorite}
                   />
@@ -1350,6 +1374,17 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
               onRequestClose={onRequestClose}
               onOpenProviderSetup={onOpenProviderSetup}
             />
+            {inspectedCoralModel ? (
+              <CoralModelDetailsBar
+                slug={inspectedCoralModel.slug}
+                coral={inspectedCoralModel.coral}
+                currentPinnedWindow={props.currentPinnedWindow}
+                isSelected={
+                  modelPickerModelKey(inspectedCoralModel.instanceId, inspectedCoralModel.slug) ===
+                  activeModelKey
+                }
+              />
+            ) : null}
             {props.listFooter}
           </div>
         </Combobox>

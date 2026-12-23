@@ -1,6 +1,7 @@
 // apps/server/src/provider/Layers/CoralAdapter.ts
 // adapts coral sessions and their permission modes to upstream v2 orchestration
 import {
+  CoralSessionInsights,
   ProviderDriverKind,
   type CoralSettings,
   type ModelSelection,
@@ -8,6 +9,7 @@ import {
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import * as Option from "effect/Option";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import { ChildProcessSpawner } from "effect/process";
 import * as EffectAcpErrors from "effect-acp/errors";
@@ -22,7 +24,7 @@ import {
 import {
   applyCoralAcpModelSelection,
   applyCoralAcpRuntimeMode,
-  CORAL_EFFORT_CONFIG_ID,
+  CORAL_MODEL_OPTIONS,
   coralModelsFromSessionSetup,
   currentCoralModelFromSessionSetup,
   isCoralRuntimeMode,
@@ -31,6 +33,12 @@ import {
 } from "../acp/CoralAcpSupport.ts";
 
 const DRIVER = ProviderDriverKind.make("coral");
+const readCompaction = Schema.decodeUnknownOption(
+  Schema.Struct({
+    status: Schema.Literals(["saved", "unchanged", "cancelled", "stale"]),
+  }),
+);
+const readInsights = Schema.decodeUnknownOption(CoralSessionInsights);
 const isAcpRequestError = Schema.is(EffectAcpErrors.AcpRequestError);
 const CAPABILITIES = {
   ...AcpProviderCapabilities,
@@ -84,14 +92,14 @@ const coralRuntimeMode = (policy: ProviderAdapter.ProviderAdapterRuntimePolicy):
       ? policy.runtimeMode
       : "approval-required";
 
-// coral takes a model and a hosted reasoning effort; its permission mode comes from the runtime policy
+// only the runtime policy owns permission mode
 const nativeCoralModelSelection = ({
   instanceId,
   model,
   options,
 }: ModelSelection): ModelSelection => {
-  const effort = options?.find((option) => option.id === CORAL_EFFORT_CONFIG_ID);
-  return { instanceId, model, ...(effort ? { options: [effort] } : {}) };
+  const selection = options?.filter((option) => CORAL_MODEL_OPTIONS.includes(option.id));
+  return { instanceId, model, ...(selection?.length ? { options: selection } : {}) };
 };
 
 // coral words its request errors for the user; other causes may be raw defects
@@ -116,8 +124,22 @@ export const makeCoralAdapter = Effect.fn("makeCoralAdapter")(function* (
       // only explicit hosted refs leave Ollama, including when local tags contain slashes
       compactInstructions: (model) => !/^(?:openai|anthropic)\/.+/.test(model.trim()),
       reportsPerTurnPromptUsage: true,
+      readSessionInsights: (meta) =>
+        Option.getOrUndefined(readInsights(meta?.["coral.dev/session"])),
       // coral rejects a second session/new with session_busy
       oneSessionPerProcess: true,
+      compactSession: {
+        supported: (init) => init.agentCapabilities?._meta?.["coral.dev/compact"] === 1,
+        compact: Effect.fn("Coral.compact")(function* (runtime, sessionId) {
+          const response = yield* runtime.request("_coral/compact", { sessionId });
+          const outcome = Option.getOrUndefined(readCompaction(response));
+          if (!outcome)
+            return yield* EffectAcpErrors.AcpRequestError.invalidParams(
+              "Coral did not confirm compaction.",
+            );
+          return outcome.status;
+        }),
+      },
       capabilities: CAPABILITIES,
       sessionModeForPolicy: () => "default",
       promptFailure: coralPromptFailure,
@@ -152,11 +174,17 @@ export const makeCoralAdapter = Effect.fn("makeCoralAdapter")(function* (
           runtimeMode: coralRuntimeMode(runtimePolicy),
           mapError: (cause) => cause,
         }),
+      ownedModelOptionIds: CORAL_MODEL_OPTIONS,
       applyModelSelection: ({ runtime, startResult, modelSelection }) =>
         applyCoralAcpModelSelection({
           runtime,
           currentModel: currentCoralModelFromSessionSetup(startResult.sessionSetupResult),
-          requestedModel: modelSelection.model,
+          initialEffort: startResult.sessionSetupResult.configOptions?.find(
+            ({ id }) => id === "coral.effort",
+          )?.currentValue,
+          modelSelection,
+          negotiated:
+            startResult.initializeResult.agentCapabilities?._meta?.["coral.dev/settings"] === 1,
           mapError: (cause) => cause,
         }),
       onSessionConfigurationUpdate: (configOptions) =>
@@ -190,17 +218,24 @@ export const makeCoralAdapter = Effect.fn("makeCoralAdapter")(function* (
           startTurn: (turn) =>
             validatePolicy(turn.runtimePolicy).pipe(
               Effect.andThen(
-                turn.message.attachments.length > 0
+                /^\/compact\s+\S/i.test(turn.message.text.trim())
                   ? Effect.fail(
                       new ProviderAdapter.ProviderAdapterProtocolError({
                         driver: DRIVER,
-                        detail: "Coral does not support attachments yet.",
+                        detail: "Coral only supports /compact without arguments.",
                       }),
                     )
-                  : session.startTurn({
-                      ...turn,
-                      modelSelection: nativeCoralModelSelection(turn.modelSelection),
-                    }),
+                  : turn.message.attachments.length > 0
+                    ? Effect.fail(
+                        new ProviderAdapter.ProviderAdapterProtocolError({
+                          driver: DRIVER,
+                          detail: "Coral does not support attachments yet.",
+                        }),
+                      )
+                    : session.startTurn({
+                        ...turn,
+                        modelSelection: nativeCoralModelSelection(turn.modelSelection),
+                      }),
               ),
             ),
           respondToRuntimeRequest: (request) =>

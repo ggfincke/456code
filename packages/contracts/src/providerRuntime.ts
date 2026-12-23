@@ -27,7 +27,94 @@ export function isToolLifecycleItemType(value: string): value is ToolLifecycleIt
   return TOOL_LIFECYCLE_ITEM_TYPES.includes(value as ToolLifecycleItemType);
 }
 
+const OptionalMeasurement = Schema.optional(
+  Schema.Number.check(Schema.isFinite(), Schema.isGreaterThanOrEqualTo(0)),
+);
+const CoralReply = Schema.Struct({
+  thinkingOmitted: Schema.optional(Schema.Literal(true)),
+  inputTokens: Schema.optional(NonNegativeInt),
+  outputTokens: Schema.optional(NonNegativeInt),
+  cachedInputTokens: Schema.optional(NonNegativeInt),
+  evalMs: OptionalMeasurement,
+  promptEvalMs: OptionalMeasurement,
+  loadMs: OptionalMeasurement,
+  firstTokenMs: OptionalMeasurement,
+  firstThinkingMs: OptionalMeasurement,
+  firstContentMs: OptionalMeasurement,
+  elapsedMs: OptionalMeasurement,
+});
+
+const CoralChanges = Schema.optional(
+  Schema.Array(
+    Schema.Struct({
+      kind: Schema.Literals([
+        "pruned",
+        "summarized",
+        "trimmed",
+        "cancelled",
+        "failed",
+        "unchanged",
+        "stale",
+      ]),
+      sequence: PositiveInt,
+      cause: Schema.Literals([
+        "manual",
+        "automatic",
+        "message_limit",
+        "summary_failed",
+        "hard_fit",
+        "in_turn",
+      ]),
+      before: Schema.optional(NonNegativeInt),
+      after: Schema.optional(NonNegativeInt),
+      results: Schema.optional(NonNegativeInt),
+      reasoning: Schema.optional(NonNegativeInt),
+      removed: Schema.optional(NonNegativeInt),
+    }),
+  ).check(Schema.isMaxLength(32)),
+);
+
+export const CoralSessionInsights = Schema.Struct({
+  version: Schema.Literal(1),
+  canCompact: Schema.optional(Schema.Boolean),
+  changes: CoralChanges,
+  generation: TrimmedNonEmptyStringSchema.check(Schema.isMaxLength(96)),
+  revision: PositiveInt,
+  model: TrimmedNonEmptyStringSchema.check(Schema.isMaxLength(512)),
+  budget: Schema.optional(
+    Schema.Struct({
+      contextWindow: PositiveInt,
+      promptLimit: NonNegativeInt,
+      promptTokens: NonNegativeInt,
+      responseReserve: NonNegativeInt,
+      history: NonNegativeInt,
+      instructions: NonNegativeInt,
+      other: NonNegativeInt,
+    }),
+  ),
+  native: Schema.optional(PositiveInt),
+  profile: Schema.optional(TrimmedNonEmptyStringSchema.check(Schema.isMaxLength(48))),
+  servingRoute: Schema.optional(TrimmedNonEmptyStringSchema.check(Schema.isMaxLength(64))),
+  capSource: Schema.optional(TrimmedNonEmptyStringSchema.check(Schema.isMaxLength(256))),
+  lastReply: Schema.optional(CoralReply),
+  answerRevision: Schema.optional(PositiveInt),
+  wrapperBytes: Schema.optional(NonNegativeInt),
+  turn: Schema.optional(
+    Schema.Struct({
+      inputTokens: Schema.optional(NonNegativeInt),
+      outputTokens: Schema.optional(NonNegativeInt),
+      cachedInputTokens: Schema.optional(NonNegativeInt),
+      cacheCreationTokens: Schema.optional(NonNegativeInt),
+      partial: Schema.Boolean,
+      costUsd: OptionalMeasurement,
+      cachePartial: Schema.Boolean,
+    }),
+  ),
+});
+export type CoralSessionInsights = typeof CoralSessionInsights.Type;
+
 export const ThreadTokenUsageSnapshot = Schema.Struct({
+  coral: Schema.optional(CoralSessionInsights),
   usedTokens: NonNegativeInt,
   totalProcessedTokens: Schema.optional(NonNegativeInt),
   maxTokens: Schema.optional(PositiveInt),
@@ -55,6 +142,10 @@ export type ThreadTokenUsageSnapshot = typeof ThreadTokenUsageSnapshot.Type;
 
 // Input includes cache reads/writes; output includes the optional reasoningTokens subset.
 const TurnTokenUsageCommonFields = {
+  coralReply: Schema.optional(CoralReply),
+  coralChanges: CoralChanges,
+  coralCostUsd: OptionalMeasurement,
+  cachePartial: Schema.optional(Schema.Boolean),
   usageScope: Schema.Literal("main_agent"),
   cachedInputTokens: Schema.optional(NonNegativeInt),
   cacheCreationTokens: Schema.optional(NonNegativeInt),

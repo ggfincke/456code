@@ -15,6 +15,8 @@ export function UsageAccessReads({ driver }: { readonly driver: ProviderDriverKi
       return <T>Reads its usage database, and its Go key to ask OpenCode for your Go limits.</T>;
     case "antigravity":
       return <T>Reads its conversation history, and its sign-in to ask Google for your limits.</T>;
+    case "coral":
+      return <T>Reads turns recorded in 456code. Does not read personal Coral session files.</T>;
     default:
       return <T>Reads its session history.</T>;
   }

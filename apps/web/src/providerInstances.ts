@@ -18,6 +18,7 @@ import {
   resolveProviderInstanceInitials,
   shouldShowInstanceBadge,
 } from "@t3tools/client-runtime/state/provider-instance-display";
+import { selectDefaultProviderModelSlug } from "@t3tools/shared/model";
 
 export { normalizeProviderAccentColor, resolveProviderInstanceInitials, shouldShowInstanceBadge };
 
@@ -71,8 +72,11 @@ function isProviderInstanceHealthy(entry: ProviderInstanceEntry): boolean {
 export function isProviderInstancePickerReady(entry: ProviderInstanceEntry): boolean {
   if (isProviderInstanceHealthy(entry)) return true;
   const { subProviders, auth, modelsRetained } = entry.snapshot;
-  if (!entry.enabled || !entry.isAvailable || subProviders !== undefined) return false;
-  if (modelsRetained === true) return true;
+  if (!entry.enabled || !entry.isAvailable) return false;
+  if (modelsRetained === true && (subProviders === undefined || entry.driverKind === "coral")) {
+    return entry.models.length > 0;
+  }
+  if (subProviders !== undefined) return false;
   // The sign-in was confirmed, so the warning is about something else, such as a late catalog.
   return (
     entry.status === "warning" &&
@@ -235,9 +239,7 @@ export function getDefaultProviderInstanceModel(
   const entry = getProviderInstanceEntry(providers, instanceId);
   if (!entry) return undefined;
   return (
-    entry.models.find((model) => model.isDefault && !model.isCustom)?.slug ??
-    entry.models.find((model) => !model.isCustom)?.slug ??
-    entry.models[0]?.slug ??
+    selectDefaultProviderModelSlug(entry.driverKind, entry.models) ??
     DEFAULT_MODEL_BY_PROVIDER[entry.driverKind]
   );
 }

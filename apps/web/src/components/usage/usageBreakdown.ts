@@ -1,4 +1,4 @@
-import type { UsageTokenTotals } from "@t3tools/contracts";
+import type { UsageCacheCoverage, UsageTokenTotals } from "@t3tools/contracts";
 import {
   isModelCostUnknown,
   splitOutputTokens,
@@ -89,10 +89,19 @@ export function modelShare(model: ModelTotals, metric: "cost" | "tokens"): numbe
   return isModelCostUnknown(model) ? null : model.costShare;
 }
 
-/** Returns null without input; cache writes count as misses because input was fully processed. */
-export function cacheHitRate({ tokens }: ModelTotals): number | null {
-  const input = tokens.uncachedInputTokens + tokens.cachedInputTokens + tokens.cacheCreationTokens;
-  return input === 0 ? null : tokens.cachedInputTokens / input;
+export function hasIncompleteCacheCoverage(coverage: UsageCacheCoverage): boolean {
+  return coverage.partialRecords > 0 || coverage.unknownRecords > 0;
+}
+
+/**
+ * Derived strictly from complete cache-split samples; returns null when no complete input
+ * samples exist so unknown or partial splits never read as an observed 0% cache miss.
+ */
+export function cacheHitRate(model: ModelTotals): number | null {
+  const { completeRecords, completeInputTokens, completeCachedInputTokens } = model.cacheCoverage;
+  return completeRecords <= 0 || completeInputTokens <= 0
+    ? null
+    : completeCachedInputTokens / completeInputTokens;
 }
 
 /** Effective USD per million priced tokens, or `null` when none were priced. */
@@ -108,6 +117,7 @@ const ink = (percent: number) =>
 
 const TYPE_COLORS = {
   input: ink(60),
+  unknownCacheInput: ink(48),
   cacheRead: ink(30),
   cacheWrite: ink(72),
   output: ink(100),
@@ -132,13 +142,26 @@ export function costTypeSegments(cost: CategoryCost): readonly ShareSegment[] {
   ];
 }
 
-export function tokenTypeSegments(tokens: UsageTokenTotals): readonly ShareSegment[] {
+export function tokenTypeSegments(
+  tokens: UsageTokenTotals,
+  cacheCoverage?: UsageCacheCoverage,
+): readonly ShareSegment[] {
   const { thinking, otherOutput } = splitOutputTokens(tokens);
+  const unknownCacheInput = Math.min(
+    tokens.uncachedInputTokens,
+    cacheCoverage?.unknownInputTokens ?? 0,
+  );
+  const observedUncachedInput = Math.max(0, tokens.uncachedInputTokens - unknownCacheInput);
   return [
     {
       label: msg({ context: "input tokens" })`Input`,
-      value: tokens.uncachedInputTokens,
+      value: observedUncachedInput,
       color: TYPE_COLORS.input,
+    },
+    {
+      label: msg("Input (cache unknown)"),
+      value: unknownCacheInput,
+      color: TYPE_COLORS.unknownCacheInput,
     },
     { label: msg("Cache read"), value: tokens.cachedInputTokens, color: TYPE_COLORS.cacheRead },
     { label: msg("Cache write"), value: tokens.cacheCreationTokens, color: TYPE_COLORS.cacheWrite },

@@ -58,6 +58,10 @@ import * as Equal from "effect/Equal";
 import * as Effect from "effect/Effect";
 import { DeepMutable } from "effect/Types";
 import {
+  canonicalizeCoralOptionSelections,
+  stripCoralModelOptions,
+} from "@t3tools/shared/coralModelSettings";
+import {
   createModelSelection,
   draftModelPickMatchesThread,
   normalizeCustomModelSlug,
@@ -546,6 +550,10 @@ export interface ComposerThreadDraftState {
   /** The response this message replies to. It becomes a context record when the message is sent. */
   replyTo: ResponseContextRecord | null;
   modelSelectionByProvider: Partial<Record<ProviderInstanceId, ModelSelection>>;
+  /** Per-thread draft memory for Coral A -> B -> A switches and explicit resets before server sync. */
+  modelOptionsByModelByProvider?: Partial<
+    Record<ProviderInstanceId, Partial<Record<string, ReadonlyArray<ProviderOptionSelection>>>>
+  >;
   activeProvider: ProviderInstanceId | null;
   modelSelectionExplicit?: boolean;
   runtimeMode: RuntimeMode | null;
@@ -886,6 +894,9 @@ export interface EffectiveComposerModelState {
 interface ComposerDraftModelState {
   activeProvider: ProviderInstanceId | null;
   modelSelectionByProvider: Partial<Record<ProviderInstanceId, ModelSelection>>;
+  modelOptionsByModelByProvider?: NonNullable<
+    ComposerThreadDraftState["modelOptionsByModelByProvider"]
+  >;
   modelSelectionExplicit: boolean;
 }
 
@@ -1033,6 +1044,7 @@ function createEmptyThreadDraft(): ComposerThreadDraftState {
 /** Keep these content fields aligned with composerDraftHasUserContent. */
 function composerDraftContent({
   modelSelectionByProvider: _modelSelectionByProvider,
+  modelOptionsByModelByProvider: _modelOptionsByModelByProvider,
   activeProvider: _activeProvider,
   modelSelectionExplicit: _modelSelectionExplicit,
   runtimeMode: _runtimeMode,
@@ -1138,6 +1150,8 @@ function shouldRemoveDraft(draft: ComposerThreadDraftState): boolean {
     draft.environmentContexts.length === 0 &&
     draft.replyTo === null &&
     Object.keys(draft.modelSelectionByProvider).length === 0 &&
+    (draft.modelOptionsByModelByProvider === undefined ||
+      Object.keys(draft.modelOptionsByModelByProvider).length === 0) &&
     draft.activeProvider === null &&
     draft.runtimeMode === null &&
     draft.interactionMode === null
@@ -1376,7 +1390,10 @@ export function deriveEffectiveComposerModelState(input: {
   draft:
     | Pick<
         ComposerThreadDraftState,
-        "modelSelectionByProvider" | "activeProvider" | "modelSelectionExplicit"
+        | "modelSelectionByProvider"
+        | "modelOptionsByModelByProvider"
+        | "activeProvider"
+        | "modelSelectionExplicit"
       >
     | null
     | undefined;
@@ -1428,8 +1445,11 @@ export function deriveEffectiveComposerModelState(input: {
           },
         )
       : null) ??
-    // Antigravity has no static model or cross-account catalog fallback.
-    (input.selectedProvider === "antigravity" && input.selectedInstanceId ? "" : null) ??
+    // Antigravity and Coral have no static model or cross-account catalog fallback.
+    ((input.selectedProvider === "antigravity" || input.selectedProvider === "coral") &&
+    input.selectedInstanceId
+      ? ""
+      : null) ??
     resolveAppModelSelection(
       input.selectedProvider,
       input.settings,
@@ -1456,7 +1476,9 @@ export function deriveEffectiveComposerModelState(input: {
         activeSelection.model,
         { preserveUnavailableSelection: true },
       ) ??
-      (input.selectedProvider === "antigravity" ? "" : null) ??
+      (input.selectedProvider === "antigravity" || input.selectedProvider === "coral"
+        ? ""
+        : null) ??
       resolveAppModelSelection(
         input.selectedProvider,
         input.settings,
@@ -1475,6 +1497,7 @@ export function deriveEffectiveComposerModelState(input: {
     const options = modelSelectionByProviderToOptions(selections);
     const source = fallbackSource && selections?.[fallbackSource];
     if (
+      input.selectedProvider !== "coral" &&
       selectedInstanceId &&
       source?.options?.length &&
       isSameModel(input, source, { instanceId: selectedInstanceId, model: selectedModel })
@@ -1484,14 +1507,35 @@ export function deriveEffectiveComposerModelState(input: {
     return options;
   };
   const draftOptions = optionsFrom(draft?.modelSelectionByProvider ?? null);
+  const draftCoralOptionsByProvider = draft?.modelOptionsByModelByProvider;
+  const draftCoralOptionsByModel =
+    input.selectedProvider === "coral" &&
+    selectedInstanceId &&
+    draftCoralOptionsByProvider !== undefined &&
+    Object.hasOwn(draftCoralOptionsByProvider, selectedInstanceId)
+      ? draftCoralOptionsByProvider[selectedInstanceId]
+      : undefined;
+  const draftOwnsCoralOptions =
+    input.selectedProvider === "coral" &&
+    selectedInstanceId !== null &&
+    selectedInstanceId !== undefined &&
+    ((draftCoralOptionsByModel !== undefined &&
+      Object.hasOwn(draftCoralOptionsByModel, selectedModel)) ||
+      (draft?.modelSelectionExplicit === true &&
+        activeSelection !== undefined &&
+        activeSelection.instanceId === selectedInstanceId &&
+        activeSelection.model === selectedModel));
   const storedIsShownModel =
     baseSelection != null &&
-    isSameModel(input, baseSelection, {
-      instanceId: input.selectedInstanceId ?? baseSelection.instanceId,
-      model: selectedModel,
-    });
+    (input.selectedProvider === "coral"
+      ? baseSelection.instanceId === (input.selectedInstanceId ?? baseSelection.instanceId) &&
+        baseSelection.model === selectedModel
+      : isSameModel(input, baseSelection, {
+          instanceId: input.selectedInstanceId ?? baseSelection.instanceId,
+          model: selectedModel,
+        }));
   const storedOptions = optionsFrom(
-    !draftPicksOtherModel && (draftOptions === null || storedIsShownModel)
+    !draftPicksOtherModel && !draftOwnsCoralOptions && (draftOptions === null || storedIsShownModel)
       ? selectionsByInstance(baseSelection)
       : null,
   );
@@ -3481,11 +3525,16 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
               return state;
             }
             const current = state.stickyModelSelectionByProvider[normalized.instanceId];
-            // Model-only updates omit options; preserve sticky traits across model switches and new chats.
-            const nextSelection =
+            // Model-only updates omit options; preserve non-Coral sticky traits across model switches.
+            const stickyOptions =
               normalized.options !== undefined
-                ? normalized
-                : createModelSelection(normalized.instanceId, normalized.model, current?.options);
+                ? stripCoralModelOptions(normalized.options)
+                : stripCoralModelOptions(current?.options);
+            const nextSelection = createModelSelection(
+              normalized.instanceId,
+              normalized.model,
+              stickyOptions,
+            );
             const nextMap: Partial<Record<ProviderInstanceId, ModelSelection>> = {
               ...state.stickyModelSelectionByProvider,
               [normalized.instanceId]: nextSelection,
@@ -3596,26 +3645,34 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
             return;
           }
           const normalized = normalizeModelSelection(modelSelection);
+          const preserveExplicitEmptyOptions =
+            opts?.replaceOptions === true &&
+            Array.isArray(modelSelection?.options) &&
+            modelSelection.options.length === 0;
+          const nextSelection =
+            normalized && preserveExplicitEmptyOptions
+              ? ({ ...normalized, options: [] } as ModelSelection)
+              : normalized;
           set((state) => {
             const existing = state.draftsByThreadKey[threadKey];
-            if (!existing && normalized === null) {
+            if (!existing && nextSelection === null) {
               return state;
             }
             const base = existing ?? createEmptyThreadDraft();
             const nextMap = { ...base.modelSelectionByProvider };
-            if (normalized) {
-              const current = nextMap[normalized.instanceId];
-              if (normalized.options !== undefined || opts?.replaceOptions) {
-                nextMap[normalized.instanceId] = normalized as ModelSelection;
+            if (nextSelection) {
+              const current = nextMap[nextSelection.instanceId];
+              if (nextSelection.options !== undefined || opts?.replaceOptions) {
+                nextMap[nextSelection.instanceId] = nextSelection as ModelSelection;
               } else {
-                nextMap[normalized.instanceId] = createModelSelection(
-                  normalized.instanceId,
-                  normalized.model,
+                nextMap[nextSelection.instanceId] = createModelSelection(
+                  nextSelection.instanceId,
+                  nextSelection.model,
                   current?.options,
                 );
               }
             }
-            const nextActiveProvider = normalized?.instanceId ?? base.activeProvider;
+            const nextActiveProvider = nextSelection?.instanceId ?? base.activeProvider;
             if (
               opts?.explicit !== true &&
               Equal.equals(base.modelSelectionByProvider, nextMap) &&
@@ -3651,7 +3708,11 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
             ) {
               return state;
             }
-            const { modelSelectionExplicit: _explicit, ...retained } = draft;
+            const {
+              modelSelectionExplicit: _explicit,
+              modelOptionsByModelByProvider: _modelOptionsByModel,
+              ...retained
+            } = draft;
             const next = { ...retained, activeProvider: null, modelSelectionByProvider: {} };
             const draftsByThreadKey = { ...state.draftsByThreadKey };
             if (shouldRemoveDraft(next)) delete draftsByThreadKey[threadKey];
@@ -3668,38 +3729,60 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
           if (normalizedProvider === null) {
             return;
           }
+          const isCoral = normalizedProvider === "coral";
           const instanceKey = options?.instanceId ?? defaultInstanceIdForDriver(normalizedProvider);
-          const fallbackModel =
-            normalizeCustomModelSlug(options?.model) ??
-            DEFAULT_MODEL_BY_PROVIDER[normalizedProvider] ??
-            DEFAULT_MODEL;
-          const providerOpts =
-            nextProviderOptions && nextProviderOptions.length > 0 ? nextProviderOptions : undefined;
+          const fallbackModel = isCoral
+            ? normalizeCustomModelSlug(options?.model)
+            : (normalizeCustomModelSlug(options?.model) ??
+              DEFAULT_MODEL_BY_PROVIDER[normalizedProvider] ??
+              DEFAULT_MODEL);
+          const providerOpts = isCoral
+            ? canonicalizeCoralOptionSelections(nextProviderOptions)
+            : nextProviderOptions && nextProviderOptions.length > 0
+              ? nextProviderOptions
+              : undefined;
 
           set((state) => {
             const existing = state.draftsByThreadKey[threadKey];
             const base = existing ?? createEmptyThreadDraft();
 
+            const targetModel =
+              normalizeCustomModelSlug(options?.model) ??
+              base.modelSelectionByProvider[instanceKey]?.model ??
+              fallbackModel;
+            if (!targetModel) {
+              return state;
+            }
+
             const nextMap = { ...base.modelSelectionByProvider };
             // Traits apply to the model the composer shows, which on a started
             // thread is the thread's model rather than a stored seed.
-            nextMap[instanceKey] = createModelSelection(
-              instanceKey,
-              normalizeCustomModelSlug(options?.model) ??
-                nextMap[instanceKey]?.model ??
-                fallbackModel,
-              providerOpts,
-            );
+            nextMap[instanceKey] =
+              isCoral && providerOpts === undefined
+                ? { instanceId: instanceKey, model: targetModel, options: [] }
+                : createModelSelection(instanceKey, targetModel, providerOpts);
+
+            const nextDraftModelOptionsByModel = isCoral
+              ? {
+                  ...base.modelOptionsByModelByProvider,
+                  [instanceKey]: {
+                    ...base.modelOptionsByModelByProvider?.[instanceKey],
+                    // Empty array records an explicit reset in this draft before server ack.
+                    [targetModel]: providerOpts ?? [],
+                  },
+                }
+              : base.modelOptionsByModelByProvider;
 
             let nextStickyMap = state.stickyModelSelectionByProvider;
             let nextOptionsByModel = state.stickyOptionsByModelByProvider;
             let nextStickyActiveProvider = state.stickyActiveProvider;
-            if (options?.persistSticky === true) {
+            // Coral options are strictly per-thread and never leak through global sticky memory.
+            if (options?.persistSticky === true && !isCoral) {
               nextStickyMap = { ...state.stickyModelSelectionByProvider };
               const stickyBase =
                 nextStickyMap[instanceKey] ??
                 base.modelSelectionByProvider[instanceKey] ??
-                createModelSelection(instanceKey, fallbackModel);
+                createModelSelection(instanceKey, targetModel);
               const rememberedModel = normalizeCustomModelSlug(options?.model) ?? stickyBase.model;
               // Traits for another shown model belong in per-model memory only;
               // the sticky selection keeps its own model's traits.
@@ -3743,6 +3826,9 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
               ...restBase,
               ...(options?.instanceId ? { activeProvider: instanceKey } : {}),
               modelSelectionByProvider: nextMap,
+              ...(nextDraftModelOptionsByModel === undefined
+                ? {}
+                : { modelOptionsByModelByProvider: nextDraftModelOptionsByModel }),
               modelSelectionExplicit: true,
             };
             const nextDraftsByThreadKey = { ...state.draftsByThreadKey };
@@ -3754,7 +3840,7 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
 
             return {
               draftsByThreadKey: nextDraftsByThreadKey,
-              ...(options?.persistSticky === true
+              ...(options?.persistSticky === true && !isCoral
                 ? {
                     stickyModelSelectionByProvider: nextStickyMap,
                     stickyOptionsByModelByProvider: nextOptionsByModel,
@@ -4926,7 +5012,11 @@ export function subscribeComposerDraftModelReconciliation(input: {
         const drafts = { ...state.draftsByThreadKey };
         for (const [key, matchedDraft] of matches) {
           if (drafts[key] !== matchedDraft) continue;
-          const { modelSelectionExplicit: _explicit, ...retained } = matchedDraft;
+          const {
+            modelSelectionExplicit: _explicit,
+            modelOptionsByModelByProvider: _modelOptionsByModel,
+            ...retained
+          } = matchedDraft;
           const draft = { ...retained, activeProvider: null, modelSelectionByProvider: {} };
           if (shouldRemoveDraft(draft)) delete drafts[key];
           else drafts[key] = draft;
@@ -5119,6 +5209,9 @@ export function useComposerDraftModelState(
         ? {
             activeProvider: draft.activeProvider,
             modelSelectionByProvider: draft.modelSelectionByProvider,
+            ...(draft.modelOptionsByModelByProvider === undefined
+              ? {}
+              : { modelOptionsByModelByProvider: draft.modelOptionsByModelByProvider }),
             modelSelectionExplicit: draft.modelSelectionExplicit === true,
           }
         : EMPTY_COMPOSER_DRAFT_MODEL_STATE;

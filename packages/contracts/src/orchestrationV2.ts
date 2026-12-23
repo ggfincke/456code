@@ -59,6 +59,7 @@ import {
   OrchestrationGetTurnDiffInput,
   OrchestrationGetTurnDiffResult,
 } from "./checkpointDiff.ts";
+import { ProviderOptionSelection } from "./model.ts";
 import { ModelSelection } from "./modelSelection.ts";
 import { ThreadIssueKey, ThreadIssueLink, ThreadIssueLinkSource } from "./issue.ts";
 import {
@@ -597,6 +598,19 @@ export const sameThreadGroup = (
   b: ThreadGroup | null | undefined,
 ) => a?.id === b?.id && a?.name === b?.name && iconKey(a?.icon) === iconKey(b?.icon);
 
+export const OrchestrationV2ThreadModelOptionsByModel = Schema.Record(
+  TrimmedNonEmptyString,
+  Schema.Array(ProviderOptionSelection),
+);
+export type OrchestrationV2ThreadModelOptionsByModel =
+  typeof OrchestrationV2ThreadModelOptionsByModel.Type;
+
+export const OrchestrationV2ThreadModelSettings = Schema.Record(
+  ProviderInstanceId,
+  OrchestrationV2ThreadModelOptionsByModel,
+);
+export type OrchestrationV2ThreadModelSettings = typeof OrchestrationV2ThreadModelSettings.Type;
+
 export const OrchestrationV2AppThread = Schema.Struct({
   ...OrchestrationV2CreationFields,
   id: ThreadId,
@@ -604,6 +618,7 @@ export const OrchestrationV2AppThread = Schema.Struct({
   title: TrimmedNonEmptyString,
   providerInstanceId: ProviderInstanceId,
   modelSelection: ModelSelection,
+  modelSettings: Schema.optional(OrchestrationV2ThreadModelSettings),
   runtimeMode: RuntimeMode,
   interactionMode: ProviderInteractionMode,
   branch: Schema.NullOr(GitRefName),
@@ -1425,6 +1440,15 @@ export const OrchestrationV2ProviderGoal = Schema.Struct({
 });
 export type OrchestrationV2ProviderGoal = typeof OrchestrationV2ProviderGoal.Type;
 
+export const OrchestrationV2CoralTotals = Schema.Struct({
+  inputTokens: Schema.optional(NonNegativeInt),
+  outputTokens: Schema.optional(NonNegativeInt),
+  cachedInputTokens: Schema.optional(NonNegativeInt),
+  partial: Schema.Boolean,
+  cachePartial: Schema.Boolean,
+});
+export type OrchestrationV2CoralTotals = typeof OrchestrationV2CoralTotals.Type;
+
 export const OrchestrationV2ProviderThread = Schema.Struct({
   id: ProviderThreadId,
   driver: ProviderDriverKind,
@@ -1451,6 +1475,7 @@ export const OrchestrationV2ProviderThread = Schema.Struct({
   contextUsage: Schema.optional(Schema.NullOr(ThreadTokenUsageSnapshot)).pipe(
     Schema.withDecodingDefault(Effect.succeed(null)),
   ),
+  coralTotals: Schema.optional(OrchestrationV2CoralTotals),
   nativeMetadata: Schema.optional(Schema.NullOr(OrchestrationV2ProviderThreadNativeMetadata)).pipe(
     Schema.withDecodingDefault(Effect.succeed(null)),
   ),

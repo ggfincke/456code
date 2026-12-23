@@ -74,6 +74,7 @@ interface ThreadDetailsPanelProps extends Pick<
   isServerThread: boolean;
   draftId?: DraftId;
   composerDraftTarget: ComposerThreadTarget;
+  baseComposerDraftTarget?: ComposerThreadTarget;
   activeProjectName: string | undefined;
   activeProjectScripts: ReadonlyArray<ProjectScript> | undefined;
   preferredScriptId: string | null;
@@ -353,7 +354,13 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
             ) : null,
           usage: visible.usage ? (
             isCoral ? (
-              <ThreadDetailsCoralSession {...props.usage} />
+              <ThreadDetailsCoralSession
+                {...props.usage}
+                environmentId={props.environmentId}
+                threadId={props.threadId}
+                cwd={props.gitCwd}
+                baseComposerDraftTarget={props.baseComposerDraftTarget ?? props.composerDraftTarget}
+              />
             ) : (
               <ThreadDetailsUsage
                 {...props.usage}

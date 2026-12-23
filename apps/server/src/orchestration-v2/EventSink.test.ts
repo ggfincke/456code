@@ -26,8 +26,10 @@ import {
   type OrchestrationV2DomainEvent,
   type OrchestrationV2ExecutionNode,
   type OrchestrationV2ProviderThread,
+  type OrchestrationV2ProviderTurn,
   type OrchestrationV2RuntimeRequest,
   type OrchestrationV2TurnItem,
+  type ThreadTokenUsageSnapshot,
 } from "@t3tools/contracts";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as Cause from "effect/Cause";
@@ -66,6 +68,7 @@ import * as ProjectStore from "./ProjectStore.ts";
 import * as ProviderRuntimeRecovery from "./ProviderRuntimeRecoveryService.ts";
 import * as ThreadViewers from "./ThreadViewers.ts";
 import * as TurnItemPositionStore from "./TurnItemPositionStore.ts";
+import * as ProjectionReplay from "../../testkit/ProjectionReplay.ts";
 import {
   makeDynamicToolItem,
   makeMessage,
@@ -2024,5 +2027,440 @@ describe("EventSinkV2 commit ordering and interruption consistency", () => {
           );
         }).pipe(Effect.provide(Layer.mergeAll(layerEventSink, layerStores, layerEffectOutbox)));
       }).pipe(Effect.provide(layerDatabase)),
+  );
+});
+
+describe("EventSinkV2 Coral providerThread.coralTotals", () => {
+  const coralDriver = ProviderDriverKind.make("coral");
+  const coralInstanceId = ProviderInstanceId.make("coral");
+  const coralModelSelection = {
+    instanceId: coralInstanceId,
+    model: "gemma4:31b-mlx",
+  };
+  const makeCoralContextUsage = (
+    generation: string,
+    revision: number,
+    usedTokens = 1_200,
+  ): ThreadTokenUsageSnapshot => ({
+    usedTokens,
+    coral: {
+      version: 1,
+      generation,
+      revision,
+      model: coralModelSelection.model,
+    },
+  });
+  const makeCoralTurn = (
+    providerThreadId: ProviderThreadId,
+    id: string,
+    ordinal: number,
+    now: DateTime.Utc,
+    overrides: Partial<OrchestrationV2ProviderTurn> = {},
+  ): OrchestrationV2ProviderTurn => ({
+    id: ProviderTurnId.make(id),
+    providerThreadId,
+    nodeId: NodeId.make(`node:${id}`),
+    runAttemptId: RunAttemptId.make(`attempt:${id}`),
+    nativeTurnRef: { driver: coralDriver, nativeId: id, strength: "strong" },
+    nativeThreadRef: { driver: coralDriver, nativeId: "coral-native-1", strength: "strong" },
+    ordinal,
+    status: "completed",
+    startedAt: now,
+    completedAt: now,
+    ...overrides,
+  });
+
+  it.effect("restores only the refused Coral selection while settling the current run", () =>
+    Effect.gen(function* () {
+      const sink = yield* EventSink.EventSinkV2;
+      const projections = yield* ProjectionStore.ProjectionStoreV2;
+      const now = yield* DateTime.now;
+      const requested = { instanceId: coralInstanceId, model: "small" };
+      const newer = { instanceId: coralInstanceId, model: "another" };
+      for (const selection of [requested, newer]) {
+        const key = "coral-refused-" + selection.model;
+        const threadId = ThreadId.make("thread:" + key);
+        const runId = RunId.make("run:" + key);
+        const activeAttemptId = RunAttemptId.make("attempt:" + key);
+        const thread = makeThread(threadId, now, {
+          providerInstanceId: coralInstanceId,
+          modelSelection: selection,
+        });
+        const run = makeRun(threadId, runId, now, {
+          activeAttemptId,
+          status: "running",
+          modelSelection: requested,
+        });
+        yield* sink.write({
+          events: [
+            threadCreatedEvent("event:thread:" + key, thread, now),
+            runEvent("event:run:" + key, "run.created", run),
+          ],
+        });
+        const result = yield* sink.writeIfRunCurrent({
+          threadId,
+          runId,
+          activeAttemptId,
+          expectedStatus: "running",
+          refusedSelection: { requested, retained: coralModelSelection },
+          events: [
+            runEvent("event:failed:" + key, "run.updated", {
+              ...run,
+              status: "failed",
+              completedAt: now,
+            }),
+          ],
+        });
+        assert.isTrue(result.committed);
+        assert.deepEqual(
+          (yield* projections.getThread(threadId)).modelSelection,
+          selection === requested ? coralModelSelection : newer,
+        );
+      }
+    }).pipe(Effect.provide(makePersistenceLayers().layerAll)),
+  );
+
+  it.effect(
+    "computes and preserves Coral coralTotals across unmeasured interrupts, measured completions, stale updates, and replay",
+    () =>
+      Effect.gen(function* () {
+        const layers = makePersistenceLayers();
+        yield* Effect.gen(function* () {
+          const sink = yield* EventSink.EventSinkV2;
+          const projections = yield* ProjectionStore.ProjectionStoreV2;
+          const replay = yield* ProjectionReplay.ProjectionReplay;
+          const now = yield* DateTime.now;
+          const at = (ms: number) => DateTime.add(now, { milliseconds: ms });
+          const threadId = ThreadId.make("thread:coral-totals-settlement");
+          const providerThreadId = ProviderThreadId.make("provider-thread:coral-totals-settlement");
+          const providerThread = makeProviderThread(threadId, providerThreadId, now, {
+            driver: coralDriver,
+            providerInstanceId: coralInstanceId,
+            status: "active",
+            nativeThreadRef: {
+              driver: coralDriver,
+              nativeId: "coral-native-1",
+              strength: "strong",
+            },
+            contextUsage: makeCoralContextUsage("gen-1", 2, 1_200),
+          });
+          const thread = makeThread(threadId, now, {
+            providerInstanceId: coralInstanceId,
+            modelSelection: coralModelSelection,
+            activeProviderThreadId: providerThreadId,
+          });
+          yield* sink.write({
+            events: [
+              threadCreatedEvent("event:coral-totals:thread", thread, now),
+              providerThreadUpdatedEvent("event:coral-totals:pt-init", providerThread, now),
+            ],
+          });
+
+          // Previous unmeasured interrupted turn emits synthetic coralTotals with partial=true.
+          const interruptedTurn = makeCoralTurn(providerThreadId, "coral-turn:1", 1, at(10), {
+            status: "interrupted",
+          });
+          const interruptEvents = yield* sink.write({
+            events: [
+              {
+                id: EventId.make("event:coral-totals:turn-1"),
+                type: "provider-turn.updated",
+                threadId,
+                driver: coralDriver,
+                providerInstanceId: coralInstanceId,
+                occurredAt: at(10),
+                payload: interruptedTurn,
+              },
+            ],
+          });
+          assert.isTrue(
+            interruptEvents.some(
+              (stored) =>
+                stored.event.type === "provider-thread.updated" &&
+                stored.event.id ===
+                  EventId.make(`event:coral-totals:turn-1:coral-totals:${providerThreadId}`),
+            ),
+          );
+          const afterInterrupt = (yield* projections.getThreadProjection(threadId))
+            .providerThreads[0];
+          assert.deepEqual(afterInterrupt?.coralTotals, {
+            partial: true,
+            cachePartial: true,
+          });
+
+          // Measured completion carries tokenUsage (must bypass progress fast-path) and keeps partial=true from turn 1.
+          const measuredTurn = makeCoralTurn(providerThreadId, "coral-turn:2", 2, at(20), {
+            status: "completed",
+            tokenUsage: { usedTokens: 1_600, updatedAt: DateTime.formatIso(at(20)) },
+            turnTokenUsage: {
+              usageScope: "main_agent",
+              usageStatus: "complete",
+              hasSubagents: false,
+              inputTokens: 400,
+              outputTokens: 120,
+              cachedInputTokens: 150,
+            },
+          });
+          yield* sink.write({
+            events: [
+              {
+                id: EventId.make("event:coral-totals:turn-2"),
+                type: "provider-turn.updated",
+                threadId,
+                driver: coralDriver,
+                providerInstanceId: coralInstanceId,
+                occurredAt: at(20),
+                payload: measuredTurn,
+              },
+            ],
+          });
+          const afterMeasured = (yield* projections.getThreadProjection(threadId))
+            .providerThreads[0];
+          assert.deepEqual(afterMeasured?.coralTotals, {
+            inputTokens: 400,
+            outputTokens: 120,
+            cachedInputTokens: 150,
+            partial: true,
+            cachePartial: true,
+          });
+
+          // In-batch settlement attaches totals directly to provider-thread.updated; a later stale update preserves both.
+          const thirdTurn = makeCoralTurn(providerThreadId, "coral-turn:3", 3, at(30), {
+            status: "completed",
+            turnTokenUsage: {
+              usageScope: "main_agent",
+              usageStatus: "complete",
+              hasSubagents: false,
+              inputTokens: 250,
+              outputTokens: 80,
+              cachePartial: true,
+            },
+          });
+          yield* sink.write({
+            events: [
+              {
+                id: EventId.make("event:coral-totals:turn-3"),
+                type: "provider-turn.updated",
+                threadId,
+                driver: coralDriver,
+                providerInstanceId: coralInstanceId,
+                occurredAt: at(30),
+                payload: thirdTurn,
+              },
+              providerThreadUpdatedEvent(
+                "event:coral-totals:pt-idle",
+                {
+                  ...providerThread,
+                  status: "idle",
+                  contextUsage: makeCoralContextUsage("gen-1", 3, 1_900),
+                  updatedAt: at(30),
+                },
+                at(30),
+              ),
+            ],
+          });
+          yield* sink.write({
+            events: [
+              providerThreadUpdatedEvent(
+                "event:coral-totals:pt-stale",
+                {
+                  ...providerThread,
+                  status: "idle",
+                  contextUsage: makeCoralContextUsage("gen-1", 1, 900),
+                  updatedAt: at(40),
+                },
+                at(40),
+              ),
+            ],
+          });
+
+          const expectedTotals = {
+            inputTokens: 650,
+            outputTokens: 200,
+            cachedInputTokens: 150,
+            partial: true,
+            cachePartial: true,
+          };
+          const beforeReplay = (yield* projections.getThreadProjection(threadId))
+            .providerThreads[0];
+          assert.deepEqual(beforeReplay?.coralTotals, expectedTotals);
+          assert.equal(beforeReplay?.contextUsage?.coral?.revision, 3);
+
+          const rebuilt = yield* replay.rebuild;
+          assert.isTrue(rebuilt.valid);
+          const afterReplay = (yield* projections.getThreadProjection(threadId)).providerThreads[0];
+          assert.deepEqual(afterReplay?.coralTotals, expectedTotals);
+          assert.equal(afterReplay?.contextUsage?.coral?.revision, 3);
+        }).pipe(Effect.provide(layers.layerAll));
+      }),
+  );
+
+  it.effect(
+    "enforces ifProviderThreadMatches at commit time against stale revisions, closed status, and retired threads",
+    () =>
+      Effect.gen(function* () {
+        const sink = yield* EventSink.EventSinkV2;
+        const projections = yield* ProjectionStore.ProjectionStoreV2;
+        const now = yield* DateTime.now;
+        const at = (ms: number) => DateTime.add(now, { milliseconds: ms });
+        const threadId = ThreadId.make("thread:coral-match-guard");
+        const mainId = ProviderThreadId.make("provider-thread:coral-match-main");
+        const replacementId = ProviderThreadId.make("provider-thread:coral-match-next");
+        const sessionId = ProviderSessionId.make("provider-session:coral-match");
+        const nativeThreadRef = {
+          driver: coralDriver,
+          nativeId: "coral-native-match",
+          strength: "strong" as const,
+        };
+        const initialTotals = {
+          inputTokens: 500,
+          outputTokens: 100,
+          cachedInputTokens: 200,
+          partial: false,
+          cachePartial: false,
+        };
+        const thread = makeThread(threadId, now, {
+          providerInstanceId: coralInstanceId,
+          modelSelection: coralModelSelection,
+          activeProviderThreadId: mainId,
+        });
+        const mainProviderThread = makeProviderThread(threadId, mainId, now, {
+          driver: coralDriver,
+          providerInstanceId: coralInstanceId,
+          providerSessionId: sessionId,
+          nativeThreadRef,
+          status: "idle",
+          contextUsage: makeCoralContextUsage("gen-1", 3, 1_500),
+          coralTotals: initialTotals,
+        });
+        yield* sink.write({
+          events: [
+            threadCreatedEvent("event:coral-match:thread", thread, now),
+            providerThreadUpdatedEvent("event:coral-match:pt-init", mainProviderThread, now),
+          ],
+        });
+
+        // Stale Coral revision in the same generation is rejected at commit time.
+        const staleRevision = yield* sink.write({
+          ifProviderThreadMatches: {
+            threadId,
+            providerThreadId: mainId,
+            providerSessionId: sessionId,
+            nativeThreadRef,
+            requireActiveMainThread: true,
+            incomingContextUsage: makeCoralContextUsage("gen-1", 2, 900),
+            incomingStatus: "idle",
+          },
+          events: [
+            providerThreadUpdatedEvent(
+              "event:coral-match:stale-rev",
+              {
+                ...mainProviderThread,
+                contextUsage: makeCoralContextUsage("gen-1", 2, 900),
+                coralTotals: undefined,
+                updatedAt: at(10),
+              },
+              at(10),
+            ),
+          ],
+        });
+        assert.deepEqual(staleRevision, []);
+
+        // Closed provider thread rejects a late idle status event.
+        yield* sink.write({
+          events: [
+            providerThreadUpdatedEvent(
+              "event:coral-match:close",
+              { ...mainProviderThread, status: "closed", updatedAt: at(20) },
+              at(20),
+            ),
+          ],
+        });
+        const afterClose = yield* sink.write({
+          ifProviderThreadMatches: {
+            threadId,
+            providerThreadId: mainId,
+            providerSessionId: sessionId,
+            nativeThreadRef,
+            requireActiveMainThread: true,
+            incomingContextUsage: makeCoralContextUsage("gen-1", 4, 1_800),
+            incomingStatus: "idle",
+          },
+          events: [
+            providerThreadUpdatedEvent(
+              "event:coral-match:idle-after-close",
+              {
+                ...mainProviderThread,
+                status: "idle",
+                contextUsage: makeCoralContextUsage("gen-1", 4, 1_800),
+                coralTotals: undefined,
+                updatedAt: at(30),
+              },
+              at(30),
+            ),
+          ],
+        });
+        assert.deepEqual(afterClose, []);
+
+        // Rotating activeProviderThreadId via a replacement main thread rejects late updates for the retired main thread.
+        const replacementProviderThread = makeProviderThread(threadId, replacementId, at(40), {
+          driver: coralDriver,
+          providerInstanceId: coralInstanceId,
+          providerSessionId: sessionId,
+          nativeThreadRef: {
+            driver: coralDriver,
+            nativeId: "coral-native-replacement",
+            strength: "strong",
+          },
+          status: "idle",
+          firstRunOrdinal: 2,
+          lastRunOrdinal: 2,
+        });
+        yield* sink.write({
+          events: [
+            providerThreadUpdatedEvent(
+              "event:coral-match:reopen-main",
+              { ...mainProviderThread, status: "idle", updatedAt: at(40) },
+              at(40),
+            ),
+            providerThreadUpdatedEvent(
+              "event:coral-match:rotate",
+              replacementProviderThread,
+              at(40),
+            ),
+          ],
+        });
+        const afterRetire = yield* sink.write({
+          ifProviderThreadMatches: {
+            threadId,
+            providerThreadId: mainId,
+            providerSessionId: sessionId,
+            nativeThreadRef,
+            requireActiveMainThread: true,
+            incomingContextUsage: makeCoralContextUsage("gen-1", 5, 2_000),
+            incomingStatus: "idle",
+          },
+          events: [
+            providerThreadUpdatedEvent(
+              "event:coral-match:retired-idle",
+              {
+                ...mainProviderThread,
+                status: "idle",
+                contextUsage: makeCoralContextUsage("gen-1", 5, 2_000),
+                coralTotals: undefined,
+                updatedAt: at(50),
+              },
+              at(50),
+            ),
+          ],
+        });
+        assert.deepEqual(afterRetire, []);
+
+        const projection = yield* projections.getThreadProjection(threadId);
+        assert.equal(projection.thread.activeProviderThreadId, replacementId);
+        const storedMain = projection.providerThreads.find((pt) => pt.id === mainId);
+        assert.deepEqual(storedMain?.coralTotals, initialTotals);
+        assert.equal(storedMain?.contextUsage?.coral?.revision, 3);
+      }).pipe(Effect.provide(layer)),
   );
 });

@@ -297,7 +297,11 @@ import { observeResize } from "~/lib/observeResize";
 
 const isEnvironmentRequestInvalidError = Schema.is(EnvironmentRequestInvalidError);
 import { toastManager } from "../ui/toast";
-import { ArrowRightIcon, BuildingIcon, PlayIcon, ReplyIcon } from "lucide-react";
+import { ArrowRightIcon, BuildingIcon, CircleAlertIcon, PlayIcon, ReplyIcon } from "lucide-react";
+import { Atom } from "effect/reactivity";
+import type { EnvironmentThreadStructure } from "@t3tools/client-runtime/state/shell";
+import { environmentThreadDetails } from "../../state/threads";
+import { formatCoralModelFitWarning, getCoralModelFitMismatch } from "./coralModelFit";
 import { useNavigate } from "@tanstack/react-router";
 import { assistantCitationLabel } from "@t3tools/shared/assistantCitations";
 import { openAssistantCitation, sideChatParentId } from "../../lib/assistantCitationNavigation";
@@ -664,6 +668,7 @@ const LazyComposerAddProviderDialog = lazy(() =>
 
 const NO_PROVIDER_SKILLS: ServerProvider["skills"] = [];
 const NO_PROVIDER_SLASH_COMMANDS: ServerProvider["slashCommands"] = [];
+const NO_CORAL_QUIET_THREAD_ATOM = Atom.make<EnvironmentThreadStructure | null>(null);
 
 // Component-local cursor clamp cache: avoids re-tokenizing unchanged prompts on caret moves
 // and reuses already-bounded selections emitted by the Tiptap editor on edits.
@@ -2961,6 +2966,42 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       !composerDraftHasNonPromptContent(composerDraft),
     freshSession: props.onFreshSession !== undefined,
   });
+  const coralQuietThread = useAtomValue(
+    selectedProvider === "coral" &&
+      routeKind === "server" &&
+      typeof composerDraftTarget !== "string" &&
+      !isEditingQueuedMessage &&
+      !freshSessionArmed
+      ? environmentThreadDetails.quietThreadAtom(routeThreadRef)
+      : NO_CORAL_QUIET_THREAD_ATOM,
+  );
+  const coralModelFitMismatch =
+    selectedProvider === "coral" &&
+    routeKind === "server" &&
+    typeof composerDraftTarget !== "string" &&
+    !isEditingQueuedMessage &&
+    !freshSessionArmed &&
+    multipleModelSelections === null
+      ? getCoralModelFitMismatch({
+          provider: providerInstanceEntries.find(
+            (entry) => entry.instanceId === selectedModelSelection.instanceId,
+          )?.snapshot,
+          cwd: gitCwd,
+          projection: coralQuietThread?.projection,
+          targetSelection: selectedModelSelection,
+          isIdle: phase === "ready" && !isSendBusy,
+        })
+      : null;
+  const coralModelFitBannerItems: readonly ComposerBannerStackItem[] = coralModelFitMismatch
+    ? [
+        {
+          id: "coral-model-fit",
+          variant: "warning",
+          icon: <CircleAlertIcon />,
+          ...formatCoralModelFitWarning(coralModelFitMismatch, m),
+        },
+      ]
+    : [];
   const replyBannerItems: readonly ComposerBannerStackItem[] = replyTo
     ? [
         {
@@ -2992,9 +3033,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     : [];
   const bannerItems: readonly ComposerBannerStackItem[] =
     runtimeModeCeilingDenial === undefined || activePendingProgress
-      ? [...props.bannerItems, ...replyBannerItems]
+      ? [...props.bannerItems, ...coralModelFitBannerItems, ...replyBannerItems]
       : [
           ...props.bannerItems,
+          ...coralModelFitBannerItems,
           ...replyBannerItems,
           {
             id: "managed-runtime-mode",

@@ -1133,6 +1133,7 @@ export class AcpSessionRuntime extends Context.Service<
         readonly allowUnlistedValue?: boolean;
         /** Sends the write even when the cached value already matches it. */
         readonly resendCurrentValue?: boolean;
+        readonly meta?: NonNullable<EffectAcpSchema.SetSessionConfigOptionRequest["_meta"]>;
       },
     ) => Effect.Effect<EffectAcpSchema.SetSessionConfigOptionResponse, EffectAcpErrors.AcpError>;
     readonly setModel: (model: string) => Effect.Effect<void, EffectAcpErrors.AcpError>;
@@ -2202,6 +2203,7 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
     options?: {
       readonly allowUnlistedValue?: boolean;
       readonly resendCurrentValue?: boolean;
+      readonly meta?: NonNullable<EffectAcpSchema.SetSessionConfigOptionRequest["_meta"]>;
     },
   ): Effect.Effect<EffectAcpSchema.SetSessionConfigOptionResponse, EffectAcpErrors.AcpError> =>
     validateConfigOptionValue(configId, value, options?.allowUnlistedValue === true).pipe(
@@ -2231,6 +2233,7 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
                     sessionId: started.sessionId,
                     configId,
                     value: String(value),
+                    ...(options?.meta ? { _meta: options.meta } : {}),
                   } satisfies EffectAcpSchema.SetSessionConfigOptionRequest);
             // An update the agent pushed while the write was in flight is
             // newer than its result: Kiro 2.32 answers a `model` write

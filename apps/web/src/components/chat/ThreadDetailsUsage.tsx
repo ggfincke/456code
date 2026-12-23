@@ -8,6 +8,7 @@ import {
   type ProviderInstanceId,
   type ServerProvider,
   type ServerProviderUsageWindow,
+  type ThreadId,
   type UsageLimitSourceSnapshots,
 } from "@t3tools/contracts";
 import {
@@ -33,7 +34,12 @@ import { useNowMinute } from "../../hooks/useNowMinute";
 import { EMPTY_SERVER_PROVIDERS, serverEnvironment } from "../../state/server";
 import { useEnvironmentScope } from "../../state/session";
 import type { ContextWindowSnapshot } from "@t3tools/client-runtime/state/context-window";
+import type {
+  CoralLivePhaseInput,
+  CoralProviderThreadLike,
+} from "@t3tools/client-runtime/state/coral-usage";
 import { resolveProvidersForCwd } from "@t3tools/client-runtime/providerSkills";
+import type { ComposerThreadTarget } from "../../composerDraftStore";
 import { useFormattingLocale } from "../../i18n/I18nProvider";
 import { formatContextWindowTokens } from "../../lib/contextWindow";
 import { cn } from "../../lib/utils";
@@ -46,6 +52,7 @@ import { UsageAccessDialog } from "../usage/UsageAccessDialog";
 import { AccountChip, accountInitials } from "../usage/UsageLimitsPooled";
 import { readUsagePagePreferences, saveUsagePagePreferences } from "../usage/usagePagePreferences";
 import { formatContextWindowCompactionMessage } from "./compaction.logic";
+import { CoralSessionUsage } from "./CoralSessionUsage";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
 import { THREAD_DETAILS_PANEL_CHEVRON_CLASS } from "./threadDetailsPanelStyles";
@@ -55,6 +62,7 @@ import {
   poolSources,
   resolveThreadDetailsLimits,
   resolveThreadHttpQuotas,
+  type CoralHistoryCompactionItem,
 } from "./ThreadDetailsUsage.logic";
 
 const LegacyCollapsedLimitGroups = Schema.Array(Schema.String);
@@ -75,82 +83,22 @@ export interface ThreadDetailsUsageInput {
   readonly model: string | null;
   readonly sources: UsageLimitSourceSnapshots;
   readonly contextWindow: ContextWindowSnapshot | null;
-  readonly providerTurns?: readonly OrchestrationV2ProviderTurn[];
+  readonly providerTurns?: readonly OrchestrationV2ProviderTurn[] | undefined;
+  readonly providerThread?: CoralProviderThreadLike | null | undefined;
+  readonly coralLivePhaseInput?: CoralLivePhaseInput | null | undefined;
+  readonly coralCompact?: { readonly disabled: boolean; readonly run: () => void };
+  readonly coralCompactionHistory?: readonly CoralHistoryCompactionItem[] | undefined;
 }
 
-const CORAL_SESSION_FIELDS = [
-  [msg("Session input"), "inputTokens"],
-  [msg("Session output"), "outputTokens"],
-  [msg("Session cached"), "cachedInputTokens"],
-] as const;
-
-export function ThreadDetailsCoralSession({
-  providerTurns = [],
-  contextWindow,
-  model,
-}: ThreadDetailsUsageInput) {
-  const gt = useGT();
-  const m = useMessages();
-  const formattingLocale = useFormattingLocale();
-  const cost = contextWindow?.cost;
-  const hosted = model?.startsWith("anthropic/") || model?.startsWith("openai/");
-  return (
-    <ThreadDetailsSection
-      headingId="thread-details-coral-session-heading"
-      title={gt`Coral session`}
-      showHeading={false}
-    >
-      <div className="grid grid-cols-[auto_minmax(3rem,1fr)_auto] gap-x-3 text-xs">
-        {CORAL_SESSION_FIELDS.map(([label, field]) => {
-          let total = 0;
-          let available = 0;
-          for (const turn of providerTurns) {
-            const value = turn.turnTokenUsage?.[field];
-            if (value !== undefined) {
-              total += value;
-              available += 1;
-            }
-          }
-          const partial = providerTurns.some(
-            (turn) =>
-              turn.turnTokenUsage?.[field] === undefined ||
-              turn.turnTokenUsage.usageStatus !== "complete",
-          );
-          const value =
-            available > 0
-              ? `${formatContextWindowTokens(total, formattingLocale)}${partial ? "+" : ""}`
-              : gt`Unavailable`;
-          return (
-            <UsageRow
-              key={field}
-              label={m(label)}
-              fill={null}
-              tone={null}
-              value={value}
-              tooltip={
-                <span className="text-foreground">
-                  {available === 0
-                    ? gt`No token usage reported yet.`
-                    : partial
-                      ? gt`${{ tokens: total.toLocaleString("en-US") }} tokens reported; session total is incomplete.`
-                      : gt`${{ tokens: total.toLocaleString("en-US") }} tokens across session turns.`}
-                </span>
-              }
-            />
-          );
-        })}
-        {hosted && cost ? (
-          <UsageRow
-            label={gt`Estimated cost`}
-            fill={null}
-            tone={null}
-            value={`${cost.amount.toLocaleString("en-US", { maximumFractionDigits: 4 })} ${cost.currency}`}
-            tooltip={<span className="text-foreground">{gt`Reported session cost estimate.`}</span>}
-          />
-        ) : null}
-      </div>
-    </ThreadDetailsSection>
-  );
+export function ThreadDetailsCoralSession(
+  props: ThreadDetailsUsageInput & {
+    readonly environmentId: EnvironmentId;
+    readonly threadId: ThreadId;
+    readonly cwd: string | null;
+    readonly baseComposerDraftTarget: ComposerThreadTarget;
+  },
+) {
+  return <CoralSessionUsage {...props} />;
 }
 
 export type UsageTone = "error" | "warning" | null;

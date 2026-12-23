@@ -29,6 +29,35 @@ export interface SelectableModelOption {
   aliases?: ReadonlyArray<string> | undefined;
 }
 
+function isCoralHostedModelSlug(slug: string): boolean {
+  const trimmed = slug.trim();
+  return trimmed.startsWith("anthropic/") || trimmed.startsWith("openai/");
+}
+
+/** Coral never auto-selects a hosted model when no local chat model is available. */
+export function selectDefaultProviderModelSlug(
+  provider: ProviderDriverKind,
+  models: ReadonlyArray<{
+    readonly slug: string;
+    readonly isCustom?: boolean | undefined;
+    readonly isDefault?: boolean | undefined;
+    readonly subProvider?: string | undefined;
+  }>,
+): string | undefined {
+  if (provider === "coral") {
+    const localModels = models.filter(
+      (model) =>
+        !model.isCustom && model.subProvider === undefined && !isCoralHostedModelSlug(model.slug),
+    );
+    return localModels.find((model) => model.isDefault)?.slug ?? localModels[0]?.slug;
+  }
+  return (
+    models.find((model) => model.isDefault && !model.isCustom)?.slug ??
+    models.find((model) => !model.isCustom)?.slug ??
+    models[0]?.slug
+  );
+}
+
 export function createModelCapabilities(input: {
   optionDescriptors: ReadonlyArray<ProviderOptionDescriptor>;
 }): ModelCapabilities {
@@ -499,6 +528,12 @@ export function resolveSelectableModel(
   const direct = options.find((option) => option.slug === trimmed);
   if (direct) {
     return direct.slug;
+  }
+
+  // Coral slugs encode the backend prefix (bare = local Ollama, anthropic/ or openai/ = hosted);
+  // never fall back to display name or alias matching, which can silently route local to hosted.
+  if (provider === "coral") {
+    return null;
   }
 
   const byName = options.find((option) => option.name.toLowerCase() === trimmed.toLowerCase());

@@ -3,7 +3,8 @@ import {
   classifyCodexManagedError,
   isCodexRejectedAudioInput,
 } from "../provider/CodexManagedErrors.ts";
-import { modelSelectionsEqual } from "@t3tools/shared/model";
+import { createModelSelection, modelSelectionsEqual } from "@t3tools/shared/model";
+import { lookupThreadModelSettings } from "@t3tools/shared/coralModelSettings";
 import { projectComposerContextForProvider } from "@t3tools/shared/composerContextReferences";
 import { expandAssistantCitationsForProvider } from "@t3tools/shared/assistantCitations";
 import {
@@ -1566,11 +1567,35 @@ export const layer: Layer.Layer<
         brokenNativeThread &&
         providerThread.nativeThreadRef !== null &&
         !(yield* providerSessions.isLive(providerSessionId));
+      // Resume Coral with its last accepted model. The pending choice belongs to startTurn,
+      // where the runtime lock protects the fit check, settings readback and refusal handling.
+      const measuredContext = latestNativeContextUsage(projection, providerThread);
+      const confirmedModel =
+        providerThread.driver === "coral" &&
+        !brokenNativeThread &&
+        providerThread.nativeThreadRef &&
+        providerThread.providerInstanceId === run.modelSelection.instanceId
+          ? providerThread.contextUsage?.coral?.model
+          : undefined;
+      const resumeSelection = !confirmedModel
+        ? run.modelSelection
+        : measuredContext?.modelSelection.model === confirmedModel &&
+            measuredContext.modelSelection.instanceId === run.modelSelection.instanceId
+          ? measuredContext.modelSelection
+          : createModelSelection(
+              run.modelSelection.instanceId,
+              confirmedModel,
+              lookupThreadModelSettings(
+                projection.thread.modelSettings,
+                run.modelSelection.instanceId,
+                confirmedModel,
+              ),
+            );
       const sessionResult = yield* Effect.result(
         providerSessions.open({
           threadId: projection.thread.id,
           providerSessionId,
-          modelSelection: run.modelSelection,
+          modelSelection: resumeSelection,
           runtimePolicy: resolvedRuntimePolicy,
           expectedDriver: providerThread.nativeThreadRef?.driver ?? providerThread.driver,
           ...(existingSessionProjection === undefined
@@ -1969,7 +1994,6 @@ export const layer: Layer.Layer<
         Effect.orElseSucceed(() => DEFAULT_HANDOFF_TOKEN_CAP),
       );
       const handoffContextForThread = (loadedProviderThread: OrchestrationV2ProviderThread) => {
-        const measuredContext = latestNativeContextUsage(projection, providerThread);
         const previousSelection =
           measuredContext?.modelSelection ??
           projection.runs.findLast(
@@ -2696,7 +2720,7 @@ export const layer: Layer.Layer<
             : session.resumeThread({
                 providerThread,
                 threadId: projection.thread.id,
-                modelSelection: run.modelSelection,
+                modelSelection: resumeSelection,
                 runtimePolicy: resolvedRuntimePolicy,
                 importedNativeSession,
                 ...(run.restartContinuationOfRunId === undefined

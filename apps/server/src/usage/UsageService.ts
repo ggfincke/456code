@@ -1728,6 +1728,7 @@ export const make = Effect.gen(function* () {
   const collectDirs = Effect.fn("UsageService.collectDirs")(function* (
     { dirs, pending }: Effect.Success<ReturnType<typeof resolveTranscriptDirs>>,
     windowStartMs: number,
+    inWindow: (timestampMs: number) => boolean,
     settings: ServerSettingsValue,
     retentionCutoffMs: number,
     awaitRefresh: boolean,
@@ -1758,6 +1759,7 @@ export const make = Effect.gen(function* () {
               windowStartMs,
               retentionCutoffMs,
               awaitRefresh,
+              inWindow,
               fromMemory: scansFromMemory,
               ...(scanReadersCouldReuse && maxStaleMs !== undefined ? { maxStaleMs } : {}),
               stateDir: config.stateDir,
@@ -2035,6 +2037,7 @@ export const make = Effect.gen(function* () {
           collectDirs(
             resolved,
             windowStartMs,
+            inWindow,
             settings,
             retentionCutoffMs,
             awaitRefresh,
@@ -2181,7 +2184,12 @@ export const make = Effect.gen(function* () {
 
     // The models priced below, as UsageAggregator resolves them: an alias replaces rateModel.
     const rateModels = new Set<string>();
-    const addRateModel = (rawModel: string, rateModel: string | undefined) => {
+    const addRateModel = (
+      provider: UsageProviderKind,
+      rawModel: string,
+      rateModel: string | undefined,
+    ) => {
+      if (provider === "coral") return;
       const alias = modelAliases.get(rawModel);
       const model = alias ?? rawModel;
       if (priceOverrides.has(model.trim())) return;
@@ -2199,17 +2207,21 @@ export const make = Effect.gen(function* () {
             meta.allHaveDedupeKey ||
             (meta.minTimestampMs >= strictWindowMinMs && meta.maxTimestampMs <= strictWindowMaxMs)
           ) {
-            for (const item of meta.models) addRateModel(item.model, item.rateModel);
+            for (const item of meta.models) {
+              addRateModel(file.cached.provider, item.model, item.rateModel);
+            }
             continue;
           }
           for (const record of file.records) {
             if (record.dedupeKey !== null || inWindow(record.timestampMs)) {
-              addRateModel(record.model, record.rateModel);
+              addRateModel(record.provider, record.model, record.rateModel);
             }
           }
           continue;
         }
-        for (const record of file.records) addRateModel(record.model, record.rateModel);
+        for (const record of file.records) {
+          addRateModel(record.provider, record.model, record.rateModel);
+        }
       }
     }
     // Capture fileCacheVersion before refreshForUnlistedModels or resolveServiceTiers can yield
@@ -2539,7 +2551,10 @@ export const make = Effect.gen(function* () {
       }
 
       const sourceMessage =
-        message ?? (files === null ? "No transcript directory on this environment." : null);
+        message ??
+        (files === null && status !== "failed" && status !== "partial"
+          ? "No transcript directory on this environment."
+          : null);
       sources.push({
         fingerprint: {
           hostId: sourceHostId ?? hostId,
@@ -2549,13 +2564,15 @@ export const make = Effect.gen(function* () {
           ...(physicalSourceId === undefined ? {} : { physicalSourceId }),
         },
         status:
-          files === null && scannedFiles === 0
-            ? "missing"
-            : malformedRecords > 0
-              ? status === undefined || status === "ok"
-                ? "partial"
-                : status
-              : (status ?? "ok"),
+          status === "failed" || status === "partial"
+            ? status
+            : files === null && scannedFiles === 0
+              ? "missing"
+              : malformedRecords > 0
+                ? status === undefined || status === "ok"
+                  ? "partial"
+                  : status
+                : (status ?? "ok"),
         scannedFiles,
         skippedFiles,
         malformedRecords,

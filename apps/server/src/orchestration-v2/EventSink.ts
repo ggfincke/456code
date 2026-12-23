@@ -1,11 +1,18 @@
 import {
   CommandId,
+  EventId,
+  OrchestrationV2CoralTotals,
+  type ModelSelection,
   type OrchestrationV2Run,
   OrchestrationV2DomainEvent,
   type OrchestrationV2ProviderThread,
+  OrchestrationV2ProviderThreadJson,
+  type OrchestrationV2ProviderTurn,
+  OrchestrationV2ProviderTurnJson,
   type OrchestrationV2Subagent,
   type OrchestrationV2TurnItem,
   OrchestrationV2StoredEvent,
+  ProviderSessionId,
   ProviderThreadId,
   RunAttemptId,
   RunId,
@@ -16,6 +23,19 @@ import {
   ThreadId,
   ThreadTokenUsageSnapshot,
 } from "@t3tools/contracts";
+import { modelSelectionsEqual } from "@t3tools/shared/model";
+import {
+  applyAppThreadModelSelection,
+  reduceAppThreadModelSelection,
+} from "@t3tools/shared/coralModelSettings";
+import {
+  computeCoralProviderThreadTotals,
+  coralTotalsEqual,
+  isCoralMainAgentProviderThread,
+  isSettledProviderTurnStatus,
+  isStaleCoralContextUsage,
+  withCoralTotals,
+} from "@t3tools/shared/orchestrationV2Timeline";
 import * as ProviderCommitBatch from "./ProviderCommitBatch.ts";
 import * as ThreadViewers from "./ThreadViewers.ts";
 import * as Context from "effect/Context";
@@ -125,6 +145,16 @@ export interface EventSinkV2Shape {
       OrchestrationV2ProviderThread,
       "driver" | "providerInstanceId" | "appThreadId" | "nativeThreadRef"
     >;
+    /** Return no events unless the stored provider thread still matches this live session and native ref at commit time. */
+    readonly ifProviderThreadMatches?: {
+      readonly threadId: ThreadId;
+      readonly providerThreadId: ProviderThreadId;
+      readonly providerSessionId: ProviderSessionId;
+      readonly nativeThreadRef: OrchestrationV2ProviderThread["nativeThreadRef"];
+      readonly requireActiveMainThread?: boolean;
+      readonly incomingContextUsage?: ThreadTokenUsageSnapshot | null | undefined;
+      readonly incomingStatus?: OrchestrationV2ProviderThread["status"];
+    };
     /** Return no events unless this holds at commit time. */
     readonly onlyIf?: Effect.Effect<boolean>;
     readonly guardPendingRequestCancellations?: boolean;
@@ -157,6 +187,7 @@ export interface EventSinkV2Shape {
     readonly runId: RunId;
     readonly activeAttemptId: RunAttemptId;
     readonly expectedStatus: OrchestrationV2Run["status"];
+    readonly refusedSelection?: { requested: ModelSelection; retained: ModelSelection };
     /** Also refuse while this run interrupt request is stored without its result. */
     readonly unlessInterruptRequested?: {
       readonly requestId: OrchestrationV2TurnItem["id"];
@@ -508,21 +539,54 @@ const layerBase: Layer.Layer<
     const decodeStoredContextUsage = Schema.decodeUnknownEffect(
       Schema.fromJsonString(ThreadTokenUsageSnapshot),
     );
+    const decodeStoredCoralTotals = Schema.decodeUnknownEffect(
+      Schema.fromJsonString(OrchestrationV2CoralTotals),
+    );
+    const decodeStoredProviderThread = Schema.decodeUnknownEffect(
+      Schema.fromJsonString(OrchestrationV2ProviderThreadJson),
+    );
+    const decodeStoredProviderTurn = Schema.decodeUnknownEffect(
+      Schema.fromJsonString(OrchestrationV2ProviderTurnJson),
+    );
+    const EMPTY_CORAL_TOTALS: OrchestrationV2CoralTotals = {
+      partial: false,
+      cachePartial: false,
+    };
+    const isPossiblyCoralTurnEvent = (
+      event: Extract<OrchestrationV2DomainEvent, { readonly type: "provider-turn.updated" }>,
+    ): boolean => {
+      const driver =
+        event.driver ??
+        event.payload.nativeTurnRef?.driver ??
+        event.payload.nativeThreadRef?.driver;
+      return driver === undefined || driver === "coral";
+    };
     // The enclosing write span already traces this projection bookkeeping.
     const keepNewerContextUsage = Effect.fnUntraced(function* (
       event: OrchestrationV2DomainEvent,
       keepStored: boolean,
+      preserveStoredCoralTotals: boolean,
     ): Effect.fn.Return<OrchestrationV2DomainEvent, unknown> {
-      if (event.type !== "provider-thread.updated" || (!keepStored && event.runId == null)) {
+      const isCoral = event.type === "provider-thread.updated" && event.payload.driver === "coral";
+      const wantsStoredTotals =
+        preserveStoredCoralTotals &&
+        event.type === "provider-thread.updated" &&
+        isCoralMainAgentProviderThread(event.payload);
+      if (
+        event.type !== "provider-thread.updated" ||
+        (!keepStored && event.runId == null && !isCoral)
+      ) {
         return event;
       }
       const rows = yield* sql<{
         readonly context_usage: string | null;
         readonly updated_at: string | null;
+        readonly coral_totals: string | null;
       }>`
         SELECT
           json_extract(payload_json, '$.contextUsage') AS context_usage,
-          json_extract(payload_json, '$.updatedAt') AS updated_at
+          json_extract(payload_json, '$.updatedAt') AS updated_at,
+          json_extract(payload_json, '$.coralTotals') AS coral_totals
         FROM orchestration_v2_projection_provider_threads
         WHERE provider_thread_id = ${event.payload.id}
         LIMIT 1
@@ -534,27 +598,155 @@ const layerBase: Layer.Layer<
       const olderSnapshot =
         storedUpdatedAt !== null &&
         DateTime.isGreaterThan(storedUpdatedAt, event.payload.updatedAt);
-      if (!keepStored && !olderSnapshot) return event;
+      const needsContextCheck = keepStored || olderSnapshot || isCoral;
       const contextUsage =
-        stored.context_usage === null
-          ? null
-          : yield* decodeStoredContextUsage(stored.context_usage);
+        needsContextCheck && stored.context_usage !== null
+          ? yield* decodeStoredContextUsage(stored.context_usage)
+          : null;
+      const staleCoral =
+        isCoral && isStaleCoralContextUsage(contextUsage, event.payload.contextUsage);
+      const keepContext = keepStored || olderSnapshot || staleCoral;
+      const storedCoralTotals =
+        wantsStoredTotals && stored.coral_totals !== null
+          ? yield* decodeStoredCoralTotals(stored.coral_totals)
+          : undefined;
+      if (!keepContext && storedCoralTotals === undefined) return event;
       return {
         ...event,
         payload: {
           ...event.payload,
-          contextUsage,
-          // Keep the stored report's time, or the next older snapshot would look newer.
-          ...(olderSnapshot && storedUpdatedAt !== null ? { updatedAt: storedUpdatedAt } : {}),
+          ...(keepContext
+            ? {
+                contextUsage,
+                // Keep the stored report's time, or the next older snapshot would look newer.
+                ...(olderSnapshot && storedUpdatedAt !== null
+                  ? { updatedAt: storedUpdatedAt }
+                  : {}),
+              }
+            : {}),
+          ...(storedCoralTotals === undefined ? {} : { coralTotals: storedCoralTotals }),
         },
       };
     });
 
-    const normalizeEvents = (
+    // Compute authoritative Coral main-agent totals once on settlement so paginated clients get them.
+    const resolveCoralSettlementTotals = Effect.fnUntraced(function* (
+      events: ReadonlyArray<OrchestrationV2DomainEvent>,
+    ): Effect.fn.Return<
+      {
+        readonly totalsByProviderThread: ReadonlyMap<ProviderThreadId, OrchestrationV2CoralTotals>;
+        readonly syntheticEvents: ReadonlyArray<OrchestrationV2DomainEvent>;
+      },
+      unknown
+    > {
+      const batchProviderThreads = new Map<ProviderThreadId, OrchestrationV2ProviderThread>();
+      const batchTurnsByProviderThread = new Map<
+        ProviderThreadId,
+        Array<OrchestrationV2ProviderTurn>
+      >();
+      const settledTriggerByProviderThread = new Map<
+        ProviderThreadId,
+        Extract<OrchestrationV2DomainEvent, { readonly type: "provider-turn.updated" }>
+      >();
+      for (const item of events) {
+        if (item.type === "provider-thread.updated") {
+          batchProviderThreads.set(item.payload.id, item.payload);
+          continue;
+        }
+        if (item.type !== "provider-turn.updated") continue;
+        const list = batchTurnsByProviderThread.get(item.payload.providerThreadId);
+        if (list === undefined) {
+          batchTurnsByProviderThread.set(item.payload.providerThreadId, [item.payload]);
+        } else {
+          list.push(item.payload);
+        }
+        if (isSettledProviderTurnStatus(item.payload.status) && isPossiblyCoralTurnEvent(item)) {
+          settledTriggerByProviderThread.set(item.payload.providerThreadId, item);
+        }
+      }
+      if (settledTriggerByProviderThread.size === 0) {
+        return { totalsByProviderThread: new Map(), syntheticEvents: [] };
+      }
+
+      const totalsByProviderThread = new Map<ProviderThreadId, OrchestrationV2CoralTotals>();
+      const syntheticEvents: Array<OrchestrationV2DomainEvent> = [];
+      for (const [providerThreadId, triggerEvent] of settledTriggerByProviderThread) {
+        const batchThread = batchProviderThreads.get(providerThreadId);
+        let storedThread: OrchestrationV2ProviderThread | undefined;
+        let activeProviderThreadId: string | null = null;
+        if (batchThread !== undefined) {
+          if (!isCoralMainAgentProviderThread(batchThread)) continue;
+        } else {
+          const ownerRows = yield* sql<{
+            readonly payload_json: string;
+            readonly active_provider_thread_id: string | null;
+          }>`
+            SELECT
+              p.payload_json,
+              t.active_provider_thread_id
+            FROM orchestration_v2_projection_provider_threads p
+            LEFT JOIN orchestration_v2_projection_threads t
+              ON t.thread_id = p.thread_id
+            WHERE p.provider_thread_id = ${providerThreadId}
+              AND p.driver = 'coral'
+              AND p.owner_node_id IS NULL
+            LIMIT 1
+          `;
+          const ownerRow = ownerRows[0];
+          if (ownerRow === undefined) continue;
+          storedThread = yield* decodeStoredProviderThread(ownerRow.payload_json);
+          activeProviderThreadId = ownerRow.active_provider_thread_id;
+        }
+
+        const batchTurns = batchTurnsByProviderThread.get(providerThreadId) ?? [];
+        const batchTurnIds = batchTurns.map((turn) => turn.id);
+        const turnRows = yield* sql<{ readonly payload_json: string }>`
+          SELECT payload_json
+          FROM orchestration_v2_projection_provider_turns
+          WHERE provider_thread_id = ${providerThreadId}
+            AND (
+              status NOT IN ('pending', 'running')
+              ${batchTurnIds.length === 0 ? sql`` : sql`OR provider_turn_id IN ${sql.in(batchTurnIds)}`}
+            )
+          ORDER BY ordinal ASC, provider_turn_id ASC
+        `;
+        const storedTurns = yield* Effect.forEach(turnRows, (row) =>
+          decodeStoredProviderTurn(row.payload_json),
+        );
+        const computedTotals =
+          computeCoralProviderThreadTotals(providerThreadId, [...storedTurns, ...batchTurns]) ??
+          EMPTY_CORAL_TOTALS;
+        if (batchThread !== undefined) {
+          totalsByProviderThread.set(providerThreadId, computedTotals);
+          continue;
+        }
+        if (
+          storedThread !== undefined &&
+          !coralTotalsEqual(storedThread.coralTotals, computedTotals) &&
+          (activeProviderThreadId === null || activeProviderThreadId === storedThread.id)
+        ) {
+          syntheticEvents.push({
+            id: EventId.make(`${triggerEvent.id}:coral-totals:${providerThreadId}`),
+            type: "provider-thread.updated",
+            threadId: storedThread.appThreadId ?? triggerEvent.threadId,
+            ...(triggerEvent.runId === undefined ? {} : { runId: triggerEvent.runId }),
+            ...(triggerEvent.nodeId === undefined ? {} : { nodeId: triggerEvent.nodeId }),
+            driver: storedThread.driver,
+            providerInstanceId: storedThread.providerInstanceId,
+            cleanup: true,
+            occurredAt: triggerEvent.occurredAt,
+            payload: withCoralTotals(storedThread, computedTotals),
+          });
+        }
+      }
+      return { totalsByProviderThread, syntheticEvents };
+    });
+
+    const normalizeEvents = Effect.fnUntraced(function* (
       events: ReadonlyArray<OrchestrationV2DomainEvent>,
       moveTurnItemToEnd?: OrchestrationV2TurnItem["id"],
       keepStoredContextUsage = false,
-    ) => {
+    ): Effect.fn.Return<ReadonlyArray<OrchestrationV2DomainEvent>, unknown> {
       const runOrdinals = new Map(
         events.flatMap((event) =>
           event.type === "run.created" || event.type === "run.updated"
@@ -562,14 +754,25 @@ const layerBase: Layer.Layer<
             : [],
         ),
       );
-      return Effect.forEach(
+      const { totalsByProviderThread, syntheticEvents } =
+        yield* resolveCoralSettlementTotals(events);
+      const normalized = yield* Effect.forEach(
         events,
         (input) =>
           Effect.gen(function* (): Effect.fn.Return<OrchestrationV2DomainEvent, unknown> {
-            const event = yield* keepNewerContextUsage(
+            const settlementTotals =
+              input.type === "provider-thread.updated"
+                ? totalsByProviderThread.get(input.payload.id)
+                : undefined;
+            let event = yield* keepNewerContextUsage(
               yield* keepRecordedAnswer(input),
               keepStoredContextUsage,
+              settlementTotals === undefined,
             );
+            if (event.type === "provider-thread.updated" && settlementTotals !== undefined) {
+              const payload = withCoralTotals(event.payload, settlementTotals);
+              if (payload !== event.payload) event = { ...event, payload };
+            }
             if (event.type !== "turn-item.updated") return event;
             const payload = yield* turnItemPositions.normalize(
               event.payload,
@@ -580,7 +783,8 @@ const layerBase: Layer.Layer<
           }),
         { concurrency: 1 },
       );
-    };
+      return syntheticEvents.length === 0 ? normalized : [...normalized, ...syntheticEvents];
+    });
 
     const applyStoredEvents =
       /* This helper runs for individual orchestration events; the enclosing operation owns the span. */
@@ -712,7 +916,10 @@ const layerBase: Layer.Layer<
 
     const writeEffect = Effect.fn("orchestrationV2.EventSink.write")(function* (
       input: Parameters<EventSinkV2Shape["writeWithEffects"]>[0] &
-        Pick<Parameters<EventSinkV2Shape["write"]>[0], "moveTurnItemToEnd" | "skipUnchangedNode">,
+        Pick<
+          Parameters<EventSinkV2Shape["write"]>[0],
+          "moveTurnItemToEnd" | "skipUnchangedNode" | "ifProviderThreadMatches"
+        >,
     ) {
       yield* Effect.annotateCurrentSpan({
         "orchestration_v2.command_id": input.commandId ?? null,
@@ -732,6 +939,7 @@ const layerBase: Layer.Layer<
         input.onlyIf === undefined &&
         input.commandId === undefined &&
         input.unlessNativeThreadOwned === undefined &&
+        input.ifProviderThreadMatches === undefined &&
         prepareInsert &&
         projectionStore.prepareProgress &&
         Option.isNone(yield* Effect.serviceOption(sql.transactionService))
@@ -753,7 +961,10 @@ const layerBase: Layer.Layer<
           event.type === "node.updated" ||
           event.type === "message.updated" ||
           event.type === "plan.updated" ||
-          (event.type === "provider-turn.updated" && event.payload.tokenUsage !== undefined)
+          (event.type === "provider-turn.updated" &&
+            event.payload.tokenUsage !== undefined &&
+            (!isSettledProviderTurnStatus(event.payload.status) ||
+              !isPossiblyCoralTurnEvent(event)))
         ) {
           const insert = yield* prepareInsert(event, position?.ordinal, input.skipUnchangedNode);
           const projections = yield* projectionStore.prepareProgress(
@@ -803,6 +1014,65 @@ const layerBase: Layer.Layer<
               LIMIT 1
             `;
             if (owners.length > 0) return { committed: [], outcomes: [] };
+          }
+          const expectedThread = input.ifProviderThreadMatches;
+          if (expectedThread !== undefined) {
+            if (expectedThread.requireActiveMainThread === true) {
+              const activeRows = yield* sql<{
+                readonly active_provider_thread_id: string | null;
+              }>`
+                SELECT active_provider_thread_id
+                FROM orchestration_v2_projection_threads
+                WHERE thread_id = ${expectedThread.threadId}
+                LIMIT 1
+              `;
+              const activeProviderThreadId = activeRows[0]?.active_provider_thread_id ?? null;
+              if (
+                activeProviderThreadId !== null &&
+                activeProviderThreadId !== expectedThread.providerThreadId
+              ) {
+                return { committed: [], outcomes: [] };
+              }
+            }
+            const storedRows = yield* sql<{
+              readonly provider_session_id: string | null;
+              readonly status: string;
+              readonly native_driver: string | null;
+              readonly native_id: string | null;
+              readonly context_usage: string | null;
+            }>`
+              SELECT
+                provider_session_id,
+                status,
+                json_extract(payload_json, '$.nativeThreadRef.driver') AS native_driver,
+                json_extract(payload_json, '$.nativeThreadRef.nativeId') AS native_id,
+                json_extract(payload_json, '$.contextUsage') AS context_usage
+              FROM orchestration_v2_projection_provider_threads
+              WHERE provider_thread_id = ${expectedThread.providerThreadId}
+              LIMIT 1
+            `;
+            const stored = storedRows[0];
+            if (
+              stored === undefined ||
+              stored.provider_session_id !== expectedThread.providerSessionId ||
+              ((stored.status === "error" || stored.status === "closed") &&
+                expectedThread.incomingStatus !== stored.status) ||
+              stored.native_driver !== (expectedThread.nativeThreadRef?.driver ?? null) ||
+              stored.native_id !== (expectedThread.nativeThreadRef?.nativeId ?? null)
+            ) {
+              return { committed: [], outcomes: [] };
+            }
+            if (
+              expectedThread.incomingContextUsage !== undefined &&
+              stored.context_usage !== null
+            ) {
+              const storedContextUsage = yield* decodeStoredContextUsage(stored.context_usage);
+              if (
+                isStaleCoralContextUsage(storedContextUsage, expectedThread.incomingContextUsage)
+              ) {
+                return { committed: [], outcomes: [] };
+              }
+            }
           }
           // Checkpoint capture can finish after a cohort writer reads its parent run.
           // Merge in this transaction so the event log and projection keep that completion.
@@ -904,9 +1174,32 @@ const layerBase: Layer.Layer<
               undefined,
               input.keepStoredContextUsage,
             );
+            // Roll back only the rejected choice. A newer pick or a queued run has its own intent.
+            const refused = input.refusedSelection;
+            const events = [...normalized];
+            if (refused && normalized[0]) {
+              const thread = yield* projectionStore.getThread(input.threadId);
+              if (modelSelectionsEqual(thread.modelSelection, refused.requested)) {
+                const restored = reduceAppThreadModelSelection({
+                  thread,
+                  nextModelSelection: refused.retained,
+                  isCoral: true,
+                  restoreRememberedOnSwitch: false,
+                });
+                const occurredAt = normalized[0].occurredAt;
+                events.push({
+                  id: EventId.make(`${normalized[0].id}:selection-retained`),
+                  type: "thread.model-selection-updated",
+                  threadId: thread.id,
+                  providerInstanceId: refused.retained.instanceId,
+                  occurredAt,
+                  payload: applyAppThreadModelSelection(thread, restored, occurredAt),
+                });
+              }
+            }
             const storedEvents = yield* eventStore.append({
               ...(input.commandId === undefined ? {} : { commandId: input.commandId }),
-              events: normalized,
+              events,
             });
             const outcomes = yield* applyStoredEvents(storedEvents);
             const cancelledEffectIds = yield* cancelUnsettledEffects(

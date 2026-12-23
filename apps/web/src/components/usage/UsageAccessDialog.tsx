@@ -196,8 +196,15 @@ function UsageAccessTitle() {
   return <T>Show agent usage?</T>;
 }
 
-function UsageAccessIntro() {
-  return <T>456code reads these from each agent, system-wide. Pick which agents to allow.</T>;
+function UsageAccessIntro({ coralOnly }: { readonly coralOnly: boolean }) {
+  return coralOnly ? (
+    <T>
+      456code reads only turns it recorded for Coral, not personal Coral session files. Pick which
+      instances to allow.
+    </T>
+  ) : (
+    <T>456code reads these from each agent, system-wide. Pick which agents to allow.</T>
+  );
 }
 
 function UsageAccessActions({ choices }: { readonly choices: UsageAccessChoices }) {
@@ -227,6 +234,7 @@ export function UsageAccessQuestion({
   readonly prompts: readonly UsageAccessPrompt[];
 }) {
   const choices = useUsageAccessChoices(prompts, () => {});
+  const coralOnly = prompts.length > 0 && prompts.every((prompt) => prompt.driver === "coral");
   return (
     <section
       aria-labelledby="usage-access-title"
@@ -237,7 +245,7 @@ export function UsageAccessQuestion({
           <UsageAccessTitle />
         </h2>
         <p className="text-sm text-muted-foreground">
-          <UsageAccessIntro />
+          <UsageAccessIntro coralOnly={coralOnly} />
         </p>
       </div>
       <UsageAccessRows
@@ -262,6 +270,7 @@ export function UsageAccessDialog({
   readonly onOpenChange: (open: boolean) => void;
 }) {
   const choices = useUsageAccessChoices(prompts, () => onOpenChange(false));
+  const coralOnly = prompts.length > 0 && prompts.every((prompt) => prompt.driver === "coral");
   return (
     <Dialog open onOpenChange={onOpenChange}>
       <DialogPopup className="max-w-md">
@@ -270,7 +279,7 @@ export function UsageAccessDialog({
             <UsageAccessTitle />
           </DialogTitle>
           <DialogDescription>
-            <UsageAccessIntro />
+            <UsageAccessIntro coralOnly={coralOnly} />
           </DialogDescription>
         </DialogHeader>
         <DialogPanel>

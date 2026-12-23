@@ -300,4 +300,66 @@ describe("usage pricing", () => {
       );
     }
   });
+
+  it("keeps local Coral aliases unpriced and uses only recorded cost for exact hosted Coral refs", () => {
+    const table = parseRateTable({
+      "claude-opus-5-5": rate(4e-6, 4e-7),
+      "anthropic/claude-opus-5-5": rate(4e-6, 4e-7),
+      "gpt-6-astra": rate(2e-6, 2e-7),
+      "openai/gpt-6-astra": rate(2e-6, 2e-7),
+    });
+    const overrides = createOverrideRateTable({
+      "claude-opus-5-5": { inputCostPerMillionTokens: 10, outputCostPerMillionTokens: 20 },
+      "anthropic/claude-opus-5-5": {
+        inputCostPerMillionTokens: 10,
+        outputCostPerMillionTokens: 20,
+      },
+    });
+    const coralRecord = (model: string, reportedCostUsd: number | null) => ({
+      ...record(model, reportedCostUsd),
+      provider: "coral" as const,
+    });
+
+    for (const localModel of [
+      "claude-opus-5-5",
+      "gpt-6-astra",
+      "claude-opus-5-5:latest",
+      "ollama/anthropic/claude-opus-5-5",
+      "Anthropic/claude-opus-5-5",
+      "anthropic/",
+      "openai/",
+    ]) {
+      expect(priceUsage(table, coralRecord(localModel, 12.5), overrides)).toEqual({
+        costUsd: 0,
+        costSource: "unpriced",
+        categoryCostUsd: null,
+        speedPremiumUsd: 0,
+      });
+      expect(cacheSavingsUsd(table, coralRecord(localModel, 12.5), overrides)).toBe(0);
+    }
+
+    for (const hostedModel of ["anthropic/claude-opus-5-5", "openai/gpt-6-astra"]) {
+      expect(priceUsage(table, coralRecord(hostedModel, 1.25), overrides)).toEqual({
+        costUsd: 1.25,
+        costSource: "providerReported",
+        categoryCostUsd: null,
+        speedPremiumUsd: 0,
+      });
+      expect(priceUsage(table, coralRecord(hostedModel, 0), overrides)).toEqual({
+        costUsd: 0,
+        costSource: "providerReported",
+        categoryCostUsd: null,
+        speedPremiumUsd: 0,
+      });
+      for (const missingCost of [null, -1]) {
+        expect(priceUsage(table, coralRecord(hostedModel, missingCost), overrides)).toEqual({
+          costUsd: 0,
+          costSource: "unpriced",
+          categoryCostUsd: null,
+          speedPremiumUsd: 0,
+        });
+      }
+      expect(cacheSavingsUsd(table, coralRecord(hostedModel, 1.25), overrides)).toBe(0);
+    }
+  });
 });

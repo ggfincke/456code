@@ -4386,6 +4386,165 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
       }),
   );
 
+  it.effect(
+    "keeps Coral implicit defaults local-only and requires exact Coral slugs on delegation",
+    () =>
+      Effect.gen(function* () {
+        const coralId = ProviderInstanceId.make("coral");
+        const coralDriver = ProviderDriverKind.make("coral");
+        const parentSelection: ModelSelection = {
+          instanceId: codexInstanceId,
+          model: "gpt-5.4",
+        };
+        const hostedOnlyProvider: ServerProvider = {
+          ...providerSnapshot({ instanceId: coralId, driver: coralDriver, model: "openai/gpt-5" }),
+          models: [
+            {
+              slug: "openai/gpt-5",
+              name: "gpt-5",
+              aliases: ["gpt-5"],
+              subProvider: "OpenAI",
+              isCustom: false,
+              isDefault: true,
+              capabilities: null,
+            },
+          ],
+        };
+        const mixedProvider: ServerProvider = {
+          ...hostedOnlyProvider,
+          models: [
+            ...hostedOnlyProvider.models,
+            {
+              slug: "gemma4:31b-mlx",
+              name: "gemma4:31b-mlx",
+              isCustom: false,
+              capabilities: null,
+            },
+          ],
+        };
+
+        const runDelegation = (input: {
+          readonly coralProvider: ServerProvider;
+          readonly target: Record<string, unknown>;
+          readonly settings?: NonNullable<Parameters<typeof layerOrchestratorMcp>[0]>["settings"];
+          readonly retry?: boolean;
+          readonly clientRequestId: string;
+        }) => {
+          const commands: Array<OrchestrationV2ServerCommand> = [];
+          const task = makeSubagent({
+            id: taskId,
+            threadId: parentThreadId,
+            childThreadId,
+            providerInstanceId: coralId,
+            driver: coralDriver,
+            model: "gemma4:31b-mlx",
+            status: "running",
+          });
+          return Effect.gen(function* () {
+            const service = yield* OrchestratorMcpService.OrchestratorMcpService;
+            const target = yield* decodeTarget(input.target).pipe(Effect.orDie);
+            yield* service.delegateTask(scope, {
+              task: "Review the change.",
+              target,
+              mode: "async",
+              clientRequestId: input.clientRequestId,
+            });
+            return (commands[0] as { modelSelection: ModelSelection }).modelSelection;
+          }).pipe(
+            Effect.provide(
+              layerOrchestratorMcp({
+                settings: input.settings ?? {},
+                providers: [
+                  providerSnapshot({
+                    instanceId: codexInstanceId,
+                    driver: ProviderDriverKind.make("codex"),
+                    model: parentSelection.model,
+                  }),
+                  input.coralProvider,
+                ],
+                adapterInstanceIds: [codexInstanceId, coralId],
+                wrapThreads: (real) =>
+                  ThreadManagementService.ThreadManagementService.of({
+                    ...real,
+                    hasReceipt: () => Effect.succeed(input.retry === true),
+                    assertProviderInstanceEnabled: () => Effect.void,
+                    getThreadRecords: (threadId) =>
+                      Effect.succeed(
+                        threadId === parentThreadId
+                          ? parentProjection(commands.length > 0 ? [task] : [], parentSelection)
+                          : childProjection,
+                      ),
+                    dispatch: (command) =>
+                      Effect.sync(() => {
+                        commands.push(command);
+                        return { sequence: 1, storedEvents: [subagentUpdatedEvent(1, task)] };
+                      }),
+                  }),
+              }),
+            ),
+            Effect.result,
+          );
+        };
+
+        // Implicit delegation to a hosted-only Coral instance (even starred or retried) refuses.
+        for (const attempt of [
+          { clientRequestId: "coral-hosted-implicit" },
+          {
+            clientRequestId: "coral-hosted-starred",
+            settings: { favorites: [{ provider: coralId, model: "openai/gpt-5" }] },
+          },
+          { clientRequestId: "coral-hosted-retry", retry: true },
+        ]) {
+          const outcome = yield* runDelegation({
+            coralProvider: hostedOnlyProvider,
+            target: { providerInstanceId: coralId },
+            ...attempt,
+          });
+          assert.strictEqual(outcome._tag, "Failure", attempt.clientRequestId);
+          if (outcome._tag === "Failure") {
+            assert.strictEqual(outcome.failure.code, "model_unavailable", attempt.clientRequestId);
+          }
+        }
+
+        // An unavailable local alias must not match a hosted model's stripped display name/alias.
+        const missingLocalAlias = yield* runDelegation({
+          coralProvider: hostedOnlyProvider,
+          target: { providerInstanceId: coralId, model: "gpt-5" },
+          clientRequestId: "coral-missing-local-alias",
+        });
+        assert.strictEqual(missingLocalAlias._tag, "Failure");
+        if (missingLocalAlias._tag === "Failure") {
+          assert.strictEqual(missingLocalAlias.failure.code, "model_unavailable");
+        }
+
+        // Explicit hosted slug is honored.
+        const explicitHosted = yield* runDelegation({
+          coralProvider: hostedOnlyProvider,
+          target: { providerInstanceId: coralId, model: "openai/gpt-5" },
+          clientRequestId: "coral-explicit-hosted",
+        });
+        assert.strictEqual(explicitHosted._tag, "Success");
+        if (explicitHosted._tag === "Success") {
+          assert.deepEqual(explicitHosted.success, { instanceId: coralId, model: "openai/gpt-5" });
+        }
+
+        // Implicit delegation with mixed hosted + local picks local even when hosted is starred/default.
+        const mixedImplicit = yield* runDelegation({
+          coralProvider: mixedProvider,
+          target: { providerInstanceId: coralId },
+          settings: { favorites: [{ provider: coralId, model: "openai/gpt-5" }] },
+          clientRequestId: "coral-mixed-implicit",
+        });
+        assert.strictEqual(mixedImplicit._tag, "Success");
+        if (mixedImplicit._tag === "Success") {
+          assert.deepEqual(mixedImplicit.success, {
+            instanceId: coralId,
+            model: "gemma4:31b-mlx",
+          });
+        }
+      }),
+  );
+
   it.effect("a task may pick the agent's own mode only from a full-access parent", () =>
     Effect.gen(function* () {
       const agentId = ProviderInstanceId.make("acp-agent");

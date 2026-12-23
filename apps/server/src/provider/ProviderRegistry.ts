@@ -267,7 +267,16 @@ export function upsertProviderWorkspaceSnapshot(
   };
 }
 
+const isCoralDriver = (provider: ServerProvider): boolean =>
+  provider.driver === ProviderDriverKind.make("coral");
+
 const shouldRetainMissingProviderModels = (provider: ServerProvider): boolean => {
+  if (isCoralDriver(provider)) {
+    // Coral reconciles per-backend staleness and authoritative empty catalogs itself;
+    // only retain cached models while the initial pre-probe placeholder is shown.
+    return provider.enabled && provider.status === "warning" && provider.version === null;
+  }
+
   if (provider.driver === ProviderDriverKind.make("acpRegistry")) {
     // Only completed ACP discovery provides nativeSessions and inventory; placeholder probes cannot establish auth for agents without sign-in.
     return !(
@@ -337,6 +346,12 @@ const mergeProviderModels = (
 
   if (shouldRetainMissingModels && nextModels.length === 0 && retainablePreviousModels.length > 0) {
     return retainablePreviousModels;
+  }
+
+  // Coral reconciles capabilities, digests, and defaults authoritatively per backend;
+  // never restore prior capabilities, missing models, or defaults across probes.
+  if (isCoralDriver(provider)) {
+    return nextModels;
   }
 
   const previousBySlug = new Map(previousModels.map((model) => [model.slug, model] as const));

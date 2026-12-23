@@ -7,6 +7,7 @@ import {
   OrchestrationV2DomainEvent,
   OrchestrationV2StoredEvent,
   type OrchestrationV2PlanArtifact,
+  type OrchestrationV2ProviderThread,
   type OrchestrationV2Run,
   type OrchestrationV2Subagent,
   type OrchestrationV2ThreadProjection,
@@ -31,6 +32,7 @@ import * as SqlError from "effect/sql/SqlError";
 
 import { AgentScope } from "@t3tools/shared/AgentScope";
 import { modelSelectionsEqual } from "@t3tools/shared/model";
+import { isStaleCoralContextUsage } from "@t3tools/shared/orchestrationV2Timeline";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
 import { UsageLimitResetFallback } from "../usage/UsageLimitSources.ts";
@@ -260,6 +262,14 @@ const isEndedProviderTurn = (status: OrchestrationV2ProviderTurn["status"]) =>
   status === "failed" ||
   status === "cancelled";
 
+const sameNativeThreadRef = (
+  left: OrchestrationV2ProviderThread["nativeThreadRef"],
+  right: OrchestrationV2ProviderThread["nativeThreadRef"],
+): boolean =>
+  left === null || right === null
+    ? left === right
+    : left.driver === right.driver && left.nativeId === right.nativeId;
+
 /**
  * A live question a running turn starts to wait on. Session-scoped requests (no turn) arrive
  * under the session's request permit and never block a steer, so they stay unlocked.
@@ -430,6 +440,9 @@ export const layer: Layer.Layer<
         // The projection keeps stored usage when an update omits it.
         ...(incoming.tokenUsage === undefined && stored.tokenUsage !== undefined
           ? { tokenUsage: stored.tokenUsage }
+          : {}),
+        ...(incoming.turnTokenUsage === undefined && stored.turnTokenUsage !== undefined
+          ? { turnTokenUsage: stored.turnTokenUsage }
           : {}),
       });
     });
@@ -678,11 +691,50 @@ export const layer: Layer.Layer<
                 }),
               ];
             case "provider_thread.updated": {
-              const threadId = input.event.providerThread.appThreadId ?? input.threadId;
+              const incoming = input.event.providerThread;
+              const threadId = incoming.appThreadId ?? input.threadId;
+              if (input.event.sessionScoped === true && incoming.driver === "coral") {
+                if (
+                  incoming.providerSessionId !== null &&
+                  incoming.providerSessionId !== input.providerSessionId
+                ) {
+                  return [];
+                }
+                const expectedSessionId = incoming.providerSessionId ?? input.providerSessionId;
+                const current = yield* projections
+                  .getThreadRecords(threadId, ["providerThreads"], {
+                    providerThreadIds: [incoming.id],
+                  })
+                  .pipe(
+                    Effect.catchTags({
+                      ProjectionStoreThreadNotFoundError: () => Effect.succeed(null),
+                    }),
+                  );
+                if (current === null) return [];
+                // A stale idle report from a retired Coral provider thread must not hijack the active thread.
+                if (
+                  incoming.ownerNodeId === null &&
+                  current.thread.activeProviderThreadId !== null &&
+                  current.thread.activeProviderThreadId !== incoming.id
+                ) {
+                  return [];
+                }
+                const stored = current.providerThreads[0];
+                if (
+                  stored === undefined ||
+                  stored.providerSessionId !== expectedSessionId ||
+                  ((stored.status === "error" || stored.status === "closed") &&
+                    incoming.status !== stored.status) ||
+                  !sameNativeThreadRef(stored.nativeThreadRef, incoming.nativeThreadRef) ||
+                  isStaleCoralContextUsage(stored.contextUsage, incoming.contextUsage)
+                ) {
+                  return [];
+                }
+              }
               const updated = yield* makeDomainEvent(input, {
                 type: "provider-thread.updated",
                 threadId,
-                payload: input.event.providerThread,
+                payload: incoming,
               });
               return input.event.retainedNativeTurnIds === undefined
                 ? [updated]
@@ -690,7 +742,7 @@ export const layer: Layer.Layer<
                     updated,
                     ...(yield* rollBackRewoundRuns(input, {
                       threadId,
-                      providerThreadId: input.event.providerThread.id,
+                      providerThreadId: incoming.id,
                       retainedNativeTurnIds: new Set(input.event.retainedNativeTurnIds),
                     })),
                   ];
@@ -962,9 +1014,25 @@ export const layer: Layer.Layer<
             }
             if (input.writeIfRunCurrent === undefined) {
               const update = events[0];
+              const ifProviderThreadMatches =
+                input.event.type === "provider_thread.updated" &&
+                input.event.sessionScoped === true &&
+                input.event.providerThread.driver === "coral"
+                  ? {
+                      threadId: input.event.providerThread.appThreadId ?? input.threadId,
+                      providerThreadId: input.event.providerThread.id,
+                      providerSessionId:
+                        input.event.providerThread.providerSessionId ?? input.providerSessionId,
+                      nativeThreadRef: input.event.providerThread.nativeThreadRef,
+                      requireActiveMainThread: input.event.providerThread.ownerNodeId === null,
+                      incomingContextUsage: input.event.providerThread.contextUsage,
+                      incomingStatus: input.event.providerThread.status,
+                    }
+                  : undefined;
               return yield* eventSink
                 .write({
                   ...(compareAtCommit && { skipUnchangedNode: true }),
+                  ...(ifProviderThreadMatches === undefined ? {} : { ifProviderThreadMatches }),
                   guardPendingRequestCancellations,
                   ...(input.commandId === undefined ? {} : { commandId: input.commandId }),
                   ...(input.event.type === "steer.updated" &&

@@ -1,5 +1,6 @@
 import {
   type ChatAttachment,
+  type CoralSessionInsights,
   type MessageId,
   type ModelSelection,
   type OrchestrationV2ConversationMessage,
@@ -79,7 +80,7 @@ import * as Struct from "effect/Struct";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as EffectAcpErrors from "effect-acp/errors";
-import type * as EffectAcpProtocol from "effect-acp/protocol";
+import * as EffectAcpProtocol from "effect-acp/protocol";
 import type * as EffectAcpSchema from "effect-acp/compat";
 
 import {
@@ -366,10 +367,12 @@ class AcpModelSelectionError extends Schema.TaggedError<AcpModelSelectionError>(
   "AcpModelSelectionError",
   {
     model: Schema.String,
+    detail: Schema.optional(Schema.String),
     cause: Schema.Defect(),
   },
 ) {
   override get message(): string {
+    if (this.detail) return this.detail;
     return `The agent did not accept the model "${this.model}". Choose another model for this provider, then retry.`;
   }
 }
@@ -406,6 +409,61 @@ function addAcpUsage(
     ...("value" in thought ? { thoughtTokens: thought.value } : {}),
     ...("value" in cachedRead ? { cachedReadTokens: cachedRead.value } : {}),
     ...("value" in cachedWrite ? { cachedWriteTokens: cachedWrite.value } : {}),
+  };
+}
+
+const encodeWrapper = Schema.encodeSync(Schema.fromJsonString(Schema.String));
+
+// The last cumulative observation survives a rejected prompt RPC. Never add
+// it to the response, which would count the same model calls twice.
+function observedUsage(
+  sample: CoralSessionInsights,
+  response: EffectAcpSchema.Usage | undefined,
+  status: OrchestrationV2ProviderTurn["status"],
+  hasSubagents: boolean,
+): TurnTokenUsage {
+  const turn = sample.turn!;
+  const partial = turn.partial;
+  const inputTokens =
+    partial && turn.inputTokens === undefined && !response?.inputTokens
+      ? undefined
+      : (response?.inputTokens ?? turn.inputTokens);
+  const outputTokens =
+    partial && turn.outputTokens === undefined && !response?.outputTokens
+      ? undefined
+      : (response?.outputTokens ?? turn.outputTokens);
+  const cachedInputTokens = response?.cachedReadTokens ?? turn.cachedInputTokens;
+  const cacheCreationTokens = response?.cachedWriteTokens ?? turn.cacheCreationTokens;
+  const cachePartial =
+    turn.cachePartial || (response !== undefined && response.inputTokens !== turn.inputTokens);
+  const reads = Math.min(cachedInputTokens ?? 0, inputTokens ?? 0);
+  const common = {
+    usageScope: "main_agent" as const,
+    hasSubagents,
+    models: [sample.model],
+    ...(!partial &&
+    turn.costUsd !== undefined &&
+    /^(?:openai|anthropic)\//.test(sample.model) &&
+    (!response ||
+      (response.inputTokens === turn.inputTokens && response.outputTokens === turn.outputTokens))
+      ? { coralCostUsd: turn.costUsd }
+      : {}),
+    cachePartial,
+    ...(cachedInputTokens === undefined || inputTokens === undefined
+      ? {}
+      : { cachedInputTokens: reads }),
+    ...(cacheCreationTokens === undefined || inputTokens === undefined
+      ? {}
+      : { cacheCreationTokens: Math.min(cacheCreationTokens, inputTokens - reads) }),
+    ...(sample.lastReply === undefined ? {} : { coralReply: sample.lastReply }),
+  };
+  if (!partial && status === "completed" && inputTokens !== undefined && outputTokens !== undefined)
+    return { ...common, usageStatus: "complete", inputTokens, outputTokens };
+  return {
+    ...common,
+    usageStatus: "partial",
+    ...(inputTokens === undefined ? {} : { inputTokens }),
+    ...(outputTokens === undefined ? {} : { outputTokens }),
   };
 }
 
@@ -524,6 +582,9 @@ export interface AcpAdapterFlavor {
     notification: EffectAcpSchema.SessionNotification,
   ) => EffectAcpSchema.SessionNotification;
   /** Extract provider-specific context usage while preserving the original session update. */
+  readonly readSessionInsights?: (
+    meta: Readonly<Record<string, unknown>> | null | undefined,
+  ) => CoralSessionInsights | undefined;
   readonly extractContextUsage?: (
     notification: EffectAcpSchema.SessionNotification,
   ) => ThreadTokenUsageSnapshot | undefined;
@@ -792,7 +853,10 @@ export interface AcpAdapterFlavor {
     readonly compact: (
       runtime: AcpSessionRuntime.AcpSessionRuntime["Service"],
       sessionId: string,
-    ) => Effect.Effect<void, EffectAcpErrors.AcpError>;
+    ) => Effect.Effect<
+      void | "saved" | "unchanged" | "cancelled" | "stale",
+      EffectAcpErrors.AcpError
+    >;
   };
   readonly runtimeHarness?: string;
   readonly compactInstructions?: (model: string) => boolean;
@@ -2118,6 +2182,9 @@ interface ActiveAcpTurn {
         readonly itemOrdinal: number;
       }
     | undefined;
+  sessionSample?: CoralSessionInsights;
+  coralChanges?: CoralSessionInsights["changes"];
+  manualCompact?: "saved" | "unchanged" | "cancelled" | "stale";
   contextUsage: ThreadTokenUsageSnapshot | null;
   nativeMetadata: OrchestrationV2ProviderThreadNativeMetadata | null;
   readonly tools: Map<string, AcpToolCallState & { readonly backgroundCommandTaskId?: string }>;
@@ -3094,6 +3161,11 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
         const unreadToolCalls = makeAcpUnreadToolCalls();
         // session/load replays history before activeSessionId names the loaded session.
         const loadingSessionId = yield* Ref.make<string | null>(null);
+        // Keep ordering independent of the display value, which standard updates may replace.
+        const insightRevisions = new Map<
+          string,
+          { runtime: number; generation: string; revision: number }
+        >();
         const contextUsageBySessionId = yield* Ref.make(
           new Map<string, ThreadTokenUsageSnapshot>(),
         );
@@ -8314,6 +8386,56 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           }
         });
 
+        const instructionStateFor = Effect.fnUntraced(function* (
+          threadId: ThreadId,
+          model: string,
+          policy: ProviderAdapter.ProviderAdapterRuntimePolicy,
+        ) {
+          const mcpSession = yield* mcpSessions.read(threadId);
+          const toolExposure = mcpToolExposureMode(flavor.deferMcpTools);
+          return {
+            compact: flavor.compactInstructions?.(model) ?? false,
+            interactionMode: policy.interactionMode,
+            hasT3Mcp: mcpSession !== undefined,
+            hasDeviceTools: mcpSession?.capabilities?.has("device") === true,
+            hasBrowserTools: mcpSession?.capabilities?.has("preview") === true,
+            ...(toolExposure === undefined ? {} : { toolExposure }),
+          } satisfies T3AcpInstructionState;
+        });
+        // Send only the serialized size. The composer measures the draft on the client.
+        const withWrapperEstimate = Effect.fnUntraced(function* (
+          sessionId: string,
+          usage: ThreadTokenUsageSnapshot,
+        ) {
+          const detail = usage.coral;
+          if (!detail?.budget) return usage;
+          const state = yield* instructionStateFor(
+            input.threadId,
+            detail.model,
+            latestRuntimePolicy,
+          );
+          const invalidated = (yield* Ref.get(compactionMarkers)).has(sessionId);
+          const previousState = (yield* Ref.get(promptInstructionStates)).get(sessionId);
+          const text = t3AcpPromptWithInstructions({
+            prompt: "",
+            state,
+            ...(invalidated || !previousState ? {} : { previousState }),
+          });
+          const runtimeText = buildRuntimeInstructions({
+            harness: flavor.runtimeHarness ?? driver,
+            compact: state.compact,
+            model: detail.model,
+            runtimePolicy: latestRuntimePolicy,
+          });
+          const suffix =
+            invalidated ||
+            (yield* Ref.get(promptRuntimeInstructions)).get(sessionId) !== runtimeText
+              ? "\n\n" + runtimeText
+              : "";
+          const wrapperBytes = Buffer.byteLength(encodeWrapper(text + suffix), "utf8") - 2;
+          return { ...usage, coral: { ...detail, wrapperBytes } };
+        });
+
         const handleSessionUpdate = Effect.fnUntraced(function* (
           notification: EffectAcpSchema.SessionNotification,
         ) {
@@ -8391,12 +8513,49 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             );
             if (stateEvent === undefined) return;
             if (stateEvent._tag === "UsageUpdated") {
-              yield* Ref.update(contextUsageBySessionId, (current) =>
-                new Map(current).set(notification.sessionId, stateEvent.usage),
-              );
-              if (context?.nativeThreadId === notification.sessionId) {
-                context.contextUsage = stateEvent.usage;
+              const sessionId = notification.sessionId;
+              let usage = stateEvent.usage;
+              const detail =
+                update.sessionUpdate === "usage_update"
+                  ? flavor.readSessionInsights?.(update._meta)
+                  : undefined;
+              if (detail !== undefined) {
+                const runtime = yield* Ref.get(runtimeCallbackGeneration);
+                const previous = insightRevisions.get(sessionId);
+                if (
+                  previous?.runtime === runtime &&
+                  (previous.generation !== detail.generation ||
+                    previous.revision >= detail.revision)
+                )
+                  return;
+                const active =
+                  context?.nativeThreadId === sessionId && !context.finalized ? context : undefined;
+                if (detail.turn && (!active || active.input.modelSelection.model !== detail.model))
+                  return;
+                insightRevisions.set(sessionId, {
+                  runtime,
+                  generation: detail.generation,
+                  revision: detail.revision,
+                });
+                const { wrapperBytes: _untrusted, ...observed } = detail;
+                usage = yield* withWrapperEstimate(sessionId, { ...usage, coral: observed });
+                if (active && detail.changes) active.coralChanges = detail.changes;
+                if (active && detail.turn) {
+                  active.sessionSample = { ...observed, lastReply: undefined };
+                } else if (
+                  active?.sessionSample &&
+                  detail.lastReply &&
+                  detail.answerRevision === active.sessionSample.revision &&
+                  detail.generation === active.sessionSample.generation &&
+                  detail.model === active.sessionSample.model
+                ) {
+                  active.sessionSample = { ...active.sessionSample, lastReply: detail.lastReply };
+                }
               }
+              yield* Ref.update(contextUsageBySessionId, (current) =>
+                new Map(current).set(sessionId, usage),
+              );
+              if (context?.nativeThreadId === sessionId) context.contextUsage = usage;
             } else {
               const metadata = yield* Ref.modify(nativeMetadataBySessionId, (current) => {
                 const merged = {
@@ -10856,7 +11015,8 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           runtimePolicy: ProviderAdapter.ProviderAdapterRuntimePolicy,
           unsetOptionDefaults: NonNullable<ModelSelection["options"]> = [],
         ) {
-          yield* Ref.set(activeSelection, null);
+          // A rejected atomic Coral change leaves the last confirmed selection usable for compact.
+          if (!flavor.readSessionInsights) yield* Ref.set(activeSelection, null);
           const requestedModel = flavor.resolveModelId?.(modelSelection) ?? modelSelection.model;
           // Invalid params is the agent refusing the value, and the runtime
           // raises the same code when the session's model option does not offer
@@ -10864,7 +11024,17 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           // own error.
           const rejectedModel = (error: EffectAcpErrors.AcpError) =>
             error._tag === "AcpRequestError" && error.code === -32602
-              ? new AcpModelSelectionError({ model: modelSelection.model, cause: error })
+              ? new AcpModelSelectionError({
+                  model: modelSelection.model,
+                  cause: error,
+                  ...(flavor.readSessionInsights
+                    ? {
+                        detail: error.errorMessage
+                          .replace(/^Invalid params:\s*/i, "")
+                          .slice(0, 512),
+                      }
+                    : {}),
+                })
               : error;
           const recordAppliedModel = (applied: string) =>
             Ref.update(activeSessionSetup, (setup) => {
@@ -11281,12 +11451,26 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             : {
                 // The prompt tap only captures usage for flavors that declared
                 // per-turn counters, so undeclared agents stay unavailable here.
-                turnTokenUsage: acpPerTurnPromptUsage(
-                  context.promptUsage,
-                  context.subagents.size > 0,
-                  status,
-                  flavor.geminiPromptUsage,
-                ),
+                ...(context.sessionSample?.turn ? { model: context.sessionSample.model } : {}),
+                turnTokenUsage: {
+                  ...(context.sessionSample?.turn
+                    ? observedUsage(
+                        context.sessionSample,
+                        context.promptUsage,
+                        status,
+                        context.subagents.size > 0,
+                      )
+                    : acpPerTurnPromptUsage(
+                        context.promptUsage,
+                        context.subagents.size > 0,
+                        status,
+                        flavor.geminiPromptUsage,
+                      )),
+                  ...(context.coralChanges ? { coralChanges: context.coralChanges } : {}),
+                  ...(flavor.compactSession && isCompactionMessage(context.input.message)
+                    ? { localCommand: true }
+                    : {}),
+                },
               }),
         });
 
@@ -11348,6 +11532,15 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
          * when the prompt settled first, so there is nothing to cancel.
          */
         const promptStillRunsAfterHold = Effect.fnUntraced(function* (context: ActiveAcpTurn) {
+          // Extension requests bypass runtime.prompt. Order Stop behind the outgoing
+          // compact request so the agent cannot drop an early cancellation.
+          if (flavor.compactSession && isCompactionMessage(context.input.message)) {
+            const queued = yield* Effect.raceFirst(
+              Deferred.await(context.promptDispatched).pipe(Effect.as(true)),
+              Deferred.await(context.completed).pipe(Effect.as(false)),
+            ).pipe(Effect.timeoutOption(ACP_STOP_CONFIRM_TIMEOUT_MS));
+            return Option.contains(queued, true);
+          }
           const hold = flavor.cancelAfterPromptStarts;
           if (hold === undefined) return true;
           if (yield* Deferred.isDone(context.promptStarted)) return true;
@@ -11496,6 +11689,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           }
           if (
             compactsContext &&
+            context.manualCompact === undefined &&
             isCompactCommand(context.input.message) &&
             settledStatus === "completed"
           ) {
@@ -11504,6 +11698,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           const now = yield* DateTime.now;
           if (
             compactsContext &&
+            context.manualCompact === undefined &&
             isCompactionMessage(context.input.message) &&
             settledStatus === "completed" &&
             !context.tools.keys().some((id) => id.startsWith("acp-compaction:"))
@@ -11580,6 +11775,13 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           const hadPendingBackgroundTasks =
             (context.input.providerThread.pendingBackgroundTasks?.length ?? 0) > 0 ||
             (previousProviderThread?.pendingBackgroundTasks?.length ?? 0) > 0;
+          if (context.contextUsage?.coral?.budget) {
+            const usage = yield* withWrapperEstimate(context.nativeThreadId, context.contextUsage);
+            context.contextUsage = usage;
+            yield* Ref.update(contextUsageBySessionId, (current) =>
+              new Map(current).set(context.nativeThreadId, usage),
+            );
+          }
           const updatedProviderThread: OrchestrationV2ProviderThread = {
             ...context.input.providerThread,
             providerSessionId: input.providerSessionId,
@@ -12290,16 +12492,11 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           turnInput: ProviderAdapter.ProviderAdapterTurnInput,
           sessionId: string,
         ) {
-          const mcpSession = yield* mcpSessions.read(turnInput.threadId);
-          const toolExposure = mcpToolExposureMode(flavor.deferMcpTools);
-          const instructionState = {
-            compact: flavor.compactInstructions?.(turnInput.modelSelection.model) ?? false,
-            interactionMode: turnInput.runtimePolicy.interactionMode,
-            hasT3Mcp: mcpSession !== undefined,
-            hasDeviceTools: mcpSession?.capabilities?.has("device") === true,
-            hasBrowserTools: mcpSession?.capabilities?.has("preview") === true,
-            ...(toolExposure === undefined ? {} : { toolExposure }),
-          } satisfies T3AcpInstructionState;
+          const instructionState = yield* instructionStateFor(
+            turnInput.threadId,
+            turnInput.modelSelection.model,
+            turnInput.runtimePolicy,
+          );
           const userText =
             flavor.rewriteUserText === undefined
               ? turnInput.message.text
@@ -12546,7 +12743,8 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                   // Grok cancels locally, refusals discard the prompt, and errors need a retry.
                   // Native compaction sends no prompt, and the compacted session needs the notes.
                   if (settle.compactSession !== undefined) {
-                    yield* markSessionCompacted(context.nativeThreadId);
+                    if (context.manualCompact === undefined)
+                      yield* markSessionCompacted(context.nativeThreadId);
                   } else if (
                     result.stopReason !== "cancelled" &&
                     result.stopReason !== "refusal" &&
@@ -12835,6 +13033,12 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             );
             const needsSessionActivation =
               (yield* Ref.get(activeSessionId)) !== requestedSessionId || restartAfterInterrupt;
+            const compactCurrent =
+              flavor.readSessionInsights !== undefined && isCompactionMessage(turnInput.message);
+            if (compactCurrent) {
+              const current = yield* Ref.get(activeSelection);
+              if (current !== null) turnInput = { ...turnInput, modelSelection: current };
+            }
             if (needsSessionActivation) {
               const activated = yield* activateSession(requestedSessionId, turnInput.threadId);
               yield* Ref.set(activeSessionId, activated.sessionId);
@@ -12854,6 +13058,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
               const configuredInteractionMode = yield* Ref.get(activeInteractionMode);
               if (
                 configuredSelection === null ||
+                (flavor.readSessionInsights !== undefined && !compactCurrent) ||
                 !modelSelectionsEqual(configuredSelection, turnInput.modelSelection) ||
                 configuredInteractionMode !== turnInput.runtimePolicy.interactionMode ||
                 (yield* Ref.get(configuredRuntimeMode)) !== turnInput.runtimePolicy.runtimeMode
@@ -13312,11 +13517,17 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                       () => runtime.prompt({ prompt: promptParts!.prompt }, promptOptions),
                       superseded,
                     )
-                  : Deferred.succeed(context.promptDispatched, undefined).pipe(
-                      Effect.andThen(compactSession.compact(runtime, requestedSessionId)),
-                      Effect.as({
-                        stopReason: "end_turn",
-                      } satisfies EffectAcpSchema.PromptResponse),
+                  : compactSession.compact(runtime, requestedSessionId).pipe(
+                      Effect.provideService(
+                        EffectAcpProtocol.AcpOutgoingQueued,
+                        context.promptDispatched,
+                      ),
+                      Effect.map((outcome) => {
+                        if (outcome) context.manualCompact = outcome;
+                        return {
+                          stopReason: outcome === "cancelled" ? "cancelled" : "end_turn",
+                        } satisfies EffectAcpSchema.PromptResponse;
+                      }),
                     ),
               {
                 generation: promptGeneration,
@@ -13329,18 +13540,28 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           },
           (effect, turnInput) =>
             effect.pipe(
-              Effect.mapError(
-                (cause) =>
-                  new ProviderAdapter.ProviderAdapterTurnStartError({
-                    driver,
-                    threadId: turnInput.threadId,
-                    providerThreadId: turnInput.providerThread.id,
-                    runId: turnInput.runId,
-                    cause,
-                    // The prompt is sent from a forked fiber, and its failures settle the turn
-                    // instead of reaching here, so no prompt was sent when this fails.
-                    ...(refusedWithSessionIntact(cause) ? { refusedBeforePrompt: true } : {}),
-                  }),
+              Effect.catch((cause) =>
+                Ref.get(activeSelection).pipe(
+                  Effect.flatMap((retained) =>
+                    Effect.fail(
+                      new ProviderAdapter.ProviderAdapterTurnStartError({
+                        driver,
+                        ...(flavor.readSessionInsights &&
+                        retained &&
+                        isAcpModelSelectionError(cause)
+                          ? { retainedSelection: retained }
+                          : {}),
+                        threadId: turnInput.threadId,
+                        providerThreadId: turnInput.providerThread.id,
+                        runId: turnInput.runId,
+                        cause,
+                        // The prompt is sent from a forked fiber, and its failures settle the turn
+                        // instead of reaching here, so no prompt was sent when this fails.
+                        ...(refusedWithSessionIntact(cause) ? { refusedBeforePrompt: true } : {}),
+                      }),
+                    ),
+                  ),
+                ),
               ),
             ),
         );
@@ -13864,7 +14085,11 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                   }
                   const providerThread =
                     threadInput.forceNewNativeThread && threadInput.existingProviderThread
-                      ? { ...created, id: threadInput.existingProviderThread.id }
+                      ? {
+                          ...created,
+                          id: threadInput.existingProviderThread.id,
+                          ...(flavor.readSessionInsights ? { contextUsage } : {}),
+                        }
                       : { ...created, contextUsage };
                   yield* Ref.update(providerThreadByNativeSessionId, (current) =>
                     new Map(current).set(sessionId, providerThread),
@@ -13957,9 +14182,15 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                     yield* Ref.set(activeInteractionMode, nextRuntimePolicy.interactionMode);
                   }
                   const now = yield* DateTime.now;
-                  return {
+                  const resumed = {
                     ...threadInput.providerThread,
                     providerSessionId: input.providerSessionId,
+                    ...(flavor.readSessionInsights
+                      ? {
+                          contextUsage:
+                            (yield* Ref.get(contextUsageBySessionId)).get(sessionId) ?? null,
+                        }
+                      : {}),
                     status: "idle" as const,
                     ...((restartAfterInterrupt || clearedPendingTasksSinceRestart) &&
                     (threadInput.providerThread.pendingBackgroundTasks?.length ?? 0) > 0
@@ -13967,6 +14198,12 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                       : {}),
                     updatedAt: now,
                   };
+                  if (flavor.readSessionInsights) {
+                    yield* Ref.update(providerThreadByNativeSessionId, (current) =>
+                      new Map(current).set(sessionId, resumed),
+                    );
+                  }
+                  return resumed;
                 }),
               );
             },

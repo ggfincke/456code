@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { ProviderInstanceId, type ModelCapabilities } from "@t3tools/contracts";
+import { ProviderDriverKind, ProviderInstanceId, type ModelCapabilities } from "@t3tools/contracts";
 
 import {
   applyClaudePromptEffortPrefix,
@@ -8,6 +8,8 @@ import {
   createModelSelection,
   getProviderOptionDescriptors,
   readCustomModelEntries,
+  resolveSelectableModel,
+  selectDefaultProviderModelSlug,
   modelSelectionsEqual,
   pickModelSelection,
   withImplicitFastModeDefault,
@@ -206,5 +208,41 @@ describe("withImplicitFastModeDefault", () => {
     expect(withImplicitFastModeDefault(caps, [{ id: "fastMode", value: true }])).toEqual([
       { id: "fastMode", value: true },
     ]);
+  });
+});
+
+describe("Coral model selection guards", () => {
+  const coral = ProviderDriverKind.make("coral");
+  const codex = ProviderDriverKind.make("codex");
+
+  it("requires exact slugs for Coral so an unavailable local name never routes to hosted", () => {
+    const hostedOnly = [
+      { slug: "openai/gpt-5", name: "gpt-5", aliases: ["gpt-5"] },
+      { slug: "anthropic/claude-sonnet-4-5", name: "claude-sonnet-4-5" },
+    ];
+    expect(resolveSelectableModel(coral, "gpt-5", hostedOnly)).toBeNull();
+    expect(resolveSelectableModel(coral, "GPT-5", hostedOnly)).toBeNull();
+    expect(resolveSelectableModel(coral, "claude-sonnet-4-5", hostedOnly)).toBeNull();
+    expect(resolveSelectableModel(coral, "openai/gpt-5", hostedOnly)).toBe("openai/gpt-5");
+    expect(resolveSelectableModel(coral, "OPENAI/gpt-5", hostedOnly)).toBeNull();
+
+    const withLocal = [{ slug: "gpt-5", name: "gpt-5" }, ...hostedOnly];
+    expect(resolveSelectableModel(coral, "gpt-5", withLocal)).toBe("gpt-5");
+    expect(resolveSelectableModel(coral, "openai/gpt-5", withLocal)).toBe("openai/gpt-5");
+
+    // Non-Coral providers keep case-insensitive display name and alias matching.
+    expect(resolveSelectableModel(codex, "GPT-5", hostedOnly)).toBe("openai/gpt-5");
+  });
+
+  it("keeps Coral implicit defaults local-only while preserving non-Coral defaults", () => {
+    const hostedOnly = [
+      { slug: "openai/gpt-5", subProvider: "OpenAI", isDefault: true },
+      { slug: "anthropic/claude-sonnet-4-5" },
+    ];
+    expect(selectDefaultProviderModelSlug(coral, hostedOnly)).toBeUndefined();
+    expect(selectDefaultProviderModelSlug(coral, [...hostedOnly, { slug: "gemma4:31b-mlx" }])).toBe(
+      "gemma4:31b-mlx",
+    );
+    expect(selectDefaultProviderModelSlug(codex, hostedOnly)).toBe("openai/gpt-5");
   });
 });
