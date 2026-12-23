@@ -59,6 +59,9 @@ export function readPromptUltrathink(prompt: string): PromptUltrathink {
 
 const SAVED_OPTION_LABELS: Readonly<Record<string, string | Msg>> = {
   agent: msg({ context: "model option name" })`Agent`,
+  "coral.contextProfile": msg({ context: "model option name" })`Context profile`,
+  "coral.effort": msg({ context: "model option name" })`Reasoning`,
+  "coral.thinking": msg({ context: "model option name" })`Thinking`,
   effort: msg({ context: "model option name" })`Effort`,
   reasoningEffort: msg("Reasoning effort"),
   variant: msg({ context: "model option name" })`Reasoning`,

@@ -20,6 +20,7 @@ import { weekdayShortLabel as sharedWeekdayShortLabel } from "@t3tools/client-ru
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { type M, mSource, getLocale, msg } from "gt-react";
 
+import { selectDefaultProviderModelSlug } from "@t3tools/shared/model";
 import {
   resolveProjectSettings,
   type LegacyProjectSettingsFields,
@@ -290,6 +291,7 @@ export function scheduledTaskDefaultModel(
   for (const selection of [configured, settings.defaultModelSelection]) {
     if (
       selection &&
+      selection.model.trim().length > 0 &&
       available.some(
         (entry) =>
           entry.instanceId === selection.instanceId &&
@@ -298,12 +300,14 @@ export function scheduledTaskDefaultModel(
     )
       return selection;
   }
-  const models = available.flatMap((entry) =>
-    entry.models
-      .filter((model) => !model.isLegacy)
-      .map((model) => ({ instanceId: entry.instanceId, model })),
-  );
-  const fallback = models.find(({ model }) => model.isDefault) ?? models[0];
+  const defaults = available.flatMap((entry) => {
+    const eligible = entry.models.filter((model) => !model.isLegacy);
+    const slug = selectDefaultProviderModelSlug(entry.driverKind, eligible);
+    const model =
+      slug === undefined ? undefined : eligible.find((candidate) => candidate.slug === slug);
+    return model ? [{ instanceId: entry.instanceId, model }] : [];
+  });
+  const fallback = defaults.find(({ model }) => model.isDefault) ?? defaults[0];
   return fallback ? { instanceId: fallback.instanceId, model: fallback.model.slug } : null;
 }
 

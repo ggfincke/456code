@@ -32,7 +32,11 @@ import {
 
 import {
   isCompatibleUsageContractVersion,
+  isCostUnknown,
   isModelCostUnknown,
+  isPeriodCostUnknown,
+  isProviderCostUnknown,
+  isUsageCostUnknown,
   type DailyTotals,
   type HourlyTotals,
   type MergedUsage,
@@ -103,6 +107,7 @@ import { UsageShareBar } from "./UsageShareBar";
 import {
   breakdownHourLabel,
   costTypeSegments,
+  hasIncompleteCacheCoverage,
   modelShare,
   nextModelSort,
   sortModels,
@@ -705,10 +710,46 @@ function UsageOverview({
   const breakdownModels = sortModels(merged.models, modelSort, metric);
   const sortBy = (column: ModelSortColumn) => setPickedModelSort(nextModelSort(modelSort, column));
   const breakdownPeak = breakdownModels.reduce(
-    (peak, model) => Math.max(peak, metric === "tokens" ? model.totalTokens : model.costUsd),
+    (peak, model) =>
+      Math.max(
+        peak,
+        metric === "tokens" ? model.totalTokens : isModelCostUnknown(model) ? 0 : model.costUsd,
+      ),
     0,
   );
   const rankedProviders = rankProvidersByMetric(activeProviders, merged.providers, metric);
+  const providerTotalsByKind = new Map(merged.providers.map((entry) => [entry.provider, entry]));
+  const allUsageUnpriced = isUsageCostUnknown(merged);
+  const incompleteCache = hasIncompleteCacheCoverage(merged.cacheCoverage);
+  const observedUncachedInput = Math.max(
+    0,
+    merged.uncachedInputTokens - merged.cacheCoverage.unknownInputTokens,
+  );
+  const cachedInputDisplay =
+    merged.cacheCoverage.completeRecords === 0 &&
+    merged.cacheCoverage.unknownRecords > 0 &&
+    merged.cachedInputTokens === 0
+      ? gt`Unknown`
+      : merged.cacheCoverage.partialRecords > 0 && merged.cachedInputTokens > 0
+        ? `${formatTokens(merged.cachedInputTokens, locale)}+`
+        : formatTokens(merged.cachedInputTokens, locale);
+  const uncachedInputDisplay =
+    merged.cacheCoverage.unknownInputTokens > 0 &&
+    observedUncachedInput === 0 &&
+    merged.cacheCoverage.completeRecords === 0 &&
+    merged.cacheCoverage.partialRecords === 0
+      ? gt`Unknown`
+      : formatTokens(observedUncachedInput, locale);
+  const cacheCoverageNote =
+    !incompleteCache || merged.records === 0
+      ? null
+      : merged.cacheCoverage.unknownInputTokens > 0 && merged.cacheCoverage.partialRecords > 0
+        ? gt`Cache split unknown for ${{ tokens: formatTokens(merged.cacheCoverage.unknownInputTokens, locale) }} input tokens (${{ unknown: formatCount(merged.cacheCoverage.unknownRecords, locale) }}/${{ total: formatCount(merged.records, locale) }} turns); ${{ partial: formatCount(merged.cacheCoverage.partialRecords, locale) }} partial.`
+        : merged.cacheCoverage.unknownInputTokens > 0
+          ? gt`Cache split unknown for ${{ tokens: formatTokens(merged.cacheCoverage.unknownInputTokens, locale) }} input tokens (${{ unknown: formatCount(merged.cacheCoverage.unknownRecords, locale) }}/${{ total: formatCount(merged.records, locale) }} turns).`
+          : merged.cacheCoverage.partialRecords > 0
+            ? gt`Cached input is a lower bound (${{ complete: formatCount(merged.cacheCoverage.completeRecords, locale) }}/${{ total: formatCount(merged.records, locale) }} turns with complete cache data).`
+            : null;
 
   return (
     <div aria-busy={loadingPartial} className="flex flex-col gap-6">
@@ -722,12 +763,15 @@ function UsageOverview({
           <div className="flex flex-col gap-1">
             <p
               className={cn(
-                "text-4xl font-semibold text-foreground tabular-nums",
+                "text-4xl font-semibold tabular-nums",
+                allUsageUnpriced && metric === "cost" ? "text-muted-foreground" : "text-foreground",
                 figureClass(loadingPartial),
               )}
             >
               {metric === "cost"
-                ? formatUsd(merged.costUsd, locale)
+                ? allUsageUnpriced
+                  ? gt`Unpriced`
+                  : formatUsd(merged.costUsd, locale)
                 : formatTokens(merged.totalTokens, locale)}
             </p>
             <p className="inline-flex items-center gap-1 text-xs text-muted-foreground">
@@ -741,9 +785,9 @@ function UsageOverview({
                     },
                   )}`}
                 </span>
-                {metric === "cost" && ` · ${gt`API estimate`}`}
+                {metric === "cost" && !allUsageUnpriced && ` · ${gt`API estimate`}`}
               </span>
-              {metric === "cost" && merged.costQuality.unpricedShare > 0 && (
+              {metric === "cost" && !allUsageUnpriced && merged.costQuality.unpricedShare > 0 && (
                 <Popover>
                   <PopoverTrigger
                     openOnHover
@@ -772,7 +816,8 @@ function UsageOverview({
           ) : null}
 
           {rankedProviders.map((provider) => {
-            const totals = merged.providers.find((entry) => entry.provider === provider);
+            const totals = providerTotalsByKind.get(provider);
+            const providerCostUnknown = totals !== undefined && isProviderCostUnknown(totals);
             const share = metric === "cost" ? (totals?.costShare ?? 0) : (totals?.tokenShare ?? 0);
             const providerSessions = totals?.sessions ?? 0;
             const formatted = formatCount(providerSessions, locale);
@@ -810,13 +855,16 @@ function UsageOverview({
                   <dd
                     className={cn(
                       "shrink-0 text-sm font-medium text-foreground tabular-nums",
+                      providerCostUnknown && metric === "cost" && "text-muted-foreground",
                       figureClass(providerLoading),
                     )}
                   >
                     {awaitingData
                       ? "-"
                       : metric === "cost"
-                        ? formatUsd(totals?.costUsd ?? 0, locale)
+                        ? providerCostUnknown
+                          ? gt`Unpriced`
+                          : formatUsd(totals?.costUsd ?? 0, locale)
                         : formatTokens(totals?.totalTokens ?? 0, locale)}
                   </dd>
                 </dl>
@@ -828,14 +876,24 @@ function UsageOverview({
                   )}
                 >
                   {metric === "cost"
-                    ? gt`${{ share: formatPercent(share, undefined, locale) }} of cost · ${{ tokens: formatTokens(totals?.totalTokens ?? 0, locale) }} ${plural(
-                        { n: Math.round(totals?.totalTokens ?? 0) },
-                        {
-                          one: "token",
-                          other: "tokens",
-                        },
-                      )}`
-                    : gt`${{ share: formatPercent(share, undefined, locale) }} of tokens · ${{ cost: formatUsd(totals?.costUsd ?? 0, locale) }}`}
+                    ? providerCostUnknown
+                      ? gt`${{ tokens: formatTokens(totals?.totalTokens ?? 0, locale) }} ${plural(
+                          { n: Math.round(totals?.totalTokens ?? 0) },
+                          {
+                            one: "token",
+                            other: "tokens",
+                          },
+                        )}`
+                      : gt`${{ share: formatPercent(share, undefined, locale) }} of cost · ${{ tokens: formatTokens(totals?.totalTokens ?? 0, locale) }} ${plural(
+                          { n: Math.round(totals?.totalTokens ?? 0) },
+                          {
+                            one: "token",
+                            other: "tokens",
+                          },
+                        )}`
+                    : providerCostUnknown
+                      ? gt`${{ share: formatPercent(share, undefined, locale) }} of tokens · Unpriced`
+                      : gt`${{ share: formatPercent(share, undefined, locale) }} of tokens · ${{ cost: formatUsd(totals?.costUsd ?? 0, locale) }}`}
                 </p>
               </div>
             );
@@ -878,15 +936,11 @@ function UsageOverview({
             label={gt`Processed tokens`}
             value={formatTokens(merged.totalTokens, locale)}
           />
-          <Metric
-            loading={loadingPartial}
-            label={gt`Cached input`}
-            value={formatTokens(merged.cachedInputTokens, locale)}
-          />
+          <Metric loading={loadingPartial} label={gt`Cached input`} value={cachedInputDisplay} />
           <Metric
             loading={loadingPartial}
             label={gt`Uncached input`}
-            value={formatTokens(merged.uncachedInputTokens, locale)}
+            value={uncachedInputDisplay}
           />
           <Metric
             loading={loadingPartial}
@@ -896,19 +950,26 @@ function UsageOverview({
           <Metric
             loading={loadingPartial}
             label={gt`Cache savings`}
-            value={formatUsd(merged.costQuality.cacheSavingsUsd, locale)}
+            value={
+              allUsageUnpriced
+                ? gt`Unpriced`
+                : formatUsd(merged.costQuality.cacheSavingsUsd, locale)
+            }
           />
         </dl>
+        {cacheCoverageNote !== null ? (
+          <p className="text-xs text-muted-foreground">{cacheCoverageNote}</p>
+        ) : null}
       </section>
 
-      {merged.totalTokens > 0 ? (
+      {merged.totalTokens > 0 && (metric === "tokens" || !allUsageUnpriced) ? (
         <section
           className={cn("grid gap-x-12 gap-y-8 lg:grid-cols-2", figureClass(loadingPartial))}
         >
           {metric === "tokens" ? (
             <UsageShareBar
               label={gt`Tokens by type`}
-              segments={tokenTypeSegments(merged)}
+              segments={tokenTypeSegments(merged, merged.cacheCoverage)}
               format={(value) => formatTokens(value, locale)}
             />
           ) : (
@@ -1007,7 +1068,12 @@ function UsageOverview({
               ) : (
                 breakdownModels.map((model, index) => {
                   const key = `${model.provider}:${model.model}`;
-                  const value = metric === "tokens" ? model.totalTokens : model.costUsd;
+                  const value =
+                    metric === "tokens"
+                      ? model.totalTokens
+                      : isModelCostUnknown(model)
+                        ? 0
+                        : model.costUsd;
                   const hasBar = value > 0 && breakdownPeak > 0;
                   const share = modelShare(model, metric === "tokens" ? "tokens" : "cost");
                   const rowFigures = figureClass(loadingProviders.has(model.provider));
@@ -1085,7 +1151,7 @@ function UsageOverview({
                     <T>Total</T>
                   </th>
                   <th className="py-2 pr-2 pl-4 text-right font-normal">
-                    <T>Tokens</T>
+                    {metric === "tokens" ? <T>Cost</T> : <T>Tokens</T>}
                   </th>
                 </tr>
               </thead>
@@ -1100,55 +1166,77 @@ function UsageOverview({
                     </td>
                   </tr>
                 ) : (
-                  breakdownPeriods.map((period) => (
-                    <tr
-                      key={"hourStart" in period ? period.hourStart : period.day}
-                      className="border-b border-border/50 transition-colors hover:bg-muted/50"
-                    >
-                      <td className="py-2 pl-2 text-foreground">
-                        {"hourStart" in period
-                          ? breakdownHourLabel(
-                              period.hourStart,
-                              hours,
-                              shownWindow.timeZone,
-                              hour12,
-                              locale,
-                            )
-                          : formatDayShort(
-                              period.day,
-                              locale,
-                              spansYears(days[0] ?? "", days.at(-1) ?? ""),
-                            )}
-                      </td>
-                      {activeProviders.map((provider) => (
+                  breakdownPeriods.map((period) => {
+                    const periodCostUnknown = isPeriodCostUnknown(period);
+                    return (
+                      <tr
+                        key={"hourStart" in period ? period.hourStart : period.day}
+                        className="border-b border-border/50 transition-colors hover:bg-muted/50"
+                      >
+                        <td className="py-2 pl-2 text-foreground">
+                          {"hourStart" in period
+                            ? breakdownHourLabel(
+                                period.hourStart,
+                                hours,
+                                shownWindow.timeZone,
+                                hour12,
+                                locale,
+                              )
+                            : formatDayShort(
+                                period.day,
+                                locale,
+                                spansYears(days[0] ?? "", days.at(-1) ?? ""),
+                              )}
+                        </td>
+                        {activeProviders.map((provider) => {
+                          const cell = period.byProvider.get(provider);
+                          const cellCostUnknown = cell !== undefined && isCostUnknown(cell);
+                          return (
+                            <td
+                              key={provider}
+                              className={cn(
+                                "py-2 pl-4 text-right text-muted-foreground tabular-nums",
+                                figureClass(loadingProviders.has(provider)),
+                              )}
+                            >
+                              {metric === "tokens"
+                                ? formatTokens(cell?.totalTokens ?? 0, locale)
+                                : cellCostUnknown
+                                  ? gt`Unpriced`
+                                  : formatUsd(cell?.costUsd ?? 0, locale)}
+                            </td>
+                          );
+                        })}
                         <td
-                          key={provider}
                           className={cn(
-                            "py-2 pl-4 text-right text-muted-foreground tabular-nums",
-                            figureClass(loadingProviders.has(provider)),
+                            "py-2 pl-4 text-right tabular-nums",
+                            metric === "cost" && periodCostUnknown
+                              ? "text-muted-foreground"
+                              : "text-foreground",
+                            figureClass(loadingPartial),
                           )}
                         >
-                          {formatUsd(period.byProvider.get(provider)?.costUsd ?? 0, locale)}
+                          {metric === "tokens"
+                            ? formatTokens(period.totalTokens, locale)
+                            : periodCostUnknown
+                              ? gt`Unpriced`
+                              : formatUsd(period.costUsd, locale)}
                         </td>
-                      ))}
-                      <td
-                        className={cn(
-                          "py-2 pl-4 text-right text-foreground tabular-nums",
-                          figureClass(loadingPartial),
-                        )}
-                      >
-                        {formatUsd(period.costUsd, locale)}
-                      </td>
-                      <td
-                        className={cn(
-                          "py-2 pr-2 pl-4 text-right text-muted-foreground tabular-nums",
-                          figureClass(loadingPartial),
-                        )}
-                      >
-                        {formatTokens(period.totalTokens, locale)}
-                      </td>
-                    </tr>
-                  ))
+                        <td
+                          className={cn(
+                            "py-2 pr-2 pl-4 text-right text-muted-foreground tabular-nums",
+                            figureClass(loadingPartial),
+                          )}
+                        >
+                          {metric === "tokens"
+                            ? periodCostUnknown
+                              ? gt`Unpriced`
+                              : formatUsd(period.costUsd, locale)
+                            : formatTokens(period.totalTokens, locale)}
+                        </td>
+                      </tr>
+                    );
+                  })
                 )}
               </tbody>
             </table>

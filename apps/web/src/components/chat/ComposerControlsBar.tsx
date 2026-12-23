@@ -2,8 +2,16 @@ import type { ChatComposerProps } from "./ChatComposer";
 import type { PromptUltrathink } from "./TraitsPicker";
 import type { ProviderInstanceEntry } from "../../providerInstances";
 import { type AppModelOption } from "../../modelSelection";
-import { useGT } from "gt-react";
+import { RegistryContext } from "@effect/atom-react";
+import { canonicalizeCoralModelSelection } from "@t3tools/shared/coralModelSettings";
+import { createModelSelection } from "@t3tools/shared/model";
+import { useGT, useMessages } from "gt-react";
 import { CircleAlertIcon } from "lucide-react";
+import { useContext } from "react";
+import { useComposerDraftStore } from "../../composerDraftStore";
+import { environmentThreadDetails } from "../../state/threads";
+import { stackedThreadToast, toastManager } from "../ui/toast";
+import { formatCoralModelFitWarning, getCoralModelFitMismatch } from "./coralModelFit";
 import { CompactComposerControlsMenu } from "./CompactComposerControlsMenu";
 import { ComposerControl } from "./ComposerControl";
 import {
@@ -17,6 +25,7 @@ import {
   type ProviderDriverKind,
   type ProviderInstanceId,
   type ProviderInteractionMode,
+  type ProviderOptionSelection,
   type RuntimeMode,
   type ServerProvider,
 } from "@t3tools/contracts";
@@ -162,9 +171,50 @@ export function ComposerControlsBar(props: {
   });
   const controlSize = composerControlsCollapsed ? "xs" : "sm";
   const gt = useGT();
+  const messages = useMessages();
+  const registry = useContext(RegistryContext);
   const applyThreadModelPick = useApplyThreadModelPick();
   const applyRouteThreadModelPick = useStableCallback(() => applyThreadModelPick(routeThreadRef));
-  const traitsInput = resolveComposerTraitsInput({
+  const handleCoralModelOptionsChange = (
+    nextOptions: ReadonlyArray<ProviderOptionSelection> | undefined,
+  ) => {
+    const candidateSelection = canonicalizeCoralModelSelection(
+      createModelSelection(selectedInstanceId, selectedModel, nextOptions),
+    );
+    const provider = providerInstanceEntries.find(
+      (entry) => entry.instanceId === selectedInstanceId,
+    )?.snapshot;
+    const projection = registry.get(
+      environmentThreadDetails.threadAtom(routeThreadRef),
+    )?.projection;
+    const mismatch = getCoralModelFitMismatch({
+      provider,
+      cwd: props.workspaceCwd,
+      projection,
+      currentSelection: selectedModelSelection,
+      targetSelection: candidateSelection,
+      isIdle: !isSendBusy,
+    });
+    if (mismatch !== null) {
+      toastManager.add(
+        stackedThreadToast({
+          type: "warning",
+          ...formatCoralModelFitWarning(mismatch, messages),
+        }),
+      );
+      return;
+    }
+    useComposerDraftStore
+      .getState()
+      .setProviderModelOptions(routeThreadRef, selectedProvider, nextOptions, {
+        instanceId: selectedInstanceId,
+        model: selectedModel,
+        persistSticky: true,
+      });
+    void applyRouteThreadModelPick();
+  };
+  const handleCoralModelOptionsChangeStable = useStableCallback(handleCoralModelOptionsChange);
+  const rawTraitsInput = resolveComposerTraitsInput({
     provider: selectedProvider,
     instanceId: selectedInstanceId,
     ...(routeKind === "server"
@@ -180,6 +230,24 @@ export function ComposerControlsBar(props: {
     onPromptEdit,
     planModeEnabled,
   });
+  const traitsInput =
+    rawTraitsInput &&
+    !("onModelOptionsChange" in rawTraitsInput) &&
+    selectedProvider === "coral" &&
+    routeKind === "server"
+      ? (() => {
+          const {
+            threadRef: _threadRef,
+            draftId: _draftId,
+            onDraftModelOptionsChange: _onDraftModelOptionsChange,
+            ...rest
+          } = rawTraitsInput;
+          return {
+            ...rest,
+            onModelOptionsChange: handleCoralModelOptionsChangeStable,
+          };
+        })()
+      : rawTraitsInput;
   const restingBlockDefs = showModeBlock
     ? [
         {

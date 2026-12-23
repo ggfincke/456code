@@ -148,7 +148,12 @@ export function UsagePriceOverrides({
         .filter((environment) =>
           selected.some((target) => target.environmentId === environment.environmentId),
         )
-        .flatMap((environment) => environment.summary?.buckets.map((bucket) => bucket.model) ?? []),
+        .flatMap(
+          (environment) =>
+            environment.summary?.buckets
+              .filter((bucket) => bucket.provider !== "coral")
+              .map((bucket) => bucket.model) ?? [],
+        ),
     ]),
   ].sort();
   const newModels = new Set(

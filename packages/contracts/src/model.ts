@@ -155,10 +155,14 @@ export const DEFAULT_TEXT_GENERATION_REASONING_EFFORT = "low";
 /** Let Muse pick the account's default model. Never send this ID to Muse. */
 export const MUSE_DEFAULT_MODEL = "default";
 
+export const CORAL_THINKING_CONFIG_ID = "coral.thinking";
+export const CORAL_CONTEXT_PROFILE_CONFIG_ID = "coral.contextProfile";
+export const CORAL_OPTION_AUTO_VALUE = "auto";
+
 export const DEFAULT_MODEL_BY_PROVIDER: Partial<Record<ProviderDriverKind, string>> = {
   [CODEX_DRIVER_KIND]: DEFAULT_MODEL,
   [CLAUDE_DRIVER_KIND]: "claude-opus-5-6",
-  [ProviderDriverKind.make("coral")]: "qwen3.8:27b-mlx",
+  [ProviderDriverKind.make("coral")]: "",
   [MUSE_DRIVER_KIND]: MUSE_DEFAULT_MODEL,
   [ACP_REGISTRY_DRIVER_KIND]: "default",
   [OPENCODE_DRIVER_KIND]: "openai/gpt-5",

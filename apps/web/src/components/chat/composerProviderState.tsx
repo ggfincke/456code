@@ -6,10 +6,15 @@ import {
   type OrchestrationV2ReportedFastMode,
   type ProviderDriverKind,
   type ProviderInstanceId,
+  type ProviderOptionDescriptor,
   type ProviderOptionSelection,
   type ScopedThreadRef,
   type ServerProviderModel,
 } from "@t3tools/contracts";
+import {
+  canonicalizeCoralOptionSelections,
+  isCoralModelOptionId,
+} from "@t3tools/shared/coralModelSettings";
 import {
   buildExplicitProviderOptionSelectionsFromDescriptors,
   getProviderOptionCurrentValue,
@@ -81,6 +86,30 @@ function resolveComposerOptionSelections(
   return { caps, selections: withImplicitFastModeDefault(caps, modelOptions) };
 }
 
+function resolveCoralDispatchOptions(
+  descriptors: ReadonlyArray<ProviderOptionDescriptor>,
+  selections: ReadonlyArray<ProviderOptionSelection> | null | undefined,
+): ReadonlyArray<ProviderOptionSelection> | undefined {
+  const canonical = canonicalizeCoralOptionSelections(selections);
+  if (!canonical) return undefined;
+  // Preserve explicit Coral settings before details resolve or when a saved value is unavailable,
+  // so Coral validates and rejects incompatible settings at dispatch instead of silently stripping.
+  const nonCoral = canonical.filter((option) => !isCoralModelOptionId(option.id));
+  if (nonCoral.length === 0) return canonical;
+  const normalizedNonCoral = buildExplicitProviderOptionSelectionsFromDescriptors(
+    descriptors,
+    nonCoral,
+  );
+  const keptNonCoralIds = new Set(normalizedNonCoral?.map((option) => option.id));
+  const merged = canonical.flatMap((option) => {
+    if (isCoralModelOptionId(option.id)) return [option];
+    if (!keptNonCoralIds.has(option.id)) return [];
+    const normalized = normalizedNonCoral?.find((candidate) => candidate.id === option.id);
+    return normalized ? [normalized] : [];
+  });
+  return merged.length > 0 ? merged : undefined;
+}
+
 export function getComposerProviderState(input: ComposerProviderStateInput): ComposerProviderState {
   const {
     provider,
@@ -95,11 +124,16 @@ export function getComposerProviderState(input: ComposerProviderStateInput): Com
       const preservedOptions = modelOptions?.filter(
         (option) => planModeEnabled || option.id !== "agent" || option.value !== "plan",
       );
+      const dispatchOptions =
+        provider === "coral"
+          ? canonicalizeCoralOptionSelections(preservedOptions)
+          : preservedOptions && preservedOptions.length > 0
+            ? preservedOptions
+            : undefined;
       return {
         provider,
         promptEffort: null,
-        modelOptionsForDispatch:
-          preservedOptions && preservedOptions.length > 0 ? preservedOptions : undefined,
+        modelOptionsForDispatch: dispatchOptions,
       };
     }
   }
@@ -121,13 +155,14 @@ export function getComposerProviderState(input: ComposerProviderStateInput): Com
     (primarySelectDescriptor?.promptInjectedValues?.length ?? 0) > 0 &&
     promptInjectionState === "ultrathink";
 
+  const modelOptionsForDispatch =
+    provider === "coral"
+      ? resolveCoralDispatchOptions(descriptors, selections)
+      : buildExplicitProviderOptionSelectionsFromDescriptors(descriptors, selections);
   return {
     provider,
     promptEffort,
-    modelOptionsForDispatch: buildExplicitProviderOptionSelectionsFromDescriptors(
-      descriptors,
-      selections,
-    ),
+    modelOptionsForDispatch,
     ...(ultrathinkActive
       ? {
           composerFrameClassName: "ultrathink-frame",

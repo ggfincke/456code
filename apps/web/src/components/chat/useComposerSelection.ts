@@ -1,8 +1,14 @@
+import { RegistryContext } from "@effect/atom-react";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import type { UnifiedSettings } from "@t3tools/contracts";
+import {
+  canonicalizeCoralModelSelection,
+  canonicalizeCoralOptionSelections,
+  lookupThreadModelSettings,
+} from "@t3tools/shared/coralModelSettings";
 import { createModelSelection, normalizeSelectionOptions } from "@t3tools/shared/model";
 import { useMessages } from "gt-react";
-import type { Dispatch } from "react";
+import { type Dispatch, type SetStateAction, useContext } from "react";
 import type { ComposerThreadTarget, DraftSessionState } from "../../composerDraftStore";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { useApplyThreadModelPick } from "./useApplyThreadModelPick";
@@ -16,9 +22,11 @@ import {
   RuntimeMode,
 } from "@t3tools/contracts";
 import type { deriveThreadStructureRuntime } from "@t3tools/client-runtime/state/thread-execution";
-import { type SetStateAction } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { toastManager } from "../ui/toast";
+import { environmentProjects } from "../../state/projects";
+import { environmentThreadDetails } from "../../state/threads";
+import { stackedThreadToast, toastManager } from "../ui/toast";
+import { formatCoralModelFitWarning, getCoralModelFitMismatch } from "./coralModelFit";
 import { resolveAppModelSelectionForInstance } from "../../modelSelection";
 import {
   draftModelSelectionApplies,
@@ -93,6 +101,7 @@ export function useComposerSelection(input: ComposerSelectionInput) {
   } = input;
   const messages = useMessages();
   const navigate = useNavigate();
+  const registry = useContext(RegistryContext);
   const setStickyComposerModelSelection = useComposerDraftStore(
     (store) => store.setStickyModelSelection,
   );
@@ -225,27 +234,68 @@ export function useComposerSelection(input: ComposerSelectionInput) {
       if (options?.focusComposer !== false) scheduleComposerFocus();
       return;
     }
-    const rememberedOptions =
-      useComposerDraftStore.getState().stickyOptionsByModelByProvider[instanceId]?.[resolvedModel];
     const threadSelection = activeThread.modelSelection;
-    // This pick replaces the stored options, so the thread's own model carries them over.
-    const pickOptions =
-      rememberedOptions !== undefined && rememberedOptions.length > 0
-        ? rememberedOptions
-        : threadSelection.instanceId === instanceId &&
-            entry !== undefined &&
-            isSameModel(
-              { providers: providerStatuses, selectedProvider: entry.driver, settings },
-              threadSelection,
-              { instanceId, model: resolvedModel },
-            )
-          ? threadSelection.options
+    let pickOptions: ModelSelection["options"];
+    let explicitEmptyCoralReset = false;
+    if (resolvedDriverKind === "coral") {
+      // Coral options are strictly scoped to thread + providerInstanceId + exact model.
+      const draftOptionsByProvider = storedDraft?.modelOptionsByModelByProvider;
+      const draftByModel =
+        draftOptionsByProvider !== undefined && Object.hasOwn(draftOptionsByProvider, instanceId)
+          ? draftOptionsByProvider[instanceId]
           : undefined;
-    const nextModelSelection = normalizeSelectionOptions(
-      createModelSelection(instanceId, resolvedModel, pickOptions),
-      entry?.driver,
-      entry?.models.find((candidate) => candidate.slug === resolvedModel)?.capabilities,
-    );
+      if (draftByModel !== undefined && Object.hasOwn(draftByModel, resolvedModel)) {
+        pickOptions = canonicalizeCoralOptionSelections(draftByModel[resolvedModel]);
+        explicitEmptyCoralReset = pickOptions === undefined;
+      } else {
+        const serverModelSettings =
+          !isLocalDraftThread && typeof composerDraftTarget !== "string"
+            ? registry.get(environmentThreadDetails.threadAtom(composerDraftTarget))?.projection
+                .thread.modelSettings
+            : undefined;
+        const savedServerOptions = lookupThreadModelSettings(
+          serverModelSettings,
+          instanceId,
+          resolvedModel,
+        );
+        pickOptions =
+          savedServerOptions !== undefined
+            ? savedServerOptions
+            : threadSelection.instanceId === instanceId && threadSelection.model === resolvedModel
+              ? canonicalizeCoralOptionSelections(threadSelection.options)
+              : undefined;
+      }
+    } else {
+      const rememberedOptions =
+        useComposerDraftStore.getState().stickyOptionsByModelByProvider[instanceId]?.[
+          resolvedModel
+        ];
+      // This pick replaces the stored options, so the thread's own model carries them over.
+      pickOptions =
+        rememberedOptions !== undefined && rememberedOptions.length > 0
+          ? rememberedOptions
+          : threadSelection.instanceId === instanceId &&
+              entry !== undefined &&
+              isSameModel(
+                { providers: providerStatuses, selectedProvider: entry.driver, settings },
+                threadSelection,
+                { instanceId, model: resolvedModel },
+              )
+            ? threadSelection.options
+            : undefined;
+    }
+    const nextModelSelection: ModelSelection =
+      resolvedDriverKind === "coral"
+        ? explicitEmptyCoralReset
+          ? { instanceId, model: resolvedModel, options: [] }
+          : canonicalizeCoralModelSelection(
+              createModelSelection(instanceId, resolvedModel, pickOptions),
+            )
+        : normalizeSelectionOptions(
+            createModelSelection(instanceId, resolvedModel, pickOptions),
+            entry?.driver,
+            entry?.models.find((candidate) => candidate.slug === resolvedModel)?.capabilities,
+          );
     const modelChangeBlockReason = getStartedThreadModelChangeBlockReason(
       {
         hasStartedSession: activeRuntime !== null,
@@ -264,6 +314,43 @@ export function useComposerSelection(input: ComposerSelectionInput) {
       });
       if (options?.focusComposer !== false) scheduleComposerFocus();
       return;
+    }
+    if (
+      resolvedDriverKind === "coral" &&
+      !isLocalDraftThread &&
+      typeof composerDraftTarget !== "string"
+    ) {
+      const projection = registry.get(
+        environmentThreadDetails.threadAtom(composerDraftTarget),
+      )?.projection;
+      const cwd =
+        activeThread.worktreePath ??
+        registry
+          .get(environmentProjects.projectsAtom)
+          .find(
+            (project) =>
+              project.environmentId === activeThread.environmentId &&
+              project.id === activeThread.projectId,
+          )?.workspaceRoot ??
+        null;
+      const coralModelFitMismatch = getCoralModelFitMismatch({
+        provider: entry,
+        cwd,
+        projection,
+        currentSelection: shownSelection,
+        targetSelection: nextModelSelection,
+        isIdle: activeRuntime?.activeRunId == null,
+      });
+      if (coralModelFitMismatch !== null) {
+        toastManager.add(
+          stackedThreadToast({
+            type: "warning",
+            ...formatCoralModelFitWarning(coralModelFitMismatch, messages),
+          }),
+        );
+        if (options?.focusComposer !== false) scheduleComposerFocus();
+        return;
+      }
     }
     setComposerDraftModelSelection(composerDraftTarget, nextModelSelection, {
       explicit: true,

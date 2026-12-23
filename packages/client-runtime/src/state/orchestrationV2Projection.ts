@@ -22,6 +22,7 @@ import {
 import {
   createOrchestrationV2TurnItemVisibility,
   isOrchestrationV2TurnItemVisible,
+  mergeCoralProviderThreadUpdate,
   withPreviousProviderTurnUsage,
 } from "@t3tools/shared/orchestrationV2Timeline";
 
@@ -455,16 +456,18 @@ export function applyOrchestrationV2ProjectionEvent(
           (session) => session.id !== event.payload.providerSessionId,
         ),
       };
-    case "provider-thread.updated":
+    case "provider-thread.updated": {
+      const previous = base.providerThreads.find((thread) => thread.id === event.payload.id);
+      const merged = mergeCoralProviderThreadUpdate(previous, event.payload);
       return {
         ...base,
         thread:
-          event.payload.appThreadId === base.thread.id &&
-          !isQueuedProviderThreadPlaceholder(event.payload)
-            ? { ...base.thread, activeProviderThreadId: event.payload.id }
+          merged.appThreadId === base.thread.id && !isQueuedProviderThreadPlaceholder(merged)
+            ? { ...base.thread, activeProviderThreadId: merged.id }
             : base.thread,
-        providerThreads: upsertEntity(base.providerThreads, event.payload),
+        providerThreads: upsertEntity(base.providerThreads, merged),
       };
+    }
     case "provider-turn.updated":
       return {
         ...base,

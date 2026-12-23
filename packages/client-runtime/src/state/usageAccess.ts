@@ -81,6 +81,8 @@ export function usageAccessReadsLabel(driver: string, resolve: M = mSource): str
       return resolve(msg("Session history and sign-in"));
     case "opencode":
       return resolve(msg("Usage database and Go key"));
+    case "coral":
+      return resolve(msg("456code-recorded turns"));
     default:
       return resolve(msg("Session history"));
   }

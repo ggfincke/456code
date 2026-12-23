@@ -469,7 +469,7 @@ function isLoadKeyFor(
   providerThread: Parameters<typeof providerThreadRuntimeKey>[0],
 ): boolean {
   return (
-    loadKey === undefined ||
+    loadKey !== undefined &&
     (JSON.parse(loadKey) as { providerThread: string }).providerThread ===
       providerThreadRuntimeKey(providerThread)
   );
@@ -2656,11 +2656,10 @@ export const layerWithOptions = (
                   }
                   const idleThreadUnloads = new Map(latest.idleThreadUnloads);
                   idleThreadUnloads.delete(input.providerThreadId);
+                  const loadedKey = latest.loadedProviderThreadKeyByThread.get(input.threadId);
                   // A native thread a fresh session replaced is not what the app thread has loaded.
-                  const isCurrent = isLoadKeyFor(
-                    latest.loadedProviderThreadKeyByThread.get(input.threadId),
-                    pending.providerThread,
-                  );
+                  const isCurrent =
+                    loadedKey === undefined || isLoadKeyFor(loadedKey, pending.providerThread);
                   const loadedProviderThreadKeyByThread = new Map(
                     latest.loadedProviderThreadKeyByThread,
                   );
@@ -3366,9 +3365,31 @@ export const layerWithOptions = (
           }),
         );
 
-      const startEventPump = (entry: LiveSessionEntry, sessionClosed: Deferred.Deferred<void>) => {
+      const startEventPump = Effect.fn("ProviderSessionManager.startEventPump")((
+        entry: LiveSessionEntry,
+        sessionClosed: Deferred.Deferred<void>,
+      ) => {
         let stoppedByProvider = false;
         let lastSessionStatus = entry.runtime.providerSession.status;
+        const lastCoralInsightsByProviderThread = new Map<
+          ProviderThreadId,
+          { readonly generation: string; readonly revision: number }
+        >();
+        const recordCoralInsights = (providerThread: OrchestrationV2ProviderThread) => {
+          const coral = providerThread.contextUsage?.coral;
+          if (coral === undefined) return;
+          const previous = lastCoralInsightsByProviderThread.get(providerThread.id);
+          if (
+            previous === undefined ||
+            previous.generation !== coral.generation ||
+            coral.revision > previous.revision
+          ) {
+            lastCoralInsightsByProviderThread.set(providerThread.id, {
+              generation: coral.generation,
+              revision: coral.revision,
+            });
+          }
+        };
         const retryStalls = makeRetryStallWatch(entry);
         return entry.runtime.events.pipe(
           // Several adapters never end their event stream, and a parked pump retains the whole session.
@@ -3445,23 +3466,33 @@ export const layerWithOptions = (
               ),
               Effect.andThen(
                 Effect.gen(function* () {
+                  let clearedMatchingLoadKey = false;
                   if (
                     event.type === "provider_thread.updated" &&
                     event.providerThread.status === "error"
                   ) {
                     const threadId = event.providerThread.appThreadId;
-                    yield* Ref.update(sessions, (sessions) => {
+                    clearedMatchingLoadKey = yield* Ref.modify(sessions, (sessions) => {
                       const key = sessionKey(entry.runtime.providerSessionId);
                       const latest = sessions.get(key);
-                      if (latest?.runtime !== entry.runtime || threadId === null) return sessions;
+                      if (latest?.runtime !== entry.runtime || threadId === null) {
+                        return [false, sessions] as const;
+                      }
+                      const loadedKey = latest.loadedProviderThreadKeyByThread.get(threadId);
+                      if (!isLoadKeyFor(loadedKey, event.providerThread)) {
+                        return [false, sessions] as const;
+                      }
                       const loadedProviderThreadKeyByThread = new Map(
                         latest.loadedProviderThreadKeyByThread,
                       );
                       loadedProviderThreadKeyByThread.delete(threadId);
-                      return new Map(sessions).set(key, {
-                        ...latest,
-                        loadedProviderThreadKeyByThread,
-                      });
+                      return [
+                        true,
+                        new Map(sessions).set(key, {
+                          ...latest,
+                          loadedProviderThreadKeyByThread,
+                        }),
+                      ] as const;
                     });
                   }
                   // Requests and recovered background commands can arrive before a run subscribes.
@@ -3479,6 +3510,35 @@ export const layerWithOptions = (
                           !current.attachedThreadIds.has(threadId))
                       )
                         return;
+                      if (
+                        event.type === "provider_thread.updated" &&
+                        event.providerThread.driver === "coral" &&
+                        event.sessionScoped === true
+                      ) {
+                        const loadedKey = current.loadedProviderThreadKeyByThread.get(threadId);
+                        if (
+                          (event.providerThread.providerSessionId !== null &&
+                            event.providerThread.providerSessionId !==
+                              entry.runtime.providerSessionId) ||
+                          (!clearedMatchingLoadKey &&
+                            !isLoadKeyFor(loadedKey, event.providerThread))
+                        ) {
+                          return;
+                        }
+                        const incomingCoral = event.providerThread.contextUsage?.coral;
+                        const lastCoral = lastCoralInsightsByProviderThread.get(
+                          event.providerThread.id,
+                        );
+                        if (
+                          incomingCoral !== undefined &&
+                          lastCoral !== undefined &&
+                          incomingCoral.generation === lastCoral.generation &&
+                          incomingCoral.revision < lastCoral.revision
+                        ) {
+                          return;
+                        }
+                        recordCoralInsights(event.providerThread);
+                      }
                       yield* providerEventIngestor
                         .ingestNormalized({
                           providerSessionId: entry.runtime.providerSessionId,
@@ -3499,6 +3559,12 @@ export const layerWithOptions = (
                         );
                     }).pipe(entry.requestEventPermit.withPermits(1));
                   } else {
+                    if (
+                      event.type === "provider_thread.updated" &&
+                      event.providerThread.driver === "coral"
+                    ) {
+                      recordCoralInsights(event.providerThread);
+                    }
                     yield* publishToSubscribers(entry.eventSubscribers, event);
                   }
                   yield* releaseLiveOutput;
@@ -3570,7 +3636,7 @@ export const layerWithOptions = (
           ),
           Effect.forkIn(layerScope),
         );
-      };
+      });
 
       // A reconfigured instance stops its processes; a cached session on it would fail every turn.
       const releaseWhenRetired = Effect.fn("ProviderSessionManager.releaseWhenRetired")(function* (

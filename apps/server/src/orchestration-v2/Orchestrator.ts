@@ -95,6 +95,13 @@ import {
 } from "@t3tools/contracts";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import { threadToolOverridesEqual } from "@t3tools/shared/agentTools";
+import {
+  applyAppThreadModelSelection,
+  canonicalizeCoralModelSelection,
+  initialThreadModelSettings,
+  reduceAppThreadModelSelection,
+  type ReducedAppThreadModelSelection,
+} from "@t3tools/shared/coralModelSettings";
 import { modelSelectionsEqual } from "@t3tools/shared/model";
 import { countProjectMonogramGraphemes } from "@t3tools/shared/projectMonogram";
 import { expandAssistantCitationsForProvider } from "@t3tools/shared/assistantCitations";
@@ -1940,6 +1947,17 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         };
 
   /** The driver when this provider runs `/goal` natively, else undefined. */
+  const isCoralProviderInstance = Effect.fn("Orchestrator.isCoralProviderInstance")(function* (
+    providerInstanceId: ProviderInstanceId,
+  ) {
+    if (providerAdapters.getMetadata !== undefined) {
+      const metadata = yield* Effect.option(providerAdapters.getMetadata(providerInstanceId));
+      if (Option.isSome(metadata)) return metadata.value.driver === "coral";
+    }
+    const adapter = yield* Effect.option(providerAdapters.get(providerInstanceId));
+    return Option.isSome(adapter) && adapter.value.driver === "coral";
+  });
+
   const goalDriverFor = Effect.fn("Orchestrator.goalDriverFor")(function* (
     command: Pick<OrchestrationV2ServerCommand, "commandId" | "type">,
     providerInstanceId: ProviderInstanceId,
@@ -3611,9 +3629,15 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       const detachReason = freshContext
         ? FRESH_CONTEXT_DETACH_REASON
         : "Provider or model selection changed.";
+      // Coral queued runs use their captured snapshot without overwriting newer Coral thread state.
+      const preserveCoralThreadSelection =
+        selectionChanged &&
+        ((yield* isCoralProviderInstance(queuedRun.modelSelection.instanceId)) ||
+          (queuedRun.modelSelection.instanceId !== projection.thread.providerInstanceId &&
+            (yield* isCoralProviderInstance(projection.thread.providerInstanceId))));
       yield* writeSystemEvents(
         [
-          ...(selectionChanged
+          ...(selectionChanged && !preserveCoralThreadSelection
             ? [
                 {
                   type:
@@ -4609,6 +4633,16 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       (yield* serverSettings.getSettings.pipe(Effect.orDie)).threadGroupsEnabled
         ? command.group
         : undefined;
+    const isCoralInitialSelection = yield* isCoralProviderInstance(
+      command.modelSelection.instanceId,
+    );
+    const initialModelSelection = isCoralInitialSelection
+      ? canonicalizeCoralModelSelection(command.modelSelection)
+      : command.modelSelection;
+    const initialModelSettings = initialThreadModelSettings(
+      initialModelSelection,
+      isCoralInitialSelection,
+    );
     const thread: OrchestrationV2AppThread = {
       createdBy: command.createdBy,
       creationSource: command.creationSource,
@@ -4616,8 +4650,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       projectId: command.projectId,
       title: command.title,
       ...(command.titleRenamed === true ? { titleRenamed: true } : {}),
-      providerInstanceId: command.modelSelection.instanceId,
-      modelSelection: command.modelSelection,
+      providerInstanceId: initialModelSelection.instanceId,
+      modelSelection: initialModelSelection,
+      ...(initialModelSettings === undefined ? {} : { modelSettings: initialModelSettings }),
       runtimeMode: command.runtimeMode,
       interactionMode: command.interactionMode,
       branch: command.branch,
@@ -5372,8 +5407,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           .pipe(mapDispatchError(command))
       : null;
     let providerSwitchPlan = null;
+    let resolvedModelSelectionUpdate: ReducedAppThreadModelSelection | null = null;
     if (command.type === "thread.model-selection.set" || command.type === "provider.switch") {
-      yield* providerAdapters.get(command.modelSelection.instanceId).pipe(
+      const targetAdapter = yield* providerAdapters.get(command.modelSelection.instanceId).pipe(
         Effect.mapError(
           (cause) =>
             new OrchestratorProviderAdapterError({
@@ -5383,10 +5419,16 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             }),
         ),
       );
+      resolvedModelSelectionUpdate = reduceAppThreadModelSelection({
+        thread,
+        nextModelSelection: command.modelSelection,
+        isCoral: targetAdapter.driver === "coral",
+        restoreRememberedOnSwitch: true,
+      });
       const plan = yield* providerSwitchService
         .plan({
           projection: providerContext!,
-          targetModelSelection: command.modelSelection,
+          targetModelSelection: resolvedModelSelectionUpdate.modelSelection,
         })
         .pipe(mapDispatchError(command));
       if (plan.instanceChanged || plan.releaseProviderSessionIds.length > 0) {
@@ -6257,12 +6299,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           return { ...thread, interactionMode: command.interactionMode, updatedAt: now };
         case "thread.model-selection.set":
         case "provider.switch":
-          return {
-            ...thread,
-            providerInstanceId: command.modelSelection.instanceId,
-            modelSelection: command.modelSelection,
-            updatedAt: now,
-          };
+          return applyAppThreadModelSelection(thread, resolvedModelSelectionUpdate!, now);
       }
     })();
     if (command.type === "thread.pull-request-watch.checks-reopen") {
@@ -6404,7 +6441,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
                 type: "provider-session.apply-model-selection",
                 providerSessionId,
                 providerThreadId: providerThread.id,
-                modelSelection: command.modelSelection,
+                modelSelection: resolvedModelSelectionUpdate!.modelSelection,
               },
             } satisfies PendingOrchestrationEffectV2,
           ]);
@@ -7603,17 +7640,22 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         (instanceChanged ||
           !modelSelectionsEqual(input.projection.thread.modelSelection, input.modelSelection))
       ) {
+        const reducedSteerSelection = reduceAppThreadModelSelection({
+          thread: input.projection.thread,
+          nextModelSelection: input.modelSelection,
+          isCoral: yield* isCoralProviderInstance(input.modelSelection.instanceId),
+          restoreRememberedOnSwitch: false,
+        });
         yield* emitEvent({
           type: instanceChanged ? "thread.provider-switched" : "thread.model-selection-updated",
           threadId: input.command.threadId,
-          providerInstanceId: input.modelSelection.instanceId,
+          providerInstanceId: reducedSteerSelection.modelSelection.instanceId,
           occurredAt: now,
-          payload: {
-            ...input.projection.thread,
-            providerInstanceId: input.modelSelection.instanceId,
-            modelSelection: input.modelSelection,
-            updatedAt: now,
-          },
+          payload: applyAppThreadModelSelection(
+            input.projection.thread,
+            reducedSteerSelection,
+            now,
+          ),
         });
       }
       // User steers unblock a waiting `request_secret` call; background wakes and scheduled runs leave the card open.
@@ -7942,19 +7984,24 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       });
     }
     if (selectionChanged) {
+      const reducedRestartSelection = reduceAppThreadModelSelection({
+        thread: input.projection.thread,
+        nextModelSelection: input.modelSelection,
+        isCoral: yield* isCoralProviderInstance(input.modelSelection.instanceId),
+        restoreRememberedOnSwitch: false,
+      });
       yield* emitEvent({
         type: providerInstanceChanged
           ? "thread.provider-switched"
           : "thread.model-selection-updated",
         threadId: input.command.threadId,
-        providerInstanceId: input.modelSelection.instanceId,
+        providerInstanceId: reducedRestartSelection.modelSelection.instanceId,
         occurredAt: now,
-        payload: {
-          ...input.projection.thread,
-          providerInstanceId: input.modelSelection.instanceId,
-          modelSelection: input.modelSelection,
-          updatedAt: now,
-        },
+        payload: applyAppThreadModelSelection(
+          input.projection.thread,
+          reducedRestartSelection,
+          now,
+        ),
       });
     }
     if (requiresProviderThreadHandoff || requiresProviderSessionRestart) {
@@ -8531,7 +8578,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       ]);
       projection = applyToProjection(projection, event);
     }
-    let modelSelection = command.modelSelection ?? projection.thread.modelSelection;
+    const incomingModelSelection = command.modelSelection ?? projection.thread.modelSelection;
+    const isCoralMessageSelection = yield* isCoralProviderInstance(
+      incomingModelSelection.instanceId,
+    );
+    let modelSelection = isCoralMessageSelection
+      ? canonicalizeCoralModelSelection(incomingModelSelection)
+      : incomingModelSelection;
     // Native goal commands must not steer an existing turn.
     const parsedGoalCommand = parseGoalCommand(command);
     const goalCommand =
@@ -9497,27 +9550,32 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       (transfer) => transfer.id !== pendingMergeBackTransfer?.id,
     );
     const now = yield* DateTime.now;
+    const reducedMessageSelection = reduceAppThreadModelSelection({
+      thread: projection.thread,
+      nextModelSelection: command.modelSelection ?? modelSelection,
+      isCoral: isCoralMessageSelection,
+      restoreRememberedOnSwitch: false,
+    });
     if (
-      !modelSelectionsEqual(projection.thread.modelSelection, modelSelection) ||
-      projection.thread.providerInstanceId !== modelSelection.instanceId
+      !modelSelectionsEqual(
+        projection.thread.modelSelection,
+        reducedMessageSelection.modelSelection,
+      ) ||
+      projection.thread.providerInstanceId !== reducedMessageSelection.modelSelection.instanceId ||
+      reducedMessageSelection.modelSettings !== projection.thread.modelSettings
     ) {
       yield* emit(
         events,
         command,
       )({
         type:
-          projection.thread.providerInstanceId === modelSelection.instanceId
+          projection.thread.providerInstanceId === reducedMessageSelection.modelSelection.instanceId
             ? "thread.model-selection-updated"
             : "thread.provider-switched",
         threadId: command.threadId,
-        providerInstanceId: modelSelection.instanceId,
+        providerInstanceId: reducedMessageSelection.modelSelection.instanceId,
         occurredAt: now,
-        payload: {
-          ...projection.thread,
-          providerInstanceId: modelSelection.instanceId,
-          modelSelection,
-          updatedAt: now,
-        },
+        payload: applyAppThreadModelSelection(projection.thread, reducedMessageSelection, now),
       });
     }
     if (
@@ -14045,7 +14103,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         cause: "Automatic completion deliveries cannot be edited.",
       });
     }
-    const modelSelection = command.modelSelection ?? queuedRunModelSelection(projection, queuedRun);
+    const rawEditedModelSelection =
+      command.modelSelection ?? queuedRunModelSelection(projection, queuedRun);
+    const modelSelection =
+      command.modelSelection !== undefined &&
+      (yield* isCoralProviderInstance(rawEditedModelSelection.instanceId))
+        ? canonicalizeCoralModelSelection(rawEditedModelSelection)
+        : rawEditedModelSelection;
     yield* ensureGoalCommandSupported(
       command,
       { text: command.text, attachments: command.attachments ?? queuedMessage.attachments },

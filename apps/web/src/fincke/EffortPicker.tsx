@@ -124,6 +124,9 @@ export const EffortPicker = memo(function EffortPicker(
       model,
       persistSticky: true,
     });
+    if ("onDraftModelOptionsChange" in props) {
+      props.onDraftModelOptionsChange?.();
+    }
   };
   const selectValue = (descriptor: SelectDescriptor, value: string) => {
     // whether a pick applies, and the options it writes, do not depend on the prompt text

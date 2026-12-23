@@ -89,6 +89,44 @@ export const ServerProviderAuth = Schema.Struct({
 });
 export type ServerProviderAuth = typeof ServerProviderAuth.Type;
 
+export const ServerProviderModelCoralProvenance = Schema.Literals([
+  "measured",
+  "estimated",
+  "stale",
+  "ignored",
+  "unavailable",
+]);
+export type ServerProviderModelCoralProvenance = typeof ServerProviderModelCoralProvenance.Type;
+
+export const ServerProviderModelCoralProfile = Schema.Literals(["safe", "default", "aggressive"]);
+export type ServerProviderModelCoralProfile = typeof ServerProviderModelCoralProfile.Type;
+
+export const ServerProviderModelCoral = Schema.Struct({
+  digest: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(256))),
+  window: Schema.optional(NonNegativeInt),
+  native: Schema.optional(NonNegativeInt),
+  provenance: Schema.optional(ServerProviderModelCoralProvenance),
+  reason: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(512))),
+  loaded: Schema.optional(Schema.Boolean),
+  loadedWindow: Schema.optional(NonNegativeInt),
+  vramBytes: Schema.optional(NonNegativeInt),
+  profileWindows: Schema.optional(
+    Schema.Struct({
+      safe: Schema.optional(NonNegativeInt),
+      default: Schema.optional(NonNegativeInt),
+      aggressive: Schema.optional(NonNegativeInt),
+    }),
+  ),
+  profiles: Schema.optional(
+    Schema.Array(ServerProviderModelCoralProfile).check(Schema.isMaxLength(8)),
+  ),
+  thinking: Schema.optional(
+    Schema.Array(TrimmedNonEmptyString.check(Schema.isMaxLength(64))).check(Schema.isMaxLength(16)),
+  ),
+  stale: Schema.optional(Schema.Boolean),
+});
+export type ServerProviderModelCoral = typeof ServerProviderModelCoral.Type;
+
 export const ServerProviderModel = Schema.Struct({
   slug: TrimmedNonEmptyString,
   name: TrimmedNonEmptyString,
@@ -104,6 +142,7 @@ export const ServerProviderModel = Schema.Struct({
   supportsTextGeneration: Schema.optional(Schema.Boolean),
   supportsAudioInput: Schema.optional(Schema.Boolean),
   capabilities: Schema.NullOr(ModelCapabilities),
+  coral: Schema.optional(ServerProviderModelCoral),
 });
 export type ServerProviderModel = typeof ServerProviderModel.Type;
 
@@ -112,6 +151,8 @@ export const ServerProviderSubProvider = Schema.Struct({
   name: TrimmedNonEmptyString,
   /** Why none of its models can run now, such as a signed-out backend. */
   unavailableReason: Schema.optional(TrimmedNonEmptyString),
+  /** True when the backend failed to refresh and its last known models are retained. */
+  stale: Schema.optional(Schema.Boolean),
 });
 export type ServerProviderSubProvider = typeof ServerProviderSubProvider.Type;
 

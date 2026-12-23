@@ -141,6 +141,8 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
   effortColumn?: ReactNode;
   // fork: without an effort column the footer sits under the list of an ordinary picker
   footer?: ReactNode;
+  /** Current session pinned context window, shown alongside next-session estimates for Coral. */
+  currentPinnedWindow?: number | null;
 }) {
   const composerFloatingLayerProps = useComposerMenuProps();
   const [uncontrolledIsMenuOpen, setUncontrolledIsMenuOpen] = useState(false);
@@ -182,7 +184,9 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
       options: selectedInstanceOptions,
     }) ??
     retainedModelWhileProviderLocked(activeEntry, props.model) ??
-    (activeEntry?.driverKind === "opencode" || activeEntry?.driverKind === "antigravity"
+    (activeEntry?.driverKind === "opencode" ||
+    activeEntry?.driverKind === "antigravity" ||
+    activeEntry?.driverKind === "coral"
       ? undefined
       : selectedInstanceOptions[0]);
   const triggerTitle = selectedModel
@@ -354,6 +358,9 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
           : (props.getModelDisabledReason?.(instanceId, model) ?? null)
       }
       onInstanceModelChange={handleInstanceModelChange}
+      {...(props.currentPinnedWindow !== undefined
+        ? { currentPinnedWindow: props.currentPinnedWindow }
+        : {})}
       {...(docked
         ? {
             docked,

@@ -3398,4 +3398,221 @@ describe("UsageService", () => {
         );
       }),
   );
+
+  it.effect(
+    "gates Coral recorded turns by usageAccess, preserves local vs hosted pricing and cache coverage, and stops counting after revocation",
+    () =>
+      Effect.gen(function* () {
+        yield* TestClock.setTime(Date.parse("2026-08-02T15:00:00Z"));
+        const { home } = yield* setup;
+        let rateFetches = 0;
+        const coralId = ProviderInstanceId.make("coral");
+        const coralWorkId = ProviderInstanceId.make("coral-work");
+
+        yield* Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient;
+          const settingsService = yield* ServerSettings.ServerSettingsService;
+
+          const seedCoralThread = (
+            providerThreadId: string,
+            instanceId: string,
+            nativeId: string,
+          ) =>
+            sql`INSERT INTO orchestration_v2_projection_provider_threads ${sql.insert({
+              provider_thread_id: providerThreadId,
+              thread_id: `thread-${providerThreadId}`,
+              owner_node_id: null,
+              provider: instanceId,
+              driver: "coral",
+              provider_instance_id: instanceId,
+              provider_session_id: `session-${providerThreadId}`,
+              status: "ready",
+              first_run_ordinal: 1,
+              last_run_ordinal: 1,
+              updated_at: "2026-08-01T12:00:00.000Z",
+              payload_json: encodeUnknownJsonString({
+                id: providerThreadId,
+                driver: "coral",
+                nativeThreadRef: { driver: "coral", nativeId },
+              }),
+            })}`;
+
+          const seedCoralTurn = (
+            providerTurnId: string,
+            providerThreadId: string,
+            ordinal: number,
+            payload: unknown,
+          ) =>
+            sql`INSERT INTO orchestration_v2_projection_provider_turns ${sql.insert({
+              provider_turn_id: providerTurnId,
+              thread_id: `thread-${providerThreadId}`,
+              provider_thread_id: providerThreadId,
+              node_id: `node-${providerTurnId}`,
+              run_attempt_id: null,
+              ordinal,
+              status: "completed",
+              started_at: "2026-08-01T09:59:00.000Z",
+              completed_at: "2026-08-01T10:00:00.000Z",
+              payload_json: encodeUnknownJsonString(payload),
+            })}`;
+
+          yield* seedCoralThread("pt-coral-main", "coral", "coral-session-1");
+          yield* seedCoralThread("pt-coral-work", "coral-work", "coral-session-work");
+
+          yield* seedCoralTurn("coral-turn-local-complete", "pt-coral-main", 1, {
+            model: "claude-fable-5",
+            turnTokenUsage: {
+              usageScope: "main_agent",
+              usageStatus: "complete",
+              inputTokens: 1000,
+              cachedInputTokens: 400,
+              outputTokens: 100,
+              coralCostUsd: 9.99,
+            },
+          });
+          yield* seedCoralTurn("coral-turn-local-unknown-cache", "pt-coral-main", 2, {
+            model: "claude-fable-5",
+            turnTokenUsage: {
+              usageScope: "main_agent",
+              usageStatus: "complete",
+              inputTokens: 500,
+              outputTokens: 50,
+            },
+          });
+          yield* seedCoralTurn("coral-turn-hosted", "pt-coral-main", 3, {
+            model: "anthropic/claude-fable-5",
+            turnTokenUsage: {
+              usageScope: "main_agent",
+              usageStatus: "complete",
+              inputTokens: 800,
+              cachedInputTokens: 200,
+              outputTokens: 80,
+              coralCostUsd: 0.25,
+            },
+          });
+          yield* seedCoralTurn("coral-turn-work-denied", "pt-coral-work", 1, {
+            model: "gemma4:31b-mlx",
+            turnTokenUsage: {
+              usageScope: "main_agent",
+              usageStatus: "complete",
+              inputTokens: 900,
+              cachedInputTokens: 0,
+              outputTokens: 90,
+            },
+          });
+
+          const setCoralAccess = (usageAccess?: "allowed" | "denied") =>
+            settingsService.updateSettings({
+              usageModelAliases: { "claude-fable-5": "claude-fable-5" },
+              usagePriceOverrides: {
+                "claude-fable-5": {
+                  inputCostPerMillionTokens: 10,
+                  outputCostPerMillionTokens: 50,
+                },
+              },
+              providerInstances: {
+                [ProviderInstanceId.make("claudeAgent")]: {
+                  driver: ProviderDriverKind.make("claudeAgent"),
+                  enabled: false,
+                },
+                [ProviderInstanceId.make("codex")]: {
+                  driver: ProviderDriverKind.make("codex"),
+                  enabled: false,
+                },
+                [coralId]: {
+                  driver: ProviderDriverKind.make("coral"),
+                  enabled: true,
+                  ...(usageAccess === undefined ? {} : { usageAccess }),
+                },
+                [coralWorkId]: {
+                  driver: ProviderDriverKind.make("coral"),
+                  enabled: true,
+                  usageAccess: "denied",
+                },
+              },
+            });
+
+          yield* setCoralAccess(undefined);
+          const service = yield* UsageService.make;
+
+          const asked = yield* service.readSummary(WINDOW);
+          assert.isFalse(asked.buckets.some((bucket) => bucket.provider === "coral"));
+          assert.isFalse(asked.sources.some((source) => source.fingerprint.provider === "coral"));
+          assert.deepStrictEqual(asked.accessRequests, [
+            {
+              instanceId: coralId,
+              driver: ProviderDriverKind.make("coral"),
+              provider: "coral",
+              paths: [],
+            },
+          ]);
+
+          yield* setCoralAccess("allowed");
+          const allowed = yield* service.readSummary(WINDOW);
+          assert.deepStrictEqual(allowed.accessRequests, []);
+          // Coral models never trigger an extra unlisted-model rate refetch beyond the initial cold load.
+          assert.strictEqual(rateFetches, 1);
+
+          const coralBuckets = allowed.buckets.filter((bucket) => bucket.provider === "coral");
+          const byModel = new Map(coralBuckets.map((bucket) => [bucket.model, bucket]));
+          assert.strictEqual(byModel.size, 2);
+          assert.isUndefined(byModel.get("gemma4:31b-mlx"));
+
+          assert.deepStrictEqual(byModel.get("claude-fable-5")?.totals, {
+            uncachedInputTokens: 1100,
+            cachedInputTokens: 400,
+            cacheCreationTokens: 0,
+            outputTokens: 150,
+            reasoningTokens: 0,
+          });
+          assert.strictEqual(byModel.get("claude-fable-5")?.costUsd, 0);
+          assert.strictEqual(byModel.get("claude-fable-5")?.costSource, "unpriced");
+          assert.strictEqual(byModel.get("claude-fable-5")?.unpricedRecords, 2);
+          assert.deepStrictEqual(byModel.get("claude-fable-5")?.cacheCoverage, {
+            completeRecords: 1,
+            partialRecords: 0,
+            unknownRecords: 1,
+            completeInputTokens: 1000,
+            completeCachedInputTokens: 400,
+            unknownInputTokens: 500,
+          });
+
+          assert.strictEqual(byModel.get("anthropic/claude-fable-5")?.costUsd, 0.25);
+          assert.strictEqual(
+            byModel.get("anthropic/claude-fable-5")?.costSource,
+            "providerReported",
+          );
+          assert.strictEqual(byModel.get("anthropic/claude-fable-5")?.unpricedRecords, 0);
+          assert.isUndefined(byModel.get("anthropic/claude-fable-5")?.cacheCoverage);
+
+          yield* setCoralAccess("denied");
+          const revokedStale = yield* service.readSummary({ ...WINDOW, maxStaleMs: 60_000 });
+          assert.isFalse(revokedStale.buckets.some((bucket) => bucket.provider === "coral"));
+          assert.isFalse(
+            revokedStale.sources.some((source) => source.fingerprint.provider === "coral"),
+          );
+          assert.deepStrictEqual(revokedStale.accessRequests, []);
+
+          const revokedFresh = yield* service.readSummary(WINDOW);
+          assert.isFalse(revokedFresh.buckets.some((bucket) => bucket.provider === "coral"));
+          assert.isFalse(
+            revokedFresh.sources.some((source) => source.fingerprint.provider === "coral"),
+          );
+          assert.deepStrictEqual(revokedFresh.accessRequests, []);
+        }).pipe(
+          Effect.scoped,
+          Effect.provide(
+            layerService({
+              prefix: "usage-service-coral-test",
+              home,
+              settings: { providerInstances: {} },
+              ratesDocument: COPY_RATES,
+              onRatesFetch: () => {
+                rateFetches += 1;
+              },
+            }),
+          ),
+        );
+      }),
+  );
 });

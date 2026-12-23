@@ -119,7 +119,9 @@ import {
 } from "../../lib/composerContextRecords";
 import { environmentServerConfigsAtom, serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { startComposerTurn } from "../../state/threads";
+import { environmentThreadDetails, startComposerTurn } from "../../state/threads";
+import { COMPACT_COMMAND_PATTERN } from "@t3tools/client-runtime/state/context-window";
+import { formatCoralModelFitWarning, getCoralModelFitMismatch } from "./coralModelFit";
 import { vcsEnvironment } from "../../state/vcs";
 import { runMobileComposerTransition } from "./draftHeroTransition";
 import { useClientSettingsHydrated, useEnvironmentSettings } from "../../hooks/useSettings";
@@ -967,7 +969,13 @@ export function useComposerSend(input: ComposerSendInput) {
       });
     if (multipleModelSelections === null) {
       const preflight = prepareComposerTargets(
-        [{ provider: ctxSelectedProvider, interactionMode: sendInteractionMode }],
+        [
+          {
+            provider: ctxSelectedProvider,
+            interactionMode: sendInteractionMode,
+            model: ctxSelectedModel,
+          },
+        ],
         runtimeMode,
         composerImages.length +
           composerFiles.length +
@@ -1340,6 +1348,40 @@ export function useComposerSend(input: ComposerSendInput) {
         m(msg("Select a base branch before sending in New worktree mode.")),
       );
       return;
+    }
+    if (
+      isServerThread &&
+      !isLocalDraftThread &&
+      multipleModelSelections === null &&
+      ctxSelectedProvider === "coral" &&
+      phase === "ready" &&
+      !shouldQueueBehindActiveRun &&
+      freshArm === undefined &&
+      !compactBeforeSend &&
+      !COMPACT_COMMAND_PATTERN.test(trimmed)
+    ) {
+      const coralProvider = providerInstanceEntries.find(
+        (entry) => entry.instanceId === ctxSelectedModelSelection.instanceId,
+      )?.snapshot;
+      const projection = appAtomRegistry.get(
+        environmentThreadDetails.threadAtom(scopeThreadRef(environmentId, threadIdForSend)),
+      )?.projection;
+      const coralModelFitMismatch = getCoralModelFitMismatch({
+        provider: coralProvider,
+        cwd: activeThread.worktreePath ?? activeProject.workspaceRoot,
+        projection,
+        targetSelection: ctxSelectedModelSelection,
+        isIdle: !isSendBusy && !sendQueuesBehindSetup,
+      });
+      if (coralModelFitMismatch !== null) {
+        toastManager.add(
+          stackedThreadToast({
+            type: "warning",
+            ...formatCoralModelFitWarning(coralModelFitMismatch, m),
+          }),
+        );
+        return;
+      }
     }
     const prepareWorktree = baseBranchForWorktree !== null;
     // A project may set its worktrees up with its own commands, which run only once a person
@@ -1811,7 +1853,10 @@ export function useComposerSend(input: ComposerSendInput) {
     const title = deriveComposerSendTitle(sendSnapshot, m);
     const threadCreateModelSelection = createModelSelection(
       ctxSelectedModelSelection.instanceId,
-      ctxSelectedModel || activeProjectDefaultModelSelection?.model || DEFAULT_MODEL,
+      ctxSelectedModel ||
+        (ctxSelectedProvider === "coral"
+          ? ""
+          : activeProjectDefaultModelSelection?.model || DEFAULT_MODEL),
       ctxSelectedModelSelection.options,
     );
 

@@ -10,6 +10,7 @@ import {
   getProviderOptionCurrentValue,
   isClaudeUltrathinkPrompt,
 } from "@t3tools/shared/model";
+import { isCoralAutoResetOptionId } from "@t3tools/shared/coralModelSettings";
 import { resolveFastModeStatus } from "./fastMode.ts";
 import { REASONING_EFFORT_OPTION_IDS } from "./state/threadExecution.ts";
 import { mSource, msg } from "gt-i18n";
@@ -57,7 +58,9 @@ export function getDescriptorStringValue(
   if (!descriptor) {
     return null;
   }
-  const value = getProviderOptionCurrentValue(descriptor, selection, reportedSelection);
+  const effectiveReported =
+    selection != null && isCoralAutoResetOptionId(descriptor.id) ? undefined : reportedSelection;
+  const value = getProviderOptionCurrentValue(descriptor, selection, effectiveReported);
   return typeof value === "string" ? value : null;
 }
 
@@ -172,7 +175,9 @@ export function buildTraitsTriggerDisplay(
           : (getProviderOptionCurrentLabel(
               descriptor,
               input.modelSelection,
-              input.reportedModelSelection,
+              input.modelSelection != null && isCoralAutoResetOptionId(descriptor.id)
+                ? undefined
+                : input.reportedModelSelection,
             ) ?? (descriptor.id === "thinking" ? descriptor.label : null));
     if (typeof label === "string" && label.length > 0) {
       if (reasoningLabelIndex === -1 && isReasoningSelect(descriptor)) {

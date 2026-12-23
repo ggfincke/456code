@@ -3,6 +3,7 @@ import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 
 import { RegistryContext } from "@effect/atom-react";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { resolveProvidersForCwd } from "@t3tools/client-runtime/providerSkills";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
@@ -10,9 +11,16 @@ import {
 import { useContext } from "react";
 
 import { type ComposerThreadTarget, useComposerDraftStore } from "../../composerDraftStore";
-import { environmentThreadShells, threadEnvironment } from "../../state/threads";
+import { environmentProjects } from "../../state/projects";
+import { EMPTY_SERVER_PROVIDERS, serverEnvironment } from "../../state/server";
+import {
+  environmentThreadDetails,
+  environmentThreadShells,
+  threadEnvironment,
+} from "../../state/threads";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import { stackedThreadToast, toastManager } from "../ui/toast";
+import { formatCoralModelFitWarning, getCoralModelFitMismatch } from "./coralModelFit";
 
 /** Sets an existing thread's composer pick on the thread, so any next turn runs on it. */
 export function useApplyThreadModelPick() {
@@ -32,6 +40,40 @@ export function useApplyThreadModelPick() {
     // Another instance replaces the live session, which may hold an open question; that pick
     // still waits for a sent message.
     if (pick.instanceId !== thread.modelSelection.instanceId) return;
+    const rawProviders =
+      registry.get(serverEnvironment.providersValueAtom(target.environmentId)) ??
+      EMPTY_SERVER_PROVIDERS;
+    const rawProvider = rawProviders.find((entry) => entry.instanceId === pick.instanceId);
+    if (rawProvider?.driver === "coral") {
+      const cwd =
+        thread.worktreePath ??
+        registry
+          .get(environmentProjects.projectsAtom)
+          .find(
+            (project) =>
+              project.environmentId === thread.environmentId && project.id === thread.projectId,
+          )?.workspaceRoot ??
+        null;
+      const provider = resolveProvidersForCwd(rawProviders, cwd).find(
+        (entry) => entry.instanceId === pick.instanceId,
+      );
+      const projection = registry.get(environmentThreadDetails.threadAtom(target))?.projection;
+      const mismatch = getCoralModelFitMismatch({
+        provider,
+        cwd,
+        projection,
+        targetSelection: pick,
+      });
+      if (mismatch !== null) {
+        toastManager.add(
+          stackedThreadToast({
+            type: "warning",
+            ...formatCoralModelFitWarning(mismatch, m),
+          }),
+        );
+        return;
+      }
+    }
     const result = await setModelSelection({
       environmentId: target.environmentId,
       input: { threadId: target.threadId, modelSelection: pick },

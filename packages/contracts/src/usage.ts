@@ -16,6 +16,7 @@ export const USAGE_MERGE_COMPATIBLE_SINCE = 4 as const;
 export const UsageProviderKind = Schema.Literals([
   "claude",
   "codex",
+  "coral",
   "grok",
   "cursor",
   "opencode",
@@ -24,6 +25,32 @@ export const UsageProviderKind = Schema.Literals([
   "muse",
 ]);
 export type UsageProviderKind = typeof UsageProviderKind.Type;
+
+/** Coral routes only explicit `anthropic/<id>` and `openai/<id>` refs to hosted APIs; all other refs stay local. */
+export function isCoralHostedUsageModel(model: string): boolean {
+  const trimmed = model.trim();
+  return (
+    (trimmed.startsWith("anthropic/") && trimmed.length > "anthropic/".length) ||
+    (trimmed.startsWith("openai/") && trimmed.length > "openai/".length)
+  );
+}
+
+export const UsageCacheSplit = Schema.Literals(["complete", "partial", "unknown"]);
+export type UsageCacheSplit = typeof UsageCacheSplit.Type;
+
+/**
+ * Present when any record in the bucket had a partial or unknown cache split.
+ * Absent means every record had complete cache-split coverage.
+ */
+export const UsageCacheCoverage = Schema.Struct({
+  completeRecords: NonNegativeInt,
+  partialRecords: NonNegativeInt,
+  unknownRecords: NonNegativeInt,
+  completeInputTokens: NonNegativeInt,
+  completeCachedInputTokens: NonNegativeInt,
+  unknownInputTokens: NonNegativeInt,
+});
+export type UsageCacheCoverage = typeof UsageCacheCoverage.Type;
 
 const USAGE_DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -74,6 +101,7 @@ export const UsageBucket = Schema.Struct({
   unpricedRecords: NonNegativeInt,
   /** Absent from older servers; merges then estimate it from the unpriced record share. */
   unpricedTokens: Schema.optional(NonNegativeInt),
+  cacheCoverage: Schema.optional(UsageCacheCoverage),
   sessions: NonNegativeInt,
 });
 export type UsageBucket = typeof UsageBucket.Type;

@@ -102,7 +102,12 @@ import {
   ProviderInstanceId,
 } from "@t3tools/contracts";
 import {
+  computeCoralProviderThreadTotals,
   createOrchestrationV2TurnItemVisibility,
+  isCoralMainAgentProviderThread,
+  isSettledProviderTurnStatus,
+  mergeCoralProviderThreadUpdate,
+  withCoralTotals,
   withPreviousProviderTurnUsage,
 } from "@t3tools/shared/orchestrationV2Timeline";
 import {
@@ -1526,11 +1531,13 @@ export function applyToProjection(
             : base.thread,
         providerThreads: upsertById(
           base.providerThreads,
-          attributePendingBackgroundTasks(
-            event.payload,
-            base.providerThreads.find((thread) => thread.id === event.payload.id),
-            event,
-          ),
+          (() => {
+            const previous = base.providerThreads.find((thread) => thread.id === event.payload.id);
+            return mergeCoralProviderThreadUpdate(
+              previous,
+              attributePendingBackgroundTasks(event.payload, previous, event),
+            );
+          })(),
         ),
       };
     case "provider-turn.updated":
@@ -3459,29 +3466,34 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
               break;
             }
             case "provider-thread.updated": {
-              const existingRows = pendingBackgroundTasksNeedStamps(
-                event.payload.pendingBackgroundTasks ?? [],
-              )
-                ? yield* readProjectionRow(
-                    writes,
-                    sql<PayloadRow>`
+              const existingRows =
+                pendingBackgroundTasksNeedStamps(event.payload.pendingBackgroundTasks ?? []) ||
+                event.payload.driver === "coral"
+                  ? yield* readProjectionRow(
+                      writes,
+                      sql<PayloadRow>`
                     SELECT payload_json
                     FROM orchestration_v2_projection_provider_threads
                     WHERE provider_thread_id = ${event.payload.id}
                     LIMIT 1
                   `,
-                  )
-                : [];
+                    )
+                  : [];
               const existing = existingRows[0];
-              const payloadJson = yield* encodeProviderThreadPayload(
-                attributePendingBackgroundTasks(
-                  event.payload,
-                  existing === undefined
-                    ? undefined
-                    : yield* decodeProviderThreadPayload(existing.payload_json),
-                  event,
-                ),
+              const previousProviderThread =
+                existing === undefined
+                  ? undefined
+                  : yield* decodeProviderThreadPayload(existing.payload_json);
+              const attributedProviderThread = attributePendingBackgroundTasks(
+                event.payload,
+                previousProviderThread,
+                event,
               );
+              const nextProviderThread =
+                event.payload.driver === "coral"
+                  ? mergeCoralProviderThreadUpdate(previousProviderThread, attributedProviderThread)
+                  : attributedProviderThread;
+              const payloadJson = yield* encodeProviderThreadPayload(nextProviderThread);
               const payload = parseEncodedPayload(payloadJson);
               writes.push(sql`
               INSERT INTO orchestration_v2_projection_provider_threads (
@@ -3561,8 +3573,16 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
               break;
             }
             case "provider-turn.updated": {
+              const turnDriver =
+                event.driver ??
+                event.payload.nativeTurnRef?.driver ??
+                event.payload.nativeThreadRef?.driver;
+              const needsPreviousTurnTokenUsage =
+                event.payload.turnTokenUsage === undefined &&
+                isSettledProviderTurnStatus(event.payload.status) &&
+                (turnDriver === undefined || turnDriver === "coral");
               const existingRows =
-                event.payload.tokenUsage === undefined
+                event.payload.tokenUsage === undefined || needsPreviousTurnTokenUsage
                   ? yield* readProjectionRow(
                       writes,
                       sql<PayloadRow>`
@@ -3581,7 +3601,10 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                       [yield* decodeProviderTurnPayload(existing.payload_json)],
                       event.payload,
                     );
-              const payloadJson = encoded ?? (yield* encodeProviderTurnPayload(providerTurn));
+              const canReuseEncoded = encoded !== undefined && providerTurn === event.payload;
+              const payloadJson = canReuseEncoded
+                ? encoded
+                : yield* encodeProviderTurnPayload(providerTurn);
               const payload = parseEncodedPayload(payloadJson);
               writes.push(sql`
               INSERT INTO orchestration_v2_projection_provider_turns (
@@ -3606,7 +3629,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 ${providerTurn.status},
                 ${nullableStringField(payload, "startedAt")},
                 ${nullableStringField(payload, "completedAt")},
-                ${encoded === undefined ? payloadJson : insertedPayload}
+                ${canReuseEncoded ? insertedPayload : payloadJson}
               )
               ON CONFLICT(provider_turn_id)
               DO UPDATE SET
@@ -5888,6 +5911,8 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
               : sql<PayloadRow>`
             SELECT payload_json FROM orchestration_v2_projection_provider_threads
             WHERE (thread_id = ${threadId} AND status = 'active')
+              OR (thread_id = ${threadId}
+                AND provider_thread_id = ${thread.activeProviderThreadId})
               OR provider_thread_id IN (SELECT value FROM json_each(${cohortProviderThreadIds}))
               -- A mostly NULL owner index can make SQLite scan all provider threads for this OR.
               OR rowid IN (
@@ -6399,6 +6424,46 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         ),
     );
 
+    // Legacy hydration for Coral provider threads persisted before authoritative coralTotals existed.
+    const hydrateCoralProviderThreadTotals = Effect.fnUntraced(function* (
+      projection: OrchestrationV2ThreadProjection,
+      isWindowed: boolean,
+    ) {
+      const legacyCoralMainThreadIds = projection.providerThreads
+        .filter(
+          (providerThread) =>
+            isCoralMainAgentProviderThread(providerThread) &&
+            providerThread.coralTotals === undefined,
+        )
+        .map((providerThread) => providerThread.id);
+      if (legacyCoralMainThreadIds.length === 0) return projection;
+      const turnsSource = isWindowed
+        ? yield* sql<PayloadRow>`
+            SELECT payload_json
+            FROM orchestration_v2_projection_provider_turns
+            WHERE provider_thread_id IN (SELECT value FROM json_each(${encodeIdList(legacyCoralMainThreadIds)}))
+              AND status NOT IN ('pending', 'running')
+            ORDER BY provider_thread_id ASC, ordinal ASC, provider_turn_id ASC
+          `.pipe(Effect.flatMap(decodeRows(decodeProviderTurnPayload, projection.thread.id)))
+        : projection.providerTurns;
+      let changed = false;
+      const providerThreads = projection.providerThreads.map((providerThread) => {
+        if (
+          !isCoralMainAgentProviderThread(providerThread) ||
+          providerThread.coralTotals !== undefined
+        ) {
+          return providerThread;
+        }
+        const next = withCoralTotals(
+          providerThread,
+          computeCoralProviderThreadTotals(providerThread.id, turnsSource),
+        );
+        if (next !== providerThread) changed = true;
+        return next;
+      });
+      return changed ? { ...projection, providerThreads } : projection;
+    });
+
     const readProjection: (
       threadId: ThreadId,
       seenThreadIds: ReadonlySet<ThreadId>,
@@ -6416,12 +6481,16 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           (window?.historyAnchor !== undefined && window.historyAnchor.threadId !== threadId)
             ? { ...window, rowLimit: 0, anchorItemId: undefined }
             : window;
-        const projection = yield* readCanonicalProjection(
+        const rawProjection = yield* readCanonicalProjection(
           threadId,
           localWindow,
           window !== undefined && seenThreadIds.size > 0
             ? ["runs", "attempts", "turnItems"]
             : undefined,
+        );
+        const projection = yield* hydrateCoralProviderThreadTotals(
+          rawProjection,
+          localWindow !== undefined,
         );
         const forkedFrom = inheritedRunFork(projection.thread);
         if (forkedFrom === null || seenThreadIds.has(forkedFrom.threadId)) {

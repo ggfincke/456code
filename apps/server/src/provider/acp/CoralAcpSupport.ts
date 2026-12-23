@@ -1,6 +1,6 @@
 // apps/server/src/provider/acp/CoralAcpSupport.ts
 // configures coral native sessions, runtime modes and model selection
-import type { CoralSettings, RuntimeMode } from "@t3tools/contracts";
+import type { CoralSettings, ModelSelection, RuntimeMode } from "@t3tools/contracts";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -14,7 +14,6 @@ import * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRunti
 import { collectSessionConfigOptionValues } from "@t3tools/provider-acp/server/runtimeModel";
 
 const DEFAULT_CORAL_OLLAMA_HOST = "http://localhost:11434";
-export const DEFAULT_CORAL_MODEL = "qwen3.8:27b-mlx";
 const CORAL_RUNTIME_MODE_CONFIG_ID = "coral.runtime-mode";
 // coral advertises this option only while the session's model is hosted
 export const CORAL_EFFORT_CONFIG_ID = "coral.effort";
@@ -140,7 +139,9 @@ export const makeCoralAcpRuntime = Effect.fn("CoralAcpSupport.makeRuntime")(func
       mcpServers: [],
       acpMcpServers: [],
       authenticateOnAuthRequired: false,
-      clientCapabilities: {},
+      clientCapabilities: {
+        _meta: { "coral.dev/session": 1, "coral.dev/settings": 1, "coral.dev/compact": 1 },
+      },
       resumeMethod: "resume",
       cancelBehavior: "wait-for-prompt",
       spawn: buildCoralAcpSpawnInput(
@@ -233,17 +234,70 @@ export function currentCoralModelFromSessionSetup(sessionSetupResult: {
   return coralModelsFromSessionSetup(sessionSetupResult).find((model) => model.isCurrent)?.slug;
 }
 
+export const CORAL_MODEL_OPTIONS: readonly string[] = [
+  CORAL_EFFORT_CONFIG_ID,
+  "coral.thinking",
+  "coral.contextProfile",
+];
+
 export function applyCoralAcpModelSelection<E>(input: {
-  readonly runtime: Pick<AcpSessionRuntime.AcpSessionRuntime["Service"], "setModel">;
+  readonly runtime: Pick<
+    AcpSessionRuntime.AcpSessionRuntime["Service"],
+    "setModel" | "setConfigOption" | "getConfigOptions"
+  >;
   readonly currentModel: string | undefined;
-  readonly requestedModel: string | null | undefined;
+  readonly modelSelection: ModelSelection;
+  readonly negotiated: boolean;
+  readonly initialEffort?: string | boolean | undefined;
   readonly mapError: (cause: EffectAcpErrors.AcpError) => E;
 }): Effect.Effect<string | undefined, E> {
-  const requestedModel = input.requestedModel?.trim();
-  if (!requestedModel) return Effect.succeed(input.currentModel);
-  // currentModel is the model at session start, so the runtime decides from the
-  // live option whether the request already matches
-  return input.runtime
-    .setModel(requestedModel)
-    .pipe(Effect.mapError(input.mapError), Effect.as(requestedModel));
+  const { runtime, modelSelection, negotiated } = input;
+  const requested = modelSelection.model.trim();
+  if (!requested) return Effect.succeed(input.currentModel);
+  const value = (id: string) => modelSelection.options?.find((option) => option.id === id)?.value;
+  const settings = {
+    thinking: value("coral.thinking") ?? "auto",
+    contextProfile: value("coral.contextProfile") ?? "auto",
+    effort: value(CORAL_EFFORT_CONFIG_ID) ?? "auto",
+  };
+  const refused = (message: string) => EffectAcpErrors.AcpRequestError.invalidParams(message);
+  return Effect.gen(function* () {
+    if (negotiated) {
+      // one write lets Coral check fit before changing either model or profile
+      yield* runtime.setConfigOption("model", requested, {
+        resendCurrentValue: true,
+        meta: { "coral.dev/settings": settings },
+      });
+    } else {
+      if (settings.thinking !== "auto" || settings.contextProfile !== "auto")
+        return yield* refused("Update Coral to use these model settings.");
+      yield* runtime.setModel(requested);
+      const effort =
+        settings.effort !== "auto"
+          ? settings.effort
+          : input.currentModel === requested
+            ? input.initialEffort
+            : undefined;
+      if (effort !== undefined) yield* runtime.setConfigOption(CORAL_EFFORT_CONFIG_ID, effort);
+    }
+    const actual = yield* runtime.getConfigOptions;
+    const read = (id: string) => actual.find((entry) => entry.id === id)?.currentValue;
+    if (read("model") !== requested)
+      return yield* refused("Coral did not confirm the requested model.");
+    for (const id of CORAL_MODEL_OPTIONS) {
+      const desired = value(id) ?? "auto";
+      if (!negotiated && id === CORAL_EFFORT_CONFIG_ID && desired === "auto") {
+        if (
+          input.currentModel === requested &&
+          input.initialEffort !== undefined &&
+          read(id) !== input.initialEffort
+        )
+          return yield* refused("Coral did not restore its original effort.");
+        continue;
+      }
+      if ((read(id) ?? "auto") !== desired)
+        return yield* refused(`Coral did not confirm ${id}. The message was not sent.`);
+    }
+    return requested;
+  }).pipe(Effect.mapError(input.mapError));
 }

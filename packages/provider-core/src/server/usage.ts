@@ -1,6 +1,7 @@
 import type {
   ProviderInstanceId,
   ServerSettings,
+  UsageCacheSplit,
   UsageProviderKind,
   UsageReadError,
   UsageSource,
@@ -20,6 +21,8 @@ export interface UsageRecord {
   readonly totals: UsageTokenTotals;
   /** The part of `totals.cacheCreationTokens` written with a 1-hour TTL. */
   readonly cacheCreation1hTokens?: number;
+  /** Absent means `complete`; `unknown` and `partial` keep uncertain input in `totals.uncachedInputTokens` without treating it as an observed miss. */
+  readonly cacheSplit?: UsageCacheSplit;
   readonly reportedCostUsd: number | null;
   readonly speed: UsageSpeed;
   /** Number of underlying model requests summed into a turn summary when > 1. */
@@ -107,6 +110,8 @@ export interface ProviderUsageScanInput<Config> {
   readonly windowStartMs: number;
   readonly retentionCutoffMs: number;
   readonly awaitRefresh: boolean;
+  /** Exact requested window predicate (timezone-aware for daily windows); narrower than `windowStartMs`. */
+  readonly inWindow?: (timestampMs: number) => boolean;
   /** Answer from loaded cache without walking disk or querying databases when available. */
   readonly fromMemory?: boolean;
   /** Reuse a completed scan covering `windowStartMs` if finished within this many milliseconds. */

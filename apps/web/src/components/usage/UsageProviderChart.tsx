@@ -3,7 +3,12 @@ import type { UsageProviderKind } from "@t3tools/contracts";
 import { T, useGT, useLocale, useMessages } from "gt-react";
 import { useLayoutEffect, useRef, useState } from "react";
 
-import type { DailyTotals, HourlyTotals } from "@t3tools/shared/usageMerge";
+import {
+  isCostUnknown,
+  isPeriodCostUnknown,
+  type DailyTotals,
+  type HourlyTotals,
+} from "@t3tools/shared/usageMerge";
 import {
   formatDayShort,
   formatHourShort,
@@ -42,8 +47,10 @@ export interface DayColumn {
   readonly bands: readonly {
     readonly provider: UsageProviderKind;
     readonly value: number;
+    readonly costUnknown: boolean;
   }[];
   readonly total: number;
+  readonly totalCostUnknown: boolean;
 }
 
 interface Point {
@@ -51,28 +58,32 @@ interface Point {
   readonly y: number;
 }
 
-function valueFor(
-  totals: DailyTotals | HourlyTotals | undefined,
-  provider: UsageProviderKind,
-  metric: UsageChartMetric,
-): number {
-  const entry = totals?.byProvider.get(provider);
-  if (entry === undefined) return 0;
-  return metric === "tokens" ? entry.totalTokens : entry.costUsd;
-}
-
-function buildPeriodColumns(
+export function buildPeriodColumns(
   periods: readonly string[],
   byPeriod: ReadonlyMap<string, DailyTotals | HourlyTotals>,
   metric: UsageChartMetric,
 ): readonly DayColumn[] {
   return periods.map((period) => {
     const entry = byPeriod.get(period);
-    const bands = PROVIDER_ORDER.map((provider) => ({
-      provider,
-      value: valueFor(entry, provider, metric),
-    }));
-    return { bands, total: bands.reduce((sum, band) => sum + band.value, 0) };
+    const bands = PROVIDER_ORDER.map((provider) => {
+      const providerEntry = entry?.byProvider.get(provider);
+      return {
+        provider,
+        value:
+          providerEntry === undefined
+            ? 0
+            : metric === "tokens"
+              ? providerEntry.totalTokens
+              : providerEntry.costUsd,
+        costUnknown:
+          metric === "cost" && providerEntry !== undefined && isCostUnknown(providerEntry),
+      };
+    });
+    return {
+      bands,
+      total: bands.reduce((sum, band) => sum + band.value, 0),
+      totalCostUnknown: metric === "cost" && entry !== undefined && isPeriodCostUnknown(entry),
+    };
   });
 }
 
@@ -247,7 +258,9 @@ function UsageChartTooltip({
   readonly loadingProviders: ReadonlySet<UsageProviderKind>;
   readonly format: (value: number) => string;
 }) {
+  const gt = useGT();
   const partial = providers.some((provider) => loadingProviders.has(provider));
+  const totalCostUnknown = column?.totalCostUnknown === true;
   return (
     <div
       ref={tooltipRef}
@@ -260,6 +273,8 @@ function UsageChartTooltip({
       <div className="mb-1 text-muted-foreground">{label}</div>
       {providers.map((provider) => {
         const { label: providerLabel, driverKind } = PROVIDER_PRESENTATION[provider];
+        const band = column?.bands.find((entry) => entry.provider === provider);
+        const costUnknown = band?.costUnknown === true;
         return (
           <div key={provider} className="flex items-center justify-between gap-3">
             <span className="flex items-center gap-1.5 text-muted-foreground">
@@ -273,10 +288,12 @@ function UsageChartTooltip({
             <span
               className={cn(
                 "tabular-nums",
-                loadingProviders.has(provider) ? "text-muted-foreground" : "text-foreground",
+                costUnknown || loadingProviders.has(provider)
+                  ? "text-muted-foreground"
+                  : "text-foreground",
               )}
             >
-              {format(column?.bands.find((band) => band.provider === provider)?.value ?? 0)}
+              {costUnknown ? gt`Unpriced` : format(band?.value ?? 0)}
             </span>
           </div>
         );
@@ -285,8 +302,13 @@ function UsageChartTooltip({
         <span className="text-muted-foreground">
           <T>Total</T>
         </span>
-        <span className={cn("tabular-nums", partial ? "text-muted-foreground" : "text-foreground")}>
-          {format(column?.total ?? 0)}
+        <span
+          className={cn(
+            "tabular-nums",
+            totalCostUnknown || partial ? "text-muted-foreground" : "text-foreground",
+          )}
+        >
+          {totalCostUnknown ? gt`Unpriced` : format(column?.total ?? 0)}
         </span>
       </div>
     </div>
@@ -579,12 +601,17 @@ export function UsageProviderChart({
               return (
                 <tr key={period}>
                   <th scope="row">{formatTooltipPeriod(period)}</th>
-                  {providers.map((provider) => (
-                    <td key={provider}>
-                      {format(column?.bands.find((band) => band.provider === provider)?.value ?? 0)}
-                    </td>
-                  ))}
-                  {providers.length > 1 ? <td>{format(column?.total ?? 0)}</td> : null}
+                  {providers.map((provider) => {
+                    const band = column?.bands.find((entry) => entry.provider === provider);
+                    return (
+                      <td key={provider}>
+                        {band?.costUnknown ? gt`Unpriced` : format(band?.value ?? 0)}
+                      </td>
+                    );
+                  })}
+                  {providers.length > 1 ? (
+                    <td>{column?.totalCostUnknown ? gt`Unpriced` : format(column?.total ?? 0)}</td>
+                  ) : null}
                 </tr>
               );
             })}

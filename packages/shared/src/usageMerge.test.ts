@@ -82,6 +82,26 @@ function environment(id: string, usageSummary: UsageSummary): EnvironmentUsage {
 }
 
 describe("mergeUsage", () => {
+  it("keeps partially reported Coral costs distinct from model pricing", () => {
+    const source = { provider: "coral" as const, hostId: "local", homePath: "recorded" };
+    const mixed = bucket({
+      provider: "coral",
+      model: "openai/example",
+      records: 2,
+      unpricedRecords: 1,
+      costSource: "providerReported",
+    });
+    const merged = mergeUsage(
+      [environment("local", summary([mixed], [source]))],
+      USAGE_CONTRACT_VERSION,
+    );
+    expect(merged.costQuality).toMatchObject({
+      providerReportedShare: 0.5,
+      unpricedShare: 0.5,
+      modelPricedShare: 0,
+    });
+  });
+
   it("counts a shared transcript directory once", () => {
     const shared = { provider: "claude" as const, hostId: "mac", homePath: "/home/theo/.claude" };
     const merged = mergeUsage(

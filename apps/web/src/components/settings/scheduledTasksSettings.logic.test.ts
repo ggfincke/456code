@@ -1,13 +1,18 @@
 import {
+  DEFAULT_SERVER_SETTINGS,
   EnvironmentId,
   ProjectId,
+  ProviderDriverKind,
   ProviderInstanceId,
   ScheduledTaskId,
   ThreadId,
   type ScheduledTask,
+  type ServerProvider,
+  type ServerProviderModel,
 } from "@t3tools/contracts";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
+import { deriveProviderInstanceEntries } from "../../providerInstances";
 import type {
   SidebarProjectGroupMember,
   SidebarProjectSnapshot,
@@ -16,6 +21,7 @@ import { resolveSettingsScope, type SettingsScopeSearch } from "./settingsScope"
 import {
   changeDraftProject,
   matchesScheduledTaskScope,
+  scheduledTaskDefaultModel,
   scheduleFromDraft,
   taskToDraft,
 } from "./scheduledTasksSettings.logic";
@@ -181,6 +187,99 @@ describe("one-time scheduled tasks", () => {
     expect(scheduleFromDraft({ ...draft, runAt: "2026-11-01T01:35" })).toEqual({
       type: "once",
       runAt: "2026-11-01T09:35:00.000Z",
+    });
+  });
+});
+
+describe("scheduledTaskDefaultModel", () => {
+  const providerEntry = (
+    instanceId: string,
+    driver: string,
+    models: ReadonlyArray<
+      Pick<ServerProviderModel, "slug" | "name"> &
+        Partial<Pick<ServerProviderModel, "isCustom" | "isDefault" | "isLegacy" | "subProvider">>
+    >,
+  ) => {
+    const snapshot: ServerProvider = {
+      instanceId: ProviderInstanceId.make(instanceId),
+      driver: ProviderDriverKind.make(driver),
+      enabled: true,
+      installed: true,
+      version: null,
+      status: "ready",
+      auth: { status: "authenticated" },
+      checkedAt: "2026-01-01T00:00:00.000Z",
+      models: models.map((model) => ({
+        isCustom: false,
+        capabilities: {},
+        ...model,
+      })),
+      slashCommands: [],
+      skills: [],
+    };
+    return deriveProviderInstanceEntries([snapshot])[0]!;
+  };
+
+  it("never auto-selects a hosted Coral model when no local chat model is available", () => {
+    const hostedOnlyCoral = providerEntry("coral", "coral", [
+      { slug: "openai/gpt-5", name: "gpt-5", subProvider: "OpenAI", isDefault: true },
+    ]);
+    expect(scheduledTaskDefaultModel(DEFAULT_SERVER_SETTINGS, null, [hostedOnlyCoral])).toBeNull();
+
+    const codex = providerEntry("codex", "codex", [
+      { slug: "gpt-5.4", name: "GPT-5.4", isDefault: true },
+    ]);
+    expect(
+      scheduledTaskDefaultModel(DEFAULT_SERVER_SETTINGS, null, [hostedOnlyCoral, codex]),
+    ).toEqual({
+      instanceId: ProviderInstanceId.make("codex"),
+      model: "gpt-5.4",
+    });
+
+    const mixedCoral = providerEntry("coral", "coral", [
+      { slug: "openai/gpt-5", name: "gpt-5", subProvider: "OpenAI", isDefault: true },
+      { slug: "gemma4:31b-mlx", name: "gemma4:31b-mlx" },
+    ]);
+    expect(scheduledTaskDefaultModel(DEFAULT_SERVER_SETTINGS, null, [mixedCoral])).toEqual({
+      instanceId: ProviderInstanceId.make("coral"),
+      model: "gemma4:31b-mlx",
+    });
+  });
+
+  it("preserves explicit saved Coral choices including an unavailable local slug", () => {
+    const hostedOnlyCoral = providerEntry("coral", "coral", [
+      { slug: "openai/gpt-5", name: "gpt-5", subProvider: "OpenAI", isDefault: true },
+    ]);
+    const savedLocal = { instanceId: ProviderInstanceId.make("coral"), model: "gpt-5" };
+    expect(
+      scheduledTaskDefaultModel(
+        { ...DEFAULT_SERVER_SETTINGS, defaultModelSelection: savedLocal },
+        null,
+        [hostedOnlyCoral],
+      ),
+    ).toEqual(savedLocal);
+
+    const savedHosted = { instanceId: ProviderInstanceId.make("coral"), model: "openai/gpt-5" };
+    expect(
+      scheduledTaskDefaultModel(
+        { ...DEFAULT_SERVER_SETTINGS, defaultModelSelection: savedHosted },
+        null,
+        [hostedOnlyCoral],
+      ),
+    ).toEqual(savedHosted);
+  });
+
+  it("preserves non-Coral default precedence across entries", () => {
+    const firstNonCoral = providerEntry("codex_a", "codex", [{ slug: "a-model", name: "A" }]);
+    const secondNonCoral = providerEntry("codex_b", "codex", [
+      { slug: "b-first", name: "B1" },
+      { slug: "b-default", name: "B2", isDefault: true },
+    ]);
+    expect(
+      scheduledTaskDefaultModel(DEFAULT_SERVER_SETTINGS, null, [firstNonCoral, secondNonCoral]),
+    ).toEqual({
+      instanceId: ProviderInstanceId.make("codex_b"),
+      model: "b-default",
     });
   });
 });

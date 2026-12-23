@@ -12,7 +12,9 @@ import {
 } from "@t3tools/contracts";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
+import * as Equal from "effect/Equal";
 import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
@@ -20,18 +22,29 @@ import { HttpClient } from "effect/http";
 import { ChildProcessSpawner } from "effect/process";
 
 import { makeCoralTextGeneration } from "../../textGeneration/CoralTextGeneration.ts";
-import { buildCoralAcpEnvironment } from "../acp/CoralAcpSupport.ts";
+import {
+  buildCoralAcpEnvironment,
+  currentCoralModelFromSessionSetup,
+} from "../acp/CoralAcpSupport.ts";
 import { ProviderDriverError } from "@t3tools/provider-core/server/errors";
 import { makeCoralAdapter } from "../Layers/CoralAdapter.ts";
+import { coralUsageReader, type CoralUsageReaderEnv } from "./CoralUsage.ts";
 import {
   buildInitialCoralProviderSnapshot,
-  checkCoralProviderStatus,
   coralProviderModelsFromSessionSetup,
   enrichCoralSnapshot,
+  mergeCoralSessionModels,
   overlayCoralSessionModels,
+  probeCoralProviderStatus,
+  probeCoralWorkspaceModels,
+  pruneCoralSessionModels,
+  type CoralBackend,
 } from "../Layers/CoralProvider.ts";
 import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
-import { makeManagedServerProvider } from "@t3tools/provider-core/server/managedProvider";
+import {
+  DeferringFailedCheck,
+  makeManagedServerProvider,
+} from "@t3tools/provider-core/server/managedProvider";
 import {
   defaultProviderContinuationIdentity,
   type ProviderDriver,
@@ -80,7 +93,7 @@ const withInstanceIdentity =
       : { continuation: { groupKey: input.continuationGroupKey } }),
   });
 
-export const CoralDriver: ProviderDriver<CoralSettings, CoralDriverEnv> = {
+export const CoralDriver: ProviderDriver<CoralSettings, CoralDriverEnv, CoralUsageReaderEnv> = {
   driverKind: DRIVER_KIND,
   metadata: {
     displayName: "Coral",
@@ -88,6 +101,7 @@ export const CoralDriver: ProviderDriver<CoralSettings, CoralDriverEnv> = {
   },
   configSchema: CoralSettings,
   defaultConfig: (): CoralSettings => decodeCoralSettings({}),
+  usage: coralUsageReader,
   create: Effect.fn("CoralDriver.create")(function* ({
     instanceId,
     displayName,
@@ -117,36 +131,92 @@ export const CoralDriver: ProviderDriver<CoralSettings, CoralDriverEnv> = {
       accentColor,
       continuationGroupKey: continuationIdentity.continuationKey,
     });
-    // metadata probes and bound sessions share the last known model inventory
+    // last probed catalog retains per-backend stale entries; session setup appends unseen slugs only
+    const lastKnownModelsRef = yield* Ref.make<ReadonlyArray<ServerProviderModel>>([]);
     const sessionModelsRef = yield* Ref.make<ReadonlyArray<ServerProviderModel>>([]);
+    const staleBackendsRef = yield* Ref.make<ReadonlySet<CoralBackend>>(new Set());
+    const selectedModelsRef = yield* Ref.make<ReadonlyArray<string>>([]);
+    const supportsDetailsRef = yield* Ref.make(false);
     const snapshotPublisherRef = yield* Ref.make<{
       readonly getSnapshot: Effect.Effect<ServerProvider>;
       readonly publishSnapshot: (snapshot: ServerProvider) => Effect.Effect<void>;
     } | null>(null);
-    const orchestrationAdapter = yield* makeCoralAdapter(effectiveConfig, {
+    const recordSelectedModel = (model: string | null | undefined) => {
+      const normalized = model?.trim();
+      if (!normalized) return Effect.void;
+      return Ref.update(selectedModelsRef, (existing) => [
+        normalized,
+        ...existing.filter((entry) => entry !== normalized).slice(0, 15),
+      ]);
+    };
+    const baseAdapter = yield* makeCoralAdapter(effectiveConfig, {
       selfInvocation,
       environment: processEnv,
       instanceId,
       onSessionSetup: Effect.fn("CoralDriver.onSessionSetup")(function* (sessionSetupResult) {
-        const sessionModels = coralProviderModelsFromSessionSetup(
+        yield* recordSelectedModel(currentCoralModelFromSessionSetup(sessionSetupResult));
+        const incomingSessionModels = coralProviderModelsFromSessionSetup(
           sessionSetupResult,
-          yield* Ref.get(sessionModelsRef),
+          yield* Ref.get(lastKnownModelsRef),
         );
-        if (sessionModels.length === 0) return;
-        yield* Ref.set(sessionModelsRef, sessionModels);
+        if (incomingSessionModels.length === 0) return;
+        const mergedSessionModels = yield* Ref.updateAndGet(sessionModelsRef, (existing) =>
+          mergeCoralSessionModels(existing, incomingSessionModels),
+        );
+        if (mergedSessionModels.length === 0) return;
         const publisher = yield* Ref.get(snapshotPublisherRef);
         if (publisher === null) return;
         const currentSnapshot = yield* publisher.getSnapshot;
         yield* publisher.publishSnapshot(currentSnapshot);
       }),
     });
+    const orchestrationAdapter: typeof baseAdapter = {
+      ...baseAdapter,
+      openSession: (input) =>
+        recordSelectedModel(input.modelSelection.model).pipe(
+          Effect.andThen(baseAdapter.openSession(input)),
+          Effect.map((session) => ({
+            ...session,
+            ensureThread: (thread) =>
+              recordSelectedModel(thread.modelSelection.model).pipe(
+                Effect.andThen(session.ensureThread(thread)),
+              ),
+            resumeThread: (thread) =>
+              recordSelectedModel(thread.modelSelection?.model).pipe(
+                Effect.andThen(session.resumeThread(thread)),
+              ),
+            startTurn: (turn) =>
+              recordSelectedModel(turn.modelSelection.model).pipe(
+                Effect.andThen(session.startTurn(turn)),
+              ),
+          })),
+        ),
+    };
     const textGeneration = yield* makeCoralTextGeneration(effectiveConfig, processEnv);
-    const checkProvider = Ref.get(sessionModelsRef).pipe(
-      Effect.flatMap((models) => checkCoralProviderStatus(effectiveConfig, processEnv, models)),
-      Effect.tap((draft) => Ref.set(sessionModelsRef, draft.models)),
-      Effect.zipWith(Ref.get(sessionModelsRef), (draft, sessionModels) =>
-        stampIdentity(overlayCoralSessionModels(draft, sessionModels)),
-      ),
+    const checkProvider = Effect.gen(function* () {
+      const deferringFailedCheck = yield* DeferringFailedCheck;
+      const lastKnownModels = yield* Ref.get(lastKnownModelsRef);
+      const prioritizedModels = yield* Ref.get(selectedModelsRef);
+      const probe = yield* probeCoralProviderStatus(effectiveConfig, processEnv, lastKnownModels, {
+        prioritizedModels,
+      });
+      const authoritativeBackends = new Set(probe.authoritativeBackends);
+      const staleBackends = new Set(probe.staleBackends);
+      let sessionModels = yield* Ref.get(sessionModelsRef);
+      if (!(deferringFailedCheck && probe.snapshot.status === "error")) {
+        yield* Ref.set(lastKnownModelsRef, probe.snapshot.models);
+        yield* Ref.set(supportsDetailsRef, probe.supportsDetails);
+        yield* Ref.set(staleBackendsRef, staleBackends);
+        sessionModels = yield* Ref.updateAndGet(sessionModelsRef, (existing) =>
+          pruneCoralSessionModels(existing, authoritativeBackends),
+        );
+      } else {
+        sessionModels = pruneCoralSessionModels(sessionModels, authoritativeBackends);
+      }
+      return stampIdentity(
+        overlayCoralSessionModels(probe.snapshot, sessionModels, { staleBackends }),
+      );
+    }).pipe(
       Effect.provideService(HttpClient.HttpClient, httpClient),
       Effect.provideService(SecureRandom.SecureRandom, crypto),
       Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
@@ -162,9 +232,11 @@ export const CoralDriver: ProviderDriver<CoralSettings, CoralDriverEnv> = {
       checkProvider,
       enrichSnapshot: ({ settings, snapshot: currentSnapshot, getSnapshot, publishSnapshot }) => {
         const publishWithSessionModels = (nextSnapshot: ServerProvider) =>
-          Ref.get(sessionModelsRef).pipe(
-            Effect.flatMap((sessionModels) =>
-              publishSnapshot(overlayCoralSessionModels(nextSnapshot, sessionModels)),
+          Effect.all([Ref.get(sessionModelsRef), Ref.get(staleBackendsRef)]).pipe(
+            Effect.flatMap(([sessionModels, staleBackends]) =>
+              publishSnapshot(
+                overlayCoralSessionModels(nextSnapshot, sessionModels, { staleBackends }),
+              ),
             ),
           );
         return Ref.set(snapshotPublisherRef, {
@@ -195,6 +267,38 @@ export const CoralDriver: ProviderDriver<CoralSettings, CoralDriverEnv> = {
           }),
       ),
     );
+    const snapshotForCwd = Effect.fn("CoralDriver.snapshotForCwd")(function* (cwd: string) {
+      const machineSnapshot = yield* snapshot.getSnapshot;
+      if (!machineSnapshot.enabled || !machineSnapshot.installed) {
+        return machineSnapshot;
+      }
+      if (machineSnapshot.status !== "ready") {
+        return machineSnapshot.status === "warning" && machineSnapshot.version === null
+          ? { ...machineSnapshot, workspaceModelsPending: true }
+          : machineSnapshot;
+      }
+      if (!(yield* Ref.get(supportsDetailsRef))) {
+        return machineSnapshot;
+      }
+      const prioritizedModels = yield* Ref.get(selectedModelsRef);
+      const workspaceModels = yield* probeCoralWorkspaceModels({
+        coralSettings: effectiveConfig,
+        environment: processEnv,
+        models: machineSnapshot.models,
+        cwd,
+        prioritizedModels,
+      }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner));
+      if (Option.isNone(workspaceModels)) {
+        return { ...machineSnapshot, workspaceModelsPending: true };
+      }
+      if (Equal.equals(workspaceModels.value, machineSnapshot.models)) {
+        return machineSnapshot;
+      }
+      return {
+        ...machineSnapshot,
+        workspaceModels: workspaceModels.value,
+      };
+    });
 
     return {
       instanceId,
@@ -204,6 +308,7 @@ export const CoralDriver: ProviderDriver<CoralSettings, CoralDriverEnv> = {
       accentColor,
       enabled,
       snapshot,
+      snapshotForCwd,
       orchestrationAdapter,
       textGeneration,
     } satisfies ProviderInstance;

@@ -662,6 +662,7 @@ export class RunExecutionStartError extends Schema.TaggedError<RunExecutionStart
 }
 
 const isProviderEventStreamError = Schema.is(ProviderAdapter.ProviderAdapterEventStreamError);
+const isProviderAdapterTurnStartError = Schema.is(ProviderAdapter.ProviderAdapterTurnStartError);
 
 export class RunExecutionIngestError extends Schema.TaggedError<RunExecutionIngestError>()(
   "RunExecutionIngestError",
@@ -837,6 +838,7 @@ export const layer: Layer.Layer<
         readonly checkpointScope: OrchestrationV2CheckpointScope;
         readonly providerThread: OrchestrationV2ProviderThread;
         readonly attempt: OrchestrationV2RunAttempt;
+        readonly retainedSelection?: ModelSelection | undefined;
         readonly shouldFinalizeRun?: () => Effect.Effect<boolean, ProjectionStoreV2Error>;
         readonly hasUnpairedRunInterruptRequest?: () => Effect.Effect<boolean, never>;
         readonly loadRunInterruptReason?: () => Effect.Effect<string | undefined, never>;
@@ -1164,6 +1166,14 @@ export const layer: Layer.Layer<
                       runId: input.run.id,
                       signal: "interrupt-result",
                     }),
+                  },
+                }
+              : {}),
+            ...(input.retainedSelection
+              ? {
+                  refusedSelection: {
+                    requested: input.run.modelSelection,
+                    retained: input.retainedSelection,
                   },
                 }
               : {}),
@@ -2658,8 +2668,15 @@ export const layer: Layer.Layer<
               Effect.forkDetach,
             ),
           ),
-          Effect.catchCause((cause) =>
-            Effect.logError("orchestration V2 provider turn start failed", {
+          Effect.catchCause((cause) => {
+            const failure = Cause.squash(cause);
+            const retainedSelection =
+              isProviderAdapterTurnStartError(failure) &&
+              failure.driver === "coral" &&
+              failure.refusedBeforePrompt
+                ? failure.retainedSelection
+                : undefined;
+            return Effect.logError("orchestration V2 provider turn start failed", {
               runId: input.run.id,
               cause,
             }).pipe(
@@ -2682,9 +2699,11 @@ export const layer: Layer.Layer<
                             expectedStatus: "running",
                           },
                           openRunOwnedSubagents: openSubagents,
+                          retainedSelection,
                           terminal: makeFailedTerminalEvent(
                             makeProviderFailure({
-                              cause: Cause.squash(cause),
+                              cause: failure,
+                              ...(retainedSelection ? { code: "coral_selection_rejected" } : {}),
                               class: Exit.isFailure(shouldStart) ? "unknown" : "provider_error",
                             }),
                             latestItemOrdinal + 1,
@@ -2705,8 +2724,8 @@ export const layer: Layer.Layer<
                     cause: { start: cause, write: writeCause },
                   }),
               ),
-            ),
-          ),
+            );
+          }),
         );
       }),
     } satisfies RunExecutionServiceV2Shape);

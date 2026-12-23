@@ -1,8 +1,9 @@
-import type {
-  UsageCategoryCost,
-  UsageCostSource,
-  UsageModelPriceOverride,
-  UsageTokenTotals,
+import {
+  isCoralHostedUsageModel,
+  type UsageCategoryCost,
+  type UsageCostSource,
+  type UsageModelPriceOverride,
+  type UsageTokenTotals,
 } from "@t3tools/contracts";
 
 import type { UsageRecord, UsageSpeed } from "@t3tools/provider-core/server/usage";
@@ -371,7 +372,7 @@ export type PricedRecord = Pick<
   | "reportedCostUsd"
   | "summed"
   | "modelCalls"
->;
+> & { readonly provider?: UsageRecord["provider"] };
 
 function recordRate(table: RateTable, record: PricedRecord): ModelRate | null {
   const rate = record.rateModel === undefined ? null : lookupRate(table, record.rateModel);
@@ -432,6 +433,19 @@ export function priceUsageWithCacheSavings(
     speedPremiumUsd: 0,
     cacheSavingsUsd: savings,
   });
+  // Local Coral tags stay unpriced even when matching paid model names; hosted Coral uses only recorded per-attempt cost.
+  if (record.provider === "coral") {
+    const coralReported =
+      isCoralHostedUsageModel(model) &&
+      reportedCostUsd !== null &&
+      reportedCostUsd >= 0 &&
+      Number.isFinite(reportedCostUsd)
+        ? reportedCostUsd
+        : null;
+    return coralReported === null
+      ? unsplit(0, "unpriced", 0)
+      : unsplit(coralReported, "providerReported", 0);
+  }
   const rate = override ?? recordRate(table, record);
   if (rate === null) {
     return reported === null ? unsplit(0, "unpriced", 0) : unsplit(reported, "providerReported", 0);
@@ -482,6 +496,7 @@ export function cacheSavingsUsd(
   record: PricedRecord,
   overrides?: RateTable,
 ): number {
+  if (record.provider === "coral") return 0;
   const rate = overrides?.get(record.model.trim()) ?? recordRate(table, record);
   if (rate === null) return 0;
   const rates = ratesAt(rate, record.speed, record);

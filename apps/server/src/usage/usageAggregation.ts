@@ -1,6 +1,8 @@
 // oxlint-disable effecttsgo/global-date -- pure aggregation that formats record timestamps with Date and Intl; it never reads the current time
 import type {
   UsageBucket,
+  UsageCacheCoverage,
+  UsageCacheSplit,
   UsageCategoryCost,
   UsageDay,
   UsageModelFilter,
@@ -66,7 +68,25 @@ interface MutableBucket {
   unpricedRecords: number;
   unpricedTokens: number;
   providerReportedRecords: number;
+  cacheCoverage: { -readonly [K in keyof UsageCacheCoverage]: number };
   sessions: Set<string>;
+}
+
+function emptyCacheCoverage(): { -readonly [K in keyof UsageCacheCoverage]: number } {
+  return {
+    completeRecords: 0,
+    partialRecords: 0,
+    unknownRecords: 0,
+    completeInputTokens: 0,
+    completeCachedInputTokens: 0,
+    unknownInputTokens: 0,
+  };
+}
+
+function cacheSplitRank(split: UsageCacheSplit | undefined): number {
+  if (split === "unknown") return 0;
+  if (split === "partial") return 1;
+  return 2;
 }
 
 export interface AggregateOptions {
@@ -173,6 +193,7 @@ export interface PreAggregatedDayBucket {
   readonly unpricedRecords: number;
   readonly unpricedTokens: number;
   readonly providerReportedRecords: number;
+  readonly cacheCoverage?: UsageCacheCoverage;
   readonly sessionIds: readonly string[];
 }
 
@@ -212,7 +233,8 @@ export function preAggregateFileRecords(
     if (day === null) continue;
     rawDays.add(day);
     if (!keepsUsageRecord(options.modelFilter, input)) continue;
-    const aliasedModel = options.modelAliases?.get(input.model);
+    const aliasedModel =
+      input.provider === "coral" ? undefined : options.modelAliases?.get(input.model);
     let record = input;
     if (aliasedModel !== undefined) {
       const { rateModel: _rateModel, ...rest } = input;
@@ -251,6 +273,7 @@ export function preAggregateFileRecords(
             unpricedRecords: 0,
             unpricedTokens: 0,
             providerReportedRecords: 0,
+            cacheCoverage: emptyCacheCoverage(),
             sessions: new Set<string>(),
           },
         };
@@ -278,6 +301,9 @@ export function preAggregateFileRecords(
       unpricedRecords: bucket.unpricedRecords,
       unpricedTokens: bucket.unpricedTokens,
       providerReportedRecords: bucket.providerReportedRecords,
+      ...(bucket.cacheCoverage.partialRecords > 0 || bucket.cacheCoverage.unknownRecords > 0
+        ? { cacheCoverage: { ...bucket.cacheCoverage } }
+        : {}),
       sessionIds: [...bucket.sessions],
     });
   }
@@ -331,6 +357,21 @@ function accumulateRecord(
       record.totals.outputTokens;
   }
   if (priced.costSource === "providerReported") bucket.providerReportedRecords += requests;
+  const split = record.cacheSplit ?? "complete";
+  if (split === "unknown") {
+    bucket.cacheCoverage.unknownRecords += requests;
+    bucket.cacheCoverage.unknownInputTokens += record.totals.uncachedInputTokens;
+  } else if (split === "partial") {
+    bucket.cacheCoverage.partialRecords += requests;
+    bucket.cacheCoverage.unknownInputTokens += record.totals.uncachedInputTokens;
+  } else {
+    bucket.cacheCoverage.completeRecords += requests;
+    bucket.cacheCoverage.completeInputTokens +=
+      record.totals.uncachedInputTokens +
+      record.totals.cachedInputTokens +
+      record.totals.cacheCreationTokens;
+    bucket.cacheCoverage.completeCachedInputTokens += record.totals.cachedInputTokens;
+  }
 }
 
 export interface AggregateResult {
@@ -353,6 +394,10 @@ export function mergeUsageCopies(held: UsageRecord, copy: UsageRecord): UsageRec
   const heldModelCalls = held.modelCalls ?? 0;
   const copyModelCalls = copy.modelCalls ?? 0;
   const modelCalls = Math.max(heldModelCalls, copyModelCalls);
+  const cacheSplit =
+    cacheSplitRank(copy.cacheSplit) > cacheSplitRank(held.cacheSplit)
+      ? copy.cacheSplit
+      : held.cacheSplit;
   if (
     b.uncachedInputTokens <= a.uncachedInputTokens &&
     b.cachedInputTokens <= a.cachedInputTokens &&
@@ -361,7 +406,8 @@ export function mergeUsageCopies(held: UsageRecord, copy: UsageRecord): UsageRec
     b.reasoningTokens <= a.reasoningTokens &&
     (copy.cacheCreation1hTokens ?? 0) <= (held.cacheCreation1hTokens ?? 0) &&
     copyModelCalls <= heldModelCalls &&
-    reportedCostUsd === held.reportedCostUsd
+    reportedCostUsd === held.reportedCostUsd &&
+    cacheSplit === held.cacheSplit
   ) {
     return held;
   }
@@ -371,6 +417,7 @@ export function mergeUsageCopies(held: UsageRecord, copy: UsageRecord): UsageRec
   );
   return {
     ...held,
+    ...(cacheSplit === undefined ? {} : { cacheSplit }),
     ...(cacheCreation1hTokens > 0 ? { cacheCreation1hTokens } : {}),
     ...(modelCalls > 1 ? { modelCalls } : {}),
     totals: {
@@ -519,6 +566,22 @@ export class UsageAggregator {
     bucket.unpricedRecords += entry.unpricedRecords;
     bucket.unpricedTokens += entry.unpricedTokens;
     bucket.providerReportedRecords += entry.providerReportedRecords;
+    if (entry.cacheCoverage !== undefined) {
+      bucket.cacheCoverage.completeRecords += entry.cacheCoverage.completeRecords;
+      bucket.cacheCoverage.partialRecords += entry.cacheCoverage.partialRecords;
+      bucket.cacheCoverage.unknownRecords += entry.cacheCoverage.unknownRecords;
+      bucket.cacheCoverage.completeInputTokens += entry.cacheCoverage.completeInputTokens;
+      bucket.cacheCoverage.completeCachedInputTokens +=
+        entry.cacheCoverage.completeCachedInputTokens;
+      bucket.cacheCoverage.unknownInputTokens += entry.cacheCoverage.unknownInputTokens;
+    } else {
+      bucket.cacheCoverage.completeRecords += entry.records;
+      bucket.cacheCoverage.completeInputTokens +=
+        entry.totals.uncachedInputTokens +
+        entry.totals.cachedInputTokens +
+        entry.totals.cacheCreationTokens;
+      bucket.cacheCoverage.completeCachedInputTokens += entry.totals.cachedInputTokens;
+    }
     for (const sessionId of entry.sessionIds) bucket.sessions.add(sessionId);
     return true;
   }
@@ -554,6 +617,8 @@ export class UsageAggregator {
 
   // Aliases use the target's rate. Only an unpriced target goes through the provider's own rate naming.
   #mapModel(record: UsageRecord): UsageRecord {
+    // Keep Coral's executed model ID verbatim so local tags cannot alias onto paid models.
+    if (record.provider === "coral") return record;
     const model = this.#options.modelAliases?.get(record.model);
     if (model === undefined) return record;
     const { rateModel: _rateModel, ...rest } = record;
@@ -601,6 +666,7 @@ export class UsageAggregator {
         unpricedRecords: 0,
         unpricedTokens: 0,
         providerReportedRecords: 0,
+        cacheCoverage: emptyCacheCoverage(),
         sessions: new Set<string>(),
       };
       this.#buckets.set(key, bucket);
@@ -651,6 +717,9 @@ export class UsageAggregator {
         records: bucket.records,
         unpricedRecords: bucket.unpricedRecords,
         unpricedTokens: bucket.unpricedTokens,
+        ...(bucket.cacheCoverage.partialRecords > 0 || bucket.cacheCoverage.unknownRecords > 0
+          ? { cacheCoverage: { ...bucket.cacheCoverage } }
+          : {}),
         sessions: bucket.sessions.size,
       });
     }
@@ -676,6 +745,8 @@ function roundUsd(value: number): number {
 
 function resolveCostSource(bucket: MutableBucket): UsageBucket["costSource"] {
   if (bucket.unpricedRecords === bucket.records) return "unpriced";
-  if (bucket.providerReportedRecords === bucket.records) return "providerReported";
+  if (bucket.providerReportedRecords + bucket.unpricedRecords === bucket.records) {
+    return "providerReported";
+  }
   return "modelPriced";
 }

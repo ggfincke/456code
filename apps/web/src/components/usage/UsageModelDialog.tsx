@@ -1,5 +1,6 @@
+import { isCoralHostedUsageModel } from "@t3tools/contracts";
 import { T, useGT, useLocale, Var, plural, part } from "gt-react";
-import { formatPercent, formatTokens, formatUsd } from "@t3tools/shared/usageFormat";
+import { formatCount, formatPercent, formatTokens, formatUsd } from "@t3tools/shared/usageFormat";
 import { isModelCostUnknown, type ModelTotals } from "@t3tools/shared/usageMerge";
 
 import {
@@ -23,6 +24,7 @@ import {
   cacheHitRate,
   costPerMillionTokens,
   costTypeSegments,
+  hasIncompleteCacheCoverage,
   speedCostSegments,
   tokenTypeSegments,
 } from "./usageBreakdown";
@@ -62,14 +64,38 @@ export function UsageModelDialog({
   const presentation = PROVIDER_PRESENTATION[model.provider];
   const costUnknown = isModelCostUnknown(model);
   const hitRate = cacheHitRate(model);
+  const incompleteCache = hasIncompleteCacheCoverage(model.cacheCoverage);
   const perMillion = costPerMillionTokens(model);
+  const isCoral = model.provider === "coral";
+  const isCoralHosted = isCoral && isCoralHostedUsageModel(model.model);
   const stats = [
-    { label: gt`Cost`, value: costUnknown ? gt`Unpriced` : formatUsd(model.costUsd, locale) },
-    { label: gt`Tokens`, value: formatTokens(model.totalTokens, locale) },
-    perMillion === null ? null : { label: gt`Per 1M tokens`, value: formatUsd(perMillion, locale) },
-    hitRate === null
+    {
+      label: gt`Cost`,
+      value: costUnknown ? gt`Unpriced` : formatUsd(model.costUsd, locale),
+      detail: null,
+    },
+    { label: gt`Tokens`, value: formatTokens(model.totalTokens, locale), detail: null },
+    perMillion === null
       ? null
-      : { label: gt`Cache hit`, value: formatPercent(hitRate, undefined, locale) },
+      : { label: gt`Per 1M tokens`, value: formatUsd(perMillion, locale), detail: null },
+    hitRate !== null
+      ? {
+          label: gt`Cache hit`,
+          value: formatPercent(hitRate, undefined, locale),
+          detail: incompleteCache
+            ? gt`${{ complete: formatCount(model.cacheCoverage.completeRecords, locale) }}/${{ total: formatCount(model.records, locale) }} complete`
+            : null,
+        }
+      : incompleteCache
+        ? {
+            label: gt`Cache hit`,
+            value: gt`Unknown`,
+            detail:
+              model.cacheCoverage.partialRecords > 0
+                ? gt`Partial cache coverage`
+                : gt`Cache split unavailable`,
+          }
+        : null,
   ].filter((stat) => stat !== null);
 
   return (
@@ -103,6 +129,9 @@ export function UsageModelDialog({
                 <div key={stat.label} className="flex min-w-0 flex-col gap-0.5">
                   <dt className="text-xs text-muted-foreground">{stat.label}</dt>
                   <dd className="text-2xl font-semibold text-foreground">{stat.value}</dd>
+                  {stat.detail !== null ? (
+                    <span className="text-xs text-muted-foreground">{stat.detail}</span>
+                  ) : null}
                 </div>
               ))}
             </dl>
@@ -131,7 +160,7 @@ export function UsageModelDialog({
               )}
               <UsageShareBar
                 label={gt`Tokens by type`}
-                segments={tokenTypeSegments(model.tokens)}
+                segments={tokenTypeSegments(model.tokens, model.cacheCoverage)}
                 format={(value) => formatTokens(value, locale)}
               />
               {usage.speedCost.fast + usage.speedCost.ultrafast > 0 ? (
@@ -148,17 +177,29 @@ export function UsageModelDialog({
         {model.unpricedTokens > 0 ? (
           <DialogFooter variant="bare" className="items-center sm:justify-between">
             <span className="text-xs text-muted-foreground sm:flex-1">
-              {gt`${plural(
-                { n: Math.round(model.unpricedTokens) },
-                {
-                  one: part`${{ tokens: formatTokens(model.unpricedTokens, locale) }} token has no known price`,
-                  other: part`${{ tokens: formatTokens(model.unpricedTokens, locale) }} tokens have no known price`,
-                },
-              )}`}
+              {isCoral
+                ? isCoralHosted
+                  ? gt`${plural(
+                      { n: Math.round(model.unpricedTokens) },
+                      {
+                        one: part`${{ tokens: formatTokens(model.unpricedTokens, locale) }} token has no recorded per-attempt cost`,
+                        other: part`${{ tokens: formatTokens(model.unpricedTokens, locale) }} tokens have no recorded per-attempt cost`,
+                      },
+                    )}`
+                  : gt`Local Coral models stay unpriced.`
+                : gt`${plural(
+                    { n: Math.round(model.unpricedTokens) },
+                    {
+                      one: part`${{ tokens: formatTokens(model.unpricedTokens, locale) }} token has no known price`,
+                      other: part`${{ tokens: formatTokens(model.unpricedTokens, locale) }} tokens have no known price`,
+                    },
+                  )}`}
             </span>
-            <Button onClick={onSetPrice}>
-              <T>Set price</T>
-            </Button>
+            {isCoral ? null : (
+              <Button onClick={onSetPrice}>
+                <T>Set price</T>
+              </Button>
+            )}
           </DialogFooter>
         ) : null}
       </DialogPopup>

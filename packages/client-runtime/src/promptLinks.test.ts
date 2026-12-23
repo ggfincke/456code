@@ -214,7 +214,9 @@ describe("resolvePromptLinkModelSelection", () => {
       readonly slug: string;
       readonly name: string;
       readonly aliases?: ReadonlyArray<string>;
+      readonly isCustom?: boolean;
       readonly isDefault?: boolean;
+      readonly subProvider?: string;
     }> = [
       { slug: "small", name: "Small" },
       { slug: "big", name: "Big", aliases: ["opus"], isDefault: true },
@@ -254,5 +256,51 @@ describe("resolvePromptLinkModelSelection", () => {
     expect(
       resolvePromptLinkModelSelection(providers, { provider: "cursor", model: null }),
     ).toBeNull();
+  });
+
+  it("never falls back to hosted Coral models for missing local aliases or implicit links", () => {
+    const hostedOnly = [
+      provider("coral", "coral", "ready", [
+        {
+          slug: "openai/gpt-5",
+          name: "gpt-5",
+          aliases: ["gpt-5"],
+          subProvider: "OpenAI",
+          isDefault: true,
+        },
+      ]),
+    ];
+    expect(
+      resolvePromptLinkModelSelection(hostedOnly, { provider: "coral", model: null }),
+    ).toBeNull();
+    expect(
+      resolvePromptLinkModelSelection(hostedOnly, { provider: "coral", model: "gpt-5" }),
+    ).toBeNull();
+    expect(
+      resolvePromptLinkModelSelection(hostedOnly, { provider: "coral", model: "openai/gpt-5" }),
+    ).toEqual({
+      selection: { instanceId: "coral", model: "openai/gpt-5" },
+      exact: true,
+    });
+
+    const mixed = [
+      provider("coral", "coral", "ready", [
+        {
+          slug: "openai/gpt-5",
+          name: "gpt-5",
+          subProvider: "OpenAI",
+          isDefault: true,
+        },
+        { slug: "gemma4:31b-mlx", name: "gemma4:31b-mlx" },
+      ]),
+    ];
+    expect(resolvePromptLinkModelSelection(mixed, { provider: "coral", model: null })).toEqual({
+      selection: { instanceId: "coral", model: "gemma4:31b-mlx" },
+      exact: true,
+    });
+    expect(resolvePromptLinkModelSelection(mixed, { provider: "coral", model: "gpt-5" })).toEqual({
+      selection: { instanceId: "coral", model: "gemma4:31b-mlx" },
+      exact: false,
+    });
   });
 });

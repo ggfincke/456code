@@ -1,6 +1,7 @@
 import type { UsageProviderKind } from "@t3tools/contracts";
 
 import { PROVIDER_DISPLAY_NAMES, ProviderDriverKind } from "@t3tools/contracts";
+import { isCostUnknown } from "@t3tools/shared/usageMerge";
 
 import type { UsageMetric } from "./usageShortcuts";
 
@@ -20,6 +21,12 @@ export const PROVIDER_PRESENTATION = {
     label: "Claude Code",
     color: "#d97757",
     driverKind: ProviderDriverKind.make("claudeAgent"),
+  },
+  coral: {
+    // oxlint-disable-next-line t3code/no-untranslated-copy -- provider brand name stays in English
+    label: "Coral",
+    color: "#2ea88a",
+    driverKind: ProviderDriverKind.make("coral"),
   },
   grok: {
     label: PROVIDER_DISPLAY_NAMES[ProviderDriverKind.make("grok")] ?? "Grok",
@@ -76,11 +83,32 @@ export function rankProvidersByMetric(
     readonly provider: UsageProviderKind;
     readonly costUsd: number;
     readonly totalTokens: number;
+    readonly records?: number;
+    readonly unpricedRecords?: number;
   }[],
   metric: UsageMetric,
 ): readonly UsageProviderKind[] {
   const field = metric === "cost" ? "costUsd" : "totalTokens";
-  const value = (provider: UsageProviderKind) =>
-    totals.find((entry) => entry.provider === provider)?.[field] ?? 0;
-  return providers.toSorted((left, right) => value(right) - value(left));
+  const entryFor = (provider: UsageProviderKind) =>
+    totals.find((entry) => entry.provider === provider);
+  const costUnknown = (provider: UsageProviderKind) => {
+    const entry = entryFor(provider);
+    return (
+      entry !== undefined &&
+      entry.records !== undefined &&
+      entry.unpricedRecords !== undefined &&
+      isCostUnknown({ records: entry.records, unpricedRecords: entry.unpricedRecords })
+    );
+  };
+  return providers.toSorted((left, right) => {
+    if (metric === "cost") {
+      const leftUnknown = costUnknown(left);
+      const rightUnknown = costUnknown(right);
+      if (leftUnknown !== rightUnknown) return leftUnknown ? 1 : -1;
+    }
+    return (
+      (entryFor(right)?.[field] ?? 0) - (entryFor(left)?.[field] ?? 0) ||
+      (entryFor(right)?.totalTokens ?? 0) - (entryFor(left)?.totalTokens ?? 0)
+    );
+  });
 }

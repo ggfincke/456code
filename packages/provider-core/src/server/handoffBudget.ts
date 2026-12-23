@@ -79,7 +79,8 @@ export function contextUsageForHandoff(input: {
   readonly knownModelWindow?: number | undefined;
 }): ThreadTokenUsageSnapshot | null {
   if (!input.sameNativeThread || input.previousUsage == null) return null;
-  if (input.sameSelection) return input.previousUsage;
+  // Coral tags the last confirmed budget with its exact model. Keep it until the next configuration succeeds.
+  if (input.sameSelection || input.previousUsage.coral) return input.previousUsage;
   const reportedMax =
     input.previousUsage.maxTokens != null && input.previousUsage.maxTokens > 0
       ? input.previousUsage.maxTokens

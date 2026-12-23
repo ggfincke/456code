@@ -386,7 +386,11 @@ export function useComposerMenuItems({
         showSkillsInSlashMenu,
       );
       const providerSlashCommandItems = getProviderSlashCommandsForSlashMenu(
-        selectedProviderSlashCommands,
+        selectedProvider === "coral" &&
+          compactSlashCommandAvailable &&
+          !selectedProviderSlashCommands.some((entry) => entry.name === "compact")
+          ? [...selectedProviderSlashCommands, { name: "compact" }]
+          : selectedProviderSlashCommands,
         selectedProviderSkills,
         selectedProvider,
         showSkillsInSlashMenu,

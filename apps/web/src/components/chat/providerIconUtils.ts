@@ -1,6 +1,6 @@
 // apps/web/src/components/chat/providerIconUtils.ts
 // formats provider model labels for pickers
-import type { ProviderDriverKind } from "@t3tools/contracts";
+import type { ProviderDriverKind, ServerProviderModelCoral } from "@t3tools/contracts";
 import { resolveModelShortName } from "@t3tools/client-runtime/provider-clients";
 
 export type ModelEsque = {
@@ -13,6 +13,7 @@ export type ModelEsque = {
   badge?: "new" | undefined;
   isLegacy?: boolean | undefined;
   isUnavailable?: boolean | undefined;
+  coral?: ServerProviderModelCoral | undefined;
 };
 
 function escapeRegExp(value: string): string {

@@ -14,9 +14,11 @@ import {
   type ModelSelection,
   type OrchestrationV2DelegatedFrom,
   type OrchestrationV2DomainEvent,
+  type OrchestrationV2ProviderTurn,
   type OrchestrationV2TurnItem,
   type OrchestrationV2ThreadHistoryPage,
   type OrchestrationV2ThreadShellSnapshot,
+  type ThreadTokenUsageSnapshot,
   NodeId,
   PlanId,
   ProjectId,
@@ -17021,3 +17023,378 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
       }),
   );
 });
+
+it.effect(
+  "preserves full-history Coral coralTotals across paginated snapshot windows for legacy and authoritative rows",
+  () =>
+    Effect.gen(function* () {
+      const store = yield* ProjectionStore.ProjectionStoreV2;
+      const now = yield* DateTime.now;
+      const at = (ms: number) => DateTime.add(now, { milliseconds: ms });
+      const coralDriver = ProviderDriverKind.make("coral");
+      const coralInstanceId = ProviderInstanceId.make("coral");
+      const coralModel = {
+        instanceId: coralInstanceId,
+        model: "gemma4:31b-mlx",
+      } satisfies ModelSelection;
+      const threadId = ThreadId.make("thread:coral-windowed-totals");
+      const providerThreadId = ProviderThreadId.make("provider-thread:coral-windowed-totals");
+      const makeCoralContextUsage = (
+        revision: number,
+        usedTokens: number,
+      ): ThreadTokenUsageSnapshot => ({
+        usedTokens,
+        coral: { version: 1, generation: "gen-1", revision, model: coralModel.model },
+      });
+
+      const thread = makeThread(threadId, now, {
+        providerInstanceId: coralInstanceId,
+        modelSelection: coralModel,
+        activeProviderThreadId: providerThreadId,
+      });
+      // Legacy Coral provider thread stored without coralTotals and currently idle.
+      const legacyProviderThread = makeProviderThread(threadId, providerThreadId, now, {
+        driver: coralDriver,
+        providerInstanceId: coralInstanceId,
+        status: "idle",
+        contextUsage: makeCoralContextUsage(3, 1_800),
+      });
+      yield* store.apply(threadCreatedEvent("event:coral-win:thread", thread, now));
+      yield* store.apply(
+        providerThreadUpdatedEvent("event:coral-win:pt", legacyProviderThread, now),
+      );
+
+      const turnSpecs: ReadonlyArray<{
+        readonly ordinal: number;
+        readonly status: OrchestrationV2ProviderTurn["status"];
+        readonly turnTokenUsage?: OrchestrationV2ProviderTurn["turnTokenUsage"];
+      }> = [
+        // Off-window unmeasured interrupted turn forces partial/cachePartial across the full thread.
+        { ordinal: 1, status: "interrupted" },
+        // Off-window measured turn contributes to full-history totals even when excluded by pagination.
+        {
+          ordinal: 2,
+          status: "completed",
+          turnTokenUsage: {
+            usageScope: "main_agent",
+            usageStatus: "complete",
+            hasSubagents: false,
+            inputTokens: 1_000,
+            outputTokens: 250,
+            cachedInputTokens: 600,
+          },
+        },
+        // In-window latest measured turn.
+        {
+          ordinal: 3,
+          status: "completed",
+          turnTokenUsage: {
+            usageScope: "main_agent",
+            usageStatus: "complete",
+            hasSubagents: false,
+            inputTokens: 500,
+            outputTokens: 100,
+            cachedInputTokens: 200,
+          },
+        },
+      ];
+
+      for (const spec of turnSpecs) {
+        const ts = at(spec.ordinal * 10);
+        const runId = RunId.make(`run:coral-win:${spec.ordinal}`);
+        const nodeId = NodeId.make(`node:coral-win:${spec.ordinal}`);
+        const attemptId = RunAttemptId.make(`attempt:coral-win:${spec.ordinal}`);
+        const turnId = ProviderTurnId.make(`turn:coral-win:${spec.ordinal}`);
+        yield* store.apply(
+          runEvent(
+            `event:coral-win:run:${spec.ordinal}`,
+            "run.created",
+            makeRun(threadId, runId, ts, {
+              ordinal: spec.ordinal,
+              providerInstanceId: coralInstanceId,
+              modelSelection: coralModel,
+              providerThreadId,
+              rootNodeId: nodeId,
+              activeAttemptId: attemptId,
+              status: spec.status === "interrupted" ? "interrupted" : "completed",
+            }),
+            ts,
+          ),
+        );
+        yield* store.apply({
+          id: EventId.make(`event:coral-win:turn:${spec.ordinal}`),
+          type: "provider-turn.updated",
+          threadId,
+          runId,
+          nodeId,
+          driver: coralDriver,
+          providerInstanceId: coralInstanceId,
+          occurredAt: ts,
+          payload: {
+            id: turnId,
+            providerThreadId,
+            nodeId,
+            runAttemptId: attemptId,
+            nativeTurnRef: {
+              driver: coralDriver,
+              nativeId: `native-turn:${spec.ordinal}`,
+              strength: "strong",
+            },
+            ordinal: spec.ordinal,
+            status: spec.status,
+            startedAt: ts,
+            completedAt: ts,
+            ...(spec.turnTokenUsage === undefined ? {} : { turnTokenUsage: spec.turnTokenUsage }),
+          },
+        });
+        yield* store.apply({
+          id: EventId.make(`event:coral-win:item:${spec.ordinal}`),
+          type: "turn-item.updated",
+          threadId,
+          runId,
+          nodeId,
+          driver: coralDriver,
+          providerInstanceId: coralInstanceId,
+          occurredAt: ts,
+          payload: {
+            id: TurnItemId.make(`item:coral-win:${spec.ordinal}`),
+            type: "assistant_message",
+            threadId,
+            runId,
+            nodeId,
+            providerThreadId,
+            providerTurnId: turnId,
+            nativeItemRef: null,
+            parentItemId: null,
+            ordinal: spec.ordinal,
+            status: "completed",
+            title: null,
+            messageId: MessageId.make(`msg:coral-win:${spec.ordinal}`),
+            text: `Reply ${spec.ordinal}`,
+            streaming: false,
+            startedAt: ts,
+            completedAt: ts,
+            updatedAt: ts,
+          },
+        });
+      }
+
+      const expectedTotals = {
+        inputTokens: 1_500,
+        outputTokens: 350,
+        cachedInputTokens: 800,
+        partial: true,
+        cachePartial: true,
+      };
+      const full = yield* store.getThreadProjection(threadId);
+      assert.deepEqual(
+        full.providerThreads.find((pt) => pt.id === providerThreadId)?.coralTotals,
+        expectedTotals,
+      );
+
+      // Paginated read with rowLimit=1 truncates older providerTurns but still returns full-history totals.
+      const latestWindow = yield* store.getThreadSnapshotWindow(threadId, { rowLimit: 1 });
+      assert.equal(latestWindow.projection.providerTurns.length, 1);
+      assert.deepEqual(
+        latestWindow.projection.providerThreads.find((pt) => pt.id === providerThreadId)
+          ?.coralTotals,
+        expectedTotals,
+      );
+
+      // A tail item without providerThreadId leaves cohortProviderThreadIds empty; the idle active Coral thread must still load with full totals.
+      yield* store.apply({
+        id: EventId.make("event:coral-win:tail-unattached"),
+        type: "turn-item.updated",
+        threadId,
+        occurredAt: at(40),
+        payload: {
+          id: TurnItemId.make("item:coral-win:tail"),
+          type: "user_message",
+          threadId,
+          runId: null,
+          nodeId: null,
+          providerThreadId: null,
+          providerTurnId: null,
+          nativeItemRef: null,
+          parentItemId: null,
+          ordinal: 4,
+          status: "completed",
+          title: null,
+          createdBy: "user",
+          creationSource: "web",
+          messageId: MessageId.make("msg:coral-win:tail"),
+          inputIntent: "turn_start",
+          text: "Follow-up",
+          attachments: [],
+          startedAt: at(40),
+          completedAt: at(40),
+          updatedAt: at(40),
+        },
+      });
+      const unattachedTailWindow = yield* store.getThreadSnapshotWindow(threadId, { rowLimit: 1 });
+      assert.equal(unattachedTailWindow.projection.providerTurns.length, 0);
+      assert.deepEqual(
+        unattachedTailWindow.projection.providerThreads.find((pt) => pt.id === providerThreadId)
+          ?.coralTotals,
+        expectedTotals,
+      );
+
+      // Once authoritative coralTotals are persisted, a later stale update omitting coralTotals preserves both.
+      yield* store.apply(
+        providerThreadUpdatedEvent(
+          "event:coral-win:pt-authoritative",
+          {
+            ...legacyProviderThread,
+            coralTotals: expectedTotals,
+            contextUsage: makeCoralContextUsage(4, 2_000),
+            updatedAt: at(50),
+          },
+          at(50),
+        ),
+      );
+      yield* store.apply(
+        providerThreadUpdatedEvent(
+          "event:coral-win:pt-stale",
+          {
+            ...legacyProviderThread,
+            contextUsage: makeCoralContextUsage(2, 900),
+            updatedAt: at(60),
+          },
+          at(60),
+        ),
+      );
+      const afterStaleWindow = yield* store.getThreadSnapshotWindow(threadId, { rowLimit: 1 });
+      const afterStaleThread = afterStaleWindow.projection.providerThreads.find(
+        (pt) => pt.id === providerThreadId,
+      );
+      assert.deepEqual(afterStaleThread?.coralTotals, expectedTotals);
+      assert.equal(afterStaleThread?.contextUsage?.coral?.revision, 4);
+    }).pipe(Effect.provide(layerTest)),
+);
+
+it.effect(
+  "preserves Coral turnTokenUsage on settled rewrites and matches in-memory applyToProjection replay",
+  () =>
+    Effect.gen(function* () {
+      const store = yield* ProjectionStore.ProjectionStoreV2;
+      const now = yield* DateTime.now;
+      const at = (ms: number) => DateTime.add(now, { milliseconds: ms });
+      const coralDriver = ProviderDriverKind.make("coral");
+      const coralInstanceId = ProviderInstanceId.make("coral");
+      const coralModel = {
+        instanceId: coralInstanceId,
+        model: "gemma4:31b-mlx",
+      } satisfies ModelSelection;
+      const threadId = ThreadId.make("thread:coral-replay-parity");
+      const providerThreadId = ProviderThreadId.make("provider-thread:coral-replay-parity");
+      const turnId = ProviderTurnId.make("turn:coral-replay-parity:1");
+      const nodeId = NodeId.make("node:coral-replay-parity:1");
+      const authoritativeTotals = {
+        inputTokens: 300,
+        outputTokens: 75,
+        cachedInputTokens: 100,
+        partial: false,
+        cachePartial: false,
+      };
+      const turnTokenUsage: NonNullable<OrchestrationV2ProviderTurn["turnTokenUsage"]> = {
+        usageScope: "main_agent",
+        usageStatus: "complete",
+        hasSubagents: false,
+        inputTokens: 300,
+        outputTokens: 75,
+        cachedInputTokens: 100,
+      };
+      const rev3: ThreadTokenUsageSnapshot = {
+        usedTokens: 1_400,
+        coral: { version: 1, generation: "gen-1", revision: 3, model: coralModel.model },
+      };
+      const rev2: ThreadTokenUsageSnapshot = {
+        usedTokens: 900,
+        coral: { version: 1, generation: "gen-1", revision: 2, model: coralModel.model },
+      };
+
+      const thread = makeThread(threadId, now, {
+        providerInstanceId: coralInstanceId,
+        modelSelection: coralModel,
+        activeProviderThreadId: providerThreadId,
+      });
+      const providerThread = makeProviderThread(threadId, providerThreadId, now, {
+        driver: coralDriver,
+        providerInstanceId: coralInstanceId,
+        status: "idle",
+        contextUsage: rev3,
+        coralTotals: authoritativeTotals,
+      });
+      const baseTurn: OrchestrationV2ProviderTurn = {
+        id: turnId,
+        providerThreadId,
+        nodeId,
+        runAttemptId: RunAttemptId.make("attempt:coral-replay-parity:1"),
+        nativeTurnRef: { driver: coralDriver, nativeId: "native-turn:1", strength: "strong" },
+        ordinal: 1,
+        status: "completed",
+        startedAt: at(10),
+        completedAt: at(10),
+        tokenUsage: { usedTokens: 1_400, updatedAt: DateTime.formatIso(at(10)) },
+        turnTokenUsage,
+      };
+      const createdEvent = threadCreatedEvent("event:coral-parity:thread", thread, now);
+      const followUpEvents: ReadonlyArray<OrchestrationV2DomainEvent> = [
+        providerThreadUpdatedEvent("event:coral-parity:pt-init", providerThread, now),
+        {
+          id: EventId.make("event:coral-parity:turn-measured"),
+          type: "provider-turn.updated",
+          threadId,
+          nodeId,
+          driver: coralDriver,
+          providerInstanceId: coralInstanceId,
+          occurredAt: at(10),
+          payload: baseTurn,
+        },
+        // Settled Coral turn rewrite carrying tokenUsage but omitting turnTokenUsage must preserve stored turnTokenUsage.
+        {
+          id: EventId.make("event:coral-parity:turn-omitted-usage"),
+          type: "provider-turn.updated",
+          threadId,
+          nodeId,
+          driver: coralDriver,
+          providerInstanceId: coralInstanceId,
+          occurredAt: at(20),
+          payload: {
+            ...baseTurn,
+            turnTokenUsage: undefined,
+            completedAt: at(20),
+          },
+        },
+        // Stale Coral provider-thread.updated omitting coralTotals preserves both totals and rev3 contextUsage.
+        providerThreadUpdatedEvent(
+          "event:coral-parity:pt-stale",
+          {
+            ...providerThread,
+            coralTotals: undefined,
+            contextUsage: rev2,
+            updatedAt: at(30),
+          },
+          at(30),
+        ),
+      ];
+
+      yield* store.apply(createdEvent);
+      for (const event of followUpEvents) {
+        yield* store.apply(event);
+      }
+
+      const folded = followUpEvents.reduce(
+        (projection, event) => ProjectionStore.applyToProjection(projection, event),
+        ProjectionStore.emptyProjection(createdEvent),
+      );
+      const persisted = yield* store.getThreadProjection(threadId);
+
+      assert.deepEqual(persisted.providerTurns[0]?.turnTokenUsage, turnTokenUsage);
+      assert.deepEqual(folded.providerTurns[0]?.turnTokenUsage, turnTokenUsage);
+      assert.deepEqual(persisted.providerThreads[0]?.coralTotals, authoritativeTotals);
+      assert.deepEqual(folded.providerThreads[0]?.coralTotals, authoritativeTotals);
+      assert.equal(persisted.providerThreads[0]?.contextUsage?.coral?.revision, 3);
+      assert.equal(folded.providerThreads[0]?.contextUsage?.coral?.revision, 3);
+    }).pipe(Effect.provide(layerTest)),
+);

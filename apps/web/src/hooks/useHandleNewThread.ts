@@ -29,6 +29,8 @@ import {
   selectProjectGroupingSettings,
   type ProjectGroupingSettings,
 } from "@t3tools/client-runtime/state/project-grouping";
+import { stripCoralModelOptions } from "@t3tools/shared/coralModelSettings";
+import { createModelSelection } from "@t3tools/shared/model";
 import { resolveNewThreadEnvMode, resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import {
   readProjects,
@@ -168,7 +170,16 @@ export function createNewThreadHandler(router: AnyRouter) {
     const composerModelSelection = composerActiveProvider
       ? (carrySourceComposer?.modelSelectionByProvider[composerActiveProvider] ?? null)
       : null;
-    const carryModelSelection = composerModelSelection ?? carrySourceShell?.modelSelection ?? null;
+    const rawCarryModelSelection =
+      composerModelSelection ?? carrySourceShell?.modelSelection ?? null;
+    const carryModelSelection =
+      rawCarryModelSelection === null
+        ? null
+        : createModelSelection(
+            rawCarryModelSelection.instanceId,
+            rawCarryModelSelection.model,
+            stripCoralModelOptions(rawCarryModelSelection.options),
+          );
     const carryInteractionMode =
       carrySourceComposer?.interactionMode ??
       carrySourceShell?.interactionMode ??

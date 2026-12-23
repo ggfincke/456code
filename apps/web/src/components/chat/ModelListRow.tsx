@@ -1,7 +1,12 @@
-import { type ProviderDriverKind, type ProviderInstanceId } from "@t3tools/contracts";
+import {
+  type ProviderDriverKind,
+  type ProviderInstanceId,
+  type ServerProviderModelCoral,
+} from "@t3tools/contracts";
 import { T, useGT } from "gt-react";
 import { memo, type ReactNode } from "react";
 import { CheckIcon, StarIcon } from "lucide-react";
+import { CoralModelRowDecoration } from "./CoralModelPickerDetails";
 import { getDisplayModelName } from "./providerIconUtils";
 import { ComboboxItem } from "../ui/combobox";
 import { Button } from "../ui/button";
@@ -39,6 +44,8 @@ export const ModelListRow = memo(function ModelListRow(props: {
   note?: string | null;
   /** Leads with a checkbox in place of the trailing check, for pickers that gather several models. */
   checkbox?: boolean;
+  /** Coral-specific window comparison, loaded status, and calibration provenance. */
+  coral?: ServerProviderModelCoral | undefined;
   /** A control after the note; clicks and keys stay with it, not the row. */
   trailing?: ReactNode;
   onToggleFavorite: (instanceId: ProviderInstanceId, slug: string) => void;
@@ -115,6 +122,7 @@ export const ModelListRow = memo(function ModelListRow(props: {
       </div>
 
       <div className="flex shrink-0 items-center gap-1.5">
+        {props.coral ? <CoralModelRowDecoration slug={props.slug} coral={props.coral} /> : null}
         {props.note ? <span className="text-2xs text-muted-foreground">{props.note}</span> : null}
         {props.trailing ? (
           <span

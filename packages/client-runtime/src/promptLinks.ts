@@ -10,7 +10,11 @@ import {
   type ThreadPullRequestLink,
 } from "@t3tools/contracts";
 import { canonicalRepositoryPath } from "@t3tools/shared/git";
-import { resolveSelectableModel, type SelectableModelOption } from "@t3tools/shared/model";
+import {
+  resolveSelectableModel,
+  selectDefaultProviderModelSlug,
+  type SelectableModelOption,
+} from "@t3tools/shared/model";
 import type { AsyncResult } from "effect/reactivity";
 import type {
   NewThreadLink,
@@ -191,7 +195,11 @@ export function resolvePromptLinkModelSelection(
   providers: ReadonlyArray<
     Pick<ServerProvider, "instanceId" | "driver" | "enabled" | "availability" | "status"> & {
       readonly models: ReadonlyArray<
-        SelectableModelOption & { readonly isDefault?: boolean | undefined }
+        SelectableModelOption & {
+          readonly isCustom?: boolean | undefined;
+          readonly isDefault?: boolean | undefined;
+          readonly subProvider?: string | undefined;
+        }
       >;
     }
   >,
@@ -221,8 +229,7 @@ export function resolvePromptLinkModelSelection(
       }
     }
   }
-  const model = (fallback.models.find((candidate) => candidate.isDefault) ?? fallback.models[0])
-    ?.slug;
+  const model = selectDefaultProviderModelSlug(fallback.driver, fallback.models);
   if (model === undefined) return null;
   return {
     selection: { instanceId: fallback.instanceId, model },
