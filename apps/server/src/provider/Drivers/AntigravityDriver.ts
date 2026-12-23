@@ -777,6 +777,7 @@ export const AntigravityDriver: ProviderDriver<
         processEnvironment: threadEnvironment,
         profileMcpLogFile,
         planReadOnly,
+        planReadOnlyRoots,
         onPlanReadOnlySandboxState,
         ...runtimeInput
       } = input;
@@ -793,6 +794,10 @@ export const AntigravityDriver: ProviderDriver<
       const { makeAntigravityAcpRuntime } = yield* loadAcpSupport;
       const runtime = yield* makeAntigravityAcpRuntime({
         ...runtimeInput,
+        // agy applies write_file(.) to every additional directory in the Plan profile.
+        ...(planReadOnlyArmed && planReadOnlyRoots?.length
+          ? { extraRoots: [...(runtimeInput.extraRoots ?? []), ...planReadOnlyRoots] }
+          : {}),
         authMethod: auth.authMethod,
         childProcessSpawner: spawner,
         spawn,
@@ -1365,6 +1370,8 @@ export const AntigravityDriver: ProviderDriver<
       accentColor,
       enabled,
       snapshot: provider.snapshot,
+      readsProjectRepositoriesInPlan: (model) =>
+        /^gemini-4-neon(?:-(?:low|medium|high))?$/.test(model),
       snapshotForCwd: (cwd) =>
         !enabled
           ? provider.snapshot.getSnapshot

@@ -30,6 +30,7 @@ import * as Schema from "effect/Schema";
 import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
 import { parseGitfileTarget } from "../project/worktreeContainer.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
+import { isFilesystemRoot } from "../worktreesDirectory.ts";
 import { isWithinRoot } from "./KnownWorkspaces.ts";
 import * as TaskFolderStore from "./TaskFolderStore.ts";
 
@@ -46,6 +47,7 @@ export interface ThreadWorkspace {
   readonly folders: ReadonlyArray<ThreadFolder>;
   /** Paths of the folders outside the thread's cwd, which an agent needs granted to reach. */
   readonly extraRoots: ReadonlyArray<string>;
+  readonly readOnlyRoots?: ReadonlyArray<string>;
 }
 
 const EMPTY_WORKSPACE: ThreadWorkspace = { folders: [], extraRoots: [] };
@@ -62,6 +64,7 @@ export class WorkspaceFolders extends Context.Service<
     readonly forThread: (input: {
       readonly projectId: ProjectId;
       readonly worktreePath: string | null;
+      readonly includeProjectRepositories?: boolean;
     }) => Effect.Effect<ThreadWorkspace, WorkspaceFoldersError>;
     /**
      * Submodules checked out inside the thread's cwd or its folders. Their repository owns how
@@ -648,9 +651,62 @@ const make = Effect.gen(function* () {
     return { folders, extraRoots: [...new Set(outside.flat())] };
   });
 
+  const listProjectRepositories = Effect.fn("WorkspaceFolders.listProjectRepositories")(
+    function* () {
+      const registered = yield* projects.listShells().pipe(Effect.orElseSucceed(() => []));
+      const home = yield* realPath(yield* HostProcess.HomeDirectory);
+      const candidates = new Set<string>();
+      for (const project of registered) {
+        if (project.archivedAt !== null || !path.isAbsolute(project.workspaceRoot)) continue;
+        const root = yield* realPath(project.workspaceRoot);
+        candidates.add(root);
+        for (const folder of project.trackedFolders ?? []) {
+          if (!path.isAbsolute(folder.path)) continue;
+          const physical = yield* realPath(folder.path);
+          if (folder.discovered && !isWithinRoot(path, physical, root)) continue;
+          candidates.add(physical);
+        }
+      }
+      const checkouts = yield* Effect.forEach(
+        candidates,
+        Effect.fnUntraced(function* (candidate) {
+          if (!(yield* exists(path.join(candidate, ".git")))) return [];
+          const listed = yield* git
+            .listWorktreePaths(candidate)
+            .pipe(Effect.orElseSucceed(() => []));
+          const roots = yield* Effect.forEach(listed, (entry) =>
+            fileSystem.realPath(entry).pipe(Effect.orElseSucceed(() => null)),
+          );
+          // git can walk up to a parent repo. Require the exact checkout in its validated list.
+          if (!roots.includes(candidate)) return [];
+          return roots.filter(
+            (root): root is string =>
+              root !== null && !isFilesystemRoot(root, path) && !isWithinRoot(path, home, root),
+          );
+        }),
+        { concurrency: 3 },
+      );
+      return [...new Set(checkouts.flat())].sort();
+    },
+  );
+  // share an in-flight scan across children, then recheck registrations on the next turn.
+  const projectRepositories = yield* Effect.cachedWithTTL(listProjectRepositories(), 0);
+
   const forThread: WorkspaceFolders["Service"]["forThread"] = Effect.fn(
     "WorkspaceFolders.forThread",
   )(function* (input) {
+    const withRepositoryReads = Effect.fnUntraced(function* (
+      cwd: string,
+      workspace: ThreadWorkspace,
+    ) {
+      if (!input.includeProjectRepositories) return workspace;
+      const covered = [yield* realPath(cwd), ...workspace.extraRoots];
+      const readOnlyRoots = (yield* projectRepositories).filter(
+        (root) => !covered.some((existing) => isWithinRoot(path, root, existing)),
+      );
+      return readOnlyRoots.length === 0 ? workspace : { ...workspace, readOnlyRoots };
+    });
+
     if (input.worktreePath !== null) {
       const taskFolder = yield* taskFolders
         .findContaining(input.worktreePath)
@@ -659,13 +715,16 @@ const make = Effect.gen(function* () {
             (cause) => new WorkspaceFoldersError({ operation: "list", detail: cause.detail }),
           ),
         );
-      return taskFolder === null
-        ? EMPTY_WORKSPACE
-        : yield* forTaskFolder(input.worktreePath, taskFolder);
+      const workspace =
+        taskFolder === null
+          ? EMPTY_WORKSPACE
+          : yield* forTaskFolder(input.worktreePath, taskFolder);
+      return yield* withRepositoryReads(input.worktreePath, workspace);
     }
     const project = yield* readProject(input.projectId);
     const tracked = yield* foldersOf(project);
-    if (tracked.length === 0) return EMPTY_WORKSPACE;
+    if (tracked.length === 0)
+      return yield* withRepositoryReads(project.workspaceRoot, EMPTY_WORKSPACE);
     const folders = (yield* classifyAll(tracked)).flatMap((folder) =>
       folder.state === "missing"
         ? []
@@ -681,7 +740,10 @@ const make = Effect.gen(function* () {
         ),
       { concurrency: DETECTION_CONCURRENCY },
     );
-    return { folders, extraRoots: [...new Set(outside.flat())] };
+    return yield* withRepositoryReads(projectRoot, {
+      folders,
+      extraRoots: [...new Set(outside.flat())],
+    });
   });
 
   const submodules: WorkspaceFolders["Service"]["submodules"] = Effect.fn(

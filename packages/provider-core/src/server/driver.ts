@@ -49,6 +49,8 @@ export interface ProviderInstance {
   readonly accentColor?: string | undefined;
   readonly enabled: boolean;
   readonly snapshot: ManagedServerProvider;
+  /** Whether this model can mount other project repositories read-only during Plan. */
+  readonly readsProjectRepositoriesInPlan?: (model: string) => boolean;
   readonly snapshotForCwd?: (
     cwd: string,
   ) => Effect.Effect<ProviderWorkspaceSnapshot, ProviderDriverError>;
