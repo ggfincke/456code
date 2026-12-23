@@ -73,6 +73,9 @@ describe("Antigravity process environment", () => {
       CHROME_CRASHPAD_PIPE_NAME: "\\\\.\\pipe\\crashpad_50144_ZUJNJELFHHXPBIRT",
       chrome_crashpad_pipe_name: "\\\\.\\pipe\\crashpad_stale_alias",
       CUSTOM_SETTING: "keep-this",
+      GIT_CONFIG_COUNT: "1",
+      GIT_CONFIG_KEY_0: "user.name",
+      GIT_CONFIG_VALUE_0: "Developer",
     };
     const original = { ...baseEnv };
     const spawn = buildAntigravityAcpSpawnInput({
@@ -93,6 +96,11 @@ describe("Antigravity process environment", () => {
         PATH: "/usr/bin",
         TMPDIR: "/var/folders/xy/T/",
         CUSTOM_SETTING: "keep-this",
+        GIT_CONFIG_COUNT: "2",
+        GIT_CONFIG_KEY_0: "user.name",
+        GIT_CONFIG_VALUE_0: "Developer",
+        GIT_CONFIG_KEY_1: "safe.bareRepository",
+        GIT_CONFIG_VALUE_1: "explicit",
         SSH_CONNECTION: "127.0.0.1 0 127.0.0.1 0",
         AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "1",
         GEMINI_HOME: profile.geminiHome,

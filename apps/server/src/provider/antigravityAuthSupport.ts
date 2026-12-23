@@ -24,6 +24,7 @@ import {
   antigravityUserSkillDirectories,
   resolveAntigravityUserHome,
 } from "./Drivers/AntigravitySkills.ts";
+import { explicitBareRepositoryEnv } from "../vcs/VcsProcess.ts";
 
 export const ANTIGRAVITY_AUTH_STDOUT_PREFIX =
   "Open the following link to authenticate the ACP server: ";
@@ -236,6 +237,8 @@ function antigravityEnvironment(
         : {};
   return {
     ...environment,
+    // Auto runs `git -C <dir> status` unasked, and a cloned project can hide a bare repository.
+    ...explicitBareRepositoryEnv(environment, profile.platform),
     ...credential,
     ...(profile.caBundlePath !== undefined &&
     baseEnv.SSL_CERT_FILE === undefined &&
