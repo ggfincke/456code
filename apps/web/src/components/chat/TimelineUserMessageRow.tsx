@@ -90,6 +90,8 @@ import { cn } from "~/lib/utils";
 import { markdownProseDirection, textDirection } from "~/textDirection";
 import { useMediaQuery } from "~/hooks/useMediaQuery";
 import { formatChatTimestampTooltip, formatDayAwareTimestamp } from "../../timestampFormat";
+import { FanOutLaunchCard } from "../../fincke/FanOutLaunchCard";
+import { recallFanOut } from "./composerPromptHistory";
 import { WorkflowOpeningBlock } from "./WorkflowOpeningBlock";
 import { useTallEnoughToFold } from "./useTallEnoughToFold";
 import { TimelineRowCtx, TimelineRowActivityCtx, type TimelineRow } from "./timelineRowContext";
@@ -418,6 +420,14 @@ export function UserMessageRow({ row }: { row: Extract<TimelineRow, { kind: "mes
       ) : (
         <UserTimelineRow row={row} note={note} />
       )}
+      {/* An optimistic message has no projected item, and its thread may not exist yet. */}
+      {ctx.threadRef && item ? (
+        <FanOutLaunchCard
+          environmentId={ctx.threadRef.environmentId}
+          threadId={ctx.threadRef.threadId}
+          messageId={row.message.id}
+        />
+      ) : null}
     </>
   );
 }
@@ -802,7 +812,13 @@ function UserTimelineRow({
           : [];
       })
     : [];
-  const copyRecords = mediaOnly ? mediaCopyRecords : resolvedContext.records;
+  // Pasted back, the command starts a new run; the sent chip would name the old one.
+  const fanOut = recallFanOut(resolvedContext.text, resolvedContext.records);
+  const copyRecords = mediaOnly
+    ? mediaCopyRecords
+    : fanOut
+      ? resolvedContext.records.filter((record) => record.kind !== "fanout")
+      : resolvedContext.records;
   const contextClipboardFragment =
     copyRecords.length === 0
       ? null
@@ -816,7 +832,8 @@ function UserTimelineRow({
           records: copyRecords,
         });
   const copyText =
-    resolvedContext.text || mediaCopyRecords.map(formatComposerContextReference).join("\n");
+    (fanOut?.text ?? resolvedContext.text) ||
+    mediaCopyRecords.map(formatComposerContextReference).join("\n");
   const copySnapshot = async (id: string) => {
     const image = userImages.find((candidate) => candidate.id === id);
     const record = resolvedContext.records

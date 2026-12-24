@@ -3742,6 +3742,7 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
       created?: Ref.Ref<ReadonlyArray<ScheduledTask>>,
     ) =>
       layerOrchestratorMcp({
+        settings: { defaultModelSelection: saved.modelSelection },
         wrapGit: (real) =>
           GitVcsDriver.GitVcsDriver.of({
             ...real,
@@ -3763,7 +3764,6 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
                 makeProject({
                   id,
                   workspaceRoot: "/repo/scheduled",
-                  defaultModelSelection: saved.modelSelection,
                 }),
               ),
           }),
@@ -3912,14 +3912,10 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
       git: Partial<GitVcsDriver.GitVcsDriver["Service"]>,
       saved: Ref.Ref<ReadonlyArray<ScheduledTask["workspaceStrategy"]>>,
       inputs?: Ref.Ref<ReadonlyArray<ScheduledTaskUpsertInput>>,
-      defaults: {
-        readonly project: ScheduledTask["modelSelection"] | null;
-        readonly environment?: ScheduledTask["modelSelection"];
-      } = { project: existing.modelSelection },
+      defaultModelSelection = existing.modelSelection,
     ) =>
       layerOrchestratorMcp({
-        settings:
-          defaults.environment === undefined ? {} : { defaultModelSelection: defaults.environment },
+        settings: { defaultModelSelection },
         wrapGit: (real) => GitVcsDriver.GitVcsDriver.of({ ...real, ...git }),
         wrapThreads: (real) =>
           ThreadManagementService.ThreadManagementService.of({
@@ -3934,7 +3930,6 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
                 makeProject({
                   id: projectId,
                   workspaceRoot,
-                  defaultModelSelection: defaults.project,
                 }),
               ),
           }),
@@ -3996,7 +3991,7 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
       }),
     );
 
-    it.effect("uses the environment's default model when the project inherits it", () =>
+    it.effect("uses the environment's default model", () =>
       Effect.gen(function* () {
         const environmentDefault = {
           instanceId: ProviderInstanceId.make("claudeAgent"),
@@ -4009,7 +4004,7 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
               masterRepository,
               yield* Ref.make<ReadonlyArray<ScheduledTask["workspaceStrategy"]>>([]),
               inputs,
-              { project: null, environment: environmentDefault },
+              environmentDefault,
             ),
           ),
         );

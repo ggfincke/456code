@@ -51,8 +51,7 @@ const clientLaunchHarness = (input: {
   readonly defaultThreadEnvMode?: "local" | "worktree";
   readonly fallbackModel?: ModelSelection;
   readonly providers?: readonly ServerProvider[];
-  /** Where Settings saves a project's model; the legacy project field stays null. */
-  readonly overrideModel?: ModelSelection;
+  readonly defaultModel?: ModelSelection;
   readonly defaultAutoPull?: boolean;
   readonly launched: Array<ThreadLaunch.ThreadLaunchInput>;
   readonly workspaceRoot?: string;
@@ -71,7 +70,6 @@ const clientLaunchHarness = (input: {
     instanceId: ProviderInstanceId.make("claudeAgent"),
     model: "claude-opus",
   };
-  const projectDefaultModel = input.overrideModel === undefined ? modelSelection : null;
   const workspaceRoot = input.workspaceRoot ?? "/projects/client-target";
 
   const layerBase = McpToolkitSupport.makeMcpTestBaseLayer({
@@ -93,14 +91,7 @@ const clientLaunchHarness = (input: {
       ...(input.defaultThreadEnvMode === undefined
         ? {}
         : { defaultThreadEnvMode: input.defaultThreadEnvMode }),
-      ...(input.overrideModel === undefined
-        ? {}
-        : {
-            projectSettingsFolded: true,
-            projectSettingsOverrides: {
-              [projectId]: { defaultModelSelection: input.overrideModel },
-            },
-          }),
+      defaultModelSelection: input.defaultModel ?? modelSelection,
     },
   });
   const layerSeed = Layer.effectDiscard(
@@ -121,7 +112,7 @@ const clientLaunchHarness = (input: {
           projectId,
           title: "client-target",
           workspaceRoot,
-          defaultModelSelection: projectDefaultModel,
+          defaultModelSelection: null,
           scripts: [],
           createdAt: "2026-01-01T00:00:00.000Z",
           updatedAt: "2026-01-01T00:00:00.000Z",
@@ -296,141 +287,139 @@ const clientLaunchHarness = (input: {
   });
 };
 
-it.effect(
-  "a client launches with the project's default model and mode, capped at its ceiling",
-  () =>
-    Effect.gen(function* () {
-      const launchWith = Effect.fn("test.launchWith")(function* (
-        runtimeModeCeiling: RuntimeMode,
-        defaultRuntimeMode: RuntimeMode,
-        params: {
-          readonly title: string;
-          readonly generateTitle?: boolean;
-          readonly message?: string;
-          readonly outputSchema?: { readonly type: "object" };
-          readonly runtimeMode?: RuntimeMode;
-          readonly targeted?: false;
-          readonly overrideModel?: ModelSelection;
-          readonly hostedAppUrl?: string;
-          readonly refusedByCeiling?: true;
-        },
-      ) {
-        const { targeted, overrideModel, hostedAppUrl, refusedByCeiling, ...input } = params;
-        const launched: Array<ThreadLaunch.ThreadLaunchInput> = [];
-        return yield* Effect.scoped(
-          Effect.gen(function* () {
-            const { projectId, modelSelection, call } = yield* clientLaunchHarness({
-              runtimeModeCeiling,
-              defaultRuntimeMode,
-              launched,
-              ...(overrideModel === undefined ? {} : { overrideModel }),
-              ...(hostedAppUrl === undefined ? {} : { hostedAppUrl }),
-              ...(refusedByCeiling === undefined ? {} : { refusedByCeiling }),
-            });
-            const result = yield* call(
-              "t3_thread_launch",
-              targeted === false ? input : { ...input, projectId },
-            );
-            return { result: result.at(-1)?.result, launched, projectId, modelSelection };
-          }),
-        );
-      });
+it.effect("a client launches with the default model and mode, capped at its ceiling", () =>
+  Effect.gen(function* () {
+    const launchWith = Effect.fn("test.launchWith")(function* (
+      runtimeModeCeiling: RuntimeMode,
+      defaultRuntimeMode: RuntimeMode,
+      params: {
+        readonly title: string;
+        readonly generateTitle?: boolean;
+        readonly message?: string;
+        readonly outputSchema?: { readonly type: "object" };
+        readonly runtimeMode?: RuntimeMode;
+        readonly targeted?: false;
+        readonly defaultModel?: ModelSelection;
+        readonly hostedAppUrl?: string;
+        readonly refusedByCeiling?: true;
+      },
+    ) {
+      const { targeted, defaultModel, hostedAppUrl, refusedByCeiling, ...input } = params;
+      const launched: Array<ThreadLaunch.ThreadLaunchInput> = [];
+      return yield* Effect.scoped(
+        Effect.gen(function* () {
+          const { projectId, modelSelection, call } = yield* clientLaunchHarness({
+            runtimeModeCeiling,
+            defaultRuntimeMode,
+            launched,
+            ...(defaultModel === undefined ? {} : { defaultModel }),
+            ...(hostedAppUrl === undefined ? {} : { hostedAppUrl }),
+            ...(refusedByCeiling === undefined ? {} : { refusedByCeiling }),
+          });
+          const result = yield* call(
+            "t3_thread_launch",
+            targeted === false ? input : { ...input, projectId },
+          );
+          return { result: result.at(-1)?.result, launched, projectId, modelSelection };
+        }),
+      );
+    });
 
-      const belowCeiling = yield* launchWith("full-access", "approval-required", {
-        title: "Fix",
-        message: "Fix the bug",
-      });
-      expect(belowCeiling.result).toMatchObject({
-        projectId: belowCeiling.projectId,
-        modelSelection: belowCeiling.modelSelection,
-        link: `[Fix](t3-thread://v2/environment/${belowCeiling.launched[0]?.threadId})`,
-      });
-      expect(belowCeiling.launched[0]?.runtimeMode).toBe("approval-required");
-      expect(belowCeiling.launched[0]?.initialMessage?.senderThreadId).toBeUndefined();
-      expect(belowCeiling.launched[0]?.generateTitle).toBeUndefined();
-      expect(belowCeiling.launched[0]?.titleRenamed).toBe(true);
+    const belowCeiling = yield* launchWith("full-access", "approval-required", {
+      title: "Fix",
+      message: "Fix the bug",
+    });
+    expect(belowCeiling.result).toMatchObject({
+      projectId: belowCeiling.projectId,
+      modelSelection: belowCeiling.modelSelection,
+      link: `[Fix](t3-thread://v2/environment/${belowCeiling.launched[0]?.threadId})`,
+    });
+    expect(belowCeiling.launched[0]?.runtimeMode).toBe("approval-required");
+    expect(belowCeiling.launched[0]?.initialMessage?.senderThreadId).toBeUndefined();
+    expect(belowCeiling.launched[0]?.generateTitle).toBeUndefined();
+    expect(belowCeiling.launched[0]?.titleRenamed).toBe(true);
 
-      const titled = yield* launchWith("full-access", "full-access", {
+    const titled = yield* launchWith("full-access", "full-access", {
+      title: "Fix",
+      generateTitle: true,
+      message: "Fix the bug",
+    });
+    expect(titled.launched[0]).toMatchObject({ title: "Fix", generateTitle: true });
+    expect(titled.launched[0]?.titleRenamed).toBeUndefined();
+
+    for (const message of [undefined, "", " \n "]) {
+      const idleTitled = yield* launchWith("full-access", "full-access", {
         title: "Fix",
         generateTitle: true,
-        message: "Fix the bug",
+        ...(message === undefined ? {} : { message }),
       });
-      expect(titled.launched[0]).toMatchObject({ title: "Fix", generateTitle: true });
-      expect(titled.launched[0]?.titleRenamed).toBeUndefined();
+      expect(idleTitled.result).toMatchObject({ code: "invalid_request" });
+      expect(idleTitled.launched).toHaveLength(0);
+    }
 
-      for (const message of [undefined, "", " \n "]) {
-        const idleTitled = yield* launchWith("full-access", "full-access", {
-          title: "Fix",
-          generateTitle: true,
-          ...(message === undefined ? {} : { message }),
-        });
-        expect(idleTitled.result).toMatchObject({ code: "invalid_request" });
-        expect(idleTitled.launched).toHaveLength(0);
-      }
-
-      // Clients that fill every optional field send a blank `message`: the thread starts idle.
-      for (const message of ["", " \n "]) {
-        const idle = yield* launchWith("full-access", "full-access", { title: "Fix", message });
-        expect(idle.launched).toHaveLength(1);
-        expect(idle.launched[0]?.initialMessage).toBeUndefined();
-        const schemaWithoutAsk = yield* launchWith("full-access", "full-access", {
-          title: "Fix",
-          message,
-          outputSchema: { type: "object" },
-        });
-        expect(schemaWithoutAsk.result).toMatchObject({ code: "invalid_request" });
-        expect(schemaWithoutAsk.launched).toHaveLength(0);
-      }
-
-      const aboveCeiling = yield* launchWith("auto-accept-edits", "full-access", {
+    // Clients that fill every optional field send a blank `message`: the thread starts idle.
+    for (const message of ["", " \n "]) {
+      const idle = yield* launchWith("full-access", "full-access", { title: "Fix", message });
+      expect(idle.launched).toHaveLength(1);
+      expect(idle.launched[0]?.initialMessage).toBeUndefined();
+      const schemaWithoutAsk = yield* launchWith("full-access", "full-access", {
         title: "Fix",
-        hostedAppUrl: "https://t3.example.com",
+        message,
+        outputSchema: { type: "object" },
       });
-      expect(aboveCeiling.launched[0]?.runtimeMode).toBe("auto-accept-edits");
-      // 456code has no hosted app, so a hosted origin still yields a titled t3-thread link.
-      expect(aboveCeiling.result).toMatchObject({
-        link: `[Fix](t3-thread://v2/environment/${aboveCeiling.launched[0]?.threadId})`,
-      });
+      expect(schemaWithoutAsk.result).toMatchObject({ code: "invalid_request" });
+      expect(schemaWithoutAsk.launched).toHaveLength(0);
+    }
 
-      const requested = yield* launchWith("full-access", "approval-required", {
-        title: "Fix",
-        runtimeMode: "auto",
-      });
-      expect(requested.launched[0]?.runtimeMode).toBe("auto");
+    const aboveCeiling = yield* launchWith("auto-accept-edits", "full-access", {
+      title: "Fix",
+      hostedAppUrl: "https://t3.example.com",
+    });
+    expect(aboveCeiling.launched[0]?.runtimeMode).toBe("auto-accept-edits");
+    // 456code has no hosted app, so a hosted origin still yields a titled t3-thread link.
+    expect(aboveCeiling.result).toMatchObject({
+      link: `[Fix](t3-thread://v2/environment/${aboveCeiling.launched[0]?.threadId})`,
+    });
 
-      const escalated = yield* launchWith("auto-accept-edits", "auto-accept-edits", {
-        title: "Fix",
-        runtimeMode: "full-access",
-      });
-      expect(escalated.result).toMatchObject({ code: "runtime_mode_escalation_denied" });
-      expect(escalated.launched).toHaveLength(0);
+    const requested = yield* launchWith("full-access", "approval-required", {
+      title: "Fix",
+      runtimeMode: "auto",
+    });
+    expect(requested.launched[0]?.runtimeMode).toBe("auto");
 
-      const untargeted = yield* launchWith("full-access", "full-access", {
-        title: "Fix",
-        targeted: false,
-      });
-      expect(untargeted.result).toMatchObject({ code: "target_required" });
+    const escalated = yield* launchWith("auto-accept-edits", "auto-accept-edits", {
+      title: "Fix",
+      runtimeMode: "full-access",
+    });
+    expect(escalated.result).toMatchObject({ code: "runtime_mode_escalation_denied" });
+    expect(escalated.launched).toHaveLength(0);
 
-      const overrideModel = {
-        instanceId: ProviderInstanceId.make("codex"),
-        model: "gpt-settings",
-      };
-      const fromSettings = yield* launchWith("full-access", "full-access", {
-        title: "Fix",
-        overrideModel,
-      });
-      expect(fromSettings.launched[0]?.modelSelection).toEqual(overrideModel);
+    const untargeted = yield* launchWith("full-access", "full-access", {
+      title: "Fix",
+      targeted: false,
+    });
+    expect(untargeted.result).toMatchObject({ code: "target_required" });
 
-      // An administrator's ceiling the orchestrator enforces is named, not reported as unavailable.
-      const managed = yield* launchWith("full-access", "full-access", {
-        title: "Fix",
-        refusedByCeiling: true,
-      });
-      expect(managed.result).toMatchObject({
-        code: "invalid_request",
-        message: "Example Corp limits threads to Supervised.",
-      });
-    }),
+    const defaultModel = {
+      instanceId: ProviderInstanceId.make("codex"),
+      model: "gpt-settings",
+    };
+    const fromSettings = yield* launchWith("full-access", "full-access", {
+      title: "Fix",
+      defaultModel,
+    });
+    expect(fromSettings.launched[0]?.modelSelection).toEqual(defaultModel);
+
+    // An administrator's ceiling the orchestrator enforces is named, not reported as unavailable.
+    const managed = yield* launchWith("full-access", "full-access", {
+      title: "Fix",
+      refusedByCeiling: true,
+    });
+    expect(managed.result).toMatchObject({
+      code: "invalid_request",
+      message: "Example Corp limits threads to Supervised.",
+    });
+  }),
 );
 
 it.effect("a launch steps an inherited mode down to the provider's, and refuses one it lacks", () =>

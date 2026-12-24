@@ -149,6 +149,7 @@ import {
   requireThreadScope,
   threadLinkFor,
 } from "./McpInvocationContext.ts";
+import { fanOutTask } from "./fanOutTaskKey.ts";
 import * as SpawnGroup from "./spawnGroup.ts";
 import * as Metrics from "../observability/Metrics.ts";
 import * as HistoryReads from "../diagnostics/HistoryReads.ts";
@@ -227,15 +228,20 @@ export interface OrchestratorMcpServiceShape {
   readonly delegateTask: (
     scope: McpInvocationScope,
     input: OrchestratorMcpDelegateTaskInput,
-    source?: "consultation",
+    source?: "consultation" | "fan-out",
   ) => Effect.Effect<OrchestratorMcpDelegateTaskResult, OrchestratorMcpFailure>;
   readonly taskStatus: (
     scope: McpInvocationScope,
     taskId: NodeId,
   ) => Effect.Effect<OrchestratorMcpDelegateTaskResult, OrchestratorMcpFailure>;
+  /**
+   * The thread's modes limit what its agent may stop. They do not limit the user's own Stop, or a
+   * fan-out ending its own child, which grants nothing.
+   */
   readonly cancelTask: (
     scope: McpInvocationScope,
     input: OrchestratorMcpTaskCancelInput,
+    by?: "user" | "fan-out",
   ) => Effect.Effect<OrchestratorMcpTaskCancelResult, OrchestratorMcpFailure>;
   readonly createThreads: (
     scope: McpInvocationScope,
@@ -927,7 +933,7 @@ function stablePart(value: string): string {
 }
 
 export function stableCommandId(input: {
-  readonly scope: McpInvocationScope;
+  readonly scope: Pick<McpInvocationScope, "requestNamespace">;
   readonly requestKey: string;
   readonly operation: string;
   readonly index?: number;
@@ -943,6 +949,14 @@ export function stableCommandId(input: {
     ].join(":"),
   );
 }
+
+/** The receipt of one fan-out launch. The parent thread owns it, across provider reconnects. */
+export const fanOutUnitCommandId = (parentThreadId: ThreadId, requestKey: string) =>
+  stableCommandId({
+    scope: { requestNamespace: parentThreadId },
+    requestKey,
+    operation: fanOutTask.operation,
+  });
 
 function stableThreadId(input: {
   readonly scope: McpInvocationScope;
@@ -1625,12 +1639,11 @@ const make = Effect.gen(function* () {
     const settings = yield* serverSettings.getSettings.pipe(
       Effect.mapError(() => failure("orchestration_error", "Unable to read server settings.")),
     );
-    const selection = resolveProjectSettings(settings, project.id, project).settings
-      .defaultModelSelection;
+    const selection = resolveProjectSettings(settings, project.id).settings.defaultModelSelection;
     if (selection === null)
       return yield* failure(
         "invalid_request",
-        `Project ${project.id} has no default model, so this caller cannot pick one for it.`,
+        `No default model is set, so this caller cannot pick one for project ${project.id}.`,
       );
     return selection;
   });
@@ -3346,15 +3359,20 @@ const make = Effect.gen(function* () {
       }
       const providers = yield* loadProviders;
       const key = yield* requestKey(input.clientRequestId);
-      const commandId = stableCommandId({
-        // consultation receipts belong to the parent thread across provider reconnects
-        scope:
-          via === "consultation" ? { ...scope, requestNamespace: scope.thread.threadId } : scope,
-        requestKey: key,
-        operation: via === "consultation" ? "consult-participant" : "delegate-task",
-      });
+      // consultation and fan-out receipts belong to the parent thread across provider reconnects
+      const commandId =
+        via === "fan-out"
+          ? fanOutUnitCommandId(scope.thread.threadId, key)
+          : stableCommandId({
+              scope:
+                via === "consultation"
+                  ? { ...scope, requestNamespace: scope.thread.threadId }
+                  : scope,
+              requestKey: key,
+              operation: via === "consultation" ? "consult-participant" : "delegate-task",
+            });
       const isRetryOfAcceptedDelegation = yield* threadManagement.hasReceipt(commandId);
-      if (via === "consultation" && isRetryOfAcceptedDelegation) {
+      if (via !== undefined && isRetryOfAcceptedDelegation) {
         return yield* readTask(
           scope,
           IdAllocator.derive.delegatedTaskNode({ commandId }),
@@ -3369,7 +3387,7 @@ const make = Effect.gen(function* () {
         cwd: yield* parentWorkspaceCwd(parent),
         skipProjectEnablementFilter: isRetryOfAcceptedDelegation,
         skipAgentModeRefusal: isRetryOfAcceptedDelegation,
-        independentOptions: via === "consultation",
+        independentOptions: via !== undefined,
       });
       const runtimeMode = yield* resolveRuntimeMode(
         parent.thread.runtimeMode,
@@ -3538,7 +3556,7 @@ const make = Effect.gen(function* () {
       const scope = yield* requireThreadScope(callerScope, "task_status");
       return yield* readTask(scope, taskId, false, true);
     }),
-    cancelTask: Effect.fn("OrchestratorMcpService.cancelTask")(function* (callerScope, input) {
+    cancelTask: Effect.fn("OrchestratorMcpService.cancelTask")(function* (callerScope, input, by) {
       const scope = yield* requireThreadScope(callerScope, "task_cancel");
       const current = yield* readTask(scope, input.taskId);
       const childThreadId = current.childThreadId;
@@ -3581,7 +3599,7 @@ const make = Effect.gen(function* () {
           yield* assertStoppable(childThreadId);
         }
       });
-      yield* assertStoppable(childThreadId);
+      if (by === undefined) yield* assertStoppable(childThreadId);
       const parentTask = (yield* loadTasks(scope.thread.threadId, [input.taskId])).find(
         (task) => task.id === input.taskId && task.origin === "app_owned",
       );
@@ -3610,13 +3628,13 @@ const make = Effect.gen(function* () {
               );
       const stopChild = Effect.gen(function* () {
         const commandId = stableCommandId({ scope, requestKey: key, operation: "cancel-task" });
-        const reason = agentStopReason(input.reason);
+        const reason = by === "user" ? undefined : agentStopReason(input.reason);
         const command = {
           type: "thread.stop" as const,
           commandId,
           threadId: childThreadId,
           stopDelegatedTasks: false,
-          reason,
+          ...(reason === undefined ? {} : { reason }),
         };
         yield* threadManagement
           .cancelDelegatedTask({
@@ -3674,7 +3692,7 @@ const make = Effect.gen(function* () {
       // Checked above; a user raising one of these threads meanwhile is
       // caught again under that thread's lock, which leaves it running.
       const refused = yield* Ref.make<DispatchModeRefusal | undefined>(undefined);
-      const stopWithinLimit = stopChild.pipe(
+      const limited = stopChild.pipe(
         Effect.provideService(DispatchModeLimit, {
           runtimeMode: parentProjection.thread.runtimeMode,
           interactionMode: parentProjection.thread.interactionMode,
@@ -3695,6 +3713,7 @@ const make = Effect.gen(function* () {
           ),
         ),
       );
+      const stopWithinLimit = by === undefined ? limited : stopChild;
       // A follow-up that lost its child run stays running on the parent, while its
       // status here comes from the child's last run. Stop on the parent cancels that task.
       const cancelOrphan = Effect.gen(function* () {

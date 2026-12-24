@@ -88,6 +88,8 @@ const SETTINGS_SEARCH_TERMS = {
     msg({ context: "settings search keyword" })`new threads`,
     msg({ context: "settings search keyword" })`default workspace`,
     msg({ context: "settings search keyword" })`default permissions`,
+    msg({ context: "settings search keyword" })`fan-out`,
+    msg({ context: "settings search keyword" })`lineup`,
     msg({ context: "settings search keyword" })`access`,
     msg({ context: "settings search keyword" })`response streaming`,
     msg({ context: "settings search keyword" })`preview browser`,

@@ -38,7 +38,8 @@ export type ComposerSlashCommand =
   | "fork"
   | "crosscheck"
   | "consult"
-  | "debate";
+  | "debate"
+  | "fan-out";
 export type ComposerSubmissionIntent = "foreground" | "background" | "next" | "alternate";
 
 export function isPathSuggestionCurrent(
@@ -267,7 +268,7 @@ export function parseStandaloneComposerSlashCommand(
   text: string,
 ): Exclude<
   ComposerSlashCommand,
-  "model" | "side" | "btw" | "clear" | "fork" | "crosscheck" | "consult" | "debate"
+  "model" | "side" | "btw" | "clear" | "fork" | "crosscheck" | "consult" | "debate" | "fan-out"
 > | null {
   const match = /^\/(plan|default)\s*$/i.exec(text.trim());
   if (!match) {

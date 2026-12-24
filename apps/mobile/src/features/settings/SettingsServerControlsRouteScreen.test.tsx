@@ -49,6 +49,7 @@ vi.mock("../../state/preferences", () => ({
   mobilePreferencesAtom: {},
   saveMobilePreferences: {},
 }));
+vi.mock("../../fincke/FanOutLineupFields", () => ({ FanOutLineupFields: () => null }));
 vi.mock("./components/DefaultModelRows", () => ({ DefaultModelRows: () => null }));
 vi.mock("./components/SettingsSelectRow", () => ({ SettingsSelectRow: () => null }));
 vi.mock("./components/AutoSettleDaysField", () => ({ AutoSettleDaysField: () => null }));

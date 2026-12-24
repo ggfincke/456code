@@ -13,6 +13,7 @@ import type { ThreadStructure } from "@t3tools/client-runtime/state/models";
 import type {
   EnvironmentId,
   ModelSelection,
+  OrchestrationV2AppThreadLineage,
   ProjectId,
   ProviderOptionChoice,
   ProviderOptionDescriptor,
@@ -50,19 +51,43 @@ export type ConsultationSheetParams = {
   readonly unresolvedCount?: number;
 };
 
-export function canLeadConsultation(
-  serverConfig: ServerConfig | null | undefined,
+function leadHasMcp(
+  serverConfig: ServerConfig,
   selection: ModelSelection | null | undefined,
   projection?: ThreadStructure | null,
 ) {
   const instanceId = selection?.instanceId;
   const driver =
     instanceId &&
-    (serverConfig?.providers.find((candidate) => candidate.instanceId === instanceId)?.driver ??
-      serverConfig?.settings?.providerInstances[instanceId]?.driver);
+    (serverConfig.providers.find((candidate) => candidate.instanceId === instanceId)?.driver ??
+      serverConfig.settings?.providerInstances[instanceId]?.driver);
+  return consultationLeadHasMcp({ instanceId, driver, projection });
+}
+
+export function canLeadConsultation(
+  serverConfig: ServerConfig | null | undefined,
+  selection: ModelSelection | null | undefined,
+  projection?: ThreadStructure | null,
+) {
   return (
     serverConfig?.environment.capabilities.consultations === true &&
-    consultationLeadHasMcp({ instanceId, driver, projection })
+    leadHasMcp(serverConfig, selection, projection)
+  );
+}
+
+/** Whether `$fan-out` starts a run here; otherwise it is sent as typed. */
+export function canLeadFanOut(
+  serverConfig: ServerConfig | null | undefined,
+  selection: ModelSelection | null | undefined,
+  thread?: {
+    readonly lineage: OrchestrationV2AppThreadLineage;
+    readonly projection: ThreadStructure | null | undefined;
+  },
+): serverConfig is ServerConfig {
+  return (
+    serverConfig?.environment.capabilities.fanOut === true &&
+    thread?.lineage.relationshipToParent !== "subagent" &&
+    leadHasMcp(serverConfig, selection, thread?.projection)
   );
 }
 

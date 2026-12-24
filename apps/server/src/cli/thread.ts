@@ -294,7 +294,7 @@ const withThreadTools = Effect.fn("cli.thread.withThreadTools")(function* <A, E,
       environmentAuth.issueMcpClientSession({
         label: flags.clientLabel ?? "t3 thread cli",
         // The CLI runs as the machine's owner. New threads still start at
-        // the project's default mode, never at this ceiling by default.
+        // the environment's default mode, never at this ceiling by default.
         access: "full-access",
         peerLink: false,
         client: { deviceType: "bot" },
@@ -1134,7 +1134,7 @@ const threadStartCommand = Command.make("start", {
   ),
   provider: providerFlag,
   model: Flag.String("model").pipe(
-    Flag.withDescription("Model slug. Defaults to the project's default model."),
+    Flag.withDescription("Model slug. Defaults to the environment's default model."),
     Flag.optional,
   ),
   option: modelOptionFlag,

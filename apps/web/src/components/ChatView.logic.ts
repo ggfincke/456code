@@ -1,6 +1,12 @@
 import { toServerClock } from "@t3tools/client-runtime/clock";
 import { deriveThreadTitleSeed } from "@t3tools/client-runtime/operations";
-import { replaceComposerContextReferences } from "@t3tools/shared/composerContextReferences";
+import {
+  collectComposerContextReferences,
+  replaceComposerContextReferences,
+} from "@t3tools/shared/composerContextReferences";
+import { parseCrossCheckCommand, parseSideChatCommand } from "@t3tools/shared/composerTrigger";
+import { parseConsultationCommand } from "@t3tools/client-runtime/consultation";
+import { takeFanOutCommand } from "@t3tools/client-runtime/fan-out";
 import { mSource, getMessages, msg, plural, part } from "gt-react";
 import type { MessageResolver } from "../i18n/messages";
 import {
@@ -53,6 +59,7 @@ import {
   type ScopedThreadRef,
   type ThreadContextRecord,
   type EnvironmentContextRecord,
+  type FanOutLineup,
   type ResponseContextRecord,
   type ThreadId,
   type ThreadLinkedPullRequest,
@@ -1395,6 +1402,11 @@ export function formatOutgoingPrompt(params: {
   effort: string | null;
   text: string;
 }): string {
+  // Only a leading chip starts a fan-out or consultation, so an effort prefix must not precede it.
+  const [first] = collectComposerContextReferences(params.text);
+  if (first?.start === 0 && (first.kind === "fanout" || first.kind === "consultation")) {
+    return params.text;
+  }
   const caps = getProviderModelCapabilities(params.models, params.model, params.provider);
   const promptEffort = resolvePromptInjectedEffort(caps, params.effort);
   return applyClaudePromptEffortPrefix(params.text, promptEffort);
@@ -1539,6 +1551,32 @@ export function makeModelDisabledReason(
   };
 }
 
+/** The lineup a draft would send. One left behind by a deleted `$fan-out` does not count. */
+export const pendingFanOutLineup = (
+  draft:
+    | { readonly prompt: string; readonly fanOutLineup?: FanOutLineup | null }
+    | null
+    | undefined,
+): FanOutLineup | null =>
+  draft && draftFanOutNote(draft.prompt) !== null ? (draft.fanOutLineup ?? null) : null;
+
+/**
+ * The draft without its `$fan-out`, or null when sending it starts none. `/side`, `/crosscheck`
+ * and `/consult` own the whole draft, so a `$fan-out` inside them stays text.
+ */
+export function draftFanOutNote(prompt: string): string | null {
+  const note = takeFanOutCommand(prompt);
+  if (
+    note === null ||
+    parseSideChatCommand(prompt) ||
+    parseCrossCheckCommand(prompt) ||
+    parseConsultationCommand(prompt)
+  ) {
+    return null;
+  }
+  return note;
+}
+
 /** What the composer held when the user pressed send, after a direct annotation merged in. */
 export interface ComposerSendContents {
   readonly prompt: string;
@@ -1552,6 +1590,8 @@ export interface ComposerSendContents {
   readonly environmentContexts: ReadonlyArray<EnvironmentContextRecord>;
   /** The response the message replies to. `prompt` already leads with its reference. */
   readonly replyTo: ResponseContextRecord | null;
+  /** The lineup a fan-out was sent with, so a failed send brings it back with the text. */
+  readonly fanOutLineup?: FanOutLineup | null;
 }
 
 /**
@@ -1582,6 +1622,7 @@ export function snapshotComposerSend(contents: ComposerSendContents) {
     threadContexts: [...contents.threadContexts],
     environmentContexts: [...contents.environmentContexts],
     replyTo: contents.replyTo,
+    ...(contents.fanOutLineup ? { fanOutLineup: contents.fanOutLineup } : {}),
     messageText,
     /** What a failed send puts back in the composer: the reply returns above it, not in the text. */
     draftText: contents.replyTo

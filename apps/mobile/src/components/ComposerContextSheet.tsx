@@ -9,9 +9,14 @@ import type {
   ComposerContextRecord,
   ElementContextSource,
   EnvironmentId,
+  FanOutLineup,
+  FanOutRole,
+  ModelSelection,
   ProjectId,
   ScopedThreadRef,
+  ServerConfig,
 } from "@t3tools/contracts";
+import { fanOutAggressionLabel, fanOutRoleLabel } from "@t3tools/client-runtime/fan-out";
 import { formatAttachmentSize } from "@t3tools/client-runtime/state/attachments";
 import { useFormattingLocale } from "../i18n/formattingLocale";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
@@ -97,6 +102,32 @@ function ContextSource(props: { source: ElementContextSource | null }) {
       code
     />
   );
+}
+
+const FAN_OUT_ROLES: ReadonlyArray<FanOutRole> = ["workers", "crossCheck", "finalReview"];
+
+function fanOutRoleModels(lineup: FanOutLineup, role: FanOutRole): ReadonlyArray<ModelSelection> {
+  if (role === "workers") return lineup.workers;
+  return lineup[role].enabled ? lineup[role].models : [];
+}
+
+function modelSelectionLine(config: ServerConfig | null, selection: ModelSelection): string {
+  const provider = config?.providers.find((entry) => entry.instanceId === selection.instanceId);
+  const model =
+    provider?.models.find((entry) => entry.slug === selection.model) ??
+    provider?.models.find((entry) => entry.aliases?.includes(selection.model));
+  const providerName = provider?.displayName ?? provider?.driver ?? selection.instanceId;
+  const modelName = model?.name ?? selection.model;
+  const effortDescriptor = resolveProviderOptionDescriptors({
+    capabilities: model?.capabilities,
+    selections: selection.options,
+  }).find(isReasoningSelect);
+  const effortLabel = effortDescriptor
+    ? getProviderOptionCurrentLabel(effortDescriptor, selection)
+    : null;
+  return effortLabel
+    ? `${modelName} (${providerName} · ${effortLabel})`
+    : `${modelName} (${providerName})`;
 }
 
 export function ComposerContextSheet(props: {
@@ -432,33 +463,37 @@ export function ComposerContextSheet(props: {
                   <ContextField
                     label={gt`Participants`}
                     value={record.participants
-                      .map((participant) => {
-                        const provider = serverConfig?.providers.find(
-                          (entry) => entry.instanceId === participant.instanceId,
-                        );
-                        const model =
-                          provider?.models.find((entry) => entry.slug === participant.model) ??
-                          provider?.models.find((entry) =>
-                            entry.aliases?.includes(participant.model),
-                          );
-                        const providerName =
-                          provider?.displayName ?? provider?.driver ?? participant.instanceId;
-                        const modelName = model?.name ?? participant.model;
-                        const descriptors = resolveProviderOptionDescriptors({
-                          capabilities: model?.capabilities,
-                          selections: participant.options,
-                        });
-                        const effortDescriptor = descriptors.find(isReasoningSelect);
-                        const effortLabel = effortDescriptor
-                          ? getProviderOptionCurrentLabel(effortDescriptor, participant)
-                          : null;
-                        return effortLabel
-                          ? `${modelName} (${providerName} · ${effortLabel})`
-                          : `${modelName} (${providerName})`;
-                      })
+                      .map((participant) => modelSelectionLine(serverConfig, participant))
                       .join("\n")}
                   />
                 ) : null}
+              </>
+            ) : null}
+            {record.kind === "fanout" ? (
+              <>
+                <ContextField
+                  label={gt({ context: "how wide a fan-out goes" })`Aggression`}
+                  value={fanOutAggressionLabel(record.lineup.aggression, messages)}
+                />
+                {FAN_OUT_ROLES.map((role) => {
+                  const models = fanOutRoleModels(record.lineup, role);
+                  return (
+                    <ContextField
+                      key={role}
+                      label={fanOutRoleLabel(role, messages)}
+                      value={
+                        models.length > 0
+                          ? models
+                              .map(
+                                (selection, index) =>
+                                  `${index + 1}. ${modelSelectionLine(serverConfig, selection)}`,
+                              )
+                              .join("\n")
+                          : gt({ context: "a review stage that is off" })`Off`
+                      }
+                    />
+                  );
+                })}
               </>
             ) : null}
             {record.kind === "environment" ? (

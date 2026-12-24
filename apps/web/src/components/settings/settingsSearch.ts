@@ -75,6 +75,7 @@ export interface SettingsSearchItem {
   readonly wslAvailableOnly?: boolean;
   readonly peerLinksOnly?: boolean;
   readonly fastWorktreeCheckoutOnly?: boolean;
+  readonly fanOutOnly?: boolean;
   readonly textGeneratorsOnly?: boolean;
   readonly secondary?: boolean;
   readonly requiresThreadAutoSettlement?: boolean;
@@ -89,6 +90,7 @@ export interface SettingsSearchAvailability {
   readonly hasThreadAutoSettlement: boolean;
   readonly hasPeerLinkHost?: boolean;
   readonly hasFastWorktreeCheckoutEnvironment?: boolean;
+  readonly hasFanOutEnvironment?: boolean;
   /** An environment without a provider allow-list, which hides text generators. */
   readonly hasTextGeneratorsEnvironment?: boolean;
   readonly hasPrimaryEnvironment?: boolean;
@@ -276,13 +278,6 @@ const SETTINGS_SEARCH_ITEMS = [
     ],
   },
   {
-    id: "project-defaults",
-    title: msg("Project defaults and overrides"),
-    to: "/settings/threads",
-    scope: "project-defaults",
-    searchTerms: [msg("model workspace environments projects inheritance checkout")],
-  },
-  {
     id: "project-overview",
     title: msg("Project overview"),
     to: "/settings/projects",
@@ -296,22 +291,30 @@ const SETTINGS_SEARCH_ITEMS = [
     id: "default-model",
     title: msg("Default model"),
     to: "/settings/models",
-    scope: "project-defaults",
-    searchTerms: [msg("new thread project provider reasoning effort")],
+    scope: "environment-defaults",
+    searchTerms: [msg("new thread 1st choice provider reasoning effort")],
   },
   {
     id: "fallback-model",
     title: msg("Fallback model"),
-    to: "/settings/threads",
+    to: "/settings/models",
     scope: "environment-defaults",
-    searchTerms: [msg("fallback agent provider out of usage new threads")],
+    searchTerms: [msg("fallback agent provider if out of usage new threads")],
     environmentOnly: true,
+  },
+  {
+    id: "fan-out",
+    title: msg("Fan-out"),
+    to: "/settings/models",
+    scope: "environment-defaults",
+    searchTerms: [msg("lineup aggression workers cross-check final review parallel agents")],
+    fanOutOnly: true,
   },
   {
     id: "default-permissions",
     title: msg("Permissions"),
     to: "/settings/models",
-    scope: "project-defaults",
+    scope: "environment-defaults",
     searchTerms: [
       msg("new thread default runtime mode supervised approvals auto accept edits full access"),
     ],
@@ -805,7 +808,7 @@ const SETTINGS_SEARCH_ITEMS = [
     id: "new-threads",
     title: msg("New threads"),
     to: "/settings/models",
-    scope: "project-defaults",
+    scope: "environment-defaults",
     searchTerms: [msg("default workspace mode draft local worktree")],
   },
   {
@@ -1612,6 +1615,7 @@ export function filterAvailableSettingsSearchItems(
       (!item.wslAvailableOnly || availability.isWslSettingsRowVisible) &&
       (!item.requiresThreadAutoSettlement || availability.hasThreadAutoSettlement) &&
       (!item.peerLinksOnly || availability.hasPeerLinkHost === true) &&
+      (!item.fanOutOnly || availability.hasFanOutEnvironment === true) &&
       (!item.fastWorktreeCheckoutOnly ||
         availability.hasFastWorktreeCheckoutEnvironment === true) &&
       (!item.textGeneratorsOnly || availability.hasTextGeneratorsEnvironment === true) &&

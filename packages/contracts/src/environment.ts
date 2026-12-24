@@ -114,6 +114,8 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   /** Expands `crosscheck` context; an older server would send the chip without its prompt. */
   crossCheck: Schema.optionalKey(Schema.Boolean),
   consultations: Schema.optionalKey(Schema.Boolean),
+  /** Expands `fanout` context and runs it with the lineup it carries. */
+  fanOut: Schema.optionalKey(Schema.Boolean),
   vcsBranchStatus: Schema.optionalKey(Schema.Boolean),
   /** Every protocol-2 server sends this; older mobile builds still read it. */
   inlineMessageContext: Schema.optionalKey(Schema.Boolean),

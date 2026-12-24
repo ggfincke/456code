@@ -2085,6 +2085,10 @@ function createTimelineKeyExtractor() {
 // can differ in height by orders of magnitude, so each gets its own type to avoid nested-update loops.
 function getItemType(item: MessagesTimelineRow) {
   if (item.kind !== "message") return item.kind;
+  // A launch card under the message can be far taller than the message.
+  if (item.message.context?.records.some((record) => record.kind === "fanout")) {
+    return `message:${item.message.id}`;
+  }
   const lengthBucket = Math.max(0, Math.floor(Math.log2(item.message.text.length / 1000)));
   return lengthBucket < 2
     ? `message:${item.message.role}:${lengthBucket}`

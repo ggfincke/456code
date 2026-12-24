@@ -11,6 +11,8 @@
 
 > Tip: Type `@` and part of a model name (such as `@opus` or `@opus:opencode`) in your prompt to tell the agent which model to delegate to without changing the current thread's model.
 
+To split a whole job between several agents with a lineup of models you choose, [send `$fan-out`](./fan-out.md).
+
 ## Follow and manage subagents
 
 - **Inspect**: Click a subagent card in the conversation or open **Agents** in the thread to view its timeline.

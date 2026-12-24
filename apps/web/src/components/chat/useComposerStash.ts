@@ -1,5 +1,7 @@
 import { useMessages, msg, plural, part } from "gt-react";
 
+import { fanOutMessage } from "@t3tools/client-runtime/fan-out";
+import { isFanOutContextRecord } from "@t3tools/shared/fanOut";
 import { pastedSecretReferenceFiles } from "@t3tools/client-runtime/secret-request";
 import type { ChatComposerProps } from "./ChatComposer";
 import {
@@ -22,6 +24,7 @@ import {
   useComposerDraftStore,
 } from "../../composerDraftStore";
 import { type ComposerPromptEditorHandle } from "../ComposerPromptEditorTiptap";
+import { pendingFanOutLineup } from "../ChatView.logic";
 import {
   MAX_STASH_ENTRIES,
   type PromptStashEntry,
@@ -172,6 +175,7 @@ export function useComposerStash(input: {
   const getComposerDraft = useComposerDraftStore((store) => store.getComposerDraft);
   const setComposerDraftPrompt = useComposerDraftStore((store) => store.setPrompt);
   const setComposerDraftReplyTo = useComposerDraftStore((store) => store.setReplyTo);
+  const setComposerDraftFanOutLineup = useComposerDraftStore((store) => store.setFanOutLineup);
   const addComposerDraftImages = useComposerDraftStore((store) => store.addImages);
   const addComposerDraftFiles = useComposerDraftStore((store) => store.addFiles);
   const removeComposerDraftPreviewAnnotation = useComposerDraftStore(
@@ -340,6 +344,10 @@ export function useComposerStash(input: {
       stashedReply.citation.environmentId === composerDraftTarget.environmentId
     ) {
       setComposerDraftReplyTo(composerDraftTarget, stashedReply);
+    }
+    const stashedFanOut = entry.records?.find(isFanOutContextRecord);
+    if (stashedFanOut && !pendingFanOutLineup(getComposerDraft(composerDraftTarget))) {
+      setComposerDraftFanOutLineup(composerDraftTarget, stashedFanOut.lineup);
     }
     const restoredPrompt = replaceComposerContextReferences(entry.prompt, (reference) => {
       const contextId = rewrittenContextIds.get(reference.contextId);
@@ -648,6 +656,7 @@ export function useComposerStash(input: {
       return;
     }
     const replyTo = getComposerDraft(composerDraftTarget)?.replyTo;
+    const fanOutLineup = getComposerDraft(composerDraftTarget)?.fanOutLineup;
     // Leading whitespace can be code indentation, so only trailing whitespace is dropped.
     const trimmedPrompt = promptRef.current.trimEnd();
     // A trailing chip only parses with whitespace after it, so keep one space to restore it.
@@ -657,6 +666,9 @@ export function useComposerStash(input: {
     const files = [...attachmentDraft.files];
     const stashedRecords: ComposerContextRecord[] = [
       ...(replyTo ? [replyTo] : []),
+      ...(fanOutLineup
+        ? fanOutMessage({ note: "", lineup: fanOutLineup, requestId: randomUUID() }).context.records
+        : []),
       ...composerThreadContexts,
       ...(getComposerDraft(composerDraftTarget)?.environmentContexts ?? []),
       ...readTerminalContexts().map(terminalContextRecord),
@@ -809,6 +821,7 @@ export function useComposerStash(input: {
         setComposerDraftThreadContexts(stashTarget, []);
         setComposerDraftEnvironmentContexts(stashTarget, []);
         setComposerDraftReplyTo(stashTarget, null);
+        setComposerDraftFanOutLineup(stashTarget, null);
         for (const comment of composerReviewComments) {
           removeComposerDraftReviewComment(stashTarget, comment.id);
         }

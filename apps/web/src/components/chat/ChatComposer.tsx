@@ -52,6 +52,7 @@ import type {
   ScopedThreadRef,
   ServerProvider,
   ThreadId,
+  FanOutLineup,
 } from "@t3tools/contracts";
 import {
   EnvironmentRequestInvalidError,
@@ -124,6 +125,7 @@ import {
 import { DEFAULT_COMPOSER_PLACEHOLDER } from "../../composerPlaceholder";
 import {
   deriveComposerSendState,
+  draftFanOutNote,
   getAntigravitySendBlockReason,
   resolveComposerInteractionMode,
 } from "../ChatView.logic";
@@ -404,6 +406,9 @@ import {
   consultationMinimum,
   type ConsultationCommand,
 } from "@t3tools/client-runtime/consultation";
+import { resolveFanOutLineup } from "@t3tools/client-runtime/fan-out";
+import { FanOutChip } from "../../fincke/FanOutChip";
+import { useFanOutLastLineup } from "../../fincke/fanOutState";
 
 function consumePasteAsTextShortcut(deadline: { current: number }): boolean {
   const armed = Date.now() <= deadline.current;
@@ -493,6 +498,8 @@ export interface ChatComposerHandle {
     reviewComments: ReviewCommentContext[];
     threadContexts: ThreadContextRecord[];
     environmentContexts: EnvironmentContextRecord[];
+    /** What a `$fan-out` in the draft runs with; null where it is sent as plain text. */
+    fanOutLineup: FanOutLineup | null;
     selectedPromptEffort: string | null;
     selectedModelSelection: ModelSelection;
     multipleModelSelections: ReadonlyArray<ModelSelection> | null;
@@ -553,6 +560,8 @@ export interface ChatComposerProps {
   onCrossCheckPick?: ((pick: CrossCheckPick) => void) | undefined;
   /** Sends the draft's `/consult` or `/debate` with the picked models; absent where none can run. */
   onConsultationPick?: ((pick: ConsultationPick) => void) | undefined;
+  /** `$fan-out` starts a run here; otherwise it is sent as typed. */
+  fanOutAvailable: boolean;
   onForkLatest?: ForkLatest | undefined;
   /** Arms a fresh session for the next message; absent where `/clear` is unavailable. */
   onFreshSession?: (() => void) | undefined;
@@ -749,6 +758,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     activeProjectId,
     compactThreadUnavailable,
     compactDisabled,
+    fanOutAvailable,
     resolvedTheme,
     settings,
     keybindings,
@@ -930,6 +940,18 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const composerReviewComments = composerDraft.reviewComments;
   const composerThreadContexts = attachmentDraft.threadContexts;
   const composerEnvironmentContexts = composerDraft.environmentContexts;
+  const lastLineup = useFanOutLastLineup(
+    environmentId,
+    fanOutAvailable && routeKind === "server" ? activeThreadId : null,
+  );
+  const fanOutLineup = fanOutAvailable
+    ? resolveFanOutLineup({
+        edited: composerDraft.fanOutLineup,
+        thread: { lastLineup },
+        settings: settings.fanOutLineup,
+      })
+    : null;
+  const showFanOutChip = fanOutLineup !== null && draftFanOutNote(prompt) !== null;
   const {
     pendingSnapShotAnimations,
     pendingSnapShotIds,
@@ -1138,6 +1160,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   );
   const getComposerDraft = useComposerDraftStore((store) => store.getComposerDraft);
   const setComposerDraftReplyTo = useComposerDraftStore((store) => store.setReplyTo);
+  const setComposerDraftFanOutLineup = useComposerDraftStore((store) => store.setFanOutLineup);
+  const setFanOutLineupStable = useStableCallback((lineup: FanOutLineup) =>
+    setComposerDraftFanOutLineup(composerDraftTarget, lineup),
+  );
   const navigate = useNavigate();
 
   // keep background uploads behind the same provider boundary as send preflight
@@ -1516,6 +1542,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     sideChatDisabledReason: props.sideChatDisabledReason ?? null,
     crossCheckAvailable: props.onCrossCheckPick !== undefined,
     consultationsAvailable: props.onConsultationPick !== undefined,
+    fanOutAvailable,
     forkAvailable: props.onForkLatest !== undefined,
     freshSessionAvailable: props.onFreshSession !== undefined,
     compactSlashCommandAvailable,
@@ -2308,7 +2335,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         item.command === "btw" ||
         item.command === "crosscheck" ||
         item.command === "consult" ||
-        item.command === "debate"
+        item.command === "debate" ||
+        item.command === "fan-out"
       ) {
         if ((item.command === "side" || item.command === "btw") && props.sideChatDisabledReason)
           return;
@@ -2761,7 +2789,13 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       composerEditorRef,
       composerMenuItemsRef,
       activeComposerMenuItemRef,
-      setComposerDraftPrompt,
+      setComposerDraftPrompt: (target, recalled) => {
+        setComposerDraftPrompt(target, recalled);
+        setComposerDraftFanOutLineup(
+          target,
+          promptHistoryPositionRef.current?.position.fanOutLineup ?? null,
+        );
+      },
       setComposerDraftThreadContexts,
       setComposerDraftEnvironmentContexts,
       setComposerCursor,
@@ -4217,6 +4251,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         reviewComments: composerReviewComments,
         threadContexts: composerThreadContexts,
         environmentContexts: composerEnvironmentContexts,
+        fanOutLineup,
         selectedPromptEffort,
         selectedModelSelection,
         multipleModelSelections:
@@ -4300,6 +4335,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       questionAttachmentTarget,
       composerThreadContexts,
       composerEnvironmentContexts,
+      fanOutLineup,
       focusComposer,
       environmentId,
       primaryEnvironmentId,
@@ -4733,6 +4769,17 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                   onSelect={onSelectComposerItemStable}
                 />
               </DeferredComposerCommandMenuLayer>
+
+              {showFanOutChip ? (
+                <div className="mb-2 flex min-w-0">
+                  <FanOutChip
+                    lineup={fanOutLineup}
+                    onChange={setFanOutLineupStable}
+                    environmentId={environmentId}
+                    projectId={activeProjectId}
+                  />
+                </div>
+              ) : null}
 
               <div className="contents">
                 {!isComposerCollapsedMobile && queuedTiles && queuedTiles.length > 0 && (

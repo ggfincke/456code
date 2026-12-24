@@ -26,6 +26,8 @@ import * as CheckpointStore from "../src/checkpointing/CheckpointStore.ts";
 import * as ServerConfig from "../src/config.ts";
 import * as ServerEnvironment from "../src/environment/ServerEnvironment.ts";
 import * as GitWorkflow from "../src/git/GitWorkflowService.ts";
+import * as FanOutService from "../src/mcp/FanOutService.ts";
+import * as OrchestratorMcpService from "../src/mcp/OrchestratorMcpService.ts";
 import * as CommandReceiptStore from "../src/orchestration-v2/CommandReceiptStore.ts";
 import * as EventSink from "../src/orchestration-v2/EventSink.ts";
 import * as EventStore from "../src/orchestration-v2/EventStore.ts";
@@ -45,6 +47,7 @@ import * as PeerLinkRequests from "../src/peer/PeerLinkRequests.ts";
 import * as PeerLinks from "../src/peer/PeerLinks.ts";
 import * as PeerMcpClient from "../src/peer/PeerMcpClient.ts";
 import * as RemoteDelegation from "../src/peer/RemoteDelegation.ts";
+import * as FanOutRuns from "../src/persistence/FanOutRuns.ts";
 import * as SqlitePersistence from "../src/persistence/Sqlite.ts";
 import * as ManagedPolicy from "../src/policy/ManagedPolicy.ts";
 import * as ProcessRunner from "../src/processRunner.ts";
@@ -157,6 +160,12 @@ const layerProjectOrchestration = Layer.mergeAll(
   Layer.provideMerge(ManagedProjectFolders.layer.pipe(Layer.provideMerge(layerWorkspaceServices))),
 );
 
+// Fresh, so a toolkit under test still builds its own orchestrator over the services it overrides.
+const layerFanOut = Layer.fresh(FanOutService.layer).pipe(
+  Layer.provide(FanOutRuns.layer),
+  Layer.provide(Layer.fresh(OrchestratorMcpService.layer)),
+);
+
 const layerLaunch = ThreadLaunch.layer.pipe(Layer.provideMerge(layerProjectOrchestration));
 
 /**
@@ -164,7 +173,8 @@ const layerLaunch = ThreadLaunch.layer.pipe(Layer.provideMerge(layerProjectOrche
  * environment's own SQLite database, settings, secrets, orchestration, and peer-link layers.
  * Tests that customize a service can provide their override before providing this layer.
  */
-export const layerMcpToolkitSupport = ScheduledTaskService.layer.pipe(
+export const layerMcpToolkitSupport = layerFanOut.pipe(
+  Layer.provideMerge(ScheduledTaskService.layer),
   Layer.provideMerge(layerLaunch),
 );
 

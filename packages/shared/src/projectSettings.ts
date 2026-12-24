@@ -19,14 +19,13 @@ import {
   type ThreadEnvMode,
   type WorktreeCleanupRules,
 } from "@t3tools/contracts";
-import { readCustomModelEntries } from "./model.ts";
 import { isWindowsAbsolutePath, normalizeProjectPathForComparison } from "./path.ts";
 import { fallbackTextGenerationModelSelection } from "./serverSettings.ts";
 
 export type ProjectSettingSource = "environment" | "project" | "t3.json";
 
 export type ProjectSettingSources = Readonly<
-  Record<ProjectScopedServerSettingKey, ProjectSettingSource>
+  Record<ProjectScopedServerSettingKey | ProjectFileBackedSettingKey, ProjectSettingSource>
 >;
 
 export interface ResolvedProjectSettings<Settings extends ServerSettings = ServerSettings> {
@@ -38,8 +37,10 @@ export interface ResolvedProjectSettings<Settings extends ServerSettings = Serve
 const EMPTY_OVERRIDES: ProjectSettingsOverrides = {};
 
 const ENVIRONMENT_SOURCES: ProjectSettingSources = Object.fromEntries(
-  PROJECT_SCOPED_SERVER_SETTING_KEYS.map((key) => [key, "environment"]),
-) as Record<ProjectScopedServerSettingKey, ProjectSettingSource>;
+  [...PROJECT_SCOPED_SERVER_SETTING_KEYS, ...Object.keys(PROJECT_FILE_BACKED_SETTINGS)].map(
+    (key) => [key, "environment"],
+  ),
+) as ProjectSettingSources;
 
 export function hasProjectSettingsOverrides(
   settings: Pick<ServerSettings, "projectSettingsOverrides">,
@@ -51,30 +52,22 @@ export function hasProjectSettingsOverrides(
   return false;
 }
 
-/** Legacy aggregate fields apply only until folded into overrides, so stale values cannot undo later resets. */
-export interface LegacyProjectSettingsFields {
-  readonly defaultModelSelection?: ModelSelection | null | undefined;
-  readonly defaultThreadEnvMode?: ThreadEnvMode | null | undefined;
-}
-
 export function resolveProjectSettings(
   settings: ServerSettings,
   projectId: ProjectId | null,
-  project?: LegacyProjectSettingsFields | null,
 ): ResolvedProjectSettings;
+/** With the repository's `t3.json`, or null for a project without one, file-backed settings resolve too. */
 export function resolveProjectSettings(
   settings: ServerSettings,
   projectId: ProjectId | null,
-  project: LegacyProjectSettingsFields | null | undefined,
   projectFile: T3ProjectFile | null,
 ): ResolvedProjectSettings<ResolvedServerSettings>;
 export function resolveProjectSettings(
   settings: ServerSettings,
   projectId: ProjectId | null,
-  project?: LegacyProjectSettingsFields | null,
   projectFile?: T3ProjectFile | null,
 ): ResolvedProjectSettings {
-  const resolved = resolveProjectOverrides(settings, projectId, project);
+  const resolved = resolveProjectOverrides(settings, projectId);
   return projectFile === undefined ? resolved : applyProjectFile(resolved, projectFile);
 }
 
@@ -83,7 +76,7 @@ function applyProjectFile(
   projectFile: T3ProjectFile | null,
 ): ResolvedProjectSettings {
   let effective: Record<string, unknown> | null = null;
-  let sources: Record<ProjectScopedServerSettingKey, ProjectSettingSource> | null = null;
+  let sources: Record<keyof ProjectSettingSources, ProjectSettingSource> | null = null;
   for (const key of Object.keys(PROJECT_FILE_BACKED_SETTINGS) as ProjectFileBackedSettingKey[]) {
     if (resolved.settings[key] !== null) continue;
     const { value, source } = resolveProjectFileBackedSetting(key, null, projectFile);
@@ -115,25 +108,13 @@ export function resolveProjectFileBackedSetting<K extends ProjectFileBackedSetti
 function resolveProjectOverrides(
   settings: ServerSettings,
   projectId: ProjectId | null,
-  project?: LegacyProjectSettingsFields | null,
 ): ResolvedProjectSettings {
   const stored = projectId === null ? undefined : settings.projectSettingsOverrides[projectId];
-  const overrides: ProjectSettingsOverrides =
-    project == null || settings.projectSettingsFolded
-      ? (stored ?? EMPTY_OVERRIDES)
-      : {
-          ...(project.defaultModelSelection != null
-            ? { defaultModelSelection: project.defaultModelSelection }
-            : {}),
-          ...(project.defaultThreadEnvMode != null
-            ? { defaultThreadEnvMode: project.defaultThreadEnvMode }
-            : {}),
-          ...stored,
-        };
+  const overrides: ProjectSettingsOverrides = stored ?? EMPTY_OVERRIDES;
   if (Object.keys(overrides).length === 0) {
     return { settings, sources: ENVIRONMENT_SOURCES, overrides: EMPTY_OVERRIDES };
   }
-  const sources: Record<ProjectScopedServerSettingKey, ProjectSettingSource> = {
+  const sources: Record<keyof ProjectSettingSources, ProjectSettingSource> = {
     ...ENVIRONMENT_SOURCES,
   };
   const effective: Record<string, unknown> = { ...settings };
@@ -159,31 +140,14 @@ function resolveProjectOverrides(
       continue;
     }
     if (
-      (key === "textGenerationModelSelection" || key === "defaultModelSelection") &&
-      value !== undefined &&
-      value !== null &&
-      !(
-        key === "textGenerationModelSelection"
-          ? resolveTextGenerationSelectionEnabled
-          : resolveProjectProviderInstanceEnabled
-      )(settings, projectId, (value as ModelSelection).instanceId)
+      key === "textGenerationModelSelection" &&
+      !resolveTextGenerationSelectionEnabled(
+        settings,
+        projectId,
+        (value as ModelSelection).instanceId,
+      )
     ) {
       continue;
-    }
-    // Clients resolve a hidden model to the catalog's first visible one, so a
-    // hidden project default would silently pick a model nobody chose.
-    // Custom models stay visible even when listed as hidden, as in the clients.
-    if (key === "defaultModelSelection" && value !== null) {
-      const { instanceId, model } = value as ModelSelection;
-      const config = settings.providerInstances[instanceId]?.config as
-        | { customModels?: unknown }
-        | undefined;
-      if (
-        settings.providerModelPreferences?.[instanceId]?.hiddenModels?.includes(model) &&
-        !readCustomModelEntries(config?.customModels).some((entry) => entry.slug === model)
-      ) {
-        continue;
-      }
     }
     effective[key] = value;
     sources[key] = "project";
@@ -193,7 +157,7 @@ function resolveProjectOverrides(
     const fallback = fallbackTextGenerationModelSelection(
       settings.providerInstances,
       (instanceId) => resolveProjectProviderInstanceEnabled(settings, projectId, instanceId),
-      { defaultModelSelection: effective.defaultModelSelection as ModelSelection | null },
+      { defaultModelSelection: settings.defaultModelSelection },
     );
     if (fallback !== null) effective.textGenerationModelSelection = fallback;
   }

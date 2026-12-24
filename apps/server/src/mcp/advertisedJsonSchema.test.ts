@@ -109,8 +109,6 @@ it("advertises instanceId as a required string wherever an agent picks a model",
   for (const [tool, key] of [
     [ProjectToolkit.tools.t3_thread_launch, "modelSelection"],
     [ThreadToolkit.tools.t3_thread_configure, "modelSelection"],
-    [ProjectToolkit.tools.t3_project_create, "defaultModelSelection"],
-    [ProjectToolkit.tools.t3_project_update, "defaultModelSelection"],
   ] as const) {
     const selection = advertisedOptions(tool, [key]);
     expect(selection, tool.name).toMatchObject({

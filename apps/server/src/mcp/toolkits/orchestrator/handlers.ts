@@ -11,6 +11,7 @@ import * as RemoteDelegation from "../../../peer/RemoteDelegation.ts";
 import * as ThreadHandoff from "../../../peer/handoff/ThreadHandoff.ts";
 import { readCaller, unavailable } from "../../threadAccess.ts";
 import * as ConsultModelsService from "../../ConsultModelsService.ts";
+import * as FanOutService from "../../FanOutService.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import * as OrchestratorMcpService from "../../OrchestratorMcpService.ts";
@@ -87,6 +88,13 @@ const handlers = {
       const scope = yield* McpInvocationContext.McpInvocationContext;
       const service = yield* ConsultModelsService.ConsultModelsService;
       return yield* service.consult(scope, yield* consultationInput(scope, input));
+    }),
+  ),
+  fan_out: McpToolAccess.actsAsCaller((input) =>
+    Effect.gen(function* () {
+      const scope = yield* McpInvocationContext.McpInvocationContext;
+      const service = yield* FanOutService.FanOutService;
+      return yield* service.run(scope, input);
     }),
   ),
   task_status: McpToolAccess.actsAsCaller(({ taskId }) =>

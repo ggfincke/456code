@@ -3,7 +3,6 @@ import {
   DEFAULT_TEXT_GENERATION_MODEL_BY_PROVIDER,
   defaultInstanceIdForDriver,
   type ModelSelection,
-  type ProjectId,
   ProviderDriverKind,
   ProviderInstanceId,
   type ServerProvider,
@@ -333,16 +332,15 @@ export function resolveEffectiveDefaultModelSelection(
 export function defaultModelSelectionsAreMixed(
   clientSettings: ClientSettings,
   targets: ReadonlyArray<{
-    projectId: ProjectId | null;
     settings: ServerSettings;
     providers: ReadonlyArray<ServerProvider>;
   }>,
 ): boolean {
-  const selections = targets.map(({ projectId, settings, providers }) => {
+  const selections = targets.map(({ settings, providers }) => {
     const stored = settings.defaultModelSelection;
     const selection =
       stored === null
-        ? resolveProjectDefaultProviderModelSelection(providers, settings, projectId)
+        ? resolveProjectDefaultProviderModelSelection(providers, settings, null)
         : resolveDefaultProviderModelSelection(providers, stored);
     return {
       stored,

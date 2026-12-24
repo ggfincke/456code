@@ -25,6 +25,7 @@ import {
   getUploadedAttachments,
   refreshExpiredAttachmentUploads,
 } from "../../lib/attachmentUploadQueue";
+import { consultationLeadHasMcp } from "@t3tools/client-runtime/consultation";
 import { findRevertCheckpoint } from "@t3tools/client-runtime/state/thread-checkpoints";
 import { type ChatMessage } from "../../types";
 import { randomUUID } from "~/lib/utils";
@@ -48,6 +49,7 @@ import {
   resolveComposerInteractionMode,
   cloneComposerImageForRetry,
   type ComposerSendSnapshot,
+  pendingFanOutLineup,
   readFileAsDataUrl,
   prepareRevertedMessageAttachments,
   waitForRevertedMessage,
@@ -351,7 +353,11 @@ export async function rewindToMessage(input: {
       );
     }
     const currentPrompt = store.getComposerDraft(draftTarget)?.prompt ?? "";
-    const { prompt: restoredPrompt, mentions } = recallComposerMessage(message, attachmentChips);
+    const {
+      prompt: restoredPrompt,
+      mentions,
+      fanOutLineup,
+    } = recallComposerMessage(message, attachmentChips);
     const nextPrompt =
       restoredPrompt.length === 0
         ? currentPrompt
@@ -359,6 +365,7 @@ export async function rewindToMessage(input: {
           ? `${currentPrompt}\n\n${restoredPrompt}`
           : restoredPrompt;
     store.setPrompt(draftTarget, nextPrompt);
+    if (fanOutLineup) store.setFanOutLineup(draftTarget, fanOutLineup);
     // The restored prompt already carries the chips; these add only their records.
     store.addThreadContexts(draftTarget, mentions.threadContexts, { appendReference: false });
     store.addEnvironmentContexts(draftTarget, mentions.environmentContexts, {
@@ -412,6 +419,7 @@ export function restoreComposerDraft(
     current?.prompt.trim() ? `${current.prompt}\n\n${snapshot.draftText}` : snapshot.draftText,
   );
   store.setReplyTo(draftTarget, current?.replyTo ?? snapshot.replyTo);
+  store.setFanOutLineup(draftTarget, pendingFanOutLineup(current) ?? snapshot.fanOutLineup ?? null);
   store.addImages(draftTarget, images);
   store.addFiles(draftTarget, snapshot.files);
   store.setTerminalContexts(
@@ -445,6 +453,8 @@ export interface MultipleModelTarget {
   readonly provider: ProviderDriverKind;
   readonly selection: ModelSelection;
   readonly text: string;
+  /** `text` leads with the fan-out chip, so its record goes along. */
+  readonly startsFanOut: boolean;
   readonly interactionMode: ProviderInteractionMode;
 }
 
@@ -457,12 +467,14 @@ export function resolveMultipleModelTargets(
     readonly selections: ReadonlyArray<ModelSelection>;
     readonly providerInstanceEntries: ReadonlyArray<ProviderInstanceEntry>;
     readonly messageText: string;
+    /** The message with its fan-out chip, for the models that can lead one; null sends none. */
+    readonly fanOutText: string | null;
     readonly planModeEnabled: boolean;
     readonly interactionMode: ProviderInteractionMode;
   },
   m: M,
 ): Array<MultipleModelTarget | { readonly error: string }> {
-  const { messageText, planModeEnabled } = input;
+  const { planModeEnabled } = input;
   return input.selections.map((selection) => {
     const provider = input.providerInstanceEntries.find(
       (entry) => entry.instanceId === selection.instanceId,
@@ -476,6 +488,14 @@ export function resolveMultipleModelTargets(
       m,
     );
     if (providerBlockReason) return { error: providerBlockReason };
+    const fanOutText = consultationLeadHasMcp({
+      instanceId: selection.instanceId,
+      driver: provider.driverKind,
+      projection: null,
+    })
+      ? input.fanOutText
+      : null;
+    const messageText = fanOutText ?? input.messageText;
     const providerState = getComposerProviderState({
       provider: provider.driverKind,
       model: selection.model,
@@ -498,6 +518,7 @@ export function resolveMultipleModelTargets(
         effort: providerState.promptEffort,
         text: messageText || ATTACHMENT_ONLY_BOOTSTRAP_PROMPT,
       }),
+      startsFanOut: fanOutText !== null,
       interactionMode: resolveComposerInteractionMode({
         planModeEnabled,
         provider: provider.snapshot,

@@ -25,12 +25,12 @@ import { resolveEnvModeLabel, WORKTREE_SUBMODULES_LABELS } from "../BranchToolba
 import { ProviderModelPicker } from "../chat/ProviderModelPicker";
 import { runtimeModeConfig, runtimeModeOptions } from "../chat/runtimeModeConfig";
 import { PULL_REQUEST_MERGE_METHOD_LABELS } from "../pullRequest/pullRequestDetail.logic";
-import { getTraitsSectionVisibility, TraitsPicker } from "../chat/TraitsPicker";
+import { TraitsPicker } from "../chat/TraitsPicker";
+import { FanOutLineupSettings } from "../../fincke/FanOutLineupSettings";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { toastManager } from "../ui/toast";
 import { Switch } from "../ui/switch";
 import { resolveDefaultModelSettingsPresentation } from "./ProjectDefaultsSettings.logic";
-import type { ProjectSettingsCategory } from "./ProjectSettingsPanel";
 import { ProjectSourceControlAccountRow } from "./SourceControlAccountSettings";
 import { useSearchableSetting } from "./settingsSearch";
 import { useSettingsScope } from "./SettingsScopeContext";
@@ -52,11 +52,7 @@ function isWorktreeSubmodules(value: string | null): value is WorktreeSubmodules
   return value !== null && (WORKTREE_SUBMODULES_OPTIONS as readonly string[]).includes(value);
 }
 
-export function ProjectDefaultsSettings({
-  category,
-}: {
-  category: ProjectSettingsCategory | "fallback";
-}) {
+export function ProjectDefaultsSettings({ category }: { category: "general" | "source-control" }) {
   const searchableSetting = useSearchableSetting();
   const gt = useGT();
   const m = useMessages();
@@ -80,7 +76,6 @@ export function ProjectDefaultsSettings({
       entries,
       providers,
       settings,
-      projectId: target?.projectId ?? null,
     },
     m,
   );
@@ -95,7 +90,6 @@ export function ProjectDefaultsSettings({
   const mixedModel = defaultModelSelectionsAreMixed(
     clientSettings,
     targets.map((candidate) => ({
-      projectId: candidate.projectId,
       settings: candidate.settings,
       providers: providersByEnvironment.get(candidate.environmentId) ?? EMPTY_SERVER_PROVIDERS,
     })),
@@ -128,9 +122,7 @@ export function ProjectDefaultsSettings({
       : [{ ...candidate, projectId: candidate.projectId }],
   );
   const unavailable = connectedEnvironments.length === 0;
-  const effective = target
-    ? resolveProjectSettings(target.settings, null, null, null).settings
-    : null;
+  const effective = target ? resolveProjectSettings(target.settings, null, null).settings : null;
 
   const modelDisabledReason = useScopedModelDisabledReason(settings, entries);
   const effortDisabledReason = selection
@@ -150,42 +142,13 @@ export function ProjectDefaultsSettings({
     updateSettings({ defaultModelSelection: value });
   };
 
-  const traits =
-    selection && activeEntry && !mixedModel && !presentation.providerNote && !effortDisabledReason
-      ? {
-          provider: activeEntry.driverKind,
-          models: activeEntry.models,
-          model: selection.model,
-          modelOptions: selection.options ?? [],
-          allowPromptInjectedEffort: false,
-          planModeEnabled: settings.planModeEnabled,
-        }
-      : null;
-  const visibility = traits && getTraitsSectionVisibility(traits);
-  const traitsRow =
-    traits && visibility?.hasAnyControls && selection ? (
-      <SettingsRow
-        serverScoped
-        settingKeys={["defaultModelSelection"]}
-        title={visibility.showEffort ? gt`Effort` : gt`Model options`}
-        control={
-          <TraitsPicker
-            {...traits}
-            triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
-            onModelOptionsChange={(options) =>
-              setModel(createModelSelection(selection.instanceId, selection.model, options))
-            }
-          />
-        }
-      />
-    ) : null;
   const modelRow = (
     <SettingsRow
       serverScoped
       settingKeys={["defaultModelSelection"]}
       mixed={mixedModel}
       id="default-model"
-      title={gt`Default model`}
+      title={gt`1st choice`}
       status={
         mixedModel
           ? automaticModel
@@ -231,6 +194,20 @@ export function ProjectDefaultsSettings({
                 setModel(pickModelSelection(mixedModel ? null : selection, instanceId, model))
               }
             />
+            {activeEntry && !mixedModel && !presentation.providerNote && !effortDisabledReason ? (
+              <TraitsPicker
+                provider={activeEntry.driverKind}
+                models={activeEntry.models}
+                model={selection.model}
+                modelOptions={selection.options ?? []}
+                allowPromptInjectedEffort={false}
+                planModeEnabled={settings.planModeEnabled}
+                triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
+                onModelOptionsChange={(options) =>
+                  setModel(createModelSelection(selection.instanceId, selection.model, options))
+                }
+              />
+            ) : null}
           </div>
         ) : (
           <span className="text-sm text-muted-foreground">
@@ -250,7 +227,7 @@ export function ProjectDefaultsSettings({
       id={searchableSetting("new-threads").id}
       title={gt`Workspace`}
       resetAction={
-        !isProjectScope && settings.defaultThreadEnvMode !== null ? (
+        settings.defaultThreadEnvMode !== null ? (
           <SettingResetButton
             ariaLabel={gt`Reset default workspace to default`}
             onClick={() => updateSettings({ defaultThreadEnvMode: null })}
@@ -285,13 +262,13 @@ export function ProjectDefaultsSettings({
     />
   );
 
-  const fallbackRow = !isProjectScope ? (
+  const fallbackRow = (
     <SettingsRow
       serverScoped
       settingKeys={["fallbackModelSelection"]}
       mixed={mixedFallback}
-      {...searchableSetting("fallback-model")}
-      description={gt`Used for new threads when the default model's provider is out of usage.`}
+      id={searchableSetting("fallback-model").id}
+      title={gt`If out of usage`}
       resetAction={
         mixedFallback || settings.fallbackModelSelection !== null ? (
           <SettingResetButton
@@ -365,24 +342,18 @@ export function ProjectDefaultsSettings({
         )
       }
     />
-  ) : null;
+  );
 
-  if (category === "fallback") return fallbackRow;
-  return (
-    <SettingsSection
-      id={category === "source-control" ? "source-control-defaults" : "project-defaults"}
-      title={category === "source-control" ? gt`Repositories` : gt`New threads`}
-    >
-      {category === "project" ? (
-        <>
+  if (category === "general") {
+    // A project has no new-thread defaults of its own.
+    if (isProjectScope) return null;
+    return (
+      <>
+        <SettingsSection title={searchableSetting("default-model").title}>
           {modelRow}
-          {traitsRow}
-          {workspaceRow}
-        </>
-      ) : category === "general" ? (
-        <>
-          {modelRow}
-          {traitsRow}
+          {fallbackRow}
+        </SettingsSection>
+        <SettingsSection id="project-defaults" title={gt`New threads`}>
           <SettingsRow
             serverScoped
             settingKeys={["defaultRuntimeMode"]}
@@ -451,130 +422,126 @@ export function ProjectDefaultsSettings({
             }
           />
           {workspaceRow}
-        </>
-      ) : (
-        <>
-          {isProjectScope
-            ? accountTargets.map((candidate) => (
-                <ProjectSourceControlAccountRow
-                  key={candidate.environmentId}
-                  environmentId={candidate.environmentId}
-                  projectId={candidate.projectId}
-                  environmentLabel={accountTargets.length > 1 ? candidate.label : null}
-                />
-              ))
-            : null}
-          <SettingsRow
-            serverScoped
-            settingKeys={["defaultAutoPull"]}
+        </SettingsSection>
+        <FanOutLineupSettings />
+      </>
+    );
+  }
+  return (
+    <SettingsSection id="source-control-defaults" title={gt`Repositories`}>
+      {isProjectScope
+        ? accountTargets.map((candidate) => (
+            <ProjectSourceControlAccountRow
+              key={candidate.environmentId}
+              environmentId={candidate.environmentId}
+              projectId={candidate.projectId}
+              environmentLabel={accountTargets.length > 1 ? candidate.label : null}
+            />
+          ))
+        : null}
+      <SettingsRow
+        serverScoped
+        settingKeys={["defaultAutoPull"]}
+        mixed={mixedAutoPull}
+        id="automatic-pull"
+        title={gt`Automatically pull`}
+        description={
+          isProjectScope
+            ? gt`Keeps this project's default branch current when the checkout has no local changes or commits.`
+            : gt`Keeps the default branch current when the checkout has no local changes or commits. Projects can override it.`
+        }
+        resetAction={
+          settings.defaultAutoPull ? (
+            <SettingResetButton
+              ariaLabel={gt`Reset default automatic pull to default`}
+              tooltip={gt`Reset automatic pull to off`}
+              onClick={() => updateSettings({ defaultAutoPull: false })}
+            />
+          ) : null
+        }
+        control={
+          <Switch
+            aria-label={gt`Default automatic pull`}
             mixed={mixedAutoPull}
-            id="automatic-pull"
-            title={gt`Automatically pull`}
-            description={
-              isProjectScope
-                ? gt`Keeps this project's default branch current when the checkout has no local changes or commits.`
-                : gt`Keeps the default branch current when the checkout has no local changes or commits. Projects can override it.`
-            }
-            resetAction={
-              settings.defaultAutoPull ? (
-                <SettingResetButton
-                  ariaLabel={gt`Reset default automatic pull to default`}
-                  tooltip={gt`Reset automatic pull to off`}
-                  onClick={() => updateSettings({ defaultAutoPull: false })}
-                />
-              ) : null
-            }
-            control={
-              <Switch
-                aria-label={gt`Default automatic pull`}
-                mixed={mixedAutoPull}
-                checked={mixedAutoPull ? false : settings.defaultAutoPull}
-                onCheckedChange={(enabled) => updateSettings({ defaultAutoPull: enabled })}
-              />
-            }
+            checked={mixedAutoPull ? false : settings.defaultAutoPull}
+            onCheckedChange={(enabled) => updateSettings({ defaultAutoPull: enabled })}
           />
-          <SettingsRow
-            serverScoped
-            settingKeys={["removeAgentCreditsOnMerge"]}
+        }
+      />
+      <SettingsRow
+        serverScoped
+        settingKeys={["removeAgentCreditsOnMerge"]}
+        mixed={mixedAgentCredits}
+        {...searchableSetting("remove-agent-credits-on-merge")}
+        description={gt`Remove recognized agent credit lines from merge and squash messages on hosts that support it, keeping human co-authors. Includes auto-merge. Excludes merge queues, stack merges, and existing commits.`}
+        resetAction={
+          settings.removeAgentCreditsOnMerge ? (
+            <SettingResetButton
+              ariaLabel={gt`Reset agent credit removal to default`}
+              tooltip={gt`Keep agent credits`}
+              onClick={() => updateSettings({ removeAgentCreditsOnMerge: false })}
+            />
+          ) : null
+        }
+        control={
+          <Switch
+            aria-label={gt`Remove agent credits when merging`}
             mixed={mixedAgentCredits}
-            {...searchableSetting("remove-agent-credits-on-merge")}
-            description={gt`Remove recognized agent credit lines from merge and squash messages on hosts that support it, keeping human co-authors. Includes auto-merge. Excludes merge queues, stack merges, and existing commits.`}
-            resetAction={
-              settings.removeAgentCreditsOnMerge ? (
-                <SettingResetButton
-                  ariaLabel={gt`Reset agent credit removal to default`}
-                  tooltip={gt`Keep agent credits`}
-                  onClick={() => updateSettings({ removeAgentCreditsOnMerge: false })}
-                />
-              ) : null
-            }
-            control={
-              <Switch
-                aria-label={gt`Remove agent credits when merging`}
-                mixed={mixedAgentCredits}
-                checked={mixedAgentCredits ? false : settings.removeAgentCreditsOnMerge}
-                onCheckedChange={(enabled) =>
-                  updateSettings({ removeAgentCreditsOnMerge: enabled })
+            checked={mixedAgentCredits ? false : settings.removeAgentCreditsOnMerge}
+            onCheckedChange={(enabled) => updateSettings({ removeAgentCreditsOnMerge: enabled })}
+          />
+        }
+      />
+      <SettingsRow
+        serverScoped
+        settingKeys={["pullRequestMergeMethod"]}
+        mixed={mixedMergeMethod}
+        {...searchableSetting("pull-request-merge-method")}
+        description={
+          isProjectScope
+            ? gt`Pull requests in this project start with this method.`
+            : gt`Pull requests start with this method. Last selected reuses whatever you chose most recently on this device.`
+        }
+        resetAction={
+          settings.pullRequestMergeMethod !== null ? (
+            <SettingResetButton
+              ariaLabel={gt`Reset default merge method to default`}
+              tooltip={gt`Reset to last selected`}
+              onClick={() => updateSettings({ pullRequestMergeMethod: null })}
+            />
+          ) : null
+        }
+        control={
+          <Select
+            value={mixedMergeMethod ? null : (settings.pullRequestMergeMethod ?? "last")}
+            onValueChange={(value) => {
+              if (value === "last") updateSettings({ pullRequestMergeMethod: null });
+              else if (value === "merge" || value === "squash" || value === "rebase")
+                updateSettings({ pullRequestMergeMethod: value });
+            }}
+          >
+            <SelectTrigger size="sm" aria-label={gt`Default pull request merge method`}>
+              <SelectValue>
+                {(value: string | null) =>
+                  value === "merge" || value === "squash" || value === "rebase"
+                    ? m(PULL_REQUEST_MERGE_METHOD_LABELS[value])
+                    : value === "last"
+                      ? gt`Last selected`
+                      : gt({ context: "values differ across targets" })`Mixed`
                 }
-              />
-            }
-          />
-          <SettingsRow
-            serverScoped
-            settingKeys={["pullRequestMergeMethod"]}
-            mixed={mixedMergeMethod}
-            {...searchableSetting("pull-request-merge-method")}
-            description={
-              isProjectScope
-                ? gt`Pull requests in this project start with this method.`
-                : gt`Pull requests start with this method. Last selected reuses whatever you chose most recently on this device.`
-            }
-            resetAction={
-              settings.pullRequestMergeMethod !== null ? (
-                <SettingResetButton
-                  ariaLabel={gt`Reset default merge method to default`}
-                  tooltip={gt`Reset to last selected`}
-                  onClick={() => updateSettings({ pullRequestMergeMethod: null })}
-                />
-              ) : null
-            }
-            control={
-              <Select
-                value={mixedMergeMethod ? null : (settings.pullRequestMergeMethod ?? "last")}
-                onValueChange={(value) => {
-                  if (value === "last") updateSettings({ pullRequestMergeMethod: null });
-                  else if (value === "merge" || value === "squash" || value === "rebase")
-                    updateSettings({ pullRequestMergeMethod: value });
-                }}
-              >
-                <SelectTrigger size="sm" aria-label={gt`Default pull request merge method`}>
-                  <SelectValue>
-                    {(value: string | null) =>
-                      value === "merge" || value === "squash" || value === "rebase"
-                        ? m(PULL_REQUEST_MERGE_METHOD_LABELS[value])
-                        : value === "last"
-                          ? gt`Last selected`
-                          : gt({ context: "values differ across targets" })`Mixed`
-                    }
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectPopup align="end" alignItemWithTrigger={false}>
-                  <SelectItem value="last">
-                    <T>Last selected</T>
-                  </SelectItem>
-                  <SelectItem value="merge">{m(PULL_REQUEST_MERGE_METHOD_LABELS.merge)}</SelectItem>
-                  <SelectItem value="squash">
-                    {m(PULL_REQUEST_MERGE_METHOD_LABELS.squash)}
-                  </SelectItem>
-                  <SelectItem value="rebase">
-                    {m(PULL_REQUEST_MERGE_METHOD_LABELS.rebase)}
-                  </SelectItem>
-                </SelectPopup>
-              </Select>
-            }
-          />
-        </>
-      )}
+              </SelectValue>
+            </SelectTrigger>
+            <SelectPopup align="end" alignItemWithTrigger={false}>
+              <SelectItem value="last">
+                <T>Last selected</T>
+              </SelectItem>
+              <SelectItem value="merge">{m(PULL_REQUEST_MERGE_METHOD_LABELS.merge)}</SelectItem>
+              <SelectItem value="squash">{m(PULL_REQUEST_MERGE_METHOD_LABELS.squash)}</SelectItem>
+              <SelectItem value="rebase">{m(PULL_REQUEST_MERGE_METHOD_LABELS.rebase)}</SelectItem>
+            </SelectPopup>
+          </Select>
+        }
+      />
     </SettingsSection>
   );
 }
@@ -589,9 +556,7 @@ export function WorktreeSubmodulesRow() {
   const mixedSubmodules = useScopedSettingsMixed(["worktreeSubmodules"]);
   const isProjectScope = scope.kind === "project" || scope.kind === "checkout";
   const unavailable = connectedEnvironments.length === 0;
-  const effective = target
-    ? resolveProjectSettings(target.settings, null, null, null).settings
-    : null;
+  const effective = target ? resolveProjectSettings(target.settings, null, null).settings : null;
 
   return (
     <SettingsRow

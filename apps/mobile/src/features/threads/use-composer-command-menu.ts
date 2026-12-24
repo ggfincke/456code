@@ -99,6 +99,8 @@ const idleWorkspaceSnapshotRefreshAtom: Atom.Atom<unknown> = Atom.make<void>(und
   Atom.withLabel("mobile:provider-workspace-snapshot-refresh:idle"),
 );
 
+const isFanOutName = (name: string) => name.trim().toLowerCase() === "fan-out";
+
 function composerSelectionAtEnd(draftMessage: string): ComposerEditorSelection {
   return { start: draftMessage.length, end: draftMessage.length };
 }
@@ -148,6 +150,8 @@ export function buildComposerSlashCommandItems(
     readonly offersSideChat?: boolean;
     readonly offersCrossCheck?: boolean;
     readonly offersConsultation?: boolean;
+    /** Offered only where the provider has no command or skill of that name. */
+    readonly offersFanOut?: boolean;
     readonly allowInteractionMode?: boolean;
     readonly selectedProviderStatus: Pick<
       ServerProvider,
@@ -221,6 +225,15 @@ export function buildComposerSlashCommandItems(
         description,
       });
     }
+  }
+  if (input.offersFanOut && "fan-out".includes(query)) {
+    items.push({
+      id: "cmd:fan-out",
+      type: "slash-command",
+      command: "fan-out",
+      label: "/fan-out",
+      description: resolve(msg("Split the work across several agents")),
+    });
   }
   if (input.offersFork && "fork".includes(query)) {
     items.push({
@@ -379,6 +392,7 @@ export function useComposerCommandMenu({
   offersSideChat = false,
   offersCrossCheck = false,
   offersConsultation = false,
+  offersFanOut = false,
 }: {
   readonly draftMessage: string;
   readonly ownerKey: string | null;
@@ -412,6 +426,7 @@ export function useComposerCommandMenu({
   readonly offersSideChat?: boolean;
   readonly offersCrossCheck?: boolean;
   readonly offersConsultation?: boolean;
+  readonly offersFanOut?: boolean;
 }) {
   const gt = useGT();
   const messages = useMessages();
@@ -512,6 +527,13 @@ export function useComposerCommandMenu({
     if (trigger.kind === "slash-command") {
       const q = trigger.query.toLowerCase();
       const visibleSkills = getProviderSkillsForSlashMenu(skills, true);
+      const providerCommands = selectedProviderStatus
+        ? getProviderSlashCommandsForSlashMenu(
+            resolveProviderSlashCommandsForCwd(selectedProviderStatus, projectCwd),
+            visibleSkills,
+            selectedProviderStatus.driver,
+          )
+        : [];
       const commandItems = buildComposerSlashCommandItems(
         {
           query: q,
@@ -524,16 +546,15 @@ export function useComposerCommandMenu({
           offersSideChat,
           offersCrossCheck,
           offersConsultation,
+          offersFanOut:
+            offersFanOut &&
+            !skills.some(
+              (skill) => isFanOutName(skill.name) && isProviderSkillUserInvocable(skill),
+            ) &&
+            !providerCommands.some((command) => isFanOutName(command.name)),
           allowInteractionMode: onUpdateInteractionMode !== undefined,
           selectedProviderStatus: selectedProviderStatus
-            ? {
-                ...selectedProviderStatus,
-                slashCommands: getProviderSlashCommandsForSlashMenu(
-                  resolveProviderSlashCommandsForCwd(selectedProviderStatus, projectCwd),
-                  visibleSkills,
-                  selectedProviderStatus.driver,
-                ),
-              }
+            ? { ...selectedProviderStatus, slashCommands: providerCommands }
             : null,
         },
         messages,

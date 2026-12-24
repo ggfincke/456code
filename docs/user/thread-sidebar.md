@@ -25,7 +25,8 @@ The app remembers your choices on this device. New environments appear by defaul
 On web and desktop, **New thread** opens the project picker when you have more than one
 open project in the default or project-grouped sidebar. Archived projects don't count. **Shift-click** to start in
 the current project, or use a project's own new-thread action. A new thread carries
-your model and mode selections, unless the destination project has its own model default.
+your model and mode selections. If you set a default model in **Settings → Models & agents**, it
+starts with that model instead.
 Its branch and workspace mode come from your configured defaults. To continue in
 an existing worktree, use **New thread in this worktree** from the branch toolbar.
 While the sidebar is filtered to one project, the sidebar's **New thread** button
@@ -173,7 +174,7 @@ To generate a fresh title from the conversation, open a thread's menu and choose
 **Regenerate title**. The action is unavailable while title generation is in progress
 or when the connected environment needs a server update.
 
-To change how titles are written, add **Thread title instructions** in **Settings → Models & agents → Usage limits & fallback →
+To change how titles are written, add **Thread title instructions** in **Settings → Models & agents → Usage limits →
 Text generation**, under Advanced, such as a length limit or an identifier to put first. They apply to new and
 regenerated titles. Select a project to give it its own instructions.
 
@@ -280,7 +281,7 @@ Turn on **Auto-archive merged threads** to also archive a thread when its pull r
 or closes; an old pull request does not archive work you resumed after it closed. Your own
 messages count as resuming, and so does a message an agent sends with `t3_thread_send` or
 `t3 thread send`. A turn that finished background work or a pull request watch starts on its
-own does not. Turn on **Keep threads with a PR** in **Settings → Models & agents → Usage limits & fallback** to stop inactivity
+own does not. Turn on **Keep threads with a PR** in **Settings → Models & agents → Usage limits** to stop inactivity
 from archiving threads that have any pull request.
 
 To keep one thread out of the archived shelf no matter how long it sits idle, click its title
@@ -288,7 +289,7 @@ above the chat, choose **Auto-archive**, and pick **Never**. The current option 
 **Follow settings** to return to the usual rules. Manual archive and snooze still work while it
 is disabled.
 
-Change these rules in **Settings → Models & agents → Usage limits & fallback**.
+Change these rules in **Settings → Models & agents → Usage limits**.
 They continue to run when your apps are closed. On web and desktop, choose an environment at the
 top to change only its rules, or **All environments** to update connected environments together.
 Mixed values show where the selected environments disagree. Mobile applies these
@@ -345,7 +346,7 @@ the continuation finishes. If the queue was held by a restart, resume it then.
 
 When the provider reports a reset time, choose **Resume at reset** to schedule a
 continuation. You can cancel it from the thread. Enable **Resume after
-usage limits** in **Settings → Models & agents → Usage limits & fallback** to schedule limit stops by default.
+usage limits** in **Settings → Models & agents → Usage limits** to schedule limit stops by default.
 The environment must be running when the reset arrives; it resumes overdue
 continuations after a restart. Stopping the thread, sending a new message,
 or archiving it prevents a pending continuation from starting.
@@ -484,7 +485,7 @@ not a permission: to enforce it, pick **Supervised** in the picker.
 
 ## Snooze until later
 
-To change the choices in the snooze menu, open **Settings → Models & agents → Usage limits & fallback → Snooze options**.
+To change the choices in the snooze menu, open **Settings → Models & agents → Usage limits → Snooze options**.
 Each option is a duration, such as 3 hours, or a time on a day, such as 9:00 PM
 tomorrow. A weekday means the next one after today. Menus list the options soonest
 first and hide a today option after its time passes. Saved with **All environments**

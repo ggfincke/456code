@@ -224,14 +224,12 @@ describe("scheduledTaskDefaultModel", () => {
     const hostedOnlyCoral = providerEntry("coral", "coral", [
       { slug: "openai/gpt-5", name: "gpt-5", subProvider: "OpenAI", isDefault: true },
     ]);
-    expect(scheduledTaskDefaultModel(DEFAULT_SERVER_SETTINGS, null, [hostedOnlyCoral])).toBeNull();
+    expect(scheduledTaskDefaultModel(DEFAULT_SERVER_SETTINGS, [hostedOnlyCoral])).toBeNull();
 
     const codex = providerEntry("codex", "codex", [
       { slug: "gpt-5.4", name: "GPT-5.4", isDefault: true },
     ]);
-    expect(
-      scheduledTaskDefaultModel(DEFAULT_SERVER_SETTINGS, null, [hostedOnlyCoral, codex]),
-    ).toEqual({
+    expect(scheduledTaskDefaultModel(DEFAULT_SERVER_SETTINGS, [hostedOnlyCoral, codex])).toEqual({
       instanceId: ProviderInstanceId.make("codex"),
       model: "gpt-5.4",
     });
@@ -240,7 +238,7 @@ describe("scheduledTaskDefaultModel", () => {
       { slug: "openai/gpt-5", name: "gpt-5", subProvider: "OpenAI", isDefault: true },
       { slug: "gemma4:31b-mlx", name: "gemma4:31b-mlx" },
     ]);
-    expect(scheduledTaskDefaultModel(DEFAULT_SERVER_SETTINGS, null, [mixedCoral])).toEqual({
+    expect(scheduledTaskDefaultModel(DEFAULT_SERVER_SETTINGS, [mixedCoral])).toEqual({
       instanceId: ProviderInstanceId.make("coral"),
       model: "gemma4:31b-mlx",
     });
@@ -252,18 +250,15 @@ describe("scheduledTaskDefaultModel", () => {
     ]);
     const savedLocal = { instanceId: ProviderInstanceId.make("coral"), model: "gpt-5" };
     expect(
-      scheduledTaskDefaultModel(
-        { ...DEFAULT_SERVER_SETTINGS, defaultModelSelection: savedLocal },
-        null,
-        [hostedOnlyCoral],
-      ),
+      scheduledTaskDefaultModel({ ...DEFAULT_SERVER_SETTINGS, defaultModelSelection: savedLocal }, [
+        hostedOnlyCoral,
+      ]),
     ).toEqual(savedLocal);
 
     const savedHosted = { instanceId: ProviderInstanceId.make("coral"), model: "openai/gpt-5" };
     expect(
       scheduledTaskDefaultModel(
         { ...DEFAULT_SERVER_SETTINGS, defaultModelSelection: savedHosted },
-        null,
         [hostedOnlyCoral],
       ),
     ).toEqual(savedHosted);
@@ -276,7 +271,7 @@ describe("scheduledTaskDefaultModel", () => {
       { slug: "b-default", name: "B2", isDefault: true },
     ]);
     expect(
-      scheduledTaskDefaultModel(DEFAULT_SERVER_SETTINGS, null, [firstNonCoral, secondNonCoral]),
+      scheduledTaskDefaultModel(DEFAULT_SERVER_SETTINGS, [firstNonCoral, secondNonCoral]),
     ).toEqual({
       instanceId: ProviderInstanceId.make("codex_b"),
       model: "b-default",

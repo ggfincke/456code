@@ -52,6 +52,7 @@ const CONTEXT_CHIP_PRESENTATIONS = {
   environment: { accent: "#3f9a4f", icon: "server" },
   crosscheck: { accent: "#b261be", icon: "search-check" },
   consultation: { accent: "#b261be", icon: "messages-square" },
+  fanout: { accent: "#b261be", icon: "bot" },
   // An earlier response the message replies to. Mobile shows it as a plain labelled chip.
   response: { accent: "#7f8793", icon: null },
 } as const satisfies Record<string, ContextChipPresentation>;

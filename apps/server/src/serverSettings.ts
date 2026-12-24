@@ -2,7 +2,6 @@ import {
   DEFAULT_SERVER_SETTINGS,
   type McpServerName,
   type McpServerProjectOverride,
-  ModelSelection,
   ProjectId,
   ProjectScript,
   PROVIDER_DISPLAY_NAMES,
@@ -185,6 +184,26 @@ export interface SettingsClient {
   readonly httpUsageLimitSources?: boolean;
 }
 
+const RETIRED_PROJECT_DEFAULTS: ReadonlySet<string> = new Set([
+  "defaultModelSelection",
+  "defaultRuntimeMode",
+  "defaultThreadEnvMode",
+]);
+
+// Older clients still apply these stored values and offer no way to clear them.
+function withoutRetiredProjectDefaults(
+  overrides: ServerSettings["projectSettingsOverrides"],
+): ServerSettings["projectSettingsOverrides"] {
+  return Object.fromEntries(
+    Object.entries(overrides).map(([projectId, entry]) => [
+      projectId,
+      Object.fromEntries(
+        Object.entries(entry).filter(([key]) => !RETIRED_PROJECT_DEFAULTS.has(key)),
+      ),
+    ]),
+  ) as ServerSettings["projectSettingsOverrides"];
+}
+
 export function redactServerSettingsForClient(
   settings: ServerSettings,
   client: SettingsClient,
@@ -202,6 +221,7 @@ export function redactServerSettingsForClient(
       );
   return redactMcpServerSecrets({
     ...shaped,
+    projectSettingsOverrides: withoutRetiredProjectDefaults(shaped.projectSettingsOverrides),
     observability: mapObservabilityUrls(shaped.observability, redactConfiguredUrl),
     secretProviders: withoutUnknownSecretProviderConfigs(shaped),
     // Older clients decode only "cliproxy" sources and reject the whole settings payload otherwise.
@@ -808,6 +828,7 @@ const ATOMIC_SETTINGS_KEYS: ReadonlySet<string> = new Set([
   "reviewGuideModelSelection",
   "textGenerationModelSelection",
   "fallbackModelSelection",
+  "fanOutLineup",
   "pullRequestMergeMethod",
   // Empty by default, these hold one whole value, which a managed policy can default.
   ...Object.entries(DEFAULT_SERVER_SETTINGS).flatMap(([key, value]) =>
@@ -852,14 +873,9 @@ function stripDefaultServerSettings(current: unknown, defaults: unknown): unknow
 const decodeProjectScriptsJson = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.Array(ProjectScript)),
 );
-const decodeModelSelectionJson = Schema.decodeUnknownOption(
-  Schema.fromJsonString(Schema.NullOr(ModelSelection)),
-);
 
 interface LegacyProjectSettingsRow {
   readonly projectId: string;
-  readonly defaultModelSelection: string | null;
-  readonly defaultThreadEnvMode: string | null;
   readonly autoPull: number;
   readonly scripts: string;
 }
@@ -904,13 +920,6 @@ function foldLegacyProjectSettings(
     else set(projectId, "defaultProjectScripts", value);
   }
   for (const row of rows) {
-    const model = decodeModelSelectionJson(row.defaultModelSelection ?? "null");
-    if (Option.isSome(model) && model.value !== null) {
-      set(row.projectId, "defaultModelSelection", model.value);
-    }
-    if (row.defaultThreadEnvMode === "local" || row.defaultThreadEnvMode === "worktree") {
-      set(row.projectId, "defaultThreadEnvMode", row.defaultThreadEnvMode);
-    }
     if (row.autoPull === 1) set(row.projectId, "defaultAutoPull", true);
     const scripts = decodeProjectScriptsJson(row.scripts);
     if (Option.isSome(scripts) && scripts.value.length > 0 && !resetScripts.has(row.projectId)) {
@@ -1123,8 +1132,6 @@ const make = Effect.gen(function* () {
         : yield* sql<LegacyProjectSettingsRow>`
           SELECT
             project_id AS "projectId",
-            default_model_selection_json AS "defaultModelSelection",
-            default_thread_env_mode AS "defaultThreadEnvMode",
             auto_pull AS "autoPull",
             scripts_json AS "scripts"
           FROM projection_projects

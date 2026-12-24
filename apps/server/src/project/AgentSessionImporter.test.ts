@@ -1037,7 +1037,7 @@ it.effect("skips the native history when a run starts while it loads", () =>
   }).pipe(Effect.scoped, Effect.provide(persistence)),
 );
 
-it.effect("imports under a policy ceiling in the project's default, kept under the ceiling", () =>
+it.effect("imports under a policy ceiling in the default mode, kept under the ceiling", () =>
   Effect.gen(function* () {
     const projections = yield* ProjectionStore.ProjectionStoreV2;
     const runtimes = yield* ProviderSessionRuntime.ProviderSessionRuntimeRepository;

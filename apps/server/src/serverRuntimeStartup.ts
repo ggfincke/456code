@@ -312,12 +312,9 @@ const resolveAutoBootstrapWelcomeTargets = Effect.gen(function* () {
           commandId: CommandId.make(yield* randomUUID),
           projectId: project.id,
           title: "New thread",
-          modelSelection:
-            resolveProjectSettings(settings, project.id, project).settings.defaultModelSelection ??
-            threadModelSelection,
+          modelSelection: settings.defaultModelSelection ?? threadModelSelection,
           interactionMode: DEFAULT_PROVIDER_INTERACTION_MODE,
-          runtimeMode: resolveProjectSettings(settings, project.id, project).settings
-            .defaultRuntimeMode,
+          runtimeMode: settings.defaultRuntimeMode,
           workspaceStrategy: { type: "root" },
           createdBy: "system",
           creationSource: "server",

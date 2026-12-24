@@ -2,7 +2,7 @@
 
 Permission modes control when an agent must ask for your approval before running commands or editing files. Set the mode per thread from the composer (`mod+shift+a` or the model picker's **Permissions** menu).
 
-Configure the default for new threads in **Settings → Models & agents → Permissions** (default: **Full access**; projects can override). Administrators can cap available modes with a [managed policy](./managed-policy.md#permission-modes).
+Configure the default for new threads in **Settings → Models & agents → Permissions** (default: **Full access**). It applies to every project. Administrators can cap available modes with a [managed policy](./managed-policy.md#permission-modes).
 
 | Mode                  | Behavior                                                                                  |
 | --------------------- | ----------------------------------------------------------------------------------------- |
@@ -13,7 +13,7 @@ Configure the default for new threads in **Settings → Models & agents → Perm
 
 Permission modes never stop an agent from asking clarifying questions. Subagent approval requests appear in the parent conversation with the subagent's name so you can approve without switching threads.
 
-New delegated tasks, including consult and debate participants, inherit the parent thread's mode unless you request a narrower one. Changing the parent later leaves existing children alone. Advisors are instructed to leave files untouched, but **Full access** still allows them to write.
+New delegated tasks, including consult and debate participants, inherit the parent thread's mode unless you request a narrower one. [Fan-out](./fan-out.md) units always inherit it. Changing the parent later leaves existing children alone. Advisors are instructed to leave files untouched, but **Full access** still allows them to write.
 
 Subagents delegated from a **Plan** thread stay read-only and refuse file edits. Providers without native Plan mode enforce this by running in **Supervised** permissions. On Antigravity 1.5.30+ with Auto available, Plan sessions under **Auto** and **Full access** run in Antigravity's native Plan mode inside a read-only terminal sandbox with file writes denied, so sandboxed commands run without approval prompts while commands leaving the sandbox still ask. Older releases, accounts without Auto, and **Supervised** or **Auto-accept edits** ask for non-read-only commands.
 

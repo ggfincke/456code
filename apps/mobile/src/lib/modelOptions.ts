@@ -301,13 +301,13 @@ export function resolveDefaultableModelSelection(
 
 export function resolveNewTaskModelSelection(input: {
   readonly draftSelection: ModelSelection | null;
-  readonly projectDefaultSelection: ModelSelection | null;
+  readonly defaultSelection: ModelSelection | null;
   readonly stickySelection: ModelSelection | null;
   readonly modelOptions: ReadonlyArray<ModelOption>;
 }): ModelSelection | null {
   return (
     input.draftSelection ??
-    input.projectDefaultSelection ??
+    input.defaultSelection ??
     input.stickySelection ??
     input.modelOptions.find((option) => option.isDefault && !option.isUnavailable)?.selection ??
     input.modelOptions.find((option) => !option.isUnavailable)?.selection ??
@@ -325,7 +325,7 @@ export function resolveThreadModelSelection(
   return resolveUnstartedThreadModelSelection(thread, config?.providers ?? [], () =>
     resolveNewTaskModelSelection({
       draftSelection: null,
-      projectDefaultSelection: null,
+      defaultSelection: null,
       stickySelection: null,
       modelOptions: buildModelOptions(config, null, undefined, thread.projectId),
     }),

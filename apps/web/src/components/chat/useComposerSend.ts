@@ -15,6 +15,11 @@ import {
   consultationMessage,
   parseConsultationCommand,
 } from "@t3tools/client-runtime/consultation";
+import {
+  fanOutLineupProblem,
+  fanOutMessage,
+  fanOutRoleLabel,
+} from "@t3tools/client-runtime/fan-out";
 import type { CrossCheckNote } from "../../fincke/useCrossCheck";
 import { readWorktreeBaseBranch } from "../../worktreeRepositoryChoiceStore";
 import { armFreshSession, disarmFreshSession, readFreshSessionArm } from "./freshSessionArms";
@@ -25,6 +30,7 @@ import {
   restorePlanFollowUpComposer,
   buildExpiredTerminalContextToastCopy,
   deriveComposerSendState,
+  draftFanOutNote,
   boundAttachmentIds,
   formatOutgoingPrompt,
   optimisticMessageAttachments,
@@ -735,6 +741,8 @@ export function useComposerSend(input: ComposerSendInput) {
           reviewComments: draftAfterHold.reviewComments,
           threadContexts: draftAfterHold.threadContexts,
           environmentContexts: draftAfterHold.environmentContexts,
+          fanOutLineup:
+            sendCtx.fanOutLineup && (draftAfterHold.fanOutLineup ?? sendCtx.fanOutLineup),
         };
       }
     }
@@ -812,6 +820,7 @@ export function useComposerSend(input: ComposerSendInput) {
         prompt,
         sendableTerminalContexts,
         replyTo,
+        fanOutLineup: null,
       });
       const capabilities = liveAttachmentCapabilities(environmentId, snapshot.files, m);
       if (capabilities.fileBlockReason !== null) {
@@ -993,8 +1002,8 @@ export function useComposerSend(input: ComposerSendInput) {
           previewAnnotationContextReference(directAnnotation.annotation),
         ])
       : promptAtSend;
-    const replyTo =
-      useComposerDraftStore.getState().getComposerDraft(composerDraftTarget)?.replyTo ?? null;
+    const draftAtSend = useComposerDraftStore.getState().getComposerDraft(composerDraftTarget);
+    const replyTo = draftAtSend?.replyTo ?? null;
     // The consultation chip leads the text: only a leading one asks other models.
     const consultation =
       consultationCommand && consultationPicks
@@ -1005,9 +1014,32 @@ export function useComposerSend(input: ComposerSendInput) {
             requestId: randomUUID(),
           }
         : null;
+    const fanOutNote =
+      sendCtx.fanOutLineup === null || consultation ? null : draftFanOutNote(draftPrompt);
+    const fanOut =
+      sendCtx.fanOutLineup !== null && fanOutNote !== null
+        ? {
+            note: withReplyReference(fanOutNote, replyTo),
+            lineup: sendCtx.fanOutLineup,
+            requestId: randomUUID(),
+          }
+        : null;
+    const fanOutProblem = fanOut && fanOutLineupProblem(fanOut.lineup);
+    if (fanOutProblem) {
+      toastManager.add(
+        stackedThreadToast({
+          type: "warning",
+          title: m(msg("Fan-out not started")),
+          description: m(msg`Pick a model for ${{ role: fanOutRoleLabel(fanOutProblem, m) }}.`),
+        }),
+      );
+      return;
+    }
     const promptForSend = consultation
       ? consultationMessage(consultation).text
-      : withReplyReference(draftPrompt, replyTo);
+      : fanOut
+        ? fanOutMessage(fanOut).text
+        : withReplyReference(draftPrompt, replyTo);
     if (warnStrandedThreadContext(promptForSend, composerThreadContexts)) return;
     if (queuedRunEdit.isEditing) {
       // A queued message stays in its thread, so saving `/side` would send it to main.
@@ -1063,6 +1095,7 @@ export function useComposerSend(input: ComposerSendInput) {
           threadContexts: composerThreadContexts,
           environmentContexts: composerEnvironmentContexts,
           replyTo,
+          fanOut,
         },
         setThreadError,
         { dispatchMode, submissionIntent },
@@ -1078,15 +1111,16 @@ export function useComposerSend(input: ComposerSendInput) {
       prompt: promptForSend,
       imageCount: composerImages.length + composerFiles.length,
       terminalContexts: composerTerminalContexts,
-      // a bare `/consult` is only its chip, which the text check strips
+      // a bare `/consult` or `$fan-out` is only its chip, which the text check strips
       elementContextCount:
-        (consultation === null ? 0 : 1) +
+        (consultation === null && fanOut === null ? 0 : 1) +
         composerPreviewAnnotations.length +
         composerReviewComments.length +
         composerThreadContexts.length +
         composerEnvironmentContexts.length,
     });
     const composerHoldsOnlyText =
+      fanOut === null &&
       composerImages.length === 0 &&
       composerFiles.length === 0 &&
       sendableComposerTerminalContexts.length === 0 &&
@@ -1109,6 +1143,7 @@ export function useComposerSend(input: ComposerSendInput) {
     if (
       !directAnnotation &&
       consultation === null &&
+      fanOut === null &&
       freshArm === undefined &&
       sendInteractionModeEnabled &&
       showPlanFollowUpPrompt &&
@@ -1254,9 +1289,9 @@ export function useComposerSend(input: ComposerSendInput) {
       return;
     }
     const threadIdForSend = activeThread.id;
-    const sendSnapshot = {
-      ...snapshotComposerSend({
-        prompt: promptForSend,
+    const snapshotPrompt = (prompt: string) =>
+      snapshotComposerSend({
+        prompt,
         images: composerImages,
         files: composerFiles,
         terminalContexts: composerTerminalContexts,
@@ -1266,9 +1301,15 @@ export function useComposerSend(input: ComposerSendInput) {
         threadContexts: composerThreadContexts,
         environmentContexts: composerEnvironmentContexts,
         replyTo,
-      }),
-      // a failed consultation comes back as typed, so sending again asks the same models
+        fanOutLineup: fanOut?.lineup ?? draftAtSend?.fanOutLineup ?? null,
+      });
+    // The fan-out as typed: what a failed send restores, and what a model that can't lead one gets.
+    const typedFanOut = fanOut && snapshotPrompt(withReplyReference(draftPrompt, replyTo));
+    const sendSnapshot = {
+      ...snapshotPrompt(promptForSend),
+      // a failed consultation or fan-out comes back as typed, so sending again asks the same models
       ...(consultation ? { draftText: promptAtSend } : {}),
+      ...(typedFanOut ? { draftText: typedFanOut.draftText } : {}),
     };
     const {
       files: composerFilesSnapshot,
@@ -1432,7 +1473,10 @@ export function useComposerSend(input: ComposerSendInput) {
     // Records bind attachments by the id each side knows: the local id for the optimistic
     // row, the upload id (or local id on the data-URL path) on the wire; the server
     // rebinds them to the persisted id.
-    const buildOutgoingMessageContext = (attachmentIds: ReadonlyArray<string>) => {
+    const buildOutgoingMessageContext = (
+      attachmentIds: ReadonlyArray<string>,
+      startsFanOut?: boolean,
+    ) => {
       const context = buildMessageContext({
         terminalContexts: composerTerminalContextsSnapshot,
         reviewComments: composerReviewCommentsSnapshot,
@@ -1446,23 +1490,23 @@ export function useComposerSend(input: ComposerSendInput) {
         })),
       });
       // * one request id, so the optimistic row & the sent message hold the same record
-      return consultation ? consultationMessage({ ...consultation, context }).context : context;
+      if (consultation) return consultationMessage({ ...consultation, context }).context;
+      return fanOut && startsFanOut !== false
+        ? fanOutMessage({ ...fanOut, context }).context
+        : context;
     };
     const outgoingMessageContext = buildOutgoingMessageContext(
       composerAttachmentsSnapshot.map((attachment) => attachment.id),
     );
     const messageIdForSend = newMessageId();
     const messageCreatedAt = new Date().toISOString();
-    // A prompt effort prefix would push the consultation chip off the start.
-    const outgoingMessageText = consultation
-      ? messageTextForSend
-      : formatOutgoingPrompt({
-          provider: ctxSelectedProvider,
-          model: ctxSelectedModel,
-          models: ctxSelectedProviderModels,
-          effort: ctxSelectedPromptEffort,
-          text: messageTextForSend || ATTACHMENT_ONLY_BOOTSTRAP_PROMPT,
-        });
+    const outgoingMessageText = formatOutgoingPrompt({
+      provider: ctxSelectedProvider,
+      model: ctxSelectedModel,
+      models: ctxSelectedProviderModels,
+      effort: ctxSelectedPromptEffort,
+      text: messageTextForSend || ATTACHMENT_ONLY_BOOTSTRAP_PROMPT,
+    });
     if (
       isCurrentRouteThread() &&
       composerRef.current?.validateProviderInput(outgoingMessageText) === false
@@ -1478,7 +1522,8 @@ export function useComposerSend(input: ComposerSendInput) {
       {
         selections: multipleModelSelections ?? [],
         providerInstanceEntries,
-        messageText: messageTextForSend,
+        messageText: typedFanOut?.messageText ?? messageTextForSend,
+        fanOutText: fanOut ? messageTextForSend : null,
         planModeEnabled,
         interactionMode: sendInteractionMode,
       },
@@ -1648,7 +1693,7 @@ export function useComposerSend(input: ComposerSendInput) {
         const livePrompt = onCurrentThread
           ? promptRef.current
           : (liveDraft?.prompt ?? promptAtSend);
-        const promptUnchanged = livePrompt === promptAtSend || livePrompt === promptForSend;
+        const promptUnchanged = [promptAtSend, draftPrompt, promptForSend].includes(livePrompt);
         const attachmentsUnchanged =
           sameIds(attachmentIds, attachmentIdsAtSend) ||
           (annotationImageId !== undefined &&
@@ -1671,7 +1716,9 @@ export function useComposerSend(input: ComposerSendInput) {
         if (composerAttachmentsSnapshot.length > 0 || outgoingMessageContext !== undefined) {
           setThreadError(
             threadIdForSend,
-            m(msg("Send approval feedback without attachments or added context.")),
+            fanOut
+              ? m(msg("Answer the approval before starting a fan-out."))
+              : m(msg("Send approval feedback without attachments or added context.")),
           );
           sendInFlightRef.current = false;
           return;

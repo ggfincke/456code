@@ -158,8 +158,8 @@ export interface ManagedSettings {
   /** Built-in defaults with the policy's defaults applied; the settings file omits values equal to these. */
   readonly defaults: ServerSettings;
   /**
-   * Lay locked values over settings, including inside each project's overrides, and lower
-   * default runtime modes above the policy's ceiling to it.
+   * Lay locked values over settings, including inside each project's overrides, and lower a
+   * default runtime mode above the policy's ceiling to it.
    */
   readonly applyLocks: (settings: ServerSettings) => ServerSettings;
   /**
@@ -234,34 +234,10 @@ const lockTargets = (encoded: unknown, entry: Entry): ReadonlyArray<Segments> =>
  * effective default is the ceiling instead. The stored value is untouched and returns with the
  * policy's removal; existing threads keep their modes and are refused turns instead.
  */
-const clampDefaultRuntimeModes = (
-  settings: ServerSettings,
-  ceiling: RuntimeMode,
-): ServerSettings => {
-  const projectsAbove = Object.entries(settings.projectSettingsOverrides).filter(
-    ([, overrides]) =>
-      overrides.defaultRuntimeMode !== undefined &&
-      isRuntimeModeAbove(overrides.defaultRuntimeMode, ceiling),
-  );
-  if (!isRuntimeModeAbove(settings.defaultRuntimeMode, ceiling) && projectsAbove.length === 0) {
-    return settings;
-  }
-  return {
-    ...settings,
-    defaultRuntimeMode: isRuntimeModeAbove(settings.defaultRuntimeMode, ceiling)
-      ? ceiling
-      : settings.defaultRuntimeMode,
-    projectSettingsOverrides: {
-      ...settings.projectSettingsOverrides,
-      ...Object.fromEntries(
-        projectsAbove.map(([projectId, overrides]) => [
-          projectId,
-          { ...overrides, defaultRuntimeMode: ceiling },
-        ]),
-      ),
-    },
-  };
-};
+const clampDefaultRuntimeMode = (settings: ServerSettings, ceiling: RuntimeMode): ServerSettings =>
+  isRuntimeModeAbove(settings.defaultRuntimeMode, ceiling)
+    ? { ...settings, defaultRuntimeMode: ceiling }
+    : settings;
 
 /**
  * Every path a policy can manage, with its built-in default. Fields come from the schema, since
@@ -464,7 +440,7 @@ export function makeManagedSettings(
           );
     const derived = idleCompactionLocked ? syncIdleCompaction(locked) : locked;
     const result =
-      maxRuntimeMode === undefined ? derived : clampDefaultRuntimeModes(derived, maxRuntimeMode);
+      maxRuntimeMode === undefined ? derived : clampDefaultRuntimeMode(derived, maxRuntimeMode);
     lockCache.set(current, result);
     return result;
   };

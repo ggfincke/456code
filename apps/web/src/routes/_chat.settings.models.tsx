@@ -31,7 +31,7 @@ function ModelsSettingsPanel() {
                 ? gt`${{ count }} ${plural({ count }, { one: "favorite", other: "favorites" })}`
                 : undefined,
           },
-          { to: "/settings/threads", label: gt`Usage limits & fallback`, hash: "usage-limits" },
+          { to: "/settings/threads", label: gt`Usage limits`, hash: "usage-limits" },
           gateway
             ? { to: "/settings/tools", label: gt`Agent tools & MCP` }
             : { to: "/settings/labs", label: gt`Agent tools & MCP`, hash: "mcp-gateway-beta" },

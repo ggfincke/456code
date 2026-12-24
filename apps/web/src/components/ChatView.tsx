@@ -990,10 +990,6 @@ export default function ChatView(props: ChatViewProps) {
     selectThreadTerminalUiState(state.terminalUiStateByThreadKey, routeThreadRef),
   );
 
-  const fallbackDraftProjectRef = draftThread
-    ? scopeProjectRef(draftThread.environmentId, draftThread.projectId)
-    : null;
-  const fallbackDraftProject = useProject(fallbackDraftProjectRef);
   const localDraftError = serverThread
     ? null
     : ((draftId ? localDraftErrorsByDraftId[draftId]?.message : null) ?? null);
@@ -1016,13 +1012,7 @@ export default function ChatView(props: ChatViewProps) {
       });
     }
   }
-  const draftDefaultModelSelection = draftThread
-    ? resolveProjectSettings(
-        settings,
-        fallbackDraftProject?.id ?? null,
-        fallbackDraftProject ?? undefined,
-      ).settings.defaultModelSelection
-    : null;
+  const draftDefaultModelSelection = draftThread ? settings.defaultModelSelection : null;
   const draftProviders = draftThread
     ? (providersByEnvironment.get(draftThread.environmentId) ?? EMPTY_PROVIDERS)
     : EMPTY_PROVIDERS;
@@ -1267,8 +1257,7 @@ export default function ChatView(props: ChatViewProps) {
   const [, setThreadErrorBannerDismissTick] = useState(0);
   const threadErrorIsServerRuntimeError =
     localServerError === null && visibleThreadError === serverRuntime?.lastError;
-  const defaultRuntimeMode = resolveProjectSettings(settings, activeThread?.projectId ?? null)
-    .settings.defaultRuntimeMode;
+  const { defaultRuntimeMode } = settings;
   const runtimeMode =
     composerRuntimeMode ??
     (isServerThread ? activeThread?.runtimeMode : undefined) ??
@@ -1460,18 +1449,12 @@ export default function ChatView(props: ChatViewProps) {
             threadCanStartHandoff(activeThreadShell.handoff),
         }
       : null;
-  const activeProjectSettings = resolveProjectSettings(
-    settings,
-    activeProject?.id ?? null,
-    activeProject ?? undefined,
-  );
+  const activeProjectSettings = resolveProjectSettings(settings, activeProject?.id ?? null);
   const activeProjectScripts = activeProject ? resolveProjectScripts(settings, activeProject) : [];
   const { projectCloneBannerItem, projectCloneSendBlockReason } =
     useProjectCloneBanner(activeProjectRef);
   const activeProjectDefaultModelSelection =
-    !isServerThread && draftFallback
-      ? draftFallback.selection
-      : activeProjectSettings.settings.defaultModelSelection;
+    !isServerThread && draftFallback ? draftFallback.selection : settings.defaultModelSelection;
   const handleNewThreadInActiveProject = () => {
     startNewThreadForProject(activeProjectRef, handleNewThread);
   };
@@ -3566,6 +3549,24 @@ export default function ChatView(props: ChatViewProps) {
             })
           ? gt`This model does not support MCP tools required for consultations. Switch to another model.`
           : null;
+  // Each of several new threads takes the chip or the typed text by its own model.
+  const fanOutAvailable =
+    serverConfig?.environment.capabilities.fanOut === true &&
+    !isSubagentThread &&
+    (multipleModelSelections === null
+      ? consultationLeadHasMcp({
+          instanceId: activeProviderInstanceId,
+          driver: selectedProvider,
+          projection: serverProjection,
+        })
+      : multipleModelSelections.some(({ instanceId }) =>
+          consultationLeadHasMcp({
+            instanceId,
+            driver: providerInstanceEntries.find((entry) => entry.instanceId === instanceId)
+              ?.driverKind,
+            projection: null,
+          }),
+        ));
   const openCrossCheckForRunStable = useStableCallback(
     (run: NonNullable<CrossCheckPick["run"]>, anchor: Element) => {
       composerRef.current?.openCrossCheck({ run, anchor });
@@ -4595,6 +4596,7 @@ export default function ChatView(props: ChatViewProps) {
                                     ? onConsultationPickStable
                                     : undefined
                                 }
+                                fanOutAvailable={fanOutAvailable}
                                 onForkLatest={onForkLatest}
                                 onFreshSession={
                                   freshSessionCommandAvailable ? armFreshSessionStable : undefined

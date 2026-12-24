@@ -150,6 +150,16 @@
       "value": null,
       "locked": true
     },
+    "fanOutLineup": {
+      "value": {
+        "aggression": "light",
+        "workers": [],
+        "crossCheck": { "enabled": false, "models": [] },
+        "finalReview": { "enabled": false, "models": [] },
+        "reviewSplit": true
+      },
+      "locked": true
+    },
     "fastWorktreeCheckout": {
       "value": false,
       "locked": true

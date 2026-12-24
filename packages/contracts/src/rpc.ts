@@ -168,6 +168,13 @@ import {
   WorktreeSetupSubscribeInput,
 } from "./worktreeSetup.ts";
 import {
+  FanOutError,
+  FanOutRunView,
+  FanOutSubscribeInput,
+  FanOutThreadState,
+  FanOutUpdateInput,
+} from "./fanOut.ts";
+import {
   GitActionProgressEvent,
   VcsSwitchRefInput,
   VcsSwitchRefResult,
@@ -713,6 +720,8 @@ export const WS_METHODS = {
   vcsRefreshBranch: "vcs.refreshBranch",
   subscribeWorktreeSetup: "subscribeWorktreeSetup",
   worktreeSetupCancel: "worktreeSetup.cancel",
+  subscribeFanOut: "subscribeFanOut",
+  fanOutUpdate: "fanOut.update",
   subscribeTerminalMetadata: "subscribeTerminalMetadata",
   subscribePreviewEvents: "subscribePreviewEvents",
   subscribeHtmlPreviewTheme: "subscribeHtmlPreviewTheme",
@@ -1943,6 +1952,19 @@ const WsWorktreeSetupCancelRpc = Rpc.make(WS_METHODS.worktreeSetupCancel, {
   error: EnvironmentAuthorizationError,
 });
 
+const WsSubscribeFanOutRpc = Rpc.make(WS_METHODS.subscribeFanOut, {
+  payload: FanOutSubscribeInput,
+  success: FanOutThreadState,
+  error: Schema.Union([FanOutError, EnvironmentAuthorizationError]),
+  stream: true,
+});
+
+const WsFanOutUpdateRpc = Rpc.make(WS_METHODS.fanOutUpdate, {
+  payload: FanOutUpdateInput,
+  success: FanOutRunView,
+  error: Schema.Union([FanOutError, EnvironmentAuthorizationError]),
+});
+
 const WsGitRunStackedActionRpc = Rpc.make(WS_METHODS.gitRunStackedAction, {
   payload: GitRunStackedActionInput,
   success: GitActionProgressEvent,
@@ -2662,6 +2684,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsVcsRefreshBranchRpc,
   WsSubscribeWorktreeSetupRpc,
   WsWorktreeSetupCancelRpc,
+  WsSubscribeFanOutRpc,
+  WsFanOutUpdateRpc,
   WsVcsPullRpc,
   WsVcsRefreshStatusRpc,
   WsGitRunStackedActionRpc,

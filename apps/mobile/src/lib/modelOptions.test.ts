@@ -274,12 +274,12 @@ describe("mobile model options", () => {
     } as ModelOption;
     const resolve = (
       draftSelection: ModelSelection | null,
-      projectDefaultSelection: ModelSelection | null,
+      defaultSelection: ModelSelection | null,
       stickySelection: ModelSelection | null,
     ) =>
       resolveNewTaskModelSelection({
         draftSelection,
-        projectDefaultSelection,
+        defaultSelection,
         stickySelection,
         modelOptions: [providerDefault],
       });
@@ -293,7 +293,7 @@ describe("mobile model options", () => {
     expect(
       resolveNewTaskModelSelection({
         draftSelection: null,
-        projectDefaultSelection: null,
+        defaultSelection: null,
         stickySelection: null,
         modelOptions: [unavailable],
       }),

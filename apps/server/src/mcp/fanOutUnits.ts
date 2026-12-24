@@ -1,0 +1,519 @@
+// apps/server/src/mcp/fanOutUnits.ts
+// decides a fan-out unit's model, how it ended & which checks a run still owes
+
+import type {
+  FanOutHandoff,
+  FanOutLineup,
+  FanOutRunView,
+  FanOutThreadState,
+  FanOutUnitView,
+  ModelSelection,
+  OrchestrationV2ProviderFailure,
+  ProviderInstanceId,
+  ServerProvider,
+} from "@t3tools/contracts";
+import {
+  DECLINED_APPROVAL_EMPTY_CHILD_RESULT_MESSAGE,
+  isEmptySubagentResult,
+} from "@t3tools/provider-core/server/subagentProjection";
+import {
+  FAN_OUT_LEVELS,
+  type FanOutModelSource,
+  nextFanOutChecker,
+  nextFanOutModel,
+  sameFanOutModel,
+} from "@t3tools/shared/fanOut";
+import { exhaustedUsageWindow, windowLimitsModel } from "@t3tools/shared/usageLimits";
+
+import type { FanOutRun, FanOutUnit } from "../persistence/FanOutRuns.ts";
+
+const STORED_REPORT_MAX = 8_000;
+const ERROR_MAX = 300;
+const BATCHED_CHECK_UNITS = 5;
+// Coral only words a hosted model's 429. Its ordinary threads show that as the error it is; here
+// the next model can take over.
+const CORAL_LIMIT = /\b(?:Anthropic|OpenAI) rate limit\b.*\(429\)/u;
+
+export const clip = (text: string, max: number, note = "") =>
+  text.length <= max ? text : `${text.slice(0, max)}\n[... cut at ${max} characters${note}]`;
+
+// Codex's own codes for a request its safety checks stopped, the stop reason every ACP agent
+// uses, and the content filters OpenCode, OpenAI and Google report.
+const REFUSAL_CODES = new Set([
+  "refusal",
+  "cyberPolicy",
+  "bioPolicy",
+  "misalignmentPolicyViolation",
+  "content_filter",
+  "content-filter",
+  "provider.content-filter",
+  "ContentFilterError",
+  "PROHIBITED_CONTENT",
+]);
+const REFUSAL_MESSAGE =
+  /flagged for possible (?:cybersecurity|biological) risk|reason: content_filter|PROHIBITED_CONTENT|safeguards flagged (?:this|your) message|safety measures that flagged this message|appears to violate (?:our|the) usage policy|Claude declined this request|OpenAI model refused this request|OpenAI content filter stopped this response/iu;
+// Claude Code ends a refused turn as completed, with its own notice as the reply. A report that
+// quotes one further down is work about refusals, not a refusal.
+const REFUSAL_REPLY =
+  /^.{0,120}?(?:safeguards flagged this message|can't respond to (?:this|your last) message with |can't help with this\. Start a new session|unable to respond to this request, which appears to violate our usage policy)/iu;
+const REFUSAL_REPLY_MAX = 2_000;
+
+/** True when a provider or its safety layer declined the work, rather than failing at it. */
+function isRefusal(failure: OrchestrationV2ProviderFailure | null, reply: string | null): boolean {
+  if (failure !== null) {
+    return (
+      (failure.code !== null && REFUSAL_CODES.has(failure.code)) ||
+      REFUSAL_MESSAGE.test(failure.message)
+    );
+  }
+  return reply !== null && reply.length <= REFUSAL_REPLY_MAX && REFUSAL_REPLY.test(reply);
+}
+
+interface UnitEnd {
+  readonly status: "completed" | "failed" | "cancelled" | "interrupted";
+  readonly text: string | null;
+  /** The failed run's own error, when it has one. */
+  readonly failure: OrchestrationV2ProviderFailure | null;
+}
+
+/** A unit whose child ended. A quota stop is read first: Antigravity reports one as a refusal. */
+export function settledUnit(unit: FanOutUnit, end: UnitEnd): FanOutUnit {
+  const settled: FanOutUnit = {
+    ...unit,
+    waitingOn: null,
+    started: true,
+    rejections: 0,
+    childStop: "none",
+  };
+  if (end.status === "cancelled" || end.status === "interrupted") {
+    return {
+      ...settled,
+      status: "cancelled",
+      error: end.status === "interrupted" ? "Interrupted." : "Stopped.",
+    };
+  }
+  const text = end.text?.trim() || null;
+  if (end.status === "failed") {
+    const message = clip(end.failure?.message ?? text ?? "The unit failed.", ERROR_MAX);
+    if (end.failure?.class === "usage_limit" || CORAL_LIMIT.test(end.failure?.message ?? "")) {
+      return { ...settled, status: "out_of_usage", error: message };
+    }
+    return {
+      ...settled,
+      status: isRefusal(end.failure, null) ? "refused" : "failed",
+      error: message,
+    };
+  }
+  if (isRefusal(null, text)) {
+    return { ...settled, status: "refused", error: clip(text ?? "", ERROR_MAX) };
+  }
+  if (text === null || isEmptySubagentResult(text)) {
+    const declined = text?.endsWith(DECLINED_APPROVAL_EMPTY_CHILD_RESULT_MESSAGE) === true;
+    // Work can be done without a word about it; a review without findings text checked nothing.
+    return unit.kind === "work" && !declined
+      ? { ...settled, status: "completed", error: null }
+      : {
+          ...settled,
+          status: "failed",
+          error: declined
+            ? "An approval was declined and it returned no report."
+            : "Finished without a report.",
+        };
+  }
+  return {
+    ...settled,
+    status: "completed",
+    error: null,
+    report: clip(text, STORED_REPORT_MAX, "; the rest is in its thread"),
+    reported: false,
+  };
+}
+
+export const isUnsettled = (unit: Pick<FanOutUnitView, "status">) =>
+  unit.status === "waiting" || unit.status === "running";
+export const workUnits = (run: FanOutRun) => run.units.filter((unit) => unit.kind === "work");
+
+/** Never had an agent, so dropping or replacing it loses nothing. */
+export const neverLaunched = (unit: FanOutUnit) =>
+  unit.kind === "work" &&
+  unit.status !== "running" &&
+  unit.taskId === null &&
+  unit.worked.length === 0;
+
+/** A child the run is done with, but that could still resume by itself at a usage reset. */
+export const isUnstopped = (unit: FanOutUnit) =>
+  unit.status === "out_of_usage" && unit.childStop !== "done";
+
+const rankedModels = (lineup: FanOutLineup, kind: FanOutUnit["kind"]) =>
+  kind === "work"
+    ? lineup.workers
+    : kind === "check"
+      ? lineup.crossCheck.models
+      : lineup.finalReview.models;
+
+/** Every model that worked on a unit, whether or not it finished. */
+const modelsUsed = (unit: FanOutUnit): ReadonlyArray<ModelSelection> => [
+  unit.selection,
+  ...unit.worked.map((handoff) => handoff.from),
+  ...(unit.executedModel === null ? [] : [{ ...unit.selection, model: unit.executedModel }]),
+];
+
+/** For a review, the models that did the work it covers. */
+const coveredModels = (run: FanOutRun, unit: FanOutUnit): ReadonlyArray<ModelSelection> =>
+  unit.kind === "work"
+    ? []
+    : run.units.filter((other) => unit.covers.includes(other.id)).flatMap(modelsUsed);
+
+/** Whether a review on this model would share it with the work. Always false for work. */
+export const sharesWorkModel = (run: FanOutRun, unit: FanOutUnit, selection: ModelSelection) =>
+  coveredModels(run, unit).some((worker) => worker.model === selection.model);
+
+/**
+ * What the user can still send a refused or failed unit to: a model it never had, one that only
+ * ran out of usage on it, or nothing.
+ */
+export const modelLeft = (run: FanOutRun, unit: FanOutUnit): "untried" | "out_of_usage" | null => {
+  const left = rankedModels(run.lineup, unit.kind)
+    .filter((model) => !sameFanOutModel(model, unit.selection))
+    .map((model) => unit.handoffs.filter((handoff) => sameFanOutModel(handoff.from, model)));
+  if (left.some((handoffs) => handoffs.length === 0)) return "untried";
+  return left.some((handoffs) => handoffs.every(({ reason }) => reason === "out_of_usage"))
+    ? "out_of_usage"
+    : null;
+};
+
+/** What a pick depends on, with the accounts (null) and models the launch queue is holding. */
+export interface FanOutSource extends FanOutModelSource {
+  readonly blocked: ReadonlyArray<readonly [ProviderInstanceId, string | null]>;
+}
+
+const appliesTo = (model: string | null, selection: ModelSelection) =>
+  model === null || model === selection.model;
+const providerOf = (source: FanOutModelSource, selection: ModelSelection) =>
+  source.providers.find((provider) => provider.instanceId === selection.instanceId);
+
+/** Whether a child on this model would only wait or fail for want of usage. */
+export function isOutOfUsage(
+  run: FanOutRun,
+  selection: ModelSelection,
+  source: FanOutSource,
+): boolean {
+  const provider = providerOf(source, selection);
+  // A usage report can lag the unit that hit the limit; one newer than that decides instead.
+  const trusted = (at: string) =>
+    !(Date.parse(provider?.usageLimits?.checkedAt ?? "") > Date.parse(at));
+  return (
+    source.blocked.some(
+      ([instanceId, model]) => instanceId === selection.instanceId && appliesTo(model, selection),
+    ) ||
+    run.exhausted.some(
+      (entry) =>
+        entry.instanceId === selection.instanceId &&
+        appliesTo(entry.model, selection) &&
+        trusted(entry.at),
+    ) ||
+    exhaustedUsageWindow(provider, source.now, selection.model) !== undefined
+  );
+}
+
+// These meter models apart, or front several services; elsewhere an unexplained limit is the
+// account's.
+const PER_MODEL_USAGE = new Set(["antigravity", "opencode", "coral", "acpRegistry"]);
+
+/** Remembers what a unit found out of usage: its account where that is known, else its model. */
+export function withExhausted(
+  run: FanOutRun,
+  selection: ModelSelection,
+  source: FanOutSource,
+  at: string,
+): FanOutRun {
+  const { instanceId } = selection;
+  const held = source.blocked.filter(([id]) => id === instanceId);
+  const provider = providerOf(source, selection);
+  const window = exhaustedUsageWindow(provider, source.now, selection.model);
+  const wholeAccount =
+    held.some(([, model]) => model === null) ||
+    (!held.some(([, model]) => model === selection.model) &&
+      !PER_MODEL_USAGE.has(provider?.driver ?? "") &&
+      (window === undefined || windowLimitsModel(window, null)));
+  const model = wholeAccount ? null : selection.model;
+  return {
+    ...run,
+    exhausted: [
+      ...run.exhausted.filter(
+        (entry) => entry.instanceId !== instanceId || (model !== null && entry.model !== model),
+      ),
+      { instanceId, model, at },
+    ],
+  };
+}
+
+// These report no usage, so nothing would ever lift a limit a unit found on them.
+const REPORTS_NO_USAGE = new Set(["coral", "acpRegistry"]);
+
+/** Forgets the limits only another try can check, since the user just asked for one. */
+export const withoutUnverifiable = (run: FanOutRun, source: FanOutSource): FanOutRun => ({
+  ...run,
+  exhausted: run.exhausted.filter(
+    ({ instanceId }) =>
+      !source.providers.some(
+        (provider) => provider.instanceId === instanceId && REPORTS_NO_USAGE.has(provider.driver),
+      ),
+  ),
+});
+
+/** The listed model a provider ran in place of the one asked for, such as after a refusal. */
+export function replacedModel(
+  selection: ModelSelection,
+  executed: string | null | undefined,
+  providers: ReadonlyArray<ServerProvider>,
+): string | null {
+  const models = providers.find((entry) => entry.instanceId === selection.instanceId)?.models ?? [];
+  const named = (name: string) =>
+    models.find((model) => model.slug === name || model.aliases?.includes(name) === true);
+  const ran = executed == null ? undefined : named(executed);
+  return ran === undefined || ran.slug === named(selection.model)?.slug ? null : ran.slug;
+}
+
+/** The model a unit ran on, or will. */
+export const unitModel = (unit: FanOutUnit) => unit.executedModel ?? unit.selection.model;
+
+/** The model a unit should start on now, or null when its ranking has none left. */
+export function pickUnitModel(
+  run: FanOutRun,
+  unit: FanOutUnit,
+  source: FanOutSource,
+): Pick<FanOutUnit, "selection" | "sameModel"> | null {
+  const usable = (selection: ModelSelection) => !isOutOfUsage(run, selection, source);
+  // A handoff clears the pin, so a pin is always the user's latest word, whatever ran before.
+  if (unit.pinned && nextFanOutModel([unit.selection].filter(usable), source) !== null) {
+    return {
+      selection: unit.selection,
+      sameModel: sharesWorkModel(run, unit, unit.selection),
+    };
+  }
+  // Work covers nothing, so for it this is simply the next ranked model.
+  return nextFanOutChecker(
+    rankedModels(run.lineup, unit.kind).filter(usable),
+    source,
+    coveredModels(run, unit),
+    unit.handoffs.map((handoff) => handoff.from),
+  );
+}
+
+/** Sends a unit back to waiting so its next model can take over. */
+export function handedOn(
+  unit: FanOutUnit,
+  next: Pick<FanOutUnit, "selection" | "sameModel">,
+  reason: FanOutHandoff["reason"],
+): FanOutUnit {
+  return {
+    ...unit,
+    status: "waiting",
+    selection: next.selection,
+    sameModel: next.sameModel,
+    pinned: false,
+    handoffs: [...unit.handoffs, { from: unit.selection, reason }],
+    worked: unit.started ? [...unit.worked, { from: unit.selection, reason }] : unit.worked,
+    started: false,
+    rejections: 0,
+    childStop: "none",
+    checkPlanned: false,
+    taskId: null,
+    childThreadId: null,
+    link: null,
+    executedModel: null,
+    waitingOn: null,
+    error: null,
+    outcome: null,
+    report: null,
+    reported: false,
+  };
+}
+
+export function newUnit(
+  fields: Pick<FanOutUnit, "id" | "kind" | "title" | "selection"> & Partial<FanOutUnit>,
+): FanOutUnit {
+  return {
+    status: "waiting",
+    pinned: false,
+    awaitsOk: false,
+    handoffs: [],
+    covers: [],
+    sameModel: false,
+    taskId: null,
+    childThreadId: null,
+    waitingOn: null,
+    error: null,
+    outcome: null,
+    task: "",
+    isolation: "shared",
+    risky: false,
+    attempt: 0,
+    started: false,
+    worked: [],
+    rejections: 0,
+    childStop: "none",
+    checkPlanned: false,
+    link: null,
+    executedModel: null,
+    worktreePath: null,
+    report: null,
+    reported: false,
+    ...fields,
+  };
+}
+
+const reviewUnitId = (units: ReadonlyArray<FanOutUnit>, base: string) => {
+  let id = base;
+  for (let count = 2; units.some((unit) => unit.id === id); count += 1) id = `${base}:${count}`;
+  return id;
+};
+
+/** Ids the server gives its own units, so the lead's cannot collide with them. */
+export const isReservedUnitId = (id: string) => /^(?:check|final)(?::|$)/u.test(id);
+
+/** Adds one review of the given work, first in its ranking for now; its launch picks for real. */
+export function withReview(
+  run: FanOutRun,
+  review: Pick<FanOutUnit, "kind" | "title"> & {
+    readonly id: string;
+    readonly covered: ReadonlyArray<FanOutUnit>;
+    readonly task?: string;
+  },
+): FanOutRun {
+  const used = new Set(review.covered.flatMap(modelsUsed).map((worker) => worker.model));
+  const ranked = rankedModels(run.lineup, review.kind);
+  const selection =
+    ranked.find((checker) => !used.has(checker.model)) ?? ranked[0] ?? review.covered[0]?.selection;
+  if (selection === undefined) return run;
+  const covers = review.covered.map((unit) => unit.id);
+  return {
+    ...run,
+    units: [
+      ...run.units,
+      newUnit({
+        id: reviewUnitId(run.units, review.id),
+        kind: review.kind,
+        title: review.title,
+        selection,
+        sameModel: used.has(selection.model),
+        covers,
+        task: review.task ?? "",
+      }),
+    ],
+  };
+}
+
+const chunksOf = <A>(items: ReadonlyArray<A>, size: number): ReadonlyArray<ReadonlyArray<A>> =>
+  Array.from({ length: Math.ceil(items.length / size) }, (_, index) =>
+    items.slice(index * size, (index + 1) * size),
+  );
+
+const modelKey = (unit: FanOutUnit) =>
+  [...new Set(modelsUsed(unit).map(({ model }) => model))].sort().join("\n");
+
+/** Adds the checks the run's level owes for work that finished since the last plan. */
+export function withPlannedChecks(run: FanOutRun): FanOutRun {
+  if (!run.lineup.crossCheck.enabled) return run;
+  const { checks } = FAN_OUT_LEVELS[run.lineup.aggression];
+  const work = workUnits(run);
+  const allSettled = !work.some(isUnsettled);
+  const unplanned = work.filter((unit) => unit.status === "completed" && !unit.checkPlanned);
+  const due =
+    checks === "risky"
+      ? unplanned.filter((unit) => unit.risky)
+      : checks !== "batched" || allSettled
+        ? unplanned
+        : [];
+  if (due.length === 0) return run;
+  const groups =
+    checks === "batched"
+      ? [...Map.groupBy(due, modelKey).values()].flatMap((units) =>
+          chunksOf(units, BATCHED_CHECK_UNITS),
+        )
+      : due.map((unit) => [unit]);
+  let next: FanOutRun = {
+    ...run,
+    units: run.units.map((unit) => (due.includes(unit) ? { ...unit, checkPlanned: true } : unit)),
+  };
+  for (const covered of groups) {
+    const [first] = covered;
+    if (first === undefined) continue;
+    next = withReview(next, {
+      kind: "check",
+      id: checks === "batched" ? "check:batch" : `check:${first.id}`,
+      title:
+        covered.length === 1
+          ? `Check: ${first.title}`
+          : `Check: ${first.title} + ${covered.length - 1} more`,
+      covered,
+    });
+  }
+  return next;
+}
+
+/** On Max, one check of how the finished units fit together, again after each added pass. */
+export function withTogetherCheck(run: FanOutRun): FanOutRun {
+  if (
+    !run.lineup.crossCheck.enabled ||
+    FAN_OUT_LEVELS[run.lineup.aggression].checks !== "each-and-together"
+  )
+    return run;
+  const work = workUnits(run);
+  const covered = work.filter((unit) => unit.status === "completed");
+  if (covered.length < 2 || work.some(isUnsettled)) return run;
+  const planned = run.units.some(
+    (unit) =>
+      unit.kind === "check" &&
+      unit.id.startsWith("check:together") &&
+      covered.every((other) => unit.covers.includes(other.id)),
+  );
+  return planned
+    ? run
+    : withReview(run, {
+        kind: "check",
+        id: "check:together",
+        title: "Check: how it fits together",
+        covered,
+      });
+}
+
+const unitView = (run: FanOutRun, unit: FanOutUnit): FanOutUnitView => ({
+  id: unit.id,
+  kind: unit.kind,
+  title: unit.title,
+  // Until its child is really stopped it can still start, so a stopped run keeps its Stop.
+  status: run.status === "stopped" && isUnstopped(unit) ? "running" : unit.status,
+  selection:
+    unit.executedModel === null
+      ? unit.selection
+      : { instanceId: unit.selection.instanceId, model: unit.executedModel },
+  handoffs: unit.handoffs,
+  covers: unit.covers,
+  sameModel: unit.sameModel,
+  taskId: unit.taskId,
+  childThreadId: unit.childThreadId,
+  waitingOn: unit.waitingOn,
+  error: unit.error,
+  outcome: unit.outcome,
+});
+
+/** What clients see of a run: no briefs and no reports. */
+export const runView = (run: FanOutRun): FanOutRunView => ({
+  requestId: run.requestId,
+  messageId: run.messageId,
+  status: run.status,
+  hold: run.hold,
+  lineup: run.lineup,
+  launchedUnits: run.launchedUnits,
+  units: run.units.map((unit) => unitView(run, unit)),
+  createdAt: run.createdAt,
+  updatedAt: run.updatedAt,
+});
+
+/** `runs` is newest first. */
+export const threadView = (runs: ReadonlyArray<FanOutRun>): FanOutThreadState => ({
+  lastLineup: runs[0]?.lineup ?? null,
+  runs: runs.map(runView),
+});

@@ -28,7 +28,7 @@ Credentials stay in the agent's own store; changing a shared login stops running
 - **Models & options**: Reported automatically by the agent in the model picker. Add unlisted model IDs under **Custom models**.
 - **Commands & skills**: Agent slash commands appear under **Provider** in `/`; `$`-prefixed commands appear in the `$` skill menu.
 - **Native sessions**: When supported by the agent, expand its provider card, choose a project, and select **List sessions** to import existing sessions into 456code threads.
-- **Text generation**: Select an ACP model in **Settings → Models & agents → Usage limits & fallback → Text generation model** to generate titles, commit messages, and PR descriptions.
+- **Text generation**: Select an ACP model in **Settings → Models & agents → Usage limits → Text generation model** to generate titles, commit messages, and PR descriptions.
 
 ## Permissions and terminals
 

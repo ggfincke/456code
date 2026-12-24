@@ -21,10 +21,6 @@ import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { type M, mSource, getLocale, msg } from "gt-react";
 
 import { selectDefaultProviderModelSlug } from "@t3tools/shared/model";
-import {
-  resolveProjectSettings,
-  type LegacyProjectSettingsFields,
-} from "@t3tools/shared/projectSettings";
 import type { MessageResolver } from "../../i18n/messages";
 import type { ProviderInstanceEntry } from "../../providerInstances";
 import {
@@ -276,7 +272,6 @@ export function changeDraftProject(
 
 export function scheduledTaskDefaultModel(
   settings: ServerSettings,
-  project: (LegacyProjectSettingsFields & { readonly id: ProjectId }) | null,
   entries: readonly ProviderInstanceEntry[],
 ): ModelSelection | null {
   const available = entries.filter(
@@ -286,20 +281,17 @@ export function scheduledTaskDefaultModel(
       entry.isAvailable &&
       entry.snapshot.auth.status !== "unauthenticated",
   );
-  const configured = resolveProjectSettings(settings, project?.id ?? null, project).settings
-    .defaultModelSelection;
-  for (const selection of [configured, settings.defaultModelSelection]) {
-    if (
-      selection &&
-      selection.model.trim().length > 0 &&
-      available.some(
-        (entry) =>
-          entry.instanceId === selection.instanceId &&
-          entry.models.find((model) => model.slug === selection.model)?.isLegacy !== true,
-      )
+  const configured = settings.defaultModelSelection;
+  if (
+    configured &&
+    configured.model.trim().length > 0 &&
+    available.some(
+      (entry) =>
+        entry.instanceId === configured.instanceId &&
+        entry.models.find((model) => model.slug === configured.model)?.isLegacy !== true,
     )
-      return selection;
-  }
+  )
+    return configured;
   const defaults = available.flatMap((entry) => {
     const eligible = entry.models.filter((model) => !model.isLegacy);
     const slug = selectDefaultProviderModelSlug(entry.driverKind, eligible);
