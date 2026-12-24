@@ -131,6 +131,9 @@ instance:
 default model set in **Settings → Models & agents** takes precedence in every project;
 resetting it returns to the remembered selection.
 
+On web and desktop, reordering **Favorites** in the model picker also sets that default to the
+first favorite you can use. The same order sets the number shortcuts.
+
 Leaving reasoning level or service tier unset uses the provider's own configuration.
 
 Type `/plan` to switch a thread into plan mode when your provider supports it. A **Plan** chip

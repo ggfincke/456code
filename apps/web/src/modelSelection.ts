@@ -13,6 +13,7 @@ import {
   type CustomModelDefinition,
   createModelSelection,
   normalizeCustomModelSlug,
+  pickModelSelection,
   readCustomModelEntries,
   resolveSelectableModel,
   selectDefaultProviderModelSlug,
@@ -37,6 +38,7 @@ import {
   NO_PROVIDER_MODEL_SELECTION,
   resolveDefaultProviderModelSelection,
   resolveProjectDefaultProviderModelSelection,
+  resolveSelectableProviderInstance,
 } from "./providerInstances";
 import { sortModelsForProviderInstance } from "./modelOrdering";
 import { resolveModelShortName } from "@t3tools/client-runtime/provider-clients";
@@ -327,6 +329,20 @@ export function resolveEffectiveDefaultModelSelection(
     { preserveUnavailableSelection: true },
   );
   return model === null || model === selection.model ? selection : { ...selection, model };
+}
+
+/** The first favorite new threads can start with; one that is hidden or turned off is skipped. */
+export function resolveTopFavoriteModelSelection(
+  favorites: UnifiedSettings["favorites"],
+  settings: UnifiedSettings,
+  providers: ReadonlyArray<ServerProvider>,
+): ModelSelection | null {
+  const top = favorites.find(
+    ({ provider, model }) =>
+      resolveSelectableProviderInstance(providers, provider) === provider &&
+      resolveAppModelSelectionForInstance(provider, settings, providers, model) === model,
+  );
+  return top ? pickModelSelection(settings.defaultModelSelection, top.provider, top.model) : null;
 }
 
 export function defaultModelSelectionsAreMixed(
