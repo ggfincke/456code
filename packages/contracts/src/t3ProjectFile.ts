@@ -3,7 +3,7 @@ import * as SchemaTransformation from "effect/SchemaTransformation";
 
 import { ThreadEnvMode, WorktreeSubmodules } from "./environment.ts";
 import { ProjectScriptIcon } from "./project.ts";
-import type { ProjectScopedServerSettingKey, ServerSettings } from "./settings.ts";
+import type { ServerSettings } from "./settings.ts";
 
 export const T3_PROJECT_FILE_NAME = "t3.json";
 
@@ -94,7 +94,7 @@ export const T3ProjectFile = Schema.Struct({
   defaultThreadEnvMode: Schema.optionalKey(
     ThreadEnvMode.annotate({
       description:
-        'Where new threads start for this repository: "worktree" for a fresh git worktree, "local" for the current checkout. A per-project setting in 456code overrides this; when neither is set, the global default applies.',
+        'Where new threads start for this repository: "worktree" for a fresh git worktree, "local" for the current checkout. It applies only while the New threads setting in 456code is on Inherit.',
     }),
   ),
   worktreeSubmodules: Schema.optionalKey(
@@ -155,13 +155,13 @@ export const T3ProjectFile = Schema.Struct({
 });
 export type T3ProjectFile = typeof T3ProjectFile.Type;
 
-/** Keys must be nullable in ServerSettings so both environment and project overrides can inherit t3.json. */
+/** Keys must be nullable in ServerSettings so a setting left on Inherit can take t3.json's value. */
 export const PROJECT_FILE_BACKED_SETTINGS = {
   defaultThreadEnvMode: { field: "defaultThreadEnvMode", builtIn: "local" },
   worktreeSubmodules: { field: "worktreeSubmodules", builtIn: "recursive" },
 } as const satisfies {
   // providerInstances overrides individual fields, so it cannot use whole-setting file inheritance.
-  readonly [K in ProjectScopedServerSettingKey & keyof ServerSettings]?: {
+  readonly [K in keyof ServerSettings]?: {
     readonly field: {
       readonly [F in keyof T3ProjectFile]: T3ProjectFile[F] extends
         | Exclude<ServerSettings[K], null>

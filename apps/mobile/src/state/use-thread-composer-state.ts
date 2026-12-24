@@ -35,9 +35,9 @@ import { useEffect, useRef, useState } from "react";
 import {
   CommandId,
   DEFAULT_PROVIDER_INTERACTION_MODE,
+  EnvironmentId,
   MessageId,
   PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
-  type EnvironmentId,
   type ModelSelection,
   type ProviderInteractionMode,
   type RuntimeMode,
@@ -113,7 +113,12 @@ import {
   parseCrossCheckCommand,
   parseSideChatCommand,
 } from "@t3tools/shared/composerTrigger";
+import { fanOutMessage } from "@t3tools/client-runtime/fan-out";
+import { draftFanOutNote } from "../fincke/fanOut";
+import { prepareFanOut } from "../fincke/fanOutSend";
+import { useFanOutLastLineup } from "../fincke/fanOutState";
 import {
+  canLeadFanOut,
   consultationUnavailableReason,
   registerConsultationSubmitter,
   resolveConsultationParticipants,
@@ -173,6 +178,7 @@ function setKeepFullHistory(threadKey: string, keep: boolean) {
 }
 
 const EMPTY_THREAD_SEQUENCE_ATOM = Atom.make(0);
+const NO_ENVIRONMENT = EnvironmentId.make("none");
 
 export function appendReviewCommentToDraft(
   input: {
@@ -538,6 +544,43 @@ export function useThreadComposerState(input: {
     removeQueuedRunEditAttachment(selectedThreadKey, attachmentId);
   };
 
+  const offersFanOut = (thread: NonNullable<typeof selectedThreadShell>, lead: ModelSelection) =>
+    canLeadFanOut(serverConfig, lead, {
+      lineage: thread.lineage,
+      projection: selectedThreadProjection?.projection,
+    });
+  const lastLineup = useFanOutLastLineup(
+    selectedThreadShell?.environmentId ?? NO_ENVIRONMENT,
+    selectedThreadShell &&
+      selectedThreadCreation === null &&
+      modelSelection &&
+      offersFanOut(selectedThreadShell, modelSelection)
+      ? selectedThreadShell.id
+      : null,
+  );
+  /** The draft's `$fan-out`; undefined when it starts none, null when it cannot start yet. */
+  const fanOutFor = (
+    thread: NonNullable<typeof selectedThreadShell>,
+    draft: ReturnType<typeof getComposerDraftSnapshot>,
+    text: string,
+    lead: ModelSelection,
+  ) => {
+    const note = offersFanOut(thread, lead) ? draftFanOutNote(text) : null;
+    if (note === null || !serverConfig) return undefined;
+    return prepareFanOut(
+      {
+        note,
+        lineup: {
+          edited: draft.fanOutLineup,
+          thread: { lastLineup },
+          settings: serverConfig.settings.fanOutLineup,
+        },
+        context: draft.context,
+      },
+      resolve,
+    );
+  };
+
   const saveQueuedRunEdit = async () => {
     const thread = selectedThreadShell;
     if (!thread || savingQueuedEditRef.current) return;
@@ -599,6 +642,13 @@ export function useThreadComposerState(input: {
       );
       return;
     }
+    const fanOut = fanOutFor(
+      thread,
+      draft,
+      text,
+      draft.modelSelection ?? resolveThreadModelSelection(serverConfig, thread),
+    );
+    if (fanOut === null) return;
     const finishSave = startQueuedRunEditSave(threadKey);
     if (finishSave === null) return;
     savingQueuedEditRef.current = true;
@@ -638,19 +688,22 @@ export function useThreadComposerState(input: {
       draftAttachments: draft.attachments,
       uploaded: prepared.value.attachments,
     });
+    const message = fanOut
+      ? fanOutMessage({ ...fanOut, context: payload.context })
+      : { text, context: payload.context };
     const result = await editQueuedRun({
       environmentId: thread.environmentId,
       input: {
         threadId: thread.id,
         runId: edit.runId,
-        text: restoreAttachmentOnlyBootstrapPrompt(text, payload.attachments.length > 0),
+        text: restoreAttachmentOnlyBootstrapPrompt(message.text, payload.attachments.length > 0),
         ...(!edit.followsThreadSelection || draft.modelSelection
           ? { modelSelection: draft.modelSelection ?? thread.modelSelection }
           : {}),
         edit: {
           messageId: edit.messageId,
           attachments: payload.attachments,
-          ...(payload.context ? { context: payload.context } : {}),
+          ...(message.context ? { context: message.context } : {}),
         },
       },
     });
@@ -776,6 +829,7 @@ export function useThreadComposerState(input: {
         void mergeComposerDraftContent(params.threadKey, {
           text: params.restoreText,
           context: params.restoreContext,
+          fanOutLineup: params.draft.fanOutLineup,
           attachments: [],
         });
         appendComposerDraftAttachments(params.threadKey, params.attachments, { restore: true });
@@ -1179,6 +1233,13 @@ export function useThreadComposerState(input: {
       (entry) => entry.instanceId === modelSelection.instanceId,
     );
     if (beforeDispatch !== undefined) {
+      if (offersFanOut(thread, modelSelection) && draftFanOutNote(text) !== null) {
+        Dialog.alert(
+          resolve(msg("Fan-out not started")),
+          resolve(msg("Answer the approval before starting a fan-out.")),
+        );
+        return null;
+      }
       const response = await beforeDispatch(
         text,
         attachments.length > 0 || draft.context !== undefined,
@@ -1204,9 +1265,16 @@ export function useThreadComposerState(input: {
       }
     }
 
+    const fanOut =
+      beforeDispatch === undefined ? fanOutFor(thread, draft, text, modelSelection) : undefined;
+    if (fanOut === null) return null;
+    const message = fanOut
+      ? fanOutMessage({ ...fanOut, context: draft.context })
+      : { text, context: draft.context };
+
     return enqueueCurrentThreadMessage({
-      sendText: text,
-      sendContext: draft.context,
+      sendText: message.text,
+      sendContext: message.context,
       restoreText: text,
       restoreContext: draft.context,
       attachments,

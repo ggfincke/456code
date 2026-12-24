@@ -190,12 +190,8 @@ export function createNewThreadHandler(router: AnyRouter) {
         candidate.id === projectRef.projectId &&
         candidate.environmentId === projectRef.environmentId,
     );
-    const projectSettings = resolveProjectSettings(
-      targetServerSettings,
-      project?.id ?? null,
-      project,
-    );
-    const configuredDefaultModelSelection = projectSettings.settings.defaultModelSelection ?? null;
+    const projectSettings = resolveProjectSettings(targetServerSettings, project?.id ?? null);
+    const configuredDefaultModelSelection = targetServerSettings.defaultModelSelection ?? null;
     const fallbackResolution = resolveNewThreadModelSelection({
       defaultSelection:
         configuredDefaultModelSelection ??
@@ -212,13 +208,13 @@ export function createNewThreadHandler(router: AnyRouter) {
       projectId: projectRef.projectId,
       now: Date.now(),
     });
-    const projectDefaultModelSelection = fallbackResolution.fallback
+    const defaultModelSelection = fallbackResolution.fallback
       ? fallbackResolution.selection
       : configuredDefaultModelSelection;
-    const defaultRuntimeMode = projectSettings.settings.defaultRuntimeMode;
+    const defaultRuntimeMode = targetServerSettings.defaultRuntimeMode;
     const resolveModelSelectionOverride = (destinationDraftId: DraftId) =>
       resolveNewThreadModelSelectionOverride({
-        projectDefaultSelection: projectDefaultModelSelection ?? null,
+        projectDefaultSelection: defaultModelSelection ?? null,
         carrySelection: carryModelSelection,
         carrySourceDraftId:
           currentRouteTarget?.kind === "draft" ? currentRouteTarget.draftId : null,
@@ -229,7 +225,6 @@ export function createNewThreadHandler(router: AnyRouter) {
         projectSettings: resolveProjectSettings(
           targetServerSettings,
           project?.id ?? null,
-          project,
           projectFile,
         ),
         workspaceRoot: project?.workspaceRoot ?? null,
@@ -256,7 +251,7 @@ export function createNewThreadHandler(router: AnyRouter) {
       // Environment queries wait for a connection, so an offline machine's file is never read.
       const consultProjectFile =
         project !== undefined &&
-        projectSettings.settings.defaultThreadEnvMode === null &&
+        targetServerSettings.defaultThreadEnvMode === null &&
         appAtomRegistry
           .get(environmentSummaries.connectedEnvironmentIdsAtom)
           .includes(project.environmentId);

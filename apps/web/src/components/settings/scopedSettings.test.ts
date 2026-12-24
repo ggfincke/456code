@@ -678,12 +678,12 @@ describe("scoped settings writes", () => {
       // The first save's push arrives late, after the newer saves have finished.
       copy = (await host.persistServer.mock.results[0]!.value).value;
       await save((current) =>
-        planScopedSettingsPatch(checkout, current, { defaultThreadEnvMode: "worktree" }),
+        planScopedSettingsPatch(checkout, current, { newWorktreesStartFromOrigin: false }),
       );
       expect(host.stored().projectSettingsOverrides[projectId]).toEqual({
         defaultAutoPull: true,
         removeAgentCreditsOnMerge: true,
-        defaultThreadEnvMode: "worktree",
+        newWorktreesStartFromOrigin: false,
       });
     });
 
@@ -708,10 +708,10 @@ describe("scoped settings writes", () => {
         input: { patch: { projectSettingsOverrides: { [projectId]: restored } } },
       });
       copy = host.stored();
-      await edit({ defaultThreadEnvMode: "worktree" });
+      await edit({ newWorktreesStartFromOrigin: false });
       expect(host.stored().projectSettingsOverrides[projectId]).toEqual({
         defaultAutoPull: true,
-        defaultThreadEnvMode: "worktree",
+        newWorktreesStartFromOrigin: false,
       });
     });
 
@@ -739,12 +739,12 @@ describe("scoped settings writes", () => {
       // The same copy is still current for the next edit.
       await edit({ enableAgentBrowserAccess: true });
       copy = second!;
-      await edit({ defaultThreadEnvMode: "worktree" });
+      await edit({ newWorktreesStartFromOrigin: false });
       expect(host.stored().projectSettingsOverrides[projectId]).toEqual({
         defaultAutoPull: true,
         removeAgentCreditsOnMerge: true,
         enableAgentBrowserAccess: true,
-        defaultThreadEnvMode: "worktree",
+        newWorktreesStartFromOrigin: false,
       });
     });
 
@@ -903,7 +903,6 @@ describe("model selection patches at project scope", () => {
     settings: {
       projectSettingsOverrides: {
         [projectId]: {
-          defaultModelSelection: saved,
           sourceControlWriterModelSelection: saved,
           reviewGuideModelSelection: saved,
           textGenerationModelSelection: saved,
@@ -915,13 +914,11 @@ describe("model selection patches at project scope", () => {
   // regression: #16581 changing a project's model kept the old model's options
   it("replaces old options when changing model selections", () => {
     const plan = planScopedSettingsPatch(checkout, [customized], {
-      defaultModelSelection: { instanceId: claude, model: "claude-opus-4-8" },
       sourceControlWriterModelSelection: { instanceId: codex, model: "gpt-5.6-mini" },
       reviewGuideModelSelection: { instanceId: codex, model: "gpt-5.6-mini" },
       textGenerationModelSelection: { instanceId: claude, model: "claude-sonnet-4-6" },
     });
     expect(plan.serverWrites[0]?.patch.projectSettingsOverrides?.[projectId]).toEqual({
-      defaultModelSelection: { instanceId: claude, model: "claude-opus-4-8" },
       sourceControlWriterModelSelection: { instanceId: codex, model: "gpt-5.6-mini" },
       reviewGuideModelSelection: { instanceId: codex, model: "gpt-5.6-mini" },
       textGenerationModelSelection: { instanceId: claude, model: "claude-sonnet-4-6" },

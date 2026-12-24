@@ -1,6 +1,6 @@
 # Text generation models
 
-456code uses an LLM for lightweight background text tasks: thread titles, branch names, commit messages, and PR titles/descriptions. Configure the default in **Settings → Models & agents → Usage limits & fallback → Text generation model** (overridable separately in **Settings → Projects & Git → Source control & issues**).
+456code uses an LLM for lightweight background text tasks: thread titles, branch names, commit messages, and PR titles/descriptions. Configure the default in **Settings → Models & agents → Usage limits → Text generation model** (overridable separately in **Settings → Projects & Git → Source control & issues**).
 
 By default, a coding agent handles these tasks by starting a session per request. Adding a dedicated **text generator** API is usually much faster and cheaper.
 

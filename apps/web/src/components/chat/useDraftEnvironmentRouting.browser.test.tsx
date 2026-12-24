@@ -6,7 +6,7 @@ import * as Option from "effect/Option";
 import type { VcsListRefsInput, VcsRef } from "@t3tools/contracts";
 import { AsyncResult, Atom } from "effect/reactivity";
 import type { EnvironmentPresentation } from "../../state/environments";
-import type { ProjectReadFileResult, ServerProvider } from "@t3tools/contracts";
+import type { ProjectReadFileResult, ServerProvider, ServerSettings } from "@t3tools/contracts";
 import {
   scopedThreadKey,
   scopeProjectRef,
@@ -15,6 +15,7 @@ import {
 import { createModelSelection } from "@t3tools/shared/model";
 import { DEFAULT_UNIFIED_SETTINGS } from "@t3tools/contracts/settings";
 import {
+  DEFAULT_SERVER_SETTINGS,
   EnvironmentId,
   ProjectId,
   ProviderDriverKind,
@@ -32,6 +33,7 @@ import { draftFanoutSelectionsAtom } from "./chatViewSend";
 
 const resources = vi.hoisted(() => ({
   projects: [] as EnvironmentProject[],
+  settings: new Map<EnvironmentId, ServerSettings>(),
   refs: [] as VcsRef[],
   refsEnvironment: "machine-b",
   listRefs: vi.fn(),
@@ -90,6 +92,13 @@ vi.mock("../../state/entities", () => ({
     resources.projects.find(
       (project) => project.environmentId === ref.environmentId && project.id === ref.projectId,
     ) ?? null,
+}));
+vi.mock(import("../../state/environments"), async (original) => ({
+  ...(await original()),
+  readEnvironment: ((environmentId: EnvironmentId) => {
+    const settings = resources.settings.get(environmentId);
+    return settings ? { serverConfig: { settings } } : null;
+  }) as never,
 }));
 vi.mock("../../hooks/useScratchProject", () => ({ useScratchProject: () => ({}) }));
 
@@ -174,6 +183,7 @@ function setup() {
   resources.refsEnvironment = "machine-b";
   resources.beforeRefs.mockReset().mockResolvedValue(undefined);
   resources.projects = [];
+  resources.settings.clear();
   resources.projectListeners.clear();
   resources.links.clear();
   const a = EnvironmentId.make("machine-a");
@@ -574,11 +584,12 @@ it.each([
 ])("$name when the draft switches machine by hand", async ({ explicit, remoteDefault, model }) => {
   const { b, draftId, input, store } = fanoutSetup();
   const codex = ProviderInstanceId.make("codex");
-  resources.projects = resources.projects.map((project) =>
-    project.environmentId === b && remoteDefault
-      ? { ...project, defaultModelSelection: createModelSelection(codex, "luna") }
-      : project,
-  );
+  if (remoteDefault) {
+    resources.settings.set(b, {
+      ...DEFAULT_SERVER_SETTINGS,
+      defaultModelSelection: createModelSelection(codex, "luna"),
+    });
+  }
   store.setStickyModelSelection(createModelSelection(codex, "sol"));
   store.setModelSelection(draftId, createModelSelection(codex, "sol"), { explicit });
   await using screen = await render(
@@ -596,11 +607,7 @@ it.each([
 
 it("takes the destination's default workspace when the draft switches machine by hand", async () => {
   const { b, draftId, input, store } = fanoutSetup();
-  resources.projects = resources.projects.map((project) =>
-    project.environmentId === b
-      ? { ...project, defaultThreadEnvMode: "worktree" as const }
-      : project,
-  );
+  resources.settings.set(b, { ...DEFAULT_SERVER_SETTINGS, defaultThreadEnvMode: "worktree" });
   // The source's own default, never picked by the user.
   store.setDraftThreadContext(draftId, { envMode: "local", startFromOrigin: false });
   await using screen = await render(
@@ -615,11 +622,7 @@ it("takes the destination's default workspace when the draft switches machine by
 
 it("keeps a workspace the user picked when the draft switches machine by hand", async () => {
   const { b, draftId, input, store } = fanoutSetup();
-  resources.projects = resources.projects.map((project) =>
-    project.environmentId === b
-      ? { ...project, defaultThreadEnvMode: "worktree" as const }
-      : project,
-  );
+  resources.settings.set(b, { ...DEFAULT_SERVER_SETTINGS, defaultThreadEnvMode: "worktree" });
   // Picked by hand, even though it is also the source's default.
   store.setDraftThreadContext(draftId, {
     envMode: "local",
@@ -694,10 +697,7 @@ it("keeps a remote base the user picked when the draft switches to Auto balance"
 
 it("keeps a remote base the user picked when Auto balance moves the draft to another machine", async () => {
   const { b, draftId, input, store } = fanoutSetup();
-  resources.projects = resources.projects.map((project) => ({
-    ...project,
-    defaultThreadEnvMode: "worktree" as const,
-  }));
+  resources.settings.set(b, { ...DEFAULT_SERVER_SETTINGS, defaultThreadEnvMode: "worktree" });
   resources.refs = [
     { name: "main", current: true, isDefault: true, worktreePath: null },
     {
@@ -708,7 +708,7 @@ it("keeps a remote base the user picked when Auto balance moves the draft to ano
       worktreePath: null,
     },
   ];
-  // Worktree mode is the project's default; only the base was picked by hand.
+  // Worktree mode is the destination's default; only the base was picked by hand.
   store.setDraftThreadContext(draftId, {
     envMode: "worktree",
     branch: "origin/release/next",

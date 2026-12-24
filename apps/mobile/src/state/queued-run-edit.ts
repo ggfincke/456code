@@ -1,5 +1,6 @@
 import type {
   ChatAttachment,
+  FanOutLineup,
   MessageId,
   ModelSelection,
   OrchestrationMessageContext,
@@ -25,6 +26,7 @@ import {
   type QueuedRunsAtom,
 } from "@t3tools/client-runtime/queued-run-edit";
 
+import { recallFanOut } from "../fincke/fanOut";
 import { referencedComposerContext, uploadedComposerContext } from "../lib/composerContext";
 import { appAtomRegistry } from "./atom-registry";
 import { abortComposerDraftOperations } from "./composerDraftOperations";
@@ -49,6 +51,8 @@ export interface QueuedRunEdit {
   /** Includes files whose chips the user deleted; read `keptQueuedEditAttachments` instead. */
   readonly existingAttachments: ReadonlyArray<ChatAttachment>;
   readonly context?: OrchestrationMessageContext;
+  /** The lineup of the `$fan-out` this message was sent with. */
+  readonly originalFanOutLineup?: FanOutLineup;
   /** Removing a server attachment changes the message even when the draft looks untouched. */
   readonly removedExistingAttachment?: true;
 }
@@ -114,9 +118,11 @@ function exitQueuedRunEdit(threadKey: string, edit: QueuedRunEdit): void {
   const modelChanged =
     editDraft.modelSelection !== undefined &&
     !Equal.equals(editDraft.modelSelection, edit.modelSelection);
+  const lineupChanged = !Equal.equals(editDraft.fanOutLineup, edit.originalFanOutLineup);
   const recovery = resolveQueuedEditExit({
     editChanged:
       modelChanged ||
+      lineupChanged ||
       editDraft.text !== edit.originalText ||
       editDraft.attachments.length > 0 ||
       edit.removedExistingAttachment === true,
@@ -133,6 +139,7 @@ function exitQueuedRunEdit(threadKey: string, edit: QueuedRunEdit): void {
     mergeComposerDraftContent(threadKey, {
       text: recoveredText,
       attachments: editDraft.attachments,
+      fanOutLineup: editDraft.fanOutLineup,
       ...(editDraft.context ? { context: editDraft.context } : {}),
     }).catch((error: unknown) => {
       console.warn("[queued-run-edit] could not persist the recovered edit", error);
@@ -161,7 +168,9 @@ export function beginQueuedRunEdit(
   // The composer moves off the thread draft, so a paste or pick still running for it is dropped.
   abortComposerDraftOperations(threadKey);
   const draftKey = queuedEditDraftKey(threadKey, edit.runId);
-  const draftText = stripAttachmentOnlyBootstrapPrompt(edit.originalText);
+  const fanOut = recallFanOut(edit.originalText, edit.context);
+  const context = fanOut ? fanOut.context : edit.context;
+  const draftText = stripAttachmentOnlyBootstrapPrompt(fanOut?.text ?? edit.originalText);
   const originalText = restoreTrailingTokenSpace(draftText, (text) => [
     ...collectComposerInlineTokens(text, { findMath: markdownMathRanges }),
     ...collectComposerModelMentions(text).filter((mention) => /\s/u.test(text[mention.end] ?? "")),
@@ -170,10 +179,17 @@ export function beginQueuedRunEdit(
   setComposerDraftText(draftKey, originalText);
   if (edit.modelSelection && !edit.followsThreadSelection)
     updateComposerDraftSettings(draftKey, { modelSelection: edit.modelSelection });
-  setComposerDraftContext(draftKey, edit.context);
+  if (fanOut) updateComposerDraftSettings(draftKey, { fanOutLineup: fanOut.lineup });
+  setComposerDraftContext(draftKey, context);
+  const { context: _sentContext, ...sent } = edit;
   queuedRunEdits.begin(
     threadKey,
-    { ...edit, originalText },
+    {
+      ...sent,
+      originalText,
+      ...(context ? { context } : {}),
+      ...(fanOut ? { originalFanOutLineup: fanOut.lineup } : {}),
+    },
     { runs, onRunLeftQueue: exitQueuedRunEdit },
   );
 }

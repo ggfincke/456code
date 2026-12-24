@@ -52,6 +52,7 @@ import {
   ProviderOptionSelections,
   ProviderOptionSelectionValue,
 } from "./model.ts";
+import { FanOutRunStatus, FanOutUnitKind, FanOutUnitStatus } from "./fanOut.ts";
 import { ModelSelection } from "./modelSelection.ts";
 import { ProviderDriverKind, ProviderInstanceId } from "./providerInstance.ts";
 
@@ -418,6 +419,103 @@ export const OrchestratorMcpConsultResult = Schema.Struct({
   rounds: Schema.Array(OrchestratorMcpConsultRound),
 });
 export type OrchestratorMcpConsultResult = typeof OrchestratorMcpConsultResult.Type;
+
+export const OrchestratorMcpFanOutUnit = Schema.Struct({
+  id: TrimmedNonEmptyString.check(Schema.isMaxLength(64)).annotate({
+    description: "Short and stable, such as 'settings-web'. Names the unit in later calls.",
+  }),
+  title: OrchestratorMcpTitle.annotate({ description: "2 to 5 words the user will recognize." }),
+  task: OrchestratorMcpPrompt.annotate({
+    description:
+      "Self-contained brief: goal, owned paths, limits, how to verify, what to return. No secrets.",
+  }),
+  isolation: Schema.optional(Schema.Literals(["shared", "worktree"])).annotate({
+    description: "'shared' (default) for disjoint files; 'worktree' only when the user asked.",
+  }),
+  risky: Schema.optional(Schema.Boolean).annotate({
+    description: "True where a mistake is costly or easy to miss. Light runs check only these.",
+  }),
+});
+export type OrchestratorMcpFanOutUnit = typeof OrchestratorMcpFanOutUnit.Type;
+const OrchestratorMcpFanOutUnits = Schema.Array(OrchestratorMcpFanOutUnit);
+
+const OrchestratorMcpFanOutReviews = Schema.Array(
+  Schema.Struct({
+    unitId: TrimmedNonEmptyString,
+    confirmed: NonNegativeInt,
+    fixed: NonNegativeInt,
+  }),
+);
+
+export const OrchestratorMcpFanOutInput = Schema.Struct({
+  mode: Schema.Literals(["start", "add", "resume", "final"]).annotate({
+    description:
+      "'start' launches the split. 'add' adds units to it. 'resume' advances it after a completion wakes you. 'final' runs the final review once fixes are in.",
+  }),
+  requestId: OrchestratorMcpClientRequestId.check(Schema.isMaxLength(128)).annotate({
+    description: "From the user's message, or a new id if it has none. The same for every call.",
+  }),
+  // Some providers send nested arrays as JSON text.
+  units: Schema.optional(
+    Schema.Union([OrchestratorMcpFanOutUnits, Schema.fromJsonString(OrchestratorMcpFanOutUnits)]),
+  ).annotate({
+    description:
+      "start and add: independent units that own disjoint files. Each `task` is a self-contained brief: goal, owned paths, limits, how to verify, what to return. No secrets.",
+  }),
+  hold: Schema.optional(
+    Schema.Literals(["unclear_split", "unapproved_audit", "branch_per_unit"]),
+  ).annotate({
+    description:
+      "start and add: wait for the user's OK because the split is a judgment call, it would act on an audit they have not approved, or it opens a branch or PR per unit.",
+  }),
+  refused: Schema.optional(
+    Schema.Union([
+      Schema.Array(TrimmedNonEmptyString),
+      Schema.fromJsonString(Schema.Array(TrimmedNonEmptyString)),
+    ]),
+  ).annotate({
+    description: "resume: units that finished by declining the work instead of doing it.",
+  }),
+  reviews: Schema.optional(
+    Schema.Union([
+      OrchestratorMcpFanOutReviews,
+      Schema.fromJsonString(OrchestratorMcpFanOutReviews),
+    ]),
+  ).annotate({
+    description:
+      "resume: per check you verified, how many findings were real and how many you fixed.",
+  }),
+  brief: Schema.optional(OrchestratorMcpPrompt).annotate({
+    description: "final: what was asked, what changed and what to look at hardest.",
+  }),
+});
+export type OrchestratorMcpFanOutInput = typeof OrchestratorMcpFanOutInput.Type;
+
+export const OrchestratorMcpFanOutResultUnit = Schema.Struct({
+  id: Schema.String,
+  kind: FanOutUnitKind,
+  title: Schema.String,
+  status: FanOutUnitStatus,
+  model: Schema.String,
+  covers: Schema.Array(Schema.String),
+  link: Schema.optional(Schema.String),
+  worktreePath: Schema.optional(Schema.String).annotate({
+    description: "The unit's own checkout. Read its changes there; absent for the shared one.",
+  }),
+  text: Schema.NullOr(Schema.String).annotate({
+    description: "The unit's report, once, when it settles. A claim to verify, not proof.",
+  }),
+  error: Schema.NullOr(Schema.String),
+});
+export type OrchestratorMcpFanOutResultUnit = typeof OrchestratorMcpFanOutResultUnit.Type;
+
+export const OrchestratorMcpFanOutResult = Schema.Struct({
+  requestId: Schema.String,
+  status: FanOutRunStatus,
+  next: Schema.String,
+  units: Schema.Array(OrchestratorMcpFanOutResultUnit),
+});
+export type OrchestratorMcpFanOutResult = typeof OrchestratorMcpFanOutResult.Type;
 
 export const OrchestratorMcpCreateThreadRequest = Schema.Struct({
   prompt: Schema.optional(OrchestratorMcpPrompt),

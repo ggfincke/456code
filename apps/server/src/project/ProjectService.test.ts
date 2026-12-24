@@ -11,7 +11,6 @@ import {
   type Project,
   ProjectId,
   type ProjectTrackedFolder,
-  ProviderInstanceId,
   ServerSettingsError,
 } from "@t3tools/contracts";
 import { resolveProjectScripts } from "@t3tools/shared/projectScripts";
@@ -308,10 +307,6 @@ it.layer(layerTest)("ProjectService", (it) => {
     Effect.gen(function* () {
       const service = yield* ProjectService.ProjectService;
       const projectId = ProjectId.make("project:service-test");
-      const modelSelection = {
-        instanceId: ProviderInstanceId.make("codex_custom"),
-        model: "gpt-5.1-codex",
-      } as const;
       yield* TestClock.setTime(Date.parse("2026-06-20T10:00:00.000Z"));
 
       const created = yield* service.create({
@@ -319,7 +314,6 @@ it.layer(layerTest)("ProjectService", (it) => {
         projectId,
         title: "Project",
         workspaceRoot: "/work/project/",
-        defaultModelSelection: modelSelection,
         scripts: [
           {
             id: "setup",
@@ -331,13 +325,6 @@ it.layer(layerTest)("ProjectService", (it) => {
         ],
       });
       assert.equal(created.workspaceRoot, "/work/project");
-      assert.deepEqual(created.defaultModelSelection, modelSelection);
-      assert.deepEqual(
-        (yield* (yield* ServerSettings.ServerSettingsService).getSettings).projectSettingsOverrides[
-          projectId
-        ]?.defaultModelSelection,
-        modelSelection,
-      );
       assert.isNull(created.repositoryIdentity);
       assert.isNull(created.faviconPath);
 
@@ -356,14 +343,12 @@ it.layer(layerTest)("ProjectService", (it) => {
         autoPull: true,
         projectIcon: { kind: "emoji", emoji: "🦊" },
         faviconPath: "/work/project/custom.svg",
-        defaultThreadEnvMode: "worktree",
       });
       assert.equal(updated.title, "Renamed");
       assert.equal(updated.createdAt, created.createdAt);
       assert.isTrue(updated.autoPull);
       assert.deepEqual(updated.projectIcon, { kind: "emoji", emoji: "🦊" });
       assert.equal(updated.faviconPath, "/work/project/custom.svg");
-      assert.equal(updated.defaultThreadEnvMode, "worktree");
 
       const byId = yield* service.getById(projectId);
       const byWorkspace = yield* service.getByWorkspaceRoot("/work/project/");
@@ -373,14 +358,12 @@ it.layer(layerTest)("ProjectService", (it) => {
       assert.isTrue(Option.getOrThrow(byId).autoPull);
       assert.deepEqual(Option.getOrThrow(byId).projectIcon, updated.projectIcon);
       assert.equal(Option.getOrThrow(byId).faviconPath, updated.faviconPath);
-      assert.equal(Option.getOrThrow(byId).defaultThreadEnvMode, "worktree");
       const reset = yield* service.update({
         commandId: CommandId.make("command:project:reset-appearance"),
         projectId,
         autoPull: false,
         projectIcon: null,
         faviconPath: null,
-        defaultThreadEnvMode: null,
       });
       assert.isFalse(reset.autoPull);
       assert.isNull(reset.projectIcon);
@@ -392,7 +375,6 @@ it.layer(layerTest)("ProjectService", (it) => {
         )).faviconPath,
         hydratedCreated.faviconPath,
       );
-      assert.isNull(reset.defaultThreadEnvMode);
       assert.deepEqual(
         (yield* service.snapshot).projects.map((project) => project.id),
         [projectId],
@@ -688,7 +670,7 @@ it.layer(layerTest)("ProjectService", (it) => {
       );
       yield* settings.updateSettings({
         projectSettingsOverrides: {
-          [projectId]: { defaultProjectScripts: [script], defaultThreadEnvMode: "worktree" },
+          [projectId]: { defaultProjectScripts: [script], defaultAutoPull: true },
         },
       });
       yield* service.update({
@@ -698,7 +680,7 @@ it.layer(layerTest)("ProjectService", (it) => {
       });
       assert.deepEqual((yield* settings.getSettings).projectSettingsOverrides[projectId], {
         defaultProjectScripts: [],
-        defaultThreadEnvMode: "worktree",
+        defaultAutoPull: true,
       });
       // A retried command must not put its old actions back over a later edit.
       yield* settings.updateSettings({
@@ -713,37 +695,6 @@ it.layer(layerTest)("ProjectService", (it) => {
         (yield* settings.getSettings).projectSettingsOverrides[projectId]?.defaultProjectScripts,
         [script],
       );
-    }),
-  );
-
-  it.effect("saves a project's default model in its Settings overrides", () =>
-    Effect.gen(function* () {
-      const service = yield* ProjectService.ProjectService;
-      const settings = yield* ServerSettings.ServerSettingsService;
-      const projectId = ProjectId.make("project:default-model");
-      const modelSelection = {
-        instanceId: ProviderInstanceId.make("claudeAgent"),
-        model: "claude-sonnet-5-5",
-        options: [{ id: "effort", value: "medium" }],
-      };
-      yield* settings.updateSettings({
-        projectSettingsOverrides: { [projectId]: { defaultThreadEnvMode: "worktree" } },
-      });
-      yield* service.create({
-        commandId: CommandId.make("command:default-model:create"),
-        projectId,
-        title: "Default model",
-        workspaceRoot: "/work/default-model",
-      });
-      yield* service.update({
-        commandId: CommandId.make("command:default-model:update"),
-        projectId,
-        defaultModelSelection: modelSelection,
-      });
-      assert.deepEqual((yield* settings.getSettings).projectSettingsOverrides[projectId], {
-        defaultThreadEnvMode: "worktree",
-        defaultModelSelection: modelSelection,
-      });
     }),
   );
 

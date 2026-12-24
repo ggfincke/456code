@@ -23,6 +23,7 @@ export async function recoverFailedThreadDraft(message: QueuedThreadMessage): Pr
   await mergeComposerDraftContent(targetKey, {
     text: source.text,
     context: source.context,
+    fanOutLineup: source.fanOutLineup,
     attachments: [],
   });
   // Recovery may exceed caps; preserve every file and leave trimming to the editor.

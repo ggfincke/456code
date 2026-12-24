@@ -1,4 +1,4 @@
-import type { ModelSelection, ProjectId, ServerProvider } from "@t3tools/contracts";
+import type { ModelSelection, ServerProvider } from "@t3tools/contracts";
 import type { UnifiedSettings } from "@t3tools/contracts/settings";
 import { mSource, msg } from "gt-react";
 
@@ -21,7 +21,6 @@ export function resolveDefaultModelSettingsPresentation(
     readonly entries: ReadonlyArray<ProviderInstanceEntry>;
     readonly providers: ReadonlyArray<ServerProvider>;
     readonly settings: UnifiedSettings;
-    readonly projectId: ProjectId | null;
   },
   resolve: MessageResolver = mSource,
 ): DefaultModelSettingsPresentation {
@@ -30,7 +29,7 @@ export function resolveDefaultModelSettingsPresentation(
     const automatic = resolveProjectDefaultProviderModelSelection(
       input.providers,
       input.settings,
-      input.projectId,
+      null,
     );
     return {
       selection: automatic

@@ -185,7 +185,6 @@ vi.mock("@t3tools/shared/projectSettings", () => ({
   resolveProjectSettings: (
     settings: Record<string, unknown>,
     _projectId: unknown,
-    _project: unknown,
     projectFile?: { defaultThreadEnvMode?: "local" | "worktree" } | null,
   ) => ({
     settings:

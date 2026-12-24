@@ -2093,8 +2093,6 @@ function OpenCommandPaletteDialog(props: {
         "name",
         "icon",
         "scripts",
-        "model",
-        "workspace",
         "grouping",
         "checkout",
         "remove",
@@ -2408,7 +2406,6 @@ function OpenCommandPaletteDialog(props: {
         title: inferProjectTitleFromPath(cwd),
         workspaceRoot: cwd,
         createWorkspaceRootIfMissing: true,
-        defaultModelSelection: null,
       },
     });
     if (createResult._tag === "Failure") {

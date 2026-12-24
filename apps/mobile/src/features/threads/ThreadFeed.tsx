@@ -381,6 +381,9 @@ import {
 import { crossCheckOffered } from "../../fincke/crossCheckOffered";
 import { useForkFromRun } from "./useForkFromRun";
 import { resolveUserMessageIntentBadge } from "./userMessageIntentBadge";
+import { recallFanOut } from "../../fincke/fanOut";
+import { FanOutLaunchCard } from "../../fincke/FanOutLaunchCard";
+import { useFanOutMessageIds } from "../../fincke/fanOutState";
 import { fileChipClipboardPath, fileChipMenu, resolveFileChipTarget } from "./fileChipMenu";
 import { mediaLibraryKind } from "../../lib/saveToMediaLibrary";
 import { useFileChipShare } from "./useFileChipShare";
@@ -2968,7 +2971,7 @@ function renderFeedEntry(
                   onCopy={
                     message.context
                       ? () =>
-                          writeComposerContextClipboard(message.text, {
+                          writeComposerContextClipboard(fanOutAsTyped(message), {
                             version: 1,
                             source: { environmentId: props.environmentId, messageId: message.id },
                             records: message.context!.records,
@@ -3046,6 +3049,18 @@ function renderFeedEntry(
     />
   );
 }
+
+// Any user message can own a run: the lead may fan out without a chip. A message still waiting
+// to send has none, and its thread may not exist yet.
+const canOwnFanOut = (
+  entry: ThreadFeedRow,
+): entry is Extract<ThreadFeedRow, { readonly type: "message" }> =>
+  entry.type === "message" && entry.message.role === "user" && entry.pendingMessage === undefined;
+
+const fanOutAsTyped = (message: {
+  readonly text: string;
+  readonly context?: OrchestrationMessageContext | undefined;
+}) => recallFanOut(message.text, message.context)?.text ?? message.text;
 
 type UserMessageContentProps = {
   readonly text: string;
@@ -3186,10 +3201,16 @@ function UserMessageContent(props: UserMessageContentProps) {
             if (actionId === "copy-context" && record) {
               props.onCancelPendingWorkRowCopy();
               void writeComposerContextClipboard(
-                formatComposerContextReference({
-                  ...reference,
-                  label: record.label,
-                }),
+                // Only a leading chip started a run, so only it copies as the command.
+                record.kind === "fanout" &&
+                  collectComposerContextReferences(props.text).some(
+                    ({ start, contextId }) => start === 0 && contextId === record.contextId,
+                  )
+                  ? record.label
+                  : formatComposerContextReference({
+                      ...reference,
+                      label: record.label,
+                    }),
                 {
                   version: 1,
                   source: { environmentId: props.environmentId },
@@ -5062,6 +5083,21 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     reflowAnchorRef,
   ]);
 
+  const fanOutMessageIds = useFanOutMessageIds(
+    props.environmentId,
+    groupedFeed.some(canOwnFanOut) ? props.threadId : null,
+  );
+  const fanOutCard = (entry: ThreadFeedRow) =>
+    canOwnFanOut(entry) ? (
+      <FanOutLaunchCard
+        environmentId={props.environmentId}
+        threadId={props.threadId}
+        messageId={entry.message.id}
+        expandedRows={expandedWorkRows}
+        onToggleRow={(rowId) => onToggleUserMessage(rowId, entry.id)}
+      />
+    ) : null;
+
   const renderItem = (info: { item: GroupedThreadFeedRow; index: number }) => (
     <DisclosureRow
       key={info.item.id}
@@ -5158,6 +5194,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
             workspaceRoot: props.workspaceRoot,
             workflowOpening,
           })}
+          {fanOutCard(info.item)}
           {props.worktreeSetup && info.index === setupAnchorIndex ? (
             <WorktreeSetupCard
               key={props.threadId}
@@ -5240,6 +5277,12 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
               ) {
                 return "message:assistant-progress";
               }
+              // A launch card is far taller than a message and would skew their average size.
+              if (
+                fanOutMessageIds.includes(entry.message.id) ||
+                entry.message.context?.records.some((record) => record.kind === "fanout")
+              )
+                return "message:fan-out";
               const { attribution } = resolveUserMessagePresentation(entry.message);
               return attribution === "automation" || attribution === "agent"
                 ? `message:${attribution}`

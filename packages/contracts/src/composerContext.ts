@@ -1,6 +1,7 @@
 import * as Schema from "effect/Schema";
 
 import { SnapShotSource } from "./chatAttachment.ts";
+import { FanOutLineup } from "./fanOut.ts";
 import { ModelSelection } from "./modelSelection.ts";
 
 import { AssistantCitation } from "./assistantCitations.ts";
@@ -33,6 +34,7 @@ export const COMPOSER_CONTEXT_KINDS = [
   "response",
   "crosscheck",
   "consultation",
+  "fanout",
 ] as const;
 export type KnownComposerContextKind = (typeof COMPOSER_CONTEXT_KINDS)[number];
 
@@ -295,6 +297,17 @@ export const ConsultationContextRecord = Schema.Struct({
 });
 export type ConsultationContextRecord = typeof ConsultationContextRecord.Type;
 
+/**
+ * Marks a message that asks for a fan-out and carries the lineup the user sent it with. The
+ * server runs that lineup, whatever the lead asks for.
+ */
+export const FanOutContextRecord = Schema.Struct({
+  ...recordBase,
+  kind: Schema.Literal("fanout"),
+  lineup: FanOutLineup,
+});
+export type FanOutContextRecord = typeof FanOutContextRecord.Type;
+
 const isJson = Schema.is(Schema.Json);
 
 /** Excludes known discriminators so malformed known records fail their own schema. */
@@ -329,6 +342,7 @@ export const KnownComposerContextRecord = Schema.Union([
   ResponseContextRecord,
   CrossCheckContextRecord,
   ConsultationContextRecord,
+  FanOutContextRecord,
 ]);
 export type KnownComposerContextRecord = typeof KnownComposerContextRecord.Type;
 

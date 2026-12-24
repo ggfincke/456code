@@ -7,6 +7,7 @@ import {
   ComposerContextRecord,
   OrchestrationMessageContext,
 } from "./composerContext.ts";
+import { DEFAULT_FAN_OUT_LINEUP } from "./fanOut.ts";
 
 const decodeRecord = Schema.decodeUnknownOption(ComposerContextRecord);
 const decodeContext = Schema.decodeUnknownSync(OrchestrationMessageContext);
@@ -127,6 +128,12 @@ const knownRecords: Record<(typeof COMPOSER_CONTEXT_KINDS)[number], Record<strin
     label: "/consult",
     mode: "consult",
     participants: [{ instanceId: "codex", model: "test" }],
+  },
+  fanout: {
+    ...base,
+    kind: "fanout",
+    label: "$fan-out",
+    lineup: DEFAULT_FAN_OUT_LINEUP,
   },
   environment: {
     ...base,

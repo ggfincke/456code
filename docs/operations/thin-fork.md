@@ -4,7 +4,7 @@
 
 ## Base and local change groups
 
-Stable `v0.1.17` (`7d83e0cad934e53da313b1e4e410695d9706669d`) adds 2,562 commits since v0.1.16. Keep the fork’s shipped consultation migration in its original slot when reconciling upstream indexes. Account selection applies to GitHub actions in the app. Agent processes keep their own credentials. Claude in Chrome and provider updates require opt-in. The iOS app remains photo-only and needs a new native build for the Swift changes.
+Stable `v0.1.17` (`7d83e0cad934e53da313b1e4e410695d9706669d`) adds 2,562 commits since v0.1.16. Keep the fork’s consultation and fan-out migrations in their original slots when reconciling upstream indexes. Account selection applies to GitHub actions in the app. Agent processes keep their own credentials. Claude in Chrome and provider updates require opt-in. The iOS app remains photo-only and needs a new native build for the Swift changes.
 
 - Starting upstream base: `e816064945144957b6eb9b268912a98b0555644b`.
 - First rehearsed upstream base: `d1d15c67f4a5fb82fd8d5e01e5e3b288296789c3`.

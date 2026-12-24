@@ -167,6 +167,9 @@ export function summarizeT3ToolCalls(
     case "consult":
       label = done ? resolve(msg`Consulted models`) : resolve(msg`Tried to consult models`);
       break;
+    case "fan-out":
+      label = done ? resolve(msg`Updated the fan-out`) : resolve(msg`Tried to update the fan-out`);
+      break;
     case "delegate": {
       const count = countEntities(entityIds("taskId"));
       label = done

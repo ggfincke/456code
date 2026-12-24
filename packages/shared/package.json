@@ -493,6 +493,10 @@
       "types": "./src/usageFormat.ts",
       "import": "./src/usageFormat.ts"
     },
+    "./fanOut": {
+      "types": "./src/fanOut.ts",
+      "import": "./src/fanOut.ts"
+    },
     "./usageLimits": {
       "types": "./src/usageLimits.ts",
       "import": "./src/usageLimits.ts"

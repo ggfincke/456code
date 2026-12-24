@@ -179,7 +179,7 @@ export function resolveScopedSettingsTargets(
       const resolved =
         projectFile === undefined
           ? resolveProjectSettings(environment.serverConfig.settings, member.id)
-          : resolveProjectSettings(environment.serverConfig.settings, member.id, null, projectFile);
+          : resolveProjectSettings(environment.serverConfig.settings, member.id, projectFile);
       return [
         {
           environmentId: member.environmentId,
@@ -375,8 +375,7 @@ export function planScopedSettingsPatch(
                 if (
                   isPlainObject(value) &&
                   isPlainObject(base) &&
-                  (key === "defaultModelSelection" ||
-                    key === "sourceControlWriterModelSelection" ||
+                  (key === "sourceControlWriterModelSelection" ||
                     key === "reviewGuideModelSelection" ||
                     key === "textGenerationModelSelection") &&
                   (value.instanceId !== undefined || value.model !== undefined)

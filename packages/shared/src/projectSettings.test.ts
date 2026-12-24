@@ -1,9 +1,4 @@
-import {
-  DEFAULT_SERVER_SETTINGS,
-  ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-} from "@t3tools/contracts";
+import { DEFAULT_SERVER_SETTINGS, ProjectId, ProviderInstanceId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 import { createModelSelection } from "./model.ts";
 import {
@@ -52,80 +47,6 @@ describe("resolveProjectSettings", () => {
     expect(resolveProjectSettings(settings, otherProjectId).settings.defaultAutoPull).toBe(true);
   });
 
-  it("honours the aggregate's own fields only until the server has folded them", () => {
-    const aggregateModel = createModelSelection(ProviderInstanceId.make("codex"), "gpt-5.5");
-    const project = {
-      defaultModelSelection: aggregateModel,
-      defaultThreadEnvMode: "local" as const,
-    };
-    const unfolded = resolveProjectSettings(
-      { ...DEFAULT_SERVER_SETTINGS, projectSettingsFolded: false },
-      projectId,
-      project,
-    );
-    expect(unfolded.settings.defaultModelSelection).toEqual(aggregateModel);
-    expect(unfolded.settings.defaultThreadEnvMode).toBe("local");
-    expect(unfolded.sources.defaultModelSelection).toBe("project");
-    const overridden = resolveProjectSettings(
-      {
-        ...DEFAULT_SERVER_SETTINGS,
-        projectSettingsFolded: false,
-        projectSettingsOverrides: { [projectId]: { defaultThreadEnvMode: "worktree" } },
-      },
-      projectId,
-      project,
-    );
-    expect(overridden.settings.defaultThreadEnvMode).toBe("worktree");
-    const folded = resolveProjectSettings(
-      { ...DEFAULT_SERVER_SETTINGS, projectSettingsFolded: true },
-      projectId,
-      project,
-    );
-    expect(folded.settings.defaultModelSelection).toBeNull();
-    expect(folded.sources.defaultModelSelection).toBe("environment");
-  });
-
-  it("keeps the environment default model when the override's provider is disabled", () => {
-    const disabledSelection = createModelSelection(ProviderInstanceId.make("claudeAgent"), "opus");
-    const settings = applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, {
-      providerInstances: {
-        [ProviderInstanceId.make("claudeAgent")]: {
-          driver: ProviderDriverKind.make("claudeAgent"),
-          enabled: false,
-        },
-      },
-      projectSettingsOverrides: { [projectId]: { defaultModelSelection: disabledSelection } },
-    });
-    const resolved = resolveProjectSettings(settings, projectId);
-    expect(resolved.settings.defaultModelSelection).toBeNull();
-    expect(resolved.sources.defaultModelSelection).toBe("environment");
-  });
-
-  // regression: #17556 a hidden project default silently became the catalog's first model
-  it.each([
-    ["hidden", ["gpt-5.6-terra", "gpt-5.6-sol"], [], "gpt-6.1-sol", "environment"],
-    ["visible", ["gpt-5.6-terra"], [], "gpt-5.6-sol", "project"],
-  ] as const)(
-    "resolves a %s project default model against the environment default",
-    (_visibility, hiddenModels, customModels, expectedModel, expectedSource) => {
-      const codex = ProviderInstanceId.make("codex");
-      const settings = applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, {
-        defaultModelSelection: createModelSelection(codex, "gpt-6.1-sol"),
-        providerInstances: {
-          [codex]: { driver: ProviderDriverKind.make("codex"), config: { customModels } },
-        },
-        providerModelPreferences: { [codex]: { hiddenModels, modelOrder: [] } },
-        projectSettingsOverrides: {
-          [projectId]: { defaultModelSelection: createModelSelection(codex, "gpt-5.6-sol") },
-        },
-      });
-      const resolved = resolveProjectSettings(settings, projectId);
-      expect(resolved.settings.defaultModelSelection?.model).toBe(expectedModel);
-      expect(resolved.sources.defaultModelSelection).toBe(expectedSource);
-      expect(resolved.overrides.defaultModelSelection?.model).toBe("gpt-5.6-sol");
-    },
-  );
-
   it("moves text generation off an instance the project turned off", () => {
     const codex = ProviderInstanceId.make("codex");
     const settings = {
@@ -145,50 +66,25 @@ describe("resolveProjectSettings", () => {
 });
 
 describe("resolveProjectSettings with a t3.json", () => {
-  it("walks project override, environment value, file, then built-in for file-backed keys", () => {
+  it("walks environment value, file, then built-in for file-backed keys", () => {
     const file = { defaultThreadEnvMode: "worktree" as const };
-    const fromOverride = resolveProjectSettings(
-      {
-        ...DEFAULT_SERVER_SETTINGS,
-        projectSettingsOverrides: { [projectId]: { defaultThreadEnvMode: "local" } },
-      },
-      projectId,
-      null,
-      file,
-    );
-    expect(fromOverride.settings.defaultThreadEnvMode).toBe("local");
-    expect(fromOverride.sources.defaultThreadEnvMode).toBe("project");
-
     const fromEnvironment = resolveProjectSettings(
       { ...DEFAULT_SERVER_SETTINGS, defaultThreadEnvMode: "local" },
       projectId,
-      null,
       file,
     );
     expect(fromEnvironment.settings.defaultThreadEnvMode).toBe("local");
     expect(fromEnvironment.sources.defaultThreadEnvMode).toBe("environment");
 
-    const fromFile = resolveProjectSettings(DEFAULT_SERVER_SETTINGS, projectId, null, file);
+    const fromFile = resolveProjectSettings(DEFAULT_SERVER_SETTINGS, projectId, file);
     expect(fromFile.settings.defaultThreadEnvMode).toBe("worktree");
     expect(fromFile.sources.defaultThreadEnvMode).toBe("t3.json");
 
-    const builtIn = resolveProjectSettings(DEFAULT_SERVER_SETTINGS, projectId, null, null);
+    const builtIn = resolveProjectSettings(DEFAULT_SERVER_SETTINGS, projectId, null);
     expect(builtIn.settings.defaultThreadEnvMode).toBe("local");
     expect(builtIn.sources.defaultThreadEnvMode).toBe("environment");
-    const nullOverride = resolveProjectSettings(
-      {
-        ...DEFAULT_SERVER_SETTINGS,
-        projectSettingsOverrides: { [projectId]: { defaultThreadEnvMode: null } as never },
-      },
-      projectId,
-      null,
-      file,
-    );
-    expect(nullOverride.settings.defaultThreadEnvMode).toBe("worktree");
-    expect(nullOverride.sources.defaultThreadEnvMode).toBe("t3.json");
     expect(
-      resolveProjectSettings(DEFAULT_SERVER_SETTINGS, projectId, null, {}).sources
-        .defaultThreadEnvMode,
+      resolveProjectSettings(DEFAULT_SERVER_SETTINGS, projectId, {}).sources.defaultThreadEnvMode,
     ).toBe("environment");
   });
 });
@@ -197,7 +93,6 @@ describe("resolveNewThreadEnvMode", () => {
   const worktreeEnvironment = resolveProjectSettings(
     { ...DEFAULT_SERVER_SETTINGS, defaultThreadEnvMode: "worktree" },
     projectId,
-    null,
     null,
   );
   const newProject = {

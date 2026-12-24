@@ -61,7 +61,6 @@ export function useNewTaskProjectDefaults(project: EnvironmentProject | null) {
   const projectSettings = resolveProjectSettings(
     serverConfig?.settings ?? DEFAULT_SERVER_SETTINGS,
     project?.id ?? null,
-    project,
     t3ProjectFile,
   );
   const projectHasThreads = useProjectHasThreads(project);

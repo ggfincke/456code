@@ -39,6 +39,7 @@ import { imageMimeTypeFromBytes } from "@t3tools/shared/image";
 import { T3_MCP_TOOL_NAMES } from "@t3tools/shared/t3McpToolPresentation";
 import packageJson from "../../../package.json" with { type: "json" };
 import { TOOL_CALL, TOOL_SEARCH } from "../../mcp/McpToolExposure.ts";
+import { isPlanSafeFanOut } from "../../mcp/planSafeFanOut.ts";
 import { ANTIGRAVITY_PLUGIN_MANIFEST_PATHS } from "../Drivers/AntigravitySkills.ts";
 import {
   antigravityModelOptions,
@@ -391,6 +392,7 @@ function isPlanSafeAntigravityT3McpCall(call: {
   readonly toolArgs: Record<string, unknown> | undefined;
 }): boolean {
   if (ANTIGRAVITY_PLAN_SAFE_T3_MCP_TOOLS.has(call.tool)) return true;
+  if (call.tool === "fan_out") return isPlanSafeFanOut(call.toolArgs);
   return call.tool === "delegate_task" && isPlanSafeDelegateTaskArgs(call.toolArgs);
 }
 

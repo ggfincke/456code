@@ -210,22 +210,20 @@ const access = Effect.gen(function* () {
   return yield* Project.ProjectService;
 });
 
-/** Settings, not the project record, hold the default model and actions that new threads use. */
+/** Settings, not the project record, hold the defaults and actions that new threads use. */
 const withSavedProjectSettings = Effect.gen(function* () {
   const settings = yield* ServerSettings.ServerSettingsService.pipe(
     Effect.flatMap((service) => service.getSettings),
     Effect.mapError(unavailable),
   );
   return (project: ProjectRecord) => {
-    const resolved = resolveProjectSettings(settings, project.id, project);
+    const resolved = resolveProjectSettings(settings, project.id).settings;
     return {
       ...project,
-      defaultModelSelection:
-        resolved.sources.defaultModelSelection === "project"
-          ? resolved.settings.defaultModelSelection
-          : null,
+      defaultModelSelection: settings.defaultModelSelection,
+      defaultThreadEnvMode: settings.defaultThreadEnvMode,
       scripts: resolveProjectScripts(settings, project),
-      autoPull: resolved.settings.defaultAutoPull,
+      autoPull: resolved.defaultAutoPull,
     };
   };
 });
@@ -555,9 +553,7 @@ const launchesThread = McpToolAccess.startsThreads(
           : yield* ServerSettings.ServerSettingsService.pipe(
               Effect.flatMap((settings) => settings.getSettings),
               Effect.mapError(unavailable),
-              Effect.map(
-                (settings) => resolveProjectSettings(settings, projectId, project).settings,
-              ),
+              Effect.map((settings) => resolveProjectSettings(settings, projectId).settings),
             );
       // An outside caller that names no workspace follows the new-threads-in-a-worktree
       // default, as the composer does.
@@ -596,7 +592,7 @@ const launchesThread = McpToolAccess.startsThreads(
           ),
         );
       // A caller outside a thread has nothing to inherit, so it starts with the
-      // project's effective defaults, as the composer does. Its mode stays
+      // default model and mode, as the composer does. Its mode stays
       // within the ceiling it was approved with.
       const projectDefaults = caller === undefined ? projectSettings : undefined;
       const modelSelection =
@@ -620,7 +616,7 @@ const launchesThread = McpToolAccess.startsThreads(
         return yield* new OrchestratorMcpFailure({
           code: "invalid_request",
           message:
-            "Pass modelSelection: the project has no default model. orchestrator_capabilities lists providers and models.",
+            "Pass modelSelection: no default model is available. orchestrator_capabilities lists providers and models.",
         });
       // a linked delegate already carries its parent's mode capped by the link and managed policy
       const linkedDelegate =
@@ -910,17 +906,16 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
       Effect.gen(function* () {
         const projects = yield* Project.ProjectService;
         if (workspaceRoot === undefined) {
-          // Only updates record model defaults; reject defaults that creation would silently drop.
+          // Reject fields that creation would silently drop.
           if (
             (input.scripts?.length ?? 0) > 0 ||
             (input.trackedFolders?.length ?? 0) > 0 ||
-            input.createWorkspaceRootIfMissing !== undefined ||
-            (input.defaultModelSelection !== undefined && input.defaultModelSelection !== null)
+            input.createWorkspaceRootIfMissing !== undefined
           )
             return yield* new OrchestratorMcpFailure({
               code: "invalid_request",
               message:
-                "A project started from its title takes only a title; set scripts or defaultModelSelection afterwards with t3_project_update.",
+                "A project started from its title takes only a title; set scripts afterwards with t3_project_update.",
             });
           const folders = yield* ManagedProjectFolders.ManagedProjectFolders;
           const created = yield* folders
@@ -950,12 +945,6 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
             ...(created.commitError === undefined ? {} : { commitError: created.commitError }),
           };
         }
-        if (input.defaultModelSelection !== undefined && input.defaultModelSelection !== null)
-          return yield* new OrchestratorMcpFailure({
-            code: "invalid_request",
-            message:
-              "Creating a project does not set its default model; set defaultModelSelection afterwards with t3_project_update.",
-          });
         const commandId = yield* newCommandId();
         const created = yield* projects
           .create({ ...input, workspaceRoot, commandId, projectId: ProjectId.make(commandId) })

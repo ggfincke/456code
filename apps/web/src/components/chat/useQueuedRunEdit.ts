@@ -8,6 +8,7 @@ import {
   makeQueuedRunsAtom,
   queuedRunEditBlockedReason,
 } from "@t3tools/client-runtime/queued-run-edit";
+import { fanOutMessage } from "@t3tools/client-runtime/fan-out";
 import { derivePendingThreadRequests } from "@t3tools/client-runtime/state/thread-requests";
 import type { ComposerDispatchMode } from "@t3tools/client-runtime/state/composer-dispatch";
 import type { ThreadStructure } from "@t3tools/client-runtime/state/shell";
@@ -78,6 +79,7 @@ import {
   environmentFileAttachmentBytes,
   fileAttachmentCapabilityBlockReason,
 } from "./composerAttachmentFiles";
+import { recallFanOut } from "./composerPromptHistory";
 import { composerDraftContentChanged } from "./composerSend.logic";
 import {
   attachmentContextIdsForRecord,
@@ -119,6 +121,8 @@ interface QueuedRunEditContent {
   readonly threadContexts: ReadonlyArray<ThreadContextRecord>;
   readonly environmentContexts: ReadonlyArray<EnvironmentContextRecord>;
   readonly replyTo?: ResponseContextRecord | null;
+  /** The fan-out `prompt` leads with. */
+  readonly fanOut?: Omit<Parameters<typeof fanOutMessage>[0], "context"> | null;
 }
 
 const isDraftOwnedRecord = (record: ComposerContextRecord) =>
@@ -176,28 +180,34 @@ async function submitQueuedRunEdit(input: {
     });
     if (input.draftChanged())
       return m(msg("Draft changed while preparing this message. Review it and save again."));
-    // The edit draft owns thread and machine mentions, so a chip removed while editing is dropped.
+    // The edit draft owns thread and machine mentions and the fan-out, so one removed while editing
+    // is dropped.
     const keptRecords = (editing.context?.records ?? []).filter(
       (record) =>
         !isDraftOwnedRecord(record) &&
+        record.kind !== "fanout" &&
         (!("attachmentId" in record) ||
           editing.existingAttachments.some((attachment) => attachment.id === record.attachmentId)),
     );
+    const newContext = buildMessageContext({
+      terminalContexts: content.terminalContexts.filter(
+        (context) => context.text.trim().length > 0,
+      ),
+      reviewComments: content.reviewComments,
+      previewAnnotations: content.previewAnnotations,
+      threadContexts: content.threadContexts,
+      environmentContexts: content.environmentContexts,
+      replyTo: content.replyTo ?? null,
+      attachments: newAttachments.map((attachment, index) => ({
+        attachment,
+        attachmentId: uploads[editing.existingAttachments.length + index]?.id ?? attachment.id,
+      })),
+    });
     const newRecords =
-      buildMessageContext({
-        terminalContexts: content.terminalContexts.filter(
-          (context) => context.text.trim().length > 0,
-        ),
-        reviewComments: content.reviewComments,
-        previewAnnotations: content.previewAnnotations,
-        threadContexts: content.threadContexts,
-        environmentContexts: content.environmentContexts,
-        replyTo: content.replyTo ?? null,
-        attachments: newAttachments.map((attachment, index) => ({
-          attachment,
-          attachmentId: uploads[editing.existingAttachments.length + index]?.id ?? attachment.id,
-        })),
-      })?.records ?? [];
+      (content.fanOut
+        ? fanOutMessage({ ...content.fanOut, context: newContext }).context
+        : newContext
+      )?.records ?? [];
     const result = await input.editQueuedRun({
       environmentId,
       input: {
@@ -279,13 +289,15 @@ export function useQueuedRunEdit(input: {
           originalReferencedContextIds!.has(contextId),
         );
   // A stash entry holds only the draft, so it must hold everything a save would keep: thread and
-  // machine records and the referenced reply live in the draft; any other kept record does not.
+  // machine records, the fan-out lineup and the referenced reply live in the draft; any other kept
+  // record does not.
   const canMoveEditToStash =
     editing !== null &&
     editing.existingAttachments.length === 0 &&
     (editing.context?.records ?? []).every(
       (record) =>
         isDraftOwnedRecord(record) ||
+        record.kind === "fanout" ||
         "attachmentId" in record ||
         (record.kind === "response" && record.contextId === editing.originalReplyContextId),
     );
@@ -345,8 +357,12 @@ export function useQueuedRunEdit(input: {
     // A reply shows above the composer while its message is edited, not as a chip in the text.
     // Only the reply the text still points at: a removed or replaced one stays behind as a record.
     const reply = records.find(isResponseContextRecord);
+    const textWithoutReply = reply
+      ? removeInlineContextReference(sentText, reply.contextId).prompt
+      : sentText;
+    const fanOut = recallFanOut(textWithoutReply, records);
     const text = restoreTrailingTokenSpace(
-      reply ? removeInlineContextReference(sentText, reply.contextId).prompt : sentText,
+      fanOut?.text ?? textWithoutReply,
       collectComposerPromptInlineTokens,
     );
     const run = serverProjection?.runs.find((run) => run.id === request.runId);
@@ -375,6 +391,7 @@ export function useQueuedRunEdit(input: {
         ),
       );
       if (reply) store.setReplyTo(target, reply);
+      if (fanOut) store.setFanOutLineup(target, fanOut.lineup);
     }
     // Only the prompt was saved. As in the composer, a file goes with its last chip; an image stays.
     const savedChipIds = resume ? new Set(collectInlineContextIds(savedDraft?.prompt ?? "")) : null;
@@ -426,6 +443,7 @@ export function useQueuedRunEdit(input: {
               ? { originalModelSelection: edit.originalModelSelection }
               : {}),
             originalReplyTo: reply ?? null,
+            originalFanOutLineup: fanOut?.lineup ?? null,
             removedExistingAttachment:
               edit.existingAttachments.length < edit.originalAttachments.length,
             existingAttachmentContextIds: (edit.context?.records ?? []).flatMap((record) =>

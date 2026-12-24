@@ -71,6 +71,7 @@ const SIDE_COMMAND_DESCRIPTION = msg("Ask a side question in a new side chat");
 const BTW_COMMAND_DESCRIPTION = msg("Same as /side");
 const FORK_COMMAND_DESCRIPTION = msg("Fork from the last response");
 const CLEAR_COMMAND_DESCRIPTION = msg("Start a fresh session; earlier messages stay visible");
+const isFanOutName = (name: string) => name.trim().toLowerCase() === "fan-out";
 const EMPTY_PULL_REQUEST_LIST_TARGETS: ReadonlyArray<EnvironmentQueryTarget<PullRequestListInput>> =
   [];
 
@@ -89,6 +90,7 @@ export function useComposerMenuItems({
   sideChatDisabledReason,
   crossCheckAvailable,
   consultationsAvailable,
+  fanOutAvailable,
   freshSessionAvailable,
   forkAvailable,
   compactSlashCommandAvailable,
@@ -115,6 +117,8 @@ export function useComposerMenuItems({
   readonly crossCheckAvailable: boolean;
   /** Offers native `/consult` & `/debate`; provider commands & skills of those names never show. */
   readonly consultationsAvailable: boolean;
+  /** Offers native `/fan-out` where the menu shows no skill or provider command of that name. */
+  readonly fanOutAvailable: boolean;
   readonly freshSessionAvailable: boolean;
   readonly forkAvailable: boolean;
   readonly compactSlashCommandAvailable: boolean;
@@ -425,8 +429,28 @@ export function useComposerMenuItems({
       const visibleSkillItems = skillItems.filter(
         (item) => !isConsultationCommandName(item.skill.name),
       );
+      // Decided on what this menu shows, so hidden or missing skills leave one way in and never two.
+      const fanOutItems =
+        fanOutAvailable &&
+        !visibleSkillItems.some((item) => isFanOutName(item.skill.name)) &&
+        !visibleProviderSlashCommandItems.some((item) => isFanOutName(item.command.name))
+          ? ([
+              {
+                id: "slash:fan-out",
+                type: "slash-command",
+                command: "fan-out",
+                label: "/fan-out",
+                description: gt`Split the work across several agents`,
+              },
+            ] as const)
+          : [];
       const slashCommandItems = slashCommandItemsForPromptPosition(
-        [...builtInSlashCommandItems, ...visibleProviderSlashCommandItems, ...visibleSkillItems],
+        [
+          ...builtInSlashCommandItems,
+          ...fanOutItems,
+          ...visibleProviderSlashCommandItems,
+          ...visibleSkillItems,
+        ],
         slashCommandAtPromptStart,
       );
       const matches = dedupeSlashMenuItems(searchSlashCommandItems(slashCommandItems, query));

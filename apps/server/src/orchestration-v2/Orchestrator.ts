@@ -18,6 +18,7 @@ import {
 } from "@t3tools/shared/orchestrationV2ThreadError";
 import { isListedThreadLineage, sameThreadGroup, threadIssueKeysEqual } from "@t3tools/contracts";
 import { threadPullRequestsOf } from "../sourceControl/threadPullRequests.ts";
+import { fanOutRequestOfTask } from "../mcp/fanOutTaskKey.ts";
 import {
   normalizeThreadPullRequestKey,
   visibleThreadPullRequests,
@@ -1107,23 +1108,31 @@ function delegatedCompletionWakeDetail(
   tasks: ReadonlyArray<OrchestrationV2Subagent>,
 ): string {
   let remainingBytes = DELEGATED_RESULT_INLINE_BYTES;
-  return taskIds
-    .map((taskId) => {
-      const task = tasks.find((candidate) => candidate.id === taskId);
-      // A follow-up gets a fresh task id; the child thread links it to the task delegate_task returned.
-      const thread = task?.childThreadId == null ? "" : ` in child thread ${task.childThreadId}`;
-      const label = `Delegated task ${taskId}${task?.title == null ? "" : ` (${task.title})`}${thread}${task === undefined ? " reached a terminal state" : ` [${task.status}]`}`;
-      if (task?.result != null) {
-        const detail = `${label}:\n${task.result}`;
-        const bytes = Buffer.byteLength(detail);
-        if (bytes <= remainingBytes) {
-          remainingBytes -= bytes;
-          return detail;
-        }
+  // `fan_out` returns its units' reports itself, and starts what comes next.
+  const fanOuts = new Set(taskIds.flatMap((taskId) => fanOutRequestOfTask(taskId) ?? []));
+  const details = taskIds.map((taskId) => {
+    const task = tasks.find((candidate) => candidate.id === taskId);
+    // A follow-up gets a fresh task id; the child thread links it to the task delegate_task returned.
+    const thread = task?.childThreadId == null ? "" : ` in child thread ${task.childThreadId}`;
+    const label = `Delegated task ${taskId}${task?.title == null ? "" : ` (${task.title})`}${thread}${task === undefined ? " reached a terminal state" : ` [${task.status}]`}`;
+    if (fanOutRequestOfTask(taskId) !== null) return `${label}.`;
+    if (task?.result != null) {
+      const detail = `${label}:\n${task.result}`;
+      const bytes = Buffer.byteLength(detail);
+      if (bytes <= remainingBytes) {
+        remainingBytes -= bytes;
+        return detail;
       }
-      return `${label}. Use task_status with taskId ${taskId} to read the result.`;
-    })
-    .join("\n\n");
+    }
+    return `${label}. Use task_status with taskId ${taskId} to read the result.`;
+  });
+  return [
+    ...details,
+    ...[...fanOuts].map(
+      (requestId) =>
+        `Call fan_out with mode 'resume' and requestId '${requestId}' for the reports and what to do next.`,
+    ),
+  ].join("\n\n");
 }
 
 // Startup recovery settles whatever is still missed after this window.

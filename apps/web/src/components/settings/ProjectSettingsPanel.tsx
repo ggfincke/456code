@@ -56,7 +56,6 @@ import {
 } from "./ProjectFaviconPickerDialog";
 import { ProjectActionsSettings } from "./ProjectActionsSettings";
 import { GitSettingsLinks } from "./settings-links";
-import { ProjectDefaultsSettings } from "./ProjectDefaultsSettings";
 import { ProjectRepositoriesSettings } from "./ProjectRepositoriesSettings";
 import { ProjectWorktreeLayoutSettings } from "./ProjectWorktreeLayoutSettings";
 import {
@@ -156,8 +155,6 @@ function CheckoutGroupingSelect({ member }: { member: SidebarProjectGroupMember 
     </Select>
   );
 }
-
-export type ProjectSettingsCategory = "general" | "source-control" | "project";
 
 interface ProjectSelection {
   readonly key: string;
@@ -712,7 +709,6 @@ function ProjectDetail({
             </>
           ) : null}
         </SettingsSection>
-        <ProjectDefaultsSettings category="project" />
         <GitSettingsLinks />
         <ProjectActionsSettings />
         <ProjectRepositoriesSettings members={group.memberProjects} />

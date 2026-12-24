@@ -4,12 +4,14 @@ Check a `t3.json` file into your repository root to share project actions (setup
 
 ## Inheritance order
 
-Settings that `t3.json` can declare resolve in this order (first non-inherited value wins):
+`defaultThreadEnvMode` and `worktreeSubmodules` also have a setting. The first one that is set wins:
 
-1. **Project override** in Settings
+1. **Project override** in Settings (`worktreeSubmodules` only)
 2. **Environment setting** in Settings
 3. **`t3.json`** in the repository
 4. **Built-in default**
+
+`defaultThreadEnvMode` in `t3.json` therefore applies only until you set **Settings → Models & agents → New threads → Workspace**. Projects have no workspace setting of their own. To let `t3.json` decide again, reset that setting on web and desktop, or choose **Inherit** on mobile.
 
 ## Schema reference
 
@@ -53,7 +55,7 @@ Example project configuration:
 | Field                        | Values / Description                                                                                                                                                                          |
 | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `iconPath`                   | Workspace-relative path to a project icon (checked before auto-detected icons).                                                                                                               |
-| `defaultThreadEnvMode`       | `"local"` or `"worktree"` — default workspace mode for new threads.                                                                                                                           |
+| `defaultThreadEnvMode`       | `"local"` (default) or `"worktree"`. Workspace for new threads until you set one in Settings.                                                                                                 |
 | `worktreeSubmodules`         | `"recursive"` (default), `"top-level"`, or `"none"`.                                                                                                                                          |
 | `worktreeSparsePatternsPath` | Repo-relative path to a Git sparse-checkout pattern file (non-cone syntax; Git 2.35+).                                                                                                        |
 | `ignoreRepositories`         | Repo-relative paths to exclude in [multi-repo projects](./multi-repo-projects.md).                                                                                                            |

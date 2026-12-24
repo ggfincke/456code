@@ -20,7 +20,6 @@ import {
   type OrchestrationV2ProviderThread,
 } from "@t3tools/contracts";
 import { normalizeProjectPathForComparison } from "@t3tools/shared/path";
-import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -174,7 +173,7 @@ const make = Effect.gen(function* () {
     ) {
       return yield* new AgentSessionImportProjectChangedError({ projectId: input.projectId });
     }
-    // Imports run in full access, except under a policy ceiling: then in the project's default,
+    // Imports run in full access, except under a policy ceiling: then in the default mode,
     // which the policy keeps under it, so imported threads never sit above the ceiling.
     const runtimeMode =
       ceiling === undefined
@@ -184,8 +183,7 @@ const make = Effect.gen(function* () {
               (cause) => new AgentSessionScanError({ operation: "read-settings", cause }),
             ),
             Effect.map((settings) => {
-              const mode = resolveProjectSettings(settings, input.projectId, project).settings
-                .defaultRuntimeMode;
+              const mode = settings.defaultRuntimeMode;
               return isRuntimeModeAbove(mode, ceiling) ? ceiling : mode;
             }),
           );

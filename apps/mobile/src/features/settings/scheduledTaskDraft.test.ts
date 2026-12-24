@@ -46,7 +46,6 @@ describe("scheduled task model defaults", () => {
     model: "environment-model",
     options: [{ id: "reasoning", value: "high" }],
   };
-  const projectSelection = { instanceId, model: "project-model" };
   const config = {
     settings: { ...DEFAULT_SERVER_SETTINGS, defaultModelSelection: environmentSelection },
     providers: [
@@ -68,30 +67,12 @@ describe("scheduled task model defaults", () => {
             capabilities: null,
           },
           { slug: "environment-model", name: "Environment", isCustom: false, capabilities: null },
-          { slug: "project-model", name: "Project", isCustom: false, capabilities: null },
         ],
       },
     ],
   } as unknown as ServerConfig;
-  const resolve = scheduledTaskDefaultModel;
-  it("prefers the project's configured model", () => {
-    expect(resolve(config, { id: projectId, defaultModelSelection: projectSelection })).toEqual(
-      projectSelection,
-    );
-    expect(
-      resolve(
-        {
-          ...config,
-          settings: {
-            ...config.settings,
-            projectSettingsOverrides: {
-              [projectId]: { defaultModelSelection: projectSelection },
-            },
-          },
-        },
-        { id: projectId },
-      ),
-    ).toEqual(projectSelection);
+  it("uses the environment's default model in a project", () => {
+    expect(scheduledTaskDefaultModel(config, { id: projectId })).toEqual(environmentSelection);
   });
 });
 

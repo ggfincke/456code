@@ -69,7 +69,6 @@ export function useOpenLocalWorkspace() {
             title: inferProjectTitleFromPath(workspaceRoot),
             workspaceRoot,
             createWorkspaceRootIfMissing: false,
-            defaultModelSelection: null,
           },
         });
         if (result._tag === "Failure") {

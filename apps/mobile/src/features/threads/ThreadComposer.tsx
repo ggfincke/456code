@@ -40,7 +40,14 @@ import {
   getPromptControlledTraits,
   isReasoningControl,
 } from "@t3tools/client-runtime/model-traits";
+import { resolveFanOutLineup } from "@t3tools/client-runtime/fan-out";
 import { ComposerControls } from "../../fincke/composer-controls";
+import { canLeadFanOut } from "../../fincke/consultation";
+import { draftFanOutNote } from "../../fincke/fanOut";
+import { FanOutChip } from "../../fincke/FanOutChip";
+import type { FanOutSheetParams } from "../../fincke/FanOutSheet";
+import { useFanOutLastLineup } from "../../fincke/fanOutState";
+import { useQuietThreadStructure } from "../../state/use-thread-detail";
 import { resolveEffortSlider } from "./thread-settings-options";
 import { isForkComposerCommand } from "@t3tools/shared/composerTrigger";
 import { StackActions, useFocusEffect, useNavigation } from "@react-navigation/native";
@@ -356,6 +363,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     text: draftMessage,
     attachments: draftAttachments,
     context: draftContext,
+    fanOutLineup: editedFanOutLineup,
   } = useComposerDraft(composerDraftKey);
   const queuedEdit = props.queuedEdit ?? null;
   const ownsActiveDraft = () =>
@@ -418,6 +426,42 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
       sizeBytes: String(attachment.sizeBytes),
       draftKey: composerDraftKey,
     });
+  };
+  const threadId = props.isDraft ? null : props.selectedThread.id;
+  const threadStructure = useQuietThreadStructure(
+    threadId === null ? null : { environmentId: props.environmentId, threadId },
+  );
+  // A new `$fan-out` waits for the approval; editing a queued one does not answer it.
+  const fanOutConfig =
+    !(props.redirectsApproval && queuedEdit === null) &&
+    canLeadFanOut(props.serverConfig, currentModelSelection, {
+      lineage: props.selectedThread.lineage,
+      projection: threadStructure?.projection,
+    })
+      ? props.serverConfig
+      : null;
+  const lastLineup = useFanOutLastLineup(
+    props.environmentId,
+    fanOutConfig === null ? null : threadId,
+  );
+  const fanOutLineup =
+    fanOutConfig !== null && draftFanOutNote(draftMessage) !== null
+      ? resolveFanOutLineup({
+          edited: editedFanOutLineup,
+          thread: { lastLineup },
+          settings: fanOutConfig.settings.fanOutLineup,
+        })
+      : null;
+  const openFanOut = () => {
+    Keyboard.dismiss();
+    navigation.dispatch(
+      StackActions.push("FanOut", {
+        environmentId: props.environmentId,
+        projectId: props.selectedThread.projectId,
+        threadId,
+        draftKey: composerDraftKey,
+      } satisfies FanOutSheetParams),
+    );
   };
   const { onSendMessage, onChangeDraftMessage, onShowUsageLimits, onSetFastMode } = props;
   const refreshProviders = useAtomCommand(serverEnvironment.refreshProviders, {
@@ -540,6 +584,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     offersSideChat: props.offersSideChat === true,
     offersCrossCheck: props.offersCrossCheck === true,
     offersConsultation: props.offersConsultation === true,
+    offersFanOut: fanOutConfig !== null,
   });
   const composerLocked = props.interactionLocked === true || queuedEdit?.saving === true;
   const isEditorLocked = composerLocked;
@@ -1007,6 +1052,16 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
               : undefined
           }
         />
+
+        {fanOutLineup ? (
+          <FanOutChip
+            lineup={fanOutLineup}
+            environmentId={props.environmentId}
+            projectId={props.selectedThread.projectId}
+            disabled={composerLocked}
+            onPress={openFanOut}
+          />
+        ) : null}
 
         <ComposerSurface
           animateLayout={false}

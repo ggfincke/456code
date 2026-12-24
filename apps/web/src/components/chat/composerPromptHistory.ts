@@ -4,6 +4,8 @@ import { formatComposerModelMention } from "@t3tools/client-runtime/composer-mod
 import {
   ConsultationContextRecord,
   EnvironmentContextRecord,
+  FanOutContextRecord,
+  type FanOutLineup,
   type OrchestrationMessageContext,
   ThreadContextRecord,
 } from "@t3tools/contracts";
@@ -25,6 +27,7 @@ const LEGACY_CONTEXT_TAGS = ["terminal_context", "element_context", "preview_ann
 const isThreadContextRecord = Schema.is(ThreadContextRecord);
 const isEnvironmentContextRecord = Schema.is(EnvironmentContextRecord);
 const isConsultationContextRecord = Schema.is(ConsultationContextRecord);
+const isFanOutContextRecord = Schema.is(FanOutContextRecord);
 const CONSULTATION_LABELS: ReadonlySet<string> = new Set([
   "/consult",
   "/debate",
@@ -38,6 +41,19 @@ function consultationCommandText(record: ConsultationContextRecord): string {
     `/${record.mode}`,
     ...record.participants.map((pick) => formatComposerModelMention(pick.instanceId, pick.model)),
   ].join(" ");
+}
+
+/** A sent fan-out as typed, with its lineup; null unless the text leads with its chip. */
+export function recallFanOut(
+  text: string,
+  records: OrchestrationMessageContext["records"],
+): { readonly text: string; readonly lineup: FanOutLineup } | null {
+  const [lead] = collectComposerContextReferences(text);
+  if (lead?.start !== 0) return null;
+  const record = records
+    .filter(isFanOutContextRecord)
+    .find((candidate) => candidate.contextId === lead.contextId);
+  return record ? { text: `$fan-out${text.slice(lead.end)}`, lineup: record.lineup } : null;
 }
 
 type ComposerPromptHistoryMessage = Parameters<typeof resolveUserMessagePresentation>[0] & {
@@ -57,6 +73,8 @@ interface ComposerPromptHistoryEntry {
   readonly id: string;
   readonly prompt: string;
   readonly mentions: ComposerPromptHistoryMentions;
+  /** The lineup a recalled `$fan-out` was sent with. */
+  readonly fanOutLineup?: FanOutLineup;
 }
 
 export interface ComposerPromptHistory {
@@ -70,6 +88,7 @@ export interface ComposerPromptHistory {
 export interface ComposerPromptHistoryPosition {
   readonly entryId: string;
   readonly recalled: string;
+  readonly fanOutLineup?: FanOutLineup;
 }
 
 function findActive(
@@ -191,6 +210,11 @@ export function recallableComposerPrompt(
       prompt = `${prompt.slice(0, start)}${command}${prompt.slice(end)}`;
       continue;
     }
+    // Only a leading chip started a fan-out; a quoted one must not start another when resent.
+    if (reference.kind === "fanout" && start === 0) {
+      prompt = `$fan-out${prompt.slice(end)}`;
+      continue;
+    }
     if (prompt[end] === " ") end += 1;
     else if (prompt[start - 1] === " ") start -= 1;
     prompt = prompt.slice(0, start) + prompt.slice(end);
@@ -213,7 +237,7 @@ export function recallableComposerPrompt(
 export function recallComposerMessage(
   message: Pick<ComposerPromptHistoryMessage, "text" | "context">,
   attachmentChips: ReadonlyMap<string, string> = new Map(),
-): Pick<ComposerPromptHistoryEntry, "prompt" | "mentions"> {
+): Pick<ComposerPromptHistoryEntry, "prompt" | "mentions" | "fanOutLineup"> {
   const records = message.context?.records ?? [];
   const threadRecords = records.filter(isThreadContextRecord);
   const environmentRecords = records.filter(isEnvironmentContextRecord);
@@ -240,8 +264,10 @@ export function recallComposerMessage(
   const referenced = new Set<string>(
     collectComposerContextReferences(prompt).map((reference) => reference.contextId),
   );
+  const fanOut = recallFanOut(message.text, records);
   return {
     prompt,
+    ...(fanOut ? { fanOutLineup: fanOut.lineup } : {}),
     mentions: {
       threadContexts: threadRecords.filter((record) => referenced.has(record.contextId)),
       environmentContexts: environmentRecords.filter((record) => referenced.has(record.contextId)),
@@ -257,9 +283,10 @@ export function buildComposerPromptHistoryEntries(
     if (message.role !== "user") continue;
     // Automations and other agents send user-role messages; recall only what the user typed.
     if (resolveUserMessagePresentation(message).attribution !== null) continue;
-    const { prompt, mentions } = recallComposerMessage(message);
+    const recalled = recallComposerMessage(message);
+    const { prompt } = recalled;
     if (prompt.length === 0) continue;
-    const entry = { id: message.id, prompt, mentions };
+    const entry = { id: message.id, ...recalled };
     const previous = entries[entries.length - 1];
     if (previous && previous.prompt === prompt) {
       entries[entries.length - 1] = entry;
@@ -272,7 +299,11 @@ export function buildComposerPromptHistoryEntries(
 
 function recall(entry: ComposerPromptHistoryEntry): ComposerPromptHistoryStep {
   return {
-    position: { entryId: entry.id, recalled: entry.prompt },
+    position: {
+      entryId: entry.id,
+      recalled: entry.prompt,
+      ...(entry.fanOutLineup ? { fanOutLineup: entry.fanOutLineup } : {}),
+    },
     prompt: entry.prompt,
     mentions: entry.mentions,
   };

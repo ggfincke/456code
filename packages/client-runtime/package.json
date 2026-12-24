@@ -158,6 +158,14 @@
       "types": "./src/consultation.ts",
       "default": "./src/consultation.ts"
     },
+    "./fan-out": {
+      "types": "./src/fanOut.ts",
+      "default": "./src/fanOut.ts"
+    },
+    "./state/fan-out": {
+      "types": "./src/state/fanOut.ts",
+      "default": "./src/state/fanOut.ts"
+    },
     "./cross-check": {
       "types": "./src/crossCheck.ts",
       "default": "./src/crossCheck.ts"

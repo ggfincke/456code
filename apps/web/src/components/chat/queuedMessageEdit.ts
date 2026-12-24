@@ -6,6 +6,7 @@ import type {
   ComposerContextId,
   ComposerContextRecord,
   EnvironmentId,
+  FanOutLineup,
   ModelSelection,
   OrchestrationMessageContext,
   ResponseContextRecord,
@@ -97,6 +98,7 @@ export function recoverQueuedMessageEdit(input: {
   readonly originalText: string;
   readonly originalModelSelection?: ModelSelection;
   readonly originalReplyTo: ResponseContextRecord | null;
+  readonly originalFanOutLineup?: FanOutLineup | null;
   readonly removedExistingAttachment?: boolean;
   readonly existingAttachmentContextIds?: ReadonlyArray<string>;
 }): "kept" | "discarded" | "clean" {
@@ -123,6 +125,7 @@ export function recoverQueuedMessageEdit(input: {
       modelChanged ||
       input.removedExistingAttachment === true ||
       !Equal.equals(draft?.replyTo ?? null, input.originalReplyTo) ||
+      !Equal.equals(draft?.fanOutLineup ?? null, input.originalFanOutLineup ?? null) ||
       (draft !== null &&
         (draft.prompt !== input.originalText || draft.images.length > 0 || draft.files.length > 0)),
     // A cleared edit has nothing to put back, so it can only be discarded.

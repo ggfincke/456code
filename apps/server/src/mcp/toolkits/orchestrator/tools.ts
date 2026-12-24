@@ -21,6 +21,8 @@ import {
   OrchestratorMcpRequestSecretInput,
   OrchestratorMcpRequestSecretResult,
   OrchestratorMcpFailure,
+  OrchestratorMcpFanOutInput,
+  OrchestratorMcpFanOutResult,
   OrchestratorMcpListScheduledTasksInput,
   OrchestratorMcpListScheduledTasksResult,
   OrchestratorMcpSaveScheduledTaskInput,
@@ -55,6 +57,7 @@ import * as PeerLinks from "../../../peer/PeerLinks.ts";
 import * as RemoteDelegation from "../../../peer/RemoteDelegation.ts";
 import * as ThreadHandoff from "../../../peer/handoff/ThreadHandoff.ts";
 import * as ConsultModelsService from "../../ConsultModelsService.ts";
+import * as FanOutService from "../../FanOutService.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as OrchestratorMcpService from "../../OrchestratorMcpService.ts";
 import * as ThreadMetadataMcpService from "../../ThreadMetadataMcpService.ts";
@@ -118,6 +121,20 @@ const ConsultModelsTool = Tool.make("consult_models", {
   dependencies: [...dependencies, ConsultModelsService.ConsultModelsService],
 })
   .annotate(Tool.Title, "Consult or debate models")
+  .annotate(Tool.Destructive, true)
+  .annotate(Tool.OpenWorld, true)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
+
+const FanOutTool = Tool.make("fan_out", {
+  description:
+    "Run the user's $fan-out, or a request in words to fan work out to parallel agents. 456code picks each unit's model from the user's lineup and starts the reviews. Start with mode 'start', the invocation's `requestId` (a new id if it has none), and self-contained `units` that own disjoint files. After a completion wakes you, call 'resume' with the same `requestId`. Never dispatch its units with `delegate_task`. Follow `next`.",
+  parameters: OrchestratorMcpFanOutInput,
+  success: OrchestratorMcpFanOutResult,
+  failure: OrchestratorMcpFailure,
+  failureMode: "return",
+  dependencies: [...dependencies, FanOutService.FanOutService],
+})
+  .annotate(Tool.Title, "Fan out work")
   .annotate(Tool.Destructive, true)
   .annotate(Tool.OpenWorld, true)
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
@@ -417,6 +434,7 @@ export const OrchestratorToolkit = Toolkit.make(
   OrchestratorCapabilitiesTool,
   DelegateTaskTool,
   ConsultModelsTool,
+  FanOutTool,
   TaskStatusTool,
   TaskCancelTool,
   WorkflowStopTool,

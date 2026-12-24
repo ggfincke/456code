@@ -10,6 +10,7 @@ import {
   type KnownComposerContextRecord,
   type ScopedThreadRef,
   type EnvironmentContextRecord,
+  type FanOutContextRecord,
   type ThreadContextRecord,
 } from "@t3tools/contracts";
 
@@ -19,6 +20,7 @@ import { unified } from "unified";
 
 import { expandAssistantCitationsForProvider } from "./assistantCitations.ts";
 import { crossCheckPrompt, crossCheckRequest } from "./crossCheck.ts";
+import { describeFanOutLineup, fanOutRequest, isFanOutContextRecord } from "./fanOut.ts";
 import { graphemeCutIndex, trimCutPrefix } from "./String.ts";
 import { replaceThreadLinks, threadLinkCandidates, threadLinkLabelText } from "./threadLinks.ts";
 
@@ -303,6 +305,20 @@ export function collectComposerContextReferences(
   return occurrences;
 }
 
+// `$fan-out` as its own word, or `/fan-out` after a space, since a slash also continues a path.
+const FAN_OUT_COMMAND =
+  /(?:(?<![\p{L}\p{N}_$/@.`\\-])\$|(?<=^|[\s(])\/)fan-out(?![\p{L}\p{N}_/-]|\.\p{L})[ \t]*/giu;
+
+/** The draft without its `$fan-out`, or null when it does not ask for one. Chips and code are not asks. */
+export function takeFanOutCommand(text: string): string | null {
+  if (text.search(FAN_OUT_COMMAND) === -1) return null;
+  const skipped = [...collectComposerContextReferences(text), ...codeRanges(text, "inline")];
+  const rest = text.replace(FAN_OUT_COMMAND, (command, offset: number) =>
+    skipped.some(({ start, end }) => start <= offset && offset < end) ? command : "",
+  );
+  return rest === text ? null : rest.trim();
+}
+
 export const ATTACHMENT_ONLY_BOOTSTRAP_PROMPT =
   "[User attached one or more files without additional text. Respond using the conversation context and the attached files.]";
 
@@ -520,6 +536,8 @@ function formatComposerContextProviderPayload(record: KnownComposerContextRecord
       return crossCheckPrompt(record);
     case "consultation":
       return record.label;
+    case "fanout":
+      return describeFanOutLineup(record.lineup);
     case "environment":
       return [
         `label: ${record.label}`,
@@ -557,8 +575,9 @@ export function projectComposerContextForProvider(input: {
   const inline = codeRanges(input.text, "inline");
   const isExample = ({ contextId, start, end }: ComposerContextReferenceOccurrence) =>
     !recordsById.has(contextId) && inline.some((code) => code.start <= start && end <= code.end);
-  // Only a leading consultation chip initiates work. Quoted chips are references.
+  // Only a leading consultation or fan-out chip initiates work. Quoted chips are references.
   let consultation: ConsultationContextRecord | undefined;
+  let fanOut: FanOutContextRecord | undefined;
   let crossCheck: CrossCheckContextRecord | undefined;
   const note = expandAssistantCitationsForProvider(
     replaceComposerContextReferences(input.text, (occurrence) => {
@@ -571,6 +590,10 @@ export function projectComposerContextForProvider(input: {
         "participants" in record
       ) {
         consultation = record;
+        return "";
+      }
+      if (occurrence.start === 0 && occurrence.kind === "fanout" && isFanOutContextRecord(record)) {
+        fanOut = record;
         return "";
       }
       if (record?.kind === "crosscheck" && "threadId" in record) {
@@ -586,16 +609,23 @@ export function projectComposerContextForProvider(input: {
   );
   const body = consultation
     ? consultationRequest(consultation, note)
-    : crossCheck === undefined
-      ? note
-      : crossCheckRequest(crossCheck, note);
+    : fanOut
+      ? fanOutRequest(fanOut, note)
+      : crossCheck === undefined
+        ? note
+        : crossCheckRequest(crossCheck, note);
   const seen = new Set<ComposerContextId>();
   const entries: string[] = [];
   for (const occurrence of occurrences) {
     if (seen.has(occurrence.contextId) || isExample(occurrence)) continue;
     seen.add(occurrence.contextId);
     const record = recordsById.get(occurrence.contextId);
-    if (record?.kind === "crosscheck" || (consultation && record === consultation)) continue;
+    if (
+      record?.kind === "crosscheck" ||
+      (consultation && record === consultation) ||
+      (fanOut && record === fanOut)
+    )
+      continue;
     const entry = formatEnvelopeEntry(
       record?.kind ?? occurrence.kind,
       occurrence.contextId,

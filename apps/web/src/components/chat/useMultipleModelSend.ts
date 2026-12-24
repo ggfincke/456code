@@ -117,6 +117,7 @@ export function useMultipleModelSend(input: MultipleModelSendInput) {
     readonly readFileBlockReason: () => string | null;
     readonly buildOutgoingMessageContext: (
       attachmentIds: ReadonlyArray<string>,
+      startsFanOut: boolean,
     ) => ReturnType<typeof buildMessageContext>;
     /** False once a newer send from this composer started. */
     readonly isCurrentSend: () => boolean;
@@ -138,9 +139,7 @@ export function useMultipleModelSend(input: MultipleModelSendInput) {
         );
       const fileBlockReason = readFileBlockReason();
       if (fileBlockReason !== null) throw new Error(fileBlockReason);
-      const context = buildOutgoingMessageContext(
-        boundAttachmentIds(attachments, attachmentsSnapshot),
-      );
+      const attachmentIds = boundAttachmentIds(attachments, attachmentsSnapshot);
       const title = deriveComposerSendTitle(sendSnapshot, m);
       clearComposerDraftContent(composerDraftTarget);
       if (currentRouteThreadKeyRef.current === routeThreadKey) {
@@ -166,14 +165,18 @@ export function useMultipleModelSend(input: MultipleModelSendInput) {
       );
       const starts = Promise.all(
         targets.map(async (target) => {
+          const context = buildOutgoingMessageContext(attachmentIds, target.startsFanOut);
           const started = await startFanoutThread({
             retryKey: JSON.stringify([
               routeThreadKey,
               target.selection.instanceId,
               target.selection.model,
-              sendSnapshot.messageText,
+              // As typed: a retry can send a fan-out as text, or under a new request id.
+              sendSnapshot.draftText,
               // Context IDs survive draft restoration and attachment re-uploads.
-              context?.records.map((record) => record.contextId) ?? [],
+              (context?.records ?? [])
+                .filter((record) => record.kind !== "fanout")
+                .map((record) => record.contextId),
             ]),
             model: target.selection.model,
             uncertainSubmissions: uncertainSubmissionsRef.current,

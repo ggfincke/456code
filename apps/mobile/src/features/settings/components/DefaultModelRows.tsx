@@ -1,5 +1,5 @@
 // apps/mobile/src/features/settings/components/DefaultModelRows.tsx
-// model and effort for new threads on one host or project
+// model and effort for new threads on one host
 import { useGT } from "gt-react-native";
 import type { MenuAction } from "@react-native-menu/menu";
 import { getProviderClient } from "@t3tools/client-runtime/provider-clients";
@@ -28,7 +28,7 @@ export function DefaultModelRows({
   const gt = useGT();
   const selected = target.settings.defaultModelSelection;
   const config = useEnvironmentServerConfig(target.environment.environmentId);
-  const models = buildModelOptions(config, selected, undefined, target.projectId);
+  const models = buildModelOptions(config, selected, undefined, null);
   const current = models.find(
     ({ selection }) =>
       selection.instanceId === selected?.instanceId && selection.model === selected.model,

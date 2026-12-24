@@ -484,7 +484,6 @@ export function buildProjectCreateCommand(input: {
     title: inferProjectTitleFromPath(input.workspaceRoot),
     workspaceRoot: input.workspaceRoot,
     createWorkspaceRootIfMissing: true,
-    defaultModelSelection: null,
     ...(input.trackedFolders === undefined || input.trackedFolders.length === 0
       ? {}
       : { trackedFolders: input.trackedFolders }),

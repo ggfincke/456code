@@ -1,6 +1,6 @@
 # Settings and project overrides
 
-Open **Settings → Models & agents** to change the default model, effort, permissions and workspace for new threads. Open **Accounts & models** to manage providers. Search Settings to go straight to less common controls.
+Open **Settings → Models & agents** to change the default model, effort, permissions and workspace for new threads. These defaults apply to every project; a project cannot override them. On web and desktop, **If out of usage** picks the model new threads use when the first choice has none left. Open **Accounts & models** to manage providers. Search Settings to go straight to less common controls.
 
 On web and desktop, the "Applying settings for …" sentence at the top of Settings pages picks
 the project and environment a change applies to. Pages that only hold device preferences, such as
@@ -18,7 +18,8 @@ Choose a project to override settings for it on the selected environments. A lay
 each server row's title shows where the value comes from: the built-in default, the environment,
 or a project override. Click it to see that chain on every selected environment. An override can
 be reset to inherit again. Settings that cannot be overridden by a project are shown read-only
-while a project is selected.
+while a project is selected. The model, permissions, workspace and [fan-out](./fan-out.md) defaults
+for new threads are hidden instead; choose **All projects** to change them.
 
 When the selected environments disagree, the control shows **Mixed** in place of a value and the
 layers icon turns amber. Picking a value applies it to every selected environment.
@@ -44,10 +45,11 @@ and a project. The filter stays available in server-setting pages. With **All pr
 the server-setting pages, such as New threads (with its auto-archive controls), Source control &
 issues and Worktrees, edit the selected environments' defaults. Choosing a project edits its
 overrides on the selected environments. Use **Use defaults** in a page to remove that page's
-project overrides.
+project overrides. The model, permissions, workspace and fan-out defaults for new threads show only
+with **All projects** selected.
 Open **Settings → Projects & Git** to rename the project across its selected
 connected checkouts and see where those checkouts live.
-Settings that are environment-wide stay read-only while a project is selected. When selected
+Other settings that are environment-wide stay read-only while a project is selected. When selected
 targets disagree, a control shows **Mixed** until you choose one value. Appearance, keyboard,
 and other phone-only settings ignore the filter.
 
@@ -112,10 +114,11 @@ Leaving an edited form asks before discarding unsaved changes.
 
 ## Defaults and inheritance
 
-Models & agents contains the defaults for new threads. Browser controls agent browser
-access. Source control & issues contains automatic pull, the default pull request merge method and text
-generation. The same rows edit environment defaults or project overrides depending on the
-project crumb.
+Models & agents contains the defaults for new threads: the model, the model to use if it is out of
+usage, permissions, workspace and the [fan-out](./fan-out.md) lineup. Each environment has one set,
+used by all its projects. Browser controls agent browser access. Source control & issues contains
+automatic pull, the default pull request merge method and text generation. The rows on those two pages
+edit environment defaults or project overrides depending on the project crumb.
 
 **Projects & Git** holds the project's name, icon, actions,
 checkouts and removal. Actions belong to a project: editing them creates the project's own list
@@ -123,16 +126,17 @@ on each selected environment, and reset returns to the environment's shared list
 `t3.json` actions can be imported there. When a project has several checkouts on one environment,
 choose one in the scope line at the top to see or change only that checkout's settings.
 
-Settings a repository can also declare in `t3.json`, such as the workspace for new threads,
-resolve in one order: a project override, then the environment setting, then `t3.json`, then the
-built-in default. Leave a setting on **Inherit** to let the next tier decide.
+A repository can also declare the workspace for new threads in its
+[`t3.json`](./t3-json.md#inheritance-order). That value applies only until you set the environment's
+**Workspace**. To let the repository decide again, reset that setting on web and desktop, or choose
+**Inherit** on mobile.
 Browser access changes apply when an agent session next starts.
 
 New worktrees initialize git submodules recursively. If that step is slow because the repository
 declares many nested submodules, set **Submodules** in **Settings → Projects & Git → Worktrees** under Advanced (with the project
 selected to override it there) to **Top level only** to stop at the ones the repository declares
-itself, or **Skip** to leave them for a setup script. It resolves in the same order as the
-workspace default: a `"worktreeSubmodules"` value in the `t3.json` of the branch being checked out
+itself, or **Skip** to leave them for a setup script. A project override comes first, then the
+environment setting. A `"worktreeSubmodules"` value in the `t3.json` of the branch being checked out
 applies when the project and environment are both on **Inherit**.
 
 New worktrees check out every file. For a large repository, set `"worktreeSparsePatternsPath"` in

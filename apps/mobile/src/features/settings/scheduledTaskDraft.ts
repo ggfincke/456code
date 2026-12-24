@@ -11,11 +11,6 @@ import type {
   ThreadId,
 } from "@t3tools/contracts";
 
-import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts";
-import {
-  resolveProjectSettings,
-  type LegacyProjectSettingsFields,
-} from "@t3tools/shared/projectSettings";
 import {
   buildModelOptions,
   resolveDefaultableModelSelection,
@@ -24,24 +19,19 @@ import {
 
 export function scheduledTaskDefaultModel(
   config: ServerConfig | null,
-  project: (LegacyProjectSettingsFields & { readonly id: ProjectId }) | null,
+  project: { readonly id: ProjectId } | null,
 ): ModelSelection | null {
-  const settings = config?.settings ?? DEFAULT_SERVER_SETTINGS;
-  const configured = resolveProjectSettings(settings, project?.id ?? null, project).settings
-    .defaultModelSelection;
-  const projectDefaultSelection =
-    resolveDefaultableModelSelection(config, configured, project?.id ?? null) ??
-    resolveDefaultableModelSelection(config, settings.defaultModelSelection, project?.id ?? null);
+  const projectId = project?.id ?? null;
+  const defaultSelection = resolveDefaultableModelSelection(
+    config,
+    config?.settings.defaultModelSelection ?? null,
+    projectId,
+  );
   return resolveNewTaskModelSelection({
     draftSelection: null,
-    projectDefaultSelection,
+    defaultSelection,
     stickySelection: null,
-    modelOptions: buildModelOptions(
-      config,
-      projectDefaultSelection,
-      undefined,
-      project?.id ?? null,
-    ),
+    modelOptions: buildModelOptions(config, defaultSelection, undefined, projectId),
   });
 }
 

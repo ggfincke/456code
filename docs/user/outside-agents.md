@@ -146,8 +146,8 @@ t3 thread list
 ```
 
 `.` means the project that contains the current folder, or a git worktree of
-its repository; a project id also works. A new thread uses the project's
-default model and permission mode, and runs in the project folder unless you
+its repository; a project id also works. A new thread uses the
+default model and permission mode from Settings, and runs in the project folder unless you
 pass `--worktree <base-branch>`. Its title is the message's first line, or
 `--title`; add `--generate-title` to have it named from the message, as threads
 started in the app are. `send` never interrupts: a busy thread gets the message

@@ -56,12 +56,15 @@ import {
 } from "../workspace/WorkspaceFolders.ts";
 import * as WorkspacePaths from "../workspace/WorkspacePaths.ts";
 
-export interface ProjectCreateInput extends ProjectCreatePayload {
+// Older clients still send these per-project defaults; new threads take them from Settings only.
+type RetiredProjectDefaults = "defaultModelSelection" | "defaultThreadEnvMode";
+
+export interface ProjectCreateInput extends Omit<ProjectCreatePayload, RetiredProjectDefaults> {
   readonly commandId: CommandId;
   readonly projectId: ProjectId;
 }
 
-export interface ProjectUpdateInput extends ProjectUpdatePayload {
+export interface ProjectUpdateInput extends Omit<ProjectUpdatePayload, RetiredProjectDefaults> {
   readonly expectedMissingWorkspaceRoot?: string;
   readonly commandId: CommandId;
   readonly projectId: ProjectId;
@@ -598,37 +601,23 @@ export const make = Effect.gen(function* () {
   // Once project settings are folded, project defaults resolve from Settings only, where the app's editor saves them.
   const saveProjectSettings = (
     projectId: ProjectId,
-    input: Pick<
-      ProjectUpdateInput,
-      "scripts" | "defaultModelSelection" | "defaultThreadEnvMode" | "autoPull"
-    >,
+    input: Pick<ProjectUpdateInput, "scripts" | "autoPull">,
   ) =>
-    input.scripts === undefined &&
-    input.defaultModelSelection === undefined &&
-    input.defaultThreadEnvMode === undefined &&
-    input.autoPull === undefined
+    input.scripts === undefined && input.autoPull === undefined
       ? Effect.void
       : serverSettings.getSettings.pipe(
           // A patch replaces the project's whole entry, so its other overrides are carried over.
-          Effect.flatMap(({ projectSettingsOverrides }) => {
-            const entry = {
-              ...projectSettingsOverrides[projectId],
-              ...(input.scripts === undefined ? {} : { defaultProjectScripts: input.scripts }),
-              ...(input.defaultModelSelection == null
-                ? {}
-                : { defaultModelSelection: input.defaultModelSelection }),
-              ...(input.defaultThreadEnvMode == null
-                ? {}
-                : { defaultThreadEnvMode: input.defaultThreadEnvMode }),
-              ...(input.autoPull === undefined ? {} : { defaultAutoPull: input.autoPull }),
-            };
-            // A cleared project default inherits the machine's setting again.
-            if (input.defaultModelSelection === null) delete entry.defaultModelSelection;
-            if (input.defaultThreadEnvMode === null) delete entry.defaultThreadEnvMode;
-            return serverSettings.updateSettings({
-              projectSettingsOverrides: { [projectId]: entry },
-            });
-          }),
+          Effect.flatMap(({ projectSettingsOverrides }) =>
+            serverSettings.updateSettings({
+              projectSettingsOverrides: {
+                [projectId]: {
+                  ...projectSettingsOverrides[projectId],
+                  ...(input.scripts === undefined ? {} : { defaultProjectScripts: input.scripts }),
+                  ...(input.autoPull === undefined ? {} : { defaultAutoPull: input.autoPull }),
+                },
+              },
+            }),
+          ),
           Effect.asVoid,
           Effect.mapError(
             (cause) =>
@@ -661,17 +650,11 @@ export const make = Effect.gen(function* () {
           projectId: input.projectId,
           title: input.title,
           workspaceRoot,
-          ...(input.defaultModelSelection === undefined
-            ? {}
-            : { defaultModelSelection: input.defaultModelSelection }),
           ...(input.scripts === undefined ? {} : { scripts: input.scripts }),
           trackedFolders,
         },
         undefined,
-        saveProjectSettings(input.projectId, {
-          scripts: input.scripts,
-          defaultModelSelection: input.defaultModelSelection,
-        }),
+        saveProjectSettings(input.projectId, { scripts: input.scripts }),
       );
       yield* projectEnrichment.invalidate([workspaceRoot]);
       return yield* readCommitted(input.projectId);
@@ -704,15 +687,9 @@ export const make = Effect.gen(function* () {
         projectId: input.projectId,
         ...(input.title === undefined ? {} : { title: input.title }),
         ...(workspaceRoot === previousRoot ? {} : { workspaceRoot }),
-        ...(input.defaultModelSelection === undefined
-          ? {}
-          : { defaultModelSelection: input.defaultModelSelection }),
         ...(input.autoPull === undefined ? {} : { autoPull: input.autoPull }),
         ...(input.projectIcon === undefined ? {} : { projectIcon: input.projectIcon }),
         ...(input.faviconPath === undefined ? {} : { faviconPath: input.faviconPath }),
-        ...(input.defaultThreadEnvMode === undefined
-          ? {}
-          : { defaultThreadEnvMode: input.defaultThreadEnvMode }),
         ...(input.scripts === undefined ? {} : { scripts: input.scripts }),
         ...(input.pinned === undefined ? {} : { pinned: input.pinned }),
         ...(input.archived === undefined ? {} : { archived: input.archived }),

@@ -1,6 +1,7 @@
 export * from "./baseSchemas.ts";
 export * from "./canonicalDigest.ts";
 export * from "./assistantCitations.ts";
+export * from "./fanOut.ts";
 export * from "./composerContext.ts";
 export * from "./composerContextClipboard.ts";
 export * from "./background.ts";

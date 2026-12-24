@@ -24,6 +24,7 @@ import { EnvironmentContextChip } from "../EnvironmentContextChip";
 import { ThreadContextChip } from "../ThreadContextChip";
 import { CrossCheckChip } from "../../fincke/CrossCheckChip";
 import { ConsultationChip } from "../../fincke/ConsultationChip";
+import { FanOutMessageChip } from "../../fincke/FanOutMessageChip";
 import { RenderErrorBoundary } from "../RenderErrorBoundary";
 import { fileToolResultGridClassName, fileToolResultLineNumberClassName } from "./FileToolResult";
 import { HighlightedTokens } from "./HighlightedTokens";
@@ -134,6 +135,14 @@ function FileQuoteCard(props: {
       </PopoverPopup>
     </Popover>
   );
+}
+
+function UserMessageFanOutChip(props: {
+  record: Extract<KnownComposerContextRecord, { kind: "fanout" }>;
+  copyMarkdown: string;
+}) {
+  const { activeThreadEnvironmentId } = use(TimelineRowCtx);
+  return <FanOutMessageChip {...props} environmentId={activeThreadEnvironmentId} />;
 }
 
 function UserMessageMentionChip(props: {
@@ -446,6 +455,20 @@ const userMessageContextPresentationRegistry = createContextPresentationRegistry
       render: (record, context) =>
         record.kind === "consultation" ? (
           <ConsultationChip record={record} copyMarkdown={context.copyMarkdown} />
+        ) : (
+          <UnavailableUserMessageContextChip {...context} />
+        ),
+    },
+    {
+      kind: "fanout",
+      canRender: (record) => record.kind === "fanout",
+      render: (record, context) =>
+        record.kind === "fanout" ? (
+          <UserMessageFanOutChip
+            record={record}
+            // A leading chip started the run, so it copies as the command that asks for another.
+            copyMarkdown={context.reference.leading ? record.label : context.copyMarkdown}
+          />
         ) : (
           <UnavailableUserMessageContextChip {...context} />
         ),

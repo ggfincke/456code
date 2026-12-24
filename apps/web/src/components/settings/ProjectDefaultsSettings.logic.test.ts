@@ -56,7 +56,6 @@ function present(
     entries: providerInstanceEntriesFor(providers, settings, null),
     providers,
     settings,
-    projectId: null,
   });
 }
 

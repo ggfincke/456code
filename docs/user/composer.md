@@ -128,8 +128,8 @@ instance:
 ## Model defaults
 
 456code remembers your provider, model, and model options for new threads. A
-project's configured model takes precedence; resetting that project setting
-returns to the remembered selection.
+default model set in **Settings → Models & agents** takes precedence in every project;
+resetting it returns to the remembered selection.
 
 Leaving reasoning level or service tier unset uses the provider's own configuration.
 
@@ -180,7 +180,7 @@ into a normal draft.
 
 ## Suggested next prompt
 
-Suggestions are off by default. Turn them on with **Settings → Models & agents → Usage limits & fallback → Suggest next prompt** on web
+Suggestions are off by default. Turn them on with **Settings → Models & agents → Usage limits → Suggest next prompt** on web
 or desktop; each environment keeps its own setting. After a Claude or Codex turn completes, the
 empty composer shows a predicted next message. Press `Tab` or `Right Arrow` to fill it in, then edit or send it, or
 press `Escape` to dismiss it. Each suggestion is one extra request that reuses the turn's prompt
@@ -263,6 +263,7 @@ Type `:skill-name` to use the same skill picker as a text expander on web, deskt
 - Skills also appear in the `/` menu unless you disable **Settings → Chat → Show skills in slash menu** (under Advanced).
 - Provider commands must start the message. `/model` and `$` skills work on any line.
 - `/fork` opens a new thread with the conversation through the last completed agent reply.
+- `$fan-out` splits a job between several agents with the models you pick. See [Fan out a job](./fan-out.md).
 - `/compact` reduces context usage when supported by the provider.
 - `/clear` starts a fresh provider session in the same thread (earlier messages and diffs stay visible above a **New session** divider).
 - After adding or changing skills, plugins, or MCP servers, run **Restart agent session** from the command palette so your next message picks up the new config.

@@ -5,7 +5,9 @@ import {
   ComposerContextId,
   ComposerContextRecord,
   COMPOSER_CONTEXT_MAX_RECORDS,
+  FanOutLineup,
   ForwardCompatibleArray,
+  ForwardCompatibleOptional,
   OrchestrationMessageContext,
   PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
   ProjectId as ProjectIdSchema,
@@ -34,6 +36,7 @@ import { draftModelPickMatchesThread } from "@t3tools/shared/model";
 
 import { writeFileAtomically } from "../lib/atomic-file";
 import { createComposerContextHistory, referencedComposerContext } from "../lib/composerContext";
+import { draftFanOutNote, recallFanOut } from "../fincke/fanOut";
 import { isQueuedEditDraftKey } from "./queued-edit-draft-key";
 import {
   collectComposerContextReferences,
@@ -502,6 +505,8 @@ export interface ComposerDraft {
   readonly interactionMode?: ProviderInteractionMode;
   /** `/clear` armed this draft: its next message starts a fresh provider session. */
   readonly freshContext?: boolean;
+  /** Edits to the lineup of this draft's `$fan-out`; they go with the message. */
+  readonly fanOutLineup?: FanOutLineup | undefined;
   readonly workspaceSelection?: ComposerDraftWorkspaceSelection;
   readonly project?: ComposerDraftProject;
 }
@@ -516,6 +521,7 @@ export interface ComposerDraftContent {
   readonly text: string;
   readonly context?: OrchestrationMessageContext;
   readonly attachments: ReadonlyArray<DraftComposerAttachment>;
+  readonly fanOutLineup?: FanOutLineup | undefined;
   readonly sourceShareId?: string;
 }
 
@@ -544,6 +550,7 @@ export type ComposerDraftSettingsUpdate = Pick<
   | "runtimeMode"
   | "interactionMode"
   | "freshContext"
+  | "fanOutLineup"
   | "workspaceSelection"
   | "project"
 >;
@@ -579,6 +586,7 @@ const ComposerDraftSchema = Schema.Struct({
   runtimeMode: Schema.optional(RuntimeModeSchema),
   interactionMode: Schema.optional(ProviderInteractionModeSchema),
   freshContext: Schema.optional(Schema.Boolean),
+  fanOutLineup: ForwardCompatibleOptional(FanOutLineup),
   workspaceSelection: Schema.optional(ComposerDraftWorkspaceSelectionSchema),
   project: Schema.optional(ComposerDraftProjectSchema),
 });
@@ -740,6 +748,7 @@ function isEmptyDraft(draft: ComposerDraft): boolean {
     draft.runtimeMode === undefined &&
     draft.interactionMode === undefined &&
     draft.freshContext !== true &&
+    draft.fanOutLineup === undefined &&
     draft.workspaceSelection === undefined
   );
 }
@@ -1553,6 +1562,7 @@ export function clearComposerDraftContentState(
   const {
     importedShareIds: _importedShareIds,
     context: _context,
+    fanOutLineup: _fanOutLineup,
     modelSelection,
     workspaceSelection,
     project: _project,
@@ -1626,9 +1636,22 @@ function mergeReferencedComposerContext(
 export function mergeComposerDraftContentState(
   current: Record<string, ComposerDraft>,
   draftKey: string,
-  content: ComposerDraftContent,
+  incoming: ComposerDraftContent,
 ): Record<string, ComposerDraft> {
+  const sentFanOut = recallFanOut(incoming.text, incoming.context);
+  const content = sentFanOut
+    ? {
+        ...incoming,
+        text: sentFanOut.text,
+        context: sentFanOut.context,
+        fanOutLineup: sentFanOut.lineup,
+      }
+    : incoming;
   const existing = normalizeDraft(current[draftKey]);
+  const fanOutLineup =
+    existing.fanOutLineup && draftFanOutNote(existing.text) !== null
+      ? existing.fanOutLineup
+      : (content.fanOutLineup ?? existing.fanOutLineup);
   if (content.sourceShareId && existing.importedShareIds?.includes(content.sourceShareId)) {
     return current;
   }
@@ -1653,6 +1676,7 @@ export function mergeComposerDraftContentState(
     text === existing.text &&
     attachments.length === existing.attachments.length &&
     content.context === undefined &&
+    fanOutLineup === existing.fanOutLineup &&
     importedShareIds === existing.importedShareIds
   ) {
     return current;
@@ -1669,6 +1693,7 @@ export function mergeComposerDraftContentState(
         text,
         attachments,
         context,
+        ...(fanOutLineup ? { fanOutLineup } : {}),
         ...(importedShareIds ? { importedShareIds } : {}),
       },
       content.sourceShareId ? attachments.slice(existing.attachments.length) : [],
@@ -1721,6 +1746,7 @@ export function sameComposerDraftState(a: ComposerDraft, b: ComposerDraft): bool
     a.runtimeMode === b.runtimeMode &&
     a.interactionMode === b.interactionMode &&
     a.freshContext === b.freshContext &&
+    a.fanOutLineup === b.fanOutLineup &&
     a.workspaceSelection === b.workspaceSelection
   );
 }
@@ -1751,6 +1777,7 @@ export function undoComposerDraftMergeState(
       | "runtimeMode"
       | "interactionMode"
       | "freshContext"
+      | "fanOutLineup"
       | "workspaceSelection",
   >(
     key: K,
@@ -1772,6 +1799,7 @@ export function undoComposerDraftMergeState(
     runtimeMode: undoSetting("runtimeMode"),
     interactionMode: undoSetting("interactionMode"),
     freshContext: undoSetting("freshContext"),
+    fanOutLineup: undoSetting("fanOutLineup"),
     workspaceSelection: undoSetting("workspaceSelection"),
   };
   return withComposerDraft(current, draftKey, draft);
@@ -2044,7 +2072,7 @@ export const composerDraftUploadSourcesAtom = Atom.make((get): ComposerDraftUplo
 
 type ComposerDraftSettings = Pick<
   ComposerDraft,
-  "modelSelection" | "runtimeMode" | "interactionMode" | "freshContext"
+  "modelSelection" | "runtimeMode" | "interactionMode" | "freshContext" | "fanOutLineup"
 >;
 const EMPTY_DRAFT_SETTINGS: ComposerDraftSettings = {};
 const composerDraftSettingsAtom = Atom.family((draftKey: string) =>
@@ -2055,6 +2083,7 @@ const composerDraftSettingsAtom = Atom.family((draftKey: string) =>
       runtimeMode: draft.runtimeMode,
       interactionMode: draft.interactionMode,
       freshContext: draft.freshContext,
+      fanOutLineup: draft.fanOutLineup,
     };
   }).pipe(
     Atom.withEquality(
@@ -2062,7 +2091,8 @@ const composerDraftSettingsAtom = Atom.family((draftKey: string) =>
         a.modelSelection === b.modelSelection &&
         a.runtimeMode === b.runtimeMode &&
         a.interactionMode === b.interactionMode &&
-        a.freshContext === b.freshContext,
+        a.freshContext === b.freshContext &&
+        a.fanOutLineup === b.fanOutLineup,
     ),
   ),
 );

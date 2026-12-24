@@ -1,13 +1,18 @@
 import { msg, T, useGT, useMessages, Var, type Msg } from "gt-react-native";
 import { useNavigation } from "@react-navigation/native";
+import { FanOutLineupFields } from "../../fincke/FanOutLineupFields";
 import { DefaultModelRows } from "./components/DefaultModelRows";
 import { SettingsSelectRow } from "./components/SettingsSelectRow";
 import { SettingsRow } from "./components/SettingsRow";
 import { AuthSettingsWriteScope, codexMcpToolApprovalKey } from "@t3tools/contracts";
+import { appAtomRegistry } from "../../state/atom-registry";
+import { serverEnvironment } from "../../state/server";
 import { readEnvironmentScope, useEnvironmentsWithScope } from "../../state/session";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
 import { AppText as Text } from "../../components/ui/AppText";
 import {
+  type EnvironmentId,
+  type FanOutLineup,
   type ResponseStreamingMode,
   type ServerSettings,
   type ServerSettingsPatch,
@@ -66,9 +71,6 @@ const PAGE_TITLES: Record<SettingsPage, string | Msg> = {
 
 const PAGE_PROJECT_KEYS: Record<SettingsPage, readonly ProjectScopedServerSettingKey[]> = {
   threads: [
-    "defaultModelSelection",
-    "defaultThreadEnvMode",
-    "defaultRuntimeMode",
     "responseStreamingMode",
     "enableAgentBrowserAccess",
     "sidebarAutoSettleOnMerge",
@@ -230,12 +232,17 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
     reference === null ||
     displayTargets.some((entry) => entry.settings[key] !== reference.settings[key]);
   const writeSettings = useSettingsWriter();
+  // A saved lineup stands in for the streamed one it replaced until the stream sends another, so
+  // a quick second edit does not start from the old lineup and undo the first.
+  const [savedLineups, setSavedLineups] = useState<
+    ReadonlyMap<EnvironmentId, { readonly replaced: FanOutLineup; readonly saved: FanOutLineup }>
+  >(new Map());
   const [approvalsOpen, setApprovalsOpen] = useState(false);
   const rememberedApprovals =
     props.page === "threads" ? projectToolApprovals(targets, projectGroups) : [];
-  const write = (patch: ServerSettingsPatch, modelTarget?: ScopedMobileSettingsTarget) => {
+  const write = (patch: ServerSettingsPatch, onlyTarget?: ScopedMobileSettingsTarget) => {
     if (writeInFlight.current) {
-      if (modelTarget) return;
+      if (onlyTarget) return;
       const queued = queuedPatch.current;
       queuedPatch.current = {
         key: targetsKey,
@@ -243,7 +250,7 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
       };
       return;
     }
-    const writeTargets = modelTarget ? [modelTarget] : targets;
+    const writeTargets = onlyTarget ? [onlyTarget] : targets;
     if (
       !hasConnectedSelection ||
       !writeTargets.every((target) =>
@@ -256,17 +263,29 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
     writeInFlight.current = true;
     setPendingTargets(targets);
     setPendingWrites((count) => count + 1);
-    void writeSettings(targets, writes).finally(() => {
-      writeInFlight.current = false;
-      setPendingTargets(null);
-      setPendingWrites((count) => count - 1);
-      const queued = queuedPatch.current;
-      queuedPatch.current = null;
-      // These targets may not show this write yet, so send it again with the
-      // queued patch; project overrides are replaced whole.
-      if (queued?.key === targetsKey)
-        write(modelTarget ? queued.patch : { ...patch, ...queued.patch });
-    });
+    void writeSettings(targets, writes)
+      .then((saved) => {
+        if (!saved || !onlyTarget || !patch.fanOutLineup) return;
+        const { environmentId } = onlyTarget.environment;
+        // An earlier save may have streamed in while this one was pending.
+        const streamed = appAtomRegistry.get(serverEnvironment.configValueAtom(environmentId));
+        const kept = {
+          replaced: (streamed?.settings ?? onlyTarget.settings).fanOutLineup,
+          saved: patch.fanOutLineup,
+        };
+        setSavedLineups((current) => new Map(current).set(environmentId, kept));
+      })
+      .finally(() => {
+        writeInFlight.current = false;
+        setPendingTargets(null);
+        setPendingWrites((count) => count - 1);
+        const queued = queuedPatch.current;
+        queuedPatch.current = null;
+        // These targets may not show this write yet, so send it again with the
+        // queued patch; project overrides are replaced whole.
+        if (queued?.key === targetsKey)
+          write(onlyTarget ? queued.patch : { ...patch, ...queued.patch });
+      });
   };
   const clearProjectOverrides = () => {
     if (
@@ -340,60 +359,70 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
             ) : null}
             {props.page === "threads" ? (
               <>
-                {displayTargets.map((target) => {
-                  const managedReason = managedSettingReason(
-                    [target],
-                    ["defaultModelSelection"],
-                    m,
-                  );
-                  return (
-                    <SettingsSection
-                      key={target.environment.environmentId + ":" + target.projectId}
-                      title={displayTargets.length > 1 ? target.environment.label : undefined}
-                      footer={managedReason}
-                    >
-                      <DefaultModelRows
-                        target={target}
-                        disabled={
-                          pendingWrites > 0 ||
-                          !writableEnvironments.has(target.environment.environmentId) ||
-                          managedReason !== undefined
-                        }
-                        onChange={(defaultModelSelection) =>
-                          write({ defaultModelSelection }, target)
-                        }
-                      />
-                    </SettingsSection>
-                  );
-                })}
+                {projectSelected
+                  ? null
+                  : displayTargets.map((target) => {
+                      const managedReason = managedSettingReason(
+                        [target],
+                        ["defaultModelSelection"],
+                        m,
+                      );
+                      return (
+                        <SettingsSection
+                          key={target.environment.environmentId}
+                          title={displayTargets.length > 1 ? target.environment.label : undefined}
+                          footer={managedReason}
+                        >
+                          <DefaultModelRows
+                            target={target}
+                            disabled={
+                              pendingWrites > 0 ||
+                              !writableEnvironments.has(target.environment.environmentId) ||
+                              managedReason !== undefined
+                            }
+                            onChange={(defaultModelSelection) =>
+                              write({ defaultModelSelection }, target)
+                            }
+                          />
+                        </SettingsSection>
+                      );
+                    })}
                 <SettingsSection
-                  footer={managed(
-                    "defaultRuntimeMode",
-                    "defaultThreadEnvMode",
-                    "responseStreamingMode",
-                  )}
+                  footer={
+                    projectSelected
+                      ? managed("responseStreamingMode")
+                      : managed(
+                          "defaultRuntimeMode",
+                          "defaultThreadEnvMode",
+                          "responseStreamingMode",
+                        )
+                  }
                 >
+                  {projectSelected ? null : (
+                    <>
+                      <SettingsModeRow
+                        label={gt`Permissions`}
+                        choices={runtimeModeChoices}
+                        value={uniform("defaultRuntimeMode")}
+                        disabled={disabledFor("defaultRuntimeMode")}
+                        onChange={(defaultRuntimeMode) => write({ defaultRuntimeMode })}
+                      />
+                      <SettingsModeRow
+                        borderTop
+                        label={gt`Workspace`}
+                        choices={WORKSPACE_CHOICES}
+                        value={
+                          isMixed("defaultThreadEnvMode")
+                            ? undefined
+                            : uniform("defaultThreadEnvMode")
+                        }
+                        disabled={disabledFor("defaultThreadEnvMode")}
+                        onChange={(defaultThreadEnvMode) => write({ defaultThreadEnvMode })}
+                      />
+                    </>
+                  )}
                   <SettingsModeRow
-                    label={gt`Permissions`}
-                    choices={runtimeModeChoices}
-                    value={uniform("defaultRuntimeMode")}
-                    disabled={disabledFor("defaultRuntimeMode")}
-                    onChange={(defaultRuntimeMode) => write({ defaultRuntimeMode })}
-                  />
-                  <SettingsModeRow
-                    borderTop
-                    label={gt`Workspace`}
-                    choices={WORKSPACE_CHOICES.filter(
-                      (choice) => choice.mode !== null || !projectSelected,
-                    )}
-                    value={
-                      isMixed("defaultThreadEnvMode") ? undefined : uniform("defaultThreadEnvMode")
-                    }
-                    disabled={disabledFor("defaultThreadEnvMode")}
-                    onChange={(defaultThreadEnvMode) => write({ defaultThreadEnvMode })}
-                  />
-                  <SettingsModeRow
-                    borderTop
+                    borderTop={!projectSelected}
                     label={gt`Response streaming`}
                     choices={STREAMING_CHOICES}
                     value={uniform("responseStreamingMode")}
@@ -401,6 +430,43 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                     onChange={(responseStreamingMode) => write({ responseStreamingMode })}
                   />
                 </SettingsSection>
+                {projectSelected
+                  ? null
+                  : displayTargets.map((target) => {
+                      const { environmentId, label, serverConfig } = target.environment;
+                      if (serverConfig.environment.capabilities.fanOut !== true) return null;
+                      const managedReason = managedSettingReason([target], ["fanOutLineup"], m);
+                      const streamed = target.settings.fanOutLineup;
+                      const kept = savedLineups.get(environmentId);
+                      const locked =
+                        !writableEnvironments.has(environmentId) || managedReason !== undefined;
+                      const description = gt`What a new thread's first ${{ command: "$fan-out" }} starts with.`;
+                      return (
+                        <SettingsSection
+                          key={environmentId}
+                          title={
+                            displayTargets.length > 1
+                              ? gt`Fan-out on ${{ environment: label }}`
+                              : gt`Fan-out`
+                          }
+                          footer={
+                            managedReason === undefined
+                              ? description
+                              : gt`${{ subtitle: description }} ${{ reason: managedReason }}`
+                          }
+                        >
+                          <View pointerEvents={pendingWrites > 0 ? "none" : "auto"}>
+                            <FanOutLineupFields
+                              lineup={kept?.replaced === streamed ? kept.saved : streamed}
+                              environmentId={environmentId}
+                              ranked
+                              disabled={locked}
+                              onChange={(fanOutLineup) => write({ fanOutLineup }, target)}
+                            />
+                          </View>
+                        </SettingsSection>
+                      );
+                    })}
                 <SettingsSection title={gt`Preview browser`}>
                   <SettingsSwitchRow
                     icon="globe"

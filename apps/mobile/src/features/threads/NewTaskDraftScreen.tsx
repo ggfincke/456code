@@ -3,8 +3,12 @@ import {
   consultationMinimum,
   parseConsultationCommand,
 } from "@t3tools/client-runtime/consultation";
+import { fanOutMessage } from "@t3tools/client-runtime/fan-out";
+import { draftFanOutNote } from "../../fincke/fanOut";
+import { prepareFanOut } from "../../fincke/fanOutSend";
 import {
   canLeadConsultation,
+  canLeadFanOut,
   registerConsultationSubmitter,
   resolveConsultationParticipants,
   type ConsultationSheetParams,
@@ -727,8 +731,27 @@ export function NewTaskDraftScreen(props: {
       initialMessageText,
       selectedEnvironmentServerConfig?.providers,
     );
+    const fanOutNote = canLeadFanOut(selectedEnvironmentServerConfig, modelSelection)
+      ? draftFanOutNote(initialMessageText)
+      : null;
     const submit = async (participants: readonly ModelSelection[]) => {
       let message = pending;
+      if (fanOutNote !== null && selectedEnvironmentServerConfig) {
+        const fanOut = prepareFanOut(
+          {
+            note: fanOutNote,
+            lineup: {
+              edited: draft.fanOutLineup,
+              thread: null,
+              settings: selectedEnvironmentServerConfig.settings.fanOutLineup,
+            },
+            context: pending.context,
+          },
+          m,
+        );
+        if (!fanOut) return null;
+        message = { ...pending, ...fanOutMessage({ ...fanOut, context: pending.context }) };
+      }
       if (command) {
         const built = consultationMessage({
           ...command,

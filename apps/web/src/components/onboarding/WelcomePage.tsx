@@ -1648,7 +1648,6 @@ function useProjectImport({
               title: candidate.title,
               workspaceRoot: candidate.path,
               createWorkspaceRootIfMissing: false,
-              defaultModelSelection: null,
             },
           });
           if (importGeneration !== importGenerationRef.current) return false;
