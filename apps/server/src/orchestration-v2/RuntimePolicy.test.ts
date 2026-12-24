@@ -75,9 +75,11 @@ function makeThread(input: {
 }
 
 const grokInstanceId = ProviderInstanceId.make("grok");
+const coralInstanceId = ProviderInstanceId.make("coral");
 const antigravityInstanceId = ProviderInstanceId.make("antigravity");
 const supportedRuntimeModesByInstance = new Map<ProviderInstanceId, ReadonlyArray<RuntimeMode>>([
   [grokInstanceId, ["approval-required", "auto", "full-access"]],
+  [coralInstanceId, ["approval-required", "auto-accept-edits", "full-access"]],
   [antigravityInstanceId, ["approval-required", "auto-accept-edits", "full-access"]],
 ]);
 const providerInstanceFor = (instanceId: ProviderInstanceId) =>
@@ -87,6 +89,7 @@ const providerInstanceFor = (instanceId: ProviderInstanceId) =>
         supportedRuntimeModes: supportedRuntimeModesByInstance.get(instanceId),
       } as ServerProvider),
     },
+    ...(instanceId === antigravityInstanceId ? { resolvesAutoPerSession: true } : {}),
   }) as ProviderInstance;
 
 const noWorkspace = { folders: [], extraRoots: [] };
@@ -222,7 +225,7 @@ it.effect("resolves the checkpoint root without walking the workspace until turn
 });
 
 it.layer(layerTest)("RuntimePolicyV2", (it) => {
-  it.effect("steps unsupported modes down to the nearest available permission level", () =>
+  it.effect("steps unsupported modes down, except Auto that only a session can rule out", () =>
     Effect.gen(function* () {
       const policy = yield* RuntimePolicy.RuntimePolicyV2;
       const now = yield* DateTime.now;
@@ -235,7 +238,8 @@ it.layer(layerTest)("RuntimePolicyV2", (it) => {
           .pipe(Effect.map((resolved) => resolved.runtimeMode));
 
       assert.equal(yield* modeFor(grokInstanceId, "auto-accept-edits"), "approval-required");
-      assert.equal(yield* modeFor(antigravityInstanceId, "auto"), "auto-accept-edits");
+      assert.equal(yield* modeFor(coralInstanceId, "auto"), "auto-accept-edits");
+      assert.equal(yield* modeFor(antigravityInstanceId, "auto"), "auto");
       assert.equal(yield* modeFor(grokInstanceId, "auto"), "auto");
       assert.equal(yield* modeFor(grokInstanceId, "full-access"), "full-access");
       assert.equal(yield* modeFor(providerInstanceId, "auto-accept-edits"), "auto-accept-edits");

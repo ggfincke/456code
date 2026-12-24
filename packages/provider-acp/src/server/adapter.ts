@@ -676,6 +676,11 @@ export interface AcpAdapterFlavor {
     readonly runtime: AcpSessionRuntime.AcpSessionRuntime["Service"];
     readonly runtimePolicy: ProviderAdapter.ProviderAdapterRuntimePolicy;
   }) => Effect.Effect<void, EffectAcpErrors.AcpError>;
+  /** What the user should know about the session a turn starts on. Shown once per native session. */
+  readonly sessionNotice?: (input: {
+    readonly runtime: AcpSessionRuntime.AcpSessionRuntime["Service"];
+    readonly runtimePolicy: ProviderAdapter.ProviderAdapterRuntimePolicy;
+  }) => { readonly title: string; readonly description: string } | undefined;
   /** The process holds one session for life, so a fresh session needs a new process. */
   readonly oneSessionPerProcess?: true;
   /**
@@ -7525,6 +7530,16 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           });
         });
 
+        const sessionsWithNotice = new Set<string>();
+        const emitSessionNotice = Effect.fnUntraced(function* (context: ActiveAcpTurn) {
+          if (sessionsWithNotice.has(context.nativeThreadId)) return;
+          const { runtimePolicy } = context.input;
+          const notice = flavor.sessionNotice?.({ runtime, runtimePolicy });
+          if (notice === undefined) return;
+          sessionsWithNotice.add(context.nativeThreadId);
+          yield* emitNotice(context, { severity: "warning", ...notice });
+        });
+
         const emitPlan = Effect.fnUntraced(function* (
           context: ActiveAcpTurn,
           update: AcpPlanUpdate,
@@ -13371,6 +13386,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
               updatedAt: startedAt,
             });
             yield* emitSkippedMcpServersNotice(context);
+            yield* emitSessionNotice(context);
             if (followsAgentWorkState)
               yield* runtimeCallbackPermit.withPermit(syncNativeChildren(context));
             if (

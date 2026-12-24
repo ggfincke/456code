@@ -51,6 +51,11 @@ export interface ProviderInstance {
   readonly snapshot: ManagedServerProvider;
   /** Whether this model can mount other project repositories read-only during Plan. */
   readonly readsProjectRepositoriesInPlan?: (model: string) => boolean;
+  /**
+   * Only an open session knows whether Auto is available, so the snapshot's modes can be stale.
+   * Stored and inherited Auto stays Auto, and the adapter handles a session that lacks it.
+   */
+  readonly resolvesAutoPerSession?: boolean;
   readonly snapshotForCwd?: (
     cwd: string,
   ) => Effect.Effect<ProviderWorkspaceSnapshot, ProviderDriverError>;

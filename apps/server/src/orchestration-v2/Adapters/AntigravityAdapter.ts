@@ -180,6 +180,10 @@ export function makeAntigravityAcpAdapterFlavor(
     AcpSessionRuntime.AcpSessionRuntime["Service"],
     { readonly armed: boolean; readonly supported: boolean }
   >();
+  const sessionLacksAutoByRuntime = new WeakMap<
+    AcpSessionRuntime.AcpSessionRuntime["Service"],
+    boolean
+  >();
   const antigravityClientFileRoots = (cwd: string | null, extraRoots: ReadonlyArray<string>) => [
     ...(cwd === null ? [] : [cwd]),
     ...extraRoots,
@@ -496,6 +500,45 @@ export function makeAntigravityAcpAdapterFlavor(
       });
     }),
     sessionModeForPolicy: (policy) => antigravityPermissionMode(policy.runtimeMode),
+    // Runs once the turn's session is configured, so this is the mode agy really works in.
+    applyRuntimePolicy: Effect.fnUntraced(function* ({ runtime, runtimePolicy }) {
+      const listed = yield* runtime.getModeState;
+      let lacksAuto = listed?.availableModes.some((mode) => mode.id === "auto") !== true;
+      // Configuring sends the mode once, so Auto that a session lists later is sent here.
+      if (
+        !lacksAuto &&
+        sessionLacksAutoByRuntime.get(runtime) === true &&
+        runtimePolicy.runtimeMode === "auto" &&
+        runtimePolicy.interactionMode !== "plan"
+      ) {
+        // Refused, the session goes on as one without Auto, and the next turn tries again.
+        lacksAuto = yield* runtime.setMode("auto").pipe(
+          Effect.as(false),
+          Effect.catch((cause) =>
+            Effect.logWarning("Antigravity refused a late switch to Auto", { cause }).pipe(
+              Effect.as(true),
+            ),
+          ),
+        );
+      }
+      sessionLacksAutoByRuntime.set(runtime, lacksAuto);
+      const modeState = yield* runtime.getModeState;
+      yield* Effect.annotateCurrentSpan({
+        "antigravity.requested_runtime_mode": runtimePolicy.runtimeMode,
+        "antigravity.session_mode": modeState?.currentModeId ?? "unknown",
+        "antigravity.session_modes": modeState?.availableModes.map((mode) => mode.id).join() ?? "",
+      });
+    }),
+    sessionNotice: ({ runtime, runtimePolicy }) =>
+      runtimePolicy.runtimeMode === "auto" &&
+      runtimePolicy.interactionMode !== "plan" &&
+      sessionLacksAutoByRuntime.get(runtime) === true
+        ? {
+            title: "Antigravity didn't offer Auto for this session.",
+            description:
+              "Workspace edits and simple read-only commands still run. Everything else will ask.",
+          }
+        : undefined,
     requiresRuntimeRestartForPolicy: (previous, next, context) => {
       const enteringPlan = next.interactionMode === "plan";
       const state =
@@ -531,6 +574,8 @@ export function makeAntigravityAcpAdapterFlavor(
         planReadOnlySandbox:
           context !== undefined &&
           verifiedPlanReadOnlySandboxByRuntime.get(context.runtime) === true,
+        sessionLacksAuto:
+          context !== undefined && sessionLacksAutoByRuntime.get(context.runtime) === true,
       }),
     approvalOptions: antigravityApprovalOptions,
     approvalPresentation: antigravityApprovalPresentation,

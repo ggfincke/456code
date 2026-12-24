@@ -40,6 +40,7 @@ import * as ManagedProjectFolders from "../../../project/ManagedProjectFolders.t
 import * as Repositories from "../../../sourceControl/SourceControlRepositoryService.ts";
 import * as GitVcsDriver from "../../../vcs/GitVcsDriver.ts";
 import * as ServerSettings from "../../../serverSettings.ts";
+import * as ProviderInstanceRegistry from "../../../provider/ProviderInstanceRegistry.ts";
 import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
 import * as DateTime from "effect/DateTime";
 import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
@@ -637,11 +638,14 @@ const launchesThread = McpToolAccess.startsThreads(
           : runtimeMode;
       if (!replaying) {
         const providers = yield* (yield* ProviderRegistry.ProviderRegistry).getProviders;
+        const instances = yield* ProviderInstanceRegistry.ProviderInstanceRegistry;
         startedRuntimeMode = yield* resolveRuntimeMode(startedRuntimeMode, input.runtimeMode, {
           modelSelection,
           supportedRuntimeModes: providers.find(
             (provider) => provider.instanceId === modelSelection.instanceId,
           )?.supportedRuntimeModes,
+          resolvesAutoPerSession: (yield* instances.getInstance(modelSelection.instanceId))
+            ?.resolvesAutoPerSession,
         });
       }
       const result = yield* ThreadMessageIntake.launchThread({
@@ -833,9 +837,12 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
           held: undefined,
         });
         // A mode this provider does not offer steps down, so the thread shows what it runs in.
+        const instances = yield* ProviderInstanceRegistry.ProviderInstanceRegistry;
         const offeredMode = yield* resolveRuntimeMode(runtimeMode, undefined, {
           modelSelection: input.modelSelection,
           supportedRuntimeModes: provider?.supportedRuntimeModes,
+          resolvesAutoPerSession: (yield* instances.getInstance(instanceId))
+            ?.resolvesAutoPerSession,
         });
         const imports = yield* ThreadImportService.ThreadImportService;
         const bundle = input.bundle;

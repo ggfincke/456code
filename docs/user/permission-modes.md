@@ -19,7 +19,7 @@ Subagents delegated from a **Plan** thread stay read-only and refuse file edits.
 
 With Gemini 4 Neon in **Plan** under **Auto** or **Full access**, the read-only sandbox also includes Git repositories registered in active projects on the same host and their linked worktrees. This includes delegated tasks. Switching to Build removes that extra access.
 
-Environment links can limit a remote child's permissions. If a provider doesn't offer a saved or inherited mode, 456code uses the closest supported mode below it. For example, Coral runs **Auto** as **Auto-accept edits**. An explicit request to delegate with an unsupported mode fails.
+Environment links can limit a remote child's permissions. If a provider doesn't offer a saved or inherited mode, 456code uses the closest supported mode below it. For example, Coral runs **Auto** as **Auto-accept edits**. Antigravity threads stay on **Auto**, and each session uses it when offered. An explicit request to delegate with an unsupported mode fails.
 
 ## Remembering 456code tool approvals
 
@@ -39,7 +39,7 @@ When an agent below **Full access** opens a PR using 456code's built-in pull req
 
 Providers enforce permissions differently, and some read-only actions proceed even in **Supervised**:
 
-- **Auto mode**: Supported by Codex, Claude and some Antigravity accounts. With Antigravity accounts that lack Auto, a saved Auto selection uses **Auto-accept edits**. OpenCode can still ask about commands and edits in Auto.
+- **Auto mode**: Supported by Codex, Claude and some Antigravity accounts. When an Antigravity session doesn't offer Auto, a Build thread on Auto shows a notice. It still reads files, edits the workspace and runs simple read-only commands such as `git status` without asking. Other commands ask, and so do edits outside the workspace or to Git's own files, such as `.git/config`. In **Plan**, every command asks. OpenCode can still ask about commands and edits in Auto.
 - **Claude**: In **Auto**, asks about actions its review leaves open (unavailable if disabled in Claude settings or by the model). In **Full access**, Claude's own settings can still require approval or block dangerous removals. While an approval is pending, typing a reply declines it with feedback directly to that agent or subagent.
 - **Codex**: In **Full access**, skips dangerous-command prompts, though managed network restrictions can still prompt unless commands were allowed for the session.
   Codex offers only the modes your organization's `requirements.toml` or device management allows. If it rules out `danger-full-access`, **Full access** is unavailable and a thread already set to it runs in **Supervised**; if it also rules out `read-only`, pick a mode Codex offers. This covers sandbox requirements only, not approval-policy requirements, and when Codex can't report its requirements every mode stays offered.

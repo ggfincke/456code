@@ -45,8 +45,12 @@ and permission claims match what the protocol can enforce.
   subagent capabilities the provider lacks so orchestration degrades cleanly (for example, portable
   context handoff for forks). A capability left enabled that fails at runtime is a bug.
 - **Never emulate missing permission modes.** Expose only modes the provider enforces natively; do
-  not fake a mode by auto-answering approvals in T3. Stored and inherited modes step down to the
-  closest supported mode within the caller's limit. Reject explicit unsupported delegation modes.
+  not fake a mode by auto-answering its approvals in T3. Stored and inherited modes step down to the
+  closest supported mode within the caller's limit, except Auto on Antigravity, where only the live
+  session knows whether it is offered: the thread stays on Auto, and T3 answers a session without it
+  by at most auto-accept-edits plus the read-only command rule. Edits to a Git folder, under any name
+  or through a link, still ask there, because its config names programs that any `git status` runs,
+  T3's own included. Reject explicit unsupported delegation modes.
   Pass native approval and question option IDs through unchanged, and ensure every request can be
   declined.
 - **Hide plan mode unless it produces proposed-plan cards.**

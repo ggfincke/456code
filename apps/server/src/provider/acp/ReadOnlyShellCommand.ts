@@ -30,7 +30,6 @@ const ANY_ARGS = new Set([
   "readlink",
   "realpath",
   "stat",
-  "test",
   "tr",
   "true",
   "wc",
@@ -499,6 +498,9 @@ function isReadOnlyCommand({
       );
     case "find":
       return !args.some((arg) => FIND_ACTIONS.has(arg));
+    case "test":
+      // Bash expands a quoted array subscript here, so `test -v 'a[$(cmd)]'` runs `cmd`.
+      return !args.some((arg) => arg === "-v" || arg === "-R");
     case "sort":
       // GNU accepts clustered short flags and abbreviated long ones, e.g. `-uo` and `--o`.
       return !args.some(

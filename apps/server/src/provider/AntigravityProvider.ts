@@ -282,13 +282,18 @@ const RUNTIME_MODES_WITHOUT_AUTO = [
   "full-access",
 ] as const;
 
-/** Offer Auto only when the session advertises agy's own reviewer. */
+/**
+ * Offer Auto only when the session advertises agy's own reviewer. A session resumed before the
+ * network is up leaves out its modes or models, which says nothing about the account.
+ */
 function antigravityRuntimeModes(
   sessionSetupResult: AcpSessionRuntime.AcpSessionRuntimeStartResult["sessionSetupResult"],
-): ReadonlyArray<RuntimeMode> {
-  return parseSessionModeState(sessionSetupResult)?.availableModes.some(
-    (mode) => mode.id === "auto",
-  )
+): ReadonlyArray<RuntimeMode> | undefined {
+  const modeState = parseSessionModeState(sessionSetupResult);
+  if (!modeState || buildAntigravityModelsFromSession(sessionSetupResult).length === 0) {
+    return undefined;
+  }
+  return modeState.availableModes.some((mode) => mode.id === "auto")
     ? ["approval-required", "auto-accept-edits", "auto", "full-access"]
     : RUNTIME_MODES_WITHOUT_AUTO;
 }
@@ -625,7 +630,7 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
     const before = yield* SubscriptionRef.get(metadata);
     const supportsTextGeneration = yield* options.supportsTextGeneration;
     const updatedAt = DateTime.formatIso(yield* DateTime.now);
-    const supportedRuntimeModes = antigravityRuntimeModes(started.sessionSetupResult);
+    const reportedRuntimeModes = antigravityRuntimeModes(started.sessionSetupResult);
     const sessionEmail = yield* readAccountEmail;
     const accountChanged = isOtherAccount(before.draft, sessionEmail);
     if (accountChanged) yield* resetUsage;
@@ -634,9 +639,14 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
         state.authRevision !== before.authRevision &&
         state.draft.auth.status === "unauthenticated"
       ) {
-        return [supportedRuntimeModes, state] as const;
+        return [reportedRuntimeModes, state] as const;
       }
       const { message: _previousMessage, ...draft } = state.draft;
+      const models = buildAntigravityModelsFromSession(started.sessionSetupResult, thinkingLevels, {
+        defaultModel: defaultModelSlug,
+        authoritative,
+        supportsAudioInput,
+      });
       const email = state.authRevision === before.authRevision ? sessionEmail : draft.auth.email;
       const workspaces = draft.workspaceSnapshots ?? [];
       const workspace = cwd ? workspaces.find((entry) => entry.cwd === cwd) : undefined;
@@ -659,12 +669,8 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
             ...(email && !draft.usageLimits?.needsUsageAccess ? { email } : {}),
           },
           checkedAt: updatedAt,
-          models: buildAntigravityModelsFromSession(started.sessionSetupResult, thinkingLevels, {
-            defaultModel: defaultModelSlug,
-            authoritative,
-            supportsAudioInput,
-          }),
-          supportedRuntimeModes,
+          models: models.length > 0 ? models : draft.models,
+          supportedRuntimeModes: reportedRuntimeModes ?? draft.supportedRuntimeModes,
           supportsTextGeneration,
           ...(isOtherAccount(draft, email) ? { usageLimits: undefined } : {}),
           ...(cwd
@@ -712,7 +718,7 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
           }),
         )
       : storeSession;
-    yield* rememberRuntimeModes(previousModes, supportedRuntimeModes);
+    if (reportedRuntimeModes) yield* rememberRuntimeModes(previousModes, reportedRuntimeModes);
     if (!accountChanged && (!before.draft.usageLimits || before.draft.usageLimits.unavailable)) {
       yield* refreshUsage();
     }
@@ -778,31 +784,27 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
     yield* resetUsage;
     if (!settings.enabled) return;
     const updatedAt = DateTime.formatIso(yield* DateTime.now);
-    const previousModes = yield* SubscriptionRef.modify(metadata, (state) => [
-      state.draft.supportedRuntimeModes,
-      {
-        authRevision: state.authRevision + 1,
-        supportsAudioInput: false,
-        draft: {
-          ...state.draft,
-          auth: {
-            status: "unauthenticated",
-            ...(usesCredentials ? options.auth : {}),
-          },
-          status: "warning",
-          message: signInMessage,
-          checkedAt: updatedAt,
-          models: [],
-          slashCommands: [],
-          skills: [],
-          workspaceSnapshots: [],
-          supportedRuntimeModes: RUNTIME_MODES_WITHOUT_AUTO,
-          supportsTextGeneration: false,
-          usageLimits: undefined,
+    // The modes stay: signing out says nothing about Auto, and the next session reports its own.
+    yield* SubscriptionRef.update(metadata, (state): AntigravityProviderState => ({
+      authRevision: state.authRevision + 1,
+      supportsAudioInput: false,
+      draft: {
+        ...state.draft,
+        auth: {
+          status: "unauthenticated",
+          ...(usesCredentials ? options.auth : {}),
         },
-      } satisfies AntigravityProviderState,
-    ]);
-    yield* rememberRuntimeModes(previousModes, RUNTIME_MODES_WITHOUT_AUTO);
+        status: "warning",
+        message: signInMessage,
+        checkedAt: updatedAt,
+        models: [],
+        slashCommands: [],
+        skills: [],
+        workspaceSnapshots: [],
+        supportsTextGeneration: false,
+        usageLimits: undefined,
+      },
+    }));
     // Enrichment keeps published limits, so only a health check removes the old account's.
     yield* Deferred.await(republish).pipe(
       Effect.flatten,

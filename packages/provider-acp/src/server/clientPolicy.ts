@@ -255,6 +255,41 @@ function acpMutationStaysInWorkspace(
   return true;
 }
 
+function acpFolderHoldsGitHead(folder: string): boolean {
+  try {
+    return !NodeFS.lstatSync(NodePath.join(folder, "HEAD")).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * True unless every changed path is clear of Git's own folders, whose config names programs that
+ * `git status` runs. Such a folder can have any name or be reached by a link, but it always holds
+ * a HEAD.
+ */
+export function acpChangeMayTouchGitFolder(
+  runtimePolicy: AcpRuntimePolicy,
+  changedPaths: AcpChangedPaths,
+): boolean {
+  if (changedPaths === "unknown") return true;
+  return changedPaths.some((changedPath) => {
+    const resolved = resolveAcpPermissionPath(changedPath, runtimePolicy.cwd);
+    const canonicalPath =
+      resolved === undefined ? undefined : acpCanonicalPathForContainment(resolved);
+    if (canonicalPath === undefined) return true;
+    const names = canonicalPath.toLowerCase().split(NodePath.sep);
+    if (names.includes(".git") || names.at(-1) === "head") return true;
+    let folder = canonicalPath;
+    while (!acpFolderHoldsGitHead(folder)) {
+      const parent = NodePath.dirname(folder);
+      if (parent === folder) return false;
+      folder = parent;
+    }
+    return true;
+  });
+}
+
 function acpOperationDisposition(
   runtimePolicy: AcpRuntimePolicy,
   operation: AcpPolicyOperation,

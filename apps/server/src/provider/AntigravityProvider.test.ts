@@ -372,19 +372,14 @@ it.layer(layerTest)("Antigravity provider snapshots", (it) => {
       expect(yield* supportedModes).toEqual(withoutAuto);
       yield* harness.provider.onSessionStarted(startedWithAuto);
       yield* harness.provider.onSignedOut;
-      expect(yield* supportedModes).toEqual(withoutAuto);
       const withAuto: ReadonlyArray<RuntimeMode> = [
         "approval-required",
         "auto-accept-edits",
         "auto",
         "full-access",
       ];
-      expect(yield* Ref.get(harness.savedRuntimeModes)).toEqual([
-        withAuto,
-        withoutAuto,
-        withAuto,
-        withoutAuto,
-      ]);
+      expect(yield* supportedModes).toEqual(withAuto);
+      expect(yield* Ref.get(harness.savedRuntimeModes)).toEqual([withAuto, withoutAuto, withAuto]);
 
       // A restart offers what the last session advertised before any session starts.
       const restarted = yield* makeHarness({ rememberedRuntimeModes: withAuto });
