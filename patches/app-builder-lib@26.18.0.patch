@@ -1,8 +1,8 @@
-diff --git a/out/targets/nsis/NsisTarget.js b/out/targets/nsis/NsisTarget.js
-index 8a3462b185b078a260483635e6d774e2ece6e269..105778c145ab63a26444179215c643a7f22148a0 100644
---- a/out/targets/nsis/NsisTarget.js
-+++ b/out/targets/nsis/NsisTarget.js
-@@ -366,7 +366,9 @@ class NsisTarget extends core_1.Target {
+diff --git i/out/targets/nsis/NsisTarget.js w/out/targets/nsis/NsisTarget.js
+index 89b2dc8f7d728973ee3cfcc959d06137efa36071..e05feb7539c3c60c4fb665bd91025e74469b84bc 100644
+--- i/out/targets/nsis/NsisTarget.js
++++ w/out/targets/nsis/NsisTarget.js
+@@ -463,7 +463,9 @@ class NsisTarget extends core_1.Target {
          await this.executeMakensis(defines, commands, sharedHeader + (await this.computeFinalScript(script, false, archs)));
          // http://forums.winamp.com/showthread.php?p=3078545
          // TODO: remove workaround when wine is fully upgraded to 11
@@ -13,10 +13,10 @@ index 8a3462b185b078a260483635e6d774e2ece6e269..105778c145ab63a26444179215c643a7
              try {
                  await nsisUtil_1.UninstallerReader.exec(installerPath, uninstallerPath);
              }
-diff --git a/templates/nsis/include/allowOnlyOneInstallerInstance.nsh b/templates/nsis/include/allowOnlyOneInstallerInstance.nsh
-index 7d08e55f5ddf70e51ebd965803d001561bca6d71..d26a9ddd9e3496f60f44d466aab7385872aa65d2 100644
---- a/templates/nsis/include/allowOnlyOneInstallerInstance.nsh
-+++ b/templates/nsis/include/allowOnlyOneInstallerInstance.nsh
+diff --git i/templates/nsis/include/allowOnlyOneInstallerInstance.nsh w/templates/nsis/include/allowOnlyOneInstallerInstance.nsh
+index 7d08e55f5ddf70e51ebd965803d001561bca6d71..b2c978cf090eb55ebc1fc383a943598d3f001ea7 100644
+--- i/templates/nsis/include/allowOnlyOneInstallerInstance.nsh
++++ w/templates/nsis/include/allowOnlyOneInstallerInstance.nsh
 @@ -2,6 +2,9 @@
      !include "nsProcess.nsh"
  !endif
@@ -127,10 +127,10 @@ index 7d08e55f5ddf70e51ebd965803d001561bca6d71..d26a9ddd9e3496f60f44d466aab73858
            Quit
          ${else}
            Goto loop
-diff --git a/templates/nsis/installSection.nsh b/templates/nsis/installSection.nsh
+diff --git i/templates/nsis/installSection.nsh w/templates/nsis/installSection.nsh
 index 053772f55ca6ece52f0a34c4fa0f05c9a5f07bd2..3f603a3719be36ed3a9fb96bb2f3aacea54352ff 100644
---- a/templates/nsis/installSection.nsh
-+++ b/templates/nsis/installSection.nsh
+--- i/templates/nsis/installSection.nsh
++++ w/templates/nsis/installSection.nsh
 @@ -49,6 +49,12 @@ ${if} $isTryToKeepShortcuts == "true"
    ${endIf}
  ${endif}
