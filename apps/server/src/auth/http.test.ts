@@ -283,7 +283,7 @@ it.effect("reports expired and revoked sessions on 401 without revealing unverif
       credentialFailureReason: "session_revoked",
     });
 
-    yield* TestClock.adjust("31 days");
+    yield* TestClock.adjust("181 days");
     const expiredReply = yield* ticket(`Bearer ${expired.token}`);
     expect(expiredReply.status).toBe(401);
     expect(expiredReply.body).toMatchObject({
