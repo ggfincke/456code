@@ -28,6 +28,7 @@ import {
 import * as FileSystem from "effect/FileSystem";
 import * as DocumentText from "../../../provider/DocumentText.ts";
 import * as ServerConfig from "../../../config.ts";
+import * as ProviderInstanceRegistry from "../../../provider/ProviderInstanceRegistry.ts";
 import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
 import * as ServerSettings from "../../../serverSettings.ts";
 import * as ThreadImportService from "../../../orchestration-v2/ThreadImportService.ts";
@@ -226,6 +227,7 @@ const ThreadLaunchTool = Tool.make("t3_thread_launch", {
     ServerConfig.ServerConfig,
     ServerSettings.ServerSettingsService,
     ProviderRegistry.ProviderRegistry,
+    ProviderInstanceRegistry.ProviderInstanceRegistry,
     DocumentText.DocumentText,
     Digest.Digest,
   ],
@@ -243,6 +245,7 @@ const ThreadImportTool = Tool.make("t3_thread_import", {
     ...shared.dependencies,
     ThreadImportService.ThreadImportService,
     ProviderRegistry.ProviderRegistry,
+    ProviderInstanceRegistry.ProviderInstanceRegistry,
     HandoffImport.HandoffImport,
     ManagedProjectFolders.ManagedProjectFolders,
     GitVcsDriver.GitVcsDriver,

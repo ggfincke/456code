@@ -30,6 +30,8 @@ import {
 } from "../antigravityAuthSupport.ts";
 import * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
 import {
+  acpChangedPathsOfToolCall,
+  acpChangeMayTouchGitFolder,
   acpPermissionDisposition,
   unknownRecord,
   type AcpRuntimePolicy,
@@ -440,8 +442,24 @@ function isAntigravitySandboxedCommand(request: EffectAcpSchema.RequestPermissio
 export function antigravityPermissionDisposition(
   policy: AcpRuntimePolicy,
   request: EffectAcpSchema.RequestPermissionRequest,
-  options?: { readonly planReadOnlySandbox?: boolean },
-) {
+  options?: {
+    readonly planReadOnlySandbox?: boolean;
+    /** The live session does not list agy's own Auto, so agy asks before everything. */
+    readonly sessionLacksAuto?: boolean;
+  },
+): ReturnType<typeof acpPermissionDisposition> {
+  // Plan's sandbox arms without Auto, so only a session that offers Auto may skip its prompts.
+  if (
+    options?.sessionLacksAuto === true &&
+    policy.runtimeMode === "auto" &&
+    policy.interactionMode === "plan"
+  ) {
+    return antigravityPermissionDisposition(
+      { ...policy, runtimeMode: "auto-accept-edits" },
+      request,
+      options,
+    );
+  }
   const disposition = acpPermissionDisposition(policy, request);
   if (disposition === "deny") return "deny";
   const unreviewed = policy.approvalPolicy === undefined || policy.approvalPolicy === "never";
@@ -480,8 +498,27 @@ export function antigravityPermissionDisposition(
   ) {
     return "allow";
   }
+  if (policy.runtimeMode !== "auto") return disposition;
+  // Dropping the overrides keeps an approval policy or sandbox from allowing more than edits here.
+  // Edits to Git's own folders ask, because T3 and the read-only rule run Git unasked.
+  if (
+    options?.sessionLacksAuto === true &&
+    unreviewed &&
+    hasAllowOnce &&
+    !acpChangeMayTouchGitFolder(policy, acpChangedPathsOfToolCall(request.toolCall))
+  ) {
+    return acpPermissionDisposition(
+      {
+        ...policy,
+        runtimeMode: "auto-accept-edits",
+        approvalPolicy: undefined,
+        sandboxPolicy: undefined,
+      },
+      request,
+    );
+  }
   // agy's Auto has already reviewed what it sends; the user decides unless the sandbox forbids it.
-  return policy.runtimeMode === "auto" ? "ask" : disposition;
+  return "ask";
 }
 
 /** The runtime mode an Antigravity session mode grants; the inverse of `antigravityPermissionMode`. */

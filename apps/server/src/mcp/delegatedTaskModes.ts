@@ -31,6 +31,7 @@ function interactionModeRank(mode: ProviderInteractionMode): number {
  * The mode a child runs at: the one asked for, never broader than its parent's.
  * An inherited mode the target provider does not offer steps down to the
  * broadest one it does; an explicitly requested one is refused instead.
+ * Inherited Auto stays when only the child's own session can tell if it is offered.
  */
 export function resolveRuntimeMode(
   parentMode: RuntimeMode,
@@ -38,6 +39,7 @@ export function resolveRuntimeMode(
   target?: {
     readonly modelSelection: ModelSelection;
     readonly supportedRuntimeModes: ReadonlyArray<RuntimeMode> | undefined;
+    readonly resolvesAutoPerSession?: boolean | undefined;
   },
 ): Effect.Effect<RuntimeMode, OrchestratorMcpFailure> {
   const inherited = requested === undefined || requested === "inherit";
@@ -49,6 +51,9 @@ export function resolveRuntimeMode(
         message: `Child runtime mode ${resolved} is broader than parent mode ${parentMode}.`,
       }),
     );
+  }
+  if (inherited && resolved === "auto" && target?.resolvesAutoPerSession === true) {
+    return Effect.succeed(resolved);
   }
   const supported = target?.supportedRuntimeModes;
   if (!inherited && supported?.length && !supported.includes(resolved)) {

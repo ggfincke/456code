@@ -1370,6 +1370,7 @@ export const AntigravityDriver: ProviderDriver<
       accentColor,
       enabled,
       snapshot: provider.snapshot,
+      resolvesAutoPerSession: true,
       readsProjectRepositoriesInPlan: (model) =>
         /^gemini-4-neon(?:-(?:low|medium|high))?$/.test(model),
       snapshotForCwd: (cwd) =>

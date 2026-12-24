@@ -171,8 +171,18 @@ export const layerFromProjectStore: Layer.Layer<
               }),
             ),
           ));
+        const offeredMode = compatibleRuntimeMode(input.thread.runtimeMode, supportedRuntimeModes);
+        const runtimeMode =
+          input.thread.runtimeMode === "auto" && instance?.resolvesAutoPerSession === true
+            ? "auto"
+            : offeredMode;
+        yield* Effect.annotateCurrentSpan({
+          "orchestration_v2.thread_id": input.thread.id,
+          "orchestration_v2.thread_runtime_mode": input.thread.runtimeMode,
+          "orchestration_v2.resolved_runtime_mode": runtimeMode,
+        });
         const policy = {
-          runtimeMode: compatibleRuntimeMode(input.thread.runtimeMode, supportedRuntimeModes),
+          runtimeMode,
           interactionMode: input.thread.interactionMode,
           cwd,
           ...(maxRuntimeMode === undefined ? {} : { maxRuntimeMode }),
@@ -186,7 +196,7 @@ export const layerFromProjectStore: Layer.Layer<
             worktreePath: input.thread.worktreePath,
             includeProjectRepositories:
               policy.interactionMode === "plan" &&
-              (policy.runtimeMode === "auto" || policy.runtimeMode === "full-access") &&
+              (offeredMode === "auto" || offeredMode === "full-access") &&
               instance?.readsProjectRepositoriesInPlan?.(input.modelSelection.model) === true,
           })
           .pipe(
