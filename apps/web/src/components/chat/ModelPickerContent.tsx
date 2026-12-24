@@ -55,7 +55,9 @@ import { ModelEsque } from "./providerIconUtils";
 import { isCommandPaletteOpen } from "../../commandPaletteBus";
 import { useOwnerWindow } from "../../lib/ownerWindow";
 import { registerModelPickerContent } from "../../modelPickerVisibility";
-import { primaryServerKeybindingsAtom } from "../../state/server";
+import { primaryServerKeybindingsAtom, serverEnvironment } from "../../state/server";
+import { resolveTopFavoriteModelSelection } from "../../modelSelection";
+import { appAtomRegistry } from "~/rpc/atomRegistry";
 import {
   modelPickerJumpCommandForIndex,
   modelPickerJumpIndexFromCommand,
@@ -63,6 +65,7 @@ import {
   shortcutLabelForCommand,
 } from "../../keybindings";
 import {
+  readEnvironmentSettings,
   useEnvironmentModelPreferences,
   useToggleEnvironmentModelFavorite,
   useUpdateEnvironmentModelPreferences,
@@ -945,9 +948,18 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
     const favoriteByKey = new Map(
       favorites.map((fav) => [providerModelKey(fav.provider, fav.model), fav]),
     );
+    const nextFavorites = nextKeys.flatMap((key) => favoriteByKey.get(key) ?? []);
+    const topFavorite =
+      props.environmentId &&
+      resolveTopFavoriteModelSelection(
+        nextFavorites,
+        readEnvironmentSettings(props.environmentId),
+        appAtomRegistry.get(serverEnvironment.providersValueAtom(props.environmentId)) ?? [],
+      );
     setPendingFavoriteKeys(nextKeys);
     void updateModelPreferences({
-      favorites: nextKeys.flatMap((key) => favoriteByKey.get(key) ?? []),
+      favorites: nextFavorites,
+      ...(topFavorite ? { defaultModelSelection: topFavorite } : {}),
     }).then((result) => {
       if (result?._tag !== "Success") setPendingFavoriteKeys(null);
     });
