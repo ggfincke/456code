@@ -218,6 +218,7 @@ import {
   undoComposerDraftMergeState,
   updateComposerDraftSettings,
 } from "./use-composer-drafts";
+import { rememberModelOptions, withRememberedModelOptions } from "./use-model-option-memory";
 
 const DRAFT: ComposerDraft = {
   text: "hello",
@@ -508,6 +509,17 @@ describe("mobile composer drafts", () => {
     }
     h.update({ modelSelection: { ...pick, options: pick.options!.toReversed() } });
     expect(appAtomRegistry.get(composerDraftsAtom)[key]).toBeUndefined();
+  });
+
+  it("remembers no Coral options for other threads", () => {
+    const instanceId = ProviderInstanceId.make("coral");
+    const model = "qwen3.8:27b";
+    const options = [{ id: "coral.contextProfile", value: "small" }];
+    rememberModelOptions(instanceId, model, options);
+    expect(appAtomRegistry.get(modelOptionMemoryAtom)).toEqual({});
+    // saved by an earlier version of the app
+    appAtomRegistry.set(modelOptionMemoryAtom, { [instanceId]: { [model]: options } });
+    expect(withRememberedModelOptions({ instanceId, model })).toEqual({ instanceId, model });
   });
 
   it("drops chips and records for attachments a replace no longer keeps", () => {

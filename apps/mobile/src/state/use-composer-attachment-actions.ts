@@ -3,7 +3,11 @@ import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { useMessages, msg } from "gt-react-native";
 import { useRef } from "react";
 
-import { PROVIDER_SEND_TURN_MAX_ATTACHMENTS, type ServerConfig } from "@t3tools/contracts";
+import {
+  PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
+  type ModelSelection,
+  type ServerConfig,
+} from "@t3tools/contracts";
 import { clampFileAttachmentUploadBytes } from "@t3tools/client-runtime/state/attachments";
 import { nextPastedTextFileName } from "@t3tools/client-runtime/text-paste";
 import { imageMimeType } from "@t3tools/shared/image";
@@ -27,7 +31,13 @@ import {
 } from "./use-composer-drafts";
 import { startComposerDraftOperation } from "./composerDraftOperations";
 import { loadResizeImageAttachments } from "./preferences";
+import { useThreadSelection } from "./use-thread-selection";
+import { resolveThreadModelSelection } from "../lib/modelOptions";
 import type { AttachPreviewFile } from "../lib/mediaActionsSource";
+
+export const CORAL_TEXT_ONLY = msg(
+  "Coral supports text only. Choose another model to attach files.",
+);
 
 export function useComposerAttachmentActions(props: {
   readonly draftKey: string | null;
@@ -35,10 +45,25 @@ export function useComposerAttachmentActions(props: {
   readonly locked?: boolean;
   /** A queued message being edited keeps its attachments outside the draft. */
   readonly existingAttachmentNames?: ReadonlyArray<string>;
+  /** The new task screen's resolved pick. A thread's own pick comes from its draft and shell. */
+  readonly modelSelection?: ModelSelection | null;
 }) {
   const m = useMessages();
+  const { selectedThread } = useThreadSelection();
   const reservedNames = useRef(new Map<string, Set<string>>());
   const capabilities = props.serverConfig?.environment.capabilities;
+  const refusesAttachments = (key: string) => {
+    const selection =
+      props.modelSelection ??
+      getComposerDraftSnapshot(key).modelSelection ??
+      (selectedThread ? resolveThreadModelSelection(props.serverConfig, selectedThread) : null);
+    const provider = props.serverConfig?.providers.find(
+      (candidate) => candidate.instanceId === selection?.instanceId,
+    );
+    if (provider?.driver !== "coral") return false;
+    Dialog.alert(m(msg("Attachments unavailable")), m(CORAL_TEXT_ONLY));
+    return true;
+  };
   const append = async (
     key: string,
     signal: AbortSignal,
@@ -79,7 +104,7 @@ export function useComposerAttachmentActions(props: {
   };
   const onPickDraftMedia = async (source: ComposerMediaSource) => {
     const key = props.draftKey;
-    if (!key || props.locked) return;
+    if (!key || props.locked || refusesAttachments(key)) return;
     const insertion = captureComposerDraftInsertion(key);
     await withDraftOperation(key, async (signal) => {
       const result = await pickComposerMedia({
@@ -97,7 +122,7 @@ export function useComposerAttachmentActions(props: {
   };
   const onPickDraftFiles = async () => {
     const key = props.draftKey;
-    if (!key || props.locked) return;
+    if (!key || props.locked || refusesAttachments(key)) return;
     const maxBytes = capabilities?.fileAttachments?.maxUploadBytes;
     if (maxBytes === undefined) {
       Dialog.alert(
@@ -122,7 +147,7 @@ export function useComposerAttachmentActions(props: {
   };
   const onNativePasteImages = async (uris: ReadonlyArray<string>) => {
     const key = props.draftKey;
-    if (!key || props.locked || !uris.length) return false;
+    if (!key || props.locked || !uris.length || refusesAttachments(key)) return false;
     const insertion = captureComposerDraftInsertion(key);
     return withDraftOperation(key, async (signal) => {
       try {
@@ -147,7 +172,7 @@ export function useComposerAttachmentActions(props: {
   };
   const onAttachPreviewFile: AttachPreviewFile = async (loadFile) => {
     const key = props.draftKey;
-    if (!key || props.locked) return;
+    if (!key || props.locked || refusesAttachments(key)) return;
     const maxBytes = capabilities?.fileAttachments?.maxUploadBytes;
     const insertion = captureComposerDraftInsertion(key);
     await withDraftOperation(key, async (signal) => {
@@ -187,7 +212,7 @@ export function useComposerAttachmentActions(props: {
   };
   const onNativePasteText = async (paste: ComposerTextPaste) => {
     const key = props.draftKey;
-    if (!key || props.locked) return false;
+    if (!key || props.locked || refusesAttachments(key)) return false;
     const maxBytes = capabilities?.fileAttachments?.maxUploadBytes;
     if (maxBytes === undefined) return false;
     // Names still being written are reserved until the draft holds them (or drops them).

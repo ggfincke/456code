@@ -6,6 +6,7 @@ import {
   type UsageProviderKind,
   type UsageSummary,
 } from "@t3tools/contracts";
+import { modelShare, sortModels } from "@t3tools/shared/usageBreakdown";
 import {
   isCostUnknown,
   isModelCostUnknown,
@@ -18,7 +19,6 @@ import {
 import { describe, expect, it } from "vite-plus/test";
 
 import { buildPeriodColumns } from "./UsageProviderChart.tsx";
-import { modelShare, sortModels } from "./usageBreakdown.ts";
 import { rankProvidersByMetric } from "./usageProviders.ts";
 
 function makeBucket(overrides: Partial<UsageBucket> = {}): UsageBucket {

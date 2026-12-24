@@ -61,6 +61,15 @@ import type { EnvironmentUsageStatus } from "@t3tools/client-runtime/state/usage
 import { useUsage } from "../../state/usage";
 import { useAtomCommand } from "../../state/use-atom-command";
 import {
+  cacheCoverageNote,
+  modelShare,
+  nextModelSort,
+  sortModels,
+  summarizeCacheInput,
+  type ModelSort,
+  type ModelSortColumn,
+} from "@t3tools/shared/usageBreakdown";
+import {
   enumerateDays,
   enumerateHourStarts,
   formatCount,
@@ -107,14 +116,8 @@ import { UsageShareBar } from "./UsageShareBar";
 import {
   breakdownHourLabel,
   costTypeSegments,
-  hasIncompleteCacheCoverage,
-  modelShare,
-  nextModelSort,
-  sortModels,
   speedCostSegments,
   tokenTypeSegments,
-  type ModelSort,
-  type ModelSortColumn,
 } from "./usageBreakdown";
 import {
   METRIC_OPTIONS,
@@ -720,36 +723,16 @@ function UsageOverview({
   const rankedProviders = rankProvidersByMetric(activeProviders, merged.providers, metric);
   const providerTotalsByKind = new Map(merged.providers.map((entry) => [entry.provider, entry]));
   const allUsageUnpriced = isUsageCostUnknown(merged);
-  const incompleteCache = hasIncompleteCacheCoverage(merged.cacheCoverage);
-  const observedUncachedInput = Math.max(
-    0,
-    merged.uncachedInputTokens - merged.cacheCoverage.unknownInputTokens,
-  );
+  const cacheInput = summarizeCacheInput(merged);
   const cachedInputDisplay =
-    merged.cacheCoverage.completeRecords === 0 &&
-    merged.cacheCoverage.unknownRecords > 0 &&
-    merged.cachedInputTokens === 0
+    cacheInput.cachedInputTokens === null
       ? gt`Unknown`
-      : merged.cacheCoverage.partialRecords > 0 && merged.cachedInputTokens > 0
-        ? `${formatTokens(merged.cachedInputTokens, locale)}+`
-        : formatTokens(merged.cachedInputTokens, locale);
+      : `${formatTokens(cacheInput.cachedInputTokens, locale)}${cacheInput.cachedIsLowerBound ? "+" : ""}`;
   const uncachedInputDisplay =
-    merged.cacheCoverage.unknownInputTokens > 0 &&
-    observedUncachedInput === 0 &&
-    merged.cacheCoverage.completeRecords === 0 &&
-    merged.cacheCoverage.partialRecords === 0
+    cacheInput.uncachedInputTokens === null
       ? gt`Unknown`
-      : formatTokens(observedUncachedInput, locale);
-  const cacheCoverageNote =
-    !incompleteCache || merged.records === 0
-      ? null
-      : merged.cacheCoverage.unknownInputTokens > 0 && merged.cacheCoverage.partialRecords > 0
-        ? gt`Cache split unknown for ${{ tokens: formatTokens(merged.cacheCoverage.unknownInputTokens, locale) }} input tokens (${{ unknown: formatCount(merged.cacheCoverage.unknownRecords, locale) }}/${{ total: formatCount(merged.records, locale) }} turns); ${{ partial: formatCount(merged.cacheCoverage.partialRecords, locale) }} partial.`
-        : merged.cacheCoverage.unknownInputTokens > 0
-          ? gt`Cache split unknown for ${{ tokens: formatTokens(merged.cacheCoverage.unknownInputTokens, locale) }} input tokens (${{ unknown: formatCount(merged.cacheCoverage.unknownRecords, locale) }}/${{ total: formatCount(merged.records, locale) }} turns).`
-          : merged.cacheCoverage.partialRecords > 0
-            ? gt`Cached input is a lower bound (${{ complete: formatCount(merged.cacheCoverage.completeRecords, locale) }}/${{ total: formatCount(merged.records, locale) }} turns with complete cache data).`
-            : null;
+      : formatTokens(cacheInput.uncachedInputTokens, locale);
+  const coverageNote = cacheCoverageNote(merged, m, locale);
 
   return (
     <div aria-busy={loadingPartial} className="flex flex-col gap-6">
@@ -957,8 +940,8 @@ function UsageOverview({
             }
           />
         </dl>
-        {cacheCoverageNote !== null ? (
-          <p className="text-xs text-muted-foreground">{cacheCoverageNote}</p>
+        {coverageNote !== null ? (
+          <p className="text-xs text-muted-foreground">{coverageNote}</p>
         ) : null}
       </section>
 

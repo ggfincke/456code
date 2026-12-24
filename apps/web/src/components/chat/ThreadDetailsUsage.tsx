@@ -33,7 +33,11 @@ import { useClientSettings, usePrimarySettings } from "../../hooks/useSettings";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { EMPTY_SERVER_PROVIDERS, serverEnvironment } from "../../state/server";
 import { useEnvironmentScope } from "../../state/session";
-import type { ContextWindowSnapshot } from "@t3tools/client-runtime/state/context-window";
+import {
+  formatContextWindowTokens,
+  type ContextWindowSnapshot,
+} from "@t3tools/client-runtime/state/context-window";
+import type { CoralHistoryCompactionItem } from "@t3tools/client-runtime/state/coral-session";
 import type {
   CoralLivePhaseInput,
   CoralProviderThreadLike,
@@ -41,7 +45,6 @@ import type {
 import { resolveProvidersForCwd } from "@t3tools/client-runtime/providerSkills";
 import type { ComposerThreadTarget } from "../../composerDraftStore";
 import { useFormattingLocale } from "../../i18n/I18nProvider";
-import { formatContextWindowTokens } from "../../lib/contextWindow";
 import { cn } from "../../lib/utils";
 import { formatUpcomingTimestamp } from "../../timestampFormat";
 import { providerClients } from "../settings/providerDriverMeta";
@@ -62,7 +65,6 @@ import {
   poolSources,
   resolveThreadDetailsLimits,
   resolveThreadHttpQuotas,
-  type CoralHistoryCompactionItem,
 } from "./ThreadDetailsUsage.logic";
 
 const LegacyCollapsedLimitGroups = Schema.Array(Schema.String);
@@ -86,6 +88,8 @@ export interface ThreadDetailsUsageInput {
   readonly providerTurns?: readonly OrchestrationV2ProviderTurn[] | undefined;
   readonly providerThread?: CoralProviderThreadLike | null | undefined;
   readonly coralLivePhaseInput?: CoralLivePhaseInput | null | undefined;
+  /** False while the connection or thread detail is catching up. */
+  readonly coralFresh?: boolean | undefined;
   readonly coralCompact?: { readonly disabled: boolean; readonly run: () => void };
   readonly coralCompactionHistory?: readonly CoralHistoryCompactionItem[] | undefined;
 }

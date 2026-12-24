@@ -18,6 +18,8 @@ export function ComposerAttachmentButton(props: {
   readonly disabled?: boolean;
   readonly size?: "regular" | "large";
   readonly supportsFiles?: boolean;
+  /** Shown in the menu in place of its choices. */
+  readonly unavailableReason?: string | null;
   readonly children?: ReactNode;
   readonly onPickMedia: (source: ComposerMediaSource) => Promise<void>;
   readonly onPickFiles?: () => Promise<void>;
@@ -32,6 +34,7 @@ export function ComposerAttachmentButton(props: {
       accessibilityRole="button"
       accessibilityState={{ disabled: props.disabled }}
       className="size-[44px] shrink-0 items-center justify-center rounded-full active:opacity-70 disabled:opacity-50"
+      style={props.unavailableReason ? { opacity: 0.5 } : undefined}
       disabled={props.disabled}
     >
       <SymbolView
@@ -59,10 +62,20 @@ export function ComposerAttachmentButton(props: {
           accessible
           accessibilityLabel={label}
           accessibilityRole="button"
-          actions={actions.map((action) => ({
-            ...action,
-            title: m(action.title),
-          }))}
+          actions={
+            props.unavailableReason
+              ? [
+                  {
+                    id: "unavailable",
+                    title: props.unavailableReason,
+                    attributes: { disabled: true },
+                  },
+                ]
+              : actions.map((action) => ({
+                  ...action,
+                  title: m(action.title),
+                }))
+          }
           onPressAction={({ nativeEvent }) => {
             if (nativeEvent.event === "camera") {
               void props.onPickMedia({ captureMedia });

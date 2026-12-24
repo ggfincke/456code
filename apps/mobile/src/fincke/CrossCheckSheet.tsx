@@ -14,7 +14,7 @@ import type { StaticScreenProps } from "@react-navigation/native";
 import { useNavigation } from "@react-navigation/native";
 import * as Effect from "effect/Effect";
 import { AsyncResult } from "effect/reactivity";
-import { useGT } from "gt-react-native";
+import { useGT, useMessages } from "gt-react-native";
 import { useRef, useState } from "react";
 import { View } from "react-native";
 
@@ -24,9 +24,15 @@ import * as Dialog from "../components/ui/Dialog";
 import { ThreadSettingsPickerScreen } from "../features/threads/ThreadSettingsSheet";
 import { prepareTurnAttachments } from "../lib/attachmentUpload";
 import { uploadedComposerContext } from "../lib/composerContext";
-import { buildModelOptions, groupByProvider, serverConfigForCwd } from "../lib/modelOptions";
+import {
+  buildModelOptions,
+  groupByProvider,
+  serverConfigForCwd,
+  withoutCoralOptions,
+} from "../lib/modelOptions";
 import { resolveProviderOptionDescriptors } from "../lib/providerOptions";
 import { scopedThreadKey } from "../lib/scopedEntities";
+import { coralSendRefusal } from "../state/coral-send";
 import { mobilePreferencesAtom, saveMobilePreferences } from "../state/preferences";
 import { uploadComposerAttachmentShared } from "../state/composer-attachment-uploads";
 import {
@@ -49,6 +55,7 @@ export type CrossCheckSheetParams = {
 
 export function CrossCheckSheet({ route }: StaticScreenProps<CrossCheckSheetParams>) {
   const gt = useGT();
+  const m = useMessages();
   const navigation = useNavigation();
   const { environmentId, threadId, run } = route.params;
   const threadKey = scopedThreadKey(environmentId, threadId);
@@ -69,7 +76,7 @@ export function CrossCheckSheet({ route }: StaticScreenProps<CrossCheckSheetPara
     selectedThreadCwd,
   );
   const lastChecker = AsyncResult.isSuccess(preferences)
-    ? preferences.value.crossCheckModel
+    ? preferences.value.crossCheckModel && withoutCoralOptions(preferences.value.crossCheckModel)
     : undefined;
   const offered = buildModelOptions(
     serverConfig,
@@ -102,6 +109,20 @@ export function CrossCheckSheet({ route }: StaticScreenProps<CrossCheckSheetPara
       );
       return;
     }
+    const refusal = coralSendRefusal(
+      {
+        config: serverConfig,
+        selection,
+        runtimeMode: mode,
+        attachmentCount: attachments.length,
+        text: command?.note ?? "",
+      },
+      m,
+    );
+    if (refusal !== null) {
+      Dialog.alert(gt`Cross-check not started`, refusal);
+      return;
+    }
     startingRef.current = true;
     const started = await settlePromise(async () => {
       const prepared = await Effect.runPromise(
@@ -114,7 +135,7 @@ export function CrossCheckSheet({ route }: StaticScreenProps<CrossCheckSheetPara
         }),
       );
       if (prepared.status !== "ready") return false;
-      void savePreferences({ crossCheckModel: selection });
+      void savePreferences({ crossCheckModel: withoutCoralOptions(selection) });
       return startCrossCheck(
         {
           environmentId,

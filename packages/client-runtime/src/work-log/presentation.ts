@@ -21,6 +21,7 @@ import { formatConjunctionList } from "@t3tools/client-runtime/list-format";
 import { resolveMediaSource } from "@t3tools/client-runtime/media-source";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import { viewedImagePreviewPath } from "@t3tools/shared/mediaPreview";
+import { truncate } from "@t3tools/shared/String";
 import { formatTokens } from "@t3tools/shared/usageFormat";
 import {
   classifyToolActivity,
@@ -63,11 +64,11 @@ export function toolItemForDisplay(item: OrchestrationV2TurnItem): Orchestration
 
 type CompactionLabelItem = Pick<
   Extract<OrchestrationV2TurnItem, { type: "compaction" }>,
-  "status" | "beforeTokenCount" | "afterTokenCount"
+  "status" | "beforeTokenCount" | "afterTokenCount" | "driver" | "summary"
 >;
 
 export function contextCompactionTokenCounts(
-  item: CompactionLabelItem,
+  item: Omit<CompactionLabelItem, "driver" | "summary">,
   locale?: string,
 ): { readonly before: string; readonly after: string } | null {
   if (
@@ -83,6 +84,26 @@ export function contextCompactionTokenCounts(
   };
 }
 
+const CORAL_SUMMARIZED =
+  /^History summarized (automatically|manually) \(~(\d+) to ~(\d+) tokens\)$/;
+
+function coralCompactionLabel(summary: string, resolve: M, locale?: string): string {
+  const notice = truncate(summary.replace(/\s+/g, " "), 120);
+  if (notice === "Context trimmed to recent history (message limit reached)")
+    return resolve(msg("Context trimmed to recent history (message limit reached)"));
+  if (notice === "Context trimmed to recent history (summarization unavailable)")
+    return resolve(msg("Context trimmed to recent history (summarization unavailable)"));
+  const summarized = CORAL_SUMMARIZED.exec(notice);
+  if (summarized === null) return notice;
+  const before = formatTokens(Number(summarized[2]), locale);
+  const after = formatTokens(Number(summarized[3]), locale);
+  return resolve(
+    summarized[1] === "manually"
+      ? msg`History summarized manually (~${{ before }} to ~${{ after }} tokens)`
+      : msg`History summarized automatically (~${{ before }} to ~${{ after }} tokens)`,
+  );
+}
+
 export function contextCompactionLabel(
   item: CompactionLabelItem,
   resolve: M = mSource,
@@ -92,6 +113,9 @@ export function contextCompactionLabel(
   if (item.status === "cancelled" || item.status === "interrupted")
     return resolve(msg("Context compaction stopped"));
   if (isOrchestrationV2WorkActive(item.status)) return resolve(msg("Compacting context"));
+  // coral sends a short notice here, other providers send the whole compaction summary
+  if (item.driver === "coral" && item.status === "completed" && item.summary?.trim())
+    return coralCompactionLabel(item.summary, resolve, locale);
   const tokens = contextCompactionTokenCounts(item, locale);
   return tokens
     ? resolve(

@@ -414,6 +414,38 @@ function addAcpUsage(
 
 const encodeWrapper = Schema.encodeSync(Schema.fromJsonString(Schema.String));
 
+// coral's mid-reply updates leave out the prompt budget and last reply, so keep the last ones
+export function acpCarriedCoralUsage(
+  usage: ThreadTokenUsageSnapshot,
+  previous: ThreadTokenUsageSnapshot | undefined,
+): ThreadTokenUsageSnapshot {
+  const coral = usage.coral;
+  const last = previous?.coral;
+  if (!coral?.turn || last?.generation !== coral.generation || last.model !== coral.model)
+    return usage;
+  // a context profile change keeps the generation, so the budget must also match the window
+  const budget =
+    coral.budget ?? (last.budget?.contextWindow === usage.maxTokens ? last.budget : undefined);
+  const lastReply = coral.lastReply ?? last.lastReply;
+  // these three explain the budget's window and arrive with it
+  const { native, capSource, profile } = last;
+  return {
+    ...usage,
+    coral: {
+      ...(budget === undefined
+        ? {}
+        : {
+            ...(native === undefined ? {} : { native }),
+            ...(capSource === undefined ? {} : { capSource }),
+            ...(profile === undefined ? {} : { profile }),
+          }),
+      ...coral,
+      ...(budget === undefined ? {} : { budget }),
+      ...(lastReply === undefined ? {} : { lastReply }),
+    },
+  };
+}
+
 // The last cumulative observation survives a rejected prompt RPC. Never add
 // it to the response, which would count the same model calls twice.
 function observedUsage(
@@ -8553,7 +8585,12 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                   revision: detail.revision,
                 });
                 const { wrapperBytes: _untrusted, ...observed } = detail;
-                usage = yield* withWrapperEstimate(sessionId, { ...usage, coral: observed });
+                // compaction deletes this entry, so a budget from before it cannot return. carry after
+                // the estimate, since delivered instructions are only recorded once the prompt settles
+                usage = acpCarriedCoralUsage(
+                  yield* withWrapperEstimate(sessionId, { ...usage, coral: observed }),
+                  (yield* Ref.get(contextUsageBySessionId)).get(sessionId),
+                );
                 if (active && detail.changes) active.coralChanges = detail.changes;
                 if (active && detail.turn) {
                   active.sessionSample = { ...observed, lastReply: undefined };

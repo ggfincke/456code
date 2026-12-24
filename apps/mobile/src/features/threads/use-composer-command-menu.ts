@@ -153,6 +153,8 @@ export function buildComposerSlashCommandItems(
     /** Offered only where the provider has no command or skill of that name. */
     readonly offersFanOut?: boolean;
     readonly allowInteractionMode?: boolean;
+    /** Coral compacts on `/compact` but does not list it as a command. */
+    readonly offersCoralCompact?: boolean;
     readonly selectedProviderStatus: Pick<
       ServerProvider,
       "driver" | "slashCommands" | "showInteractionModeToggle"
@@ -253,7 +255,15 @@ export function buildComposerSlashCommandItems(
       description: resolve(msg("Start a fresh session")),
     });
   }
-  for (const command of input.selectedProviderStatus?.slashCommands ?? []) {
+  const providerCommands = input.selectedProviderStatus?.slashCommands ?? [];
+  const compactMissing =
+    input.offersCoralCompact && !providerCommands.some((command) => command.name === "compact");
+  for (const command of compactMissing
+    ? [
+        ...providerCommands,
+        { name: "compact", description: resolve(msg("Shorten earlier history to free up space")) },
+      ]
+    : providerCommands) {
     const normalizedCommand = command.name.toLowerCase();
     if (
       !normalizedCommand.includes(query) &&
@@ -393,6 +403,7 @@ export function useComposerCommandMenu({
   offersCrossCheck = false,
   offersConsultation = false,
   offersFanOut = false,
+  offersCoralCompact = false,
 }: {
   readonly draftMessage: string;
   readonly ownerKey: string | null;
@@ -427,6 +438,7 @@ export function useComposerCommandMenu({
   readonly offersCrossCheck?: boolean;
   readonly offersConsultation?: boolean;
   readonly offersFanOut?: boolean;
+  readonly offersCoralCompact?: boolean;
 }) {
   const gt = useGT();
   const messages = useMessages();
@@ -552,6 +564,7 @@ export function useComposerCommandMenu({
               (skill) => isFanOutName(skill.name) && isProviderSkillUserInvocable(skill),
             ) &&
             !providerCommands.some((command) => isFanOutName(command.name)),
+          offersCoralCompact,
           allowInteractionMode: onUpdateInteractionMode !== undefined,
           selectedProviderStatus: selectedProviderStatus
             ? { ...selectedProviderStatus, slashCommands: providerCommands }

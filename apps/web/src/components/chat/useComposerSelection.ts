@@ -7,7 +7,7 @@ import {
   lookupThreadModelSettings,
 } from "@t3tools/shared/coralModelSettings";
 import { createModelSelection, normalizeSelectionOptions } from "@t3tools/shared/model";
-import { useMessages } from "gt-react";
+import { getLocale, useMessages } from "gt-react";
 import { type Dispatch, type SetStateAction, useContext } from "react";
 import type { ComposerThreadTarget, DraftSessionState } from "../../composerDraftStore";
 import { useStableCallback } from "../../hooks/useStableCallback";
@@ -26,7 +26,10 @@ import { useNavigate } from "@tanstack/react-router";
 import { environmentProjects } from "../../state/projects";
 import { environmentThreadDetails } from "../../state/threads";
 import { stackedThreadToast, toastManager } from "../ui/toast";
-import { formatCoralModelFitWarning, getCoralModelFitMismatch } from "./coralModelFit";
+import {
+  formatCoralModelFitWarning,
+  getCoralModelFitMismatch,
+} from "@t3tools/client-runtime/state/coral-model-fit";
 import { resolveAppModelSelectionForInstance } from "../../modelSelection";
 import {
   draftModelSelectionApplies,
@@ -345,7 +348,7 @@ export function useComposerSelection(input: ComposerSelectionInput) {
         toastManager.add(
           stackedThreadToast({
             type: "warning",
-            ...formatCoralModelFitWarning(coralModelFitMismatch, messages),
+            ...formatCoralModelFitWarning(coralModelFitMismatch, messages, getLocale()),
           }),
         );
         if (options?.focusComposer !== false) scheduleComposerFocus();

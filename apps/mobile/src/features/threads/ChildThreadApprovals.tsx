@@ -17,13 +17,19 @@ import { useEnvironmentScope } from "../../state/session";
 import { ScrollView, View } from "react-native";
 import Animated, { useAnimatedStyle, type DerivedValue } from "react-native-reanimated";
 import { AppText } from "../../components/ui/AppText";
+import { scopedThreadKey } from "../../lib/scopedEntities";
 import { childThreadApprovalsAtom, threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
+import {
+  isAnsweredElsewhere,
+  showAnsweredElsewhere,
+} from "../../state/use-selected-thread-requests";
 import { PendingApprovalCard } from "./PendingApprovalCard";
 
-function ChildApproval({ entry }: { entry: ChildThreadApproval }) {
+function ChildApproval({ entry, parentKey }: { entry: ChildThreadApproval; parentKey: string }) {
   const gt = useGT();
-  const mode = childApprovalMode(entry, useMessages());
+  const m = useMessages();
+  const mode = childApprovalMode(entry, m);
   const canRespond = useEnvironmentScope(entry.thread.environmentId, AuthOrchestrationOperateScope);
   const respond = useAtomCommand(threadEnvironment.respondToApproval, { reportFailure: false });
   const [responding, setResponding] = useState(false);
@@ -38,6 +44,7 @@ function ChildApproval({ entry }: { entry: ChildThreadApproval }) {
       </AppText>
       <PendingApprovalCard
         environmentId={entry.thread.environmentId}
+        threadRef={entry.thread}
         canOperateThread={canRespond}
         approval={entry.approval}
         respondingApprovalId={responding ? entry.approval.requestId : null}
@@ -49,6 +56,11 @@ function ChildApproval({ entry }: { entry: ChildThreadApproval }) {
             environmentId: entry.thread.environmentId,
             input: { threadId: entry.thread.threadId, requestId, decision },
           });
+          if (isAnsweredElsewhere(result, requestId)) {
+            // still responding, so the buttons stay off until the update removes this card.
+            showAnsweredElsewhere(parentKey, requestId, m);
+            return result;
+          }
           if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
             const failure = squashAtomCommandFailure(result);
             setError(
@@ -81,7 +93,7 @@ export function ChildThreadApprovals({
 }) {
   const approvals = useAtomValue(childThreadApprovalsAtom(threadRef));
   const heightStyle = useAnimatedStyle(() => ({ maxHeight: Math.min(320, maxHeight.value / 2) }));
-  if (approvals.length === 0) return null;
+  if (threadRef === null || approvals.length === 0) return null;
   return (
     <Animated.View style={heightStyle} className="overflow-hidden">
       <ScrollView keyboardShouldPersistTaps="handled" nestedScrollEnabled style={{ flexShrink: 1 }}>
@@ -93,6 +105,7 @@ export function ChildThreadApprovals({
               entry.approval.requestId,
             ])}
             entry={entry}
+            parentKey={scopedThreadKey(threadRef.environmentId, threadRef.threadId)}
           />
         ))}
       </ScrollView>

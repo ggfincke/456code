@@ -53,6 +53,7 @@ function makeProviderThread(
 
 function makeLivePhaseInput(overrides: Partial<CoralLivePhaseInput> = {}): CoralLivePhaseInput {
   return {
+    fresh: true,
     isWorking: false,
     isSendBusy: false,
     isCompacting: false,
@@ -204,6 +205,8 @@ describe("deriveCoralPromptSpace", () => {
     "returns $expectedStatus ($name)",
     ({ providerThread, hasPriorActivity, selectedModel, expectedStatus, expectedModel }) => {
       const state = deriveCoralPromptSpace({
+        replying: false,
+        fresh: true,
         providerThread,
         selectedModel,
         hasPriorActivity,
@@ -269,6 +272,8 @@ describe("deriveCoralPromptSpace", () => {
         }),
       });
       const state = deriveCoralPromptSpace({
+        replying: false,
+        fresh: true,
         providerThread,
         selectedModel: defaultModel,
         hasPriorActivity: true,
@@ -623,5 +628,46 @@ describe("deriveCoralLivePhase", () => {
     readonly expected: ReturnType<typeof deriveCoralLivePhase>;
   }>)("$name -> $expected", ({ overrides, expected }) => {
     expect(deriveCoralLivePhase(makeLivePhaseInput(overrides))).toBe(expected);
+  });
+
+  it("shows no activity and no budget for a running thread that is only cached", () => {
+    expect(
+      deriveCoralLivePhase(
+        makeLivePhaseInput({ fresh: false, isWorking: true, activeRunStatus: "running" }),
+      ),
+    ).toBeNull();
+    expect(
+      deriveCoralPromptSpace({
+        fresh: false,
+        replying: false,
+        providerThread: makeProviderThread(),
+        selectedModel: defaultModel,
+        hasPriorActivity: true,
+        unsent: estimateCoralUnsentAdditions({ baseDraft: EMPTY_CORAL_DRAFT_INPUT }),
+      }),
+    ).toMatchObject({ status: "not_current", budget: null });
+  });
+
+  it("keeps the budget from before a reply only while that reply runs", () => {
+    const midTurn = {
+      fresh: true,
+      providerThread: makeProviderThread({
+        coral: makeCoralInsights({
+          turn: { inputTokens: 500, outputTokens: 20, partial: false, cachePartial: false },
+        }),
+      }),
+      selectedModel: defaultModel,
+      hasPriorActivity: true,
+      unsent: estimateCoralUnsentAdditions({ baseDraft: EMPTY_CORAL_DRAFT_INPUT }),
+    };
+    expect(deriveCoralPromptSpace({ ...midTurn, replying: true })).toMatchObject({
+      status: "ready",
+      beforeReply: true,
+      budget: { savedPromptTokens: 10_000 },
+    });
+    expect(deriveCoralPromptSpace({ ...midTurn, replying: false })).toMatchObject({
+      status: "budget_unavailable",
+      budget: null,
+    });
   });
 });

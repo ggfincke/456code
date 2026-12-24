@@ -9,9 +9,11 @@ import { msg, type M, mSource } from "gt-react-native";
 import type {
   ModelCapabilities,
   ModelSelection,
+  OrchestrationV2ThreadModelSettings,
   ProjectId,
   RuntimeMode,
   ServerConfig as T3ServerConfig,
+  ServerProviderModelCoral,
 } from "@t3tools/contracts";
 import {
   isManagedDriverAllowed,
@@ -19,9 +21,15 @@ import {
   isRetiredProviderDriver,
   resolveReportedProviderEnabled,
 } from "@t3tools/contracts";
-import { normalizeSelectionOptions } from "@t3tools/shared/model";
+import {
+  canonicalizeCoralOptionSelections,
+  lookupThreadModelSettings,
+  stripCoralModelOptions,
+} from "@t3tools/shared/coralModelSettings";
+import { createModelSelection, normalizeSelectionOptions } from "@t3tools/shared/model";
 import { resolveModelShortName } from "@t3tools/client-runtime/provider-clients";
 import { resolveProvidersForCwd } from "@t3tools/client-runtime/providerSkills";
+import { isCoralHostedModel } from "@t3tools/client-runtime/state/coral-usage";
 import { resolveUnstartedThreadModelSelection } from "@t3tools/client-runtime/state/unstarted-thread-model";
 
 /** The contracts `disallowedProviderMessage` English, as translatable sentences. */
@@ -30,6 +38,12 @@ function disallowedProviderText(m: M, organization: string | undefined, label: s
     ? m(msg`Your organization policy does not allow the ${{ label }} provider.`)
     : m(msg`${{ organization }}'s policy does not allow the ${{ label }} provider.`);
 }
+
+/** what Coral reports about a model, with the state of the backend that lists it */
+export type CoralModelDetails = ServerProviderModelCoral & {
+  readonly unavailableReason?: string;
+};
+
 export type ModelOption = {
   readonly key: string;
   /** The catalog slug. `selection.model` can be a saved alias of it; hide and favorite by slug. */
@@ -54,6 +68,7 @@ export type ModelOption = {
   readonly isRetired?: boolean;
   readonly isHidden?: boolean;
   readonly capabilities: ModelCapabilities | null;
+  readonly coral?: CoralModelDetails;
   readonly selection: ModelSelection;
   readonly providerUpdateRequired?: ProviderUpdateRequired;
   readonly providerSubProviders?: T3ServerConfig["providers"][number]["subProviders"];
@@ -180,6 +195,35 @@ export function findSelectedModel(
   );
 }
 
+function coralModelDetails(
+  provider: T3ServerConfig["providers"][number] | undefined,
+  model: T3ServerConfig["providers"][number]["models"][number] | undefined,
+): CoralModelDetails | undefined {
+  if (provider?.driver !== "coral" || !model) return undefined;
+  const backend = provider.subProviders?.find(({ name }) => name === model.subProvider);
+  if (!model.coral && !backend?.stale && !backend?.unavailableReason) return undefined;
+  return {
+    ...model.coral,
+    ...(backend?.stale ? { stale: true } : {}),
+    ...(backend?.unavailableReason ? { unavailableReason: backend.unavailableReason } : {}),
+  };
+}
+
+/**
+ * drops options the model no longer offers. Coral's stay as saved, since its catalog can still be
+ * loading, and an empty list stays empty: it is the user's reset to automatic
+ */
+export function normalizeModelSelection(
+  selection: ModelSelection,
+  driver: string | undefined,
+  capabilities: ModelCapabilities | null | undefined,
+): ModelSelection {
+  if (driver !== "coral") return normalizeSelectionOptions(selection, driver, capabilities);
+  return selection.options?.length
+    ? { ...selection, options: canonicalizeCoralOptionSelections(selection.options) ?? [] }
+    : selection;
+}
+
 /** Require explicit projectId or null so omissions cannot bypass project provider disablement. */
 export function isModelSelectionUnavailable(
   config: T3ServerConfig | null | undefined,
@@ -277,7 +321,7 @@ export function resolveSelectableModelSelection(
     isProviderEnabledForProject(config, provider, projectId) &&
     provider.installed &&
     provider.auth.status !== "unauthenticated"
-    ? normalizeSelectionOptions(
+    ? normalizeModelSelection(
         selection,
         driver,
         findSelectedModel(provider, selection.model)?.capabilities,
@@ -305,12 +349,18 @@ export function resolveNewTaskModelSelection(input: {
   readonly stickySelection: ModelSelection | null;
   readonly modelOptions: ReadonlyArray<ModelOption>;
 }): ModelSelection | null {
+  // a hosted Coral model costs money, so only the user picks one
+  const usable = input.modelOptions.filter(
+    (option) =>
+      !option.isUnavailable &&
+      !(option.providerDriver === "coral" && isCoralHostedModel(option.selection.model)),
+  );
   return (
     input.draftSelection ??
     input.defaultSelection ??
     input.stickySelection ??
-    input.modelOptions.find((option) => option.isDefault && !option.isUnavailable)?.selection ??
-    input.modelOptions.find((option) => !option.isUnavailable)?.selection ??
+    usable.find((option) => option.isDefault)?.selection ??
+    usable[0]?.selection ??
     null
   );
 }
@@ -345,6 +395,39 @@ export function withStoredThreadModelOptions(
       ? stored
       : selection;
   return normalizeSelectionOptions(pick, option.providerDriver, option.capabilities);
+}
+
+/** Coral options belong to the thread they were set in, so another thread starts without them */
+export function withoutCoralOptions(selection: ModelSelection): ModelSelection {
+  return createModelSelection(
+    selection.instanceId,
+    selection.model,
+    stripCoralModelOptions(selection.options),
+  );
+}
+
+/**
+ * a Coral pick with the options this thread saved for that exact model. Without any the pick has no
+ * `options`, so the server restores what it saved; an empty list would clear them
+ */
+export function withSavedCoralThreadOptions(input: {
+  readonly pick: ModelSelection;
+  readonly draftSelection: ModelSelection | undefined;
+  readonly threadSelection: ModelSelection;
+  readonly modelSettings: OrchestrationV2ThreadModelSettings | undefined;
+}): ModelSelection {
+  const { instanceId, model } = input.pick;
+  const isPicked = (selection: ModelSelection | undefined) =>
+    selection?.instanceId === instanceId && selection.model === model;
+  if (input.draftSelection && isPicked(input.draftSelection)) {
+    return normalizeModelSelection(input.draftSelection, "coral", null);
+  }
+  const options =
+    lookupThreadModelSettings(input.modelSettings, instanceId, model) ??
+    (isPicked(input.threadSelection)
+      ? canonicalizeCoralOptionSelections(input.threadSelection.options)
+      : undefined);
+  return { instanceId, model, ...(options ? { options } : {}) };
 }
 
 // A config is replaced, never changed, when the server pushes one. Thread screens, drafts and
@@ -486,6 +569,7 @@ function computeModelOptions(
       models.sort((a, b) => (order.get(a.slug) ?? Infinity) - (order.get(b.slug) ?? Infinity));
     for (const model of models) {
       const key = `${provider.instanceId}:${model.slug}`;
+      const coral = coralModelDetails(provider, model);
       const shortName = resolveModelShortName(model, provider.driver);
       options.set(key, {
         key,
@@ -507,6 +591,7 @@ function computeModelOptions(
         ...(updateRequired ? { providerUpdateRequired: updateRequired } : {}),
         ...(provider.subProviders?.length ? { providerSubProviders: provider.subProviders } : {}),
         capabilities: model.capabilities,
+        ...(coral ? { coral } : {}),
         selection: { instanceId: provider.instanceId, model: model.slug },
       });
     }
@@ -530,7 +615,7 @@ function computeModelOptions(
     if (existing) {
       options.set(key, {
         ...existing,
-        selection: normalizeSelectionOptions(
+        selection: normalizeModelSelection(
           fallbackModelSelection,
           existing.providerDriver,
           existing.capabilities,
@@ -557,6 +642,7 @@ function computeModelOptions(
       const shortName = model
         ? resolveModelShortName(model, isProviderDriverKind(providerDriver) ? providerDriver : null)
         : undefined;
+      const coral = coralModelDetails(provider, model);
       options.set(key, {
         key,
         slug,
@@ -576,6 +662,7 @@ function computeModelOptions(
           ? { isUnavailable: true }
           : {}),
         capabilities: model?.capabilities ?? null,
+        ...(coral ? { coral } : {}),
         selection: fallbackModelSelection,
       });
     }

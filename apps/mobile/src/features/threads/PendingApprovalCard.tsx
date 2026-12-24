@@ -1,6 +1,7 @@
 // apps/mobile/src/features/threads/PendingApprovalCard.tsx
 // presents provider approvals with complete details and native touch actions
 
+import { useIsFocused } from "@react-navigation/native";
 import { Button } from "../../components/ui/Button";
 import {
   AuthSettingsWriteScope,
@@ -8,6 +9,7 @@ import {
   type ProviderApprovalDecision,
   type ProviderApprovalOption,
   type RuntimeRequestId,
+  type ScopedThreadRef,
 } from "@t3tools/contracts";
 import {
   FULL_ACCESS_OVERRIDE_QUESTION,
@@ -17,16 +19,21 @@ import {
   pushHooksApprovalRows,
 } from "@t3tools/client-runtime/state/thread-requests";
 import { T, useGT, useMessages } from "gt-react-native";
-import { useState } from "react";
-import { Pressable, ScrollView, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { AccessibilityInfo, Platform, Pressable, ScrollView, View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import type { PendingApproval } from "@t3tools/client-runtime/work-log/thread-feed";
+import { useDelayedStatus } from "../../lib/useDelayedStatus";
 import { useEnvironmentScope } from "../../state/session";
+import { readThreadIsCurrent, useThreadIsCurrent } from "../../state/thread-freshness";
+import { useThreadSelection } from "../../state/use-thread-selection";
 
 export interface PendingApprovalCardProps {
   readonly environmentId: EnvironmentId;
+  /** The thread that asked, when it is not the one on screen. */
+  readonly threadRef?: ScopedThreadRef;
   readonly canOperateThread: boolean;
   readonly approval: PendingApproval;
   readonly respondingApprovalId: RuntimeRequestId | null;
@@ -34,6 +41,23 @@ export interface PendingApprovalCardProps {
     requestId: RuntimeRequestId,
     decision: ProviderApprovalDecision,
   ) => Promise<unknown>;
+}
+
+function OutOfDateNotice({ message }: { readonly message: string }) {
+  const focused = useIsFocused();
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- tells VoiceOver, which has no live regions, why the buttons are off
+  useEffect(() => {
+    if (focused && Platform.OS === "ios")
+      AccessibilityInfo.announceForAccessibilityWithOptions(message, { queue: true });
+  }, [focused, message]);
+  return (
+    <Text
+      accessibilityLiveRegion="polite"
+      className="font-sans text-sm leading-5 text-foreground-muted"
+    >
+      {message}
+    </Text>
+  );
 }
 
 export function PendingApprovalCard(props: PendingApprovalCardProps) {
@@ -52,7 +76,26 @@ export function PendingApprovalCard(props: PendingApprovalCardProps) {
     ...new Set(options.flatMap((option) => (option.warning ? [option.warning] : []))),
   ];
   const canRespond = props.approval.responseCapability === "live";
-  const disabled = !canRespond || props.respondingApprovalId === props.approval.requestId;
+  const { selectedThreadDetailRef } = useThreadSelection();
+  const threadRef = props.threadRef ?? selectedThreadDetailRef;
+  const outOfDate = !useThreadIsCurrent(threadRef) && canRespond;
+  const outOfDateReason = gt`Reconnecting. You can answer once this is up to date.`;
+  // the buttons stop at once; the reason waits, so a quick resume does not flash it.
+  const outOfDateNotice = useDelayedStatus(
+    props.approval.requestId,
+    outOfDate ? outOfDateReason : null,
+  );
+  const disabled =
+    !canRespond || outOfDate || props.respondingApprovalId === props.approval.requestId;
+  const answering = useRef(false);
+  const respond = (decision: ProviderApprovalDecision) => {
+    // a second tap or a lost connection can beat the render that disables the buttons.
+    if (answering.current || threadRef === null || !readThreadIsCurrent(threadRef)) return;
+    answering.current = true;
+    void props.onRespond(props.approval.requestId, decision).finally(() => {
+      answering.current = false;
+    });
+  };
   const [explanationOpen, setExplanationOpen] = useState(false);
   // T3 Code's own question reads as the app asking: a plain sentence, then what it names.
   const { pushHooks } = props.approval;
@@ -151,12 +194,15 @@ export function PendingApprovalCard(props: PendingApprovalCardProps) {
                 label={option.scope === "project" ? m(PROJECT_APPROVAL_LABEL) : option.label}
                 tone={option.decision === "accept" ? "primary" : "secondary"}
                 disabled={disabled || !props.canOperateThread}
-                onPress={() => void props.onRespond(props.approval.requestId, option.decision)}
+                accessibilityHint={outOfDate ? outOfDateReason : undefined}
+                onPress={() => respond(option.decision)}
                 fullWidth
               />
             ))}
         </View>
-        {!props.canOperateThread ? (
+        {outOfDateNotice !== null ? (
+          <OutOfDateNotice message={outOfDateNotice} />
+        ) : !props.canOperateThread && !outOfDate ? (
           <Text className="font-sans text-xs text-foreground-muted">
             <T>This connection cannot respond to approvals.</T>
           </Text>

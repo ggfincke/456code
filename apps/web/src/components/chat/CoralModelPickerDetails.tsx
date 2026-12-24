@@ -1,64 +1,28 @@
 // apps/web/src/components/chat/CoralModelPickerDetails.tsx
 // renders coral window comparison, residency, and calibration provenance in the model picker
-import type {
-  ServerProviderModelCoral,
-  ServerProviderModelCoralProvenance,
-} from "@t3tools/contracts";
-import { T, useGT } from "gt-react";
+import { formatContextWindowTokens } from "@t3tools/client-runtime/state/context-window";
+import {
+  formatCoralWindowReading,
+  provenanceLabel,
+} from "@t3tools/client-runtime/state/coral-usage";
+import type { ServerProviderModelCoral } from "@t3tools/contracts";
+import { T, useGT, useMessages } from "gt-react";
 import { memo } from "react";
 
 import { useFormattingLocale } from "../../i18n/I18nProvider";
-import { formatContextWindowTokens } from "../../lib/contextWindow";
 import { formatBytes } from "../../lib/formatBytes";
 import { cn } from "../../lib/utils";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
-
-function provenanceLabel(
-  provenance: ServerProviderModelCoralProvenance | undefined,
-  gt: ReturnType<typeof useGT>,
-): string | null {
-  switch (provenance) {
-    case "measured":
-      return gt({ context: "calibration measurement state" })`Measured`;
-    case "estimated":
-      return gt({ context: "calibration measurement state" })`Estimated`;
-    case "stale":
-      return gt({ context: "calibration measurement state" })`Stale calibration`;
-    case "ignored":
-      return gt({ context: "calibration measurement state" })`Calibration ignored`;
-    case "unavailable":
-      return gt({ context: "calibration measurement state" })`Window unknown`;
-    default:
-      return null;
-  }
-}
-
-function formatCoralWindowReading(
-  coral: ServerProviderModelCoral,
-  locale: string | undefined,
-): {
-  readonly text: string;
-  readonly tone: "measured" | "estimated" | "unknown";
-} {
-  if (coral.window === undefined) {
-    return { text: "?", tone: "unknown" };
-  }
-  const formatted = formatContextWindowTokens(coral.window, locale);
-  if (coral.provenance === "measured") {
-    return { text: formatted, tone: "measured" };
-  }
-  return { text: `~${formatted}`, tone: "estimated" };
-}
 
 function buildCoralTooltipText(
   slug: string,
   coral: ServerProviderModelCoral,
   locale: string | undefined,
   gt: ReturnType<typeof useGT>,
+  provenance: string | null,
 ): string {
   const lines: string[] = [slug];
   const windowReading = formatCoralWindowReading(coral, locale);
-  const provenance = provenanceLabel(coral.provenance, gt);
   if (windowReading.tone !== "unknown") {
     lines.push(
       provenance
@@ -101,6 +65,7 @@ export const CoralModelRowDecoration = memo(function CoralModelRowDecoration(pro
   readonly coral: ServerProviderModelCoral;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const locale = useFormattingLocale();
   const hasWindowInfo =
     props.coral.window !== undefined ||
@@ -110,8 +75,8 @@ export const CoralModelRowDecoration = memo(function CoralModelRowDecoration(pro
   if (!hasWindowInfo) return null;
 
   const reading = formatCoralWindowReading(props.coral, locale);
-  const provenance = provenanceLabel(props.coral.provenance, gt);
-  const tooltip = buildCoralTooltipText(props.slug, props.coral, locale, gt);
+  const provenance = provenanceLabel(props.coral.provenance, m);
+  const tooltip = buildCoralTooltipText(props.slug, props.coral, locale, gt, provenance);
 
   return (
     <SharedTooltipTrigger
@@ -165,10 +130,11 @@ export const CoralModelDetailsBar = memo(function CoralModelDetailsBar(props: {
   readonly isSelected?: boolean | undefined;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const locale = useFormattingLocale();
   const coral = props.coral;
   const reading = coral ? formatCoralWindowReading(coral, locale) : null;
-  const provenance = provenanceLabel(coral?.provenance, gt);
+  const provenance = provenanceLabel(coral?.provenance, m);
   const nextWindowLabel = reading && reading.tone !== "unknown" ? reading.text : gt`Unknown`;
   const pinnedWindow =
     props.isSelected &&

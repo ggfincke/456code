@@ -3,12 +3,15 @@ import { getMessages, msg } from "gt-react-native";
 
 import { scopedThreadKey } from "../lib/scopedEntities";
 import { appAtomRegistry } from "./atom-registry";
+import { leavesModelToThread } from "./coral-send";
+import { serverEnvironment } from "./server";
 import {
   confirmThreadOutboxMessageQueued,
   threadOutboxRevision,
   type QueuedThreadMessage,
 } from "./thread-outbox";
 import { removeThreadOutboxMessage } from "./thread-outbox-removal";
+import { environmentThreadShells } from "./threads";
 import {
   flushComposerDrafts,
   getComposerDraftSnapshot,
@@ -58,8 +61,16 @@ export async function editPendingThreadMessage(message: QueuedThreadMessage): Pr
     } finally {
       rollback = { snapshot, merged: getComposerDraftSnapshot(draftKey) };
     }
+    // restoring the old thread model as a pick would switch a thread that has moved to Coral back
+    const leavesModel =
+      message.usesThreadModel === true &&
+      leavesModelToThread(
+        message,
+        appAtomRegistry.get(serverEnvironment.configValueAtom(message.environmentId)),
+        appAtomRegistry.get(environmentThreadShells.threadShellAtom(message)),
+      );
     updateComposerDraftSettings(draftKey, {
-      ...(message.modelSelection ? { modelSelection: message.modelSelection } : {}),
+      ...(message.modelSelection && !leavesModel ? { modelSelection: message.modelSelection } : {}),
       ...(message.runtimeMode ? { runtimeMode: message.runtimeMode } : {}),
       ...(message.interactionMode ? { interactionMode: message.interactionMode } : {}),
       ...(message.freshContext ? { freshContext: true } : {}),

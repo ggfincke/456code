@@ -1,5 +1,6 @@
 import { isCoralHostedUsageModel } from "@t3tools/contracts";
 import { T, useGT, useLocale, Var, plural, part } from "gt-react";
+import { cacheHitRate, hasIncompleteCacheCoverage } from "@t3tools/shared/usageBreakdown";
 import { formatCount, formatPercent, formatTokens, formatUsd } from "@t3tools/shared/usageFormat";
 import { isModelCostUnknown, type ModelTotals } from "@t3tools/shared/usageMerge";
 
@@ -21,10 +22,8 @@ import {
 import { UsageProviderChart, type UsageChartMetric } from "./UsageProviderChart";
 import { UsageShareBar } from "./UsageShareBar";
 import {
-  cacheHitRate,
   costPerMillionTokens,
   costTypeSegments,
-  hasIncompleteCacheCoverage,
   speedCostSegments,
   tokenTypeSegments,
 } from "./usageBreakdown";

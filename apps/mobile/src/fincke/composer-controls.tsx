@@ -1,13 +1,14 @@
 // apps/mobile/src/fincke/composer-controls.tsx
-// touch controls for the plan mode chip, reasoning, and low usage
+// touch controls for the plan mode chip, reasoning, coral quick read, and low usage
 
-import type { ProviderInteractionMode } from "@t3tools/contracts";
+import type { ProviderInteractionMode, ScopedThreadRef } from "@t3tools/contracts";
 import { Pressable } from "react-native";
 import Svg, { Circle } from "react-native-svg";
 import { ComposerToolbarRow, ComposerToolbarScroller } from "../components/ComposerToolbar";
 import { AppText as Text } from "../components/ui/AppText";
 import { SymbolView } from "../components/ui/AppSymbol";
 import { useAppearancePreferences } from "../features/settings/appearance/AppearancePreferencesProvider";
+import { CoralQuickReadChip } from "../features/threads/coral/CoralQuickRead";
 import { EffortBars, useEffortTint } from "./EffortBars";
 
 function UsageRing({ remaining }: { readonly remaining: number }) {
@@ -55,6 +56,8 @@ export function ComposerControls(props: {
     readonly disabled: boolean;
     readonly onPress: () => void;
   };
+  /** Set only while a Coral model answers an existing thread. */
+  readonly coralThreadRef?: ScopedThreadRef | null;
   readonly usage?: {
     readonly label: string;
     readonly remaining: number;
@@ -65,7 +68,7 @@ export function ComposerControls(props: {
   const effortTint = useEffortTint(props.effort?.levelId);
   // like codex, plan mode shows only while it is on; /plan turns it on & the chip turns it off
   const planMode = props.mode?.value === "plan" ? props.mode : undefined;
-  if (!planMode && !props.effort && !props.usage) return null;
+  if (!planMode && !props.effort && !props.coralThreadRef && !props.usage) return null;
   return (
     <ComposerToolbarRow
       paddingTop={0}
@@ -132,6 +135,7 @@ export function ComposerControls(props: {
             />
           </Pressable>
         ) : null}
+        {props.coralThreadRef ? <CoralQuickReadChip threadRef={props.coralThreadRef} /> : null}
         {props.usage ? (
           <Pressable
             accessibilityRole="button"

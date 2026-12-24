@@ -72,6 +72,26 @@ export function unansweredUsageAccessRequests(input: {
   );
 }
 
+/** Introduces the access question. Coral usage comes from turns 456code recorded, never system-wide. */
+export function usageAccessIntro(drivers: readonly string[], resolve: M = mSource): string {
+  if (!drivers.includes("coral")) {
+    return resolve(
+      msg("456code reads these from each agent, system-wide. Pick which agents to allow."),
+    );
+  }
+  return drivers.every((driver) => driver === "coral")
+    ? resolve(
+        msg(
+          "456code reads only turns it recorded for Coral, not personal Coral session files. Pick which instances to allow.",
+        ),
+      )
+    : resolve(
+        msg(
+          "456code reads these from each agent, system-wide, except Coral, where it reads only turns it recorded. Pick which agents to allow.",
+        ),
+      );
+}
+
 /** What usage access lets T3 Code read for an agent, as the short note beside its switch. */
 export function usageAccessReadsLabel(driver: string, resolve: M = mSource): string {
   switch (driver) {

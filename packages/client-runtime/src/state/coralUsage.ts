@@ -6,9 +6,13 @@ import type {
   OrchestrationV2ProviderTurn,
   OrchestrationV2RunStatus,
   CoralSessionInsights,
+  ServerProviderModelCoral,
+  ServerProviderModelCoralProvenance,
   ThreadTokenUsageSnapshot,
 } from "@t3tools/contracts";
+import { msg, type M, type Msg } from "gt-i18n";
 
+import { formatContextWindowTokens } from "./contextWindow.ts";
 import type { ThreadStructureTurnItem } from "./models.ts";
 
 const CORAL_BYTES_PER_TOKEN = 4;
@@ -70,6 +74,7 @@ export interface CoralUnsentEstimate {
 
 export type CoralPromptSpaceStatus =
   | "ready"
+  | "not_current"
   | "unstarted"
   | "legacy_fallback"
   | "model_mismatch"
@@ -95,12 +100,21 @@ export interface CoralResolvedBudget {
   readonly profile: string | null;
 }
 
-export interface CoralPromptSpaceState {
-  readonly status: CoralPromptSpaceStatus;
-  readonly budget: CoralResolvedBudget | null;
+export type CoralPromptSpaceState = {
   readonly unsent: CoralUnsentEstimate;
   readonly reportedModel: string | null;
-}
+} & (
+  | {
+      readonly status: "ready";
+      readonly budget: CoralResolvedBudget;
+      /** The budget was measured before the reply now running, which it does not count. */
+      readonly beforeReply: boolean;
+    }
+  | {
+      readonly status: Exclude<CoralPromptSpaceStatus, "ready">;
+      readonly budget: null;
+    }
+);
 
 export interface CoralLastReplyMetrics {
   readonly thinkingOmitted?: boolean;
@@ -149,6 +163,8 @@ export interface CoralLivePhaseTurnItem {
 }
 
 export interface CoralLivePhaseInput {
+  /** False while the connection or thread detail is catching up, so the rest may be out of date. */
+  readonly fresh: boolean;
   readonly isWorking: boolean;
   readonly isSendBusy: boolean;
   readonly isCompacting: boolean;
@@ -330,11 +346,19 @@ function promptSpaceTone(
 }
 
 export function deriveCoralPromptSpace(input: {
+  /** False while the connection or thread detail is catching up, so the rest may be out of date. */
+  readonly fresh: boolean;
+  /** A reply is running, so the budget from before it is still worth showing. */
+  readonly replying: boolean;
   readonly providerThread: CoralProviderThreadLike | null | undefined;
   readonly selectedModel: string | null | undefined;
   readonly hasPriorActivity: boolean;
   readonly unsent: CoralUnsentEstimate;
 }): CoralPromptSpaceState {
+  if (!input.fresh) {
+    return { status: "not_current", budget: null, unsent: input.unsent, reportedModel: null };
+  }
+
   const coral = input.providerThread?.contextUsage?.coral ?? null;
   const reportedModel = trimmedNonEmpty(coral?.model);
 
@@ -357,7 +381,9 @@ export function deriveCoralPromptSpace(input: {
     };
   }
 
-  const validBudget = resolveBudgetObject(coral.budget);
+  const beforeReply = coral.turn !== undefined;
+  // a turn that ended without its last update leaves a budget that misses what the turn added
+  const validBudget = beforeReply && !input.replying ? null : resolveBudgetObject(coral.budget);
   if (validBudget === null) {
     return {
       status: "budget_unavailable",
@@ -395,6 +421,7 @@ export function deriveCoralPromptSpace(input: {
       capSource: trimmedNonEmpty(coral.capSource),
       profile: trimmedNonEmpty(coral.profile),
     },
+    beforeReply,
     unsent: input.unsent,
     reportedModel,
   };
@@ -607,6 +634,7 @@ export function deriveCoralSessionTotals(input: {
 
 // awaiting input takes precedence over inference; only report loading when confirmed
 export function deriveCoralLivePhase(input: CoralLivePhaseInput): CoralLivePhase | null {
+  if (!input.fresh) return null;
   if (input.hasPendingApproval) return "awaiting_approval";
   if (input.hasPendingUserInput) return "awaiting_input";
 
@@ -674,4 +702,131 @@ export function deriveCoralLivePhase(input: CoralLivePhaseInput): CoralLivePhase
   }
 
   return "working";
+}
+
+export const LIVE_PHASE_LABEL: Record<CoralLivePhase, string | Msg> = {
+  awaiting_approval: msg("Awaiting approval"),
+  awaiting_input: msg("Awaiting input"),
+  compacting: msg("Compacting"),
+  preparing: msg("Preparing"),
+  running_tool: msg("Running tool"),
+  generating: msg("Generating"),
+  thinking: msg("Thinking"),
+  loading: msg("Loading"),
+  waiting_for_model: msg("Waiting for model"),
+  working: msg("Working"),
+};
+
+export function promptUnavailableReason(
+  status: Exclude<CoralPromptSpaceStatus, "ready">,
+  resolve: M,
+): string {
+  switch (status) {
+    case "not_current":
+      return resolve(msg("Reconnecting"));
+    case "model_mismatch":
+      return resolve(msg("Waiting for an updated estimate for the selected model."));
+    case "legacy_fallback":
+      return resolve(msg("Connected Coral session does not report prompt budget details."));
+    case "budget_unavailable":
+      return resolve(msg("Prompt budget is unavailable until the next session update."));
+    case "unstarted":
+      return resolve(msg("Send a message to measure prompt space."));
+  }
+}
+
+export function formatCapSourceLabel(capSource: string, resolve: M): string {
+  switch (capSource.toLowerCase()) {
+    case "memory":
+    case "vram":
+      return resolve(msg("Memory budget"));
+    case "config":
+    case "env":
+      return resolve(msg("Configured ceiling"));
+    case "native":
+      return resolve(msg("Model native maximum"));
+    case "hosted":
+      return resolve(msg("Hosted context ceiling"));
+    case "prompt_cap":
+    case "local_prompt_cap":
+      return resolve(msg("Local prompt cap"));
+    default:
+      return capSource;
+  }
+}
+
+const rateFormatters = new Map<string, Intl.NumberFormat>();
+
+function getRateFormatter(locale: string | undefined, digits: number): Intl.NumberFormat {
+  const key = `${locale ?? ""}:${digits}`;
+  let formatter = rateFormatters.get(key);
+  if (!formatter) {
+    formatter = new Intl.NumberFormat(locale, {
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
+      useGrouping: false,
+    });
+    rateFormatters.set(key, formatter);
+  }
+  return formatter;
+}
+
+export function formatCoralTokenRate(tokPerSec: number, locale: string | undefined): string {
+  if (!Number.isFinite(tokPerSec) || tokPerSec <= 0) return "-";
+  const digits = tokPerSec >= 100 ? 0 : 1;
+  return `${getRateFormatter(locale, digits).format(tokPerSec)} tok/s`;
+}
+
+export function formatCoralCostEstimate(
+  cost: { readonly amount: number; readonly currency: string },
+  locale: string | undefined,
+): string {
+  const currency = cost.currency.trim().toUpperCase();
+  const digits = cost.amount > 0 && cost.amount < 0.01 ? 4 : 2;
+  if (currency === "USD") {
+    return new Intl.NumberFormat(locale, {
+      style: "currency",
+      currency: "USD",
+      minimumFractionDigits: 2,
+      maximumFractionDigits: digits,
+    }).format(cost.amount);
+  }
+  return `${cost.amount.toLocaleString(locale, { maximumFractionDigits: 4 })} ${cost.currency}`;
+}
+
+export function provenanceLabel(
+  provenance: ServerProviderModelCoralProvenance | undefined,
+  resolve: M,
+): string | null {
+  switch (provenance) {
+    case "measured":
+      return resolve(msg({ context: "calibration measurement state" })`Measured`);
+    case "estimated":
+      return resolve(msg({ context: "calibration measurement state" })`Estimated`);
+    case "stale":
+      return resolve(msg({ context: "calibration measurement state" })`Stale calibration`);
+    case "ignored":
+      return resolve(msg({ context: "calibration measurement state" })`Calibration ignored`);
+    case "unavailable":
+      return resolve(msg({ context: "calibration measurement state" })`Window unknown`);
+    default:
+      return null;
+  }
+}
+
+export function formatCoralWindowReading(
+  coral: Pick<ServerProviderModelCoral, "window" | "provenance">,
+  locale: string | undefined,
+): {
+  readonly text: string;
+  readonly tone: "measured" | "estimated" | "unknown";
+} {
+  if (coral.window === undefined) {
+    return { text: "?", tone: "unknown" };
+  }
+  const formatted = formatContextWindowTokens(coral.window, locale);
+  if (coral.provenance === "measured") {
+    return { text: formatted, tone: "measured" };
+  }
+  return { text: `~${formatted}`, tone: "estimated" };
 }

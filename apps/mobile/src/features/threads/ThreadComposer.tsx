@@ -35,6 +35,7 @@ import {
   remainingPercent,
 } from "@t3tools/shared/usageLimits";
 import { limitsNotice } from "@t3tools/shared/usageLimitsCopy";
+import { isCoralAutoResetOptionId } from "@t3tools/shared/coralModelSettings";
 import { getProviderOptionCurrentLabel } from "@t3tools/shared/model";
 import {
   getPromptControlledTraits,
@@ -96,9 +97,14 @@ import {
   keptQueuedEditAttachments,
   type QueuedRunEdit,
 } from "../../state/queued-run-edit";
-import type { ComposerDocumentAttachment } from "../../lib/composerContext";
+import {
+  assistantCitationDraftWithinLimit,
+  type ComposerDocumentAttachment,
+} from "../../lib/composerContext";
 import { useProject, useProjects, useVisibleThreadShells } from "../../state/entities";
 import { useMentionableEnvironments } from "../../state/environments";
+import { CORAL_TEXT_ONLY } from "../../state/use-composer-attachment-actions";
+import { useThreadSelection } from "../../state/use-thread-selection";
 import { useLinkedEnvironments } from "../../state/peerLinks";
 import { useEnvironmentScopeDenied } from "../../state/session";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
@@ -415,6 +421,13 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
   const selectedProviderStatus =
     workspaceConfig?.providers.find((p) => p.instanceId === currentModelSelection.instanceId) ??
     null;
+  const coralSelected = selectedProviderStatus?.driver === "coral";
+  const { selectedThreadCreation, selectedThreadDetailRef } = useThreadSelection();
+  // Reading a thread before its creation is delivered would cache it as deleted.
+  const coralThreadRef =
+    coralSelected && !props.isDraft && selectedThreadCreation === null
+      ? selectedThreadDetailRef
+      : null;
   const openDraftDocument = (attachment: ComposerDocumentAttachment) => {
     Keyboard.dismiss();
     navigation.navigate("ThreadAttachment", {
@@ -431,6 +444,12 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
   const threadStructure = useQuietThreadStructure(
     threadId === null ? null : { environmentId: props.environmentId, threadId },
   );
+  const activeProviderThread =
+    coralThreadRef === null
+      ? undefined
+      : threadStructure?.projection.providerThreads.find(
+          (thread) => thread.id === threadStructure.projection.thread.activeProviderThreadId,
+        );
   // A new `$fan-out` waits for the approval; editing a queued one does not answer it.
   const fanOutConfig =
     !(props.redirectsApproval && queuedEdit === null) &&
@@ -585,6 +604,9 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     offersCrossCheck: props.offersCrossCheck === true,
     offersConsultation: props.offersConsultation === true,
     offersFanOut: fanOutConfig !== null,
+    offersCoralCompact:
+      activeProviderThread?.providerInstanceId === currentModelSelection.instanceId &&
+      activeProviderThread.contextUsage?.coral?.canCompact === true,
   });
   const composerLocked = props.interactionLocked === true || queuedEdit?.saving === true;
   const isEditorLocked = composerLocked;
@@ -819,7 +841,8 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
       : (getProviderOptionCurrentLabel(
           effortDescriptor,
           currentModelSelection,
-          props.reportedModelSelection,
+          // Coral's Auto has no entry, which must not show the last session's value.
+          isCoralAutoResetOptionId(effortDescriptor.id) ? null : props.reportedModelSelection,
         ) ?? effortDescriptor.label)
     : null;
   const effortScale = resolveEffortSlider({
@@ -1039,6 +1062,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                 }
               : undefined
           }
+          coralThreadRef={coralThreadRef}
           usage={
             tightestUsageWindow && remainingPercent(tightestUsageWindow) <= 25
               ? {
@@ -1102,6 +1126,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                 supportsFiles={
                   props.serverConfig?.environment.capabilities.fileAttachments !== undefined
                 }
+                unavailableReason={coralSelected ? messages(CORAL_TEXT_ONLY) : null}
                 onPickMedia={props.onPickDraftMedia}
                 onPickFiles={props.onPickDraftFiles}
               />
@@ -1191,16 +1216,29 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                   onPasteImagesPending={nativePasteSubmit.imagesPending}
                   onPasteText={(paste) => {
                     if (composerLocked || !ownsActiveDraft()) return;
+                    const insertion = replaceTextSelection({
+                      value: paste.value,
+                      selection: paste.selection,
+                      text: paste.text,
+                    });
                     const insertPaste = () => {
-                      const insertion = replaceTextSelection({
-                        value: paste.value,
-                        selection: paste.selection,
-                        text: paste.text,
-                      });
                       const selection = { start: insertion.cursor, end: insertion.cursor };
                       props.onChangeDraftMessage(insertion.value);
                       composerMenu.onSelectionChange(selection);
                     };
+                    if (coralSelected) {
+                      if (assistantCitationDraftWithinLimit(insertion.value)) {
+                        insertPaste();
+                        return;
+                      }
+                      // Also cancels a send that was waiting for this paste.
+                      nativePasteSubmit.beginTextPaste()(false);
+                      Dialog.alert(
+                        gt`Pasted text is too large for this message`,
+                        gt`Coral can't take it as an attachment. Paste a shorter part.`,
+                      );
+                      return;
+                    }
                     const capabilities = props.serverConfig?.environment.capabilities;
                     const advertisedMax = capabilities?.fileAttachments?.maxUploadBytes;
                     const maxBytes =

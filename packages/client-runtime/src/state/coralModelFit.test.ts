@@ -1,4 +1,4 @@
-// apps/web/src/components/chat/coralModelFit.test.ts
+// packages/client-runtime/src/state/coralModelFit.test.ts
 // verifies pre-pick and pre-send Coral context window fit checks without false blocks
 import {
   CORAL_CONTEXT_PROFILE_CONFIG_ID,
@@ -14,13 +14,14 @@ import {
   type ServerProviderModelCoral,
 } from "@t3tools/contracts";
 import { createModelSelection } from "@t3tools/shared/model";
+import { mSource } from "gt-i18n";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
   formatCoralModelFitWarning,
   getCoralModelFitMismatch,
   type CoralModelFitCheckInput,
-} from "./coralModelFit";
+} from "./coralModelFit.ts";
 
 const CORAL_DRIVER = ProviderDriverKind.make("coral");
 const CORAL_INSTANCE = ProviderInstanceId.make("coral");
@@ -174,11 +175,11 @@ describe("getCoralModelFitMismatch", () => {
       targetProfile: null,
     });
 
-    const warning = formatCoralModelFitWarning(mismatch!, undefined, "en-US");
+    const warning = formatCoralModelFitWarning(mismatch!, mSource, "en-US");
     expect(warning.title).toBe("Model context window is too small");
     expect(warning.description).toContain("8,444");
     expect(warning.description).toContain("8,192");
-    expect(warning.description).toContain("Compact now");
+    expect(warning.description).toContain("/compact");
     expect(warning.description).toContain("qwen3.6:35b");
     expect(warning.description).toContain("retry");
   });
@@ -234,7 +235,7 @@ describe("getCoralModelFitMismatch", () => {
       targetModel: "qwen3.6:35b",
       targetProfile: "safe",
     });
-    expect(formatCoralModelFitWarning(safeMismatch!, undefined, "en-US").title).toBe(
+    expect(formatCoralModelFitWarning(safeMismatch!, mSource, "en-US").title).toBe(
       "Context profile is too small for this conversation",
     );
 

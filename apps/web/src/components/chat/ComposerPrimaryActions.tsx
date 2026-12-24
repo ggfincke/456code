@@ -21,7 +21,7 @@ import {
 } from "lucide-react";
 import { useEnvironmentIdentificationMode } from "~/hooks/useSettings";
 import { useFormattingLocale } from "~/i18n/I18nProvider";
-import { formatContextWindowTokens } from "~/lib/contextWindow";
+import { formatContextWindowTokens } from "@t3tools/client-runtime/state/context-window";
 import { cn, isMacPlatform } from "~/lib/utils";
 import { FinckeStopRing } from "~/fincke/StopRing";
 import { useShortcutModifierState } from "../../shortcutModifierState";

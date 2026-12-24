@@ -107,7 +107,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { msg, T, useGT, useMessages, Var, plural, part } from "gt-react";
+import { getLocale, msg, T, useGT, useMessages, Var, plural, part } from "gt-react";
 import { flushSync } from "react-dom";
 import {
   clampCollapsedComposerCursor,
@@ -303,7 +303,10 @@ import { ArrowRightIcon, BuildingIcon, CircleAlertIcon, PlayIcon, ReplyIcon } fr
 import { Atom } from "effect/reactivity";
 import type { EnvironmentThreadStructure } from "@t3tools/client-runtime/state/shell";
 import { environmentThreadDetails } from "../../state/threads";
-import { formatCoralModelFitWarning, getCoralModelFitMismatch } from "./coralModelFit";
+import {
+  formatCoralModelFitWarning,
+  getCoralModelFitMismatch,
+} from "@t3tools/client-runtime/state/coral-model-fit";
 import { useNavigate } from "@tanstack/react-router";
 import { assistantCitationLabel } from "@t3tools/shared/assistantCitations";
 import { openAssistantCitation, sideChatParentId } from "../../lib/assistantCitationNavigation";
@@ -3032,7 +3035,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           id: "coral-model-fit",
           variant: "warning",
           icon: <CircleAlertIcon />,
-          ...formatCoralModelFitWarning(coralModelFitMismatch, m),
+          ...formatCoralModelFitWarning(coralModelFitMismatch, m, getLocale()),
         },
       ]
     : [];

@@ -5,13 +5,16 @@ import { type AppModelOption } from "../../modelSelection";
 import { RegistryContext } from "@effect/atom-react";
 import { canonicalizeCoralModelSelection } from "@t3tools/shared/coralModelSettings";
 import { createModelSelection } from "@t3tools/shared/model";
-import { useGT, useMessages } from "gt-react";
+import { getLocale, useGT, useMessages } from "gt-react";
 import { CircleAlertIcon } from "lucide-react";
 import { useContext } from "react";
 import { useComposerDraftStore } from "../../composerDraftStore";
 import { environmentThreadDetails } from "../../state/threads";
 import { stackedThreadToast, toastManager } from "../ui/toast";
-import { formatCoralModelFitWarning, getCoralModelFitMismatch } from "./coralModelFit";
+import {
+  formatCoralModelFitWarning,
+  getCoralModelFitMismatch,
+} from "@t3tools/client-runtime/state/coral-model-fit";
 import { CompactComposerControlsMenu } from "./CompactComposerControlsMenu";
 import { ComposerControl } from "./ComposerControl";
 import {
@@ -199,7 +202,7 @@ export function ComposerControlsBar(props: {
       toastManager.add(
         stackedThreadToast({
           type: "warning",
-          ...formatCoralModelFitWarning(mismatch, messages),
+          ...formatCoralModelFitWarning(mismatch, messages, getLocale()),
         }),
       );
       return;

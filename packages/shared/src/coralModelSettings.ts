@@ -6,10 +6,14 @@ import {
   type OrchestrationV2AppThread,
   type OrchestrationV2ThreadModelSettings,
   type ProviderInstanceId,
+  type ProviderOptionDescriptor,
   type ProviderOptionSelection,
 } from "@t3tools/contracts";
 import type * as DateTime from "effect/DateTime";
-import { createModelSelection } from "./model.ts";
+import {
+  buildExplicitProviderOptionSelectionsFromDescriptors,
+  createModelSelection,
+} from "./model.ts";
 
 const CORAL_THINKING_OPTION_ID = CORAL_THINKING_CONFIG_ID;
 const CORAL_CONTEXT_PROFILE_OPTION_ID = CORAL_CONTEXT_PROFILE_CONFIG_ID;
@@ -69,6 +73,30 @@ export function canonicalizeCoralOptionSelections(
     }
   }
   return result.length > 0 ? result : undefined;
+}
+
+export function resolveCoralDispatchOptions(
+  descriptors: ReadonlyArray<ProviderOptionDescriptor>,
+  selections: ReadonlyArray<ProviderOptionSelection> | null | undefined,
+): ReadonlyArray<ProviderOptionSelection> | undefined {
+  const canonical = canonicalizeCoralOptionSelections(selections);
+  if (!canonical) return undefined;
+  // Preserve explicit Coral settings before details resolve or when a saved value is unavailable,
+  // so Coral validates and rejects incompatible settings at dispatch instead of silently stripping.
+  const nonCoral = canonical.filter((option) => !isCoralModelOptionId(option.id));
+  if (nonCoral.length === 0) return canonical;
+  const normalizedNonCoral = buildExplicitProviderOptionSelectionsFromDescriptors(
+    descriptors,
+    nonCoral,
+  );
+  const keptNonCoralIds = new Set(normalizedNonCoral?.map((option) => option.id));
+  const merged = canonical.flatMap((option) => {
+    if (isCoralModelOptionId(option.id)) return [option];
+    if (!keptNonCoralIds.has(option.id)) return [];
+    const normalized = normalizedNonCoral?.find((candidate) => candidate.id === option.id);
+    return normalized ? [normalized] : [];
+  });
+  return merged.length > 0 ? merged : undefined;
 }
 
 export function canonicalizeCoralModelSelection(selection: ModelSelection): ModelSelection {

@@ -3,7 +3,7 @@ import { orderPinnedEnvironmentsFirst } from "@t3tools/client-runtime/state/pres
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { mSource, msg, useMessages } from "gt-react-native";
 import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
-import { normalizeSelectionOptions, trimMessageText } from "@t3tools/shared/model";
+import { trimMessageText } from "@t3tools/shared/model";
 import { subscribeAppActive } from "../../lib/appState";
 import { useNowMinuteMs } from "../../lib/clock";
 import type { MessageResolver } from "../../i18n/messages";
@@ -36,10 +36,12 @@ import type { ModelOption, ProviderGroup } from "../../lib/modelOptions";
 import {
   buildModelOptions,
   groupByProvider,
+  normalizeModelSelection,
   resolveDefaultableModelSelection,
   resolveNewTaskModelSelection,
   resolveSelectableModelSelection,
   serverConfigForCwd,
+  withoutCoralOptions,
 } from "../../lib/modelOptions";
 import { scopedProjectKey } from "../../lib/scopedEntities";
 import { useAtomValue } from "@effect/atom-react";
@@ -492,7 +494,7 @@ export function NewTaskFlowProvider(
   );
   const stickyModelSelection = resolveDefaultableModelSelection(
     selectedEnvironmentServerConfig,
-    storedStickyModelSelection,
+    storedStickyModelSelection && withoutCoralOptions(storedStickyModelSelection),
     selectedProject?.id ?? null,
   );
   const modelOptions = buildModelOptions(
@@ -550,7 +552,7 @@ export function NewTaskFlowProvider(
     if (!option) {
       return;
     }
-    const selection = normalizeSelectionOptions(
+    const selection = normalizeModelSelection(
       options ? { ...option.selection, options } : withRememberedModelOptions(option.selection),
       option.providerDriver,
       option.capabilities,
@@ -565,7 +567,7 @@ export function NewTaskFlowProvider(
         ? { interactionMode: DEFAULT_PROVIDER_INTERACTION_MODE }
         : {}),
     });
-    setStickyComposerModelSelection(selection);
+    setStickyComposerModelSelection(withoutCoralOptions(selection));
   };
   const setSelectedModelOptions = (options: ReadonlyArray<ProviderOptionSelection> | undefined) => {
     if (!selectedModel || !selectedProjectDraftKey) {
@@ -581,7 +583,7 @@ export function NewTaskFlowProvider(
     updateComposerDraftSettings(selectedProjectDraftKey, {
       modelSelection: nextSelection,
     });
-    setStickyComposerModelSelection(nextSelection);
+    setStickyComposerModelSelection(withoutCoralOptions(nextSelection));
   };
 
   const providerGroups = groupByProvider(modelOptions);
