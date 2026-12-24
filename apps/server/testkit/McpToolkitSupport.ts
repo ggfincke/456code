@@ -26,6 +26,7 @@ import * as CheckpointStore from "../src/checkpointing/CheckpointStore.ts";
 import * as ServerConfig from "../src/config.ts";
 import * as ServerEnvironment from "../src/environment/ServerEnvironment.ts";
 import * as GitWorkflow from "../src/git/GitWorkflowService.ts";
+import * as FanOutModels from "../src/mcp/FanOutModels.ts";
 import * as FanOutService from "../src/mcp/FanOutService.ts";
 import * as OrchestratorMcpService from "../src/mcp/OrchestratorMcpService.ts";
 import * as CommandReceiptStore from "../src/orchestration-v2/CommandReceiptStore.ts";
@@ -47,6 +48,7 @@ import * as PeerLinkRequests from "../src/peer/PeerLinkRequests.ts";
 import * as PeerLinks from "../src/peer/PeerLinks.ts";
 import * as PeerMcpClient from "../src/peer/PeerMcpClient.ts";
 import * as RemoteDelegation from "../src/peer/RemoteDelegation.ts";
+import * as FanOutModelSets from "../src/persistence/FanOutModelSets.ts";
 import * as FanOutRuns from "../src/persistence/FanOutRuns.ts";
 import * as SqlitePersistence from "../src/persistence/Sqlite.ts";
 import * as ManagedPolicy from "../src/policy/ManagedPolicy.ts";
@@ -162,6 +164,7 @@ const layerProjectOrchestration = Layer.mergeAll(
 
 // Fresh, so a toolkit under test still builds its own orchestrator over the services it overrides.
 const layerFanOut = Layer.fresh(FanOutService.layer).pipe(
+  Layer.provide(FanOutModels.layer.pipe(Layer.provide(FanOutModelSets.layer))),
   Layer.provide(FanOutRuns.layer),
   Layer.provide(Layer.fresh(OrchestratorMcpService.layer)),
 );

@@ -29,6 +29,19 @@ export function createFanOutEnvironmentAtoms<R, E>(
         }),
       idleTtlMs: 30_000,
     }),
+    /** The models this environment's fan-outs were last sent with. Needs `fanOutSharing`. */
+    models: createEnvironmentSubscriptionAtomFamily(runtime, {
+      label: "environment-data:fan-out:models",
+      subscribe: (input: Record<never, never>) =>
+        subscribe(WS_METHODS.subscribeFanOutModels, input, {
+          onExpectedFailure: (cause) =>
+            Effect.logWarning("Fan-out model updates failed; retrying.", {
+              cause: Cause.pretty(cause),
+            }),
+          retryExpectedFailureAfter: "2 seconds",
+        }),
+      idleTtlMs: 30_000,
+    }),
     update: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:fan-out:update",
       tag: WS_METHODS.fanOutUpdate,

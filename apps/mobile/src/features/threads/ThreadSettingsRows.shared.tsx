@@ -19,6 +19,8 @@ import type { CoralModelDetails, ModelOption } from "../../lib/modelOptions";
 export type ModelRowProps = {
   readonly option: ModelOption;
   readonly selected: boolean;
+  /** Other rows can be selected at the same time. */
+  readonly multiple?: boolean;
   readonly onPress: () => void;
   readonly isFavorite: boolean;
   readonly favoritesLoaded: boolean;
@@ -102,7 +104,7 @@ export function ModelRowContent(
         ]
           .filter(Boolean)
           .join(", ")}
-        accessibilityRole="radio"
+        accessibilityRole={props.multiple ? "checkbox" : "radio"}
         accessibilityState={{
           checked: props.selected,
           disabled,

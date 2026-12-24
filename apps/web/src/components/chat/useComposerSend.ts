@@ -24,6 +24,7 @@ import {
   fanOutMessage,
   fanOutRoleLabel,
 } from "@t3tools/client-runtime/fan-out";
+import { fanOutLineupFor } from "../../fincke/fanOutModel";
 import type { CrossCheckNote } from "../../fincke/useCrossCheck";
 import { readWorktreeBaseBranch } from "../../worktreeRepositoryChoiceStore";
 import { armFreshSession, disarmFreshSession, readFreshSessionArm } from "./freshSessionArms";
@@ -749,7 +750,12 @@ export function useComposerSend(input: ComposerSendInput) {
           threadContexts: draftAfterHold.threadContexts,
           environmentContexts: draftAfterHold.environmentContexts,
           fanOutLineup:
-            sendCtx.fanOutLineup && (draftAfterHold.fanOutLineup ?? sendCtx.fanOutLineup),
+            sendCtx.fanOutLineup && draftAfterHold.fanOutLineup
+              ? fanOutLineupFor(
+                  draftAfterHold.fanOutLineup,
+                  sendCtx.fanOutLineup.sharing !== undefined,
+                )
+              : sendCtx.fanOutLineup,
         };
       }
     }

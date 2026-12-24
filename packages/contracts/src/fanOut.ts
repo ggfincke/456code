@@ -7,6 +7,7 @@ import {
   MessageId,
   NodeId,
   NonNegativeInt,
+  PositiveInt,
   ThreadId,
   TrimmedNonEmptyString,
 } from "./baseSchemas.ts";
@@ -34,15 +35,47 @@ export const FanOutReviewStage = Schema.Struct({
 });
 export type FanOutReviewStage = typeof FanOutReviewStage.Type;
 
+/** `mostly_first` gives the first working model twice as many units as each other one. */
+export const FanOutSplit = Schema.Literals(["even", "mostly_first"]);
+export type FanOutSplit = typeof FanOutSplit.Type;
+
+/** The first `count` workers share the units. The rest are backups, in order. */
+export const FanOutSharing = Schema.Struct({
+  count: PositiveInt.check(Schema.isLessThanOrEqualTo(FAN_OUT_RANKED_LIMIT)),
+  split: FanOutSplit,
+});
+export type FanOutSharing = typeof FanOutSharing.Type;
+
 export const FanOutLineup = Schema.Struct({
   aggression: FanOutAggression,
   workers: FanOutRankedModels,
+  /** Absent in older lineups: the first worker does every unit. */
+  sharing: Schema.optionalKey(FanOutSharing),
   crossCheck: FanOutReviewStage,
   finalReview: FanOutReviewStage,
   /** Always hold the split for the user's OK. Off still holds it for the reasons below. */
   reviewSplit: Schema.Boolean,
 });
 export type FanOutLineup = typeof FanOutLineup.Type;
+
+/** The part of a lineup a machine remembers. The rest always comes from Settings. */
+export const FanOutModelSet = Schema.Struct({
+  workers: FanOutRankedModels,
+  sharing: FanOutSharing,
+  crossCheck: FanOutRankedModels,
+  finalReview: FanOutRankedModels,
+});
+export type FanOutModelSet = typeof FanOutModelSet.Type;
+
+export const FAN_OUT_RECENT_LIMIT = 5;
+
+export const FanOutModels = Schema.Struct({
+  /** The set the last fan-out was sent with, or null when Settings decides again. */
+  last: Schema.NullOr(FanOutModelSet),
+  /** Distinct sets, newest first. */
+  recent: Schema.Array(FanOutModelSet),
+});
+export type FanOutModels = typeof FanOutModels.Type;
 
 const pick = (
   instanceId: string,
@@ -120,6 +153,10 @@ export const FanOutUnitView = Schema.Struct({
   handoffs: Schema.Array(FanOutHandoff),
   /** Work units a check covers; empty for work. */
   covers: Schema.Array(TrimmedNonEmptyString),
+  /** On a lane: the work unit it gives another model's own read-only take on. */
+  laneOf: Schema.optionalKey(TrimmedNonEmptyString),
+  /** Someone picked this unit's model, so a new split leaves it alone. */
+  pinned: Schema.optionalKey(Schema.Boolean),
   /** A check run by a model that also did some of the work, since no other was usable. */
   sameModel: Schema.Boolean,
   taskId: Schema.NullOr(NodeId),
@@ -159,7 +196,7 @@ export const FanOutRunView = Schema.Struct({
 export type FanOutRunView = typeof FanOutRunView.Type;
 
 export const FanOutThreadState = Schema.Struct({
-  /** The lineup this thread's last fan-out used, or null before its first. */
+  /** The lineup this thread's last fan-out used. Only older clients read it. */
   lastLineup: Schema.NullOr(FanOutLineup),
   runs: Schema.Array(FanOutRunView),
 });
@@ -186,6 +223,16 @@ export const FanOutAction = Schema.Union([
   }),
   /** Hands a refused, failed or out-of-usage unit to its next ranked model. */
   Schema.Struct({ type: Schema.Literal("next-model"), unitId: TrimmedNonEmptyString }),
+  /** Has another model give its own read-only take on a work unit. */
+  Schema.Struct({
+    type: Schema.Literal("add-lane"),
+    unitId: TrimmedNonEmptyString,
+    selection: ModelSelection,
+  }),
+  /** Drops a lane that has not finished; `unitId` is the lane's own id. */
+  Schema.Struct({ type: Schema.Literal("remove-lane"), unitId: TrimmedNonEmptyString }),
+  /** Deals the units still waiting again. A null `mostly` splits them evenly. */
+  Schema.Struct({ type: Schema.Literal("set-split"), mostly: Schema.NullOr(ModelSelection) }),
 ]);
 export type FanOutAction = typeof FanOutAction.Type;
 

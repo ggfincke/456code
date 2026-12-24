@@ -1,21 +1,30 @@
 // apps/web/src/fincke/FanOutLineupFields.tsx
 // the lineup's rows, shared by the composer popover & Settings
 import {
+  canUncheckFanOutWorker,
   fanOutAggressionHint,
   fanOutAggressionLabel,
   fanOutChecksOwnWork,
   fanOutRoleLabel,
-  withPrimaryModel,
+  withFanOutWorker,
   withRankedModels,
 } from "@t3tools/client-runtime/fan-out";
 import {
   FAN_OUT_AGGRESSION_LEVELS,
+  FAN_OUT_RANKED_LIMIT,
   type EnvironmentId,
   type FanOutLineup,
   type FanOutRole,
+  type ModelSelection,
   type ProjectId,
   type ProviderInstanceId,
 } from "@t3tools/contracts";
+import {
+  mostlyFanOutModel,
+  sameFanOutModel,
+  withFanOutSplit,
+  workingFanOutModels,
+} from "@t3tools/shared/fanOut";
 import { T, useGT, useMessages } from "gt-react";
 import type { ComponentType, ReactNode } from "react";
 
@@ -23,6 +32,7 @@ import { Switch } from "../components/ui/switch";
 import { Toggle, ToggleGroup } from "../components/ui/toggle-group";
 import { fanOutRankedModels, useFanOutLineupCatalog } from "./fanOutLineupCatalog";
 import { FanOutPrimaryModel, FanOutRankedModels } from "./FanOutLineupModelControls";
+import { FanOutSplitControl } from "./FanOutSplitControl";
 
 export interface FanOutLineupRowProps {
   /** The part of the lineup this row edits. */
@@ -46,17 +56,22 @@ export function FanOutLineupFields({
   onChange,
   environmentId,
   projectId = null,
+  sharing,
   showReviewSplit = true,
   ranked,
+  canRemoveWorker,
   getModelDisabledReason,
 }: {
   lineup: FanOutLineup;
   onChange: (lineup: FanOutLineup) => void;
   environmentId: EnvironmentId;
   projectId?: ProjectId | null;
+  /** Workers can share the units. Without it only the first runs, and the rest are backups. */
+  sharing: boolean;
   showReviewSplit?: boolean;
   /** Edits each role's full ranked list instead of only its first model. */
   ranked?: FanOutLineupRankedStyle;
+  canRemoveWorker?: (selection: ModelSelection) => boolean;
   /** Why a model cannot be added to a ranked list. */
   getModelDisabledReason?: (instanceId: ProviderInstanceId, model: string) => string | null;
 }) {
@@ -74,10 +89,17 @@ export function FanOutLineupFields({
     return gt`If out of usage: ${{ models }}`;
   };
 
+  const withModels = (role: FanOutRole, models: ReadonlyArray<ModelSelection>) =>
+    role === "workers" && !sharing
+      ? { ...lineup, workers: models.slice(0, FAN_OUT_RANKED_LIMIT) }
+      : withRankedModels(lineup, role, models);
+
+  const working = workingFanOutModels(lineup);
   const roleRow = (role: FanOutRole) => {
     const roleLabel = fanOutRoleLabel(role, m);
     const stage = role === "workers" ? null : lineup[role];
     const shown = stage === null || stage.enabled;
+    const checklist = role === "workers" && sharing;
     const shared = {
       catalog,
       environmentId,
@@ -86,9 +108,11 @@ export function FanOutLineupFields({
     };
     const order = ranked
       ? role === "workers"
-        ? gt`The first model runs. The others take over in order when it is out of usage.`
+        ? sharing
+          ? gt`Checked models share the units. The others take over in order when those are out of usage.`
+          : gt`The first model runs. The others take over in order when it is out of usage.`
         : null
-      : shown
+      : shown && !checklist
         ? fallbacks(role)
         : null;
     const ownWork = role === "crossCheck" && fanOutChecksOwnWork(lineup);
@@ -103,7 +127,7 @@ export function FanOutLineupFields({
               {order ? <span className="block">{order}</span> : null}
               {ownWork ? (
                 <span className="block">
-                  <T>Same model as the workers. A fresh agent checks it.</T>
+                  <T>Same model as a worker. A fresh agent checks it.</T>
                 </span>
               ) : null}
             </>
@@ -111,10 +135,17 @@ export function FanOutLineupFields({
         }
         control={
           <>
-            {!ranked && shown ? (
+            {!ranked && shown && !checklist ? (
               <FanOutPrimaryModel
                 {...shared}
-                onChange={(selection) => onChange(withPrimaryModel(lineup, role, selection))}
+                onChange={(selection) =>
+                  onChange(
+                    withModels(role, [
+                      selection,
+                      ...shared.models.filter((other) => !sameFanOutModel(other, selection)),
+                    ]),
+                  )
+                }
               />
             ) : null}
             {stage ? (
@@ -129,13 +160,37 @@ export function FanOutLineupFields({
           </>
         }
       >
-        {ranked ? (
+        {ranked || checklist ? (
           <FanOutRankedModels
             {...shared}
-            triggerClassName={ranked.triggerClassName}
+            {...(checklist
+              ? {
+                  checks: {
+                    working: working.length,
+                    canUncheck: canUncheckFanOutWorker(lineup),
+                    onCheck: (selection: ModelSelection, works: boolean) =>
+                      onChange(withFanOutWorker(lineup, selection, works)),
+                  },
+                  canRemove: canRemoveWorker,
+                }
+              : {})}
+            settled={ranked && ((models) => fanOutRankedModels(withModels(role, models), role))}
+            composerOwned={ranked === undefined}
+            triggerClassName={ranked?.triggerClassName}
             getModelDisabledReason={getModelDisabledReason}
-            onChange={(models) => onChange(withRankedModels(lineup, role, models))}
+            onChange={(models) => onChange(withModels(role, models))}
           />
+        ) : null}
+        {checklist && working.length > 1 ? (
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-t border-border/50 py-2 text-sm">
+            <T context="how models share the units">Split</T>
+            <FanOutSplitControl
+              models={working}
+              nameOf={(selection) => catalog.describe(selection).shortName}
+              mostly={mostlyFanOutModel(lineup)}
+              onChange={(mostly) => onChange(withFanOutSplit(lineup, mostly))}
+            />
+          </div>
         ) : null}
       </Row>
     );
@@ -185,7 +240,7 @@ export function FanOutLineupFields({
   );
 }
 
-function PopoverRow({ title, description, control }: FanOutLineupRowProps) {
+function PopoverRow({ title, description, control, children }: FanOutLineupRowProps) {
   return (
     <div className="space-y-1 px-3 py-2.5">
       <div className="flex min-h-7 flex-wrap items-center gap-x-3 gap-y-1">
@@ -195,6 +250,7 @@ function PopoverRow({ title, description, control }: FanOutLineupRowProps) {
         </div>
       </div>
       {description ? <p className="text-xs text-muted-foreground">{description}</p> : null}
+      {children}
     </div>
   );
 }

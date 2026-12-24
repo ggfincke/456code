@@ -222,6 +222,7 @@ const RPC_AGGREGATES = {
   [WS_METHODS.subscribeWorktreeSetup]: "vcs",
   [WS_METHODS.worktreeSetupCancel]: "vcs",
   [WS_METHODS.subscribeFanOut]: "fanOut",
+  [WS_METHODS.subscribeFanOutModels]: "fanOut",
   [WS_METHODS.fanOutUpdate]: "fanOut",
   [WS_METHODS.subscribeResourceTelemetry]: "server",
   [WS_METHODS.vcsRefreshStatus]: "vcs",

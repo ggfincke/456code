@@ -5,14 +5,23 @@ import { carryCrossCheckEffort } from "@t3tools/client-runtime/cross-check";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   canChangeFanOutModel,
+  canRemoveFanOutLane,
   canSendFanOutUnitOn,
   canDiscardFanOut,
   canStopFanOut,
   fanOutHoldLabel,
+  fanOutLaneLabel,
+  fanOutLaneModels,
+  fanOutModelCounts,
+  fanOutModelsBeside,
+  fanOutOtherWorkers,
   fanOutProgress,
   fanOutRunsForMessage,
   fanOutRunTitle,
   fanOutSameModelLabel,
+  fanOutSplitModels,
+  fanOutSplittable,
+  fanOutUnitRows,
   fanOutUnitStatusLabel,
 } from "@t3tools/client-runtime/fan-out";
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
@@ -28,16 +37,19 @@ import type {
   ProviderInstanceId,
   ThreadId,
 } from "@t3tools/contracts";
-import { sameFanOutModel } from "@t3tools/shared/fanOut";
+import { mostlyFanOutModel, sameFanOutModel } from "@t3tools/shared/fanOut";
 import { createModelSelection } from "@t3tools/shared/model";
 import * as Equal from "effect/Equal";
 import { part, plural, T, useGT, useMessages } from "gt-react";
-import { memo, use, useId, useState } from "react";
+import { PlusIcon } from "lucide-react";
+import { memo, type ReactElement, type ReactNode, use, useId, useState } from "react";
 
+import { ComposerControl } from "../components/chat/ComposerControl";
 import { ProviderInstanceIcon } from "../components/chat/ProviderInstanceIcon";
 import { ProviderModelPicker } from "../components/chat/ProviderModelPicker";
 import { TimelineRowCtx } from "../components/chat/timelineRowContext";
 import { Button, InlineButton } from "../components/ui/button";
+import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../components/ui/menu";
 import { useComposerHandleContext } from "../composerHandleContext";
 import { useEnvironmentSettings } from "../hooks/useSettings";
 import { useSideThreadTrigger } from "../hooks/useSideThreadTrigger";
@@ -54,7 +66,8 @@ import { useQuietThreadShellSelector } from "../state/entities";
 import { providersIgnoringCheckedAtAtom } from "../state/server";
 import { keepFocus, keepFocusAfterDialog } from "./fanOutCardFocus";
 import { describeFanOutModel } from "./fanOutModel";
-import { useFanOutThread, useFanOutUpdate } from "./fanOutState";
+import { FanOutSplitControl } from "./FanOutSplitControl";
+import { useFanOutSharing, useFanOutThread, useFanOutUpdate } from "./fanOutState";
 
 const FOLDED_UNITS = 12;
 
@@ -90,12 +103,34 @@ function foldRank(unit: FanOutUnitView): number {
   return unit.status === "waiting" ? 2 : 3;
 }
 
-/** Always the same number of rows, so a folded card keeps its height as units move along. */
-function foldedUnits(units: ReadonlyArray<FanOutUnitView>): ReadonlyArray<FanOutUnitView> {
-  const shown = new Set(
-    units.toSorted((left, right) => foldRank(left) - foldRank(right)).slice(0, FOLDED_UNITS),
-  );
-  return units.filter((unit) => shown.has(unit));
+interface UnitGroup {
+  readonly unit: FanOutUnitView;
+  readonly lanes: ReadonlyArray<FanOutUnitView>;
+}
+
+function unitGroups(units: ReadonlyArray<FanOutUnitView>): ReadonlyArray<UnitGroup> {
+  const rows = fanOutUnitRows(units);
+  return rows
+    .filter((unit) => unit.laneOf === undefined)
+    .map((unit) => ({ unit, lanes: rows.filter((lane) => lane.laneOf === unit.id) }));
+}
+
+const groupRank = ({ unit, lanes }: UnitGroup) => Math.min(...[unit, ...lanes].map(foldRank));
+
+/**
+ * Fills the same number of rows, so a folded card keeps its height as units move along. A unit
+ * whose lanes no longer fit makes way for the next one that does.
+ */
+function foldedGroups(groups: ReadonlyArray<UnitGroup>): ReadonlyArray<UnitGroup> {
+  let room = FOLDED_UNITS;
+  const shown = new Set<UnitGroup>();
+  for (const group of groups.toSorted((left, right) => groupRank(left) - groupRank(right))) {
+    const rows = 1 + group.lanes.length;
+    if (rows > room) continue;
+    shown.add(group);
+    room -= rows;
+  }
+  return groups.filter((group) => shown.has(group));
 }
 
 // Each update replaces every run, so a card compares its own by value.
@@ -117,6 +152,7 @@ const FanOutRunCard = memo(function FanOutRunCard(props: FanOutRunCardProps) {
   const { workGroupViewState, onToggleWorkEntry } = use(TimelineRowCtx);
   const composerRef = useComposerHandleContext();
   const { allowed, update } = useFanOutUpdate(environmentId, threadId);
+  const sharing = useFanOutSharing(environmentId);
   const providers = useAtomValue(providersIgnoringCheckedAtAtom(environmentId));
   const settings = useEnvironmentSettings(environmentId);
   const projectId = useQuietThreadShellSelector(
@@ -180,7 +216,27 @@ const FanOutRunCard = memo(function FanOutRunCard(props: FanOutRunCardProps) {
   ].filter((entry) => entry !== null);
   const count = run.units.length;
   const foldable = count > FOLDED_UNITS;
-  const units = foldable && !expanded ? foldedUnits(run.units) : run.units;
+  const groups = unitGroups(run.units);
+  const shownGroups = foldable && !expanded ? foldedGroups(groups) : groups;
+  const status = held ? fanOutHoldLabel(run.hold ?? "review_requested", m) : progress.join(", ");
+  const nameOf = (selection: ModelSelection) => describeFanOutModel(selection, entries).name;
+  const modelCounts = fanOutModelCounts(run);
+  const perModel =
+    modelCounts.length > 1
+      ? modelCounts
+          .map(({ selection, count }) => gt`${{ count }} on ${{ model: nameOf(selection) }}`)
+          .join(", ")
+      : null;
+  const editsLanes = allowed && sharing;
+  const source = { providers, settings, projectId, now: 0 };
+  const splitModels = fanOutSplitModels(run, source);
+  const splittable = editsLanes ? fanOutSplittable(run, splitModels) : 0;
+  const laneModelsFor = (unit: FanOutUnitView) =>
+    editsLanes ? fanOutLaneModels(run, unit, source) : [];
+  // Read from every unit, not only the ones shown, so folding never moves the columns.
+  const laneColumn =
+    editsLanes &&
+    run.units.some((unit) => canRemoveFanOutLane(run, unit) || laneModelsFor(unit).length > 0);
 
   return (
     <section
@@ -192,8 +248,9 @@ const FanOutRunCard = memo(function FanOutRunCard(props: FanOutRunCardProps) {
       <header className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 px-3 py-2.5">
         <div className="min-w-0 flex-1 basis-48">
           <h4 className="truncate text-sm font-medium text-foreground">{title}</h4>
-          <p aria-live="polite" className="text-xs text-muted-foreground tabular-nums">
-            {held ? fanOutHoldLabel(run.hold ?? "review_requested", m) : progress.join(", ")}
+          <p className="text-xs text-muted-foreground tabular-nums">
+            <span aria-live="polite">{status}</span>
+            {perModel ? <span>{status ? ` · ${perModel}` : perModel}</span> : null}
           </p>
         </div>
         {allowed ? (
@@ -243,19 +300,50 @@ const FanOutRunCard = memo(function FanOutRunCard(props: FanOutRunCardProps) {
           </div>
         ) : null}
       </header>
-      <ul className="m-0 list-none divide-y divide-border/60 border-t border-border/60 p-0">
-        {units.map((unit) => (
-          <FanOutUnitRow
-            key={unit.id}
-            environmentId={environmentId}
-            run={run}
-            unit={unit}
-            entries={entries}
-            allowed={allowed}
+      {splittable > 0 ? (
+        <div
+          ref={keepFocus}
+          className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-t border-border/60 px-3 py-1.5 text-xs text-muted-foreground"
+          data-fan-out-controls
+        >
+          <span>{gt`Split for the ${{ count: splittable }} still waiting`}</span>
+          <FanOutSplitControl
+            models={splitModels}
+            nameOf={nameOf}
+            mostly={mostlyFanOutModel(run.lineup)}
             busy={busy}
-            onAction={(action) => void act(action)}
+            onChange={(mostly) => void act({ type: "set-split", mostly })}
           />
-        ))}
+        </div>
+      ) : null}
+      <ul className="m-0 list-none divide-y divide-border/60 border-t border-border/60 p-0">
+        {shownGroups.map(({ unit, lanes }) => {
+          const row = {
+            environmentId,
+            run,
+            entries,
+            allowed,
+            busy,
+            laneColumn,
+            onAction: (action: FanOutAction) => void act(action),
+          };
+          return (
+            <FanOutUnitRow key={unit.id} {...row} unit={unit} laneModels={laneModelsFor(unit)}>
+              {lanes.length > 0 ? (
+                <ul className="m-0 list-none p-0">
+                  {lanes.map((lane) => (
+                    <FanOutUnitRow
+                      key={lane.id}
+                      {...row}
+                      unit={lane}
+                      laneModels={fanOutOtherWorkers(run, lane, source)}
+                    />
+                  ))}
+                </ul>
+              ) : null}
+            </FanOutUnitRow>
+          );
+        })}
       </ul>
       {foldable ? (
         <div className="border-t border-border/60 px-2 py-1">
@@ -296,13 +384,19 @@ function FanOutUnitRow(props: {
   entries: ReadonlyArray<ProviderInstanceEntry>;
   allowed: boolean;
   busy: boolean;
+  /** Some unit here can take or lose a lane, so every row keeps room for that button. */
+  laneColumn: boolean;
+  /** The models that could give this unit one more take, or that this lane could change to. */
+  laneModels: ReadonlyArray<ModelSelection>;
   onAction: (action: FanOutAction) => void;
+  /** The unit's lanes. */
+  children?: ReactNode;
 }) {
   const gt = useGT();
   const m = useMessages();
   const { onOpenThread } = use(TimelineRowCtx);
   const trigger = useSideThreadTrigger();
-  const { run, unit, entries } = props;
+  const { run, unit, entries, laneModels } = props;
   const { childThreadId, outcome } = unit;
   const titleId = useId();
   const sameModelId = useId();
@@ -321,95 +415,156 @@ function FanOutUnitRow(props: {
   };
   const handoffs = unit.handoffs.map(handoffText).join(" · ");
   const error = needsUser(unit) ? unit.error : null;
+  const laneLabel = fanOutLaneLabel(unit, m);
+  const title = laneLabel ?? unit.title;
+  const { name: modelName } = describeFanOutModel(unit.selection, entries);
 
   return (
     <li
       aria-labelledby={sameModel ? `${titleId} ${sameModelId}` : titleId}
-      className="flex min-w-0 items-start gap-2.5 px-3 py-2"
+      className={cn(
+        laneLabel !== null &&
+          "relative ps-5 before:absolute before:start-4 before:-top-2 before:h-4.5 before:w-2.5 before:rounded-es-md before:border-s before:border-b before:border-border not-last:after:absolute not-last:after:inset-y-0 not-last:after:start-4 not-last:after:border-s not-last:after:border-border",
+      )}
       data-fan-out-unit={unit.status}
     >
-      <span
-        role="img"
-        aria-label={status}
-        className={cn("mt-1.5 size-2 shrink-0 rounded-full", dotClassName(unit))}
-      />
-      <div className="flex min-w-0 flex-1 flex-col gap-1 @min-[34rem]:flex-row @min-[34rem]:gap-3">
-        <div className="min-w-0 flex-1 text-xs leading-5">
-          {childThreadId === null ? (
-            <span id={titleId} className="block truncate font-medium text-foreground">
-              {unit.title}
-            </span>
-          ) : (
-            <span className="flex min-w-0">
-              <InlineButton
-                ref={keepFocus}
-                className="min-w-0 shrink"
-                {...trigger((intent) => onOpenThread(childThreadId, undefined, intent))}
+      <div
+        className={cn("flex min-w-0 items-start gap-2.5 px-3 pb-2", laneLabel === null && "pt-2")}
+      >
+        <span
+          role="img"
+          aria-label={status}
+          className={cn("mt-1.5 size-2 shrink-0 rounded-full", dotClassName(unit))}
+        />
+        <div className="flex min-w-0 flex-1 flex-col gap-1 @min-[40rem]:flex-row @min-[40rem]:gap-3">
+          <div className="min-w-0 flex-1 text-xs leading-5">
+            {childThreadId === null ? (
+              <span
+                id={titleId}
+                className={cn(
+                  "block truncate",
+                  laneLabel === null ? "font-medium text-foreground" : "text-muted-foreground",
+                )}
               >
-                <span id={titleId} className="truncate">
-                  {unit.title}
-                </span>
-              </InlineButton>
-            </span>
-          )}
-          {sameModel ? (
-            <p id={sameModelId} className="text-muted-foreground">
-              {sameModel}
-            </p>
-          ) : null}
-          {handoffs ? <p className="text-warning-foreground">{handoffs}</p> : null}
-          {error ? (
-            <p className="line-clamp-3 text-warning-foreground wrap-anywhere">{error}</p>
-          ) : null}
-        </div>
-        <div
-          className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs @min-[34rem]:shrink-0 @min-[34rem]:items-start"
-          data-fan-out-controls
-        >
-          <div className="flex min-w-0 @min-[34rem]:w-44">
-            {props.allowed && canChangeFanOutModel(run, unit) ? (
-              // Cancels the trigger's padding so its icon lines up with the plain model rows.
-              <div ref={keepFocus} className="-my-0.5 -ml-2 flex min-w-0">
-                <WaitingUnitModel
-                  environmentId={props.environmentId}
-                  lineup={run.lineup}
-                  unit={unit}
-                  entries={entries}
-                  onChange={(selection) =>
-                    props.onAction({ type: "set-model", unitId: unit.id, selection })
-                  }
-                />
-              </div>
-            ) : (
-              <UnitModel selection={unit.selection} entries={entries} />
-            )}
-          </div>
-          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 leading-5 text-muted-foreground tabular-nums @min-[34rem]:w-32 @min-[34rem]:flex-col @min-[34rem]:items-end">
-            {outcome ? (
-              <span>
-                {outcome.confirmed === 0
-                  ? gt`No real issues`
-                  : gt`${{ real: outcome.confirmed }} real, ${{ fixed: outcome.fixed }} fixed`}
+                {title}
               </span>
             ) : (
-              // The dot already reads the status out.
-              <span aria-hidden>{status}</span>
+              <span className="flex min-w-0">
+                <InlineButton
+                  ref={keepFocus}
+                  tone={laneLabel === null ? "default" : "muted"}
+                  className="min-w-0 shrink"
+                  aria-label={laneLabel === null ? undefined : `${laneLabel}, ${modelName}`}
+                  {...trigger((intent) => onOpenThread(childThreadId, undefined, intent))}
+                >
+                  <span id={titleId} className="truncate">
+                    {title}
+                  </span>
+                </InlineButton>
+              </span>
             )}
-            {props.allowed && canSendFanOutUnitOn(run, unit) ? (
-              <Button
-                ref={keepFocus}
-                size="xs"
-                variant="outline"
-                aria-label={gt`Send to next model: ${{ title: unit.title }}`}
-                aria-disabled={props.busy}
-                onClick={() => props.onAction({ type: "next-model", unitId: unit.id })}
-              >
-                <T>Send to next model</T>
-              </Button>
+            {sameModel ? (
+              <p id={sameModelId} className="text-muted-foreground">
+                {sameModel}
+              </p>
+            ) : null}
+            {handoffs ? <p className="text-warning-foreground">{handoffs}</p> : null}
+            {error ? (
+              <p className="line-clamp-3 text-warning-foreground wrap-anywhere">{error}</p>
+            ) : null}
+          </div>
+          <div
+            className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs @min-[40rem]:shrink-0 @min-[40rem]:items-start"
+            data-fan-out-controls
+          >
+            <div className="flex min-w-0 @min-[40rem]:w-44">
+              {props.allowed &&
+              canChangeFanOutModel(run, unit) &&
+              (laneLabel === null || laneModels.length > 0) ? (
+                // Cancels the trigger's padding so its icon lines up with the plain model rows.
+                <div ref={keepFocus} className="-my-0.5 -ml-2 flex min-w-0">
+                  <WaitingUnitModel
+                    environmentId={props.environmentId}
+                    run={run}
+                    unit={unit}
+                    entries={entries}
+                    laneModels={laneModels}
+                    onChange={(selection) =>
+                      props.onAction({ type: "set-model", unitId: unit.id, selection })
+                    }
+                  />
+                </div>
+              ) : (
+                <UnitModel selection={unit.selection} entries={entries} />
+              )}
+            </div>
+            <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 leading-5 text-muted-foreground tabular-nums @min-[40rem]:w-32 @min-[40rem]:flex-col @min-[40rem]:items-end">
+              {outcome ? (
+                <span>
+                  {outcome.confirmed === 0
+                    ? gt`No real issues`
+                    : gt`${{ real: outcome.confirmed }} real, ${{ fixed: outcome.fixed }} fixed`}
+                </span>
+              ) : (
+                // The dot already reads the status out.
+                <span aria-hidden>{status}</span>
+              )}
+              {props.allowed && canSendFanOutUnitOn(run, unit) ? (
+                <Button
+                  ref={keepFocus}
+                  size="xs"
+                  variant="outline"
+                  aria-label={gt`Send to next model: ${{ title: unit.title }}`}
+                  aria-disabled={props.busy}
+                  onClick={() => props.onAction({ type: "next-model", unitId: unit.id })}
+                >
+                  <T>Send to next model</T>
+                </Button>
+              ) : null}
+            </div>
+            {props.laneColumn ? (
+              // Cancels the button's extra height, so rows with and without one match.
+              <div className="-my-1 flex empty:hidden sm:-my-0.5 @min-[40rem]:w-18 @min-[40rem]:justify-end @min-[40rem]:empty:flex">
+                {laneLabel === null && laneModels.length > 0 ? (
+                  <div ref={keepFocus} className="flex">
+                    <ModelMenu
+                      models={laneModels}
+                      entries={entries}
+                      busy={props.busy}
+                      trigger={
+                        <Button
+                          size="xs"
+                          variant="ghost-muted"
+                          aria-label={gt`Add a lane to ${{ title: unit.title }}`}
+                          aria-disabled={props.busy}
+                        />
+                      }
+                      onPick={(selection) =>
+                        props.onAction({ type: "add-lane", unitId: unit.id, selection })
+                      }
+                    >
+                      <PlusIcon />
+                      <T context="noun, another model's own take on a unit">Lane</T>
+                    </ModelMenu>
+                  </div>
+                ) : canRemoveFanOutLane(run, unit) ? (
+                  <Button
+                    ref={keepFocus}
+                    size="xs"
+                    variant="ghost-muted"
+                    aria-label={gt`Remove lane: ${{ title: `${unit.title}, ${modelName}` }}`}
+                    aria-disabled={props.busy}
+                    onClick={() => props.onAction({ type: "remove-lane", unitId: unit.id })}
+                  >
+                    <T context="verb, drops a lane">Remove</T>
+                  </Button>
+                ) : null}
+              </div>
             ) : null}
           </div>
         </div>
       </div>
+      {props.children}
     </li>
   );
 }
@@ -449,16 +604,47 @@ function rankedModelsFor(unit: FanOutUnitView, lineup: FanOutLineup) {
   }
 }
 
+function ModelMenu(props: {
+  models: ReadonlyArray<ModelSelection>;
+  entries: ReadonlyArray<ProviderInstanceEntry>;
+  busy?: boolean;
+  trigger: ReactElement;
+  /** What the trigger shows. */
+  children: ReactNode;
+  onPick: (selection: ModelSelection) => void;
+}) {
+  return (
+    <Menu>
+      <MenuTrigger render={props.trigger}>{props.children}</MenuTrigger>
+      <MenuPopup align="end" width="content">
+        {props.models.map((selection) => (
+          <MenuItem
+            key={JSON.stringify([selection.instanceId, selection.model])}
+            disabled={props.busy}
+            onClick={() => props.onPick(selection)}
+          >
+            <UnitModel selection={selection} entries={props.entries} />
+          </MenuItem>
+        ))}
+      </MenuPopup>
+    </Menu>
+  );
+}
+
 function WaitingUnitModel(props: {
   environmentId: EnvironmentId;
-  lineup: FanOutLineup;
+  run: FanOutRunView;
   unit: FanOutUnitView;
   entries: ReadonlyArray<ProviderInstanceEntry>;
+  /** What a lane can change to; only the lineup's workers give takes. */
+  laneModels: ReadonlyArray<ModelSelection>;
   onChange: (selection: ModelSelection) => void;
 }) {
   const gt = useGT();
-  const { unit, entries } = props;
+  const { run, unit, entries } = props;
   const current = unit.selection;
+  // A unit and its lanes each keep a model of their own.
+  const taken = fanOutModelsBeside(run, unit);
   const settings = useEnvironmentSettings(props.environmentId);
   const providers = useAtomValue(providersIgnoringCheckedAtAtom(props.environmentId));
   const { name, effort } = describeFanOutModel(current, entries);
@@ -475,7 +661,7 @@ function WaitingUnitModel(props: {
   const pick = (instanceId: ProviderInstanceId, model: string) => {
     const picked = createModelSelection(instanceId, model);
     if (sameFanOutModel(picked, current)) return;
-    const ranked = rankedModelsFor(unit, props.lineup).find((other) =>
+    const ranked = rankedModelsFor(unit, run.lineup).find((other) =>
       sameFanOutModel(other, picked),
     );
     const from = withCapabilities(current.instanceId, current.model);
@@ -485,6 +671,25 @@ function WaitingUnitModel(props: {
       (from && to ? carryCrossCheckEffort({ ...from, options: current.options }, to) : undefined);
     props.onChange(createModelSelection(instanceId, model, options));
   };
+  if (unit.laneOf !== undefined) {
+    return (
+      <ModelMenu
+        models={props.laneModels}
+        entries={entries}
+        trigger={
+          <ComposerControl
+            size="xs"
+            // reads like the full picker on the unit above it
+            className="min-w-0 shrink [&>span]:text-current"
+            aria-label={gt`Model for ${{ title: unit.title }}: ${{ model: name }}`}
+          />
+        }
+        onPick={props.onChange}
+      >
+        <UnitModel selection={current} entries={entries} />
+      </ModelMenu>
+    );
+  }
   return (
     <ProviderModelPicker
       environmentId={props.environmentId}
@@ -503,6 +708,9 @@ function WaitingUnitModel(props: {
       triggerDetail={effort}
       triggerSuffix={
         effort ? <span className="shrink-0 text-muted-foreground">{effort}</span> : undefined
+      }
+      getModelDisabledReason={(_instanceId, model) =>
+        taken.includes(model) ? gt`Already on this unit` : null
       }
       onInstanceModelChange={pick}
     />

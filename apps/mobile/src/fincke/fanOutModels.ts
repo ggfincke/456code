@@ -1,11 +1,24 @@
 // apps/mobile/src/fincke/fanOutModels.ts
-// names & menu entries for the models in a fan-out lineup
+// names, menu entries & picks for the models in a fan-out lineup
 import { getProviderClient } from "@t3tools/client-runtime/provider-clients";
-import type { ModelSelection, ProjectId, ServerConfig } from "@t3tools/contracts";
-import { offersFanOutModel, sameFanOutModel } from "@t3tools/shared/fanOut";
+import type {
+  FanOutContextRecord,
+  FanOutRole,
+  ModelSelection,
+  ProjectId,
+  ServerConfig,
+} from "@t3tools/contracts";
+import {
+  mostlyFanOutModel,
+  offersFanOutModel,
+  sameFanOutModel,
+  workingFanOutModels,
+} from "@t3tools/shared/fanOut";
 import { formatModelSlugName } from "@t3tools/shared/model";
 import type { MenuAction } from "@react-native-menu/menu";
+import { msg, part, plural } from "gt-react-native";
 
+import type { MessageResolver } from "../i18n/messages";
 import {
   buildModelOptions,
   findSelectedModel,
@@ -57,6 +70,72 @@ export function fanOutModelView(
       }),
   };
 }
+
+/** Longer labels give a count instead of names, so a sent chip stays on one line. */
+const SENT_LABEL_LIMIT = 44;
+
+/** What a sent `$fan-out` chip says: its working models, then the check & the final review. */
+export function fanOutSentLabel(
+  record: Pick<FanOutContextRecord, "label" | "lineup">,
+  config: ServerConfig | null,
+  resolve: MessageResolver,
+): string {
+  const { label, lineup } = record;
+  const nameOf = (selection: ModelSelection | undefined) =>
+    selection && fanOutModelView(config, selection, null).name;
+  const workers = workingFanOutModels(lineup).map(nameOf);
+  if (workers.length === 0) return label;
+  const checker = nameOf(lineup.crossCheck.enabled ? lineup.crossCheck.models[0] : undefined);
+  const reviewer = nameOf(lineup.finalReview.enabled ? lineup.finalReview.models[0] : undefined);
+  const line = (models: string, check: string | undefined, final: string | undefined) =>
+    `${label} · ${[models, check, final].filter(Boolean).join(" → ")}`;
+
+  const names = workers.join(" + ");
+  const named = line(
+    mostlyFanOutModel(lineup) === null ? names : resolve(msg`mostly ${{ models: names }}`),
+    checker && resolve(msg`${{ model: checker }} check`),
+    reviewer && resolve(msg`${{ model: reviewer }} final`),
+  );
+  if (named.length <= SENT_LABEL_LIMIT) return named;
+  return line(
+    workers.length === 1
+      ? names
+      : resolve(
+          msg`${plural(
+            { count: workers.length },
+            {
+              one: part`${{ count: workers.length }} model`,
+              other: part`${{ count: workers.length }} models`,
+            },
+          )}`,
+        ),
+    checker && resolve(msg({ context: "noun, another model checks the work" })`check`),
+    reviewer && resolve(msg({ context: "noun, the last review of the work" })`final`),
+  );
+}
+
+/** What a pick in the model sheet changes; `from` is null when it adds a model. */
+export interface FanOutModelPick {
+  readonly role: FanOutRole;
+  readonly from: ModelSelection | null;
+  readonly to: ModelSelection;
+}
+
+// route params must stay serializable, so the lineup under the model sheet listens here
+// a double tap can stack two lineups for one draft, so only the newest hears a pick
+const pickListeners = new Set<{
+  readonly key: string;
+  readonly onPick: (pick: FanOutModelPick) => void;
+}>();
+
+export function listenForFanOutPick(key: string, onPick: (pick: FanOutModelPick) => void) {
+  const listener = { key, onPick };
+  pickListeners.add(listener);
+  return () => void pickListeners.delete(listener);
+}
+
+export const sendFanOutPick = (key: string, pick: FanOutModelPick) =>
+  [...pickListeners].findLast((listener) => listener.key === key)?.onPick(pick);
 
 /** Every model the environment offers this project, except those a role already ranks. */
 export function fanOutModelOptions(

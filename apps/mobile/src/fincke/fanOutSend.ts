@@ -1,12 +1,18 @@
 // apps/mobile/src/fincke/fanOutSend.ts
-// checks a `$fan-out` draft before it is sent
+// the lineup a `$fan-out` draft starts with, & the checks before it is sent
 import {
   fanOutLineupProblem,
   fanOutMessage,
   fanOutRoleLabel,
   resolveFanOutLineup,
 } from "@t3tools/client-runtime/fan-out";
-import type { OrchestrationMessageContext } from "@t3tools/contracts";
+import type {
+  FanOutLineup,
+  FanOutModelSet,
+  OrchestrationMessageContext,
+  ServerConfig,
+} from "@t3tools/contracts";
+import { mostlyFanOutModel, withFanOutSplit } from "@t3tools/shared/fanOut";
 import { msg } from "gt-react-native";
 
 import * as Dialog from "../components/ui/Dialog";
@@ -16,16 +22,33 @@ import { uuidv4 } from "../lib/uuid";
 
 type FanOutRequest = Omit<Parameters<typeof fanOutMessage>[0], "context">;
 
+export const canShareFanOut = (config: ServerConfig | null) =>
+  config?.environment.capabilities.fanOutSharing === true;
+
+/** The chip, its sheet & the send all read the lineup here, so what is sent is what was shown. */
+export function draftFanOutLineup(input: {
+  readonly config: ServerConfig;
+  readonly edited: FanOutLineup | undefined;
+  readonly last: FanOutModelSet | null;
+}): FanOutLineup {
+  const { config, edited, last } = input;
+  const lineup = resolveFanOutLineup({ edited, last, settings: config.settings.fanOutLineup });
+  // the server only remembers a lineup that says how its workers share
+  if (canShareFanOut(config)) return withFanOutSplit(lineup, mostlyFanOutModel(lineup));
+  const { sharing: _sharing, ...firstWorks } = lineup;
+  return firstWorks;
+}
+
 /** What `fanOutMessage` needs, or null after saying why the draft cannot be sent yet. */
 export function prepareFanOut(
   input: {
     readonly note: string;
-    readonly lineup: Parameters<typeof resolveFanOutLineup>[0];
+    readonly lineup: Parameters<typeof draftFanOutLineup>[0];
     readonly context: OrchestrationMessageContext | undefined;
   },
   resolve: MessageResolver,
 ): FanOutRequest | null {
-  const lineup = resolveFanOutLineup(input.lineup);
+  const lineup = draftFanOutLineup(input.lineup);
   const problem = fanOutLineupProblem(lineup);
   if (problem) {
     Dialog.alert(

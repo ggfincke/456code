@@ -61,6 +61,7 @@ import * as PullRequestService from "./pullRequest/PullRequestService.ts";
 import * as IssueService from "./issue/IssueService.ts";
 import * as IssueTrackerConnections from "./issue/IssueTrackerConnections.ts";
 import * as IssueTrackerBindings from "./persistence/IssueTrackerBindings.ts";
+import * as FanOutModelSets from "./persistence/FanOutModelSets.ts";
 import * as FanOutRuns from "./persistence/FanOutRuns.ts";
 import * as IssueTrackerRegistry from "./issue/IssueTrackerRegistry.ts";
 import * as SqlitePersistence from "./persistence/Sqlite.ts";
@@ -93,6 +94,7 @@ import * as ProviderHostPathWatcher from "./provider/ProviderHostPathWatcher.ts"
 import * as ProjectSettingsOverrideSweep from "./provider/ProjectSettingsOverrideSweep.ts";
 import * as TerminalManager from "./terminal/Manager.ts";
 import * as McpHttpServer from "./mcp/McpHttpServer.ts";
+import * as FanOutModels from "./mcp/FanOutModels.ts";
 import * as FanOutService from "./mcp/FanOutService.ts";
 import * as OrchestratorMcpService from "./mcp/OrchestratorMcpService.ts";
 import * as PeerForwarding from "./peer/PeerForwarding.ts";
@@ -900,6 +902,7 @@ const layerMakeRoutes = Layer.mergeAll(
   // subscribers are in memory, so a second instance would miss the other's changes.
   Layer.provide(
     FanOutService.layer.pipe(
+      Layer.provide(FanOutModels.layer.pipe(Layer.provide(FanOutModelSets.layer))),
       Layer.provide(FanOutRuns.layer),
       Layer.provide(OrchestratorMcpService.layer),
       Layer.provide(ProviderAdapterRegistry.layerFromProviderInstanceRegistry),

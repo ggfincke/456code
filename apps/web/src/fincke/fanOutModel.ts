@@ -1,10 +1,21 @@
 // apps/web/src/fincke/fanOutModel.ts
-// names a fan-out model the way the model picker does
+// names a fan-out model the way the model picker does, and fits a lineup to its server
 import { formatModelSelectionEffort } from "@t3tools/client-runtime/state/thread-execution";
-import type { ModelSelection } from "@t3tools/contracts";
+import type { FanOutLineup, ModelSelection } from "@t3tools/contracts";
+import { fanOutModelSet, withFanOutModelSet } from "@t3tools/shared/fanOut";
 
 import { getTriggerDisplayModelName } from "../components/chat/providerIconUtils";
 import type { ProviderInstanceEntry } from "../providerInstances";
+
+/**
+ * A server only remembers a sent lineup that says who shares the units, and one without
+ * `fanOutSharing` runs the first worker alone, so the chip must not show it any other way.
+ */
+export function fanOutLineupFor(lineup: FanOutLineup, sharing: boolean): FanOutLineup {
+  if (sharing) return withFanOutModelSet(lineup, fanOutModelSet(lineup));
+  const { sharing: _ignored, ...rest } = lineup;
+  return rest;
+}
 
 /** A model this environment no longer lists keeps its id as its name. */
 export function describeFanOutModel(

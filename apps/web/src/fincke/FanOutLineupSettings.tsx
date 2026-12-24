@@ -1,6 +1,8 @@
 // apps/web/src/fincke/FanOutLineupSettings.tsx
-// the Settings section for the lineup a new thread's first fan-out starts from
-import { DEFAULT_FAN_OUT_LINEUP } from "@t3tools/contracts";
+// the Settings section for the lineup a new fan-out starts from
+import { fanOutLineupForSettings } from "@t3tools/client-runtime/fan-out";
+import { DEFAULT_FAN_OUT_LINEUP, type FanOutLineup } from "@t3tools/contracts";
+import { fanOutModelSet } from "@t3tools/shared/fanOut";
 import * as Equal from "effect/Equal";
 import { useGT } from "gt-react";
 
@@ -24,6 +26,8 @@ import { EMPTY_SERVER_PROVIDERS } from "../state/server";
 import { FanOutLineupFields, type FanOutLineupRowProps } from "./FanOutLineupFields";
 
 const SETTING_KEYS = ["fanOutLineup"] as const;
+/** Who works & how they share the units is one row. */
+const WORKER_FIELDS = ["workers", "sharing"] as const;
 const RANKED = { Row: LineupSettingsRow, triggerClassName: SETTINGS_PICKER_TRIGGER_CLASSNAME };
 
 export function FanOutLineupSettings() {
@@ -46,17 +50,26 @@ export function FanOutLineupSettings() {
   )
     return null;
 
+  const sharing = connectedEnvironments.every(
+    (environment) => environment.serverConfig?.environment.capabilities.fanOutSharing === true,
+  );
+
   return (
     <SettingsSection
       id="fan-out"
       title={gt`Fan-out`}
-      description={gt`Models and aggression a new thread's first $fan-out starts with. A thread then remembers its last lineup.`}
+      description={
+        sharing
+          ? gt`What a new $fan-out starts with. It uses the models you last sent until you change the models here. The other choices always come from here.`
+          : gt`Models and aggression a new $fan-out starts with.`
+      }
     >
       {target && !mixed ? (
         <FanOutLineupFields
           lineup={settings.fanOutLineup}
-          onChange={(fanOutLineup) => updateSettings({ fanOutLineup })}
+          onChange={(lineup) => updateSettings({ fanOutLineup: fanOutLineupForSettings(lineup) })}
           environmentId={target.environmentId}
+          sharing={sharing}
           ranked={RANKED}
           getModelDisabledReason={modelDisabledReason}
         />
@@ -84,6 +97,20 @@ export function FanOutLineupSettings() {
   );
 }
 
+function isDefaultField(lineup: FanOutLineup, field: keyof FanOutLineup): boolean {
+  if (field !== "workers") return Equal.equals(lineup[field], DEFAULT_FAN_OUT_LINEUP[field]);
+  // compared as sets, since a lineup without `sharing` means its first worker alone
+  const [current, initial] = [fanOutModelSet(lineup), fanOutModelSet(DEFAULT_FAN_OUT_LINEUP)];
+  return WORKER_FIELDS.every((name) => Equal.equals(current[name], initial[name]));
+}
+
+function withDefaultField(lineup: FanOutLineup, field: keyof FanOutLineup): FanOutLineup {
+  if (field !== "workers") return { ...lineup, [field]: DEFAULT_FAN_OUT_LINEUP[field] };
+  const { sharing: _reset, ...rest } = lineup;
+  const { workers, sharing } = DEFAULT_FAN_OUT_LINEUP;
+  return { ...rest, workers, ...(sharing === undefined ? {} : { sharing }) };
+}
+
 function LineupSettingsRow({ field, children, ...row }: FanOutLineupRowProps) {
   const gt = useGT();
   const lineup = useScopedSettings((settings) => settings.fanOutLineup);
@@ -97,16 +124,12 @@ function LineupSettingsRow({ field, children, ...row }: FanOutLineupRowProps) {
       {...row}
       serverScoped
       settingKeys={SETTING_KEYS}
-      settingField={field}
+      settingField={field === "workers" ? WORKER_FIELDS : field}
       resetAction={
-        Equal.equals(lineup[field], DEFAULT_FAN_OUT_LINEUP[field]) ? null : (
+        isDefaultField(lineup, field) ? null : (
           <SettingResetButton
             ariaLabel={gt`Reset ${{ setting: row.title }} to default`}
-            onClick={() =>
-              updateSettings({
-                fanOutLineup: { ...lineup, [field]: DEFAULT_FAN_OUT_LINEUP[field] },
-              })
-            }
+            onClick={() => updateSettings({ fanOutLineup: withDefaultField(lineup, field) })}
           />
         )
       }

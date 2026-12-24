@@ -41,13 +41,13 @@ import {
   getPromptControlledTraits,
   isReasoningControl,
 } from "@t3tools/client-runtime/model-traits";
-import { resolveFanOutLineup } from "@t3tools/client-runtime/fan-out";
 import { ComposerControls } from "../../fincke/composer-controls";
 import { canLeadFanOut } from "../../fincke/consultation";
 import { draftFanOutNote } from "../../fincke/fanOut";
 import { FanOutChip } from "../../fincke/FanOutChip";
+import { draftFanOutLineup } from "../../fincke/fanOutSend";
 import type { FanOutSheetParams } from "../../fincke/FanOutSheet";
-import { useFanOutLastLineup } from "../../fincke/fanOutState";
+import { useFanOutModels } from "../../fincke/fanOutState";
 import { useQuietThreadStructure } from "../../state/use-thread-detail";
 import { resolveEffortSlider } from "./thread-settings-options";
 import { isForkComposerCommand } from "@t3tools/shared/composerTrigger";
@@ -459,16 +459,13 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     })
       ? props.serverConfig
       : null;
-  const lastLineup = useFanOutLastLineup(
-    props.environmentId,
-    fanOutConfig === null ? null : threadId,
-  );
+  const { last: lastFanOutModels } = useFanOutModels(props.environmentId);
   const fanOutLineup =
     fanOutConfig !== null && draftFanOutNote(draftMessage) !== null
-      ? resolveFanOutLineup({
+      ? draftFanOutLineup({
+          config: fanOutConfig,
           edited: editedFanOutLineup,
-          thread: { lastLineup },
-          settings: fanOutConfig.settings.fanOutLineup,
+          last: lastFanOutModels,
         })
       : null;
   const openFanOut = () => {

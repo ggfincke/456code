@@ -11,7 +11,7 @@ import {
 import type {
   EnvironmentId,
   FanOutAction,
-  FanOutLineup,
+  FanOutModels,
   FanOutRunView,
   FanOutThreadState,
   MessageId,
@@ -75,28 +75,26 @@ const fanOutMessageIdsAtom = Atom.family((threadKey: string) =>
   ),
 );
 
-const NO_LINEUP_ATOM = Atom.make<FanOutLineup | null>(null).pipe(
-  Atom.withLabel("mobile-fan-out:no-lineup"),
-);
-const fanOutLastLineupAtom = Atom.family((threadKey: string) =>
-  Atom.make(
-    (get): FanOutLineup | null => get(fanOutThreadAtom(threadKey))?.lastLineup ?? null,
+const NO_MODELS: FanOutModels = { last: null, recent: [] };
+const NO_MODELS_ATOM = Atom.make(NO_MODELS).pipe(Atom.withLabel("mobile-fan-out:no-models"));
+const fanOutModelsAtom = Atom.family((environmentId: EnvironmentId) =>
+  Atom.make((get): FanOutModels =>
+    get(serverEnvironment.configValueAtom(environmentId))?.environment.capabilities
+      .fanOutSharing === true
+      ? AsyncResult.getOrElse(
+          get(fanOutEnvironment.models({ environmentId, input: {} })),
+          () => NO_MODELS,
+        )
+      : NO_MODELS,
   ).pipe(
-    Atom.withEquality<FanOutLineup | null>(Equal.equals),
-    Atom.withLabel(`mobile-fan-out:last-lineup:${threadKey}`),
+    Atom.withEquality<FanOutModels>(Equal.equals),
+    Atom.withLabel(`mobile-fan-out:models:${environmentId}`),
   ),
 );
 
-/** The thread's last lineup alone, so its reader does not render on every unit update. */
-export function useFanOutLastLineup(
-  environmentId: EnvironmentId,
-  threadId: ThreadId | null,
-): FanOutLineup | null {
-  return useAtomValue(
-    threadId === null
-      ? NO_LINEUP_ATOM
-      : fanOutLastLineupAtom(JSON.stringify([environmentId, threadId])),
-  );
+/** The models this environment's fan-outs were last sent with. */
+export function useFanOutModels(environmentId: EnvironmentId | null): FanOutModels {
+  return useAtomValue(environmentId === null ? NO_MODELS_ATOM : fanOutModelsAtom(environmentId));
 }
 
 /** Re-renders only when this run changes. */

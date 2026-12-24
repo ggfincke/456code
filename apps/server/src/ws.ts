@@ -4538,6 +4538,7 @@ const layerWsRpc = (
               .cancel(input.threadId)
               .pipe(Effect.map((cancelled) => ({ cancelled }))),
           [WS_METHODS.subscribeFanOut]: ({ threadId }) => fanOut.subscribe(threadId),
+          [WS_METHODS.subscribeFanOutModels]: () => fanOut.subscribeModels,
           [WS_METHODS.fanOutUpdate]: (input) =>
             Effect.annotateCurrentSpan({ "orchestration_v2.thread_id": input.threadId }).pipe(
               Effect.andThen(fanOut.update(input)),

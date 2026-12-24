@@ -6,10 +6,18 @@ import type {
   OrchestratorMcpFanOutResult,
   OrchestratorMcpFanOutResultUnit,
 } from "@t3tools/contracts";
-import { FAN_OUT_LEVELS, fanOutRules } from "@t3tools/shared/fanOut";
+import { describeFanOutLineup, FAN_OUT_LEVELS, fanOutRules } from "@t3tools/shared/fanOut";
 
 import type { FanOutRun, FanOutUnit } from "../persistence/FanOutRuns.ts";
-import { clip, isUnsettled, modelLeft, neverLaunched, unitModel } from "./fanOutUnits.ts";
+import {
+  clip,
+  isLane,
+  isUnsettled,
+  modelLeft,
+  neverLaunched,
+  unitModel,
+  workUnits,
+} from "./fanOutUnits.ts";
 
 /** Reviews quote briefs and reports, and `delegate_task` takes 120k in all. */
 const REVIEW_CONTEXT_MAX = 70_000;
@@ -45,6 +53,9 @@ const SHARED_CHECKOUT =
 const REVIEW_RULES =
   "This is a read-only review. Do not edit files, run anything that changes state, commit, or start other agents. Read the actual files and diffs yourself: the briefs say what was asked, and the reports are claims to test, not evidence. Return each problem with its file and line, why it is wrong, and the evidence you saw. Leave out style preferences and anything you could not confirm, and say what you could not check. If you find nothing, say so and list what you checked.";
 
+const LANE_RULES =
+  "This is read-only. Do not edit files, run anything that changes state, commit, or start other agents, whatever the task says. Another agent has the same task, and its changes may already be in the files, finished or not: do not rely on them or review them, and reach your own answer from the task and the code. If the task asks for findings or ideas, return your own, with file, line and the evidence you saw. If it asks for changes, say how you would do it: the approach, the files and the code that matters, what could go wrong, and how you would check it. Name what you are unsure about. Your answer is read beside the other agent's result, so keep it specific enough to compare.";
+
 function coveredWork(run: FanOutRun, unit: FanOutUnit): string {
   const covered = run.units.filter((other) => unit.covers.includes(other.id));
   const perText = Math.min(
@@ -61,6 +72,10 @@ function coveredWork(run: FanOutRun, unit: FanOutUnit): string {
 }
 
 export function unitPrompt(run: FanOutRun, unit: FanOutUnit): string {
+  if (isLane(unit)) {
+    const target = run.units.find((other) => other.id === unit.laneOf);
+    return `Give your own take on the task below.\n\n${LANE_RULES}\n\nThe task:\n\n${target?.task ?? unit.title}`;
+  }
   if (unit.kind === "work")
     return `${handoffNote(unit)}${unit.task}\n\n${WORKER_RULES}${unit.isolation === "shared" ? SHARED_CHECKOUT : ""}`;
   if (unit.kind === "final") {
@@ -88,7 +103,7 @@ const named = (units: ReadonlyArray<FanOutUnit>) =>
 
 function problems(run: FanOutRun): ReadonlyArray<string> {
   const withStatus = (status: FanOutUnit["status"]) =>
-    run.units.filter((unit) => unit.status === status);
+    run.units.filter((unit) => unit.status === status && !isLane(unit));
   const line = (units: ReadonlyArray<FanOutUnit>, text: string) =>
     units.length === 0 ? [] : [`${named(units)} ${text}`];
   const withLeft = (status: FanOutUnit["status"], left: ReturnType<typeof modelLeft>) =>
@@ -131,6 +146,10 @@ function problems(run: FanOutRun): ReadonlyArray<string> {
       "shared a model with the work it reviewed. A fresh agent did it, but it can miss the same things: check that work harder yourself and say so.",
     ),
     ...line(withStatus("cancelled"), "was stopped. Do not restart it unless the user asks."),
+    ...line(
+      run.units.filter((unit) => isLane(unit) && !isUnsettled(unit) && unit.status !== "completed"),
+      "gave no take. Say so in your report, and do not write that take yourself.",
+    ),
   ];
 }
 
@@ -172,9 +191,7 @@ export const awaitsFinalReview = (run: FanOutRun): boolean => {
   const covered = new Set(
     run.units.filter((unit) => unit.kind === "final").flatMap((unit) => unit.covers),
   );
-  return run.units.some(
-    (unit) => unit.kind === "work" && unit.status === "completed" && !covered.has(unit.id),
-  );
+  return workUnits(run).some((unit) => unit.status === "completed" && !covered.has(unit.id));
 };
 
 function nextInstruction(run: FanOutRun): string {
@@ -220,10 +237,9 @@ function nextInstruction(run: FanOutRun): string {
   const { crossCheck, finalReview } = run.lineup;
   const passedOver =
     crossCheck.enabled && checks === "risky"
-      ? run.units.filter(
-          (unit) => unit.kind === "work" && unit.status === "completed" && !unit.checkPlanned,
-        )
+      ? workUnits(run).filter((unit) => unit.status === "completed" && !unit.checkPlanned)
       : [];
+  const takes = run.units.filter((unit) => isLane(unit) && unit.status === "completed");
   return [
     "Every unit has settled. Verify before you trust: read the diffs and confirm each finding yourself. Fix what is real if the job asked for changes; if it asked only for a review or an audit, report it instead.",
     ...declinedHint(run),
@@ -231,6 +247,11 @@ function nextInstruction(run: FanOutRun): string {
       ? []
       : [
           `Then call ${call(run, "resume")} and \`reviews\`, with how many findings were real and how many you fixed (0 if you only report), for ${named(unscored)}.`,
+        ]),
+    ...(takes.length === 0
+      ? []
+      : [
+          `${named(takes)}: another model's own take on the unit in \`laneOf\`. Report each beside that unit's result, by model, with where they agree and differ. Do not merge them or pick a winner. A mistake one shows in the finished work is a finding: verify it like any other.`,
         ]),
     ...(checks === "each" || checks === "each-and-together"
       ? [
@@ -276,6 +297,7 @@ export function runResult(run: FanOutRun, preface = ""): OrchestratorMcpFanOutRe
       status: unit.status,
       model: unitModel(unit),
       covers: unit.covers,
+      ...(unit.laneOf === undefined ? {} : { laneOf: unit.laneOf }),
       ...(unit.link === null ? {} : { link: unit.link }),
       ...(unit.worktreePath === null ? {} : { worktreePath: unit.worktreePath }),
       text:
@@ -289,7 +311,7 @@ export function runResult(run: FanOutRun, preface = ""): OrchestratorMcpFanOutRe
 
 /** A fan-out asked for in plain words never had the chip's message, so the start says it. */
 export const levelPreface = (run: FanOutRun): string =>
-  `This fan-out follows the user's level and these rules. ${fanOutRules(run.lineup.aggression)} If your split falls short of the level, add the missing units now, before any finishes. `;
+  `This fan-out runs on the user's lineup: ${describeFanOutLineup(run.lineup)} It follows their level and these rules. ${fanOutRules(run.lineup.aggression)} If your split falls short of the level, add the missing units now, before any finishes. `;
 
 export function wakeText(run: FanOutRun, decision: string): string {
   return `${decision} Call ${call(run, "resume")} to carry it out, then follow its next instruction.`;

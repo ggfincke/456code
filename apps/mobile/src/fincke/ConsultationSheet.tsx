@@ -1,194 +1,119 @@
 // apps/mobile/src/fincke/ConsultationSheet.tsx
-// compact native multi-model picker sheet for /consult and /debate
+// the model picker for /consult & /debate, w/ the picked models kept under its list
 import { useAtomValue } from "@effect/atom-react";
 import {
   consultationMinimum,
   sameParticipant,
   toggleParticipant,
 } from "@t3tools/client-runtime/consultation";
-import { rankModelPickerSearch } from "@t3tools/client-runtime/model-search";
 import type { ModelSelection } from "@t3tools/contracts";
 import type { StaticScreenProps } from "@react-navigation/native";
 import { useNavigation } from "@react-navigation/native";
-import * as Haptics from "expo-haptics";
 import { AsyncResult } from "effect/reactivity";
+import * as Haptics from "expo-haptics";
 import { part, plural, useGT } from "gt-react-native";
 import { useRef, useState } from "react";
-import { Pressable, ScrollView, type TextInputInstance, View } from "react-native";
-import { useKeyboardState } from "react-native-keyboard-controller";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Pressable, ScrollView, useWindowDimensions, View } from "react-native";
 
 import { ProviderIcon, ProviderInstanceIcon } from "../components/ProviderIcon";
 import { SymbolView } from "../components/ui/AppSymbol";
 import { AppText as Text } from "../components/ui/AppText";
 import { Button } from "../components/ui/Button";
-import { KeyboardSheetBody } from "../components/ui/KeyboardSheetBody";
-import { Menu } from "../components/ui/Menu";
-import { SearchField } from "../components/ui/SearchField";
-import { SheetHeader } from "../components/ui/SheetHeader";
+import { ThreadSettingsPicksPicker } from "../features/threads/ThreadSettingsSheet";
 import { cn } from "../lib/cn";
-import { buildModelOptions, serverConfigForCwd, type ModelOption } from "../lib/modelOptions";
+import {
+  buildModelOptions,
+  groupByProvider,
+  serverConfigForCwd,
+  type ModelOption,
+} from "../lib/modelOptions";
+import { NativeStackScreenOptions } from "../native/StackHeader";
 import { useEnvironmentServerConfig } from "../state/entities";
-import { useAppearancePreferences } from "../features/settings/appearance/AppearancePreferencesProvider";
 import { mobilePreferencesAtom } from "../state/preferences";
 import { withRememberedModelOptions } from "../state/use-model-option-memory";
-import { EffortBars, useEffortTint } from "./EffortBars";
 import {
   buildConsultationModelOptions,
   filterSavedConsultationModels,
-  resolveConsultationEffortControl,
   submitPendingConsultation,
-  withConsultationParticipantEffort,
   type ConsultationSheetParams,
 } from "./consultation";
+import { EffortMenu } from "./EffortMenu";
 
-function EffortDropdown(props: {
+function ParticipantRow(props: {
   readonly option: ModelOption;
   readonly selection: ModelSelection;
   readonly disabled: boolean;
-  readonly onChangeEffort: (choiceId: string) => void;
-}) {
-  const gt = useGT();
-  const { themeVariables } = useAppearancePreferences();
-  const control = resolveConsultationEffortControl(props.option, props.selection);
-  const effortTint = useEffortTint(control?.currentValue);
-  if (!control) return null;
-
-  const barColor = effortTint ?? themeVariables["--color-foreground-muted"];
-  return (
-    <Menu
-      accessibilityLabel={gt`${{ model: props.option.label }} reasoning effort`}
-      actions={control.choices.map((choice) => ({
-        id: choice.id,
-        title: choice.label,
-        ...(choice.description ? { subtitle: choice.description } : {}),
-        state: choice.id === control.currentValue ? ("on" as const) : ("off" as const),
-      }))}
-      onPressAction={({ nativeEvent }) => {
-        if (props.disabled) return;
-        void Haptics.selectionAsync();
-        props.onChangeEffort(nativeEvent.event);
-      }}
-    >
-      <View
-        className={cn(
-          "flex-row items-center gap-1.5 rounded-full border border-border bg-subtle px-2.5 py-1.5",
-          props.disabled && "opacity-50",
-        )}
-      >
-        <EffortBars
-          levelIds={control.choices.map((choice) => choice.id)}
-          levelId={control.currentValue}
-          color={barColor}
-          height={11}
-        />
-        <Text
-          className="max-w-[78px] text-xs font-t3-medium text-foreground"
-          style={effortTint ? { color: effortTint } : undefined}
-          numberOfLines={1}
-        >
-          {control.currentLabel}
-        </Text>
-        <SymbolView
-          name="chevron.up.chevron.down"
-          size={10}
-          tintColorClassName="accent-foreground-muted"
-          type="monochrome"
-        />
-      </View>
-    </Menu>
-  );
-}
-
-function ConsultationModelRow(props: {
-  readonly option: ModelOption;
-  readonly selectedEntry: ModelSelection | undefined;
-  readonly isCurrentThreadModel: boolean;
-  readonly disabled: boolean;
   readonly isFirst: boolean;
-  readonly isLast: boolean;
-  readonly onToggle: () => void;
-  readonly onChangeEffort: (choiceId: string) => void;
+  readonly onChange: (selection: ModelSelection) => void;
+  readonly onRemove: () => void;
 }) {
   const gt = useGT();
-  const checked = props.selectedEntry !== undefined;
-  const badge = props.option.providerBadge;
-  const providerSubtitle = [
-    props.option.providerLabel,
-    props.option.subtitle || null,
-    props.isCurrentThreadModel ? gt`This thread` : null,
-  ]
-    .filter(Boolean)
-    .join(" · ");
-
+  const { option, disabled } = props;
+  const stacked = useWindowDimensions().fontScale >= 1.5;
+  const badge = option.providerBadge;
   return (
     <View
-      className={cn(
-        "min-h-[52px] flex-row items-center gap-2 bg-grouped-card px-3.5 py-2",
-        props.isFirst && "rounded-t-2xl",
-        props.isLast ? "rounded-b-2xl" : "border-b border-border-subtle",
-      )}
+      className={cn("flex-row items-start pl-3", !props.isFirst && "border-t border-border-subtle")}
     >
-      <Pressable
-        accessibilityRole="checkbox"
-        accessibilityLabel={[props.option.label, providerSubtitle].filter(Boolean).join(", ")}
-        accessibilityState={{ checked, disabled: props.disabled }}
-        disabled={props.disabled}
-        onPress={props.onToggle}
-        className="min-w-0 flex-1 flex-row items-center gap-2.5 active:opacity-70"
-      >
+      <View className="min-w-0 flex-1 flex-row flex-wrap items-center">
         <View
+          accessible
+          accessibilityLabel={[option.label, option.providerLabel].join(", ")}
+          // the effort control drops to its own line before the name gets narrower than this
           className={cn(
-            "size-5 shrink-0 items-center justify-center rounded-[6px] border",
-            checked ? "border-primary bg-primary" : "border-border-strong bg-transparent",
+            "min-h-11 flex-row items-center gap-2",
+            stacked ? "w-full" : "min-w-[96px] flex-1",
           )}
         >
-          {checked ? (
-            <SymbolView
-              name="checkmark"
-              size={11}
-              tintColorClassName="accent-primary-foreground"
-              type="monochrome"
-              weight="bold"
-            />
-          ) : null}
-        </View>
-        <View className="w-5 shrink-0 items-center justify-center">
           {badge?.showBadge ? (
             <ProviderInstanceIcon
-              iconUrl={props.option.providerIconUrl}
-              provider={props.option.providerDriver}
+              iconUrl={option.providerIconUrl}
+              provider={option.providerDriver}
               displayName={badge.displayName}
               accentColor={badge.accentColor}
               showBadge
               surfaceClassName="border-grouped-card"
-              size={16}
+              size={18}
             />
           ) : (
             <ProviderIcon
-              iconUrl={props.option.providerIconUrl}
-              provider={props.option.providerDriver}
-              size={16}
+              iconUrl={option.providerIconUrl}
+              provider={option.providerDriver}
+              size={18}
             />
           )}
-        </View>
-        <View className="min-w-0 flex-1 gap-0.5">
-          <Text className="text-sm font-t3-medium text-foreground" numberOfLines={1}>
-            {props.option.label}
-          </Text>
-          <Text className="text-xs text-foreground-muted" numberOfLines={1}>
-            {providerSubtitle}
+          <Text className="min-w-0 shrink text-sm font-t3-medium text-foreground" numberOfLines={1}>
+            {option.shortName ?? option.label}
           </Text>
         </View>
-      </Pressable>
-      {props.selectedEntry ? (
-        <EffortDropdown
-          option={props.option}
-          selection={props.selectedEntry}
-          disabled={props.disabled}
-          onChangeEffort={props.onChangeEffort}
+        <EffortMenu
+          option={option}
+          selection={props.selection}
+          accessibilityLabel={(effort) =>
+            gt`${{ model: option.label }} reasoning effort, ${{ effort }}`
+          }
+          disabled={disabled}
+          onChange={props.onChange}
         />
-      ) : null}
+      </View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={gt`Remove ${{ model: option.label }}`}
+        accessibilityState={{ disabled }}
+        disabled={disabled}
+        onPress={props.onRemove}
+        className={cn(
+          "size-11 items-center justify-center active:opacity-70",
+          disabled && "opacity-45",
+        )}
+      >
+        <SymbolView
+          name="xmark"
+          size={13}
+          tintColorClassName="accent-foreground-muted"
+          type="monochrome"
+        />
+      </Pressable>
     </View>
   );
 }
@@ -196,8 +121,6 @@ function ConsultationModelRow(props: {
 export function ConsultationSheet({ route }: StaticScreenProps<ConsultationSheetParams>) {
   const gt = useGT();
   const navigation = useNavigation();
-  const insets = useSafeAreaInsets();
-  const keyboardVisible = useKeyboardState((state) => state.isVisible);
   const {
     environmentId,
     projectId,
@@ -211,10 +134,8 @@ export function ConsultationSheet({ route }: StaticScreenProps<ConsultationSheet
   } = route.params;
   const serverConfig = useEnvironmentServerConfig(environmentId);
   const preferences = useAtomValue(mobilePreferencesAtom);
-  const searchInputRef = useRef<TextInputInstance>(null);
   const submittingRef = useRef(false);
   const [submitting, setSubmitting] = useState(false);
-  const [searchQuery, setSearchQuery] = useState("");
   const [draftSelection, setDraftSelection] = useState<ReadonlyArray<ModelSelection> | null>(null);
 
   const baseOffered = buildConsultationModelOptions(serverConfig, selectedThreadCwd, projectId);
@@ -236,9 +157,9 @@ export function ConsultationSheet({ route }: StaticScreenProps<ConsultationSheet
       const match = withHidden.find(
         (option) => sameParticipant(option.selection, pick) && !option.isUnavailable,
       );
-      return match ? [match] : [];
+      return match ? [{ ...match, isHidden: false }] : [];
     });
-    return extras.length > 0 ? [...extras, ...baseOffered] : baseOffered;
+    return extras.length > 0 ? [...baseOffered, ...extras] : baseOffered;
   })();
 
   const savedForMode = AsyncResult.isSuccess(preferences)
@@ -255,38 +176,11 @@ export function ConsultationSheet({ route }: StaticScreenProps<ConsultationSheet
   const minParticipants = consultationMinimum(mode);
   const canSubmit = selected.length >= minParticipants && !submitting;
 
-  const trimmedQuery = searchQuery.trim();
-  const visibleModels =
-    trimmedQuery.length > 0
-      ? rankModelPickerSearch(offered, trimmedQuery, (option) => ({
-          driverKind: option.providerDriver,
-          providerDisplayName: option.providerLabel,
-          name: option.label,
-          slug: option.slug,
-          ...(option.shortName ? { shortName: option.shortName } : {}),
-          ...(option.subtitle ? { subProvider: option.subtitle } : {}),
-        }))
-      : offered.filter(
-          (option) =>
-            !option.isLegacy || selected.some((pick) => sameParticipant(pick, option.selection)),
-        );
-
   const toggleModel = (option: ModelOption) => {
     if (submitting) return;
-    void Haptics.selectionAsync();
     const isChecked = selected.some((pick) => sameParticipant(pick, option.selection));
     const pick = isChecked ? option.selection : withRememberedModelOptions(option.selection);
     setDraftSelection(toggleParticipant(selected, pick));
-  };
-
-  const updateEffort = (option: ModelOption, choiceId: string) => {
-    setDraftSelection(
-      selected.map((entry) =>
-        sameParticipant(entry, option.selection)
-          ? withConsultationParticipantEffort(option, entry, choiceId)
-          : entry,
-      ),
-    );
   };
 
   const handleConfirm = async () => {
@@ -301,109 +195,108 @@ export function ConsultationSheet({ route }: StaticScreenProps<ConsultationSheet
   };
 
   const title = mode === "consult" ? gt`Consult with` : gt`Debate with`;
+  const count = selected.length;
   const actionLabel =
-    mode === "consult" ? gt({ context: "verb, button" })`Consult` : gt`Start debate`;
-  const countLabel =
-    selected.length < minParticipants
-      ? gt`${{ count: selected.length }} selected · min ${{ min: minParticipants }}`
-      : gt`${plural(
-          { count: selected.length },
-          {
-            one: part`${{ count: selected.length }} selected`,
-            other: part`${{ count: selected.length }} selected`,
-          },
-        )}`;
+    count === 0
+      ? mode === "consult"
+        ? gt({ context: "verb, button" })`Consult`
+        : gt`Start debate`
+      : mode === "consult"
+        ? gt({ context: "verb, button" })`Consult ${{ count }}`
+        : gt`Start debate ${{ count }}`;
+  // one is always enough for a consult, so only a debate has to say what is missing
+  const missing =
+    minParticipants > 1 && count < minParticipants
+      ? gt`${{ count }} selected · min ${{ min: minParticipants }}`
+      : null;
+  const tray = (
+    <ScrollView
+      className="shrink"
+      style={{ flexGrow: 0 }}
+      contentContainerClassName="gap-1.5 px-2 pb-1 pt-1.5"
+      keyboardShouldPersistTaps="handled"
+    >
+      {unresolvedCount > 0 ? (
+        <Text className="px-1.5 text-xs text-warning-foreground">
+          {gt`${plural(
+            { count: unresolvedCount },
+            {
+              one: part`${{ count: unresolvedCount }} mentioned model is unavailable or ambiguous.`,
+              other: part`${{ count: unresolvedCount }} mentioned models are unavailable or ambiguous.`,
+            },
+          )}`}
+        </Text>
+      ) : null}
+      {missing ? (
+        <Text className="px-1.5 text-xs tabular-nums text-foreground-muted">{missing}</Text>
+      ) : null}
+      {count > 0 ? (
+        <>
+          <Text
+            accessibilityRole="header"
+            className="px-1.5 text-xs font-t3-semibold text-foreground-muted"
+          >
+            {gt({ context: "heading over the models a question goes to" })`Asking`}
+          </Text>
+          <View className="rounded-2xl bg-grouped-card">
+            {selected.map((entry, index) => {
+              const option = offered.find((other) => sameParticipant(other.selection, entry));
+              return option ? (
+                <ParticipantRow
+                  key={option.key}
+                  option={option}
+                  selection={entry}
+                  disabled={submitting}
+                  isFirst={index === 0}
+                  onChange={(next) =>
+                    setDraftSelection(
+                      selected.map((other) => (sameParticipant(other, entry) ? next : other)),
+                    )
+                  }
+                  onRemove={() => {
+                    void Haptics.selectionAsync();
+                    toggleModel(option);
+                  }}
+                />
+              ) : null;
+            })}
+          </View>
+        </>
+      ) : null}
+    </ScrollView>
+  );
 
   return (
-    <View className="flex-1 bg-sheet">
-      <SheetHeader
-        title={title}
+    <>
+      <NativeStackScreenOptions options={{ gestureEnabled: !submitting }} />
+      <ThreadSettingsPicksPicker
+        environmentId={environmentId}
+        projectId={projectId}
+        cwd={selectedThreadCwd}
+        providerInstanceId={threadModelSelection.instanceId}
+        providerGroups={groupByProvider(offered)}
+        picks={{
+          title,
+          isPicked: (option) => selected.some((pick) => sameParticipant(pick, option.selection)),
+          onPress: toggleModel,
+          several: {
+            busy: submitting,
+            note: (option) =>
+              sameParticipant(option.selection, threadModelSelection) ? gt`This thread` : null,
+            tray,
+            action: (
+              <Button
+                label={actionLabel}
+                tone="primary"
+                disabled={!canSubmit}
+                loading={submitting}
+                onPress={() => void handleConfirm()}
+              />
+            ),
+          },
+        }}
         onClose={() => navigation.goBack()}
-        accessibilityLabel={gt`Close ${{ title }}`}
-        dismissDisabled={submitting}
       />
-      <KeyboardSheetBody
-        toolbar={
-          <View
-            className="min-w-0 flex-1 flex-row items-center gap-3 border-t border-border-subtle pt-2.5"
-            style={{ paddingBottom: keyboardVisible ? 2 : Math.max(insets.bottom - 6, 4) }}
-          >
-            <Text className="min-w-0 flex-1 text-sm text-foreground-muted tabular-nums">
-              {countLabel}
-            </Text>
-            <Button
-              label={actionLabel}
-              tone="primary"
-              size="compact"
-              disabled={!canSubmit}
-              loading={submitting}
-              onPress={() => void handleConfirm()}
-            />
-          </View>
-        }
-      >
-        <View className="pb-3">
-          <View className="flex-row">
-            <SearchField
-              inputRef={searchInputRef}
-              autoFocus={false}
-              accessibilityLabel={gt`Find a model`}
-              clearAccessibilityLabel={gt`Clear model search`}
-              placeholder={gt`Find a model`}
-              value={searchQuery}
-              onChangeText={setSearchQuery}
-            />
-          </View>
-          {unresolvedCount > 0 ? (
-            <Text className="mt-2 px-1 text-xs text-warning-foreground">
-              {gt`${plural(
-                { count: unresolvedCount },
-                {
-                  one: part`${{ count: unresolvedCount }} mentioned model is unavailable or ambiguous.`,
-                  other: part`${{ count: unresolvedCount }} mentioned models are unavailable or ambiguous.`,
-                },
-              )}`}
-            </Text>
-          ) : null}
-        </View>
-        <ScrollView
-          className="flex-1"
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={{ paddingBottom: 12 }}
-        >
-          {visibleModels.length > 0 ? (
-            <View className="overflow-hidden rounded-2xl">
-              {visibleModels.map((option, index) => {
-                const selectedEntry = selected.find((entry) =>
-                  sameParticipant(entry, option.selection),
-                );
-                return (
-                  <ConsultationModelRow
-                    key={option.key}
-                    option={option}
-                    selectedEntry={selectedEntry}
-                    isCurrentThreadModel={sameParticipant(option.selection, threadModelSelection)}
-                    disabled={submitting}
-                    isFirst={index === 0}
-                    isLast={index === visibleModels.length - 1}
-                    onToggle={() => toggleModel(option)}
-                    onChangeEffort={(choiceId) => updateEffort(option, choiceId)}
-                  />
-                );
-              })}
-            </View>
-          ) : (
-            <View className="rounded-2xl bg-grouped-card px-4 py-6">
-              <Text className="text-center text-sm text-foreground-muted">
-                {trimmedQuery.length > 0
-                  ? gt`No models match "${{ query: trimmedQuery }}".`
-                  : gt`No models are available for consultation.`}
-              </Text>
-            </View>
-          )}
-        </ScrollView>
-      </KeyboardSheetBody>
-    </View>
+    </>
   );
 }

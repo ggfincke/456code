@@ -6,6 +6,7 @@ import {
 import { fanOutMessage } from "@t3tools/client-runtime/fan-out";
 import { draftFanOutNote } from "../../fincke/fanOut";
 import { prepareFanOut } from "../../fincke/fanOutSend";
+import { useFanOutModels } from "../../fincke/fanOutState";
 import {
   canLeadConsultation,
   canLeadFanOut,
@@ -229,6 +230,7 @@ export function NewTaskDraftScreen(props: {
   const selectedEnvironmentServerConfig = useEnvironmentServerConfig(
     selectedProject?.environmentId ?? null,
   );
+  const { last: lastFanOutModels } = useFanOutModels(selectedProject?.environmentId ?? null);
   const environmentConnected = connectionState === "connected";
   const canOperate = useEnvironmentScope(
     selectedProject?.environmentId ?? null,
@@ -773,9 +775,9 @@ export function NewTaskDraftScreen(props: {
           {
             note: fanOutNote,
             lineup: {
+              config: selectedEnvironmentServerConfig,
               edited: draft.fanOutLineup,
-              thread: null,
-              settings: selectedEnvironmentServerConfig.settings.fanOutLineup,
+              last: lastFanOutModels,
             },
             context: pending.context,
           },

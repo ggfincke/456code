@@ -73,6 +73,7 @@ export function useFanOutLineupCatalog(
       entry,
       slug,
       offered,
+      shortName: model,
       name: offered ? model : gt`${{ model }} (unavailable)`,
       nameWithEffort: offered ? withEffort : gt`${{ model }} (unavailable)`,
       options,

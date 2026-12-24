@@ -23,8 +23,10 @@ import { PersistenceDecodeError, PersistenceSqlError } from "./Errors.ts";
 /** One unit as launched and as last read. A running one without a `taskId` is unconfirmed. */
 export const FanOutUnit = Schema.Struct({
   ...FanOutUnitView.fields,
-  /** The user picked this unit's model, so its ranking does not. */
+  /** The user picked this unit's model, on the card or in their message, so its ranking does not. */
   pinned: Schema.Boolean,
+  /** How the lead named that model, when the message tied this work to one. */
+  askedModel: Schema.optionalKey(Schema.String),
   /** Added under a hold the user has not lifted yet. */
   awaitsOk: Schema.Boolean,
   /** The lead's brief. Empty for a check, whose brief is built when it starts. */

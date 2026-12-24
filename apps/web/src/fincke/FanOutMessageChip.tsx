@@ -2,7 +2,8 @@
 // the `$fan-out` chip on a sent message, naming the level & models it asked for
 import { useAtomValue } from "@effect/atom-react";
 import { fanOutAggressionLabel, fanOutRoleLabel } from "@t3tools/client-runtime/fan-out";
-import type { EnvironmentId, FanOutContextRecord, FanOutRole } from "@t3tools/contracts";
+import type { EnvironmentId, FanOutContextRecord, ModelSelection } from "@t3tools/contracts";
+import { backupFanOutModels, mostlyFanOutModel, workingFanOutModels } from "@t3tools/shared/fanOut";
 import { useGT, useMessages } from "gt-react";
 
 import { ContextChip, ContextChipLabel } from "../components/ContextChip";
@@ -10,8 +11,6 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "../components/ui/tooltip"
 import { deriveProviderInstanceEntries } from "../providerInstances";
 import { providersIgnoringCheckedAtAtom } from "../state/server";
 import { describeFanOutModel } from "./fanOutModel";
-
-const ROLES: ReadonlyArray<FanOutRole> = ["workers", "crossCheck", "finalReview"];
 
 export function FanOutMessageChip(props: {
   record: Pick<FanOutContextRecord, "label" | "lineup">;
@@ -24,21 +23,31 @@ export function FanOutMessageChip(props: {
   const providers = useAtomValue(providersIgnoringCheckedAtAtom(props.environmentId));
   const entries = deriveProviderInstanceEntries(providers);
   const level = fanOutAggressionLabel(lineup.aggression, m);
-  const stages = ROLES.map((role) => {
-    const stage = role === "workers" ? { enabled: true, models: lineup.workers } : lineup[role];
-    const models = stage.models
+  const names = (models: ReadonlyArray<ModelSelection>) =>
+    models
       .map((selection) => {
         const { name, effort } = describeFanOutModel(selection, entries);
         return effort ? `${name} ${effort}` : name;
       })
       .join(", ");
-    return {
-      role,
-      text: `${fanOutRoleLabel(role, m)}: ${
-        stage.enabled && models ? models : gt({ context: "a review stage that is off" })`off`
-      }`,
-    };
-  });
+  const stage = (role: "workers" | "crossCheck" | "finalReview", models: string) =>
+    `${fanOutRoleLabel(role, m)}: ${models || gt({ context: "a review stage that is off" })`off`}`;
+  const review = (role: "crossCheck" | "finalReview") =>
+    stage(role, lineup[role].enabled ? names(lineup[role].models) : "");
+  const working = workingFanOutModels(lineup);
+  const mostly = mostlyFanOutModel(lineup);
+  const backups = names(backupFanOutModels(lineup));
+  const lines = [
+    stage("workers", names(working)),
+    working.length < 2
+      ? null
+      : mostly === null
+        ? gt`Split: even`
+        : gt`Split: mostly ${{ model: describeFanOutModel(mostly, entries).name }}`,
+    backups ? gt`Backups: ${{ models: backups }}` : null,
+    review("crossCheck"),
+    review("finalReview"),
+  ].filter((line) => line !== null);
   return (
     <Tooltip>
       <TooltipTrigger
@@ -46,7 +55,7 @@ export function FanOutMessageChip(props: {
           <ContextChip
             kind="fanout"
             tabIndex={0}
-            aria-label={[label, level, ...stages.map((stage) => stage.text)].join(". ")}
+            aria-label={[label, level, ...lines].join(". ")}
             data-markdown-copy={props.copyMarkdown}
           >
             <ContextChipLabel>{`${label} · ${level}`}</ContextChipLabel>
@@ -54,8 +63,8 @@ export function FanOutMessageChip(props: {
         }
       />
       <TooltipPopup side="top">
-        {stages.map((stage) => (
-          <p key={stage.role}>{stage.text}</p>
+        {lines.map((line) => (
+          <p key={line}>{line}</p>
         ))}
       </TooltipPopup>
     </Tooltip>

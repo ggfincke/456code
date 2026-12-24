@@ -411,7 +411,8 @@ import {
 } from "@t3tools/client-runtime/consultation";
 import { resolveFanOutLineup } from "@t3tools/client-runtime/fan-out";
 import { FanOutChip } from "../../fincke/FanOutChip";
-import { useFanOutLastLineup } from "../../fincke/fanOutState";
+import { fanOutLineupFor } from "../../fincke/fanOutModel";
+import { useFanOutModels, useFanOutSharing } from "../../fincke/fanOutState";
 
 function consumePasteAsTextShortcut(deadline: { current: number }): boolean {
   const armed = Date.now() <= deadline.current;
@@ -943,18 +944,21 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const composerReviewComments = composerDraft.reviewComments;
   const composerThreadContexts = attachmentDraft.threadContexts;
   const composerEnvironmentContexts = composerDraft.environmentContexts;
-  const lastLineup = useFanOutLastLineup(
-    environmentId,
-    fanOutAvailable && routeKind === "server" ? activeThreadId : null,
-  );
+  const draftFansOut = fanOutAvailable && draftFanOutNote(prompt) !== null;
+  const fanOutSharing = useFanOutSharing(environmentId);
+  // Loaded before the command is typed, so a quick send still gets the models last sent.
+  const fanOutModels = useFanOutModels(environmentId, fanOutAvailable);
   const fanOutLineup = fanOutAvailable
-    ? resolveFanOutLineup({
-        edited: composerDraft.fanOutLineup,
-        thread: { lastLineup },
-        settings: settings.fanOutLineup,
-      })
+    ? fanOutLineupFor(
+        resolveFanOutLineup({
+          edited: composerDraft.fanOutLineup,
+          last: fanOutModels?.last,
+          settings: settings.fanOutLineup,
+        }),
+        fanOutSharing,
+      )
     : null;
-  const showFanOutChip = fanOutLineup !== null && draftFanOutNote(prompt) !== null;
+  const showFanOutChip = fanOutLineup !== null && draftFansOut;
   const {
     pendingSnapShotAnimations,
     pendingSnapShotIds,
