@@ -17,6 +17,7 @@ import { threadOutboxRetryDelayMs, type QueuedThreadMessage } from "./thread-out
 
 const state = vi.hoisted(() => ({
   draftText: "Keep this draft separate",
+  draftPick: null as import("@t3tools/contracts").ModelSelection | null,
   cleanups: [] as Array<() => void>,
   delivery: null as {
     readonly drain: () => void;
@@ -84,7 +85,9 @@ vi.mock("./session", async () => {
 });
 vi.mock("./projects", async () => {
   const { Atom } = await import("effect/reactivity");
-  return { environmentProjects: { projectsAtom: Atom.make([]) } };
+  return {
+    environmentProjects: { projectsAtom: Atom.make([]), projectAtom: () => Atom.make(null) },
+  };
 });
 vi.mock("./workspace", async () => {
   const { Atom } = await import("effect/reactivity");
@@ -127,7 +130,10 @@ vi.mock("./git", async () => ({
   },
 }));
 vi.mock("./orchestration", () => ({ orchestrationEnvironment: {} }));
-vi.mock("../lib/modelOptions", () => ({ isModelSelectionUnavailable: state.modelUnavailable }));
+vi.mock("../lib/modelOptions", () => ({
+  isModelSelectionUnavailable: state.modelUnavailable,
+  serverConfigForCwd: (config: unknown) => config,
+}));
 vi.mock("../lib/uuid", () => ({ uuidv4: () => "uuid" }));
 vi.mock("../lib/attachmentUpload", () => ({ prepareTurnAttachments: state.prepare }));
 vi.mock("./composer-attachment-uploads", () => ({ uploadComposerAttachmentShared: vi.fn() }));
@@ -166,7 +172,14 @@ vi.mock("./use-composer-drafts", async () => {
     clearComposerDraft: vi.fn(),
     clearComposerDraftContent: vi.fn(),
     flushComposerDrafts: vi.fn(async () => {}),
-    getComposerDraftSnapshot: vi.fn(() => ({ text: state.draftText, attachments: [] })),
+    getComposerDraftSnapshot: vi.fn(() => ({
+      text: state.draftText,
+      attachments: [],
+      ...(state.draftPick ? { modelSelection: state.draftPick } : {}),
+    })),
+    releaseComposerDraftModelSelection: vi.fn(() => {
+      state.draftPick = null;
+    }),
     mergeComposerDraftContent: vi.fn(async (_key: string, input: { text: string }) => {
       state.draftText += `\n${input.text}`;
     }),
@@ -187,6 +200,7 @@ import { environmentSession } from "./session";
 import { dispatchingQueuedMessageIdsAtom, editingQueuedMessageIdsAtom } from "./use-thread-outbox";
 
 const sendingMessageIds = () => Object.keys(appAtomRegistry.get(dispatchingQueuedMessageIdsAtom));
+import { settleCoralSends } from "./coral-send";
 import { createThreadOutboxDelivery } from "./threadOutboxDelivery";
 import { workspaceConnections } from "./workspace";
 
@@ -397,6 +411,51 @@ describe("queued PR checkout", () => {
 });
 afterEach(() => {
   state.cleanups.splice(0).forEach((cleanup) => cleanup());
+});
+
+describe("queued Coral messages", () => {
+  const model = { instanceId: ProviderInstanceId.make("coral"), model: "qwen3.8:27b" };
+  const profile = (value: string) => ({
+    ...model,
+    options: [{ id: "coral.contextProfile", value }],
+  });
+
+  beforeEach(() => {
+    const { providers } = state.config;
+    state.config.providers = [{ instanceId: "coral", driver: "coral", models: [] }];
+    state.cleanups.push(() => {
+      state.config.providers = providers;
+      state.draftPick = null;
+    });
+    // the desktop changed the profile while the message waited
+    appAtomRegistry.set(state.threadShells, [
+      { ...state.thread, modelSelection: profile("desktop") },
+    ]);
+    setOperateGrant("secondary", true);
+  });
+
+  it("keeps the desktop's profile unless the message has its own pick", async () => {
+    await state.manager.enqueue(message({ usesThreadModel: true }));
+    await runDrain();
+    expect(state.start.mock.lastCall?.[0].input).not.toHaveProperty("modelSelection");
+
+    await state.manager.enqueue(message({ modelSelection: profile("phone") }));
+    await runDrain();
+    expect(state.start.mock.lastCall?.[0].input.modelSelection).toEqual(profile("phone"));
+  });
+
+  it("releases a pick Coral refused and gives the message back", async () => {
+    state.draftPick = profile("phone");
+    await state.manager.enqueue(message({ modelSelection: state.draftPick }));
+    await runDrain();
+    state.draftText = "";
+    settleCoralSends("secondary:thread", {
+      runs: [{ id: "run", userMessageId: "message", status: "failed" }],
+      turnItems: [{ type: "error", runId: "run", failure: { code: "coral_selection_rejected" } }],
+    } as unknown as Parameters<typeof settleCoralSends>[1]);
+    await vi.waitFor(() => expect(state.draftText).toContain("Keep this queued"));
+    expect(state.draftPick).toBeNull();
+  });
 });
 
 describe("queued task operation access", () => {

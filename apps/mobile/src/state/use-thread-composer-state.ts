@@ -5,7 +5,10 @@ import * as Dialog from "../components/ui/Dialog";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts";
 import { readEnvironmentScope } from "./session";
 import { useAtomValue } from "@effect/atom-react";
-import { compactBeforeSendTokens } from "@t3tools/client-runtime/state/context-window";
+import {
+  COMPACT_COMMAND_PATTERN,
+  compactBeforeSendTokens,
+} from "@t3tools/client-runtime/state/context-window";
 import { threadRuntimeIsActive } from "@t3tools/client-runtime/state/shell";
 import {
   runStopRequested,
@@ -80,6 +83,16 @@ import {
 import { selectPendingAcknowledgedMessages } from "../features/threads/pending-thread-feed";
 import { threadAllowsProviderSwitch } from "./thread-provider-switching";
 import { appAtomRegistry } from "./atom-registry";
+import {
+  coralFitWarning,
+  coralSendRefusal,
+  isCoralSelection,
+  openCoralSendsAtom,
+  queuedModelFields,
+  settleCoralSends,
+  withCoralPickOptions,
+} from "./coral-send";
+import { readThreadIsCurrent } from "./thread-freshness";
 import type { SideChatMessage } from "../features/threads/useStartSideChat";
 import {
   composerAttachmentUploadBlockReason,
@@ -333,6 +346,13 @@ export function useThreadComposerState(input: {
       messages: selectedThreadMessages,
     });
   }, [hasAcknowledgedForThread, selectedThreadKey, selectedThreadSequence, selectedThreadMessages]);
+  const openCoralSends = useAtomValue(openCoralSendsAtom);
+  const threadProjection = selectedThreadProjection?.projection;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a turn can be refused long after its send succeeded; each send is forgotten before its text comes back, so this cannot loop
+  useEffect(() => {
+    if (selectedThreadKey === null || !threadProjection || openCoralSends.length === 0) return;
+    settleCoralSends(selectedThreadKey, threadProjection);
+  }, [openCoralSends, selectedThreadKey, threadProjection]);
 
   const savePreferences = useAtomCommand(saveMobilePreferences, { reportFailure: false });
   const preferencesResult = useAtomValue(mobilePreferencesAtom);
@@ -534,6 +554,73 @@ export function useThreadComposerState(input: {
     ? (selectedThreadRuntime?.activeRunId ?? null)
     : null;
 
+  type Thread = NonNullable<typeof selectedThreadShell>;
+  type Draft = ReturnType<typeof getComposerDraftSnapshot>;
+
+  /** What a send of this draft runs on: the draft's pick, or the thread's own selection. */
+  const draftModelSelection = (draft: Draft, thread: Thread): ModelSelection => {
+    const pick = draft.modelSelection;
+    if (pick === undefined) return resolveThreadModelSelection(serverConfig, thread);
+    return isCoralSelection(serverConfig, pick)
+      ? withCoralPickOptions(pick, {
+          modelSelection: thread.modelSelection,
+          modelSettings: selectedThreadProjection?.projection.thread.modelSettings,
+        })
+      : pick;
+  };
+
+  /** Alerts and returns true when Coral cannot take this message, before anything is cleared. */
+  const refusedByCoral = (message: {
+    readonly thread: Thread;
+    readonly draft: Draft;
+    readonly selection: ModelSelection;
+    readonly text: string;
+    readonly attachmentCount: number;
+    readonly title?: string;
+  }): boolean => {
+    const { thread, draft, selection, text } = message;
+    const refusal = coralSendRefusal(
+      {
+        config: serverConfig,
+        selection,
+        runtimeMode: draft.runtimeMode ?? thread.runtimeMode,
+        attachmentCount: message.attachmentCount,
+        text,
+      },
+      resolve,
+    );
+    if (refusal !== null) {
+      Dialog.alert(message.title ?? resolve(msg("Message not sent")), refusal);
+      return true;
+    }
+    const ref = { environmentId: thread.environmentId, threadId: thread.id };
+    if (
+      !isCoralSelection(serverConfig, selection) ||
+      activeThreadBusy ||
+      runlessWorkActive ||
+      isCompacting ||
+      selectedThreadQueuedMessages.length > 0 ||
+      selectedThreadPendingAcknowledgedMessages.length > 0 ||
+      draft.freshContext === true ||
+      COMPACT_COMMAND_PATTERN.test(text) ||
+      !readThreadIsCurrent(ref)
+    ) {
+      return false;
+    }
+    const warning = coralFitWarning(
+      {
+        config: serverConfig,
+        cwd: input.threadCwd ?? null,
+        projection: selectedThreadProjection?.projection,
+        selection,
+      },
+      resolve,
+    );
+    if (warning === null) return false;
+    Dialog.alert(warning.title, warning.description);
+    return true;
+  };
+
   const cancelQueuedRunEdit = () => {
     if (selectedThreadKey === null || savingQueuedEditRef.current) return;
     endQueuedRunEdit(selectedThreadKey);
@@ -642,12 +729,23 @@ export function useThreadComposerState(input: {
       );
       return;
     }
-    const fanOut = fanOutFor(
-      thread,
-      draft,
-      text,
-      draft.modelSelection ?? resolveThreadModelSelection(serverConfig, thread),
-    );
+    const modelSelection =
+      draft.modelSelection === undefined
+        ? thread.modelSelection
+        : draftModelSelection(draft, thread);
+    if (
+      refusedByCoral({
+        thread,
+        draft,
+        selection: modelSelection,
+        text,
+        attachmentCount: keptAttachments.length + draft.attachments.length,
+        title: resolve(msg("Queued message not updated")),
+      })
+    ) {
+      return;
+    }
+    const fanOut = fanOutFor(thread, draft, text, draftModelSelection(draft, thread));
     if (fanOut === null) return;
     const finishSave = startQueuedRunEditSave(threadKey);
     if (finishSave === null) return;
@@ -697,9 +795,7 @@ export function useThreadComposerState(input: {
         threadId: thread.id,
         runId: edit.runId,
         text: restoreAttachmentOnlyBootstrapPrompt(message.text, payload.attachments.length > 0),
-        ...(!edit.followsThreadSelection || draft.modelSelection
-          ? { modelSelection: draft.modelSelection ?? thread.modelSelection }
-          : {}),
+        ...(!edit.followsThreadSelection || draft.modelSelection ? { modelSelection } : {}),
         edit: {
           messageId: edit.messageId,
           attachments: payload.attachments,
@@ -802,7 +898,12 @@ export function useThreadComposerState(input: {
       text: params.sendText,
       attachments: [...params.attachments],
       context: params.sendContext,
-      modelSelection: params.modelSelection,
+      ...queuedModelFields({
+        config: serverConfig,
+        pick: params.draft.modelSelection,
+        selection: params.modelSelection,
+        threadSelection: params.thread.modelSelection,
+      }),
       runtimeMode: params.draft.runtimeMode ?? params.thread.runtimeMode,
       interactionMode: resolveProviderInteractionMode(
         params.provider,
@@ -898,8 +999,7 @@ export function useThreadComposerState(input: {
       return null;
     }
     const serverConfig = selectedEnvironmentRuntime?.serverConfig;
-    const modelSelection =
-      draft.modelSelection ?? resolveThreadModelSelection(serverConfig, thread);
+    const modelSelection = draftModelSelection(draft, thread);
     const modelUnavailable =
       selectedEnvironmentRuntime?.connectionState === "connected" &&
       isModelSelectionUnavailable(serverConfig, modelSelection, thread.projectId);
@@ -982,6 +1082,17 @@ export function useThreadComposerState(input: {
         const builtContextBlock = composerContextSendBlockReason(built.context, resolve);
         if (builtContextBlock) {
           Dialog.alert(resolve(msg("Too much context")), builtContextBlock);
+          return null;
+        }
+        if (
+          refusedByCoral({
+            thread,
+            draft: targetDraft,
+            selection: targetSelection,
+            text: built.text,
+            attachmentCount: targetDraft.attachments.length,
+          })
+        ) {
           return null;
         }
         const queued = enqueueCurrentThreadMessage({
@@ -1067,8 +1178,7 @@ export function useThreadComposerState(input: {
             );
             return false;
           }
-          const latestSelection =
-            latestDraft.modelSelection ?? resolveThreadModelSelection(serverConfig, thread);
+          const latestSelection = draftModelSelection(latestDraft, thread);
           const latestBlocked = consultationUnavailableReason(
             {
               thread,
@@ -1145,7 +1255,15 @@ export function useThreadComposerState(input: {
         );
       } else if (modelUnavailable) {
         alertModelUnavailable();
-      } else {
+      } else if (
+        !refusedByCoral({
+          thread,
+          draft,
+          selection: modelSelection,
+          text: sideChatCommand.prompt,
+          attachmentCount: attachments.length,
+        })
+      ) {
         startingSideChatRef.current = true;
         // Cleared at send, like a queued message, so nothing in it can vanish mid-start. The
         // holds keep the local files until the side chat has them or the draft has them back.
@@ -1227,6 +1345,17 @@ export function useThreadComposerState(input: {
 
     if (modelUnavailable) {
       alertModelUnavailable();
+      return null;
+    }
+    if (
+      refusedByCoral({
+        thread,
+        draft,
+        selection: modelSelection,
+        text,
+        attachmentCount: attachments.length,
+      })
+    ) {
       return null;
     }
     const provider = serverConfig?.providers.find(
@@ -1357,7 +1486,12 @@ export function useThreadComposerState(input: {
       text,
       restoreToDraft: false,
       attachments: [],
-      modelSelection,
+      ...queuedModelFields({
+        config: serverConfig,
+        pick: undefined,
+        selection: modelSelection,
+        threadSelection: thread.modelSelection,
+      }),
       runtimeMode: thread.runtimeMode,
       interactionMode: DEFAULT_PROVIDER_INTERACTION_MODE,
       createdAt: metadata.createdAt,

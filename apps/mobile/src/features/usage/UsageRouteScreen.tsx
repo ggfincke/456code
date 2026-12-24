@@ -9,9 +9,12 @@ import {
   usageEnvironmentProgress,
   usageProgress,
 } from "@t3tools/client-runtime/state/usage-progress";
+import { cacheCoverageNote, sortModels, summarizeCacheInput } from "@t3tools/shared/usageBreakdown";
 import {
   isCompatibleUsageContractVersion,
-  isModelCostUnknown,
+  isCostUnknown,
+  isProviderCostUnknown,
+  isUsageCostUnknown,
   splitOutputTokens,
   type DailyTotals,
   type MergedUsage,
@@ -429,7 +432,10 @@ function UsageScreen(props: {
                           <View className="flex-row gap-6">
                             <View className="w-72 gap-4 rounded-[24px] border-continuous bg-grouped-card p-4">
                               <UsageSummary merged={merged} metric={metric} />
-                              <UsageRows entries={merged.providers} metric={metric} />
+                              <UsageRows
+                                entries={rankProviders(merged.providers, metric)}
+                                metric={metric}
+                              />
                             </View>
                             <View className="min-w-0 flex-1">
                               <ChartCard
@@ -461,7 +467,11 @@ function UsageScreen(props: {
                           <SettingsSection title={gt`By model`}>
                             <View className="p-4">
                               <UsageRows
-                                entries={merged.models}
+                                entries={sortModels(
+                                  merged.models,
+                                  { column: metric, descending: true },
+                                  metric,
+                                )}
                                 metric={metric}
                                 columns={wide ? 2 : 1}
                               />
@@ -542,15 +552,21 @@ function ChartCard(props: {
   const withYear = spansYears(props.sinceDay, props.untilDay);
   const [fillHeight, setFillHeight] = useState(0);
   const height = props.fill ? Math.max(fillHeight, props.height) : props.height;
-  const chart = hasActivity ? (
-    <UsageDailyChart days={props.days} daily={props.daily} metric={metric} height={height} />
-  ) : (
-    <View style={{ height }} className="items-center justify-center">
-      <Text className="text-base text-foreground-muted">
-        <T>No activity in this window.</T>
-      </Text>
-    </View>
-  );
+  const unpriced = metric === "cost" && isUsageCostUnknown(merged);
+  const chart =
+    hasActivity && !unpriced ? (
+      <UsageDailyChart days={props.days} daily={props.daily} metric={metric} height={height} />
+    ) : (
+      <View style={{ height }} className="items-center justify-center">
+        <Text className="text-base text-foreground-muted">
+          {hasActivity ? (
+            <T>No priced usage in this window.</T>
+          ) : (
+            <T>No activity in this window.</T>
+          )}
+        </Text>
+      </View>
+    );
 
   return (
     <View
@@ -587,7 +603,9 @@ function ChartCard(props: {
             : usageAxisDayLabel(props.untilDay, locale, withYear)}
         </Text>
       </View>
-      {props.title ? null : <UsageRows entries={merged.providers} metric={metric} />}
+      {props.title ? null : (
+        <UsageRows entries={rankProviders(merged.providers, metric)} metric={metric} />
+      )}
     </View>
   );
 }
@@ -616,6 +634,8 @@ function UsageSummary({
   const gt = useGT();
   const locale = useFormattingLocale();
   const sessions = sessionLabel(merged.sessions, locale, m);
+  const cost = metric === "cost";
+  const unpriced = isUsageCostUnknown(merged);
   return (
     <View
       accessible
@@ -631,16 +651,38 @@ function UsageSummary({
         adjustsFontSizeToFit
         numberOfLines={1}
       >
-        {metric === "cost"
-          ? formatUsd(merged.costUsd, locale)
+        {cost
+          ? unpriced
+            ? gt({ context: "usage with no known price" })`Unpriced`
+            : formatUsd(merged.costUsd, locale)
           : formatTokens(merged.totalTokens, locale)}
       </Text>
       <Text className="text-sm text-foreground-muted">
         {sessions}
-        {metric === "cost" ? ` · ${gt`API estimate`}` : null}
+        {cost && merged.unpricedRecords === 0 ? ` · ${gt`API estimate`}` : null}
       </Text>
+      {cost && !unpriced && merged.unpricedRecords > 0 ? (
+        <Text className="text-sm text-foreground-muted">
+          <T>
+            API estimate excludes{" "}
+            <Var>{formatPercent(merged.costQuality.unpricedShare, undefined, locale)}</Var> unpriced
+            records.
+          </T>
+        </Text>
+      ) : null}
     </View>
   );
+}
+
+/** Unknown cost sorts last, as `sortModels` does for models. */
+function rankProviders(
+  providers: MergedUsage["providers"],
+  metric: UsageChartMetric,
+): MergedUsage["providers"] {
+  const rank = (entry: MergedUsage["providers"][number]) =>
+    metric === "tokens" ? entry.totalTokens : isProviderCostUnknown(entry) ? -1 : entry.costUsd;
+  // Hermes lacks toSorted.
+  return [...providers].sort((a, b) => rank(b) - rank(a) || b.totalTokens - a.totalTokens);
 }
 
 function UsageRows({
@@ -658,20 +700,14 @@ function UsageRows({
   const locale = useFormattingLocale();
   if (entries.length === 0) return null;
   const cost = metric === "cost";
-  // Hermes lacks toSorted.
-  const ordered = [...entries].sort((a, b) =>
-    cost
-      ? b.costUsd - a.costUsd || b.totalTokens - a.totalTokens
-      : b.totalTokens - a.totalTokens || b.costUsd - a.costUsd,
-  );
   return (
     <View className="flex-row flex-wrap gap-y-4">
-      {ordered.map((entry, index) => {
+      {entries.map((entry, index) => {
         const { provider } = entry;
         const model = "model" in entry;
-        const unpriced = model && isModelCostUnknown(entry);
+        const unpriced = isCostUnknown(entry);
         const amount = unpriced
-          ? gt({ context: "model with no known price" })`Unpriced`
+          ? gt({ context: "usage with no known price" })`Unpriced`
           : formatUsd(entry.costUsd, locale);
         const tokens = formatTokens(entry.totalTokens, locale);
         const share =
@@ -742,17 +778,21 @@ function TotalsSection(props: {
 }) {
   const { merged } = props;
   const gt = useGT();
+  const m = useMessages();
   const locale = useFormattingLocale();
   const activePeriods = (props.isPast24Hours ? merged.hourly : merged.daily).filter(
     (period) => period.totalTokens > 0,
   ).length;
   const periodAverage = activePeriods === 0 ? 0 : merged.totalTokens / activePeriods;
-  const observedInput = merged.uncachedInputTokens + merged.cachedInputTokens;
-  const cachedShare = observedInput === 0 ? 0 : merged.cachedInputTokens / observedInput;
+  const unpriced = isUsageCostUnknown(merged);
+  const cacheInput = summarizeCacheInput(merged);
+  // Only turns with a complete cache split count here, so a missing split never reads as a miss.
+  const observedCached = merged.cacheCoverage.completeCachedInputTokens;
+  const observedInput = observedCached + (cacheInput.uncachedInputTokens ?? 0);
   const { thinking } = splitOutputTokens(merged);
 
   return (
-    <SettingsSection title={gt`Totals`}>
+    <SettingsSection title={gt`Totals`} footer={cacheCoverageNote(merged, m, locale) ?? undefined}>
       <View className="flex-row flex-wrap gap-y-5 px-2 py-4">
         <MetricCell
           columns={props.columns}
@@ -767,37 +807,60 @@ function TotalsSection(props: {
         <MetricCell
           columns={props.columns}
           label={gt`Cache savings`}
-          value={formatUsd(merged.costQuality.cacheSavingsUsd, locale)}
+          value={
+            unpriced
+              ? gt({ context: "usage with no known price" })`Unpriced`
+              : formatUsd(merged.costQuality.cacheSavingsUsd, locale)
+          }
           detail={
-            merged.costUsd > 0
-              ? gt`${{
-                  ratio: new Intl.NumberFormat(locale, {
-                    minimumFractionDigits: 1,
-                    maximumFractionDigits: 1,
-                  }).format(merged.costQuality.cacheSavingsUsd / merged.costUsd),
-                }}x the raw cost`
-              : gt({
-                  context: "detail under the cache savings amount, compared with full input prices",
-                })`vs full input rates`
+            unpriced
+              ? null
+              : merged.costUsd > 0
+                ? gt`${{
+                    ratio: new Intl.NumberFormat(locale, {
+                      minimumFractionDigits: 1,
+                      maximumFractionDigits: 1,
+                    }).format(merged.costQuality.cacheSavingsUsd / merged.costUsd),
+                  }}x the raw cost`
+                : gt({
+                    context:
+                      "detail under the cache savings amount, compared with full input prices",
+                  })`vs full input rates`
           }
         />
         <MetricCell
           columns={props.columns}
           label={gt`Cached input`}
-          value={formatTokens(merged.cachedInputTokens, locale)}
-          detail={gt`${{ share: formatPercent(cachedShare, undefined, locale) }} of observed input`}
+          value={
+            cacheInput.cachedInputTokens === null
+              ? gt`Unknown`
+              : `${formatTokens(cacheInput.cachedInputTokens, locale)}${cacheInput.cachedIsLowerBound ? "+" : ""}`
+          }
+          detail={
+            observedInput === 0
+              ? null
+              : gt`${{ share: formatPercent(observedCached / observedInput, undefined, locale) }} of observed input`
+          }
         />
         <MetricCell
           columns={props.columns}
           label={gt`Uncached input`}
-          value={formatTokens(merged.uncachedInputTokens, locale)}
-          detail={gt`${plural(
-            { n: merged.cacheCreationTokens },
-            {
-              one: part`${{ tokens: formatTokens(merged.cacheCreationTokens, locale) }} token written to cache`,
-              other: part`${{ tokens: formatTokens(merged.cacheCreationTokens, locale) }} tokens written to cache`,
-            },
-          )}`}
+          value={
+            cacheInput.uncachedInputTokens === null
+              ? gt`Unknown`
+              : formatTokens(cacheInput.uncachedInputTokens, locale)
+          }
+          detail={
+            cacheInput.uncachedInputTokens === null
+              ? null
+              : gt`${plural(
+                  { n: merged.cacheCreationTokens },
+                  {
+                    one: part`${{ tokens: formatTokens(merged.cacheCreationTokens, locale) }} token written to cache`,
+                    other: part`${{ tokens: formatTokens(merged.cacheCreationTokens, locale) }} tokens written to cache`,
+                  },
+                )}`
+          }
         />
         <MetricCell
           columns={props.columns}
@@ -828,14 +891,20 @@ function BreakdownSection(props: {
   const tokens = props.metric === "tokens";
   const { categoryCost, speedCost } = props.merged;
   const { thinking, otherOutput } = splitOutputTokens(props.merged);
+  const cacheInput = summarizeCacheInput(props.merged);
   const colors = useUsageMixColors();
   const gt = useGT();
   const locale = useFormattingLocale();
   const byType = [
     {
       label: gt({ context: "input tokens" })`Input`,
-      value: tokens ? props.merged.uncachedInputTokens : categoryCost.input,
+      value: tokens ? (cacheInput.uncachedInputTokens ?? 0) : categoryCost.input,
       color: colors.input,
+    },
+    {
+      label: gt`Input (cache unknown)`,
+      value: tokens ? cacheInput.unknownInputTokens : 0,
+      color: colors.unknownCacheInput,
     },
     {
       label: gt`Cache read`,

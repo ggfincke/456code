@@ -27,12 +27,17 @@ import type {
   ProviderOptionDescriptor,
   ProviderOptionSelection,
   RuntimeMode,
+  ScopedThreadRef,
   ServerSettings,
   ThreadId,
 } from "@t3tools/contracts";
 import type { LegendListRenderItemProps } from "@legendapp/list/react-native";
 import { RegistryContext, useAtomMount, useAtomValue } from "@effect/atom-react";
 import { AnimatedLegendList } from "@legendapp/list/reanimated";
+import {
+  canonicalizeCoralOptionSelections,
+  isCoralAutoResetOptionId,
+} from "@t3tools/shared/coralModelSettings";
 import {
   getProviderOptionCurrentLabel,
   getProviderOptionCurrentValue,
@@ -80,6 +85,7 @@ import {
   serverConfigForCwd,
   type ModelOption,
   type ProviderGroup,
+  withSavedCoralThreadOptions,
   withStoredThreadModelOptions,
 } from "../../lib/modelOptions";
 import { groupModelsBySubProvider } from "@t3tools/client-runtime/providerSubProviders";
@@ -90,6 +96,7 @@ import {
   withRememberedModelOptions,
 } from "../../state/use-model-option-memory";
 import { ChatGptSharingStatus } from "./ChatGptSharingStatus";
+import { CoralQuickReadRow } from "./coral/CoralQuickRead";
 import { environmentCatalog } from "../../connection/catalog";
 import { useEnvironmentQuery } from "../../state/query";
 import { scopedThreadKey } from "../../lib/scopedEntities";
@@ -103,6 +110,7 @@ import {
 import { useQuietThreadStructure } from "../../state/use-thread-detail";
 import { activeComposerDraftKey, useQueuedRunEdit } from "../../state/queued-run-edit";
 import { selectThreadModel } from "../../state/thread-model-selection";
+import { useEnvironmentIsCurrent } from "../../state/thread-freshness";
 import { useThreadSelection } from "../../state/use-thread-selection";
 import { useSelectedThreadWorktree } from "../../state/use-selected-thread-worktree";
 import { providerWorkspaceSnapshotRefresh } from "../../state/provider-workspace-snapshot-refresh";
@@ -350,6 +358,8 @@ type ThreadSettingsSessionProps = {
   readonly onPromptChange: (prompt: string) => void;
   readonly reportedModelSelection?: ModelSelection | null;
   readonly reportedFastMode?: OrchestrationV2ReportedFastMode | null;
+  /** the open thread, while it runs the Coral model on display */
+  readonly coralThreadRef?: ScopedThreadRef | null;
   readonly optionDescriptors?: ReadonlyArray<ProviderOptionDescriptor>;
   readonly onSelectModel: (option: ModelOption) => void;
   readonly onClose: () => void;
@@ -389,6 +399,7 @@ type ThreadSettingsSessionValue = {
   readonly currentModelLabel: string | undefined;
   readonly reportedModelSelection: ModelSelection | null;
   readonly reportedFastMode: OrchestrationV2ReportedFastMode | null;
+  readonly coralThreadRef: ScopedThreadRef | null;
   readonly providerExpansionOverrides: ReadonlySet<string>;
   readonly rail: string;
   readonly selectRail: (key: string) => void;
@@ -579,6 +590,14 @@ function ThreadSettingsSessionProvider(
   );
 
   const applyOptionChange = (id: string, value: string | boolean) => {
+    if (appliedModel?.providerDriver === "coral") {
+      // only the changed option: a saved one the catalog does not list right now has to stay
+      const kept = props.selectedModel?.options?.filter((option) => option.id !== id) ?? [];
+      props.onUpdateOptionSelections(
+        canonicalizeCoralOptionSelections([...kept, { id, value }]) ?? [],
+      );
+      return;
+    }
     const descriptor = displayedDescriptors.find((entry) => entry.id === id);
     const change =
       descriptor?.type === "select" && typeof value === "string"
@@ -662,6 +681,7 @@ function ThreadSettingsSessionProvider(
     currentModelLabel: appliedModel?.shortName ?? props.selectedModel?.model,
     reportedModelSelection: props.reportedModelSelection ?? null,
     reportedFastMode: props.reportedFastMode ?? null,
+    coralThreadRef: props.coralThreadRef ?? null,
     favoriteKeys,
     favoritesLoaded,
     providerExpansionOverrides,
@@ -747,7 +767,13 @@ function ThreadSettingsModelListRow(props: {
   readonly showProvider?: boolean | undefined;
 }) {
   const session = useThreadSettingsSession();
+  const environmentIsCurrent = useEnvironmentIsCurrent(session.environmentId);
   const onPress = () => session.pressModel(props.option);
+  // a machine that is out of reach no longer says what is in memory
+  const option =
+    !environmentIsCurrent && props.option.coral?.loaded
+      ? { ...props.option, coral: { ...props.option.coral, loaded: false } }
+      : props.option;
 
   return (
     <ModelRow
@@ -755,7 +781,7 @@ function ThreadSettingsModelListRow(props: {
       isFavorite={session.favoriteKeys.has(props.option.key)}
       favoritesLoaded={session.favoritesLoaded}
       onToggleFavorite={() => session.toggleFavorite(props.option)}
-      option={props.option}
+      option={option}
       showProvider={props.showProvider === true}
       selected={session.isApplied(props.option)}
     />
@@ -916,8 +942,17 @@ function ThreadSettingsOptionsItem(props: {
         className="overflow-hidden rounded-2xl bg-grouped-card"
         layout={THREAD_SETTINGS_OPTIONS_LAYOUT_TRANSITION}
       >
+        {session.coralThreadRef ? (
+          <Animated.View layout={THREAD_SETTINGS_OPTIONS_LAYOUT_TRANSITION}>
+            <CoralQuickReadRow threadRef={session.coralThreadRef} />
+          </Animated.View>
+        ) : null}
         {session.displayedDescriptors.map((descriptor) => {
           if (descriptor.type === "select") {
+            // a Coral option set to Auto has no entry, which must not show the last session's value
+            const reportedSelection = isCoralAutoResetOptionId(descriptor.id)
+              ? null
+              : session.reportedModelSelection;
             const primary = descriptor.id === session.promptTraits.primarySelectDescriptor?.id;
             const controlled = primary && session.promptTraits.ultrathinkPromptControlled;
             const selected = controlled
@@ -925,7 +960,7 @@ function ThreadSettingsOptionsItem(props: {
               : getProviderOptionCurrentValue(
                   descriptor,
                   session.displayedModelSelection,
-                  session.reportedModelSelection,
+                  reportedSelection,
                 );
             return (
               <Animated.View
@@ -945,7 +980,7 @@ function ThreadSettingsOptionsItem(props: {
                       : getProviderOptionCurrentLabel(
                           descriptor,
                           session.displayedModelSelection,
-                          session.reportedModelSelection,
+                          reportedSelection,
                         )
                   }
                   choices={selectableChoices(descriptor).map((choice) => ({
@@ -1193,8 +1228,8 @@ function ThreadSettingsMainContent(props: {
   const catalogItems = buildThreadSettingsCatalogItems(session, m, locale);
   const [height, setHeight] = useState(0);
   const searching = session.searchQuery.trim().length > 0;
-  const pinsOptions =
-    !searching && height >= Math.max(400, 200 + session.displayedDescriptors.length * 50);
+  const optionRowCount = session.displayedDescriptors.length + (session.coralThreadRef ? 1 : 0);
+  const pinsOptions = !searching && height >= Math.max(400, 200 + optionRowCount * 50);
   const showModel = !catalogItems.some(
     (item) => item.kind === "model" && session.isApplied(item.option),
   );
@@ -1616,6 +1651,11 @@ export function ExistingThreadSettingsRouteScreen({
   );
   const updateModelSelection = (selection: ModelSelection) =>
     selectThreadModel(route.params, selection, m);
+  const runsDisplayedCoralModel =
+    serverConfig?.providers.find((provider) => provider.instanceId === modelSelection.instanceId)
+      ?.driver === "coral" &&
+    modelSelection.instanceId === selectedThread.modelSelection.instanceId &&
+    modelSelection.model === selectedThread.modelSelection.model;
 
   return (
     <ThreadSettingsPickerScreen
@@ -1632,8 +1672,17 @@ export function ExistingThreadSettingsRouteScreen({
       onPromptChange={(text) => setComposerDraftText(draftKey, text)}
       reportedModelSelection={reportedModelSelection}
       reportedFastMode={reportedFastMode}
+      coralThreadRef={runsDisplayedCoralModel ? selectedThreadDetailRef : null}
       onSelectModel={(option) => {
-        const selection = withStoredThreadModelOptions(option, selectedThread.modelSelection);
+        const selection =
+          option.providerDriver === "coral"
+            ? withSavedCoralThreadOptions({
+                pick: option.selection,
+                draftSelection: draftSettings.modelSelection,
+                threadSelection: selectedThread.modelSelection,
+                modelSettings: structure?.projection.thread.modelSettings,
+              })
+            : withStoredThreadModelOptions(option, selectedThread.modelSelection);
         rememberModelOptions(selection.instanceId, selection.model, selection.options ?? []);
         updateModelSelection(selection);
       }}

@@ -570,6 +570,18 @@
       "types": "./src/state/coralUsage.ts",
       "default": "./src/state/coralUsage.ts"
     },
+    "./state/coral-session": {
+      "types": "./src/state/coralSession.ts",
+      "default": "./src/state/coralSession.ts"
+    },
+    "./state/coral-model-fit": {
+      "types": "./src/state/coralModelFit.ts",
+      "default": "./src/state/coralModelFit.ts"
+    },
+    "./state/coral-send-policy": {
+      "types": "./src/state/coralSendPolicy.ts",
+      "default": "./src/state/coralSendPolicy.ts"
+    },
     "./state/thread-subagents": {
       "types": "./src/state/threadSubagents.ts",
       "default": "./src/state/threadSubagents.ts"

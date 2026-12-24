@@ -16,6 +16,8 @@ import {
 import { threadFamilyRead, type ThreadFamilyRead } from "@t3tools/client-runtime/state/threads";
 import { deriveThreadTitleSeed } from "@t3tools/client-runtime/operations";
 import { managedRuntimeModeDenial } from "@t3tools/client-runtime/contract-labels";
+import { COMPACT_COMMAND_PATTERN } from "@t3tools/client-runtime/state/context-window";
+import { threadRuntimeIsActive } from "@t3tools/client-runtime/state/shell";
 import {
   AuthOrchestrationOperateScope,
   CommandId,
@@ -24,6 +26,8 @@ import {
   MessageId,
   PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
   type EnvironmentId,
+  type OrchestrationV2ThreadProjection,
+  type ServerConfig,
 } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
@@ -31,6 +35,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Latch from "effect/Latch";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { type M, getMessages, msg, select } from "gt-react-native";
@@ -50,6 +55,14 @@ import {
   forgetAcknowledgedThreadMessage,
 } from "./acknowledged-thread-messages";
 import { appAtomRegistry } from "./atom-registry";
+import {
+  coralFitWarning,
+  coralSendRefusal,
+  isCoralSelection,
+  leavesModelToThread,
+  trackCoralSend,
+  withCoralPickOptions,
+} from "./coral-send";
 import { restoredNewTaskDraftKey } from "./new-task-draft-key";
 import {
   clearPendingThreadCreationOutcome,
@@ -70,6 +83,7 @@ import {
 } from "./thread-outbox";
 import { removeThreadOutboxMessage } from "./thread-outbox-removal";
 import {
+  isCompactRequest,
   isQueuedThreadCreationSendable,
   resolveThreadOutboxDeliveryAction,
   resolveThreadOutboxDispatchStep,
@@ -81,8 +95,15 @@ import {
   type QueuedThreadMessage,
   type ThreadOutboxCommandStage,
   type ThreadOutboxFailureAction,
+  type ThreadSettingsSnapshot,
 } from "./thread-outbox-model";
-import { environmentThreadShells, threadEnvironment, threadFamilies } from "./threads";
+import {
+  environmentThreadDetails,
+  environmentThreadShells,
+  threadEnvironment,
+  threadFamilies,
+  unconfirmedEnvironmentAtom,
+} from "./threads";
 import {
   appendComposerDraftAttachments,
   composerDraftsAtom,
@@ -105,6 +126,9 @@ import { clearThreadComposerError, setThreadComposerError } from "./thread-compo
 import { workspaceConnections } from "./workspace";
 
 const threadOutboxDebug = createDebugLogger("thread-outbox");
+
+/** A Compact tap acts on the thread as it was then, so it never waits longer than this to send. */
+const COMPACT_REQUEST_MAX_AGE_MS = 30_000;
 
 function isRpcClientDecodeDefect(error: unknown): boolean {
   if (
@@ -206,6 +230,82 @@ function findCreationProject(
     (candidate) =>
       candidate.environmentId === message.environmentId &&
       candidate.id === message.creation?.projectId,
+  );
+}
+
+/** Only while a screen holds the thread: reading it otherwise would open a live stream of its own. */
+function peekLiveThread(message: QueuedThreadMessage): OrchestrationV2ThreadProjection | null {
+  const stateAtom = environmentThreadDetails.stateAtom({
+    environmentId: message.environmentId,
+    threadId: message.threadId,
+  });
+  const node = appAtomRegistry.getNodes().get(stateAtom);
+  if (
+    node === undefined ||
+    appAtomRegistry.get(unconfirmedEnvironmentAtom(message.environmentId))
+  ) {
+    return null;
+  }
+  const loaded: Option.Option<Atom.Type<typeof stateAtom>> = node.valueOption();
+  const state = Option.getOrNull(loaded);
+  return state?.status === "live" ? Option.getOrNull(state.data) : null;
+}
+
+/** Why a message queued earlier can no longer go to Coral, or null when it can. */
+function coralDeliveryRefusal(
+  input: {
+    readonly message: QueuedThreadMessage;
+    readonly config: ServerConfig;
+    readonly settings: ThreadSettingsSnapshot;
+    /** Set for the user's own pick, to check its window; the server judges the thread's own. */
+    readonly picked: {
+      readonly thread: EnvironmentThreadShell;
+      readonly projection: OrchestrationV2ThreadProjection | null;
+    } | null;
+  },
+  m: M,
+): string | null {
+  const { message, config, settings, picked } = input;
+  const refusal = coralSendRefusal(
+    {
+      config,
+      selection: settings.modelSelection,
+      runtimeMode: settings.runtimeMode,
+      attachmentCount: message.attachments.length,
+      text: message.text,
+    },
+    m,
+  );
+  if (
+    refusal !== null ||
+    picked === null ||
+    message.freshContext === true ||
+    COMPACT_COMMAND_PATTERN.test(message.text.trim())
+  ) {
+    return refusal;
+  }
+  const { environmentId, projectId, worktreePath } = picked.thread;
+  const project = appAtomRegistry.get(
+    environmentProjects.projectAtom({ environmentId, projectId }),
+  );
+  const warning = coralFitWarning(
+    {
+      config,
+      cwd: worktreePath ?? project?.workspaceRoot ?? null,
+      projection: picked.projection,
+      selection: settings.modelSelection,
+    },
+    m,
+  );
+  return warning === null ? null : `${warning.title}. ${warning.description}`;
+}
+
+function threadIsBusy(thread: EnvironmentThreadShell): boolean {
+  return (
+    threadRuntimeIsActive(thread.runtime) ||
+    thread.latestRun?.status === "queued" ||
+    thread.hasPendingApprovals ||
+    thread.hasPendingUserInput
   );
 }
 
@@ -525,7 +625,9 @@ export const restoreRejectedQueuedMessage = Effect.fn("ThreadOutbox.restoreRejec
       );
       if (editing()) return yield* withdraw(getComposerDraftSnapshot(draftKey));
       updateComposerDraftSettings(draftKey, {
-        ...(queuedMessage.modelSelection ? { modelSelection: queuedMessage.modelSelection } : {}),
+        ...(queuedMessage.modelSelection && !restoresWithoutModel(queuedMessage)
+          ? { modelSelection: queuedMessage.modelSelection }
+          : {}),
         ...(queuedMessage.runtimeMode ? { runtimeMode: queuedMessage.runtimeMode } : {}),
         ...(queuedMessage.interactionMode
           ? { interactionMode: queuedMessage.interactionMode }
@@ -600,6 +702,18 @@ export const restoreRejectedQueuedMessage = Effect.fn("ThreadOutbox.restoreRejec
     );
   },
 );
+
+/** Restoring the old thread model as a pick would switch a thread that has moved to Coral back. */
+function restoresWithoutModel(message: QueuedThreadMessage): boolean {
+  return (
+    message.usesThreadModel === true &&
+    leavesModelToThread(
+      message,
+      appAtomRegistry.get(serverEnvironment.configValueAtom(message.environmentId)),
+      findThread(appAtomRegistry.get(environmentThreadShells.threadShellsAtom), message),
+    )
+  );
+}
 
 /** Derive keys from message ids so failed recovery retries reuse the same draft. */
 function recoveryDraftKey(queuedMessage: QueuedThreadMessage): string {
@@ -868,7 +982,27 @@ export function createThreadOutboxDelivery(): {
       serverEnvironment.configValueAtom(queuedMessage.environmentId),
     );
     if (!serverConfig) return yield* retryDelivery;
-    const settings = resolveQueuedThreadSettings(queuedMessage, thread, serverConfig.providers);
+    const followsThread = leavesModelToThread(queuedMessage, serverConfig, thread);
+    const { modelSelection: queuedSelection, ...withoutSelection } = queuedMessage;
+    const coralPick =
+      !followsThread &&
+      queuedSelection !== undefined &&
+      isCoralSelection(serverConfig, queuedSelection)
+        ? { selection: queuedSelection, thread, projection: peekLiveThread(queuedMessage) }
+        : null;
+    // What the turn runs on: the pick, or the thread's selection as it is now.
+    const settingsMessage: QueuedThreadMessage = followsThread
+      ? withoutSelection
+      : coralPick === null
+        ? queuedMessage
+        : {
+            ...queuedMessage,
+            modelSelection: withCoralPickOptions(coralPick.selection, {
+              modelSelection: thread.modelSelection,
+              modelSettings: coralPick.projection?.thread.modelSettings,
+            }),
+          };
+    const settings = resolveQueuedThreadSettings(settingsMessage, thread, serverConfig.providers);
     if (isModelSelectionUnavailable(serverConfig, settings.modelSelection, thread.projectId)) {
       const { title, detail } = describeUnavailableModelSelection(
         serverConfig,
@@ -878,6 +1012,11 @@ export function createThreadOutboxDelivery(): {
       );
       return yield* restoreQueuedMessage(queuedMessage, `${title}. ${detail}`);
     }
+    const coralRefusal = coralDeliveryRefusal(
+      { message: queuedMessage, config: serverConfig, settings, picked: coralPick },
+      initialMessages,
+    );
+    if (coralRefusal !== null) return yield* restoreQueuedMessage(queuedMessage, coralRefusal);
     // The server would refuse this mode in settings sync; stop before sending it.
     const runtimeModeDenial = managedRuntimeModeDenial(
       serverConfig.managedPolicy,
@@ -975,11 +1114,12 @@ export function createThreadOutboxDelivery(): {
       return yield* restoreQueuedMessage(persistedMessage, `${title}. ${detail}`);
     }
     const sendSettings = resolveQueuedThreadSettings(
-      queuedMessage,
+      settingsMessage,
       settings,
       currentConfig.providers,
     );
-    if (queuedMessage.compactBeforeSend === true) {
+    // The compaction was offered for the conversation the thread has left for Coral.
+    if (queuedMessage.compactBeforeSend === true && !followsThread) {
       if (!hasAccess()) return;
       // Queued, since steering a running turn with a compaction is rejected.
       const compactionResult = yield* deliveryCommand(threadEnvironment.startTurn, {
@@ -1017,6 +1157,24 @@ export function createThreadOutboxDelivery(): {
       if (!isQueuedMessagePayloadCurrent(persistedMessage, deliveryRevision)) return;
     }
     if (!hasAccess()) return;
+    const isCoral = isCoralSelection(currentConfig, sendSettings.modelSelection);
+    const compactRequest = isCompactRequest(queuedMessage);
+    if (compactRequest) {
+      const current = findThread(
+        appAtomRegistry.get(environmentThreadShells.threadShellsAtom),
+        queuedMessage,
+      );
+      if (!isCoral || current === undefined || threadIsBusy(current)) {
+        return yield* restoreQueuedMessage(
+          persistedMessage,
+          m(
+            msg(
+              "The conversation was not compacted because the thread was busy or had changed. Try again.",
+            ),
+          ),
+        );
+      }
+    }
     const deliveryResult = yield* deliveryCommand(threadEnvironment.startTurn, {
       environmentId: queuedMessage.environmentId,
       input: {
@@ -1036,7 +1194,7 @@ export function createThreadOutboxDelivery(): {
           ),
           attachments: prepared.attachments,
         },
-        modelSelection: sendSettings.modelSelection,
+        ...(followsThread ? {} : { modelSelection: sendSettings.modelSelection }),
         titleSeed: deriveThreadTitleSeed(
           { text: queuedMessage.text, attachments: queuedMessage.attachments },
           m,
@@ -1055,11 +1213,17 @@ export function createThreadOutboxDelivery(): {
     if (AsyncResult.isFailure(deliveryResult) && !hasAccess()) return;
     const failure = reportCommandFailure(queuedMessage, deliveryResult, "start-turn", m);
     if (failure?.action === "retry") {
-      return yield* retryDelivery;
+      if (!compactRequest) return yield* retryDelivery;
+      // The server may have it, and a second try could run long after the tap.
+      return yield* restoreQueuedMessage(
+        persistedMessage,
+        m(msg("The connection dropped while compacting. Check the thread before trying again.")),
+      );
     }
     if (failure?.action === "restore") {
       return yield* restoreQueuedMessage(persistedMessage, failure.message);
     }
+    if (isCoral) trackCoralSend(persistedMessage);
     acknowledgedExistingThreadMessageIds.add(persistedMessage.messageId);
     const outcome = yield* completeQueuedMessageDelivery(
       persistedMessage,
@@ -1105,6 +1269,11 @@ export function createThreadOutboxDelivery(): {
       );
       return yield* restoreQueuedMessage(queuedMessage, `${title}. ${detail}`);
     }
+    const coralRefusal = coralDeliveryRefusal(
+      { message: queuedMessage, config: serverConfig, settings, picked: null },
+      initialMessages,
+    );
+    if (coralRefusal !== null) return yield* restoreQueuedMessage(queuedMessage, coralRefusal);
     const runtimeModeDenial = managedRuntimeModeDenial(
       serverConfig.managedPolicy,
       settings.runtimeMode,
@@ -1254,6 +1423,9 @@ export function createThreadOutboxDelivery(): {
     if (failure?.action === "restore") {
       return yield* restoreQueuedMessage(persistedMessage, failure.message);
     }
+    if (isCoralSelection(currentConfig, sendSettings.modelSelection)) {
+      trackCoralSend(persistedMessage);
+    }
     recordPendingThreadCreationOutcome({ kind: "delivered", message: persistedMessage });
     const outcome = yield* completeQueuedMessageDelivery(
       persistedMessage,
@@ -1377,6 +1549,30 @@ export function createThreadOutboxDelivery(): {
       environmentConnected: environment?.connectionState === "connected",
       ...(familyRead === undefined ? {} : { familyRead }),
     });
+    if (
+      isCompactRequest(nextQueuedMessage) &&
+      deliveryAction !== "remove" &&
+      (deliveryAction === "wait" ||
+        !operableEnvironments.has(nextQueuedMessage.environmentId) ||
+        retries.has(messageId) ||
+        Date.now() - Date.parse(nextQueuedMessage.createdAt) > COMPACT_REQUEST_MAX_AGE_MS)
+    ) {
+      return {
+        _tag: "Dispatch",
+        messageId,
+        run: Effect.gen(function* () {
+          const m = yield* Effect.promise(() => getMessages());
+          yield* restoreQueuedMessage(
+            nextQueuedMessage,
+            m(
+              msg(
+                "The conversation was not compacted because the request could not be sent in time. Try again.",
+              ),
+            ),
+          );
+        }),
+      };
+    }
     if (
       deliveryAction === "wait" &&
       shellStatus === "live" &&

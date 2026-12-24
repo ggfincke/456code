@@ -97,7 +97,6 @@ import { threadCanStartHandoff } from "@t3tools/client-runtime/state/peerLinks";
 import { canMoveThreadWorkspaceAtom } from "../state/threadWorkspace";
 import { MissingWorkspaceWarning } from "./chat/ThreadWorkspaceDialog";
 import { ChatBannerLane } from "./chat/ChatBannerLane";
-import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import {
@@ -444,6 +443,7 @@ import {
   latestProviderTurnTokenUsage,
   resumeCompactionAvailableAtMs,
 } from "@t3tools/client-runtime/state/context-window";
+import { selectCoralSession } from "@t3tools/client-runtime/state/coral-session";
 import {
   MOBILE_COMPOSER_VIEW_TRANSITION_NAME,
   MOBILE_DRAFT_HEADLINE_VIEW_TRANSITION_NAME,
@@ -4900,59 +4900,22 @@ export default function ChatView(props: ChatViewProps) {
                         providerTurns,
                       };
                     }
-                    const coralActiveRunId =
-                      activeActivityRun?.runId ?? activeRuntime?.activeRunId ?? null;
-                    const coralProviderSession =
-                      serverProjection !== null
-                        ? ((matchingProviderThread?.providerSessionId != null
-                            ? serverProjection.providerSessions.find(
-                                (session) =>
-                                  session.id === matchingProviderThread.providerSessionId,
-                              )
-                            : serverProjection.providerSessions.findLast(
-                                (session) =>
-                                  session.providerInstanceId === activeProviderInstanceId,
-                              )) ?? null)
-                        : null;
-                    const activeRunItems =
-                      coralActiveRunId !== null && (isWorking || isSendBusy || isCompacting)
-                        ? (serverProjection?.turnItems ?? EMPTY_TURN_ITEMS).filter(
-                            (item) => item.runId === coralActiveRunId,
-                          )
-                        : EMPTY_TURN_ITEMS;
-                    const coralCompactionHistory = serverVisibleTurnItems.flatMap(({ item }) => {
-                      if (item.type !== "compaction") return [];
-                      if (
-                        matchingProviderThread !== null &&
-                        item.providerThreadId !== null &&
-                        item.providerThreadId !== matchingProviderThread.id
-                      ) {
-                        return [];
-                      }
-                      return [
-                        {
-                          id: item.id,
-                          runId: item.runId,
-                          providerTurnId: item.providerTurnId,
-                          status: item.status,
-                          ...(item.beforeTokenCount !== undefined
-                            ? { beforeTokenCount: item.beforeTokenCount }
-                            : {}),
-                          ...(item.afterTokenCount !== undefined
-                            ? { afterTokenCount: item.afterTokenCount }
-                            : {}),
-                          ...(item.summary !== undefined ? { summary: item.summary } : {}),
-                          updatedAt: DateTime.formatIso(item.completedAt ?? item.updatedAt),
-                        },
-                      ];
+                    const coralFresh =
+                      !activeEnvironmentUnavailable &&
+                      (routeThreadDetailRef === null || threadStatus === "live");
+                    const coralSession = selectCoralSession({
+                      projection: serverProjection,
+                      visibleTurnItems: serverVisibleTurnItems,
+                      providerInstanceId: activeProviderInstanceId,
                     });
                     return {
                       providerInstanceId: activeProviderInstanceId,
                       model: activeUsageModel,
                       sources: serverConfig?.usageLimitSources ?? EMPTY_USAGE_LIMIT_SOURCES,
-                      contextWindow: activeContextWindow,
-                      providerTurns,
-                      providerThread: matchingProviderThread,
+                      contextWindow: coralSession.contextWindow,
+                      providerTurns: coralSession.providerTurns,
+                      providerThread: coralSession.providerThread,
+                      coralFresh,
                       ...(coralCompactAvailable
                         ? {
                             coralCompact: {
@@ -4961,24 +4924,27 @@ export default function ChatView(props: ChatViewProps) {
                             },
                           }
                         : {}),
-                      coralLivePhaseInput: {
-                        isWorking,
-                        isSendBusy,
-                        isCompacting,
-                        isPreparingWorktree,
-                        hasPendingApproval:
-                          activePendingApproval !== null ||
-                          activeThreadShell?.hasPendingApprovals === true,
-                        hasPendingUserInput:
-                          activePendingUserInput !== null ||
-                          activeThreadShell?.hasPendingUserInput === true,
-                        activeRunStatus: activeActivityRun?.status ?? null,
-                        activeRunTurnEnded: activeActivityRun?.turnEnded === true,
-                        providerStartingPhase: dispatchedProviderStartup?.phase ?? null,
-                        providerSessionStatus: coralProviderSession?.status ?? null,
-                        activeRunItems,
-                      },
-                      coralCompactionHistory,
+                      coralLivePhaseInput: coralSession.otherProviderRunning
+                        ? null
+                        : {
+                            fresh: coralFresh,
+                            isWorking,
+                            isSendBusy,
+                            isCompacting,
+                            isPreparingWorktree,
+                            hasPendingApproval:
+                              activePendingApproval !== null ||
+                              activeThreadShell?.hasPendingApprovals === true,
+                            hasPendingUserInput:
+                              activePendingUserInput !== null ||
+                              activeThreadShell?.hasPendingUserInput === true,
+                            activeRunStatus: activeActivityRun?.status ?? null,
+                            activeRunTurnEnded: activeActivityRun?.turnEnded === true,
+                            providerStartingPhase: dispatchedProviderStartup?.phase ?? null,
+                            providerSessionStatus: coralSession.providerSession?.status ?? null,
+                            activeRunItems: coralSession.activeRunItems,
+                          },
+                      coralCompactionHistory: coralSession.compactionHistory,
                     };
                   })()}
                   taskList={detailsTaskList}

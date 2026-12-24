@@ -70,6 +70,7 @@ export const QueuedThreadMessageSchema = Schema.Struct({
   context: Schema.optional(OrchestrationMessageContext),
   attachments: Schema.Array(DraftComposerAttachmentSchema),
   modelSelection: Schema.optional(ModelSelection),
+  usesThreadModel: Schema.optional(Schema.Boolean),
   dispatchMode: Schema.optional(Schema.Literals(["auto", "queue", "steer", "restart"])),
   compactBeforeSend: Schema.optional(Schema.Boolean),
   freshContext: Schema.optional(Schema.Boolean),
@@ -108,6 +109,8 @@ export interface QueuedThreadMessage {
   readonly context?: OrchestrationMessageContext;
   readonly attachments: ReadonlyArray<DraftComposerAttachment>;
   readonly modelSelection?: ModelSelectionType;
+  /** The user picked no model, so once the thread runs Coral its own selection stands. */
+  readonly usesThreadModel?: boolean;
   readonly runtimeMode?: RuntimeModeType;
   readonly interactionMode?: ProviderInteractionModeType;
   /** Captured at enqueue because draining may occur long after the tap. */
@@ -120,6 +123,11 @@ export interface QueuedThreadMessage {
   readonly freshContext?: boolean;
   readonly creation?: QueuedThreadCreation;
   readonly createdAt: string;
+}
+
+/** The Compact button's request, unlike a typed `/compact`, which may wait like any message. */
+export function isCompactRequest(message: QueuedThreadMessage): boolean {
+  return message.restoreToDraft === false && message.text === "/compact";
 }
 
 export interface ThreadSettingsSnapshot {

@@ -489,6 +489,10 @@
       "types": "./src/usageMerge.ts",
       "import": "./src/usageMerge.ts"
     },
+    "./usageBreakdown": {
+      "types": "./src/usageBreakdown.ts",
+      "import": "./src/usageBreakdown.ts"
+    },
     "./usageFormat": {
       "types": "./src/usageFormat.ts",
       "import": "./src/usageFormat.ts"

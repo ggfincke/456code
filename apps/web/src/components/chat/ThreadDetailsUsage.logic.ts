@@ -1,8 +1,6 @@
 import {
   EnvironmentId,
-  type OrchestrationV2TurnItemStatus,
   type ProviderInstanceId,
-  type RunId,
   type ServerProvider,
   type ServerProviderUsageLimits,
   type UsageLimitSourceSnapshots,
@@ -126,54 +124,4 @@ export function poolSources(window: Pick<LimitPoolWindow, "members">) {
   );
   const signedIn = window.members.some(({ account }) => account.environments.length > 0);
   return { hubs: [...new Set(hubs)], signedIn };
-}
-
-export interface CoralHistoryCompactionItem {
-  readonly id: string;
-  readonly providerTurnId: string | null;
-  readonly runId: RunId | null;
-  readonly status: OrchestrationV2TurnItemStatus;
-  readonly beforeTokenCount?: number | undefined;
-  readonly afterTokenCount?: number | undefined;
-  readonly summary?: string | undefined;
-  readonly updatedAt: string;
-}
-
-const rateFormatters = new Map<string, Intl.NumberFormat>();
-
-function getRateFormatter(locale: string | undefined, digits: number): Intl.NumberFormat {
-  const key = `${locale ?? ""}:${digits}`;
-  let formatter = rateFormatters.get(key);
-  if (!formatter) {
-    formatter = new Intl.NumberFormat(locale, {
-      minimumFractionDigits: digits,
-      maximumFractionDigits: digits,
-      useGrouping: false,
-    });
-    rateFormatters.set(key, formatter);
-  }
-  return formatter;
-}
-
-export function formatCoralTokenRate(tokPerSec: number, locale: string | undefined): string {
-  if (!Number.isFinite(tokPerSec) || tokPerSec <= 0) return "-";
-  const digits = tokPerSec >= 100 ? 0 : 1;
-  return `${getRateFormatter(locale, digits).format(tokPerSec)} tok/s`;
-}
-
-export function formatCoralCostEstimate(
-  cost: { readonly amount: number; readonly currency: string },
-  locale: string | undefined,
-): string {
-  const currency = cost.currency.trim().toUpperCase();
-  const digits = cost.amount > 0 && cost.amount < 0.01 ? 4 : 2;
-  if (currency === "USD") {
-    return new Intl.NumberFormat(locale, {
-      style: "currency",
-      currency: "USD",
-      minimumFractionDigits: 2,
-      maximumFractionDigits: digits,
-    }).format(cost.amount);
-  }
-  return `${cost.amount.toLocaleString(locale, { maximumFractionDigits: 4 })} ${cost.currency}`;
 }

@@ -1,8 +1,12 @@
 // apps/web/src/components/chat/useComposerSend.ts
 // validates and dispatches composer sends for the active thread
-import { canSendToProvider, prepareComposerTargets } from "../../fincke/coralSendPolicy";
+import { canSendToProvider } from "../../fincke/coralSendPolicy";
+import {
+  formatCoralSendRefusal,
+  prepareComposerTargets,
+} from "@t3tools/client-runtime/state/coral-send-policy";
 import * as Equal from "effect/Equal";
-import { type M, useMessages, msg } from "gt-react";
+import { getLocale, type M, useMessages, msg } from "gt-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import {
   isClearComposerCommand,
@@ -127,7 +131,10 @@ import { environmentServerConfigsAtom, serverEnvironment } from "../../state/ser
 import { useAtomCommand } from "../../state/use-atom-command";
 import { environmentThreadDetails, startComposerTurn } from "../../state/threads";
 import { COMPACT_COMMAND_PATTERN } from "@t3tools/client-runtime/state/context-window";
-import { formatCoralModelFitWarning, getCoralModelFitMismatch } from "./coralModelFit";
+import {
+  formatCoralModelFitWarning,
+  getCoralModelFitMismatch,
+} from "@t3tools/client-runtime/state/coral-model-fit";
 import { vcsEnvironment } from "../../state/vcs";
 import { runMobileComposerTransition } from "./draftHeroTransition";
 import { useClientSettingsHydrated, useEnvironmentSettings } from "../../hooks/useSettings";
@@ -989,9 +996,10 @@ export function useComposerSend(input: ComposerSendInput) {
         composerImages.length +
           composerFiles.length +
           (queuedRunEdit.editingAttachments?.length ?? 0),
+        promptAtSend,
       );
-      if (preflight.error !== null) {
-        setThreadError(activeThread.id, preflight.error);
+      if (preflight.refusal !== null) {
+        setThreadError(activeThread.id, formatCoralSendRefusal(preflight.refusal, m));
         return;
       }
     }
@@ -1418,7 +1426,7 @@ export function useComposerSend(input: ComposerSendInput) {
         toastManager.add(
           stackedThreadToast({
             type: "warning",
-            ...formatCoralModelFitWarning(coralModelFitMismatch, m),
+            ...formatCoralModelFitWarning(coralModelFitMismatch, m, getLocale()),
           }),
         );
         return;
@@ -1544,9 +1552,10 @@ export function useComposerSend(input: ComposerSendInput) {
       requestedTargets,
       runtimeMode,
       composerAttachmentsSnapshot.length,
+      messageTextForSend,
     );
-    if (preparedTargets.error !== null) {
-      setThreadError(threadIdForSend, preparedTargets.error);
+    if (preparedTargets.refusal !== null) {
+      setThreadError(threadIdForSend, formatCoralSendRefusal(preparedTargets.refusal, m));
       return;
     }
     const multipleTargets = preparedTargets.targets;

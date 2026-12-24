@@ -592,6 +592,8 @@ function TaskForm({
     )
       return;
     const schedule = scheduleFromDraft(draft.schedule);
+    // A bound run ignores the saved model, so a task without a default can store the thread's.
+    const modelSelection = draft.modelSelection ?? shownSelection;
     if (draft.schedule.mode === "once" && !offersOnce) {
       Dialog.alert(
         gt`Once is not available here`,
@@ -603,7 +605,7 @@ function TaskForm({
       !draft.title.trim() ||
       !draft.prompt.trim() ||
       !draft.projectId ||
-      !draft.modelSelection ||
+      !modelSelection ||
       !schedule ||
       (draft.workspace === "existing_worktree" && !draft.checkoutPath.trim())
     ) {
@@ -622,7 +624,7 @@ function TaskForm({
       title: draft.title.trim(),
       prompt: draft.prompt.trim(),
       projectId: draft.projectId,
-      modelSelection: withImplicitFastModeSelection(draft.modelSelection, config?.providers ?? []),
+      modelSelection: withImplicitFastModeSelection(modelSelection, config?.providers ?? []),
       schedule,
       enabled: draft.enabled,
       threadId: draft.threadId,

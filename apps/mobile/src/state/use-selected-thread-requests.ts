@@ -1,5 +1,5 @@
 import * as Dialog from "../components/ui/Dialog";
-import { useMessages, msg } from "gt-react-native";
+import { type M, useMessages, msg } from "gt-react-native";
 
 import { useEnvironmentServerConfig } from "./entities";
 import {
@@ -26,7 +26,7 @@ import {
   composerAttachmentsStillUploading,
 } from "./composer-attachment-uploads";
 import { useAtomValue } from "@effect/atom-react";
-import { useRef, useState } from "react";
+import { useState } from "react";
 
 import {
   type EnvironmentId,
@@ -34,6 +34,10 @@ import {
   type RuntimeRequestId,
   type ThreadId,
 } from "@t3tools/contracts";
+import {
+  type AtomCommandResult,
+  squashAtomCommandFailure,
+} from "@t3tools/client-runtime/state/runtime";
 import {
   type PendingThreadRequests,
   type ThreadUserInputQuestion,
@@ -57,6 +61,11 @@ import {
   type PendingUserInputDraftAnswer,
 } from "@t3tools/client-runtime/state/pending-user-input";
 import { appAtomRegistry } from "./atom-registry";
+import {
+  clearThreadComposerError,
+  setThreadComposerError,
+  threadComposerErrorsAtom,
+} from "./thread-composer-error";
 import { useSelectedThreadPendingRequests } from "./use-thread-detail";
 import { useThreadSelection } from "./use-thread-selection";
 import { useAtomCommand } from "./use-atom-command";
@@ -67,6 +76,53 @@ const EMPTY_PENDING_REQUESTS: PendingThreadRequests = { approvals: [], userInput
 const userInputDraftsByRequestKeyAtom = Atom.make<
   Record<string, Record<string, PendingUserInputDraftAnswer>>
 >({}).pipe(Atom.keepAlive, Atom.withLabel("mobile:user-input-drafts"));
+
+/**
+ * True when another device answered `requestId` first. The server refuses a closed request with
+ * this text and no code (`dispatchRuntimeRequestRespond`), so only this function reads it.
+ */
+export function isAnsweredElsewhere(
+  result: AtomCommandResult<unknown, unknown>,
+  requestId: RuntimeRequestId,
+): boolean {
+  if (result._tag !== "Failure") return false;
+  const failure = squashAtomCommandFailure(result);
+  return (
+    failure instanceof Error && failure.message === `Runtime request ${requestId} is resolved.`
+  );
+}
+
+const ANSWERED_ELSEWHERE_NOTICE = "answered-elsewhere";
+const ANSWERED_ELSEWHERE_VISIBLE_MS = 6_000;
+
+/**
+ * Says so above the thread's composer, not in the card: the update that removes the card
+ * usually lands before the server refuses the answer. An error already there stays.
+ */
+export function showAnsweredElsewhere(
+  threadKey: string,
+  requestId: RuntimeRequestId,
+  resolve: M,
+): void {
+  const shown = appAtomRegistry.get(threadComposerErrorsAtom)[threadKey];
+  if (shown && !shown.messageId?.startsWith(ANSWERED_ELSEWHERE_NOTICE)) return;
+  const noticeId = `${ANSWERED_ELSEWHERE_NOTICE}:${requestId}`;
+  setThreadComposerError(threadKey, resolve(msg("Already answered on another device.")), noticeId);
+  setTimeout(() => clearThreadComposerError(threadKey, noticeId), ANSWERED_ELSEWHERE_VISIBLE_MS);
+}
+
+/** Requests whose answer this device has sent and the server has not yet accepted or refused. */
+const userInputResponsesInFlightAtom = Atom.make<ReadonlyArray<RuntimeRequestId>>([]).pipe(
+  Atom.keepAlive,
+  Atom.withLabel("mobile:user-input-responses-in-flight"),
+);
+
+function setUserInputResponseInFlight(requestId: RuntimeRequestId, inFlight: boolean): void {
+  const others = appAtomRegistry
+    .get(userInputResponsesInFlightAtom)
+    .filter((id) => id !== requestId);
+  appAtomRegistry.set(userInputResponsesInFlightAtom, inFlight ? [...others, requestId] : others);
+}
 
 // Writes start from the suggested answer the user was looking at.
 function seededDraft(
@@ -191,7 +247,16 @@ function returnUnsentAnswersToThreadDraft(
 // ending, or a reload over drafts for requests that resolved meanwhile.
 onThreadRequestsResolved(({ environmentId, threadId, pendingRequestIds, unansweredRequestIds }) => {
   returnUnsentAnswersToThreadDraft(environmentId, threadId, unansweredRequestIds);
-  pruneResolvedRequestDrafts(environmentId, threadId, pendingRequestIds, unansweredRequestIds);
+  // until the reply says whose answer was taken, an answered request keeps this device's drafts.
+  const undecided = appAtomRegistry
+    .get(userInputResponsesInFlightAtom)
+    .filter((requestId) => !unansweredRequestIds.includes(requestId));
+  pruneResolvedRequestDrafts(
+    environmentId,
+    threadId,
+    [...pendingRequestIds, ...undecided],
+    unansweredRequestIds,
+  );
 });
 
 /**
@@ -234,7 +299,7 @@ export function useSelectedThreadRequests() {
   const { selectedThread: selectedThreadShell } = useThreadSelection();
   const pendingRequests = useSelectedThreadPendingRequests();
   const userInputDraftsByRequestKey = useAtomValue(userInputDraftsByRequestKeyAtom);
-  const userInputResponsesInFlight = useRef(new Set<string>());
+  const userInputResponsesInFlight = useAtomValue(userInputResponsesInFlightAtom);
   const [respondingApprovalId, setRespondingApprovalId] = useState<RuntimeRequestId | null>(null);
   const [respondingUserInputId, setRespondingUserInputId] = useState<RuntimeRequestId | null>(null);
 
@@ -399,6 +464,15 @@ export function useSelectedThreadRequests() {
         ...(feedback === undefined ? {} : { feedback }),
       },
     });
+    if (isAnsweredElsewhere(result, requestId)) {
+      // still responding, so the buttons stay off until the update removes the card.
+      showAnsweredElsewhere(
+        scopedThreadKey(selectedThreadShell.environmentId, selectedThreadShell.id),
+        requestId,
+        m,
+      );
+      return result;
+    }
     setRespondingApprovalId((current) => (current === requestId ? null : current));
     return result;
   };
@@ -414,13 +488,8 @@ export function useSelectedThreadRequests() {
       return;
     }
 
-    const responseKey = questionAttachmentDraftKey(
-      selectedThreadShell.environmentId,
-      selectedThreadShell.id,
-      activePendingUserInput.requestId,
-      "",
-    );
-    if (userInputResponsesInFlight.current.has(responseKey)) return;
+    const { requestId } = activePendingUserInput;
+    if (appAtomRegistry.get(userInputResponsesInFlightAtom).includes(requestId)) return;
     const attachmentsByQuestionId = new Map<
       string,
       import("@t3tools/contracts").UserInputAttachments[string]
@@ -461,8 +530,8 @@ export function useSelectedThreadRequests() {
     }
     const threadKey = scopedThreadKey(selectedThreadShell.environmentId, selectedThreadShell.id);
     const pick = appAtomRegistry.get(composerDraftsAtom)[threadKey]?.modelSelection;
-    userInputResponsesInFlight.current.add(responseKey);
-    setRespondingUserInputId(activePendingUserInput.requestId);
+    setUserInputResponseInFlight(requestId, true);
+    setRespondingUserInputId(requestId);
     const result = await respondToUserInput({
       environmentId: selectedThreadShell.environmentId,
       input: {
@@ -475,15 +544,21 @@ export function useSelectedThreadRequests() {
           : {}),
       },
     });
-    userInputResponsesInFlight.current.delete(responseKey);
-    setRespondingUserInputId((current) =>
-      current === activePendingUserInput.requestId ? null : current,
-    );
-    if (result._tag === "Success") {
+    setUserInputResponseInFlight(requestId, false);
+    const answeredElsewhere = isAnsweredElsewhere(result, requestId);
+    if (answeredElsewhere) {
+      returnUnsentAnswersToThreadDraft(selectedThreadShell.environmentId, selectedThreadShell.id, [
+        requestId,
+      ]);
+      showAnsweredElsewhere(threadKey, requestId, m);
+    } else {
+      setRespondingUserInputId((current) => (current === requestId ? null : current));
+    }
+    if (answeredElsewhere || result._tag === "Success") {
       collectAnsweredRequestDrafts(
         selectedThreadShell.environmentId,
         selectedThreadShell.id,
-        activePendingUserInput.requestId,
+        requestId,
       );
     }
     return result;
@@ -525,8 +600,17 @@ export function useSelectedThreadRequests() {
     activePendingUserInput,
     activePendingUserInputDrafts,
     activePendingUserInputAnswers,
-    respondingApprovalId,
-    respondingUserInputId,
+    // an answer refused as already given stays set until its request leaves the thread.
+    respondingApprovalId: activePendingApprovals.some(
+      (approval) => approval.requestId === respondingApprovalId,
+    )
+      ? respondingApprovalId
+      : null,
+    respondingUserInputId:
+      activePendingUserInputs.find(
+        ({ requestId }) =>
+          requestId === respondingUserInputId || userInputResponsesInFlight.includes(requestId),
+      )?.requestId ?? null,
     onRespondToApproval,
     onSelectUserInputOption,
     onChangeUserInputCustomAnswer,

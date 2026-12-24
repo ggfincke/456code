@@ -65,7 +65,7 @@ function latestUserMessageAt(
   return null;
 }
 
-function threadDetailToShell(
+export function threadDetailToShell(
   environmentId: EnvironmentId,
   projection: ThreadStructure,
 ): EnvironmentThreadShell {

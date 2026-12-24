@@ -1,4 +1,4 @@
-import { useMessages, msg } from "gt-react";
+import { getLocale, useMessages, msg } from "gt-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 
 import { RegistryContext } from "@effect/atom-react";
@@ -20,7 +20,10 @@ import {
 } from "../../state/threads";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import { stackedThreadToast, toastManager } from "../ui/toast";
-import { formatCoralModelFitWarning, getCoralModelFitMismatch } from "./coralModelFit";
+import {
+  formatCoralModelFitWarning,
+  getCoralModelFitMismatch,
+} from "@t3tools/client-runtime/state/coral-model-fit";
 
 /** Sets an existing thread's composer pick on the thread, so any next turn runs on it. */
 export function useApplyThreadModelPick() {
@@ -68,7 +71,7 @@ export function useApplyThreadModelPick() {
         toastManager.add(
           stackedThreadToast({
             type: "warning",
-            ...formatCoralModelFitWarning(mismatch, m),
+            ...formatCoralModelFitWarning(mismatch, m, getLocale()),
           }),
         );
         return;

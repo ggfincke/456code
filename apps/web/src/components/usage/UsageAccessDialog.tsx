@@ -6,7 +6,10 @@ import {
   withProviderUsageAccess,
 } from "@t3tools/contracts";
 import { resolveProviderInstanceDisplayName } from "@t3tools/client-runtime/state/provider-instance-display";
-import { usageAccessReadsLabel } from "@t3tools/client-runtime/state/usage-access";
+import {
+  usageAccessIntro,
+  usageAccessReadsLabel,
+} from "@t3tools/client-runtime/state/usage-access";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
@@ -196,14 +199,11 @@ function UsageAccessTitle() {
   return <T>Show agent usage?</T>;
 }
 
-function UsageAccessIntro({ coralOnly }: { readonly coralOnly: boolean }) {
-  return coralOnly ? (
-    <T>
-      456code reads only turns it recorded for Coral, not personal Coral session files. Pick which
-      instances to allow.
-    </T>
-  ) : (
-    <T>456code reads these from each agent, system-wide. Pick which agents to allow.</T>
+function UsageAccessIntro({ prompts }: { readonly prompts: readonly UsageAccessPrompt[] }) {
+  const m = useMessages();
+  return usageAccessIntro(
+    prompts.map((prompt) => prompt.driver),
+    m,
   );
 }
 
@@ -234,7 +234,6 @@ export function UsageAccessQuestion({
   readonly prompts: readonly UsageAccessPrompt[];
 }) {
   const choices = useUsageAccessChoices(prompts, () => {});
-  const coralOnly = prompts.length > 0 && prompts.every((prompt) => prompt.driver === "coral");
   return (
     <section
       aria-labelledby="usage-access-title"
@@ -245,7 +244,7 @@ export function UsageAccessQuestion({
           <UsageAccessTitle />
         </h2>
         <p className="text-sm text-muted-foreground">
-          <UsageAccessIntro coralOnly={coralOnly} />
+          <UsageAccessIntro prompts={prompts} />
         </p>
       </div>
       <UsageAccessRows
@@ -270,7 +269,6 @@ export function UsageAccessDialog({
   readonly onOpenChange: (open: boolean) => void;
 }) {
   const choices = useUsageAccessChoices(prompts, () => onOpenChange(false));
-  const coralOnly = prompts.length > 0 && prompts.every((prompt) => prompt.driver === "coral");
   return (
     <Dialog open onOpenChange={onOpenChange}>
       <DialogPopup className="max-w-md">
@@ -279,7 +277,7 @@ export function UsageAccessDialog({
             <UsageAccessTitle />
           </DialogTitle>
           <DialogDescription>
-            <UsageAccessIntro coralOnly={coralOnly} />
+            <UsageAccessIntro prompts={prompts} />
           </DialogDescription>
         </DialogHeader>
         <DialogPanel>

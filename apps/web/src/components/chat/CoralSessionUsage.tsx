@@ -11,7 +11,17 @@ import {
   type ThreadId,
 } from "@t3tools/contracts";
 import { resolveProvidersForCwd } from "@t3tools/client-runtime/providerSkills";
-import type { ContextWindowSnapshot } from "@t3tools/client-runtime/state/context-window";
+import {
+  formatContextWindowTokens,
+  type ContextWindowSnapshot,
+} from "@t3tools/client-runtime/state/context-window";
+import {
+  COMPACTION_CAUSE_LABEL,
+  COMPACTION_KIND_LABEL,
+  COMPACTION_STATUS_LABEL,
+  mergeCoralHistory,
+  type CoralHistoryCompactionItem,
+} from "@t3tools/client-runtime/state/coral-session";
 import {
   coralServingRoute,
   deriveCoralLastReply,
@@ -20,10 +30,14 @@ import {
   deriveCoralSessionTotals,
   EMPTY_CORAL_DRAFT_INPUT,
   estimateCoralUnsentAdditions,
+  formatCapSourceLabel,
+  formatCoralCostEstimate,
   formatCoralModelHeading,
+  formatCoralTokenRate,
   isCoralHostedModel,
+  LIVE_PHASE_LABEL,
+  promptUnavailableReason,
   type CoralDraftEstimateInput,
-  type CoralLivePhase,
   type CoralLivePhaseInput,
   type CoralPromptSpaceState,
   type CoralProviderThreadLike,
@@ -34,7 +48,7 @@ import { formatDuration } from "@t3tools/shared/orchestrationTimingCopy";
 import { formatPercent } from "@t3tools/shared/usageFormat";
 import { Link } from "@tanstack/react-router";
 import * as Schema from "effect/Schema";
-import { msg, part, plural, useGT, useMessages, type Msg } from "gt-react";
+import { part, plural, useGT, useMessages } from "gt-react";
 import { ChevronDownIcon, ExternalLinkIcon, XIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
@@ -43,7 +57,6 @@ import { useComposerDraftStore, type ComposerThreadTarget } from "../../composer
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { useIsMobile } from "../../hooks/useMediaQuery";
 import { useFormattingLocale } from "../../i18n/I18nProvider";
-import { formatContextWindowTokens } from "../../lib/contextWindow";
 import { cn } from "../../lib/utils";
 import { EMPTY_SERVER_PROVIDERS, serverEnvironment } from "../../state/server";
 import { Button } from "../ui/button";
@@ -57,39 +70,10 @@ import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
 import { THREAD_DETAILS_PANEL_CHEVRON_CLASS } from "./threadDetailsPanelStyles";
 import { ThreadDetailsSection } from "./ThreadDetailsSection";
-import {
-  formatCoralCostEstimate,
-  formatCoralTokenRate,
-  type CoralHistoryCompactionItem,
-} from "./ThreadDetailsUsage.logic";
 
 type CoralInspectorTab = "context" | "speed" | "history";
 
 const CORAL_DRIVER = ProviderDriverKind.make("coral");
-
-const LIVE_PHASE_LABEL: Record<CoralLivePhase, string | Msg> = {
-  awaiting_approval: msg("Awaiting approval"),
-  awaiting_input: msg("Awaiting input"),
-  compacting: msg("Compacting"),
-  preparing: msg("Preparing"),
-  running_tool: msg("Running tool"),
-  generating: msg("Generating"),
-  thinking: msg("Thinking"),
-  loading: msg("Loading"),
-  waiting_for_model: msg("Waiting for model"),
-  working: msg("Working"),
-};
-
-const COMPACTION_STATUS_LABEL: Record<CoralHistoryCompactionItem["status"], string | Msg> = {
-  idle: msg("Idle"),
-  pending: msg("Pending"),
-  running: msg("Running"),
-  waiting: msg("Waiting"),
-  completed: msg("Completed"),
-  failed: msg("Failed"),
-  cancelled: msg("Cancelled"),
-  interrupted: msg("Interrupted"),
-};
 
 function selectCoralDraftInput(
   store: ReturnType<typeof useComposerDraftStore.getState>,
@@ -121,43 +105,6 @@ function openCoralUsagePage() {
   saveUsagePagePreferences({ ...readUsagePagePreferences(), metric: "tokens" });
 }
 
-function formatCapSourceLabel(capSource: string, gt: ReturnType<typeof useGT>): string {
-  switch (capSource.toLowerCase()) {
-    case "memory":
-    case "vram":
-      return gt`Memory budget`;
-    case "config":
-    case "env":
-      return gt`Configured ceiling`;
-    case "native":
-      return gt`Model native maximum`;
-    case "hosted":
-      return gt`Hosted context ceiling`;
-    case "prompt_cap":
-    case "local_prompt_cap":
-      return gt`Local prompt cap`;
-    default:
-      return capSource;
-  }
-}
-
-function promptUnavailableReason(
-  status: CoralPromptSpaceState["status"],
-  gt: ReturnType<typeof useGT>,
-): string {
-  switch (status) {
-    case "model_mismatch":
-      return gt`Waiting for an updated estimate for the selected model.`;
-    case "legacy_fallback":
-      return gt`Connected Coral session does not report prompt budget details.`;
-    case "budget_unavailable":
-      return gt`Prompt budget is unavailable until the next session update.`;
-    case "unstarted":
-    default:
-      return gt`Send a message to measure prompt space.`;
-  }
-}
-
 export interface CoralSessionUsageProps {
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
@@ -168,6 +115,7 @@ export interface CoralSessionUsageProps {
   readonly providerTurns?: readonly OrchestrationV2ProviderTurn[] | undefined;
   readonly providerThread?: CoralProviderThreadLike | null | undefined;
   readonly baseComposerDraftTarget: ComposerThreadTarget;
+  readonly coralFresh?: boolean | undefined;
   readonly coralLivePhaseInput?: CoralLivePhaseInput | null | undefined;
   readonly coralCompact?: { readonly disabled: boolean; readonly run: () => void };
   readonly coralCompactionHistory?: readonly CoralHistoryCompactionItem[] | undefined;
@@ -183,6 +131,7 @@ export function CoralSessionUsage({
   providerTurns = [],
   providerThread = null,
   baseComposerDraftTarget,
+  coralFresh = false,
   coralLivePhaseInput = null,
   coralCompactionHistory = [],
   coralCompact,
@@ -235,7 +184,10 @@ export function CoralSessionUsage({
       : {}),
   });
 
+  const livePhase = coralLivePhaseInput ? deriveCoralLivePhase(coralLivePhaseInput) : null;
   const promptSpace = deriveCoralPromptSpace({
+    fresh: coralFresh,
+    replying: livePhase !== null,
     providerThread,
     selectedModel: model,
     hasPriorActivity: providerTurns.length > 0 || contextWindow !== null,
@@ -243,7 +195,6 @@ export function CoralSessionUsage({
   });
   const lastReply = deriveCoralLastReply(providerThread, model, providerTurns);
   const totals = deriveCoralSessionTotals({ providerThread, providerTurns });
-  const livePhase = coralLivePhaseInput ? deriveCoralLivePhase(coralLivePhaseInput) : null;
   const livePhaseLabel = livePhase !== null ? m(LIVE_PHASE_LABEL[livePhase]) : null;
   const cost = contextWindow?.cost ?? null;
 
@@ -251,6 +202,7 @@ export function CoralSessionUsage({
     promptSpace.budget !== null
       ? gt`~${{ tokens: formatContextWindowTokens(promptSpace.budget.remainingTokens, locale) }} left`
       : "-";
+  const beforeReply = promptSpace.status === "ready" && promptSpace.beforeReply;
   const lastReplyReading =
     lastReply?.generationTokPerSec != null
       ? formatCoralTokenRate(lastReply.generationTokPerSec, locale)
@@ -293,9 +245,13 @@ export function CoralSessionUsage({
     if (livePhaseLabel !== null) {
       parts.push(livePhaseLabel);
     } else if (promptSpace.budget !== null) {
-      parts.push(gt`Prompt space: ${{ reading: promptReading }}`);
+      parts.push(
+        beforeReply
+          ? gt`Prompt space before this reply: ${{ reading: promptReading }}`
+          : gt`Prompt space: ${{ reading: promptReading }}`,
+      );
     } else {
-      parts.push(promptUnavailableReason(promptSpace.status, gt));
+      parts.push(promptUnavailableReason(promptSpace.status, m));
     }
     return parts.join(". ");
   })();
@@ -345,7 +301,7 @@ export function CoralSessionUsage({
               <span className="truncate">{providerLabel}</span>
               {livePhase === null ? (
                 <span className="truncate text-xs font-normal text-muted-foreground group-aria-expanded/coral:hidden">
-                  {gt`Prompt`}
+                  {beforeReply ? gt`Before this reply` : gt`Prompt`}
                 </span>
               ) : null}
               {modelHeading !== null ? (
@@ -402,14 +358,18 @@ export function CoralSessionUsage({
           <CollapsiblePanel>
             <div className="flex flex-col pt-0.5">
               <CoralQuickRow
-                label={gt`Prompt space`}
+                label={beforeReply ? gt`Prompt space before this reply` : gt`Prompt space`}
                 value={promptReading}
                 tone={promptSpace.budget?.tone ?? null}
                 muted={promptSpace.budget === null}
                 ariaLabel={
                   promptSpace.budget !== null
-                    ? gt`Prompt space: ${{ reading: promptReading }}. Open context details.`
-                    : gt`Prompt space unavailable. ${{ reason: promptUnavailableReason(promptSpace.status, gt) }} Open context details.`
+                    ? beforeReply
+                      ? gt`Prompt space before this reply: ${{ reading: promptReading }}. Open context details.`
+                      : gt`Prompt space: ${{ reading: promptReading }}. Open context details.`
+                    : promptSpace.status === "not_current"
+                      ? gt`Prompt space unavailable. Reconnecting. Open context details.`
+                      : gt`Prompt space unavailable. ${{ reason: promptUnavailableReason(promptSpace.status, m) }} Open context details.`
                 }
                 onClick={(event) => openInspector("context", event.currentTarget)}
               />
@@ -703,15 +663,16 @@ function CoralContextTab({
   readonly locale: string | undefined;
 }) {
   const gt = useGT();
-  const { budget, unsent } = promptSpace;
+  const m = useMessages();
+  const { unsent } = promptSpace;
 
-  if (budget === null) {
+  if (promptSpace.budget === null) {
     return (
       <>
         <div className="rounded-lg border border-border/65 bg-foreground/[0.025] px-3 py-2.5">
           <p className="font-medium text-foreground">{gt`Prompt space unavailable`}</p>
           <p className="mt-1 text-muted-foreground">
-            {promptUnavailableReason(promptSpace.status, gt)}
+            {promptUnavailableReason(promptSpace.status, m)}
           </p>
         </div>
         {unsent.totalTokens > 0 ? (
@@ -727,21 +688,32 @@ function CoralContextTab({
     );
   }
 
-  return <CoralBudgetBreakdown budget={budget} unsent={unsent} hosted={hosted} locale={locale} />;
+  return (
+    <CoralBudgetBreakdown
+      budget={promptSpace.budget}
+      beforeReply={promptSpace.beforeReply}
+      unsent={unsent}
+      hosted={hosted}
+      locale={locale}
+    />
+  );
 }
 
 function CoralBudgetBreakdown({
   budget,
+  beforeReply,
   unsent,
   hosted,
   locale,
 }: {
   readonly budget: CoralResolvedBudget;
+  readonly beforeReply: boolean;
   readonly unsent: CoralPromptSpaceState["unsent"];
   readonly hosted: boolean;
   readonly locale: string | undefined;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const otherWithWrapper = budget.otherTokens + unsent.wrapperTokens;
   const barTotal = Math.max(budget.promptLimit, budget.estimatedPromptTokens, 1);
 
@@ -783,6 +755,10 @@ function CoralBudgetBreakdown({
             {gt`~${{ used: formatContextWindowTokens(budget.estimatedPromptTokens, locale) }} / ${{ limit: formatContextWindowTokens(budget.promptLimit, locale) }}`}
           </span>
         </div>
+
+        {beforeReply ? (
+          <p className="text-2xs text-muted-foreground">{gt`Before this reply`}</p>
+        ) : null}
 
         <div
           aria-hidden
@@ -864,7 +840,7 @@ function CoralBudgetBreakdown({
           <InspectorRow label={gt`Context profile`} value={budget.profile} />
         ) : null}
         {budget.capSource !== null ? (
-          <InspectorRow label={gt`Cap reason`} value={formatCapSourceLabel(budget.capSource, gt)} />
+          <InspectorRow label={gt`Cap reason`} value={formatCapSourceLabel(budget.capSource, m)} />
         ) : null}
       </div>
 
@@ -1004,11 +980,13 @@ function CoralSpeedUsageTab({
         <span className="text-2xs font-medium text-muted-foreground">{gt`Last completed reply`}</span>
         {lastReply === null ? (
           <p className="text-2xs text-muted-foreground">
-            {promptSpace.status === "legacy_fallback"
-              ? gt`Older Coral session does not report reply timings.`
-              : promptSpace.status === "model_mismatch"
-                ? gt`No completed reply timings for the selected model yet.`
-                : gt`No completed model reply recorded yet.`}
+            {promptSpace.status === "not_current"
+              ? promptUnavailableReason(promptSpace.status, m)
+              : promptSpace.status === "legacy_fallback"
+                ? gt`Older Coral session does not report reply timings.`
+                : promptSpace.status === "model_mismatch"
+                  ? gt`No completed reply timings for the selected model yet.`
+                  : gt`No completed model reply recorded yet.`}
           </p>
         ) : (
           <>
@@ -1140,51 +1118,22 @@ function CoralHistoryTab({
 }) {
   const gt = useGT();
 
-  const labels = {
-    summarized: gt`History summarized`,
-    trimmed: gt`History trimmed`,
-    pruned: gt`Earlier context pruned`,
-    cancelled: gt`Compaction cancelled`,
-    stale: gt`History changed before compaction finished`,
-    failed: gt`Compaction failed`,
-    unchanged: gt`Not enough history to compact`,
-  };
-  const causes = {
-    manual: gt`Manual`,
-    automatic: gt`Automatic`,
-    hard_fit: gt`Request exceeded limit`,
-    in_turn: gt`During tool use`,
-    message_limit: gt`Message limit`,
-    summary_failed: gt`Summary unavailable`,
-  };
-  const detailed = new Set<string>(
-    providerTurns
-      .filter((turn) => turn.turnTokenUsage?.coralChanges?.length)
-      .map((turn) => turn.id),
-  );
-  const fallback = compactionHistory.filter(
-    (item) => !item.providerTurnId || !detailed.has(item.providerTurnId),
-  );
-  const changes = providerTurns.flatMap((turn) =>
-    (turn.turnTokenUsage?.coralChanges ?? []).map((item) => (
-      <li
-        key={`${turn.id}-${item.sequence}`}
-        className="flex flex-col gap-1 border-b border-border/60 py-2 last:border-0"
-      >
-        <div className="flex justify-between gap-2">
-          <span className="font-medium">{labels[item.kind]}</span>
-          <span className="text-muted-foreground">{causes[item.cause]}</span>
-        </div>
-        {item.before !== undefined && item.after !== undefined ? (
-          <span className="tabular-nums">{gt`~${{ before: item.before.toLocaleString(locale) }} to ~${{ after: item.after.toLocaleString(locale) }} tokens`}</span>
-        ) : null}
-        {item.kind === "pruned" || item.results || item.reasoning ? (
-          <span>{gt`Tool results removed ${{ count: item.results ?? 0 }} · Reasoning blocks removed ${{ blocks: item.reasoning ?? 0 }}`}</span>
-        ) : null}
-        {item.removed ? <span>{gt`Messages removed ${{ count: item.removed }}`}</span> : null}
-      </li>
-    )),
-  );
+  const history = mergeCoralHistory(providerTurns, compactionHistory);
+  const changes = history.changes.map(({ key, change: item }) => (
+    <li key={key} className="flex flex-col gap-1 border-b border-border/60 py-2 last:border-0">
+      <div className="flex justify-between gap-2">
+        <span className="font-medium">{m(COMPACTION_KIND_LABEL[item.kind])}</span>
+        <span className="text-muted-foreground">{m(COMPACTION_CAUSE_LABEL[item.cause])}</span>
+      </div>
+      {item.before !== undefined && item.after !== undefined ? (
+        <span className="tabular-nums">{gt`~${{ before: item.before.toLocaleString(locale) }} to ~${{ after: item.after.toLocaleString(locale) }} tokens`}</span>
+      ) : null}
+      {item.kind === "pruned" || item.results || item.reasoning ? (
+        <span>{gt`Tool results removed ${{ count: item.results ?? 0 }} · Reasoning blocks removed ${{ blocks: item.reasoning ?? 0 }}`}</span>
+      ) : null}
+      {item.removed ? <span>{gt`Messages removed ${{ count: item.removed }}`}</span> : null}
+    </li>
+  ));
   return (
     <>
       {compact ? (
@@ -1196,9 +1145,9 @@ function CoralHistoryTab({
         >{gt`Compact now`}</Button>
       ) : null}
       {changes.length ? <ul>{changes}</ul> : null}
-      {fallback.length ? (
+      {history.compactions.length ? (
         <ul className="flex flex-col gap-2">
-          {fallback.map((item) => (
+          {history.compactions.map((item) => (
             <li key={item.id} className="flex flex-col gap-1">
               <span>
                 {gt`Compaction`} · {m(COMPACTION_STATUS_LABEL[item.status])}

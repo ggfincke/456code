@@ -1,14 +1,20 @@
 // apps/mobile/src/features/threads/ThreadSettingsRows.shared.tsx
 // renders shared native model and option selection rows
 
-import { useGT } from "gt-react-native";
+import {
+  formatCoralWindowReading,
+  provenanceLabel,
+} from "@t3tools/client-runtime/state/coral-usage";
+import { msg, useGT, useMessages } from "gt-react-native";
 import type { ReactNode } from "react";
 import { Pressable, View } from "react-native";
 import { ProviderIcon, ProviderInstanceIcon } from "../../components/ProviderIcon";
 import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { cn } from "../../lib/cn";
-import type { ModelOption } from "../../lib/modelOptions";
+import { useFormattingLocale } from "../../i18n/formattingLocale";
+import type { MessageResolver } from "../../i18n/messages";
+import type { CoralModelDetails, ModelOption } from "../../lib/modelOptions";
 
 export type ModelRowProps = {
   readonly option: ModelOption;
@@ -26,6 +32,33 @@ type RowSelectionProps = {
   readonly minimumHeight?: number;
 };
 
+function coralRowFacts(coral: CoralModelDetails, locale: string, resolve: MessageResolver) {
+  const reading = formatCoralWindowReading(coral, locale);
+  const window =
+    reading.tone !== "unknown"
+      ? resolve(msg`${{ window: reading.text }} window`)
+      : coral.provenance !== undefined
+        ? provenanceLabel("unavailable", resolve)
+        : null;
+  const calibration =
+    coral.provenance === "stale" || coral.provenance === "ignored"
+      ? provenanceLabel(coral.provenance, resolve)
+      : null;
+  const note =
+    coral.unavailableReason ??
+    (coral.stale
+      ? resolve(msg({ context: "cached model metadata from an earlier refresh" })`Stale`)
+      : calibration);
+  const facts = [
+    coral.loaded ? resolve(msg({ context: "model is currently in memory" })`Loaded`) : null,
+    window,
+    note,
+  ].filter((fact) => fact !== null);
+  // screen readers skip the "~" that marks an estimate
+  const estimated = reading.tone === "estimated" ? provenanceLabel("estimated", resolve) : null;
+  return { facts, spoken: estimated === null ? facts : [...facts, estimated] };
+}
+
 export function ModelRowContent(
   props: ModelRowProps &
     RowSelectionProps & {
@@ -33,11 +66,25 @@ export function ModelRowContent(
     },
 ) {
   const gt = useGT();
+  const m = useMessages();
+  const locale = useFormattingLocale();
   const badge = props.option.providerBadge;
   const disabled =
     props.option.isUnavailable === true || (props.option.isHidden === true && !props.selected);
   const providerNameLabel = props.showProvider && badge?.showBadge ? badge.displayName : null;
-  const subtitle = [providerNameLabel, props.option.subtitle].filter(Boolean).join(" · ");
+  const coral = props.option.coral ? coralRowFacts(props.option.coral, locale, m) : null;
+  const loaded = props.option.coral?.loaded === true;
+  const subtitle = [providerNameLabel, props.option.subtitle, ...(coral?.facts ?? [])]
+    .filter(Boolean)
+    .join(" · ");
+  const subtitleText = subtitle ? (
+    <Text
+      className={cn("text-xs text-foreground-muted", loaded && "min-w-0 shrink")}
+      numberOfLines={props.labelNumberOfLines}
+    >
+      {subtitle}
+    </Text>
+  ) : null;
   return (
     <View
       style={props.minimumHeight === undefined ? undefined : { minHeight: props.minimumHeight }}
@@ -51,6 +98,7 @@ export function ModelRowContent(
           props.option.label,
           props.showProvider ? props.option.providerLabel : null,
           props.option.subtitle,
+          ...(coral?.spoken ?? []),
         ]
           .filter(Boolean)
           .join(", ")}
@@ -122,14 +170,14 @@ export function ModelRowContent(
               </Text>
             ) : null}
           </View>
-          {subtitle ? (
-            <Text
-              className="text-xs text-foreground-muted"
-              numberOfLines={props.labelNumberOfLines}
-            >
-              {subtitle}
-            </Text>
-          ) : null}
+          {loaded ? (
+            <View className="flex-row items-center gap-[5px]">
+              <View className="size-1.5 shrink-0 rounded-full bg-adaptive-emerald-600-400" />
+              {subtitleText}
+            </View>
+          ) : (
+            subtitleText
+          )}
         </View>
         {props.trailingSelection}
       </Pressable>

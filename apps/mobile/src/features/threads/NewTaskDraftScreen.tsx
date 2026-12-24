@@ -21,6 +21,10 @@ import { DraftEnvironmentControl } from "./DraftEnvironmentControl";
 import { NativeScrollEdgeEffectsContext } from "../../native/NativeScrollViewMarker";
 import { DraftThreadHeader } from "./DraftThreadHeader";
 import { useComposerAttachmentActions } from "../../state/use-composer-attachment-actions";
+import {
+  formatCoralSendRefusal,
+  prepareComposerTargets,
+} from "@t3tools/client-runtime/state/coral-send-policy";
 import { useWorkspaceBackNavigation } from "../layout/workspace/useWorkspaceBackNavigation";
 import { submittedThreadParams } from "./thread-route-state";
 import { ThreadScreenBinding, ThreadScreenFallback } from "./ThreadScreenHost";
@@ -30,6 +34,7 @@ import { scopedProjectKey } from "../../lib/scopedEntities";
 import { connectionTone } from "../connection/connectionTone";
 import { runtimeConnectionErrorText } from "../connection/environmentStatusText";
 import { AppBar } from "../../components/ui/AppBar";
+import { Button } from "../../components/ui/Button";
 import { ThreadId, type ModelSelection } from "@t3tools/contracts";
 
 import * as Dialog from "../../components/ui/Dialog";
@@ -53,6 +58,7 @@ import { KeyboardController, KeyboardStickyView } from "react-native-keyboard-co
 
 import {
   AuthOrchestrationOperateScope,
+  DEFAULT_PROVIDER_INTERACTION_MODE,
   PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
   resolveEnvironmentMachineKind,
 } from "@t3tools/contracts";
@@ -625,6 +631,7 @@ export function NewTaskDraftScreen(props: {
     draftKey: flow.draftKey,
     serverConfig: selectedEnvironmentServerConfig,
     locked: isComposerInteractionLocked,
+    modelSelection: flow.selectedModel,
   });
 
   const savePreferences = useAtomCommand(saveMobilePreferences, { reportFailure: false });
@@ -723,10 +730,35 @@ export function NewTaskDraftScreen(props: {
       return null;
     }
 
-    const pending = flow.buildPendingTaskMessage(creationMetadata, {
+    const built = flow.buildPendingTaskMessage(creationMetadata, {
       currentCheckoutBranch: queuesInsteadOfStarting ? null : flow.currentCheckoutBranchName,
     });
-    if (!pending) return null;
+    if (!built) return null;
+    const provider = selectedEnvironmentServerConfig?.providers.find(
+      (candidate) => candidate.instanceId === modelSelection.instanceId,
+    );
+    const preflight = prepareComposerTargets(
+      provider
+        ? [
+            {
+              provider: provider.driver,
+              interactionMode: built.interactionMode ?? DEFAULT_PROVIDER_INTERACTION_MODE,
+              model: modelSelection.model,
+            },
+          ]
+        : [],
+      built.runtimeMode ?? flow.runtimeMode,
+      built.attachments.length,
+      built.text,
+    );
+    if (preflight.refusal !== null) {
+      Dialog.alert(gt`Message not sent`, formatCoralSendRefusal(preflight.refusal, m));
+      return null;
+    }
+    const pending = {
+      ...built,
+      interactionMode: preflight.targets[0]?.interactionMode ?? built.interactionMode,
+    };
     const command = parseConsultationCommand(
       initialMessageText,
       selectedEnvironmentServerConfig?.providers,
@@ -1146,13 +1178,23 @@ export function NewTaskDraftScreen(props: {
   );
 
   if (!flow.selectedModel) {
+    // Only hosted Coral models are left without a default, because they cost money.
+    const canPickModel = flow.modelOptions.some((option) => !option.isUnavailable);
     return (
       <ThreadScreenFallback header={<AppBar title={gt`New thread`} onBack={goBack} />}>
         <KeyboardStickyView pointerEvents="box-none" style={{ flex: 1 }}>
           <View pointerEvents="box-none" className="flex-1 justify-end gap-3 p-4">
             {environmentControl}
+            {canPickModel ? (
+              <Button
+                label={gt`Choose a model`}
+                onPress={() => navigation.dispatch(StackActions.push("NewTaskThreadSettings"))}
+              />
+            ) : null}
             <Text className="text-foreground-muted">
-              {environmentConnected && selectedEnvironmentServerConfig ? (
+              {canPickModel ? (
+                formatCoralSendRefusal("model_required", m)
+              ) : environmentConnected && selectedEnvironmentServerConfig ? (
                 <T>
                   Your draft is saved on this device. <Var>{selectedEnvironmentLabel}</Var> has no
                   model available. Install or sign in to a provider there to choose one.

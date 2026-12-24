@@ -1,6 +1,5 @@
-// apps/web/src/components/chat/coralModelFit.ts
+// packages/client-runtime/src/state/coralModelFit.ts
 // checks whether an idle Coral thread demonstrably exceeds a targeted smaller model or profile window
-import type { ThreadStructure } from "@t3tools/client-runtime/state/shell";
 import {
   CORAL_CONTEXT_PROFILE_CONFIG_ID,
   CORAL_OPTION_AUTO_VALUE,
@@ -9,9 +8,9 @@ import {
   type ServerProviderModelCoral,
   type ServerProviderModelCoralProfile,
 } from "@t3tools/contracts";
-import { getLocale, mSource, msg } from "gt-react";
+import { msg, type M } from "gt-i18n";
 
-import type { MessageResolver } from "../../i18n/messages";
+import type { ThreadStructure } from "./models.ts";
 
 const CORAL_PROFILE_VALUES: ReadonlySet<string> = new Set<ServerProviderModelCoralProfile>([
   "safe",
@@ -175,6 +174,8 @@ export function getCoralModelFitMismatch(
   if (
     !currentModel ||
     !budget ||
+    // a turn that never settled leaves an older budget behind
+    coralUsage.turn !== undefined ||
     !isPositiveSafeInt(budget.promptTokens) ||
     !isPositiveSafeInt(budget.contextWindow)
   ) {
@@ -241,8 +242,8 @@ export function getCoralModelFitMismatch(
 
 export function formatCoralModelFitWarning(
   mismatch: CoralModelFitMismatch,
-  resolve: MessageResolver = mSource,
-  locale: string = getLocale(),
+  resolve: M,
+  locale: string,
 ): {
   readonly title: string;
   readonly description: string;
@@ -254,7 +255,7 @@ export function formatCoralModelFitWarning(
       ? resolve(msg("Context profile is too small for this conversation"))
       : resolve(msg("Model context window is too small"));
   const description = resolve(
-    msg`Current conversation uses about ${{ promptTokens }} tokens, which exceeds ${{ targetWindow }}. Run Compact now on ${{ currentModel: mismatch.currentModel }} (Coral details > History or /compact), then retry.`,
+    msg`Current conversation uses about ${{ promptTokens }} tokens, which exceeds ${{ targetWindow }}. Compact this conversation on ${{ currentModel: mismatch.currentModel }} first (Compact now or /compact), then retry.`,
   );
   return { title, description };
 }

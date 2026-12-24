@@ -1,8 +1,14 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { EnvironmentId, McpServerName, ProviderInstanceId, ThreadId } from "@t3tools/contracts";
+import {
+  EnvironmentId,
+  McpServerName,
+  ProviderInstanceId,
+  ThreadId,
+  type ThreadTokenUsageSnapshot,
+} from "@t3tools/contracts";
 
-import { acpMcpContext, acpUnnamedTextEndsInsideCode } from "./adapter.ts";
+import { acpCarriedCoralUsage, acpMcpContext, acpUnnamedTextEndsInsideCode } from "./adapter.ts";
 
 describe("acpMcpContext", () => {
   it("reaches gateway-routed servers over the stdio bridge when the agent takes no HTTP", () => {
@@ -49,6 +55,61 @@ describe("acpMcpContext", () => {
       type: "http",
       url: `${endpoint}/up/notes`,
     });
+  });
+});
+
+describe("acpCarriedCoralUsage", () => {
+  const budget = {
+    contextWindow: 32_768,
+    promptLimit: 24_000,
+    promptTokens: 10_000,
+    responseReserve: 8_768,
+    history: 6_000,
+    instructions: 3_000,
+    other: 1_000,
+  };
+  const session = { version: 1, generation: "gen-1", model: "qwen3.8:27b" } as const;
+  const idle: ThreadTokenUsageSnapshot = {
+    usedTokens: 10_000,
+    maxTokens: 32_768,
+    coral: {
+      ...session,
+      revision: 1,
+      budget,
+      profile: "local",
+      lastReply: { inputTokens: 9_000, outputTokens: 50 },
+    },
+  };
+  const midTurn: ThreadTokenUsageSnapshot = {
+    usedTokens: 11_000,
+    maxTokens: 32_768,
+    coral: {
+      ...session,
+      revision: 2,
+      turn: { inputTokens: 500, outputTokens: 20, partial: false, cachePartial: false },
+    },
+  };
+
+  it("keeps the last budget and reply through a mid-turn update", () => {
+    expect(acpCarriedCoralUsage(midTurn, idle).coral).toEqual({
+      ...midTurn.coral,
+      budget,
+      profile: "local",
+      lastReply: idle.coral?.lastReply,
+    });
+  });
+
+  it("does not carry a budget the update no longer matches", () => {
+    const coral = midTurn.coral!;
+    for (const usage of [
+      { ...midTurn, coral: { ...coral, generation: "gen-2" } },
+      { ...midTurn, coral: { ...coral, model: "muse" } },
+      { ...midTurn, maxTokens: 16_384 },
+    ]) {
+      expect(acpCarriedCoralUsage(usage, idle).coral).not.toHaveProperty("budget");
+    }
+    // a compaction drops the previous snapshot
+    expect(acpCarriedCoralUsage(midTurn, undefined)).toBe(midTurn);
   });
 });
 

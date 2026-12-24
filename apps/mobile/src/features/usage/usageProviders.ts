@@ -8,33 +8,25 @@ import {
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { providerColors } from "./providerColors";
 
-export const PROVIDER_ORDER: readonly UsageProviderKind[] = [
-  "codex",
-  "claude",
-  "grok",
-  "cursor",
-  "opencode",
-  "antigravity",
-  "pi",
-  "muse",
-];
-
-export function usageProviderKind(driver: string): UsageProviderKind | null {
-  if (driver === "claudeAgent") return "claude";
-  return PROVIDER_ORDER.find((kind) => kind === driver) ?? null;
-}
-
-export const PROVIDER_LABEL: Record<UsageProviderKind, string> = {
-  claude: "Claude Code",
+// key order sets the chart stack (bottom first) and the filter menu
+export const PROVIDER_LABEL = {
   codex: "Codex",
+  claude: "Claude Code",
+  coral: "Coral",
   grok: PROVIDER_DISPLAY_NAMES[ProviderDriverKind.make("grok")] ?? "Grok",
   cursor: PROVIDER_DISPLAY_NAMES[ProviderDriverKind.make("cursor")] ?? "Cursor",
   opencode: "OpenCode",
   antigravity: "Antigravity",
   pi: "Pi",
   muse: "Muse Code",
-  coral: "Coral",
-};
+} satisfies Record<UsageProviderKind, string>;
+
+export const PROVIDER_ORDER = Object.keys(PROVIDER_LABEL) as readonly UsageProviderKind[];
+
+export function usageProviderKind(driver: string): UsageProviderKind | null {
+  if (driver === "claudeAgent") return "claude";
+  return PROVIDER_ORDER.find((kind) => kind === driver) ?? null;
+}
 
 export function useProviderColors(): Record<UsageProviderKind, string> {
   return providerColors(useAppearancePreferences().themeAppearance);
@@ -56,6 +48,7 @@ export function useUsageMixColors() {
   const dark = scheme === "dark";
   return {
     input: dark ? "#939393" : "#848484",
+    unknownCacheInput: dark ? "#4a4a4a" : "#d6d6d6",
     cacheRead: dark ? "#646464" : "#c0c0c0",
     cacheWrite: dark ? "#b5b5b5" : "#6d6d6d",
     output: dark ? "#e6e6e6" : "#3c3c43",

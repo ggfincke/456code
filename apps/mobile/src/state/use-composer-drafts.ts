@@ -32,6 +32,10 @@ import type {
   EnvironmentShellState,
   EnvironmentThreadShell,
 } from "@t3tools/client-runtime/state/shell";
+import {
+  canonicalizeCoralModelSelection,
+  isCoralModelOptionId,
+} from "@t3tools/shared/coralModelSettings";
 import { draftModelPickMatchesThread } from "@t3tools/shared/model";
 
 import { writeFileAtomically } from "../lib/atomic-file";
@@ -1484,6 +1488,21 @@ export function isFreshSessionPending(draftKey: string): boolean {
   return getComposerDraftSnapshot(draftKey).freshContext === true;
 }
 
+/**
+ * The server drops Coral's automatic values and restores saved options for a pick that has none,
+ * so neither may keep a pick from matching the thread it was saved on.
+ */
+function pickMatchesThread(pick: ModelSelection, thread: ModelSelection): boolean {
+  const options = pick.options ?? thread.options;
+  if (!options?.some(({ id }) => isCoralModelOptionId(id))) {
+    return draftModelPickMatchesThread(pick, thread);
+  }
+  return draftModelPickMatchesThread(
+    canonicalizeCoralModelSelection({ ...pick, options }),
+    canonicalizeCoralModelSelection(thread),
+  );
+}
+
 export function subscribeComposerDraftModelReconciliation(input: {
   readonly registry: AtomRegistry.AtomRegistry;
   readonly threadRefsAtom: Atom.Atom<ReadonlyArray<ScopedThreadRef>>;
@@ -1506,8 +1525,7 @@ export function subscribeComposerDraftModelReconciliation(input: {
       const ref = parseScopedThreadKey(key);
       if (!ref || !threadKeys.has(key)) continue;
       const thread = get(input.threadShellAtom(ref));
-      if (!thread || !draftModelPickMatchesThread(draft.modelSelection, thread.modelSelection))
-        continue;
+      if (!thread || !pickMatchesThread(draft.modelSelection, thread.modelSelection)) continue;
       // The pick can match an old model while an earlier pick in flight still replaces it.
       if (get(input.pendingThreadIdsAtom(ref.environmentId)).has(ref.threadId)) continue;
       // Status and selection must come from the same emission; derived atoms can update apart.
@@ -1518,7 +1536,7 @@ export function subscribeComposerDraftModelReconciliation(input: {
       );
       if (
         authoritativeThread &&
-        draftModelPickMatchesThread(draft.modelSelection, authoritativeThread.modelSelection)
+        pickMatchesThread(draft.modelSelection, authoritativeThread.modelSelection)
       ) {
         matches.push([key, draft]);
       }

@@ -1,4 +1,5 @@
 import type { ProviderOptionSelection } from "@t3tools/contracts";
+import { stripCoralModelOptions } from "@t3tools/shared/coralModelSettings";
 import { appAtomRegistry } from "./atom-registry";
 import {
   modelOptionMemoryAtom,
@@ -37,11 +38,13 @@ export function rememberModelOptions(
   model: string,
   options: ReadonlyArray<ProviderOptionSelection>,
 ): void {
-  if (options.length === 0) {
+  // Coral options belong to one thread, so no other thread may start from them
+  const shared = stripCoralModelOptions(options);
+  if (shared === undefined) {
     return;
   }
   const current = appAtomRegistry.get(modelOptionMemoryAtom);
-  const next = recordModelOptionsInState(current, String(instanceId), model, options);
+  const next = recordModelOptionsInState(current, String(instanceId), model, shared);
   if (next !== current) {
     appAtomRegistry.set(modelOptionMemoryAtom, next);
     schedulePersistComposerState();
@@ -52,10 +55,13 @@ function rememberedModelOptions(
   instanceId: string,
   model: string,
 ): ReadonlyArray<ProviderOptionSelection> | undefined {
-  return lookupModelOptionsInState(
-    appAtomRegistry.get(modelOptionMemoryAtom),
-    String(instanceId),
-    model,
+  // memory saved by an earlier version of the app can still hold Coral options
+  return stripCoralModelOptions(
+    lookupModelOptionsInState(
+      appAtomRegistry.get(modelOptionMemoryAtom),
+      String(instanceId),
+      model,
+    ),
   );
 }
 
