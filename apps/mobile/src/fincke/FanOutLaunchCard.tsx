@@ -3,13 +3,21 @@
 import { carryCrossCheckEffort } from "@t3tools/client-runtime/cross-check";
 import {
   canChangeFanOutModel,
+  canRemoveFanOutLane,
   canSendFanOutUnitOn,
   canDiscardFanOut,
   canStopFanOut,
   fanOutHoldLabel,
+  fanOutLaneLabel,
+  fanOutLaneModels,
+  fanOutModelCounts,
+  fanOutModelsBeside,
   fanOutProgress,
   fanOutRunTitle,
   fanOutSameModelLabel,
+  fanOutSplitModels,
+  fanOutSplittable,
+  fanOutUnitRows,
   fanOutUnitStatusLabel,
 } from "@t3tools/client-runtime/fan-out";
 import type {
@@ -24,12 +32,12 @@ import type {
   ServerConfig,
   ThreadId,
 } from "@t3tools/contracts";
-import { sameFanOutModel } from "@t3tools/shared/fanOut";
+import { mostlyFanOutModel, sameFanOutModel } from "@t3tools/shared/fanOut";
 import * as Equal from "effect/Equal";
 import * as Haptics from "expo-haptics";
 import { part, plural, useGT, useMessages } from "gt-react-native";
 import { memo, useState } from "react";
-import { Pressable, View } from "react-native";
+import { Pressable, useWindowDimensions, View } from "react-native";
 
 import { ProviderIcon } from "../components/ProviderIcon";
 import { SymbolView } from "../components/ui/AppSymbol";
@@ -42,7 +50,10 @@ import { cn } from "../lib/cn";
 import type { ModelOption } from "../lib/modelOptions";
 import { useEnvironmentServerConfig, useQuietThreadShellSelector } from "../state/entities";
 import { fanOutModelMenu, fanOutModelOptions, fanOutModelView } from "./fanOutModels";
+import { canShareFanOut } from "./fanOutSend";
+import { FanOutSplitControl } from "./FanOutSplitControl";
 import { useFanOutRequestIds, useFanOutRun, useFanOutUpdate } from "./fanOutState";
+import { MenuButton } from "./MenuButton";
 
 const FOLDED_UNITS = 8;
 
@@ -100,15 +111,23 @@ function foldRank(unit: FanOutUnitView): number {
   return unit.status === "waiting" ? 2 : 3;
 }
 
-/** Always the same number of rows, so a folded card keeps its height as units move along. */
-function foldedUnits(units: ReadonlyArray<FanOutUnitView>): ReadonlyArray<FanOutUnitView> {
-  const shown = new Set(
-    [...units]
-      .sort((left, right) => foldRank(left) - foldRank(right))
-      .slice(0, FOLDED_UNITS)
-      .map((unit) => unit.id),
-  );
-  return units.filter((unit) => shown.has(unit.id));
+/**
+ * Fills the same number of rows, so a folded card keeps its height as units move along. A unit
+ * keeps its lanes: where they no longer fit together, the next one that does takes the place.
+ */
+function foldedUnits(rows: ReadonlyArray<FanOutUnitView>): ReadonlyArray<FanOutUnitView> {
+  const groups = rows
+    .filter((unit) => unit.laneOf === undefined)
+    .map((unit) => {
+      const members = rows.filter((other) => other === unit || other.laneOf === unit.id);
+      return { members, rank: Math.min(...members.map(foldRank)) };
+    });
+  const shown = new Set<FanOutUnitView>();
+  for (const { members } of groups.sort((left, right) => left.rank - right.rank)) {
+    if (shown.size + members.length > FOLDED_UNITS) continue;
+    for (const unit of members) shown.add(unit);
+  }
+  return rows.filter((unit) => shown.has(unit));
 }
 
 function FanOutRunContent(props: FanOutRunCardProps & { readonly run: FanOutRunView }) {
@@ -162,7 +181,25 @@ function FanOutRunContent(props: FanOutRunCardProps & { readonly run: FanOutRunV
   const held = run.status === "held";
   const count = run.units.length;
   const foldable = count > FOLDED_UNITS;
-  const units = foldable && !props.expanded ? foldedUnits(run.units) : run.units;
+  const rows = fanOutUnitRows(run.units);
+  const units = foldable && !props.expanded ? foldedUnits(rows) : rows;
+  const nameOf = (selection: ModelSelection) => fanOutModelView(config, selection, projectId).name;
+  const modelCounts = fanOutModelCounts(run);
+  const editsLanes = allowed && canShareFanOut(config);
+  const source = {
+    providers: config?.providers ?? [],
+    settings: config?.settings,
+    projectId,
+    now: 0,
+  };
+  const splitModels = fanOutSplitModels(run, source);
+  const splittable = editsLanes ? fanOutSplittable(run, splitModels) : 0;
+  const laneModelsFor = (unit: FanOutUnitView) =>
+    editsLanes ? fanOutLaneModels(run, unit, source) : [];
+  // read from every unit, so folding never moves the statuses sideways
+  const laneColumn =
+    editsLanes &&
+    run.units.some((unit) => canRemoveFanOutLane(run, unit) || laneModelsFor(unit).length > 0);
 
   return (
     <View className="mb-3 overflow-hidden rounded-[20px] border border-border bg-card-alt">
@@ -194,7 +231,29 @@ function FanOutRunContent(props: FanOutRunCardProps & { readonly run: FanOutRunV
             onPress={() => void act({ type: "start" })}
           />
         ) : null}
+        {modelCounts.length > 1 ? (
+          <Text className="basis-full pr-2 text-xs tabular-nums text-foreground-muted">
+            {modelCounts
+              .map(
+                (entry) => gt`${{ count: entry.count }} on ${{ model: nameOf(entry.selection) }}`,
+              )
+              .join(", ")}
+          </Text>
+        ) : null}
       </View>
+      {splittable > 0 ? (
+        <View className="border-t border-border-subtle">
+          <FanOutSplitControl
+            compact
+            label={gt`Split for the ${{ count: splittable }} still waiting`}
+            models={splitModels}
+            nameOf={nameOf}
+            mostly={mostlyFanOutModel(run.lineup)}
+            disabled={busy}
+            onChange={(mostly) => void act({ type: "set-split", mostly })}
+          />
+        </View>
+      ) : null}
       {units.map((unit) => (
         <FanOutUnitRow
           key={unit.id}
@@ -206,7 +265,11 @@ function FanOutRunContent(props: FanOutRunCardProps & { readonly run: FanOutRunV
           config={config}
           projectId={projectId}
           modelOptions={allowed && canChangeFanOutModel(run, unit) ? modelOptions : null}
+          takenModels={fanOutModelsBeside(run, unit)}
           canSendOn={allowed && canSendFanOutUnitOn(run, unit)}
+          laneColumn={laneColumn}
+          laneModels={laneModelsFor(unit)}
+          canRemoveLane={laneColumn && canRemoveFanOutLane(run, unit)}
         />
       ))}
       {foldable ? (
@@ -249,7 +312,13 @@ interface FanOutUnitRowProps {
   readonly projectId: ProjectId | null;
   /** What a waiting unit can change to; null when its model is settled. */
   readonly modelOptions: ReadonlyArray<ModelOption> | null;
+  /** A unit and its lanes each keep a model of their own; these are the others' models. */
+  readonly takenModels: ReadonlyArray<string>;
   readonly canSendOn: boolean;
+  /** Some unit here can take or lose a lane, so every row keeps room for that button. */
+  readonly laneColumn: boolean;
+  readonly laneModels: ReadonlyArray<ModelSelection>;
+  readonly canRemoveLane: boolean;
 }
 
 // Every update decodes new units, so an unchanged one is only equal, never the same object.
@@ -261,6 +330,10 @@ const sameUnitRow = (previous: FanOutUnitRowProps, next: FanOutUnitRowProps) =>
   previous.projectId === next.projectId &&
   previous.modelOptions === next.modelOptions &&
   previous.canSendOn === next.canSendOn &&
+  previous.laneColumn === next.laneColumn &&
+  previous.canRemoveLane === next.canRemoveLane &&
+  Equal.equals(previous.laneModels, next.laneModels) &&
+  Equal.equals(previous.takenModels, next.takenModels) &&
   Equal.equals(previous.unit, next.unit) &&
   Equal.equals(previous.lineup, next.lineup);
 
@@ -270,9 +343,22 @@ const FanOutUnitRow = memo(function FanOutUnitRow(props: FanOutUnitRowProps) {
   const openThread = useOpenLinkedThread();
   const { update } = useFanOutUpdate(props.environmentId, props.threadId);
   const [busy, setBusy] = useState(false);
-  const { unit, config, projectId, modelOptions } = props;
+  const stacked = useWindowDimensions().fontScale >= 1.5;
+  const { unit, config, projectId, laneModels } = props;
+  const laneLabel = fanOutLaneLabel(unit, m);
+  const isLane = laneLabel !== null;
+  const freeModels =
+    props.modelOptions?.filter(
+      ({ selection }) =>
+        !props.takenModels.includes(selection.model) &&
+        // only the lineup's workers give takes
+        (!isLane || props.lineup.workers.some((worker) => sameFanOutModel(worker, selection))),
+    ) ?? [];
   const { childThreadId, outcome } = unit;
   const view = fanOutModelView(config, unit.selection, projectId);
+  const modelOptions = freeModels.some((option) => option.key !== view.option?.key)
+    ? freeModels
+    : null;
   const modelLabel = [view.name, view.effort?.currentLabel].filter(Boolean).join(" · ");
   const status = fanOutUnitStatusLabel(unit, m);
   const sameModelLabel = fanOutSameModelLabel(unit, m);
@@ -321,19 +407,46 @@ const FanOutUnitRow = memo(function FanOutUnitRow(props: FanOutUnitRowProps) {
   ]
     .filter(Boolean)
     .join(", ");
+  const statusText = (
+    <Text
+      className={cn(
+        "text-xs tabular-nums",
+        !stacked && "max-w-[40%] shrink-0 text-right",
+        needsUser(unit) ? "text-warning-foreground" : "text-foreground-muted",
+      )}
+    >
+      {outcomeLabel ?? status}
+    </Text>
+  );
   const content = (
-    <View className="min-h-[52px] flex-row items-center gap-3 px-4 py-2">
+    <View
+      className={cn(
+        "min-h-[52px] flex-row items-center gap-3 py-2",
+        isLane ? "pl-9" : "pl-4",
+        props.laneColumn ? "pr-1" : "pr-4",
+      )}
+    >
       <View className={cn("size-2 shrink-0 rounded-full", dotClassName(unit))} />
       <View className="min-w-0 flex-1 gap-0.5">
-        <Text numberOfLines={1} className="font-t3-medium text-sm text-foreground">
-          {unit.title}
+        <Text
+          numberOfLines={stacked ? 3 : 1}
+          className={cn(
+            "text-sm",
+            isLane ? "text-foreground-muted" : "font-t3-medium text-foreground",
+          )}
+        >
+          {laneLabel ?? unit.title}
         </Text>
         <View className="flex-row items-center gap-1.5">
           <ProviderIcon provider={view.driver} iconUrl={view.iconUrl} size={12} />
-          <Text numberOfLines={1} className="min-w-0 shrink text-xs text-foreground-muted">
+          <Text
+            numberOfLines={stacked ? 2 : 1}
+            className="min-w-0 shrink text-xs text-foreground-muted"
+          >
             {modelLabel}
           </Text>
         </View>
+        {stacked ? statusText : null}
         {sameModelLabel ? (
           <Text className="text-xs text-foreground-muted">{sameModelLabel}</Text>
         ) : null}
@@ -343,14 +456,7 @@ const FanOutUnitRow = memo(function FanOutUnitRow(props: FanOutUnitRowProps) {
           </Text>
         ) : null}
       </View>
-      <Text
-        className={cn(
-          "max-w-[40%] shrink-0 text-right text-xs tabular-nums",
-          needsUser(unit) ? "text-warning-foreground" : "text-foreground-muted",
-        )}
-      >
-        {outcomeLabel ?? status}
-      </Text>
+      {stacked ? null : statusText}
       {modelOptions !== null ? (
         <SymbolView
           name="chevron.up.chevron.down"
@@ -364,34 +470,83 @@ const FanOutUnitRow = memo(function FanOutUnitRow(props: FanOutUnitRowProps) {
     </View>
   );
 
+  const row =
+    modelOptions !== null && !busy ? (
+      <Menu
+        accessible
+        accessibilityRole="button"
+        accessibilityLabel={gt`${{ unit: accessibilityLabel }}. Change model`}
+        actions={fanOutModelMenu(modelOptions, view.option, gt`More providers`)}
+        onPressAction={({ nativeEvent }) => pick(nativeEvent.event)}
+      >
+        {content}
+      </Menu>
+    ) : childThreadId !== null ? (
+      <Pressable
+        accessibilityRole="link"
+        accessibilityLabel={accessibilityLabel}
+        accessibilityHint={gt`Opens this agent's thread`}
+        onPress={() => openThread({ environmentId: props.environmentId, threadId: childThreadId })}
+        className="active:opacity-70"
+      >
+        {content}
+      </Pressable>
+    ) : (
+      <View accessible accessibilityLabel={accessibilityLabel} accessibilityState={{ busy }}>
+        {content}
+      </View>
+    );
   return (
-    <View className="border-t border-border-subtle">
-      {modelOptions !== null && !busy ? (
-        <Menu
-          accessible
-          accessibilityRole="button"
-          accessibilityLabel={gt`${{ unit: accessibilityLabel }}. Change model`}
-          actions={fanOutModelMenu(modelOptions, view.option, gt`More providers`)}
-          onPressAction={({ nativeEvent }) => pick(nativeEvent.event)}
-        >
-          {content}
-        </Menu>
-      ) : childThreadId !== null ? (
-        <Pressable
-          accessibilityRole="link"
-          accessibilityLabel={accessibilityLabel}
-          accessibilityHint={gt`Opens this agent's thread`}
-          onPress={() =>
-            openThread({ environmentId: props.environmentId, threadId: childThreadId })
-          }
-          className="active:opacity-70"
-        >
-          {content}
-        </Pressable>
-      ) : (
-        <View accessible accessibilityLabel={accessibilityLabel} accessibilityState={{ busy }}>
-          {content}
+    <View className={isLane ? undefined : "border-t border-border-subtle"}>
+      {props.laneColumn ? (
+        <View className="flex-row flex-wrap items-center pr-2">
+          <View className={stacked ? "w-full" : "min-w-[200px] flex-1"}>{row}</View>
+          <View
+            className={
+              stacked ? cn("items-start pb-2", isLane ? "pl-12" : "pl-7") : "min-w-[72px] items-end"
+            }
+          >
+            {laneModels.length > 0 ? (
+              <MenuButton
+                accessibilityLabel={gt`Add a lane to ${{ title: unit.title }}`}
+                actions={laneModels.map((selection, index) => {
+                  const lane = fanOutModelView(config, selection, projectId);
+                  return {
+                    id: String(index),
+                    title: [lane.name, lane.effort?.currentLabel].filter(Boolean).join(" · "),
+                  };
+                })}
+                disabled={busy}
+                onSelect={(index) => {
+                  const selection = laneModels[Number(index)];
+                  if (selection) void act({ type: "add-lane", unitId: unit.id, selection });
+                }}
+              >
+                <Text className="text-xs font-t3-medium text-primary-text">
+                  {gt({ context: "button, adds another model's own take on a unit" })`+ Lane`}
+                </Text>
+              </MenuButton>
+            ) : props.canRemoveLane ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={gt`Remove lane: ${{ title: `${unit.title}, ${view.name}` }}`}
+                accessibilityState={{ disabled: busy }}
+                disabled={busy}
+                onPress={() => void act({ type: "remove-lane", unitId: unit.id })}
+                className={cn(
+                  "min-h-11 justify-center rounded-xl px-2 active:opacity-70",
+                  busy && "opacity-45",
+                )}
+              >
+                <Text className="text-xs font-t3-medium text-foreground-muted">
+                  {gt({ context: "verb, drops a lane" })`Remove`}
+                </Text>
+              </Pressable>
+            ) : null}
+          </View>
         </View>
+      ) : (
+        row
       )}
       {props.canSendOn ? (
         <View className="pb-3 pl-9 pr-4">

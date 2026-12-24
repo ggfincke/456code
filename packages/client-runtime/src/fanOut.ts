@@ -6,6 +6,7 @@ import {
   type FanOutContextRecord,
   type FanOutHoldReason,
   type FanOutLineup,
+  type FanOutModelSet,
   type FanOutRole,
   type FanOutRunView,
   type FanOutThreadState,
@@ -19,59 +20,142 @@ import {
   toKindScopedComposerContextId,
 } from "@t3tools/shared/composerContextReferences";
 import {
+  backupFanOutModels,
   type FanOutModelSource,
+  mostlyFanOutModel,
   nextFanOutChecker,
   nextFanOutModel,
+  offersFanOutModel,
   sameFanOutModel,
+  withFanOutModelSet,
+  withFanOutSplit,
+  workingFanOutModels,
 } from "@t3tools/shared/fanOut";
 import { msg, part, plural } from "gt-i18n";
 import type { M } from "gt-i18n";
 
 export { takeFanOutCommand } from "@t3tools/shared/composerContextReferences";
 
-/** What the chip opens with: this draft's edits, else the thread's last run, else the setting. */
+/** What the chip opens with: this draft's edits, else Settings with the last models sent. */
 export function resolveFanOutLineup(input: {
   readonly edited: FanOutLineup | null | undefined;
-  readonly thread: Pick<FanOutThreadState, "lastLineup"> | null | undefined;
+  /** Null where nothing was sent yet, or Settings changed its models since. */
+  readonly last: FanOutModelSet | null | undefined;
   readonly settings: FanOutLineup;
 }): FanOutLineup {
-  return input.edited ?? input.thread?.lastLineup ?? input.settings;
+  if (input.edited) return input.edited;
+  return input.last ? withFanOutModelSet(input.settings, input.last) : input.settings;
 }
 
-/** Puts a model first in a role and keeps the others behind it as its swaps. */
-export function withPrimaryModel(
+/** One worker alone is the default, and Settings only counts it as that without `sharing`. */
+export function fanOutLineupForSettings(lineup: FanOutLineup): FanOutLineup {
+  if (workingFanOutModels(lineup).length > 1) return lineup;
+  const { sharing: _alone, ...rest } = lineup;
+  return rest;
+}
+
+type FanOutReviewRole = Exclude<FanOutRole, "workers">;
+
+const includesModel = (models: readonly ModelSelection[], selection: ModelSelection) =>
+  models.some((other) => sameFanOutModel(other, selection));
+
+/** Workers in two groups, the working ones first. The one with most of the units leads them. */
+function withWorkers(
   lineup: FanOutLineup,
-  role: FanOutRole,
-  selection: ModelSelection,
+  working: readonly ModelSelection[],
+  backups: readonly ModelSelection[],
 ): FanOutLineup {
-  const ranked = role === "workers" ? lineup.workers : lineup[role].models;
-  return withRankedModels(lineup, role, [
-    selection,
-    ...ranked.filter((other) => !sameFanOutModel(other, selection)),
-  ]);
+  const mostly = mostlyFanOutModel(lineup);
+  const [first, ...rest] = backups;
+  const used = working.length === 0 && first !== undefined ? [first] : working;
+  return withFanOutSplit(
+    {
+      ...lineup,
+      workers: [...used, ...(used === working ? backups : rest)],
+      sharing: { count: Math.max(used.length, 1), split: "even" },
+    },
+    mostly,
+  );
 }
 
+/** Sets a role's models in a new order. A worker that was not in the list starts out working. */
 export function withRankedModels(
   lineup: FanOutLineup,
   role: FanOutRole,
   models: readonly ModelSelection[],
 ): FanOutLineup {
   const ranked = models.slice(0, FAN_OUT_RANKED_LIMIT);
-  return role === "workers"
-    ? { ...lineup, workers: ranked }
-    : { ...lineup, [role]: { ...lineup[role], models: ranked } };
+  if (role !== "workers") return { ...lineup, [role]: { ...lineup[role], models: ranked } };
+  const before = workingFanOutModels(lineup);
+  const works = (selection: ModelSelection) =>
+    includesModel(before, selection) || !includesModel(lineup.workers, selection);
+  return withWorkers(
+    lineup,
+    ranked.filter(works),
+    ranked.filter((selection) => !works(selection)),
+  );
 }
 
-/** The model a stage would run on right now, else its first choice, so the chip can say it is missing. */
-export function fanOutStageModel(
+/** Puts one model in another's place, working or backup as that one was. */
+export function withReplacedModel(
   lineup: FanOutLineup,
   role: FanOutRole,
+  from: ModelSelection,
+  to: ModelSelection,
+): FanOutLineup {
+  const models = role === "workers" ? lineup.workers : lineup[role].models;
+  if (!sameFanOutModel(from, to) && includesModel(models, to)) return lineup;
+  const next = models.map((selection) => (sameFanOutModel(selection, from) ? to : selection));
+  return role === "workers"
+    ? { ...lineup, workers: next }
+    : { ...lineup, [role]: { ...lineup[role], models: next } };
+}
+
+/** The last working model cannot be unchecked: someone has to do the units. */
+export const canUncheckFanOutWorker = (lineup: FanOutLineup) =>
+  workingFanOutModels(lineup).length > 1;
+
+/** Checks a worker, last among the working ones, or makes it the first backup. */
+export function withFanOutWorker(
+  lineup: FanOutLineup,
+  selection: ModelSelection,
+  works: boolean,
+): FanOutLineup {
+  const working = workingFanOutModels(lineup);
+  if (includesModel(working, selection) === works) return lineup;
+  if (!works && !canUncheckFanOutWorker(lineup)) return lineup;
+  const worker = lineup.workers.find((other) => sameFanOutModel(other, selection));
+  if (worker === undefined) return lineup;
+  const others = (models: readonly ModelSelection[]) =>
+    models.filter((other) => !sameFanOutModel(other, worker));
+  const backups = others(lineup.workers.slice(working.length));
+  return works
+    ? withWorkers(lineup, [...working, worker], backups)
+    : withWorkers(lineup, others(working), [worker, ...backups]);
+}
+
+/** The models that would share the units right now, else the first choice, so the chip can say it is missing. */
+export function fanOutWorkingNow(
+  lineup: FanOutLineup,
+  source: FanOutModelSource,
+): readonly ModelSelection[] {
+  const working = workingFanOutModels(lineup);
+  const usable = working.filter((selection) => nextFanOutModel([selection], source) !== null);
+  if (usable.length > 0) return usable;
+  const backup = nextFanOutModel(lineup.workers, source);
+  return backup === null ? working.slice(0, 1) : [backup];
+}
+
+/** The model a review would run on right now, else its first choice. */
+export function fanOutReviewModel(
+  lineup: FanOutLineup,
+  role: FanOutReviewRole,
   source: FanOutModelSource,
 ): ModelSelection | undefined {
-  const worker = nextFanOutModel(lineup.workers, source) ?? lineup.workers[0];
-  if (role === "workers") return worker;
   const { models } = lineup[role];
-  return nextFanOutChecker(models, source, worker ? [worker] : [])?.selection ?? models[0];
+  return (
+    nextFanOutChecker(models, source, fanOutWorkingNow(lineup, source))?.selection ?? models[0]
+  );
 }
 
 /** A lineup that cannot start: no worker, or a review stage that is on with no model. */
@@ -82,14 +166,15 @@ export function fanOutLineupProblem(lineup: FanOutLineup): FanOutRole | null {
   return null;
 }
 
-/** Every ranked checker is the workers' own model, so a fresh agent on it does the check. */
+/** Some worker's only ranked checker is its own model, so a fresh agent on it does that check. */
 export function fanOutChecksOwnWork(lineup: FanOutLineup): boolean {
-  const [worker] = lineup.workers;
+  const { enabled, models } = lineup.crossCheck;
   return (
-    lineup.crossCheck.enabled &&
-    worker !== undefined &&
-    lineup.crossCheck.models.length > 0 &&
-    lineup.crossCheck.models.every((model) => model.model === worker.model)
+    enabled &&
+    models.length > 0 &&
+    workingFanOutModels(lineup).some((worker) =>
+      models.every((checker) => checker.model === worker.model),
+    )
   );
 }
 
@@ -153,12 +238,148 @@ export function fanOutProgress(units: readonly FanOutUnitView[]): FanOutProgress
 export const canChangeFanOutModel = (run: FanOutRunView, unit: FanOutUnitView) =>
   unit.status === "waiting" && run.status !== "stopped";
 
-const rankedFor = (run: FanOutRunView, unit: FanOutUnitView) =>
-  unit.kind === "work"
-    ? run.lineup.workers
-    : unit.kind === "check"
-      ? run.lineup.crossCheck.models
-      : run.lineup.finalReview.models;
+/** The models of a unit's lanes, or for a lane, of its unit and other lanes. Removed ones are free. */
+export function fanOutModelsBeside(
+  run: Pick<FanOutRunView, "units">,
+  unit: Pick<FanOutUnitView, "id" | "laneOf">,
+): readonly string[] {
+  const target = unit.laneOf ?? unit.id;
+  return run.units
+    .filter(
+      (other) =>
+        other.id !== unit.id &&
+        (other.id === target || (other.laneOf === target && other.status !== "cancelled")),
+    )
+    .map((other) => other.selection.model);
+}
+
+const rankedFor = (run: FanOutRunView, unit: FanOutUnitView) => {
+  if (unit.kind === "check") return run.lineup.crossCheck.models;
+  if (unit.kind === "final") return run.lineup.finalReview.models;
+  if (unit.laneOf === undefined) return run.lineup.workers;
+  const taken = fanOutModelsBeside(run, unit);
+  return run.lineup.workers.filter(({ model }) => !taken.includes(model));
+};
+
+/** The lineup's workers here that neither the unit nor its lanes use, also what a lane can change to. */
+export function fanOutOtherWorkers(
+  run: FanOutRunView,
+  unit: FanOutUnitView,
+  source: FanOutModelSource,
+): readonly ModelSelection[] {
+  const taken = [unit.selection.model, ...fanOutModelsBeside(run, unit)];
+  return run.lineup.workers.filter(
+    (worker) => !taken.includes(worker.model) && offersFanOutModel(worker, source),
+  );
+}
+
+/** The workers that could still give their own take on a unit; none once it finished. */
+export function fanOutLaneModels(
+  run: FanOutRunView,
+  unit: FanOutUnitView,
+  source: FanOutModelSource,
+): readonly ModelSelection[] {
+  if (
+    run.status === "stopped" ||
+    unit.kind !== "work" ||
+    unit.laneOf !== undefined ||
+    (unit.status !== "waiting" && unit.status !== "running")
+  )
+    return [];
+  return fanOutOtherWorkers(run, unit, source);
+}
+
+export const canRemoveFanOutLane = (run: FanOutRunView, unit: FanOutUnitView) =>
+  unit.laneOf !== undefined &&
+  run.status !== "stopped" &&
+  (unit.status === "waiting" || unit.status === "running");
+
+/** The units a new split would deal again: waiting, with no model picked or tried yet. */
+const splitUnits = (run: FanOutRunView) =>
+  run.units.filter(
+    (unit) =>
+      unit.kind === "work" &&
+      unit.laneOf === undefined &&
+      unit.status === "waiting" &&
+      unit.pinned !== true &&
+      unit.handoffs.length === 0,
+  );
+
+/** What the card's split can lean on: the working models offered here, & the one it leans on now. */
+export function fanOutSplitModels(
+  run: FanOutRunView,
+  source: FanOutModelSource,
+): readonly ModelSelection[] {
+  const mostly = mostlyFanOutModel(run.lineup);
+  return workingFanOutModels(run.lineup).filter(
+    (worker) =>
+      (mostly !== null && sameFanOutModel(worker, mostly)) || offersFanOutModel(worker, source),
+  );
+}
+
+/** How many waiting units the card can split another way, or 0 when there is no choice to make. */
+export const fanOutSplittable = (
+  run: FanOutRunView,
+  splitModels: readonly ModelSelection[],
+): number => (run.status === "stopped" || splitModels.length < 2 ? 0 : splitUnits(run).length);
+
+/** Units in the card's order: each work unit, its lanes under it, then the reviews. */
+export function fanOutUnitRows(units: readonly FanOutUnitView[]): readonly FanOutUnitView[] {
+  const lanes = units.filter((unit) => unit.laneOf !== undefined);
+  if (lanes.length === 0) return units;
+  return units.flatMap((unit) =>
+    unit.laneOf === undefined ? [unit, ...lanes.filter((lane) => lane.laneOf === unit.id)] : [],
+  );
+}
+
+/** Recent sets by who works. Sets that read alike there also name the other models that differ. */
+export function fanOutRecentRows(
+  recent: readonly FanOutModelSet[],
+  nameOf: (selection: ModelSelection) => string,
+  resolve: M,
+): readonly { readonly set: FanOutModelSet; readonly label: string; readonly detail: string }[] {
+  const named = (models: readonly ModelSelection[], separator: string) =>
+    models.map(nameOf).join(separator);
+  const rows = recent.map((set) => {
+    const models = named(workingFanOutModels(set), " + ");
+    return {
+      set,
+      label: mostlyFanOutModel(set) === null ? models : resolve(msg`Mostly ${{ models }}`),
+      backups: named(backupFanOutModels(set), ", "),
+      crossCheck: named(set.crossCheck, ", "),
+      finalReview: named(set.finalReview, ", "),
+    };
+  });
+  return rows.map((row) => {
+    const alike = rows.filter((other) => other !== row && other.label === row.label);
+    const differs = (role: "backups" | "crossCheck" | "finalReview") =>
+      row[role] !== "" && alike.some((other) => other[role] !== row[role]);
+    const detail = [
+      differs("backups") ? resolve(msg`Backups: ${{ models: row.backups }}`) : null,
+      differs("crossCheck") ? resolve(msg`Cross-check: ${{ models: row.crossCheck }}`) : null,
+      differs("finalReview") ? resolve(msg`Final review: ${{ models: row.finalReview }}`) : null,
+    ];
+    return {
+      set: row.set,
+      label: row.label,
+      detail: detail.filter((part) => part !== null).join(" · "),
+    };
+  });
+}
+
+/** How many units and lanes each model has, most first, for the card's header. */
+export function fanOutModelCounts(
+  run: Pick<FanOutRunView, "units">,
+): readonly { readonly selection: ModelSelection; readonly count: number }[] {
+  const counts: { selection: ModelSelection; count: number }[] = [];
+  for (const { kind, selection } of run.units) {
+    if (kind !== "work") continue;
+    const entry = counts.find((other) => sameFanOutModel(other.selection, selection));
+    if (entry === undefined) counts.push({ selection, count: 1 });
+    else entry.count += 1;
+  }
+  return counts.sort((a, b) => b.count - a.count);
+}
 
 /** A model whose usage is back can run again; one that refused or failed cannot. */
 export const canSendFanOutUnitOn = (run: FanOutRunView, unit: FanOutUnitView) =>
@@ -255,14 +476,32 @@ export function fanOutSameModelLabel(unit: FanOutUnitView, resolve: M): string |
   return unit.sameModel ? resolve(msg("Same model as the work, fresh agent")) : null;
 }
 
-/** `6 units + 1 review` */
+/** Says on the card that a row is another model's own take, or null. */
+export function fanOutLaneLabel(unit: FanOutUnitView, resolve: M): string | null {
+  return unit.laneOf === undefined ? null : resolve(msg("Own take, reads only"));
+}
+
+/** `6 units + 2 lanes + 1 review` */
 export function fanOutRunTitle(run: Pick<FanOutRunView, "units">, resolve: M): string {
-  const units = run.units.filter((unit) => unit.kind === "work").length;
-  const reviews = run.units.length - units;
-  const work = msg`${plural({ units }, { one: part`${{ units }} unit`, other: part`${{ units }} units` })}`;
-  return reviews === 0
-    ? resolve(work)
-    : resolve(
-        msg`${plural({ units }, { one: part`${{ units }} unit`, other: part`${{ units }} units` })} + ${plural({ reviews }, { one: part`${{ reviews }} review`, other: part`${{ reviews }} reviews` })}`,
-      );
+  const lanes = run.units.filter((unit) => unit.laneOf !== undefined).length;
+  const units = run.units.filter((unit) => unit.kind === "work").length - lanes;
+  const reviews = run.units.length - units - lanes;
+  if (lanes === 0 && reviews === 0) {
+    return resolve(
+      msg`${plural({ units }, { one: part`${{ units }} unit`, other: part`${{ units }} units` })}`,
+    );
+  }
+  if (lanes === 0) {
+    return resolve(
+      msg`${plural({ units }, { one: part`${{ units }} unit`, other: part`${{ units }} units` })} + ${plural({ reviews }, { one: part`${{ reviews }} review`, other: part`${{ reviews }} reviews` })}`,
+    );
+  }
+  if (reviews === 0) {
+    return resolve(
+      msg`${plural({ units }, { one: part`${{ units }} unit`, other: part`${{ units }} units` })} + ${plural({ lanes }, { one: part`${{ lanes }} lane`, other: part`${{ lanes }} lanes` })}`,
+    );
+  }
+  return resolve(
+    msg`${plural({ units }, { one: part`${{ units }} unit`, other: part`${{ units }} units` })} + ${plural({ lanes }, { one: part`${{ lanes }} lane`, other: part`${{ lanes }} lanes` })} + ${plural({ reviews }, { one: part`${{ reviews }} review`, other: part`${{ reviews }} reviews` })}`,
+  );
 }

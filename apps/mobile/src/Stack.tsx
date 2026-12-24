@@ -103,6 +103,7 @@ import {
 } from "./features/threads/ThreadSettingsSheet";
 import { ConsultationSheet } from "./fincke/ConsultationSheet";
 import { CrossCheckSheet } from "./fincke/CrossCheckSheet";
+import { FanOutModelSheet } from "./fincke/FanOutModelSheet";
 import { FanOutSheet } from "./fincke/FanOutSheet";
 import { NewTaskFlowProvider } from "./features/threads/new-task-flow-provider";
 import { newTaskFlowKey } from "./features/threads/new-task-flow-state";
@@ -770,11 +771,15 @@ const RootStackConfig = createWorkspaceStackNavigator({
     }),
     Consultation: createNativeStackScreen({
       screen: ConsultationSheet,
-      options: sheetRoute({ detent: 0.72, android: "card" }),
+      options: THREAD_SETTINGS_ROUTE,
     }),
     FanOut: createNativeStackScreen({
       screen: FanOutSheet,
       options: sheetRoute({ detent: 0.72, android: "card" }),
+    }),
+    FanOutModel: createNativeStackScreen({
+      screen: FanOutModelSheet,
+      options: THREAD_SETTINGS_ROUTE,
     }),
     ThreadQueue: createNativeStackScreen({
       screen: ThreadQueueSheet,

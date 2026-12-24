@@ -9,10 +9,15 @@ import {
 import { Menu } from "../../components/ui/Menu";
 import { T, useGT, useLocale, useMessages, plural, part } from "gt-react-native";
 import * as Dialog from "../../components/ui/Dialog";
+import { SearchField } from "../../components/ui/SearchField";
 import { SheetHeader } from "../../components/ui/SheetHeader";
 import { createV5StackNavigator as createNativeStackNavigator } from "../../native/createV5StackNavigator";
 import { useSheetStackOptions } from "../layout/nested-stacks";
-import { DEFAULT_SERVER_SETTINGS, ProviderInstanceId } from "@t3tools/contracts";
+import {
+  DEFAULT_RUNTIME_MODE,
+  DEFAULT_SERVER_SETTINGS,
+  ProviderInstanceId,
+} from "@t3tools/contracts";
 import {
   modelFavoriteChanges,
   modelPreferencesMigrationPatch,
@@ -57,7 +62,8 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Pressable, ScrollView, View } from "react-native";
+import { Pressable, ScrollView, type TextInputInstance, View } from "react-native";
+import { KeyboardAvoidingView, useKeyboardState } from "react-native-keyboard-controller";
 import { READABLE_WIDTH_STYLE, ROW_MIN_HEIGHT } from "../../components/ui/listMetrics";
 import { RefreshControl } from "../../components/ui/RefreshControl";
 import Animated, {
@@ -343,10 +349,27 @@ type ThreadSettingsConfirm = {
   readonly onConfirm: (selection: ModelSelection, runtimeMode: RuntimeMode) => void;
 };
 
+/** fincke: a sheet that keeps the picks itself, so nothing is saved & the options stay hidden. */
+export type ThreadSettingsPicks = {
+  readonly title: string;
+  readonly isPicked: (option: ModelOption) => boolean;
+  readonly onPress: (option: ModelOption) => void;
+  /** Several models at once: a tap adds or removes one, and the sheet stays open. */
+  readonly several?: {
+    readonly busy: boolean;
+    readonly note: (option: ModelOption) => string | null;
+    /** The picks, under the list. */
+    readonly tray: ReactNode;
+    /** The confirm button, beside the search field. */
+    readonly action: ReactNode;
+  };
+};
+
 type ThreadSettingsSessionProps = {
   readonly initialDescriptorId?: string | undefined;
   readonly optionsDisabled?: boolean;
   readonly confirm?: ThreadSettingsConfirm | undefined;
+  readonly picks?: ThreadSettingsPicks | undefined;
   readonly environmentId: EnvironmentId | null;
   readonly projectId: ProjectId | null;
   readonly cwd: string | null;
@@ -383,6 +406,7 @@ type ThreadSettingsSessionValue = {
   readonly optionsDisabled: boolean;
   readonly modelAvailable: boolean;
   readonly confirm?: ThreadSettingsConfirm | undefined;
+  readonly picks?: ThreadSettingsPicks | undefined;
   readonly onClose: () => void;
   readonly environmentId: EnvironmentId | null;
   readonly providerInstanceId?: ProviderInstanceId;
@@ -433,8 +457,10 @@ function ThreadSettingsSessionProvider(
     new Map<string, { favorite: boolean; settings: ServerSettings; pending: boolean }>(),
   );
   const isApplied = (option: ModelOption) =>
-    option.selection.instanceId === props.selectedModel?.instanceId &&
-    option.selection.model === props.selectedModel.model;
+    props.picks
+      ? props.picks.isPicked(option)
+      : option.selection.instanceId === props.selectedModel?.instanceId &&
+        option.selection.model === props.selectedModel.model;
   const needsHiddenSelection =
     props.selectedModel && !props.providerGroups.some((group) => group.models.some(isApplied));
   const providerGroups =
@@ -494,8 +520,10 @@ function ThreadSettingsSessionProvider(
       ? railChoice
       : favoriteCatalogModels(providerGroups, favoriteKeys).length > 0
         ? FAVORITES_SECTION_KEY
-        : (providerGroups.find((group) => group.providerKey === props.selectedModel?.instanceId)
-            ?.providerKey ??
+        : (providerGroups.find(
+            (group) =>
+              group.providerKey === (props.selectedModel?.instanceId ?? props.providerInstanceId),
+          )?.providerKey ??
           providerGroups[0]?.providerKey ??
           FAVORITES_SECTION_KEY);
   const toggleFavorite = async (option: ModelOption) => {
@@ -556,8 +584,9 @@ function ThreadSettingsSessionProvider(
   const [providerExpansionOverrides, setProviderExpansionOverrides] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
-  const appliedModel =
-    providerGroups.flatMap((group) => group.models).find((option) => isApplied(option)) ?? null;
+  const appliedModel = props.picks
+    ? null
+    : (providerGroups.flatMap((group) => group.models).find((option) => isApplied(option)) ?? null);
   const displayedDescriptors = resolveProviderOptionDescriptors({
     capabilities: appliedModel?.capabilities,
     selections: props.selectedModel?.options,
@@ -629,6 +658,12 @@ function ThreadSettingsSessionProvider(
   };
 
   const pressModel = (option: ModelOption) => {
+    if (props.picks) {
+      void Haptics.selectionAsync();
+      props.picks.onPress(option);
+      if (!props.picks.several) props.onClose();
+      return;
+    }
     const selection = pendingModelAfterPress({
       pressed: option,
       pressedIsApplied: isApplied(option),
@@ -668,6 +703,7 @@ function ThreadSettingsSessionProvider(
     optionsDisabled,
     modelAvailable,
     confirm: props.confirm,
+    picks: props.picks,
     onClose: props.onClose,
     environmentId,
     ...(providerInstanceId ? { providerInstanceId } : {}),
@@ -769,11 +805,16 @@ function ThreadSettingsModelListRow(props: {
   const session = useThreadSettingsSession();
   const environmentIsCurrent = useEnvironmentIsCurrent(session.environmentId);
   const onPress = () => session.pressModel(props.option);
+  const several = session.picks?.several;
+  const note = several?.note(props.option);
+  const noted = note
+    ? { ...props.option, subtitle: [props.option.subtitle, note].filter(Boolean).join(" · ") }
+    : props.option;
   // a machine that is out of reach no longer says what is in memory
   const option =
-    !environmentIsCurrent && props.option.coral?.loaded
-      ? { ...props.option, coral: { ...props.option.coral, loaded: false } }
-      : props.option;
+    !environmentIsCurrent && noted.coral?.loaded
+      ? { ...noted, coral: { ...noted.coral, loaded: false } }
+      : noted;
 
   return (
     <ModelRow
@@ -784,6 +825,7 @@ function ThreadSettingsModelListRow(props: {
       option={option}
       showProvider={props.showProvider === true}
       selected={session.isApplied(props.option)}
+      multiple={several !== undefined}
     />
   );
 }
@@ -840,7 +882,8 @@ function subProviderCatalogItems(
       const collapsed =
         subProvider.unavailableReason !== undefined ||
         providerSectionIsCollapsed({
-          defaultExpanded: backendModels.some(session.isApplied),
+          // picking several must not fold or open a section under the finger
+          defaultExpanded: !session.picks?.several && backendModels.some(session.isApplied),
           hasExpansionOverride: session.providerExpansionOverrides.has(expansionKey),
         });
       return [
@@ -1229,12 +1272,13 @@ function ThreadSettingsMainContent(props: {
   const [height, setHeight] = useState(0);
   const searching = session.searchQuery.trim().length > 0;
   const optionRowCount = session.displayedDescriptors.length + (session.coralThreadRef ? 1 : 0);
-  const pinsOptions = !searching && height >= Math.max(400, 200 + optionRowCount * 50);
+  const pinsOptions =
+    !session.picks && !searching && height >= Math.max(400, 200 + optionRowCount * 50);
   const showModel = !catalogItems.some(
     (item) => item.kind === "model" && session.isApplied(item.option),
   );
   const listItems =
-    searching || pinsOptions
+    searching || pinsOptions || session.picks
       ? catalogItems
       : [...catalogItems, { kind: "options", key: "options" } as const];
   const options = (
@@ -1370,6 +1414,9 @@ function ThreadSettingsMainContent(props: {
           {pinsOptions ? <PickerFade edge="bottom" colorClassName="accent-screen" /> : null}
         </View>
         {pinsOptions ? options : null}
+        {session.picks?.several ? (
+          <View style={{ maxHeight: height * 0.45 }}>{session.picks.several.tray}</View>
+        ) : null}
       </View>
     </View>
   );
@@ -1549,7 +1596,7 @@ function ThreadSettingsModelsScreen() {
   return (
     <>
       <AppBar
-        title={session.confirm?.title ?? ""}
+        title={session.confirm?.title ?? session.picks?.title ?? ""}
         onBack={() => navigation.goBack()}
         search={search}
         hideBarWithBottomSearch
@@ -1560,6 +1607,48 @@ function ThreadSettingsModelsScreen() {
           topInset={Math.max(searchToolbarInset ? 12 : 0, overlap)}
           bottomInset={insets.bottom}
         />
+      </ScreenContent>
+    </>
+  );
+}
+
+function ThreadSettingsPicksScreen() {
+  const gt = useGT();
+  const session = useThreadSettingsSession();
+  const insets = useSafeAreaInsets();
+  const overlap = useBarOverlap();
+  const keyboardVisible = useKeyboardState((state) => state.isVisible);
+  const searchInputRef = useRef<TextInputInstance>(null);
+  const title = session.picks?.title ?? "";
+  return (
+    <>
+      <SheetHeader
+        title={title}
+        onClose={session.onClose}
+        accessibilityLabel={gt`Close ${{ title }}`}
+        dismissDisabled={session.picks?.several?.busy ?? false}
+      />
+      <ScreenContent surface="screen">
+        <KeyboardAvoidingView automaticOffset behavior="padding" className="flex-1 bg-screen">
+          <ThreadSettingsMainContent topInset={overlap} bottomInset={0} />
+          <View
+            className="flex-row flex-wrap items-center gap-2 px-3.5 pt-2"
+            style={{ paddingBottom: keyboardVisible ? 8 : Math.max(insets.bottom, 10) }}
+          >
+            <View className="min-w-[140px] flex-1 flex-row">
+              <SearchField
+                inputRef={searchInputRef}
+                autoFocus={false}
+                accessibilityLabel={gt`Find a model`}
+                clearAccessibilityLabel={gt`Clear model search`}
+                placeholder={gt`Find a model`}
+                value={session.searchQuery}
+                onChangeText={session.setSearchQuery}
+              />
+            </View>
+            <View>{session.picks?.several?.action}</View>
+          </View>
+        </KeyboardAvoidingView>
       </ScreenContent>
     </>
   );
@@ -1592,8 +1681,11 @@ function ThreadSettingsPickerBody(props: { readonly initialDescriptorId?: string
     >
       <ThreadSettingsPickerStack.Screen
         name="ThreadSettingsModels"
-        component={ThreadSettingsModelsScreen}
-        options={{ headerBackVisible: false, title: session.confirm?.title ?? "" }}
+        component={session.picks?.several ? ThreadSettingsPicksScreen : ThreadSettingsModelsScreen}
+        options={{
+          headerBackVisible: false,
+          title: session.confirm?.title ?? session.picks?.title ?? "",
+        }}
       />
     </ThreadSettingsPickerStack.Navigator>
   );
@@ -1604,6 +1696,27 @@ export function ThreadSettingsPickerScreen(props: ThreadSettingsSessionProps) {
     <ThreadSettingsSessionProvider {...props}>
       <ThreadSettingsPickerBody initialDescriptorId={props.initialDescriptorId} />
     </ThreadSettingsSessionProvider>
+  );
+}
+
+/** fincke: the same picker for a sheet that keeps the picks itself. */
+export function ThreadSettingsPicksPicker(
+  props: Pick<
+    ThreadSettingsSessionProps,
+    "environmentId" | "projectId" | "cwd" | "providerInstanceId" | "providerGroups" | "onClose"
+  > & { readonly picks: ThreadSettingsPicks },
+) {
+  return (
+    <ThreadSettingsPickerScreen
+      {...props}
+      selectedModel={null}
+      prompt=""
+      onPromptChange={() => undefined}
+      onSelectModel={() => undefined}
+      onUpdateOptionSelections={() => undefined}
+      runtimeMode={DEFAULT_RUNTIME_MODE}
+      onUpdateRuntimeMode={() => undefined}
+    />
   );
 }
 

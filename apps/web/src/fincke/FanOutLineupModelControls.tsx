@@ -1,5 +1,5 @@
 // apps/web/src/fincke/FanOutLineupModelControls.tsx
-// picks a role's model & its effort, and edits the full ranked order in Settings
+// picks a role's model & its effort, and edits its full list of models
 import {
   closestCenter,
   DndContext,
@@ -24,10 +24,12 @@ import { createModelSelection } from "@t3tools/shared/model";
 import { useNavigate } from "@tanstack/react-router";
 import { T, useGT } from "gt-react";
 import { GripVerticalIcon, XIcon } from "lucide-react";
+import type { ReactNode } from "react";
 
 import { ProviderInstanceIcon } from "../components/chat/ProviderInstanceIcon";
 import { ProviderModelPicker } from "../components/chat/ProviderModelPicker";
 import { Button } from "../components/ui/button";
+import { Checkbox } from "../components/ui/checkbox";
 import { SharedTooltipTrigger } from "../components/ui/shared-tooltip";
 import { cn } from "../lib/utils";
 import {
@@ -218,91 +220,100 @@ export function FanOutPrimaryModel({
 const rankedKey = (selection: ModelSelection) =>
   JSON.stringify([selection.instanceId, selection.model]);
 
+/** The checkboxes that say which workers share the units. The rest are backups. */
+interface WorkerChecks {
+  /** The first `working` models are checked. */
+  working: number;
+  canUncheck: boolean;
+  onCheck: (selection: ModelSelection, works: boolean) => void;
+}
+
 export function FanOutRankedModels({
   onChange,
+  checks,
+  settled,
+  canRemove = () => true,
   triggerClassName,
+  composerOwned = false,
   getModelDisabledReason,
   ...props
 }: ModelControlProps & {
-  triggerClassName: string;
+  checks?: WorkerChecks | undefined;
+  /** The order a drag really leaves, since backups stay below the workers. Adds drag handles. */
+  settled?: ((models: ReadonlyArray<ModelSelection>) => ReadonlyArray<ModelSelection>) | undefined;
+  /** Whether a row offers Remove; the last model never does. */
+  canRemove?: ((selection: ModelSelection) => boolean) | undefined;
+  triggerClassName?: string | undefined;
+  composerOwned?: boolean;
   getModelDisabledReason?: GetModelDisabledReason | undefined;
   onChange: (models: ReadonlyArray<ModelSelection>) => void;
 }) {
   const gt = useGT();
   const { catalog, models, roleLabel } = props;
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
-  );
-  const keys = models.map(rankedKey);
-  const nameOf = (id: string | number) => {
-    const selection = models[keys.indexOf(String(id))];
-    return selection ? catalog.describe(selection).name : "";
-  };
-  const positionOf = (id: string | number) => keys.indexOf(String(id)) + 1;
-  return (
-    <div className="pb-2">
-      <DndContext
-        sensors={sensors}
-        accessibility={{
-          screenReaderInstructions: {
-            draggable: gt`To pick up a model, press Space or Enter. Use the arrow keys to move it, Space or Enter to drop it, and Escape to cancel.`,
-          },
-          announcements: {
-            onDragStart: ({ active }) =>
-              gt`Picked up ${{ model: nameOf(active.id) }}, position ${{ position: positionOf(active.id) }}.`,
-            onDragOver: ({ active, over }) =>
-              over === null
-                ? undefined
-                : over.id === active.id
-                  ? gt`${{ model: nameOf(active.id) }} is back in its place.`
-                  : gt`${{ model: nameOf(active.id) }} is over position ${{ position: positionOf(over.id) }}.`,
-            onDragMove: () => undefined,
-            onDragEnd: ({ active, over }) =>
-              over === null || over.id === active.id
-                ? gt`Put ${{ model: nameOf(active.id) }} back.`
-                : gt`Dropped ${{ model: nameOf(active.id) }} at position ${{ position: positionOf(over.id) }}.`,
-            onDragCancel: ({ active }) => gt`Put ${{ model: nameOf(active.id) }} back.`,
-          },
-        }}
-        collisionDetection={closestCenter}
-        modifiers={[restrictToVerticalAxis, restrictToParentElement]}
-        onDragEnd={({ active, over }) => {
-          if (over === null || active.id === over.id) return;
-          onChange(
-            arrayMove([...models], keys.indexOf(String(active.id)), keys.indexOf(String(over.id))),
-          );
-        }}
-      >
-        <SortableContext items={keys} strategy={verticalListSortingStrategy}>
-          <ol
-            // a removed row hands focus here
-            tabIndex={-1}
-            className="outline-none"
-            aria-label={gt`${{ role: roleLabel }} models, first choice first`}
+  const removable = (selection: ModelSelection) => models.length > 1 && canRemove(selection);
+  const anyRemovable = models.some(removable);
+  const list = (
+    <ol
+      // a removed row hands focus here
+      tabIndex={-1}
+      className="outline-none"
+      aria-label={gt`${{ role: roleLabel }} models, first choice first`}
+    >
+      {models.map((selection, index) => {
+        const works = checks !== undefined && index < checks.working;
+        const row = (
+          <RankedModelRow
+            catalog={catalog}
+            roleLabel={roleLabel}
+            selection={selection}
+            {...(checks === undefined
+              ? {}
+              : {
+                  check: {
+                    works,
+                    disabled: works && !checks.canUncheck,
+                    onChange: (next: boolean) => checks.onCheck(selection, next),
+                  },
+                })}
+            triggerClassName={triggerClassName}
+            composerOwned={composerOwned}
+            onChange={(next) =>
+              onChange(models.map((ranked) => (sameFanOutModel(ranked, selection) ? next : ranked)))
+            }
+            onRemove={
+              removable(selection)
+                ? () => onChange(models.filter((ranked) => !sameFanOutModel(ranked, selection)))
+                : undefined
+            }
+            keepRemoveSpace={anyRemovable}
+          />
+        );
+        return settled ? (
+          <SortableRow
+            key={rankedKey(selection)}
+            id={rankedKey(selection)}
+            model={catalog.describe(selection).name}
+            position={index + 1}
           >
-            {models.map((selection, index) => (
-              <RankedModelRow
-                key={rankedKey(selection)}
-                catalog={catalog}
-                roleLabel={roleLabel}
-                selection={selection}
-                position={index + 1}
-                removable={models.length > 1}
-                triggerClassName={triggerClassName}
-                onChange={(next) =>
-                  onChange(
-                    models.map((ranked) => (sameFanOutModel(ranked, selection) ? next : ranked)),
-                  )
-                }
-                onRemove={() =>
-                  onChange(models.filter((ranked) => !sameFanOutModel(ranked, selection)))
-                }
-              />
-            ))}
-          </ol>
-        </SortableContext>
-      </DndContext>
+            {row}
+          </SortableRow>
+        ) : (
+          <li key={rankedKey(selection)} className="flex min-h-8 items-center gap-2">
+            {row}
+          </li>
+        );
+      })}
+    </ol>
+  );
+  return (
+    <div className={cn(settled && "pb-2")}>
+      {settled ? (
+        <SortableModels catalog={catalog} models={models} settled={settled} onChange={onChange}>
+          {list}
+        </SortableModels>
+      ) : (
+        list
+      )}
       <div className="flex pt-1">
         <ModelPicker
           {...props}
@@ -310,6 +321,7 @@ export function FanOutRankedModels({
           ariaLabel={gt`Add a model to ${{ role: roleLabel }}`}
           label={gt`Add model`}
           triggerClassName={triggerClassName}
+          composerOwned={composerOwned}
           disabled={models.length >= FAN_OUT_RANKED_LIMIT}
           getModelDisabledReason={(instanceId, slug) =>
             findRanked(catalog, models, instanceId, slug)
@@ -323,25 +335,86 @@ export function FanOutRankedModels({
   );
 }
 
-function RankedModelRow({
+function SortableModels({
   catalog,
-  roleLabel,
-  selection,
-  position,
-  removable,
-  triggerClassName,
+  models,
+  settled,
   onChange,
-  onRemove,
-}: Pick<ModelControlProps, "catalog" | "roleLabel"> & {
-  selection: ModelSelection;
-  position: number;
-  removable: boolean;
-  triggerClassName: string;
-  onChange: (selection: ModelSelection) => void;
-  onRemove: () => void;
+  children,
+}: Pick<ModelControlProps, "catalog" | "models"> & {
+  settled: (models: ReadonlyArray<ModelSelection>) => ReadonlyArray<ModelSelection>;
+  onChange: (models: ReadonlyArray<ModelSelection>) => void;
+  children: ReactNode;
 }) {
   const gt = useGT();
-  const { entry, name: model, offered } = catalog.describe(selection);
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
+  const keys = models.map(rankedKey);
+  const nameOf = (id: string | number) => {
+    const selection = models[keys.indexOf(String(id))];
+    return selection ? catalog.describe(selection).name : "";
+  };
+  const positionOf = (id: string | number) => keys.indexOf(String(id)) + 1;
+  const dropped = (id: string | number, over: string | number) =>
+    settled(arrayMove([...models], keys.indexOf(String(id)), keys.indexOf(String(over))));
+  const announceDrop = (id: string | number, over: string | number | undefined) => {
+    const position =
+      over === undefined
+        ? positionOf(id)
+        : dropped(id, over).map(rankedKey).indexOf(String(id)) + 1;
+    return position === positionOf(id)
+      ? gt`Put ${{ model: nameOf(id) }} back.`
+      : gt`Dropped ${{ model: nameOf(id) }} at position ${{ position }}.`;
+  };
+  return (
+    <DndContext
+      sensors={sensors}
+      accessibility={{
+        screenReaderInstructions: {
+          draggable: gt`To pick up a model, press Space or Enter. Use the arrow keys to move it, Space or Enter to drop it, and Escape to cancel.`,
+        },
+        announcements: {
+          onDragStart: ({ active }) =>
+            gt`Picked up ${{ model: nameOf(active.id) }}, position ${{ position: positionOf(active.id) }}.`,
+          onDragOver: ({ active, over }) =>
+            over === null
+              ? undefined
+              : over.id === active.id
+                ? gt`${{ model: nameOf(active.id) }} is back in its place.`
+                : gt`${{ model: nameOf(active.id) }} is over position ${{ position: positionOf(over.id) }}.`,
+          onDragMove: () => undefined,
+          onDragEnd: ({ active, over }) => announceDrop(active.id, over?.id),
+          onDragCancel: ({ active }) => gt`Put ${{ model: nameOf(active.id) }} back.`,
+        },
+      }}
+      collisionDetection={closestCenter}
+      modifiers={[restrictToVerticalAxis, restrictToParentElement]}
+      onDragEnd={({ active, over }) => {
+        if (over === null || active.id === over.id) return;
+        onChange(dropped(active.id, over.id));
+      }}
+    >
+      <SortableContext items={keys} strategy={verticalListSortingStrategy}>
+        {children}
+      </SortableContext>
+    </DndContext>
+  );
+}
+
+function SortableRow({
+  id,
+  model,
+  position,
+  children,
+}: {
+  id: string;
+  model: string;
+  position: number;
+  children: ReactNode;
+}) {
+  const gt = useGT();
   const {
     attributes,
     listeners,
@@ -350,7 +423,7 @@ function RankedModelRow({
     transform,
     transition,
     isDragging,
-  } = useSortable({ id: rankedKey(selection) });
+  } = useSortable({ id });
   return (
     <li
       ref={setNodeRef}
@@ -370,18 +443,75 @@ function RankedModelRow({
       >
         <GripVerticalIcon className="size-3.5" />
       </button>
+      {children}
+    </li>
+  );
+}
+
+function RankedModelRow({
+  catalog,
+  roleLabel,
+  selection,
+  check,
+  triggerClassName,
+  composerOwned,
+  onChange,
+  onRemove,
+  keepRemoveSpace,
+}: Pick<ModelControlProps, "catalog" | "roleLabel"> & {
+  selection: ModelSelection;
+  check?: { works: boolean; disabled: boolean; onChange: (works: boolean) => void };
+  triggerClassName: string | undefined;
+  composerOwned: boolean;
+  onChange: (selection: ModelSelection) => void;
+  onRemove: (() => void) | undefined;
+  /** Lines this row up with the ones that offer Remove. */
+  keepRemoveSpace: boolean;
+}) {
+  const gt = useGT();
+  const { entry, name: model, offered } = catalog.describe(selection);
+  const backup = check?.works === false;
+  const name = (
+    <>
       <FanOutModelIcon entry={entry} />
-      <span className={cn("min-w-0 flex-1 truncate text-sm", !offered && "text-muted-foreground")}>
+      <span
+        className={cn(
+          "min-w-0 flex-1 truncate text-sm",
+          (!offered || backup) && "text-muted-foreground",
+        )}
+      >
         {model}
       </span>
+    </>
+  );
+  return (
+    <>
+      {check ? (
+        <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 has-data-disabled:cursor-default">
+          <Checkbox
+            checked={check.works}
+            disabled={check.disabled}
+            onCheckedChange={check.onChange}
+          />
+          {name}
+        </label>
+      ) : (
+        name
+      )}
+      {backup ? (
+        <span className="shrink-0 text-xs text-muted-foreground">
+          <T context="a worker that only takes over when another runs out of usage">Backup</T>
+        </span>
+      ) : null}
       <ModelEffort
         catalog={catalog}
         roleLabel={roleLabel}
         selection={selection}
         triggerClassName={triggerClassName}
+        composerOwned={composerOwned}
         onChange={onChange}
       />
-      {removable ? (
+      {onRemove ? (
         <SharedTooltipTrigger
           render={
             <Button
@@ -398,7 +528,9 @@ function RankedModelRow({
         >
           <XIcon className="size-3" />
         </SharedTooltipTrigger>
+      ) : keepRemoveSpace ? (
+        <span className="size-7 shrink-0 sm:size-6" />
       ) : null}
-    </li>
+    </>
   );
 }

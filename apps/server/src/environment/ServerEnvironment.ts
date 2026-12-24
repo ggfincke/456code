@@ -232,6 +232,7 @@ export const make = Effect.gen(function* () {
       crossCheck: true,
       consultations: true,
       fanOut: true,
+      fanOutSharing: true,
       vcsBranchStatus: true,
       inlineMessageContext: true,
       requiredWorktreeBootstrap: true,

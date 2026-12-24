@@ -29,9 +29,11 @@ import * as GitWorkflowService from "../git/GitWorkflowService.ts";
 import * as IssueService from "../issue/IssueService.ts";
 import * as IssueTrackerConnections from "../issue/IssueTrackerConnections.ts";
 import * as IssueTrackerRegistry from "../issue/IssueTrackerRegistry.ts";
+import * as FanOutModels from "../mcp/FanOutModels.ts";
 import * as FanOutService from "../mcp/FanOutService.ts";
 import * as McpHttpServer from "../mcp/McpHttpServer.ts";
 import * as OrchestratorMcpService from "../mcp/OrchestratorMcpService.ts";
+import * as FanOutModelSets from "../persistence/FanOutModelSets.ts";
 import * as FanOutRuns from "../persistence/FanOutRuns.ts";
 import * as McpInvocationContext from "../mcp/McpInvocationContext.ts";
 import * as McpSessionRegistryTestkit from "../mcp/McpSessionRegistry.testkit.ts";
@@ -290,6 +292,7 @@ const layerAdvertisedTools = McpHttpServer.layerTools.pipe(
   Layer.provide(PullRequestSyncReactor.layer),
   Layer.provide(
     FanOutService.layer.pipe(
+      Layer.provide(FanOutModels.layer.pipe(Layer.provide(FanOutModelSets.layer))),
       Layer.provide(FanOutRuns.layer),
       Layer.provide(OrchestratorMcpService.layer),
     ),

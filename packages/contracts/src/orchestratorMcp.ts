@@ -435,9 +435,20 @@ export const OrchestratorMcpFanOutUnit = Schema.Struct({
   risky: Schema.optional(Schema.Boolean).annotate({
     description: "True where a mistake is costly or easy to miss. Light runs check only these.",
   }),
+  model: Schema.optional(TrimmedNonEmptyString).annotate({
+    description:
+      "Only when the user tied this work to a model, as in 'Opus on the UI': one of the lineup's working models. Otherwise omit it, and 456code deals the unit.",
+  }),
 });
 export type OrchestratorMcpFanOutUnit = typeof OrchestratorMcpFanOutUnit.Type;
 const OrchestratorMcpFanOutUnits = Schema.Array(OrchestratorMcpFanOutUnit);
+
+export const OrchestratorMcpFanOutLane = Schema.Struct({
+  unitId: TrimmedNonEmptyString,
+  model: Schema.optional(TrimmedNonEmptyString),
+});
+export type OrchestratorMcpFanOutLane = typeof OrchestratorMcpFanOutLane.Type;
+const OrchestratorMcpFanOutLanes = Schema.Array(OrchestratorMcpFanOutLane);
 
 const OrchestratorMcpFanOutReviews = Schema.Array(
   Schema.Struct({
@@ -461,6 +472,12 @@ export const OrchestratorMcpFanOutInput = Schema.Struct({
   ).annotate({
     description:
       "start and add: independent units that own disjoint files. Each `task` is a self-contained brief: goal, owned paths, limits, how to verify, what to return. No secrets.",
+  }),
+  lanes: Schema.optional(
+    Schema.Union([OrchestratorMcpFanOutLanes, Schema.fromJsonString(OrchestratorMcpFanOutLanes)]),
+  ).annotate({
+    description:
+      "start and add: another lineup model's own read-only take on a unit, when the user wants more than one opinion or, on Max, for a hard unit. Not a review. `model` only if the user named one. Starting a held split again replaces its lanes too.",
   }),
   hold: Schema.optional(
     Schema.Literals(["unclear_split", "unapproved_audit", "branch_per_unit"]),
@@ -498,6 +515,9 @@ export const OrchestratorMcpFanOutResultUnit = Schema.Struct({
   status: FanOutUnitStatus,
   model: Schema.String,
   covers: Schema.Array(Schema.String),
+  laneOf: Schema.optional(Schema.String).annotate({
+    description: "The unit this is another model's own take on.",
+  }),
   link: Schema.optional(Schema.String),
   worktreePath: Schema.optional(Schema.String).annotate({
     description: "The unit's own checkout. Read its changes there; absent for the shared one.",

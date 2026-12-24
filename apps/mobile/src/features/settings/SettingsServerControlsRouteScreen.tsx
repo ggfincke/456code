@@ -1,5 +1,6 @@
 import { msg, T, useGT, useMessages, Var, type Msg } from "gt-react-native";
 import { useNavigation } from "@react-navigation/native";
+import { fanOutLineupForSettings } from "@t3tools/client-runtime/fan-out";
 import { FanOutLineupFields } from "../../fincke/FanOutLineupFields";
 import { DefaultModelRows } from "./components/DefaultModelRows";
 import { SettingsSelectRow } from "./components/SettingsSelectRow";
@@ -440,31 +441,35 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                       const kept = savedLineups.get(environmentId);
                       const locked =
                         !writableEnvironments.has(environmentId) || managedReason !== undefined;
-                      const description = gt`What a new thread's first ${{ command: "$fan-out" }} starts with.`;
+                      const description =
+                        serverConfig.environment.capabilities.fanOutSharing === true
+                          ? gt`What a new ${{ command: "$fan-out" }} starts with. It uses the models you last sent until you change the models here. The other choices always come from here.`
+                          : gt`What a new ${{ command: "$fan-out" }} starts with.`;
                       return (
-                        <SettingsSection
+                        <View
                           key={environmentId}
-                          title={
-                            displayTargets.length > 1
-                              ? gt`Fan-out on ${{ environment: label }}`
-                              : gt`Fan-out`
-                          }
-                          footer={
-                            managedReason === undefined
-                              ? description
-                              : gt`${{ subtitle: description }} ${{ reason: managedReason }}`
-                          }
+                          pointerEvents={pendingWrites > 0 ? "none" : "auto"}
                         >
-                          <View pointerEvents={pendingWrites > 0 ? "none" : "auto"}>
-                            <FanOutLineupFields
-                              lineup={kept?.replaced === streamed ? kept.saved : streamed}
-                              environmentId={environmentId}
-                              ranked
-                              disabled={locked}
-                              onChange={(fanOutLineup) => write({ fanOutLineup }, target)}
-                            />
-                          </View>
-                        </SettingsSection>
+                          <FanOutLineupFields
+                            title={
+                              displayTargets.length > 1
+                                ? gt`Fan-out on ${{ environment: label }}`
+                                : gt`Fan-out`
+                            }
+                            footer={
+                              managedReason === undefined
+                                ? description
+                                : gt`${{ subtitle: description }} ${{ reason: managedReason }}`
+                            }
+                            lineup={kept?.replaced === streamed ? kept.saved : streamed}
+                            environmentId={environmentId}
+                            pickKey={`settings:${environmentId}`}
+                            disabled={locked}
+                            onChange={(lineup) =>
+                              write({ fanOutLineup: fanOutLineupForSettings(lineup) }, target)
+                            }
+                          />
+                        </View>
                       );
                     })}
                 <SettingsSection title={gt`Preview browser`}>

@@ -8,6 +8,7 @@ import { msg, part, plural, T, useGT, useLocale, useMessages } from "gt-react-na
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { toServerClock } from "@t3tools/client-runtime/clock";
 import { resolveWorktreeSetupAnchorIndex } from "./worktree-setup-state";
+import { isFanOutContextRecord } from "@t3tools/shared/fanOut";
 import { formatDuration } from "@t3tools/shared/orchestrationTimingCopy";
 import { Sheet } from "../../components/ui/Sheet";
 import { ListActionRow } from "../../components/ui/ListActionRow";
@@ -99,6 +100,7 @@ import {
   collectComposerContextReferences,
   replaceComposerContextReferences,
   formatComposerContextReference,
+  sanitizeComposerContextLabel,
 } from "@t3tools/shared/composerContextReferences";
 import { composerFileLinksToPlainText } from "@t3tools/shared/composerInlineTokens";
 import { ComposerContextSheet } from "../../components/ComposerContextSheet";
@@ -351,6 +353,7 @@ import {
   useEnvironmentPreviewTunnelOff,
   useLiveThreadLinkLabels,
   useQuietThreadShellSelector,
+  useEnvironmentServerConfig,
 } from "../../state/entities";
 import { useThreadChipIcons } from "./useThreadChipIcons";
 import { useEnvironmentPresentation } from "../../state/presentation";
@@ -383,6 +386,7 @@ import { useForkFromRun } from "./useForkFromRun";
 import { resolveUserMessageIntentBadge } from "./userMessageIntentBadge";
 import { recallFanOut } from "../../fincke/fanOut";
 import { FanOutLaunchCard } from "../../fincke/FanOutLaunchCard";
+import { fanOutSentLabel } from "../../fincke/fanOutModels";
 import { useFanOutMessageIds } from "../../fincke/fanOutState";
 import { fileChipClipboardPath, fileChipMenu, resolveFileChipTarget } from "./fileChipMenu";
 import { mediaLibraryKind } from "../../lib/saveToMediaLibrary";
@@ -3124,6 +3128,9 @@ function UserMessageContent(props: UserMessageContentProps) {
     ),
   );
   const threadIcons = useThreadChipIcons(props.environmentId, liveText, props.context?.records);
+  const serverConfig = useEnvironmentServerConfig(
+    props.context?.records.some(isFanOutContextRecord) ? props.environmentId : null,
+  );
   const displayLabel = (label: string, contextId: string) => {
     const record = props.context?.records.find((item) => item.contextId === contextId);
     return record?.kind === "review-comment" && "rangeLabel" in record
@@ -3132,10 +3139,12 @@ function UserMessageContent(props: UserMessageContentProps) {
   };
   const body = splitUserMessageFileQuotes(liveText, props.context?.records);
   const text = replaceComposerContextReferences(body.text, (ref) => {
-    const available = props.context?.records.some((record) => record.contextId === ref.contextId);
-    const label = available
-      ? displayLabel(ref.label, ref.contextId)
-      : gt`${{ label: ref.label }} (unavailable)`;
+    const record = props.context?.records.find((item) => item.contextId === ref.contextId);
+    const label = isFanOutContextRecord(record)
+      ? sanitizeComposerContextLabel(fanOutSentLabel(record, serverConfig, messages), ref.kind)
+      : record
+        ? displayLabel(ref.label, ref.contextId)
+        : gt`${{ label: ref.label }} (unavailable)`;
     return `[${label}](t3-context://v1/${ref.kind}/${ref.contextId})`;
   });
   const onLinkPress = (href: string) => {

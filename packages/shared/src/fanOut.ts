@@ -5,6 +5,7 @@ import {
   type FanOutAggression,
   type FanOutContextRecord,
   type FanOutLineup,
+  type FanOutModelSet,
   isProviderAvailable,
   type ModelSelection,
   type ProjectId,
@@ -47,7 +48,7 @@ export const FAN_OUT_LEVELS: Record<FanOutAggression, FanOutLevel> = {
     concurrency: 24,
     checks: "each-and-together",
     guidance:
-      "Max: cover every angle of the job, such as speed, accessibility, sync and old data. Smallest useful units, with a second independent unit on the hard ones where units only read. Keep adding passes until one finds nothing new.",
+      "Max: cover every angle of the job, such as speed, accessibility, sync and old data. Smallest useful units. A lane can help on a really hard one; most need none. Keep adding passes until one finds nothing new.",
   },
 };
 
@@ -63,6 +64,88 @@ export interface FanOutModelSource {
 
 export const sameFanOutModel = (a: ModelSelection, b: ModelSelection) =>
   a.instanceId === b.instanceId && a.model === b.model;
+
+type FanOutWorkers = Pick<FanOutLineup, "workers" | "sharing">;
+
+/** The workers that share the units. */
+export const workingFanOutModels = ({ workers, sharing }: FanOutWorkers) =>
+  workers.slice(0, sharing?.count ?? 1);
+
+/** The workers that only take over, in order, when none of the working ones can. */
+export const backupFanOutModels = ({ workers, sharing }: FanOutWorkers) =>
+  workers.slice(sharing?.count ?? 1);
+
+/** The working model that gets twice as many units as each other one, or null on an even split. */
+export const mostlyFanOutModel = (lineup: FanOutWorkers): ModelSelection | null =>
+  lineup.sharing?.split === "mostly_first" && workingFanOutModels(lineup).length > 1
+    ? (lineup.workers[0] ?? null)
+    : null;
+
+/** Splits the units evenly, or mostly to one of the working models. */
+export function withFanOutSplit(lineup: FanOutLineup, mostly: ModelSelection | null): FanOutLineup {
+  const working = workingFanOutModels(lineup);
+  const first =
+    mostly === null || working.length < 2
+      ? undefined
+      : working.find((selection) => sameFanOutModel(selection, mostly));
+  return {
+    ...lineup,
+    workers:
+      first === undefined
+        ? lineup.workers
+        : [first, ...lineup.workers.filter((other) => !sameFanOutModel(other, first))],
+    sharing: {
+      count: Math.max(working.length, 1),
+      split: first === undefined ? "even" : "mostly_first",
+    },
+  };
+}
+
+/**
+ * Who does the next unit: the usable working model furthest below its share of the units already
+ * `dealt`, else the first usable backup.
+ */
+export function dealFanOutWorker(
+  lineup: FanOutWorkers,
+  dealt: readonly ModelSelection[],
+  usable: (selection: ModelSelection) => boolean,
+): ModelSelection | null {
+  const mostly = mostlyFanOutModel(lineup);
+  const able = workingFanOutModels(lineup)
+    .filter(usable)
+    .map((selection) => ({
+      selection,
+      weight: mostly !== null && sameFanOutModel(selection, mostly) ? 2 : 1,
+      count: dealt.filter((other) => sameFanOutModel(other, selection)).length,
+    }));
+  const weights = able.reduce((sum, { weight }) => sum + weight, 0);
+  const next = able.reduce((sum, { count }) => sum + count, 1);
+  // Whole numbers, so equal shares tie exactly and the lineup's own order decides.
+  const owed = ({ weight, count }: (typeof able)[number]) => weight * next - count * weights;
+  const [first, ...others] = able;
+  if (first === undefined) return backupFanOutModels(lineup).find(usable) ?? null;
+  return others.reduce((best, other) => (owed(other) > owed(best) ? other : best), first).selection;
+}
+
+/** The models and split a machine remembers from a sent lineup. */
+export const fanOutModelSet = (lineup: FanOutLineup): FanOutModelSet => ({
+  workers: lineup.workers,
+  sharing: {
+    count: Math.max(workingFanOutModels(lineup).length, 1),
+    split: mostlyFanOutModel(lineup) === null ? "even" : "mostly_first",
+  },
+  crossCheck: lineup.crossCheck.models,
+  finalReview: lineup.finalReview.models,
+});
+
+/** A lineup with a remembered set's models. Its level and switches stay its own. */
+export const withFanOutModelSet = (lineup: FanOutLineup, set: FanOutModelSet): FanOutLineup => ({
+  ...lineup,
+  workers: set.workers,
+  sharing: set.sharing,
+  crossCheck: { ...lineup.crossCheck, models: set.crossCheck },
+  finalReview: { ...lineup.finalReview, models: set.finalReview },
+});
 
 /** Whether a provider offers this model here; says nothing about usage. */
 export function offersFanOutModel(selection: ModelSelection, source: FanOutModelSource): boolean {
@@ -140,10 +223,22 @@ export function isFanOutContextRecord(
 const rankedNames = (models: readonly ModelSelection[]) =>
   models.map((selection) => selection.model).join(", then ") || "none";
 
+function describeWorkers(lineup: FanOutLineup): string {
+  const working = workingFanOutModels(lineup);
+  const names = working.map((selection) => selection.model).join(", ") || "none";
+  const mostly = mostlyFanOutModel(lineup);
+  if (working.length < 2) return `Worker: ${names}.`;
+  return mostly === null
+    ? `Workers, sharing the units evenly: ${names}.`
+    : `Workers, sharing the units with twice as many for ${mostly.model}: ${names}.`;
+}
+
 /** What the lineup means for a run, in words a lead can act on. */
 export function describeFanOutLineup(lineup: FanOutLineup): string {
+  const backups = backupFanOutModels(lineup);
   return [
-    `Workers: ${rankedNames(lineup.workers)}.`,
+    describeWorkers(lineup),
+    ...(backups.length === 0 ? [] : [`Backups when out of usage: ${rankedNames(backups)}.`]),
     lineup.crossCheck.enabled
       ? `Cross-check: ${rankedNames(lineup.crossCheck.models)}.`
       : "Cross-check: off.",
@@ -157,6 +252,10 @@ const LEVEL_RULE =
   "The level sets how much ground to cover inside the job. It never widens the job: report related problems outside it and leave them alone. For fixes and builds, cover more of what the change could affect, not more changes. Use as many units as the job needs.";
 const UNIT_RULE =
   "Each unit owns disjoint files and gets a self-contained brief: goal, exact paths, limits, how to verify, what to return. Workers never commit, push or start other agents. If the user asked for commits, branches or PRs, you make them after their OK. Keep coupled work in one unit.";
+const MODEL_RULE =
+  'Leave `model` out: 456code deals the units to the workers, moves one on when its model runs out of usage, and starts the reviews. Only when the user ties some of the work to a worker, as in "Opus on the UI", keep that work in its own units and set their `model`. If they want work done by a model that is not a worker in the lineup, ask them before you start anything.';
+const LANE_RULE =
+  "When the user wants more than one model's opinion on a unit, add a lane: another lineup model's own read-only take, reported beside the unit's result and never merged with it.";
 const ONE_UNIT_RULE = "If the job is one unit, do it yourself and say so.";
 const WORKTREE_RULE =
   'Use isolation "worktree" only if the user asked for worktrees or a PR per unit.';
@@ -174,6 +273,8 @@ export const fanOutRules = (aggression: FanOutAggression): string =>
     FAN_OUT_LEVELS[aggression].guidance,
     LEVEL_RULE,
     UNIT_RULE,
+    MODEL_RULE,
+    LANE_RULE,
     WORKTREE_RULE,
     HOLD_RULE,
     REPORT_RULE,
@@ -187,7 +288,7 @@ export function fanOutRequest(record: FanOutContextRecord, note: string): string
     `The user asked for a fan-out. Split the job above into independent units and run them with the fan_out tool. Call it with ${JSON.stringify({ mode: "start", requestId })} plus your units. Use tool search if necessary. If it is unavailable, explain and stop.`,
     FAN_OUT_LEVELS[lineup.aggression].guidance,
     LEVEL_RULE,
-    `456code picks each unit's model from the user's lineup, swaps one that runs out of usage, and starts the reviews. ${describeFanOutLineup(lineup)} Do not choose models, launch reviewers yourself or use other agent tools for this.`,
+    `The user's lineup: ${describeFanOutLineup(lineup)} ${MODEL_RULE} ${LANE_RULE} Do not launch reviewers yourself or use other agent tools for this.`,
     `${UNIT_RULE} ${ONE_UNIT_RULE} ${WORKTREE_RULE}`,
     `State the split in one line per unit, then start. ${HOLD_RULE}`,
     REPORT_RULE,

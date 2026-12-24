@@ -9,14 +9,13 @@ import type {
   ComposerContextRecord,
   ElementContextSource,
   EnvironmentId,
-  FanOutLineup,
-  FanOutRole,
   ModelSelection,
   ProjectId,
   ScopedThreadRef,
   ServerConfig,
 } from "@t3tools/contracts";
 import { fanOutAggressionLabel, fanOutRoleLabel } from "@t3tools/client-runtime/fan-out";
+import { backupFanOutModels, mostlyFanOutModel, workingFanOutModels } from "@t3tools/shared/fanOut";
 import { formatAttachmentSize } from "@t3tools/client-runtime/state/attachments";
 import { useFormattingLocale } from "../i18n/formattingLocale";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
@@ -104,12 +103,7 @@ function ContextSource(props: { source: ElementContextSource | null }) {
   );
 }
 
-const FAN_OUT_ROLES: ReadonlyArray<FanOutRole> = ["workers", "crossCheck", "finalReview"];
-
-function fanOutRoleModels(lineup: FanOutLineup, role: FanOutRole): ReadonlyArray<ModelSelection> {
-  if (role === "workers") return lineup.workers;
-  return lineup[role].enabled ? lineup[role].models : [];
-}
+const FAN_OUT_REVIEWS = ["crossCheck", "finalReview"] as const;
 
 function modelSelectionLine(config: ServerConfig | null, selection: ModelSelection): string {
   const provider = config?.providers.find((entry) => entry.instanceId === selection.instanceId);
@@ -158,6 +152,10 @@ export function ComposerContextSheet(props: {
   const insets = useSafeAreaInsets();
   const { themeId, themeAppearance } = useAppearancePreferences();
   const serverConfig = useEnvironmentServerConfig(props.environmentId ?? null);
+  const fanOutMostly =
+    props.record?.kind === "fanout" && "lineup" in props.record
+      ? mostlyFanOutModel(props.record.lineup)
+      : null;
   const terminalTheme = getMobileTerminalTheme(themeId, themeAppearance);
   const record = props.record;
   const localAttachment =
@@ -475,8 +473,34 @@ export function ComposerContextSheet(props: {
                   label={gt({ context: "how wide a fan-out goes" })`Aggression`}
                   value={fanOutAggressionLabel(record.lineup.aggression, messages)}
                 />
-                {FAN_OUT_ROLES.map((role) => {
-                  const models = fanOutRoleModels(record.lineup, role);
+                <ContextField
+                  label={fanOutRoleLabel("workers", messages)}
+                  value={workingFanOutModels(record.lineup)
+                    .map((selection) => modelSelectionLine(serverConfig, selection))
+                    .join("\n")}
+                />
+                {fanOutMostly ? (
+                  <ContextField
+                    label={gt({ context: "how models share the units" })`Split`}
+                    value={gt`Mostly ${{ model: modelSelectionLine(serverConfig, fanOutMostly) }}`}
+                  />
+                ) : null}
+                {backupFanOutModels(record.lineup).length > 0 ? (
+                  <ContextField
+                    label={gt({
+                      context: "models that take over when another cannot run",
+                    })`Backups`}
+                    value={backupFanOutModels(record.lineup)
+                      .map(
+                        (selection, index) =>
+                          `${index + 1}. ${modelSelectionLine(serverConfig, selection)}`,
+                      )
+                      .join("\n")}
+                  />
+                ) : null}
+                {FAN_OUT_REVIEWS.map((role) => {
+                  const { enabled } = record.lineup[role];
+                  const models = enabled ? record.lineup[role].models : [];
                   return (
                     <ContextField
                       key={role}

@@ -169,6 +169,7 @@ import {
 } from "./worktreeSetup.ts";
 import {
   FanOutError,
+  FanOutModels,
   FanOutRunView,
   FanOutSubscribeInput,
   FanOutThreadState,
@@ -721,6 +722,7 @@ export const WS_METHODS = {
   subscribeWorktreeSetup: "subscribeWorktreeSetup",
   worktreeSetupCancel: "worktreeSetup.cancel",
   subscribeFanOut: "subscribeFanOut",
+  subscribeFanOutModels: "subscribeFanOutModels",
   fanOutUpdate: "fanOut.update",
   subscribeTerminalMetadata: "subscribeTerminalMetadata",
   subscribePreviewEvents: "subscribePreviewEvents",
@@ -1959,6 +1961,13 @@ const WsSubscribeFanOutRpc = Rpc.make(WS_METHODS.subscribeFanOut, {
   stream: true,
 });
 
+const WsSubscribeFanOutModelsRpc = Rpc.make(WS_METHODS.subscribeFanOutModels, {
+  payload: Schema.Struct({}),
+  success: FanOutModels,
+  error: Schema.Union([FanOutError, EnvironmentAuthorizationError]),
+  stream: true,
+});
+
 const WsFanOutUpdateRpc = Rpc.make(WS_METHODS.fanOutUpdate, {
   payload: FanOutUpdateInput,
   success: FanOutRunView,
@@ -2685,6 +2694,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsSubscribeWorktreeSetupRpc,
   WsWorktreeSetupCancelRpc,
   WsSubscribeFanOutRpc,
+  WsSubscribeFanOutModelsRpc,
   WsFanOutUpdateRpc,
   WsVcsPullRpc,
   WsVcsRefreshStatusRpc,

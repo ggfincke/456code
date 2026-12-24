@@ -17,11 +17,14 @@ import {
   isEmptySubagentResult,
 } from "@t3tools/provider-core/server/subagentProjection";
 import {
+  dealFanOutWorker,
   FAN_OUT_LEVELS,
   type FanOutModelSource,
   nextFanOutChecker,
   nextFanOutModel,
   sameFanOutModel,
+  withFanOutSplit,
+  workingFanOutModels,
 } from "@t3tools/shared/fanOut";
 import { exhaustedUsageWindow, windowLimitsModel } from "@t3tools/shared/usageLimits";
 
@@ -109,8 +112,8 @@ export function settledUnit(unit: FanOutUnit, end: UnitEnd): FanOutUnit {
   }
   if (text === null || isEmptySubagentResult(text)) {
     const declined = text?.endsWith(DECLINED_APPROVAL_EMPTY_CHILD_RESULT_MESSAGE) === true;
-    // Work can be done without a word about it; a review without findings text checked nothing.
-    return unit.kind === "work" && !declined
+    // Work can be done without a word about it; a review or a lane is nothing but its text.
+    return unit.kind === "work" && !isLane(unit) && !declined
       ? { ...settled, status: "completed", error: null }
       : {
           ...settled,
@@ -131,7 +134,11 @@ export function settledUnit(unit: FanOutUnit, end: UnitEnd): FanOutUnit {
 
 export const isUnsettled = (unit: Pick<FanOutUnitView, "status">) =>
   unit.status === "waiting" || unit.status === "running";
-export const workUnits = (run: FanOutRun) => run.units.filter((unit) => unit.kind === "work");
+/** Another model's own read-only take on a work unit. No check or review covers it. */
+export const isLane = (unit: Pick<FanOutUnitView, "laneOf">) => unit.laneOf !== undefined;
+/** The units that do the job, which leaves out reviews and lanes. */
+export const workUnits = (run: FanOutRun) =>
+  run.units.filter((unit) => unit.kind === "work" && !isLane(unit));
 
 /** Never had an agent, so dropping or replacing it loses nothing. */
 export const neverLaunched = (unit: FanOutUnit) =>
@@ -150,6 +157,32 @@ const rankedModels = (lineup: FanOutLineup, kind: FanOutUnit["kind"]) =>
     : kind === "check"
       ? lineup.crossCheck.models
       : lineup.finalReview.models;
+
+/**
+ * The models on the same work as this unit: its lanes, or for a lane, its unit and other lanes. A
+ * removed lane does not count.
+ */
+export const modelsBeside = (
+  run: Pick<FanOutRun, "units">,
+  unit: Pick<FanOutUnit, "id" | "laneOf">,
+): ReadonlyArray<string> => {
+  const target = unit.laneOf ?? unit.id;
+  return run.units
+    .filter(
+      (other) =>
+        other.id !== unit.id &&
+        (other.id === target || (other.laneOf === target && other.status !== "cancelled")),
+    )
+    .map(unitModel);
+};
+
+/** The models that can run a unit, in order. A lane never repeats a model already on its unit. */
+const rankedFor = (run: FanOutRun, unit: FanOutUnit) => {
+  const ranked = rankedModels(run.lineup, unit.kind);
+  if (!isLane(unit)) return ranked;
+  const beside = modelsBeside(run, unit);
+  return ranked.filter(({ model }) => !beside.includes(model));
+};
 
 /** Every model that worked on a unit, whether or not it finished. */
 const modelsUsed = (unit: FanOutUnit): ReadonlyArray<ModelSelection> => [
@@ -173,7 +206,7 @@ export const sharesWorkModel = (run: FanOutRun, unit: FanOutUnit, selection: Mod
  * ran out of usage on it, or nothing.
  */
 export const modelLeft = (run: FanOutRun, unit: FanOutUnit): "untried" | "out_of_usage" | null => {
-  const left = rankedModels(run.lineup, unit.kind)
+  const left = rankedFor(run, unit)
     .filter((model) => !sameFanOutModel(model, unit.selection))
     .map((model) => unit.handoffs.filter((handoff) => sameFanOutModel(handoff.from, model)));
   if (left.some((handoffs) => handoffs.length === 0)) return "untried";
@@ -278,6 +311,27 @@ export function replacedModel(
 /** The model a unit ran on, or will. */
 export const unitModel = (unit: FanOutUnit) => unit.executedModel ?? unit.selection.model;
 
+/** Deals a work unit around the ones already `dealt`, off its lanes' models where it can be. */
+function dealUnit(
+  run: FanOutRun,
+  unit: FanOutUnit,
+  dealt: ReadonlyArray<FanOutUnit>,
+  source: FanOutSource,
+): ModelSelection | null {
+  const tried = unit.handoffs.map((handoff) => handoff.from);
+  const usable = (selection: ModelSelection) =>
+    !isOutOfUsage(run, selection, source) && nextFanOutModel([selection], source, tried) !== null;
+  const beside = modelsBeside(run, unit);
+  const models = dealt.map(({ selection }) => selection);
+  return (
+    dealFanOutWorker(
+      run.lineup,
+      models,
+      (selection) => usable(selection) && !beside.includes(selection.model),
+    ) ?? dealFanOutWorker(run.lineup, models, usable)
+  );
+}
+
 /** The model a unit should start on now, or null when its ranking has none left. */
 export function pickUnitModel(
   run: FanOutRun,
@@ -285,20 +339,98 @@ export function pickUnitModel(
   source: FanOutSource,
 ): Pick<FanOutUnit, "selection" | "sameModel"> | null {
   const usable = (selection: ModelSelection) => !isOutOfUsage(run, selection, source);
+  const tried = unit.handoffs.map((handoff) => handoff.from);
+  const kept = { selection: unit.selection, sameModel: sharesWorkModel(run, unit, unit.selection) };
   // A handoff clears the pin, so a pin is always the user's latest word, whatever ran before.
-  if (unit.pinned && nextFanOutModel([unit.selection].filter(usable), source) !== null) {
-    return {
-      selection: unit.selection,
-      sameModel: sharesWorkModel(run, unit, unit.selection),
-    };
+  if (
+    unit.pinned &&
+    nextFanOutModel([unit.selection].filter(usable), source) !== null &&
+    !(isLane(unit) && modelsBeside(run, unit).includes(unit.selection.model))
+  ) {
+    return kept;
   }
-  // Work covers nothing, so for it this is simply the next ranked model.
+  if (unit.kind === "work" && !isLane(unit)) {
+    // What it was dealt stands, unless that model already failed it or cannot run now.
+    const working = workingFanOutModels(run.lineup).filter((selection) =>
+      sameFanOutModel(selection, unit.selection),
+    );
+    if (nextFanOutModel(working.filter(usable), source, tried) !== null) return kept;
+    const others = workUnits(run).filter(
+      (other) => other.id !== unit.id && other.status !== "cancelled",
+    );
+    const selection = dealUnit(run, unit, others, source);
+    return selection === null ? null : { selection, sameModel: false };
+  }
+  // A lane covers nothing, so for it this is simply the next ranked model.
   return nextFanOutChecker(
-    rankedModels(run.lineup, unit.kind).filter(usable),
+    rankedFor(run, unit).filter(usable),
     source,
     coveredModels(run, unit),
-    unit.handoffs.map((handoff) => handoff.from),
+    tried,
   );
+}
+
+/** The model the lead means by `name`: its id, an alias or the name the user sees. */
+export function namedModel(
+  models: ReadonlyArray<ModelSelection>,
+  name: string,
+  source: FanOutSource,
+): ModelSelection | undefined {
+  const wanted = name.toLowerCase();
+  const matches = models.filter((selection) => {
+    const listed = providerOf(source, selection)?.models.find(
+      (model) =>
+        model.slug === selection.model || model.aliases?.includes(selection.model) === true,
+    );
+    return [selection.model, listed?.slug, listed?.name, ...(listed?.aliases ?? [])].some(
+      (known) => known?.toLowerCase() === wanted,
+    );
+  });
+  // Two accounts can offer the same model.
+  return nextFanOutModel(matches, source) ?? matches[0];
+}
+
+/**
+ * Deals the lead's new units, around the ones the run has. Those it tied to a model come first,
+ * so the rest even out around them.
+ */
+export function dealtUnits(
+  run: FanOutRun,
+  added: ReadonlyArray<FanOutUnit>,
+  source: FanOutSource,
+): ReadonlyArray<FanOutUnit> {
+  const dealt = [
+    ...workUnits(run).filter((unit) => unit.status !== "cancelled"),
+    ...added.filter((unit) => unit.pinned),
+  ];
+  return added.map((unit) => {
+    if (unit.pinned) return unit;
+    const next = { ...unit, selection: dealUnit(run, unit, dealt, source) ?? unit.selection };
+    dealt.push(next);
+    return next;
+  });
+}
+
+/**
+ * Splits the units still waiting another way, counting only those. A model the user picked for
+ * one stays, and so does one a handoff chose.
+ */
+export function withSplit(
+  initial: FanOutRun,
+  mostly: ModelSelection | null,
+  source: FanOutSource,
+): FanOutRun {
+  const run = { ...initial, lineup: withFanOutSplit(initial.lineup, mostly) };
+  const waiting = workUnits(run).filter((unit) => unit.status === "waiting");
+  const moves = waiting.filter((unit) => !unit.pinned && unit.handoffs.length === 0);
+  const dealt = waiting.filter((unit) => !moves.includes(unit));
+  const next = new Map<string, FanOutUnit>();
+  for (const unit of moves) {
+    const moved = { ...unit, selection: dealUnit(run, unit, dealt, source) ?? unit.selection };
+    dealt.push(moved);
+    next.set(unit.id, moved);
+  }
+  return { ...run, units: run.units.map((unit) => next.get(unit.id) ?? unit) };
 }
 
 /** Sends a unit back to waiting so its next model can take over. */
@@ -371,7 +503,21 @@ const reviewUnitId = (units: ReadonlyArray<FanOutUnit>, base: string) => {
 };
 
 /** Ids the server gives its own units, so the lead's cannot collide with them. */
-export const isReservedUnitId = (id: string) => /^(?:check|final)(?::|$)/u.test(id);
+export const isReservedUnitId = (id: string) => /^(?:check|final|lane)(?::|$)/u.test(id);
+
+/** Another model's own take on `target`. Its brief is built from that unit's when it starts. */
+export const newLane = (
+  units: ReadonlyArray<FanOutUnit>,
+  target: FanOutUnit,
+  fields: Pick<FanOutUnit, "selection"> & Partial<FanOutUnit>,
+): FanOutUnit =>
+  newUnit({
+    id: reviewUnitId(units, `lane:${target.id}`),
+    kind: "work",
+    title: `Own take: ${target.title}`,
+    laneOf: target.id,
+    ...fields,
+  });
 
 /** Adds one review of the given work, first in its ranking for now; its launch picks for real. */
 export function withReview(
@@ -491,6 +637,8 @@ const unitView = (run: FanOutRun, unit: FanOutUnit): FanOutUnitView => ({
       : { instanceId: unit.selection.instanceId, model: unit.executedModel },
   handoffs: unit.handoffs,
   covers: unit.covers,
+  ...(unit.laneOf === undefined ? {} : { laneOf: unit.laneOf }),
+  ...(unit.pinned ? { pinned: true } : {}),
   sameModel: unit.sameModel,
   taskId: unit.taskId,
   childThreadId: unit.childThreadId,

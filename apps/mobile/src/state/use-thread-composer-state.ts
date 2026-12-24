@@ -129,7 +129,7 @@ import {
 import { fanOutMessage } from "@t3tools/client-runtime/fan-out";
 import { draftFanOutNote } from "../fincke/fanOut";
 import { prepareFanOut } from "../fincke/fanOutSend";
-import { useFanOutLastLineup } from "../fincke/fanOutState";
+import { useFanOutModels } from "../fincke/fanOutState";
 import {
   canLeadFanOut,
   consultationUnavailableReason,
@@ -191,7 +191,6 @@ function setKeepFullHistory(threadKey: string, keep: boolean) {
 }
 
 const EMPTY_THREAD_SEQUENCE_ATOM = Atom.make(0);
-const NO_ENVIRONMENT = EnvironmentId.make("none");
 
 export function appendReviewCommentToDraft(
   input: {
@@ -636,15 +635,7 @@ export function useThreadComposerState(input: {
       lineage: thread.lineage,
       projection: selectedThreadProjection?.projection,
     });
-  const lastLineup = useFanOutLastLineup(
-    selectedThreadShell?.environmentId ?? NO_ENVIRONMENT,
-    selectedThreadShell &&
-      selectedThreadCreation === null &&
-      modelSelection &&
-      offersFanOut(selectedThreadShell, modelSelection)
-      ? selectedThreadShell.id
-      : null,
-  );
+  const { last: lastFanOutModels } = useFanOutModels(selectedThreadShell?.environmentId ?? null);
   /** The draft's `$fan-out`; undefined when it starts none, null when it cannot start yet. */
   const fanOutFor = (
     thread: NonNullable<typeof selectedThreadShell>,
@@ -658,9 +649,9 @@ export function useThreadComposerState(input: {
       {
         note,
         lineup: {
+          config: serverConfig,
           edited: draft.fanOutLineup,
-          thread: { lastLineup },
-          settings: serverConfig.settings.fanOutLineup,
+          last: lastFanOutModels,
         },
         context: draft.context,
       },

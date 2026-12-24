@@ -2,19 +2,34 @@
 
 Put `$fan-out` in a message to split one job between several agents. The agent you send it to leads: it splits the job into units, 456code runs each one with the models you picked, and the lead checks the results and reports back.
 
-`/fan-out` works too. Sent without a job, it fans out the work you have been discussing. You can also just ask for parallel agents in your own words, which uses the thread's last lineup or the one in Settings.
+`/fan-out` works too. Sent without a job, it fans out the work you have been discussing. You can also just ask for parallel agents in your own words, which uses the same lineup a new `$fan-out` starts with.
 
 ## Pick a lineup
 
 With `$fan-out` in your draft, a **Fan-out** chip shows what will run. Send it as is, or open the chip to change it:
 
 - **Aggression**: How much ground to cover inside the job.
-- **Workers**: The model that does the work.
+- **Workers**: The models that do the work. Check more than one to share the units between them. Unchecked models are backups.
 - **Cross-check**: A fresh agent checks finished work, on a different model when one is available. You can turn it off.
 - **Final review**: One review of the whole result, once fixes are in. It is off unless you turn it on.
 - **Review split before launch**: Always wait for your OK before any agent starts.
 
-A new thread starts with the lineup in **Settings → Models & agents → Fan-out** (on mobile, under **Settings → Models & agents → New threads**). There you can also set the order of models to use when one runs out of usage. A thread then remembers the lineup of its last fan-out.
+Every fan-out starts from the lineup in **Settings → Models & agents → Fan-out** (on mobile, under **Settings → Models & agents → New threads**), with the models you last sent. **Recent** brings back an earlier set of models. Recent sets are kept per environment, so they are the same in every thread and on every device connected to it. Changing the models in Settings makes those the next ones again.
+
+## Share the work between models
+
+With more than one worker checked, choose how the units are split:
+
+- **Even**: Each checked model gets about the same number of units.
+- **Mostly** one model: It gets twice as many units as each of the others.
+
+456code hands out the units. To put a model on a certain part, say so in your message, such as "Opus on the UI". The agent stops and asks if you want work done by a model that isn't checked. When a checked model runs out of usage, the other checked models take over its units before the backups do.
+
+## Get another take on a unit
+
+A lane has another model do its own take on one unit. It only reads and reports, and the takes stay separate in the final report. To ask several models one question and get a single recommendation, use `/consult`.
+
+Choose **+ Lane** on a unit's row while it is waiting or running, or ask for one in your message. The model must be in the run's **Workers** list and not already on that unit.
 
 ## Aggression levels
 
@@ -29,14 +44,14 @@ A higher level uses more agents and more usage. It never widens the job: problem
 
 ## Follow the run
 
-A card under your message lists every unit with its model and status. Open a unit to see its thread. Large runs start in batches, and you can change the model of a unit that is still waiting. **Stop all** asks first, then cancels the unfinished units and keeps finished work. A stopped run can't be restarted.
+A card under your message lists every unit with its model and status. Open a unit to see its thread. Large runs start in batches, and until a unit starts you can change its model or split the waiting units between your workers again. **Stop all** asks first, then cancels the unfinished units and keeps finished work. A stopped run can't be restarted.
 
 Units use the lead thread's [permission mode](./permission-modes.md). The card marks a unit that needs an approval or has a question. Open the unit to answer.
 
 ## When a model can't finish
 
-- **Out of usage**: The next model in your order takes over. If none is left, the unit stops and shows **Out of usage**. Choose **Send to next model** once one has usage again.
-- **Refused or failed**: The unit stops and the others keep going. Choose **Send to next model** on the card to hand it on, as long as your order has a model it has not tried.
+- **Out of usage**: Another checked worker takes over, then your backups in order. Reviews move to the next model in their own list. If none is left, the unit stops and shows **Out of usage**. Choose **Send to next model** once one has usage again.
+- **Refused or failed**: The unit stops and the others keep going. Choose **Send to next model** on the card to hand it on, as long as your order has another model that hasn't refused or failed it.
 - **Unchecked**: None of the models for that check or final review was available. If only the model that did the work is available, a fresh agent on it does the check, and the card says so.
 
 ## When it waits for your OK
