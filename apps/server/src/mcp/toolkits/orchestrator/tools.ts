@@ -127,7 +127,7 @@ const ConsultModelsTool = Tool.make("consult_models", {
 
 const FanOutTool = Tool.make("fan_out", {
   description:
-    "Run the user's $fan-out, or a request in words to fan work out to parallel agents. 456code picks each unit's model from the user's lineup and starts the reviews. Start with mode 'start', the invocation's `requestId` (a new id if it has none), and self-contained `units` that own disjoint files. After a completion wakes you, call 'resume' with the same `requestId`. Never dispatch its units with `delegate_task`. Follow `next`.",
+    "Run the user's $fan-out, or a request in words to fan work out to parallel agents. 456code picks each unit's model from the user's lineup and starts the reviews. Start with mode 'start', the invocation's `requestId` (a new id if it has none), and self-contained `units` that own disjoint files. After a completion wakes you, call 'resume' with the same `requestId`. Never dispatch its units with `delegate_task`. While Plan is on, units only read. Follow `next`.",
   parameters: OrchestratorMcpFanOutInput,
   success: OrchestratorMcpFanOutResult,
   failure: OrchestratorMcpFailure,

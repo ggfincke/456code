@@ -126,6 +126,7 @@ import { DEFAULT_COMPOSER_PLACEHOLDER } from "../../composerPlaceholder";
 import {
   deriveComposerSendState,
   draftFanOutNote,
+  startsPlanFanOut,
   getAntigravitySendBlockReason,
   resolveComposerInteractionMode,
 } from "../ChatView.logic";
@@ -204,10 +205,6 @@ import {
   threadContextRecord,
   toKindScopedComposerContextId,
 } from "@t3tools/shared/composerContextReferences";
-import {
-  shouldUseCompactComposerPrimaryActions,
-  shouldUseCompactComposerFooter,
-} from "../composerFooterLayout";
 import {
   type ComposerCitationCommentRequest,
   type ComposerPromptEditorHandle,
@@ -295,7 +292,6 @@ import {
 import { ComposerPromptLengthValidation } from "./ComposerPromptLengthValidation";
 import { notifyIfDraftWorkPending, pendingDraftWork } from "./pendingDraftWork";
 import { importComposerThreadAttachment } from "./composerThreadImport";
-import { observeResize } from "~/lib/observeResize";
 
 const isEnvironmentRequestInvalidError = Schema.is(EnvironmentRequestInvalidError);
 import { toastManager } from "../ui/toast";
@@ -648,7 +644,6 @@ export interface ChatComposerProps {
   onSteerNextQueuedMessage: () => boolean;
   onResume: () => void;
   onInterrupt: () => void;
-  onImplementPlanInNewThread: () => void;
   onSelectActivePendingUserInputOption: (questionId: string, optionValue: string) => void;
   onAdvanceActivePendingUserInput: () => void;
   onDismissActivePendingUserInput: (requestId: RuntimeRequestId) => void;
@@ -786,7 +781,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     onSteerNextQueuedMessage,
     onResume,
     onInterrupt,
-    onImplementPlanInNewThread,
     onSelectActivePendingUserInputOption,
     onAdvanceActivePendingUserInput,
     onDismissActivePendingUserInput,
@@ -1402,7 +1396,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     null,
   );
   const [isDragOverComposer, setIsDragOverComposer] = useState(false);
-  const [isComposerPrimaryActionsCompact, setIsComposerPrimaryActionsCompact] = useState(false);
   const [isComposerModelPickerOpen, setIsComposerModelPickerOpen] = useState(false);
   const [crossCheckTarget, setCrossCheckTarget] = useState<CrossCheckPickerTarget | null>(null);
   const [consultationTarget, setConsultationTarget] = useState<ConsultationPickerTarget | null>(
@@ -1608,7 +1601,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     (!activePendingProgress ||
       (supportsQuestionAttachments &&
         activePendingProgress.activeQuestion?.allowCustomAnswer !== false));
-  const composerFooterHasWideActions = showPlanFollowUpPrompt;
 
   const editPromptFromTraits = (edit: (prompt: string) => string) => {
     const currentPrompt = getComposerDraft(composerDraftTarget)?.prompt ?? "";
@@ -1924,23 +1916,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     resetComposerTrigger(trigger);
     setIsDragOverComposer(false);
   }
-
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- observes composer form resizes to switch the footer and primary actions between compact layouts
-  useLayoutEffect(() => {
-    const composerForm = composerFormRef.current;
-    if (!composerForm) return;
-    const measureCompactLayouts = () => {
-      const composerFormWidth = composerForm.clientWidth;
-      const options = { hasWideActions: composerFooterHasWideActions };
-      setIsComposerPrimaryActionsCompact(
-        shouldUseCompactComposerFooter(composerFormWidth, options) &&
-          shouldUseCompactComposerPrimaryActions(composerFormWidth, options),
-      );
-    };
-
-    measureCompactLayouts();
-    return observeResize(composerForm, measureCompactLayouts);
-  }, [composerFooterHasWideActions]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reads draft images as data URLs and persists them to the draft store, dropping stale results on cleanup
   useEffect(() => {
@@ -2647,6 +2622,15 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     return true;
   };
   const submitComposerStable = useStableCallback(submitComposer);
+  // Sends what typing the command would, so a send that fails leaves it in the box to try again.
+  const fanOutPlan = () => {
+    promptRef.current = "$fan-out";
+    setPrompt("$fan-out");
+    if (submitComposer()) return;
+    promptRef.current = "";
+    setPrompt("");
+  };
+  const fanOutPlanStable = useStableCallback(fanOutPlan);
   const handleSubmitMessage = (event: React.MouseEvent<HTMLButtonElement>) => {
     event.preventDefault();
     const running = phase === "running" || phase === "connecting";
@@ -3885,12 +3869,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     void onInterrupt();
   };
   const handleInterruptPrimaryActionStable = useStableCallback(handleInterruptPrimaryAction);
-  const handleImplementPlanInNewThreadPrimaryAction = () => {
-    void onImplementPlanInNewThread();
-  };
-  const handleImplementPlanInNewThreadPrimaryActionStable = useStableCallback(
-    handleImplementPlanInNewThreadPrimaryAction,
-  );
   const scheduleComposerCollapseCheck = () => {
     if (!isMobileViewport || mobileComposerExpandInFlightRef.current) {
       return;
@@ -4941,9 +4919,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                 <div
                   data-chat-composer-actions="right"
                   data-chat-composer-transition-actions="true"
-                  data-chat-composer-primary-actions-compact={
-                    isComposerPrimaryActionsCompact ? "true" : "false"
-                  }
                   className="relative flex min-w-0 flex-1 flex-nowrap items-center justify-end gap-2"
                 >
                   <div
@@ -4957,7 +4932,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                   <ComposerFooterPrimaryActions
                     // Stop state belongs to one thread; the composer stays mounted across threads.
                     key={`${environmentId}:${activeThreadId ?? "new"}`}
-                    compact={isComposerPrimaryActionsCompact}
                     canOperateThread={canOperateThread}
                     isRunning={(phase === "running" || phase === "connecting") && !draftRunsLocally}
                     canInterrupt={canInterrupt}
@@ -4968,7 +4942,22 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     showPlanFollowUpPrompt={
                       pendingUserInputs.length === 0 && showPlanFollowUpPrompt
                     }
-                    promptHasText={promptHasText}
+                    planFanOut={
+                      fanOutLineup === null
+                        ? null
+                        : {
+                            environmentId,
+                            projectId: activeProjectId,
+                            lineup: fanOutLineup,
+                            lead: selectedModelSelection,
+                          }
+                    }
+                    draftFansOutPlan={
+                      showPlanFollowUpPrompt &&
+                      fanOutLineup !== null &&
+                      startsPlanFanOut(prompt, composerDraft.replyTo)
+                    }
+                    promptHasText={promptHasText || composerDraft.replyTo !== null}
                     stopShortcutLabel={stopShortcutLabel}
                     isSendBusy={isSendBusy}
                     isSendHeld={composerSendHeld}
@@ -4986,7 +4975,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     onSubmitMessage={handleSubmitMessageStable}
                     onResume={onResume}
                     onInterrupt={handleInterruptPrimaryActionStable}
-                    onImplementPlanInNewThread={handleImplementPlanInNewThreadPrimaryActionStable}
+                    onFanOutPlan={fanOutPlanStable}
                     stopRef={footerStopRef}
                     compactBeforeSendTokens={props.resumeCompactionTokens}
                     hideCompactToggle={false}

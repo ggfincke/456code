@@ -40,6 +40,7 @@ import {
   DEFAULT_PROVIDER_INTERACTION_MODE,
   EnvironmentId,
   MessageId,
+  type PlanId,
   PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
   type ModelSelection,
   type ProviderInteractionMode,
@@ -126,7 +127,8 @@ import {
   parseCrossCheckCommand,
   parseSideChatCommand,
 } from "@t3tools/shared/composerTrigger";
-import { fanOutMessage } from "@t3tools/client-runtime/fan-out";
+import { fanOutMessage, fanOutPlanMessage } from "@t3tools/client-runtime/fan-out";
+import { readyProposedPlan } from "@t3tools/client-runtime/proposed-plan";
 import { draftFanOutNote } from "../fincke/fanOut";
 import { prepareFanOut } from "../fincke/fanOutSend";
 import { useFanOutModels } from "../fincke/fanOutState";
@@ -848,6 +850,7 @@ export function useThreadComposerState(input: {
     readonly followUpOverride: ActiveTurnComposerAction | undefined;
     readonly isApprovalRedirect: boolean;
     readonly onWillEnqueue: (() => void) | undefined;
+    readonly implementsPlan?: PlanId | undefined;
   }) => {
     // Resolve at send time because outbox delivery may be delayed.
     // An approval redirect must steer the waiting turn instead of queueing behind it.
@@ -896,10 +899,18 @@ export function useThreadComposerState(input: {
         threadSelection: params.thread.modelSelection,
       }),
       runtimeMode: params.draft.runtimeMode ?? params.thread.runtimeMode,
-      interactionMode: resolveProviderInteractionMode(
-        params.provider,
-        params.draft.interactionMode ?? params.thread.interactionMode,
-      ),
+      interactionMode:
+        params.implementsPlan === undefined
+          ? resolveProviderInteractionMode(
+              params.provider,
+              params.draft.interactionMode ?? params.thread.interactionMode,
+            )
+          : "default",
+      ...(params.implementsPlan === undefined
+        ? {}
+        : {
+            sourceProposedPlan: { threadId: params.thread.id, planId: params.implementsPlan },
+          }),
       ...(compactBeforeSend
         ? { compactBeforeSend, dispatchMode: "queue" as const }
         : followUpDispatchMode === null
@@ -909,6 +920,9 @@ export function useThreadComposerState(input: {
       createdAt: metadata.createdAt,
     });
     clearComposerDraftContent(params.threadKey, { deferAttachmentCleanup: true });
+    if (params.implementsPlan !== undefined) {
+      updateComposerDraftSettings(params.threadKey, { interactionMode: "default" });
+    }
     if (freshContext) setFreshSessionPending(params.threadKey, false);
     const settled = enqueuePromise.then(
       () => {
@@ -925,6 +939,11 @@ export function useThreadComposerState(input: {
           attachments: [],
         });
         appendComposerDraftAttachments(params.threadKey, params.attachments, { restore: true });
+        if (params.implementsPlan !== undefined) {
+          updateComposerDraftSettings(params.threadKey, {
+            interactionMode: params.draft.interactionMode,
+          });
+        }
         if (freshContext) setFreshSessionPending(params.threadKey, true);
         setThreadComposerError(
           params.threadKey,
@@ -1388,9 +1407,24 @@ export function useThreadComposerState(input: {
     const fanOut =
       beforeDispatch === undefined ? fanOutFor(thread, draft, text, modelSelection) : undefined;
     if (fanOut === null) return null;
-    const message = fanOut
-      ? fanOutMessage({ ...fanOut, context: draft.context })
-      : { text, context: draft.context };
+    // On a ready plan, the command alone implements it. With more text it is a new request.
+    const plan =
+      fanOut?.note === "" && attachments.length === 0 && !activeThreadBusy
+        ? readyProposedPlan({
+            projection: selectedThreadProjection?.projection,
+            latestRunId: thread.latestRun?.runId,
+            interactionMode,
+          })
+        : null;
+    const message = !fanOut
+      ? { text, context: draft.context }
+      : plan
+        ? fanOutPlanMessage({
+            ...fanOut,
+            planMarkdown: plan.planMarkdown,
+            context: draft.context,
+          })
+        : fanOutMessage({ ...fanOut, context: draft.context });
 
     return enqueueCurrentThreadMessage({
       sendText: message.text,
@@ -1406,6 +1440,7 @@ export function useThreadComposerState(input: {
       followUpOverride,
       isApprovalRedirect: beforeDispatch !== undefined,
       onWillEnqueue,
+      implementsPlan: plan?.id,
     }).messageId;
   };
 

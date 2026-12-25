@@ -1577,6 +1577,10 @@ export function draftFanOutNote(prompt: string): string | null {
   return note;
 }
 
+/** On a ready plan, `$fan-out` alone implements it with one. With more text it is a new request. */
+export const startsPlanFanOut = (prompt: string, replyTo: ResponseContextRecord | null) =>
+  replyTo === null && draftFanOutNote(prompt) === "";
+
 /** What the composer held when the user pressed send, after a direct annotation merged in. */
 export interface ComposerSendContents {
   readonly prompt: string;

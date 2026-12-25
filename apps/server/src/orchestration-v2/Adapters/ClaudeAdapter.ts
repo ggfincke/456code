@@ -197,7 +197,6 @@ import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import { resolveAttachmentPath } from "../../attachmentStore.ts";
-import { isPlanSafeFanOut } from "../../mcp/planSafeFanOut.ts";
 import { snapshotMcpApp } from "../../mcpApps/McpAppSnapshot.ts";
 import {
   claudeProgramReader,
@@ -3035,10 +3034,10 @@ const CLAUDE_T3_MCP_SERVER = "t3-code";
 
 const CLAUDE_PLAN_AUTO_ALLOW_T3_DELEGATE_TOOL = "mcp__t3-code__delegate_task";
 
-const CLAUDE_PLAN_AUTO_ALLOW_T3_FAN_OUT_TOOL = "mcp__t3-code__fan_out";
-
 const CLAUDE_PLAN_AUTO_ALLOW_T3_ORCHESTRATION_TOOLS: ReadonlySet<string> = new Set([
   "mcp__t3-code__consult_models",
+  // The server itself keeps a fan-out read-only while Plan is on.
+  "mcp__t3-code__fan_out",
   "mcp__t3-code__task_status",
   "mcp__t3-code__task_cancel",
   "mcp__t3-code__t3_thread_read",
@@ -3069,7 +3068,6 @@ function isPlanSafeT3OrchestrationToolCall(
   if (CLAUDE_PLAN_AUTO_ALLOW_T3_ORCHESTRATION_TOOLS.has(toolName)) {
     return true;
   }
-  if (toolName === CLAUDE_PLAN_AUTO_ALLOW_T3_FAN_OUT_TOOL) return isPlanSafeFanOut(toolInput);
   if (toolName !== CLAUDE_PLAN_AUTO_ALLOW_T3_DELEGATE_TOOL) {
     return false;
   }

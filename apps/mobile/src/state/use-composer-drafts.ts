@@ -1511,6 +1511,7 @@ export function subscribeComposerDraftModelReconciliation(input: {
     environmentId: EnvironmentId,
   ) => Atom.Atom<AsyncResult.AsyncResult<EnvironmentShellState, unknown>>;
   readonly pendingThreadIdsAtom: (environmentId: EnvironmentId) => Atom.Atom<ReadonlySet<ThreadId>>;
+  readonly queuedThreadKeysAtom: Atom.Atom<ReadonlySet<string>>;
 }): () => void {
   const draftsAtom = Atom.make(appAtomRegistry.get(composerDraftsAtom));
   const unsubscribeDrafts = appAtomRegistry.subscribe(composerDraftsAtom, (drafts) =>
@@ -1519,13 +1520,30 @@ export function subscribeComposerDraftModelReconciliation(input: {
   const threadKeysAtom = Atom.map(input.threadRefsAtom, lazyScopedThreadKeySet);
   const matchesAtom = Atom.make((get) => {
     const threadKeys = get(threadKeysAtom);
-    const matches: Array<readonly [string, ComposerDraft]> = [];
+    const queuedThreadKeys = get(input.queuedThreadKeysAtom);
+    const matches: Array<{
+      readonly key: string;
+      readonly draft: ComposerDraft;
+      readonly model: boolean;
+      readonly mode: boolean;
+    }> = [];
     for (const [key, draft] of Object.entries(get(draftsAtom))) {
-      if (!draft.modelSelection || isNewTaskDraftKey(key) || isQueuedEditDraftKey(key)) continue;
+      const { modelSelection: pick, interactionMode } = draft;
+      if (!pick && !interactionMode) continue;
+      if (isNewTaskDraftKey(key) || isQueuedEditDraftKey(key)) continue;
       const ref = parseScopedThreadKey(key);
       if (!ref || !threadKeys.has(key)) continue;
       const thread = get(input.threadShellAtom(ref));
-      if (!thread || !pickMatchesThread(draft.modelSelection, thread.modelSelection)) continue;
+      if (!thread) continue;
+      const matchesThread = (
+        candidate: Pick<typeof thread, "modelSelection" | "interactionMode">,
+      ) => ({
+        model: !!pick && pickMatchesThread(pick, candidate.modelSelection),
+        // A message still queued here can change the thread's mode when it goes out.
+        mode: interactionMode === candidate.interactionMode && !queuedThreadKeys.has(key),
+      });
+      const shown = matchesThread(thread);
+      if (!shown.model && !shown.mode) continue;
       // The pick can match an old model while an earlier pick in flight still replaces it.
       if (get(input.pendingThreadIdsAtom(ref.environmentId)).has(ref.threadId)) continue;
       // Status and selection must come from the same emission; derived atoms can update apart.
@@ -1534,12 +1552,12 @@ export function subscribeComposerDraftModelReconciliation(input: {
       const authoritativeThread = Option.getOrNull(shell.snapshot)?.threads.find(
         (candidate) => candidate.id === ref.threadId,
       );
-      if (
-        authoritativeThread &&
-        pickMatchesThread(draft.modelSelection, authoritativeThread.modelSelection)
-      ) {
-        matches.push([key, draft]);
-      }
+      if (!authoritativeThread) continue;
+      const saved = matchesThread(authoritativeThread);
+      const model = shown.model && saved.model;
+      // A mode kept after it was sent would undo a later change made on another device.
+      const mode = shown.mode && saved.mode;
+      if (model || mode) matches.push({ key, draft, model, mode });
     }
     return matches;
   });
@@ -1549,10 +1567,14 @@ export function subscribeComposerDraftModelReconciliation(input: {
       if (matches.length === 0) return;
       updateComposerDrafts((current) => {
         let next = current;
-        for (const [key, matchedDraft] of matches) {
+        for (const { key, draft: matchedDraft, model, mode } of matches) {
           if (next[key] !== matchedDraft) continue;
-          const { modelSelection: _modelSelection, ...draft } = matchedDraft;
-          next = withComposerDraft(next, key, draft);
+          const { modelSelection, interactionMode, ...rest } = matchedDraft;
+          next = withComposerDraft(next, key, {
+            ...rest,
+            ...(model || !modelSelection ? {} : { modelSelection }),
+            ...(mode || !interactionMode ? {} : { interactionMode }),
+          });
         }
         return next;
       });

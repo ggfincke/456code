@@ -42,6 +42,7 @@ import {
   isReasoningControl,
 } from "@t3tools/client-runtime/model-traits";
 import { ComposerControls } from "../../fincke/composer-controls";
+import { readyProposedPlan } from "@t3tools/client-runtime/proposed-plan";
 import { canLeadFanOut } from "../../fincke/consultation";
 import { draftFanOutNote } from "../../fincke/fanOut";
 import { FanOutChip } from "../../fincke/FanOutChip";
@@ -538,7 +539,18 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     },
     messages,
   );
-  const sendLabel = sendPresentation.label;
+  const implementsPlan =
+    fanOutLineup !== null &&
+    draftFanOutNote(draftMessage) === "" &&
+    draftAttachments.length === 0 &&
+    queuedEdit === null &&
+    !props.activeThreadBusy &&
+    readyProposedPlan({
+      projection: threadStructure?.projection,
+      latestRunId: props.selectedThread.latestRun?.runId,
+      interactionMode: props.selectedThread.interactionMode,
+    }) !== null;
+  const sendLabel = implementsPlan ? gt`Implement with fan-out` : sendPresentation.label;
   const openUsageLimits = useCallback(() => {
     const report = collectProviderUsageLimits(
       currentModelSelection.instanceId,

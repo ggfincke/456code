@@ -629,6 +629,10 @@
       "types": "./src/markdownListIndentation.ts",
       "import": "./src/markdownListIndentation.ts"
     },
+    "./planImplementation": {
+      "types": "./src/planImplementation.ts",
+      "import": "./src/planImplementation.ts"
+    },
     "./proposedPlanText": {
       "types": "./src/proposedPlanText.ts",
       "import": "./src/proposedPlanText.ts"

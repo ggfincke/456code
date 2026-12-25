@@ -21,7 +21,6 @@ import {
 
 function setup() {
   return {
-    compact: true,
     canOperateThread: true,
     isRunning: true,
     canInterrupt: true,
@@ -33,7 +32,6 @@ function setup() {
     hasSendableContent: false,
     showPlanFollowUpPrompt: false,
     promptHasText: false,
-    onImplementPlanInNewThread: vi.fn(),
     onInterrupt: vi.fn(),
     onResume: vi.fn(),
     onSubmitMessage: vi.fn(),

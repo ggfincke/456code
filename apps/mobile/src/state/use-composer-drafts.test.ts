@@ -315,6 +315,7 @@ function modelReconciliationHarness(
       threadRefsAtom: shells.threadRefsAtom,
       shellStateAtom: () => shellResultAtom,
       pendingThreadIdsAtom: () => noPendingThreadIdsAtom,
+      queuedThreadKeysAtom: Atom.make((): ReadonlySet<string> => new Set()),
     }),
   );
   flush();

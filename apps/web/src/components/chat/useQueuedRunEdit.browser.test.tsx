@@ -193,7 +193,6 @@ function Harness(props: {
   });
   return result.isEditing ? (
     <ComposerPrimaryActions
-      compact={false}
       canOperateThread
       isRunning={false}
       canInterrupt={false}
@@ -207,7 +206,6 @@ function Harness(props: {
       isEditingQueuedMessage
       onSubmitMessage={() => void result.saveEdit(savedContent(draft.prompt), () => {})}
       onInterrupt={() => {}}
-      onImplementPlanInNewThread={() => {}}
     />
   ) : null;
 }

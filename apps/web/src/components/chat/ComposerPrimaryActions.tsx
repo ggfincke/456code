@@ -13,31 +13,30 @@ import {
 import { useGT } from "gt-react";
 import {
   CheckIcon,
-  ChevronDownIcon,
   Minimize2Icon,
   PlayIcon,
   CornerUpRightIcon,
   ListPlusIcon,
+  SplitIcon,
 } from "lucide-react";
 import { useEnvironmentIdentificationMode } from "~/hooks/useSettings";
 import { useFormattingLocale } from "~/i18n/I18nProvider";
 import { formatContextWindowTokens } from "@t3tools/client-runtime/state/context-window";
 import { cn, isMacPlatform } from "~/lib/utils";
+import { type PlanFanOut, PlanImplementButtons } from "~/fincke/PlanImplementButtons";
 import { FinckeStopRing } from "~/fincke/StopRing";
 import { useShortcutModifierState } from "../../shortcutModifierState";
 import { StageBackdropButtonArt, getSidebarStageBackdropVariant } from "../SidebarStageBackdrop";
-import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { Spinner } from "../ui/spinner";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
-import { composerFloatingLayerProps } from "./composerEventScope";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { SendArrowIcon } from "./SendArrowIcon";
 import {
   alternateComposerDispatchAction,
   resolveComposerDispatchMode,
 } from "@t3tools/client-runtime/state/composer-dispatch";
 
 interface ComposerPrimaryActionsProps {
-  compact: boolean;
   canOperateThread: boolean;
   isRunning: boolean;
   canInterrupt: boolean;
@@ -47,6 +46,10 @@ interface ComposerPrimaryActionsProps {
   alternateShortcutLabel?: string | null;
   stopShortcutLabel?: string | null;
   showPlanFollowUpPrompt: boolean;
+  /** Null where this thread cannot lead a fan-out. */
+  planFanOut?: PlanFanOut | null;
+  /** The draft is only `$fan-out`, so sending implements the plan with one. */
+  draftFansOutPlan?: boolean;
   promptHasText: boolean;
   isSendBusy: boolean;
   /** A send is armed and waiting for its attachments to finish preparing or uploading. */
@@ -61,7 +64,7 @@ interface ComposerPrimaryActionsProps {
   onSubmitMessage?: MouseEventHandler<HTMLButtonElement>;
   onResume?: () => void;
   onInterrupt: () => void;
-  onImplementPlanInNewThread: () => void;
+  onFanOutPlan?: () => void;
   stopRef?: Ref<ComposerStopHandle | null>;
   compactBeforeSendTokens?: number | null;
   hideCompactToggle?: boolean;
@@ -72,9 +75,6 @@ interface ComposerPrimaryActionsProps {
 const STOP_PENDING_MAX_MS = 10_000;
 // The action that takes Stop's place ignores clicks this long, so repeat Stop clicks can't resume.
 const STOP_LANDED_CLICK_GUARD_MS = 500;
-
-const messageActionPillClassName =
-  "inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-message-action font-medium text-base text-message-action-foreground shadow-xs shadow-message-action/24 outline-none hover:bg-message-action-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-64 disabled:shadow-none sm:text-sm";
 
 const preventPointerFocus: PointerEventHandler<HTMLElement> = (event) => {
   event.preventDefault();
@@ -235,7 +235,6 @@ export function CollapsedComposerStopAction({
 }
 
 export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
-  compact,
   canOperateThread,
   isRunning,
   canInterrupt,
@@ -245,6 +244,8 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
   alternateShortcutLabel = null,
   stopShortcutLabel = null,
   showPlanFollowUpPrompt,
+  planFanOut = null,
+  draftFansOutPlan = false,
   promptHasText,
   isSendBusy,
   isSendHeld = false,
@@ -258,7 +259,7 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
   onSubmitMessage,
   onResume,
   onInterrupt,
-  onImplementPlanInNewThread,
+  onFanOutPlan,
   stopRef,
   compactBeforeSendTokens = null,
   hideCompactToggle = false,
@@ -314,79 +315,28 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
     </>
   );
 
-  if (showPlanFollowUpPrompt && (promptHasText || !canResume)) {
-    if (promptHasText) {
-      return (
-        <>
-          <button
-            type="submit"
-            className={cn(messageActionPillClassName, "h-9 sm:h-8", compact ? "px-3" : "px-4")}
-            {...pointerFocusProps}
-            onClick={(event) => {
-              if (stopPhase === "landed") event.preventDefault();
-            }}
-            disabled={isSendBusy || isSendDisabled || isEnvironmentUnavailable}
-          >
-            {isSendBusy ? gt`Sending...` : gt`Refine`}
-          </button>
-        </>
-      );
-    }
-
+  const implementsPlan = showPlanFollowUpPrompt && !promptHasText && !canResume;
+  if (implementsPlan && planFanOut !== null && onFanOutPlan !== undefined) {
     return (
-      <>
-        <div data-chat-composer-implement-actions="true" className="flex items-center justify-end">
-          <button
-            type="submit"
-            className={cn(messageActionPillClassName, "h-9 rounded-r-none px-4 sm:h-8")}
-            {...pointerFocusProps}
-            onClick={(event) => {
-              if (stopPhase === "landed") event.preventDefault();
-            }}
-            disabled={isSendBusy || isSendDisabled || isEnvironmentUnavailable}
-          >
-            {isSendBusy ? gt`Sending...` : gt`Implement`}
-          </button>
-          <Menu>
-            <MenuTrigger
-              render={
-                <button
-                  type="button"
-                  className={cn(
-                    messageActionPillClassName,
-                    "h-9 rounded-l-none border-l border-message-action-foreground/20 px-2 sm:h-8",
-                  )}
-                  aria-label={gt`Implementation actions`}
-                  onMouseDown={
-                    preserveComposerFocusOnPointerDown
-                      ? (event) => event.preventDefault()
-                      : undefined
-                  }
-                  disabled={isSendBusy || isSendDisabled || isEnvironmentUnavailable}
-                />
-              }
-            >
-              <ChevronDownIcon className="size-3.5" />
-            </MenuTrigger>
-            <MenuPopup align="end" side="top" {...composerFloatingLayerProps}>
-              <MenuItem
-                disabled={isSendBusy || isSendDisabled || isEnvironmentUnavailable}
-                onClick={() => {
-                  if (canOperateThread) onImplementPlanInNewThread();
-                }}
-              >
-                {gt`Implement in a new thread`}
-              </MenuItem>
-            </MenuPopup>
-          </Menu>
-        </div>
-      </>
+      <PlanImplementButtons
+        fanOut={planFanOut}
+        disabled={isSendBusy || isSendDisabled || isEnvironmentUnavailable}
+        busy={isSendBusy}
+        {...pointerFocusProps}
+        onImplement={(event) => {
+          if (stopPhase === "landed") event.preventDefault();
+        }}
+        onFanOut={() => {
+          if (stopPhase !== "landed") onFanOutPlan();
+        }}
+      />
     );
   }
 
   if (
     (canInterrupt || stopPhase === "pending" || stopPhase === "timedOut") &&
     !hasSendableContent &&
+    !implementsPlan &&
     !isEditingQueuedMessage &&
     !isSendHeld
   ) {
@@ -396,7 +346,10 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
   const showResume = canResume && !hasSendableContent && !isEditingQueuedMessage;
 
   const compactTokens =
-    compactBeforeSendTokens !== null && !showResume && !isEditingQueuedMessage
+    compactBeforeSendTokens !== null &&
+    !showResume &&
+    !isEditingQueuedMessage &&
+    !showPlanFollowUpPrompt
       ? formatContextWindowTokens(compactBeforeSendTokens, formattingLocale)
       : null;
   const compactsBeforeSend = compactTokens !== null && !keepFullHistory;
@@ -405,13 +358,19 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
     ? gt`Resume thread`
     : isEditingQueuedMessage
       ? gt`Update queued message`
-      : compactsBeforeSend
-        ? gt`Compact and send`
-        : isQueuing
-          ? gt`Queue message`
-          : isRunning
-            ? gt`Steer message`
-            : gt`Submit message`;
+      : implementsPlan
+        ? gt`Implement`
+        : draftFansOutPlan
+          ? gt`Implement with fan-out`
+          : showPlanFollowUpPrompt
+            ? gt`Refine plan`
+            : compactsBeforeSend
+              ? gt`Compact and send`
+              : isQueuing
+                ? gt`Queue message`
+                : isRunning
+                  ? gt`Steer message`
+                  : gt`Submit message`;
   const submitStatus = isEnvironmentUnavailable
     ? gt`Environment disconnected`
     : isSendHeld
@@ -465,7 +424,7 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
         isBusyOrHeld ||
         isSendDisabled ||
         isEnvironmentUnavailable ||
-        (!hasSendableContent && !showResume)
+        (!hasSendableContent && !showResume && !implementsPlan)
       }
       aria-label={submitStatus ?? submitLabel}
       aria-busy={isBusyOrHeld || undefined}
@@ -481,20 +440,14 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
         <PlayIcon className="size-4 fill-current" aria-hidden="true" />
       ) : isEditingQueuedMessage ? (
         <CheckIcon className="size-4" aria-hidden="true" />
+      ) : draftFansOutPlan ? (
+        <SplitIcon className="size-4" aria-hidden="true" />
       ) : isRunning && isQueuing ? (
         <ListPlusIcon className="size-4" aria-hidden="true" />
       ) : isRunning ? (
         <CornerUpRightIcon className="size-4" aria-hidden="true" />
       ) : (
-        <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
-          <path
-            d="M7 11.5V2.5M7 2.5L3 6.5M7 2.5L11 6.5"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
+        <SendArrowIcon />
       )}
     </button>
   );

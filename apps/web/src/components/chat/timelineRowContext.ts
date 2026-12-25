@@ -12,6 +12,7 @@ import {
   type EnvironmentId,
   type MessageId,
   type OrchestrationV2TurnItem,
+  type PlanId,
   type RunAttemptId,
   type ScopedThreadRef,
   type RunId,
@@ -41,6 +42,11 @@ export interface TurnItemSource {
     readonly threadId: ThreadId;
     readonly itemId: TurnItemId;
   }) => Atom.Atom<AsyncResult.AsyncResult<CommandOutputView, unknown>>;
+}
+
+export interface TimelineActionablePlan {
+  readonly id: PlanId;
+  readonly onImplementInNewThread: () => void;
 }
 
 export interface TimelineRowSharedState {
@@ -94,6 +100,8 @@ export interface TimelineRowSharedState {
   onCrossCheckRun:
     | ((run: { readonly sourceThreadId: ThreadId; readonly runId: RunId }, anchor: Element) => void)
     | undefined;
+  /** The plan the composer would implement next. */
+  actionablePlan: TimelineActionablePlan | null;
   onToggleTurnFold: (runId: RunId) => void;
   onToggleAttemptFold: (attemptId: RunAttemptId) => void;
   onFileOpen: (attachment: ChatFileAttachment) => void;

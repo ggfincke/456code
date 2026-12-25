@@ -127,6 +127,12 @@ function backgroundWorkKindHoldsCompletion(kind: PendingBackgroundWorkTask["kind
   }
 }
 
+const FAN_OUT_HOLD_TASK_ID = "fan-out-hold";
+
+/** A fan-out waiting for Start: nothing is running, so there is nothing to stop. */
+export const isFanOutHoldTask = (task: Pick<PendingBackgroundWorkTask, "taskId">) =>
+  task.taskId === FAN_OUT_HOLD_TASK_ID;
+
 const PULL_REQUEST_WATCH_TASK_ID = "pull-request-watch:";
 
 export const isPullRequestWatchTask = (task: Pick<PendingBackgroundWorkTask, "taskId">) =>
@@ -296,6 +302,8 @@ export function derivePendingBackgroundWork(input: {
   /** Excludes rolled-back runs; optional only when the caller already filtered them, as SQL shell reads do. */
   readonly runs?: ReadonlyArray<PendingBackgroundWorkRun>;
   readonly pullRequests?: ReadonlyArray<PendingBackgroundWorkPullRequest> | undefined;
+  /** Only for showing the thread: no session does this work, so nothing there can stop it. */
+  readonly fanOutHeldAt?: string | null | undefined;
 }): ReadonlyArray<PendingBackgroundWorkTask> {
   const hasActiveRun =
     input.hasActiveRun ??
@@ -353,6 +361,16 @@ export function derivePendingBackgroundWork(input: {
   }
 
   for (const task of pullRequestWatchTasks(input.pullRequests)) byTaskId.set(task.taskId, task);
+  if (input.fanOutHeldAt != null) {
+    byTaskId.set(FAN_OUT_HOLD_TASK_ID, {
+      taskId: FAN_OUT_HOLD_TASK_ID,
+      description: "Fan-out needs your Start",
+      kind: "background_task",
+      awaited: true,
+      needsUserAction: true,
+      needsUserActionAt: input.fanOutHeldAt,
+    });
+  }
 
   // Follow-up tasks can share a child thread; the pending list counts agents, not messages.
   const childKeys = new Set<string>();

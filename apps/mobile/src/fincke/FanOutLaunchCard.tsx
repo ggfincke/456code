@@ -6,8 +6,8 @@ import {
   canRemoveFanOutLane,
   canSendFanOutUnitOn,
   canDiscardFanOut,
+  canStartFanOut,
   canStopFanOut,
-  fanOutHoldLabel,
   fanOutLaneLabel,
   fanOutLaneModels,
   fanOutModelCounts,
@@ -17,6 +17,7 @@ import {
   fanOutSameModelLabel,
   fanOutSplitModels,
   fanOutSplittable,
+  fanOutStartLabel,
   fanOutUnitRows,
   fanOutUnitStatusLabel,
 } from "@t3tools/client-runtime/fan-out";
@@ -141,6 +142,10 @@ function FanOutRunContent(props: FanOutRunCardProps & { readonly run: FanOutRunV
     { environmentId, threadId },
     (shell) => shell?.projectId ?? null,
   );
+  const planOn = useQuietThreadShellSelector(
+    { environmentId, threadId },
+    (shell) => shell?.interactionMode === "plan",
+  );
   const modelOptions = fanOutModelOptions(config, projectId);
 
   const act = async (action: FanOutAction) => {
@@ -178,8 +183,13 @@ function FanOutRunContent(props: FanOutRunCardProps & { readonly run: FanOutRunV
         )}`
       : null,
   ].filter((entry) => entry !== null);
-  const held = run.status === "held";
   const count = run.units.length;
+  // approved units go on while others wait, so the card then says both
+  const underway = waiting < count - stopped;
+  const startLabel = fanOutStartLabel(run, planOn, m);
+  const status = [startLabel, startLabel === null || underway ? progress.join(", ") : ""]
+    .filter(Boolean)
+    .join(" · ");
   const foldable = count > FOLDED_UNITS;
   const rows = fanOutUnitRows(run.units);
   const units = foldable && !props.expanded ? foldedUnits(rows) : rows;
@@ -208,9 +218,7 @@ function FanOutRunContent(props: FanOutRunCardProps & { readonly run: FanOutRunV
           <Text accessibilityRole="header" className="font-t3-bold text-base text-foreground">
             {fanOutRunTitle(run, m)}
           </Text>
-          <Text className="text-xs tabular-nums text-foreground-muted">
-            {held ? fanOutHoldLabel(run.hold ?? "review_requested", m) : progress.join(", ")}
-          </Text>
+          <Text className="text-xs tabular-nums text-foreground-muted">{status}</Text>
         </View>
         {allowed && canStopFanOut(run) ? (
           <Button label={gt`Stop all`} tone="text" disabled={busy} onPress={stop} />
@@ -223,7 +231,7 @@ function FanOutRunContent(props: FanOutRunCardProps & { readonly run: FanOutRunV
             onPress={() => void act({ type: "discard" })}
           />
         ) : null}
-        {allowed && held ? (
+        {allowed && canStartFanOut(run) ? (
           <Button
             label={gt({ context: "verb, launches the held units" })`Start`}
             tone="primary"

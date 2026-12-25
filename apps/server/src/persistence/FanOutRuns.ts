@@ -98,8 +98,12 @@ export class FanOutRunRepository extends Context.Service<
     readonly list: (
       parentThreadId: ThreadId,
     ) => Effect.Effect<ReadonlyArray<FanOutRun>, FanOutRunRepositoryError>;
-    /** Every run still going, on any thread. */
+    /** Every run with units that can still be going, on any thread. */
     readonly listRunning: Effect.Effect<ReadonlyArray<RunKey>, FanOutRunRepositoryError>;
+    /** Whether any of the thread's runs waits for the user to press Start. */
+    readonly waitsForStart: (
+      parentThreadId: ThreadId,
+    ) => Effect.Effect<boolean, FanOutRunRepositoryError>;
     readonly put: (run: FanOutRun) => Effect.Effect<void, FanOutRunRepositoryError>;
   }
 >()("t3/persistence/FanOutRuns/FanOutRunRepository") {}
@@ -138,7 +142,20 @@ const make = Effect.gen(function* () {
     execute: () =>
       sql`
         SELECT thread_id AS "parentThreadId", request_id AS "requestId" FROM fan_out_runs
-        WHERE json_extract(state_json, '$.status') = 'running'
+        WHERE json_extract(state_json, '$.status') IN ('running', 'held')
+      `,
+  });
+  const findWaiting = SqlSchema.findOneOption({
+    Request: Schema.String,
+    Result: Schema.Struct({ requestId: Schema.String }),
+    execute: (parentThreadId) =>
+      sql`
+        SELECT request_id AS "requestId" FROM fan_out_runs
+        WHERE thread_id = ${parentThreadId}
+          AND (json_extract(state_json, '$.status') = 'held'
+            OR (json_extract(state_json, '$.status') = 'running'
+              AND json_extract(state_json, '$.pausedByPlan') = 1))
+        LIMIT 1
       `,
   });
   const encodeState = Schema.encodeEffect(Schema.fromJsonString(FanOutRun));
@@ -162,6 +179,13 @@ const make = Effect.gen(function* () {
       NodeSqliteClient.readOnly,
       Effect.mapError(mapError("listRunningFanOutRuns")),
       Effect.withSpan("FanOutRunRepository.listRunning"),
+    ),
+    waitsForStart: Effect.fn("FanOutRunRepository.waitsForStart")((parentThreadId) =>
+      findWaiting(parentThreadId).pipe(
+        NodeSqliteClient.readOnly,
+        Effect.map(Option.isSome),
+        Effect.mapError(mapError("waitsForStart")),
+      ),
     ),
     put: Effect.fn("FanOutRunRepository.put")((run) =>
       encodeState(run).pipe(

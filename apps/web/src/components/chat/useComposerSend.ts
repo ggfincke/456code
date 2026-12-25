@@ -22,6 +22,7 @@ import {
 import {
   fanOutLineupProblem,
   fanOutMessage,
+  fanOutPlanMessage,
   fanOutRoleLabel,
 } from "@t3tools/client-runtime/fan-out";
 import { fanOutLineupFor } from "../../fincke/fanOutModel";
@@ -36,6 +37,7 @@ import {
   buildExpiredTerminalContextToastCopy,
   deriveComposerSendState,
   draftFanOutNote,
+  startsPlanFanOut,
   boundAttachmentIds,
   formatOutgoingPrompt,
   optimisticMessageAttachments,
@@ -1154,10 +1156,11 @@ export function useComposerSend(input: ComposerSendInput) {
     }
     // Read once: an arm made while this send is in flight belongs to the next message.
     const freshArm = freshSessionAvailable ? readFreshSessionArm(routeThreadKey) : undefined;
+    const fansOutPlan = fanOut !== null && startsPlanFanOut(draftPrompt, replyTo);
     if (
       !directAnnotation &&
       consultation === null &&
-      fanOut === null &&
+      (fanOut === null || fansOutPlan) &&
       freshArm === undefined &&
       sendInteractionModeEnabled &&
       showPlanFollowUpPrompt &&
@@ -1166,15 +1169,23 @@ export function useComposerSend(input: ComposerSendInput) {
       composerFiles.length === 0
     ) {
       const followUp = resolvePlanFollowUpSubmission({
-        draftText: promptForSend,
+        draftText: fansOutPlan ? "" : promptForSend,
         planMarkdown: activeProposedPlan.planMarkdown,
       });
+      const planFanOut = fansOutPlan
+        ? {
+            planMarkdown: activeProposedPlan.planMarkdown,
+            lineup: fanOut.lineup,
+            requestId: fanOut.requestId,
+          }
+        : null;
+      const followUpText = planFanOut ? fanOutPlanMessage(planFanOut).text : followUp.text.trim();
       const outgoingFollowUpText = formatOutgoingPrompt({
         provider: ctxSelectedProvider,
         model: ctxSelectedModel,
         models: ctxSelectedProviderModels,
         effort: ctxSelectedPromptEffort,
-        text: followUp.text.trim(),
+        text: followUpText,
       });
       if (
         isCurrentRouteThread() &&
@@ -1188,20 +1199,24 @@ export function useComposerSend(input: ComposerSendInput) {
       const followUpPreviewAnnotations = [...composerPreviewAnnotations];
       const followUpThreadContexts = [...composerThreadContexts];
       const followUpEnvironmentContexts = [...composerEnvironmentContexts];
+      const followUpFanOutLineup = draftAtSend?.fanOutLineup ?? null;
       clearComposerDraftContent(composerDraftTarget);
       if (isCurrentRouteThread()) {
         promptRef.current = "";
         composerRef.current?.resetCursorState();
       }
+      const followUpContext = buildMessageContext({
+        terminalContexts: sendableComposerTerminalContexts,
+        reviewComments: composerReviewComments,
+        previewAnnotations: composerPreviewAnnotations,
+        threadContexts: composerThreadContexts,
+        environmentContexts: composerEnvironmentContexts,
+      });
       const followUpSent = await submitPlanFollowUp({
-        text: followUp.text,
-        context: buildMessageContext({
-          terminalContexts: sendableComposerTerminalContexts,
-          reviewComments: composerReviewComments,
-          previewAnnotations: composerPreviewAnnotations,
-          threadContexts: composerThreadContexts,
-          environmentContexts: composerEnvironmentContexts,
-        }),
+        text: followUpText,
+        context: planFanOut
+          ? fanOutPlanMessage({ ...planFanOut, context: followUpContext }).context
+          : followUpContext,
         interactionMode: followUp.interactionMode,
       });
       if (!followUpSent) {
@@ -1222,7 +1237,14 @@ export function useComposerSend(input: ComposerSendInput) {
             promptRef.current = snapshot.prompt;
             composerTerminalContextsRef.current = [...snapshot.terminalContexts];
           },
-          writePrompt: (prompt) => setComposerDraftPrompt(composerDraftTarget, prompt),
+          writePrompt: (prompt) => {
+            setComposerDraftPrompt(composerDraftTarget, prompt);
+            if (followUpFanOutLineup !== null) {
+              useComposerDraftStore
+                .getState()
+                .setFanOutLineup(composerDraftTarget, followUpFanOutLineup);
+            }
+          },
           writeTerminalContexts: (contexts) =>
             setComposerDraftTerminalContexts(composerDraftTarget, [...contexts]),
           writeReviewComments: (comments) =>
