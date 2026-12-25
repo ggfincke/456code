@@ -4,8 +4,8 @@ use crate::{
 };
 use serde::Deserialize;
 use smithay_client_toolkit::{
-    compositor::{CompositorHandler, CompositorState},
-    delegate_compositor, delegate_layer, delegate_output, delegate_registry, delegate_shm,
+    compositor::{CompositorHandler, CompositorState, FrameCallbackData},
+    delegate_dispatch2, delegate_registry,
     output::{OutputHandler, OutputState},
     registry::{ProvidesRegistryState, RegistryState},
     shell::{
@@ -504,7 +504,7 @@ impl Feedback {
                 && index == driver
                 && (flashing || progress.is_some_and(|p| p < 1.))
             {
-                surface.frame(qh, surface.clone());
+                surface.frame(qh, FrameCallbackData(surface.clone()));
                 overlay.frame_pending = true;
             }
             surface.commit();
@@ -626,10 +626,7 @@ impl ProvidesRegistryState for Feedback {
     smithay_client_toolkit::registry_handlers!(OutputState);
 }
 delegate_registry!(Feedback);
-delegate_output!(Feedback);
-delegate_shm!(Feedback);
-delegate_layer!(Feedback);
-delegate_compositor!(Feedback);
+delegate_dispatch2!(Feedback);
 delegate_noop!(Feedback: ignore WlSubcompositor);
 delegate_noop!(Feedback: ignore WlSubsurface);
 delegate_noop!(Feedback: ignore WpViewporter);

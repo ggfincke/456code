@@ -520,7 +520,8 @@ const NODE_PTY_BUILD_SCRIPT = (linuxServerDir: string) =>
     `cd ${shellQuote(linuxServerDir)}`,
     `pkg_dir=$(node -p "require('node:path').dirname(require.resolve('node-pty/package.json'))")`,
     `cd "$pkg_dir"`,
-    "npx --yes node-gyp rebuild",
+    // 12.x is the last line whose engines cover the server's whole range (22.16, 23.11, 24.10).
+    "npx --yes node-gyp@12.4.0 rebuild",
     `node -e 'require("node-pty")'`,
   ].join("\n");
 

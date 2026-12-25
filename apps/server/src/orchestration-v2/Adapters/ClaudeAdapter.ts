@@ -3043,7 +3043,7 @@ const CLAUDE_PLAN_AUTO_ALLOW_T3_ORCHESTRATION_TOOLS: ReadonlySet<string> = new S
   "mcp__t3-code__t3_thread_read",
 ]);
 
-// Runtime callback fields forwarded by @anthropic-ai/claude-agent-sdk 0.3.321 but omitted from sdk.d.ts.
+// Runtime callback fields forwarded by @anthropic-ai/claude-agent-sdk 0.3.354 but omitted from sdk.d.ts.
 type ClaudeRuntimeCanUseToolOptions = Parameters<CanUseTool>[2] & {
   readonly requiresUserInteraction?: unknown;
   readonly serverPolicyAskOnly?: unknown;

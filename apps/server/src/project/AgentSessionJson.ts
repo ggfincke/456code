@@ -2,8 +2,7 @@ import * as Schema from "effect/Schema";
 import * as SchemaAST from "effect/SchemaAST";
 import { none, type Many } from "stream-chain/defs.js";
 import { Assembler } from "stream-json/core/assembler.js";
-import * as StreamJson from "stream-json/core/parser.js";
-import type { ParserOptions, Token } from "stream-json/core/parser.js";
+import { jsonParser, type Token } from "stream-json/core/parser.js";
 
 type JsonPath = ReadonlyArray<string | number | null>;
 
@@ -55,13 +54,10 @@ export function createTranscriptJsonReader(
     readonly onTopLevelString?: (key: string, value: string) => void;
   },
 ) {
-  // 3.6.0 omits the synchronous tokenizer from types; parser() adds an unnecessary async generator.
-  const { jsonParser } = StreamJson as typeof StreamJson & {
-    jsonParser: (
-      options: ParserOptions,
-    ) => (input: string | typeof none) => Many<Token> | typeof none;
-  };
-  const tokenize = jsonParser({ packValues: false });
+  // The types omit the `none` that ends the input; parser() adds an unnecessary async generator.
+  const tokenize = jsonParser({ packValues: false }) as (
+    input: string | typeof none,
+  ) => Many<Token> | typeof none;
   const assembler = new Assembler();
   let key: string | null = null;
   let keySelected = false;

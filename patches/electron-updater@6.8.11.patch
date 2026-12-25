@@ -1,7 +1,7 @@
-diff --git a/out/electronHttpExecutor.js b/out/electronHttpExecutor.js
+diff --git i/out/electronHttpExecutor.js w/out/electronHttpExecutor.js
 index 0ae9e1126e1dc136977914ef1bfd46709fc9db1b..e6fb0b8aafda6ae0797d3127b5aa661b0d202ca5 100644
---- a/out/electronHttpExecutor.js
-+++ b/out/electronHttpExecutor.js
+--- i/out/electronHttpExecutor.js
++++ w/out/electronHttpExecutor.js
 @@ -3,7 +3,34 @@ Object.defineProperty(exports, "__esModule", { value: true });
  exports.ElectronHttpExecutor = exports.NET_SESSION_NAME = void 0;
  exports.getNetSession = getNetSession;
@@ -223,10 +223,10 @@ index 0ae9e1126e1dc136977914ef1bfd46709fc9db1b..e6fb0b8aafda6ae0797d3127b5aa661b
      addRedirectHandlers(request, options, reject, redirectCount, handler) {
          request.on("redirect", (statusCode, method, redirectUrl) => {
              // no way to modify request options, abort old and make a new one
-diff --git a/out/providers/GitHubProvider.js b/out/providers/GitHubProvider.js
+diff --git i/out/providers/GitHubProvider.js w/out/providers/GitHubProvider.js
 index e768d24e7a957caf32a4b8ca6c68cb50eb5865ee..a3de736059583743fda9e9a04e473278a6a90ecd 100644
---- a/out/providers/GitHubProvider.js
-+++ b/out/providers/GitHubProvider.js
+--- i/out/providers/GitHubProvider.js
++++ w/out/providers/GitHubProvider.js
 @@ -107,6 +107,32 @@ class GitHubProvider extends BaseGitHubProvider {
          catch (e) {
              throw (0, builder_util_runtime_1.newError)(`Cannot parse releases feed: ${e.stack || e.message},\nXML:\n${feedXml}`, "ERR_UPDATER_INVALID_RELEASE_FEED");

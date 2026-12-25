@@ -55,14 +55,14 @@
     "sync:repos": "node scripts/sync-reference-repos.ts"
   },
   "devDependencies": {
-    "@effect/tsgo": "0.76.2",
+    "@effect/tsgo": "0.78.0",
     "@shadcn/lint": "0.1.5",
     "@types/node": "catalog:",
-    "knip": "6.53.0",
+    "knip": "6.57.0",
     "vite-plus": "catalog:"
   },
   "engines": {
     "node": "26.15.1"
   },
-  "packageManager": "pnpm@12.26.0"
+  "packageManager": "pnpm@12.30.1"
 }

@@ -1,7 +1,7 @@
-diff --git a/lib/state.js b/lib/state.js
-index 0d9c9df..1279783 100644
---- a/lib/state.js
-+++ b/lib/state.js
+diff --git i/lib/state.js w/lib/state.js
+index 0b0362ee657ccd78fea3779d846fe17afcdb8618..8584a2f965a2ed16b6c109d9b6eef3c08e35410f 100644
+--- i/lib/state.js
++++ w/lib/state.js
 @@ -176,7 +176,6 @@
   */
  
@@ -26,10 +26,10 @@ index 0d9c9df..1279783 100644
 +   */
 +  function collectDefinitions(node) {
      if (node.type === 'definition' || node.type === 'footnoteDefinition') {
-       const map = node.type === 'definition' ? definitionById : footnoteById
        const id = String(node.identifier).toUpperCase()
-@@ -235,9 +243,11 @@ export function createState(tree, options) {
-         map.set(id, node)
+ 
+@@ -237,9 +245,11 @@ export function createState(tree, options) {
+         footnoteById.set(id, node)
        }
      }
 -  })

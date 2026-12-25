@@ -63,7 +63,7 @@
     "@t3tools/contracts": "workspace:*",
     "@t3tools/provider-core": "workspace:*",
     "@t3tools/shared": "workspace:*",
-    "diff": "8.0.3",
+    "diff": "8.0.4",
     "effect": "catalog:"
   },
   "devDependencies": {

@@ -1440,7 +1440,7 @@ export function createStageWorkspaceConfig(input: {
     packageExtensions: {
       ...STAGE_PACKAGE_EXTENSIONS,
       ...(input.cartographer
-        ? { "dependency-cruiser@18.2.0": { dependencies: { typescript: "6.0.3" } } }
+        ? { "dependency-cruiser@18.9.1": { dependencies: { typescript: "6.0.3" } } }
         : {}),
     },
   };
