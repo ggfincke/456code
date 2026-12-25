@@ -800,6 +800,7 @@ function commandThreadId(command: OrchestrationV2ServerCommand): ThreadId {
     case "thread.stop":
     case "thread.handoff.update":
     case "thread.link-origin.adopt":
+    case "thread.fan-out-hold.set":
     case "provider.switch":
       return command.threadId;
     case "delegated_task.request":
@@ -11713,6 +11714,37 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     },
   );
 
+  /** Records since when a fan-out waits for Start, which every thread list shows. */
+  const dispatchThreadFanOutHoldSet = Effect.fn("orchestrationV2.dispatch.threadFanOutHoldSet")(
+    function* (
+      command: Extract<
+        OrchestrationV2InternalCommand,
+        { readonly type: "thread.fan-out-hold.set" }
+      >,
+      events: Ref.Ref<Array<OrchestrationV2DomainEvent>>,
+    ) {
+      const { thread } = yield* projectionStore
+        .getThreadRecords(command.threadId, [])
+        .pipe(
+          Effect.mapError(
+            (cause) => new OrchestratorProjectionError({ threadId: command.threadId, cause }),
+          ),
+        );
+      if ((thread.fanOutHeldAt != null) === command.held) return;
+      const now = yield* DateTime.now;
+      yield* emit(
+        events,
+        command,
+      )({
+        type: "thread.metadata-updated",
+        threadId: command.threadId,
+        providerInstanceId: thread.providerInstanceId,
+        occurredAt: now,
+        payload: { ...thread, fanOutHeldAt: command.held ? DateTime.formatIso(now) : null },
+      });
+    },
+  );
+
   /** Moves a thread through a handoff to a linked environment; see the command. */
   const dispatchThreadHandoffUpdate = Effect.fn("orchestrationV2.dispatch.threadHandoffUpdate")(
     function* (
@@ -18683,6 +18715,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         break;
       case "thread.link-origin.adopt":
         yield* dispatchThreadLinkOriginAdopt(command, events);
+        break;
+      case "thread.fan-out-hold.set":
+        yield* dispatchThreadFanOutHoldSet(command, events);
         break;
       case "delegated_task.remote.complete":
         yield* dispatchRemoteDelegatedTaskComplete(command, events);

@@ -1,6 +1,12 @@
 // packages/client-runtime/src/proposedPlan.ts
 // latest proposed plan & implement-plan prompt helpers shared by web and mobile
-import type { OrchestrationV2PlanArtifact, PlanId, RunId } from "@t3tools/contracts";
+import type {
+  OrchestrationV2PlanArtifact,
+  PlanId,
+  ProviderInteractionMode,
+  RunId,
+} from "@t3tools/contracts";
+import { PLAN_IMPLEMENTATION_PROMPT_PREFIX } from "@t3tools/shared/planImplementation";
 import { proposedPlanTitle } from "@t3tools/shared/proposedPlanText";
 import * as DateTime from "effect/DateTime";
 
@@ -70,7 +76,16 @@ export function hasActionableProposedPlan(plan: LatestProposedPlanState | null):
   return plan?.status === "active";
 }
 
-export const PLAN_IMPLEMENTATION_PROMPT_PREFIX = "PLEASE IMPLEMENT THIS PLAN:\n";
+/** The latest plan while Plan is on, which is the one implementing would build. */
+export function readyProposedPlan(input: {
+  readonly projection: ThreadStructure | null | undefined;
+  readonly latestRunId: RunId | null | undefined;
+  readonly interactionMode: ProviderInteractionMode | null;
+}): LatestProposedPlanState | null {
+  if (input.interactionMode !== "plan") return null;
+  const plan = findLatestProposedPlan(input.projection ?? null, input.latestRunId);
+  return hasActionableProposedPlan(plan) ? plan : null;
+}
 
 export function buildPlanImplementationPrompt(planMarkdown: string): string {
   return `${PLAN_IMPLEMENTATION_PROMPT_PREFIX}${planMarkdown.trim()}`;

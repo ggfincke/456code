@@ -12,7 +12,6 @@ import { mSource, msg } from "gt-react";
 import type { MessageResolver } from "./i18n/messages";
 
 export {
-  PLAN_IMPLEMENTATION_PROMPT_PREFIX,
   buildPlanImplementationPrompt,
   buildPlanImplementationThreadTitle,
 } from "@t3tools/client-runtime/proposed-plan";

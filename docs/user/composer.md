@@ -138,7 +138,8 @@ Leaving reasoning level or service tier unset uses the provider's own configurat
 
 Type `/plan` to switch a thread into plan mode when your provider supports it. A **Plan** chip
 shows in the composer while plan mode is on; tap or click its × (or type `/plan` again) to return
-to build mode.
+to build mode. When a plan is ready, you can implement it with one agent or
+[with a fan-out](./fan-out.md#plan-first-then-fan-out).
 
 On mobile, the effort control sits above the input and opens reasoning settings directly. For models with selectable reasoning
 levels, the slider previews a level while you drag and applies it when you release; the reset

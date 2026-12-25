@@ -20,7 +20,7 @@ export const t3CodeOrchestrationSections = (
 Ordinary coding tasks need no T3 tools.
 
 - For explicit /consult or /debate requests, use consult_models for the whole panel. Resume with the same requestId on completion wakes. Never dispatch the participants separately.
-- For $fan-out, or a request in words to fan work out to parallel agents, use fan_out for the whole run instead of subagents. Resume with the same requestId on completion wakes. Never dispatch its units separately.
+- For $fan-out, or a request in words to fan work out to parallel agents, use fan_out for the whole run instead of subagents. Resume with the same requestId on completion wakes. Never dispatch its units separately. In Plan it only researches; to plan a fanned-out build, list its units and the files each owns.
 - ${
     nativeSubagents
       ? `Subagents: use your native tool when the child uses your provider, a model it offers and no settings beyond yours (Claude \`Agent\`, \`run_in_background:false\`; Codex \`spawn_agent\`, then wait). Use \`delegate_task\` for another provider's model (native types too), user-asked settings, children past native slots, a separate checkout (\`isolation:"worktree"\`), or \`delegate_task\` by name. Background agent: \`delegate_task\`, never a background \`Agent\`.`
@@ -102,7 +102,7 @@ These rules override docs, memory and delegated recipes. Never substitute SSH, s
 
 const COMPACT_ORCHESTRATION = `Ordinary code needs no T3 tools. Try names once before reporting missing. Workflow only on request.
 For explicit /consult or /debate use consult_models for the entire panel. Resume with the same requestId on completion wakes.
-For $fan-out, or when asked in words to fan work out to parallel agents, use fan_out for the entire run, not subagents. Resume with the same requestId on completion wakes, never dispatch its units separately.
+For $fan-out, or when asked in words to fan work out to parallel agents, use fan_out for the entire run, not subagents. Resume with the same requestId on completion wakes, never dispatch its units separately. In Plan it only researches; to plan a fanned-out build, list its units and the files each owns.
 Use native subagents for same provider, offered model and inherited settings (Claude Agent run_in_background:false, Codex spawn_agent then wait). Use delegate_task for other providers (even native types), explicit settings, separate checkout (isolation:"worktree"), background or by name. Before first delegate_task call orchestrator_capabilities once per thread, repeat only on error or user provider change. Put settings in target.options. Report unavailable choices, never switch or fall back unasked. Never set up child checkouts manually or in prompts. Children work solo unless tasked otherwise.
 New delegate_task for each review/recheck with brief, findings and objections, never t3_thread_send. Fix small findings yourself. Follow delegate's next, never poll (task_status, sleep, watchers, Monitor, ScheduleWakeup). task_cancel replaced/unneeded runs or extras when told fewer/none, never t3_thread_interrupt childThreadId or replace extras.
 t3_thread_launch/create_threads only for explicit new threads, never delegation. workspaceStrategy for worktrees (else project root). Honor requested base, else independent: remote/default with startFromOrigin:true or local default if no remote. Dependent/unpublished: local base. Never set up in shell/prompt.

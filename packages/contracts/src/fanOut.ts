@@ -157,6 +157,8 @@ export const FanOutUnitView = Schema.Struct({
   laneOf: Schema.optionalKey(TrimmedNonEmptyString),
   /** Someone picked this unit's model, so a new split leaves it alone. */
   pinned: Schema.optionalKey(Schema.Boolean),
+  /** Added under a hold the user has not lifted. The approved units go on without it. */
+  awaitsOk: Schema.optionalKey(Schema.Boolean),
   /** A check run by a model that also did some of the work, since no other was usable. */
   sameModel: Schema.Boolean,
   taskId: Schema.NullOr(NodeId),
@@ -177,6 +179,7 @@ export const FanOutHoldReason = Schema.Literals([
 ]);
 export type FanOutHoldReason = typeof FanOutHoldReason.Type;
 
+/** `held` means some units wait for the user's OK. The ones approved before them go on. */
 export const FanOutRunStatus = Schema.Literals(["held", "running", "settled", "stopped"]);
 export type FanOutRunStatus = typeof FanOutRunStatus.Type;
 
@@ -186,8 +189,12 @@ export const FanOutRunView = Schema.Struct({
   messageId: Schema.NullOr(MessageId),
   status: FanOutRunStatus,
   hold: Schema.NullOr(FanOutHoldReason),
+  /** Started while Plan was on, so its units only ever read. Absent on every run that can build. */
+  research: Schema.optionalKey(Schema.Boolean),
+  /** Approved units found Plan on when their turn came. Start turns Plan off and launches them. */
+  pausedByPlan: Schema.optionalKey(Schema.Boolean),
   lineup: FanOutLineup,
-  /** Work units at launch; the run holds as `growing` once it passes double this. */
+  /** Work units at launch; units that take the run past double this wait as `growing`. */
   launchedUnits: NonNegativeInt,
   units: Schema.Array(FanOutUnitView),
   createdAt: Schema.String,
@@ -206,7 +213,7 @@ export const FanOutSubscribeInput = Schema.Struct({ threadId: ThreadId });
 export type FanOutSubscribeInput = typeof FanOutSubscribeInput.Type;
 
 export const FanOutAction = Schema.Union([
-  /** Launches a held run, or lets a growing one go on. */
+  /** Launches the units a run holds. Where they build and Plan is on, turns Plan off first. */
   Schema.Struct({ type: Schema.Literal("start") }),
   /** Cancels every unfinished unit and ends the run. */
   Schema.Struct({ type: Schema.Literal("stop") }),

@@ -4389,6 +4389,14 @@ export default function ChatView(props: ChatViewProps) {
                   // A fork would promote the side chat.
                   {...(embedded ? {} : { onForkFromRun: onForkFromRunStable })}
                   {...(crossCheck.available ? { onCrossCheckRun: openCrossCheckForRunStable } : {})}
+                  actionablePlan={
+                    activeProposedPlan !== null && hasActionableProposedPlan(activeProposedPlan)
+                      ? {
+                          id: activeProposedPlan.id,
+                          onImplementInNewThread: onImplementPlanInNewThreadStable,
+                        }
+                      : null
+                  }
                   onOpenThread={onOpenRelatedThreadStable}
                   subagentRequests={subagentRequests}
                   parentThreadLink={parentThreadLink}
@@ -4660,7 +4668,6 @@ export default function ChatView(props: ChatViewProps) {
                                 onSteerNextQueuedMessage={steerNextQueuedMessageStable}
                                 onResume={onComposerResumeStable}
                                 onInterrupt={onInterruptStable}
-                                onImplementPlanInNewThread={onImplementPlanInNewThreadStable}
                                 onSelectActivePendingUserInputOption={
                                   onSelectActivePendingUserInputOptionStable
                                 }

@@ -151,6 +151,24 @@ export const neverLaunched = (unit: FanOutUnit) =>
 export const isUnstopped = (unit: FanOutUnit) =>
   unit.status === "out_of_usage" && unit.childStop !== "done";
 
+/** Waits for the user's OK, so the lead or the user can still replace or drop it. */
+export const isHeldBack = (unit: FanOutUnit) => unit.awaitsOk && neverLaunched(unit);
+
+/** What growth is measured in. A unit that declined did nothing, so its replacement is not growth. */
+export const countedUnits = (run: FanOutRun) =>
+  workUnits(run).filter((unit) => unit.status !== "refused");
+
+/** Changes the project, so it cannot run while Plan is on. Reviews and lanes only read. */
+export const isBuildUnit = (run: FanOutRun, unit: FanOutUnit) =>
+  run.research !== true && unit.kind === "work" && !isLane(unit);
+
+/** The run with the status its units add up to. A hold lasts as long as a unit waits under it. */
+export const withStatus = (run: FanOutRun): FanOutRun => {
+  if (run.status === "stopped") return run;
+  if (run.units.some(isHeldBack)) return { ...run, status: "held" };
+  return { ...run, status: run.units.some(isUnsettled) ? "running" : "settled", hold: null };
+};
+
 const rankedModels = (lineup: FanOutLineup, kind: FanOutUnit["kind"]) =>
   kind === "work"
     ? lineup.workers
@@ -564,21 +582,17 @@ export function withPlannedChecks(run: FanOutRun): FanOutRun {
   if (!run.lineup.crossCheck.enabled) return run;
   const { checks } = FAN_OUT_LEVELS[run.lineup.aggression];
   const work = workUnits(run);
-  const allSettled = !work.some(isUnsettled);
+  // Units still waiting for an OK may never run, so finished work does not wait for them.
+  const allSettled = !work.some((unit) => isUnsettled(unit) && !isHeldBack(unit));
   const unplanned = work.filter((unit) => unit.status === "completed" && !unit.checkPlanned);
-  const due =
-    checks === "risky"
-      ? unplanned.filter((unit) => unit.risky)
-      : checks !== "batched" || allSettled
-        ? unplanned
-        : [];
-  if (due.length === 0) return run;
   const groups =
     checks === "batched"
-      ? [...Map.groupBy(due, modelKey).values()].flatMap((units) =>
-          chunksOf(units, BATCHED_CHECK_UNITS),
-        )
-      : due.map((unit) => [unit]);
+      ? [...Map.groupBy(unplanned, modelKey).values()]
+          .flatMap((units) => chunksOf(units, BATCHED_CHECK_UNITS))
+          .filter((units) => allSettled || units.length === BATCHED_CHECK_UNITS)
+      : unplanned.filter((unit) => checks !== "risky" || unit.risky).map((unit) => [unit]);
+  const due = groups.flat();
+  if (due.length === 0) return run;
   let next: FanOutRun = {
     ...run,
     units: run.units.map((unit) => (due.includes(unit) ? { ...unit, checkPlanned: true } : unit)),
@@ -639,6 +653,7 @@ const unitView = (run: FanOutRun, unit: FanOutUnit): FanOutUnitView => ({
   covers: unit.covers,
   ...(unit.laneOf === undefined ? {} : { laneOf: unit.laneOf }),
   ...(unit.pinned ? { pinned: true } : {}),
+  ...(isHeldBack(unit) ? { awaitsOk: true } : {}),
   sameModel: unit.sameModel,
   taskId: unit.taskId,
   childThreadId: unit.childThreadId,
@@ -653,6 +668,8 @@ export const runView = (run: FanOutRun): FanOutRunView => ({
   messageId: run.messageId,
   status: run.status,
   hold: run.hold,
+  ...(run.research === true ? { research: true } : {}),
+  ...(run.pausedByPlan === true ? { pausedByPlan: true } : {}),
   lineup: run.lineup,
   launchedUnits: run.launchedUnits,
   units: run.units.map((unit) => unitView(run, unit)),

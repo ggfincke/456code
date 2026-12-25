@@ -50,6 +50,7 @@ export const ProposedPlanCard = memo(function ProposedPlanCard({
   workspaceRoot,
   findActive = false,
   citationSource,
+  onImplementInNewThread,
 }: {
   planMarkdown: string;
   environmentId: EnvironmentId;
@@ -58,6 +59,8 @@ export const ProposedPlanCard = memo(function ProposedPlanCard({
   workspaceRoot: string | undefined;
   findActive?: boolean;
   citationSource?: Omit<ComponentProps<typeof AssistantCitationSource>, "children">;
+  /** Absent once the plan was implemented or replaced. */
+  onImplementInNewThread?: (() => void) | undefined;
 }) {
   const gt = useGT();
   const messages = useMessages();
@@ -205,6 +208,11 @@ export const ProposedPlanCard = memo(function ProposedPlanCard({
             <EllipsisIcon aria-hidden="true" className="size-4" />
           </MenuTrigger>
           <MenuPopup align="end">
+            {onImplementInNewThread ? (
+              <MenuItem onClick={onImplementInNewThread}>
+                <T>Implement in a new thread</T>
+              </MenuItem>
+            ) : null}
             <MenuItem onClick={handleCopyPlan}>
               {isCopied ? gt`Copied!` : gt`Copy to clipboard`}
             </MenuItem>

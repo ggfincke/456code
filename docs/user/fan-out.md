@@ -36,11 +36,25 @@ Choose **+ Lane** on a unit's row while it is waiting or running, or ask for one
 | Level          | What it covers                                                     | How cross-checks run                             |
 | -------------- | ------------------------------------------------------------------ | ------------------------------------------------ |
 | **Light**      | The main parts, in a few big units                                 | Only units where a mistake would be costly       |
-| **Normal**     | Every part of the job, in one pass                                 | In groups, once the work is done                 |
+| **Normal**     | Every part of the job, in one pass                                 | In groups of up to five, as work finishes        |
 | **Aggressive** | Edge cases and nearby code too, in small units, with a second pass | Each unit on its own                             |
 | **Max**        | Every angle, with more passes until one finds nothing new          | Each unit on its own, plus how they fit together |
 
+On **Aggressive** and **Max**, the agent adds the next piece of the job as units finish. On **Light** and **Normal**, it adds units only when you ask.
+
 A higher level uses more agents and more usage. It never widens the job: problems outside it are reported, not fixed.
+
+## Plan first, then fan out
+
+While [Plan mode](./composer.md) is on, a fan-out only researches: its agents read and report instead of editing.
+
+When the plan is ready, the button that implements it has two halves. The arrow implements the plan with the thread's own agent. The split icon implements it with a fan-out, using your aggression level from Settings and the models you last sent. That one press approves the plan, how it is split and the models, so agents start right away. On mobile, the button is on the plan itself.
+
+To pick other models first, type `$fan-out` and nothing else, then change the lineup in the chip and send.
+
+If you want a say in the split, ask for a plan that will be built with a fan-out, and the plan lists its units.
+
+If Plan is turned back on during a build, running units finish and the rest pause. **Start** on the card turns Plan off and goes on.
 
 ## Follow the run
 
@@ -56,13 +70,15 @@ Units use the lead thread's [permission mode](./permission-modes.md). The card m
 
 ## When it waits for your OK
 
-A run holds until you choose **Start** on the card when:
+Units wait until you choose **Start** on the card when:
 
 - **Review split before launch** is on.
 - The job could reasonably be split another way.
-- It would act on an audit you haven't approved.
-- It would open a branch or pull request per unit.
-- It grew past double its first split. Units already running keep going.
+- The run would act on an audit you haven't approved.
+- The run would open a branch or pull request per unit.
+- They take the run past double its first split. Units that declined the work don't count.
+
+Only the units that need your OK wait. The ones approved before them go on, and the thread shows that it needs you.
 
 To change a split that hasn't started, tell the agent what to change and the card updates. Choose **Discard** to drop the units that wait for your OK. It does not ask first. Finished, running and already approved units are not affected. If no others are left, the fan-out ends.
 

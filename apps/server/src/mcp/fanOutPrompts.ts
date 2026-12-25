@@ -11,6 +11,7 @@ import { describeFanOutLineup, FAN_OUT_LEVELS, fanOutRules } from "@t3tools/shar
 import type { FanOutRun, FanOutUnit } from "../persistence/FanOutRuns.ts";
 import {
   clip,
+  isHeldBack,
   isLane,
   isUnsettled,
   modelLeft,
@@ -47,6 +48,8 @@ function handoffNote(unit: FanOutUnit): string {
 
 const WORKER_RULES =
   "You are one of several agents working on parts of the same job. Do only this task, and only in the files it gives you: report related problems elsewhere instead of fixing them. Do not commit, push, open pull requests or start other agents, whatever the task above says about them; the agent that gave you this does that. If the task only asks for findings, change nothing.";
+const RESEARCH_RULES =
+  "Plan is on for the agent that gave you this, so this task is read-only: do not edit files or run anything that changes state. Return what you found, with file, line and the evidence you saw, and say what you could not check. If the task asks for changes, say how you would make them instead.";
 const SHARED_CHECKOUT =
   " Other agents are editing this same checkout right now: never run git stash, checkout, restore, reset or clean, and format only the files you own, never the whole repository.";
 
@@ -76,6 +79,7 @@ export function unitPrompt(run: FanOutRun, unit: FanOutUnit): string {
     const target = run.units.find((other) => other.id === unit.laneOf);
     return `Give your own take on the task below.\n\n${LANE_RULES}\n\nThe task:\n\n${target?.task ?? unit.title}`;
   }
+  if (unit.kind === "work" && run.research === true) return `${unit.task}\n\n${RESEARCH_RULES}`;
   if (unit.kind === "work")
     return `${handoffNote(unit)}${unit.task}\n\n${WORKER_RULES}${unit.isolation === "shared" ? SHARED_CHECKOUT : ""}`;
   if (unit.kind === "final") {
@@ -194,6 +198,35 @@ export const awaitsFinalReview = (run: FanOutRun): boolean => {
   return workUnits(run).some((unit) => unit.status === "completed" && !covered.has(unit.id));
 };
 
+/** What the level lets the lead add while other units still work. */
+function whileWorking(run: FanOutRun): ReadonlyArray<string> {
+  const { checks } = FAN_OUT_LEVELS[run.lineup.aggression];
+  return [
+    checks === "each" || checks === "each-and-together"
+      ? `If what finished opens up the next independent piece of this job, add it now with ${call(run, "add")} instead of waiting for the rest.`
+      : "Add units only if the user asks.",
+    ...(run.research !== true && run.lineup.crossCheck.enabled
+      ? ["Do not edit a file a unit changed until that unit's check is in."]
+      : []),
+  ];
+}
+
+/** Why a unit the user approved is not running, when Plan is the reason. */
+const planPause = (run: FanOutRun): ReadonlyArray<string> =>
+  run.pausedByPlan === true
+    ? [
+        `Plan is on, so the units that build are paused. Tell the user in one line that Start on the card turns Plan off and goes on. Do not start them another way, do that work yourself or call ${call(run, "resume")} for them. To research a plan meanwhile, start a new fan-out with ${NEW_REQUEST_ID}.`,
+      ]
+    : [];
+
+/** Keeps a lead from building with agents that can only read. */
+const researchOnly = (run: FanOutRun): ReadonlyArray<string> =>
+  run.research === true
+    ? [
+        `This fan-out was started while Plan was on, so its agents only read. Use what they find in your plan. If the user asked for the build to be fanned out, end the plan with its build units and the files each owns. Never build with this fan-out: a fanned-out build is a new fan-out, once the user has approved the plan.`,
+      ]
+    : [];
+
 function nextInstruction(run: FanOutRun): string {
   if (run.status === "stopped") {
     return !run.units.every(neverLaunched)
@@ -201,16 +234,35 @@ function nextInstruction(run: FanOutRun): string {
       : `The user discarded this split before anything ran. Launch nothing for it. If they ask for another split in a later turn, start it with ${NEW_REQUEST_ID}.`;
   }
   const running = run.units.filter((unit) => unit.status === "running");
-  if (run.status === "held") {
+  const heldBack = run.units.filter(isHeldBack);
+  const goesOn = run.units.some((unit) => isUnsettled(unit) && !isHeldBack(unit));
+  if (heldBack.length > 0) {
+    const all = heldBack.length === run.units.length;
+    const held = `${all ? "This fan-out waits" : `${named(heldBack)} ${heldBack.length === 1 ? "waits" : "wait"}`} for ${HOLDS[run.hold ?? "review_requested"]}. Tell the user that in one line${goesOn ? "" : " and end your turn"}. They start it from the card, which wakes this thread. Do not start it another way. If they ask for a different split, call ${call(run, "start")} again with the full new list of units; never open a second fan-out for it.`;
     return [
-      `This fan-out waits for ${HOLDS[run.hold ?? "review_requested"]}. Tell the user that in one line and end your turn. They start it from the card, which wakes this thread. Do not start it another way. If they ask for a different split, call ${call(run, "start")} again with the full new list of units; never open a second fan-out for it.`,
-      ...(running.length === 0 ? [] : ["Units already running go on."]),
+      held,
+      ...(goesOn
+        ? [
+            `The other units were approved and go on. Completion wakes this thread; then call ${call(run, "resume")}. Do not poll. End your turn when no other work is left.`,
+          ]
+        : []),
+      ...planPause(run),
+      ...researchOnly(run),
       ...openQuestions(run),
       ...declinedHint(run),
       ...problems(run),
     ].join(" ");
   }
-  if (run.units.some(isUnsettled)) {
+  if (run.pausedByPlan === true && running.length === 0) {
+    return [
+      ...planPause(run),
+      "End your turn.",
+      ...openQuestions(run),
+      ...declinedHint(run),
+      ...problems(run),
+    ].join(" ");
+  }
+  if (goesOn) {
     const live = running.some((unit) => unit.error === null && !isStopping(unit));
     const waking = live
       ? "Units are still working. Completion wakes this thread"
@@ -225,6 +277,9 @@ function nextInstruction(run: FanOutRun): string {
               ? "An agent out of usage could not be stopped, so its next model cannot start. It may go on once its usage is back, and finishing would wake this thread."
               : "No unit is running, so nothing wakes this thread."
           } Call ${call(run, "resume")} once more. If that changes nothing, tell the user and end your turn.`,
+      ...planPause(run),
+      ...whileWorking(run),
+      ...researchOnly(run),
       ...openQuestions(run),
       ...declinedHint(run),
       ...problems(run),
@@ -241,7 +296,10 @@ function nextInstruction(run: FanOutRun): string {
       : [];
   const takes = run.units.filter((unit) => isLane(unit) && unit.status === "completed");
   return [
-    "Every unit has settled. Verify before you trust: read the diffs and confirm each finding yourself. Fix what is real if the job asked for changes; if it asked only for a review or an audit, report it instead.",
+    run.research === true
+      ? "Every unit has settled. Verify before you trust: confirm each finding in the code yourself."
+      : "Every unit has settled. Verify before you trust: read the diffs and confirm each finding yourself. Fix what is real if the job asked for changes; if it asked only for a review or an audit, report it instead.",
+    ...researchOnly(run),
     ...declinedHint(run),
     ...(unscored.length === 0
       ? []
@@ -278,7 +336,9 @@ function nextInstruction(run: FanOutRun): string {
             : "Units with a `worktreePath` left their changes there uncommitted. Commit, push or open pull requests from those checkouts yourself, once the user has said so.",
         ]
       : []),
-    "Run the project's checks once at the end and report results per unit.",
+    run.research === true
+      ? "Report results per unit."
+      : "Run the project's checks once at the end and report results per unit.",
   ].join(" ");
 }
 

@@ -9,6 +9,7 @@ import { BotIcon, PencilRulerIcon } from "lucide-react";
 import { T, useGT, useMessages } from "gt-react";
 import { type ComponentProps, memo, use, useId, useRef, useState } from "react";
 
+import type { PlanFanOut } from "../../fincke/PlanImplementButtons";
 import { PlanModeChip } from "../../fincke/PlanModeChip";
 import { useFinckeOcean } from "../../fincke/useFinckeOcean";
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
@@ -260,7 +261,6 @@ export function ComposerPermissionsSection(props: {
 }
 
 export const ComposerFooterPrimaryActions = memo(function ComposerFooterPrimaryActions(props: {
-  compact: boolean;
   canOperateThread: boolean;
   isPreparingWorktree: boolean;
   isRunning: boolean;
@@ -271,6 +271,8 @@ export const ComposerFooterPrimaryActions = memo(function ComposerFooterPrimaryA
   alternateShortcutLabel: string | null;
   stopShortcutLabel?: string | null;
   showPlanFollowUpPrompt: boolean;
+  planFanOut: PlanFanOut | null;
+  draftFansOutPlan: boolean;
   promptHasText: boolean;
   isSendBusy: boolean;
   isSendHeld?: boolean;
@@ -283,7 +285,7 @@ export const ComposerFooterPrimaryActions = memo(function ComposerFooterPrimaryA
   onSubmitMessage: React.MouseEventHandler<HTMLButtonElement>;
   onResume: () => void;
   onInterrupt: () => void;
-  onImplementPlanInNewThread: () => void;
+  onFanOutPlan: () => void;
   stopRef: React.Ref<ComposerStopHandle | null>;
   compactBeforeSendTokens: number | null;
   hideCompactToggle: boolean;
@@ -293,7 +295,6 @@ export const ComposerFooterPrimaryActions = memo(function ComposerFooterPrimaryA
   return (
     <>
       <ComposerPrimaryActions
-        compact={props.compact}
         canOperateThread={props.canOperateThread}
         isRunning={props.isRunning}
         canInterrupt={props.canInterrupt}
@@ -303,6 +304,8 @@ export const ComposerFooterPrimaryActions = memo(function ComposerFooterPrimaryA
         alternateShortcutLabel={props.alternateShortcutLabel}
         stopShortcutLabel={props.stopShortcutLabel ?? null}
         showPlanFollowUpPrompt={props.showPlanFollowUpPrompt}
+        planFanOut={props.planFanOut}
+        draftFansOutPlan={props.draftFansOutPlan}
         promptHasText={props.promptHasText}
         isSendBusy={props.isSendBusy}
         isSendHeld={props.isSendHeld ?? false}
@@ -316,7 +319,7 @@ export const ComposerFooterPrimaryActions = memo(function ComposerFooterPrimaryA
         onSubmitMessage={props.onSubmitMessage}
         onResume={props.onResume}
         onInterrupt={props.onInterrupt}
-        onImplementPlanInNewThread={props.onImplementPlanInNewThread}
+        onFanOutPlan={props.onFanOutPlan}
         stopRef={props.stopRef}
         compactBeforeSendTokens={props.compactBeforeSendTokens}
         hideCompactToggle={props.hideCompactToggle}

@@ -14,7 +14,7 @@ import { View } from "react-native";
 import { AppText as Text } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
 import * as Dialog from "../../components/ui/Dialog";
-import { ImplementPlanButton } from "../../fincke/implement-plan";
+import { ImplementPlanButtons } from "../../fincke/implement-plan";
 import { projectEnvironment } from "../../state/projects";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { CopyTextButton } from "./CopyTextButton";
@@ -70,7 +70,7 @@ export function ProposedPlanCard(props: {
       </View>
       {props.renderMarkdown(stripDisplayedPlanMarkdown(props.markdown))}
       <View className="flex-row gap-2">
-        <ImplementPlanButton planId={props.planId} />
+        <ImplementPlanButtons planId={props.planId} />
         <Button
           label={saving ? gt`Saving...` : gt`Save to workspace`}
           tone="secondary"

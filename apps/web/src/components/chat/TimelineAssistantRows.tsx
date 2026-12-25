@@ -386,6 +386,10 @@ export function ProposedPlanTimelineRow({
   row: Extract<TimelineRow, { kind: "proposed-plan" }>;
 }) {
   const ctx = use(TimelineRowCtx);
+  const actionable =
+    ctx.canOperateThread && ctx.actionablePlan?.id === row.proposedPlan.id
+      ? ctx.actionablePlan
+      : null;
 
   return (
     <div className="min-w-0 px-1 py-0.5">
@@ -403,6 +407,7 @@ export function ProposedPlanTimelineRow({
           request: ctx.citationRequest,
           listRef: ctx.listRef,
         }}
+        onImplementInNewThread={actionable?.onImplementInNewThread}
       />
     </div>
   );

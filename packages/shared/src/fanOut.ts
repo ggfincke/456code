@@ -14,12 +14,13 @@ import {
   type ServerSettings,
 } from "@t3tools/contracts";
 
+import { PLAN_IMPLEMENTATION_PROMPT_PREFIX } from "./planImplementation.ts";
 import { exhaustedUsageWindow } from "./usageLimits.ts";
 
 interface FanOutLevel {
   /** Units running at once; the rest wait, where their model can still change. */
   readonly concurrency: number;
-  /** Which finished work gets a cross-check, and how it is grouped. */
+  /** Which finished work gets a cross-check, and how it is grouped. `batched` is fives as they finish. */
   readonly checks: "risky" | "batched" | "each" | "each-and-together";
   /** What the lead is told about splitting and covering the job. */
   readonly guidance: string;
@@ -30,29 +31,29 @@ export const FAN_OUT_LEVELS: Record<FanOutAggression, FanOutLevel> = {
     concurrency: 4,
     checks: "risky",
     guidance:
-      "Light: cover the main parts and the obvious problems. A few big units, one pass. Mark only units where a mistake is costly as risky.",
+      "Light: cover the main parts and the obvious problems. A few big units, one pass. Mark only units where a mistake is costly as risky. Add units later only if the user asks.",
   },
   normal: {
     concurrency: 8,
     checks: "batched",
     guidance:
-      "Normal: cover every part of the job, on each surface it names or clearly includes. One unit per real chunk of work, one pass, then fixes.",
+      "Normal: cover every part of the job, on each surface it names or clearly includes. One unit per real chunk of work, one pass, then fixes. Add units later only if the user asks.",
   },
   aggressive: {
     concurrency: 16,
     checks: "each",
     guidance:
-      "Aggressive: go wide inside the job. Also cover the code behind it, edge cases and the same problem in its neighbors. Small, specific units. After the first pass, add units for anything thin or missed.",
+      "Aggressive: go wide inside the job. Also cover the code behind it, edge cases and the same problem in its neighbors. Small, specific units. As units finish, add the next independent piece and anything thin or missed, without waiting for the rest.",
   },
   max: {
     concurrency: 24,
     checks: "each-and-together",
     guidance:
-      "Max: cover every angle of the job, such as speed, accessibility, sync and old data. Smallest useful units. A lane can help on a really hard one; most need none. Keep adding passes until one finds nothing new.",
+      "Max: cover every angle of the job, such as speed, accessibility, sync and old data. Smallest useful units. A lane can help on a really hard one; most need none. As units finish, add the next independent piece without waiting for the rest, and keep adding passes until one finds nothing new.",
   },
 };
 
-/** Past this multiple of the launched units, a run holds for the user instead of growing on. */
+/** Units that take a run past this multiple of the launched ones wait for the user's OK. */
 export const FAN_OUT_GROWTH_LIMIT = 2;
 
 export interface FanOutModelSource {
@@ -261,6 +262,10 @@ const WORKTREE_RULE =
   'Use isolation "worktree" only if the user asked for worktrees or a PR per unit.';
 const HOLD_RULE =
   "Set hold, on start and on add, when the split is a real judgment call, when units would change things based on an audit the user has not approved, or when they would open a branch or PR per unit.";
+const PLAN_RULE =
+  "While Plan is on, units only read, so fan out the research for the plan, not the build. If the user asked for the build to be fanned out, end the plan with its build units and the files each owns.";
+const APPROVED_RULE =
+  "The user approved this plan, its split and these models by sending it. If the plan lists build units, use those; otherwise split it yourself. State the split in one line per unit and start at once, without `hold`.";
 const REPORT_RULE =
   "If the user asked for changes, fix what is real. If they asked for an audit, review or ideas, report it and change nothing until they say so.";
 
@@ -283,6 +288,7 @@ export const fanOutRules = (aggression: FanOutAggression): string =>
 /** What the lead's provider gets in place of a leading fan-out chip. */
 export function fanOutRequest(record: FanOutContextRecord, note: string): string {
   const { lineup, contextId: requestId } = record;
+  const approved = note.trimStart().startsWith(PLAN_IMPLEMENTATION_PROMPT_PREFIX);
   return [
     note.trim() || "Fan out the work we have been discussing.",
     `The user asked for a fan-out. Split the job above into independent units and run them with the fan_out tool. Call it with ${JSON.stringify({ mode: "start", requestId })} plus your units. Use tool search if necessary. If it is unavailable, explain and stop.`,
@@ -290,7 +296,8 @@ export function fanOutRequest(record: FanOutContextRecord, note: string): string
     LEVEL_RULE,
     `The user's lineup: ${describeFanOutLineup(lineup)} ${MODEL_RULE} ${LANE_RULE} Do not launch reviewers yourself or use other agent tools for this.`,
     `${UNIT_RULE} ${ONE_UNIT_RULE} ${WORKTREE_RULE}`,
-    `State the split in one line per unit, then start. ${HOLD_RULE}`,
+    approved ? APPROVED_RULE : `State the split in one line per unit, then start. ${HOLD_RULE}`,
+    ...(approved ? [] : [PLAN_RULE]),
     REPORT_RULE,
     "Follow the tool's next instruction. While units run, end your turn. Never poll. Do not trust reports: check the diffs and each finding yourself, run the project's checks once at the end, and report results per unit with anything that failed, was refused or went unchecked.",
   ].join("\n\n");

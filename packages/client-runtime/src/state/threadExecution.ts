@@ -551,6 +551,7 @@ export function deriveThreadStructureRuntime(
       activeProviderThreadId: projection.thread.activeProviderThreadId,
       runs: projection.runs,
       pullRequests: projection.thread.pullRequests,
+      fanOutHeldAt: projection.thread.fanOutHeldAt,
     }),
   );
   // A pull request watch can hold a thread that never ran.
@@ -959,6 +960,7 @@ export function deriveThreadPendingBackgroundTasks(
     hasActiveRun: false,
     runs: projection.runs,
     pullRequests: projection.thread.pullRequests,
+    fanOutHeldAt: projection.thread.fanOutHeldAt,
   });
 }
 

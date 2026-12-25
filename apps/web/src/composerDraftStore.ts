@@ -5010,15 +5010,28 @@ export function subscribeComposerDraftModelReconciliation(input: {
   const matchesAtom = Atom.make((get) => {
     const state = get(draftsAtom);
     const threadKeys = get(threadKeysAtom);
-    const matches: Array<readonly [string, ComposerThreadDraftState]> = [];
+    const matches: Array<{
+      readonly key: string;
+      readonly draft: ComposerThreadDraftState;
+      readonly model: boolean;
+      readonly mode: boolean;
+    }> = [];
     for (const [key, draft] of Object.entries(state.draftsByThreadKey)) {
       // Local drafts can materialize a shell before their first turn is submitted.
-      if (state.draftThreadsByThreadKey[key] || draft.activeProvider === null) continue;
+      if (state.draftThreadsByThreadKey[key]) continue;
       const ref = parseScopedThreadKey(key);
-      const pick = draft.modelSelectionByProvider[draft.activeProvider];
-      if (!ref || !pick || !threadKeys.has(key)) continue;
+      const pick = draft.activeProvider && draft.modelSelectionByProvider[draft.activeProvider];
+      if (!ref || (!pick && draft.interactionMode === null) || !threadKeys.has(key)) continue;
       const thread = get(input.threadShellAtom(ref));
-      if (!thread || !draftModelPickMatchesThread(pick, thread.modelSelection)) continue;
+      if (!thread) continue;
+      const matchesThread = (
+        candidate: Pick<typeof thread, "modelSelection" | "interactionMode">,
+      ) => ({
+        model: !!pick && draftModelPickMatchesThread(pick, candidate.modelSelection),
+        mode: draft.interactionMode === candidate.interactionMode,
+      });
+      const shown = matchesThread(thread);
+      if (!shown.model && !shown.mode) continue;
       // The pick can match an old model while an earlier pick in flight still replaces it.
       if (get(input.pendingThreadIdsAtom(ref.environmentId)).has(ref.threadId)) continue;
       // Status and selection must come from the same emission; derived atoms can update apart.
@@ -5027,12 +5040,12 @@ export function subscribeComposerDraftModelReconciliation(input: {
       const authoritativeThread = Option.getOrNull(shell.snapshot)?.threads.find(
         (candidate) => candidate.id === ref.threadId,
       );
-      if (
-        authoritativeThread &&
-        draftModelPickMatchesThread(pick, authoritativeThread.modelSelection)
-      ) {
-        matches.push([key, draft]);
-      }
+      if (!authoritativeThread) continue;
+      const saved = matchesThread(authoritativeThread);
+      const model = shown.model && saved.model;
+      // A mode kept after it was sent would undo a later change made on another device.
+      const mode = shown.mode && saved.mode;
+      if (model || mode) matches.push({ key, draft, model, mode });
     }
     return matches;
   });
@@ -5042,14 +5055,17 @@ export function subscribeComposerDraftModelReconciliation(input: {
       if (matches.length === 0) return;
       composerDraftStore.setState((state) => {
         const drafts = { ...state.draftsByThreadKey };
-        for (const [key, matchedDraft] of matches) {
+        for (const { key, draft: matchedDraft, model, mode } of matches) {
           if (drafts[key] !== matchedDraft) continue;
-          const {
-            modelSelectionExplicit: _explicit,
-            modelOptionsByModelByProvider: _modelOptionsByModel,
-            ...retained
-          } = matchedDraft;
-          const draft = { ...retained, activeProvider: null, modelSelectionByProvider: {} };
+          let draft = mode ? { ...matchedDraft, interactionMode: null } : matchedDraft;
+          if (model) {
+            const {
+              modelSelectionExplicit: _explicit,
+              modelOptionsByModelByProvider: _modelOptionsByModel,
+              ...retained
+            } = draft;
+            draft = { ...retained, activeProvider: null, modelSelectionByProvider: {} };
+          }
           if (shouldRemoveDraft(draft)) delete drafts[key];
           else drafts[key] = draft;
         }

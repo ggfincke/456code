@@ -634,6 +634,8 @@ export const OrchestrationV2AppThread = Schema.Struct({
   delegatedFrom: Schema.optional(OrchestrationV2DelegatedFrom),
   workflowRun: Schema.optional(OrchestrationV2WorkflowOrigin),
   handoff: Schema.optional(OrchestrationV2ThreadHandoff),
+  /** Since when a fan-out here waits for the user to press Start. */
+  fanOutHeldAt: Schema.optional(Schema.NullOr(IsoDateTime)),
   /** Local branches from a previous move. The original child threads stay on the source. */
   movedSubagentBranches: Schema.optional(Schema.Array(GitRefName)),
   lineage: OrchestrationV2AppThreadLineage,
@@ -4217,6 +4219,13 @@ const OrchestrationV2InternalCommand = Schema.Union([
     expected: Schema.NullOr(Schema.Literals(["pending", "departing", "departed", "failed"])),
     handoff: Schema.NullOr(OrchestrationV2ThreadHandoff),
     acceptRequestId: Schema.optional(TurnItemId),
+  }),
+  /** Marks the thread as waiting on the user while one of its fan-outs is held, or clears that. */
+  Schema.Struct({
+    type: Schema.Literal("thread.fan-out-hold.set"),
+    commandId: CommandId,
+    threadId: ThreadId,
+    held: Schema.Boolean,
   }),
   /**
    * Records a delegated task that runs in a linked environment: the task, its

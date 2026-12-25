@@ -8,8 +8,8 @@ import {
   canRemoveFanOutLane,
   canSendFanOutUnitOn,
   canDiscardFanOut,
+  canStartFanOut,
   canStopFanOut,
-  fanOutHoldLabel,
   fanOutLaneLabel,
   fanOutLaneModels,
   fanOutModelCounts,
@@ -21,6 +21,7 @@ import {
   fanOutSameModelLabel,
   fanOutSplitModels,
   fanOutSplittable,
+  fanOutStartLabel,
   fanOutUnitRows,
   fanOutUnitStatusLabel,
 } from "@t3tools/client-runtime/fan-out";
@@ -159,6 +160,10 @@ const FanOutRunCard = memo(function FanOutRunCard(props: FanOutRunCardProps) {
     scopeThreadRef(environmentId, threadId),
     (shell) => shell?.projectId ?? null,
   );
+  const planOn = useQuietThreadShellSelector(
+    scopeThreadRef(environmentId, threadId),
+    (shell) => shell?.interactionMode === "plan",
+  );
   const entries = providerInstanceEntriesFor(providers, settings, projectId);
   // The list drops rows that scroll away, so an open card is remembered beside the open tool calls.
   const foldKey = `fan-out:${run.requestId}`;
@@ -218,7 +223,12 @@ const FanOutRunCard = memo(function FanOutRunCard(props: FanOutRunCardProps) {
   const foldable = count > FOLDED_UNITS;
   const groups = unitGroups(run.units);
   const shownGroups = foldable && !expanded ? foldedGroups(groups) : groups;
-  const status = held ? fanOutHoldLabel(run.hold ?? "review_requested", m) : progress.join(", ");
+  // Approved units go on while others wait, so the card then says both.
+  const underway = waiting < count - stopped;
+  const startLabel = fanOutStartLabel(run, planOn, m);
+  const status = [startLabel, startLabel === null || underway ? progress.join(", ") : ""]
+    .filter(Boolean)
+    .join(" · ");
   const nameOf = (selection: ModelSelection) => describeFanOutModel(selection, entries).name;
   const modelCounts = fanOutModelCounts(run);
   const perModel =
@@ -287,7 +297,7 @@ const FanOutRunCard = memo(function FanOutRunCard(props: FanOutRunCardProps) {
                 <T context="verb, drops units that have not started">Discard</T>
               </Button>
             ) : null}
-            {held ? (
+            {canStartFanOut(run) ? (
               <Button
                 ref={keepFocus}
                 size="xs"

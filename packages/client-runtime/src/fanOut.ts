@@ -34,6 +34,8 @@ import {
 import { msg, part, plural } from "gt-i18n";
 import type { M } from "gt-i18n";
 
+import { buildPlanImplementationPrompt } from "./proposedPlan.ts";
+
 export { takeFanOutCommand } from "@t3tools/shared/composerContextReferences";
 
 /** What the chip opens with: this draft's edits, else Settings with the last models sent. */
@@ -199,6 +201,21 @@ export function fanOutMessage(input: {
   };
 }
 
+/**
+ * Implements a plan with a fan-out. Sending it approves the plan, its split and the models, so
+ * nothing waits for a Start.
+ */
+export const fanOutPlanMessage = ({
+  planMarkdown,
+  lineup,
+  ...request
+}: Omit<Parameters<typeof fanOutMessage>[0], "note"> & { readonly planMarkdown: string }) =>
+  fanOutMessage({
+    ...request,
+    note: buildPlanImplementationPrompt(planMarkdown),
+    lineup: { ...lineup, reviewSplit: false },
+  });
+
 /** Oldest first. A turn can start more than one run, and each gets its own card. */
 export const fanOutRunsForMessage = (
   state: Pick<FanOutThreadState, "runs"> | null | undefined,
@@ -212,6 +229,10 @@ const hasRunningUnit = (run: FanOutRunView) => run.units.some((unit) => unit.sta
 
 /** Drops only the units waiting for this OK. Everything approved before them goes on. */
 export const canDiscardFanOut = (run: FanOutRunView) => run.status === "held";
+
+/** Start launches the units waiting for an OK, and the ones that found Plan on. */
+export const canStartFanOut = (run: FanOutRunView) =>
+  run.status === "held" || (run.pausedByPlan === true && run.status === "running");
 
 /** Stopping again retries a child that did not stop. It ends the run for good, so always ask. */
 export const canStopFanOut = (run: FanOutRunView) =>
@@ -434,6 +455,7 @@ export function fanOutRoleLabel(role: FanOutRole, resolve: M): string {
 export function fanOutUnitStatusLabel(unit: FanOutUnitView, resolve: M): string {
   if (unit.waitingOn === "approval") return resolve(msg("Needs approval"));
   if (unit.waitingOn === "question") return resolve(msg("Has a question"));
+  if (unit.awaitsOk === true) return resolve(msg("Needs your OK"));
   switch (unit.status) {
     case "waiting":
       return unit.kind === "work"
@@ -456,7 +478,7 @@ export function fanOutUnitStatusLabel(unit: FanOutUnitView, resolve: M): string 
   }
 }
 
-export function fanOutHoldLabel(reason: FanOutHoldReason, resolve: M): string {
+function fanOutHoldLabel(reason: FanOutHoldReason, resolve: M): string {
   switch (reason) {
     case "review_requested":
       return resolve(msg("Waiting for your OK"));
@@ -469,6 +491,20 @@ export function fanOutHoldLabel(reason: FanOutHoldReason, resolve: M): string {
     case "growing":
       return resolve(msg("Waiting for your OK: this grew past double its first split"));
   }
+}
+
+/** What the card's Start is for, or null when nothing waits for the user. */
+export function fanOutStartLabel(run: FanOutRunView, planOn: boolean, resolve: M): string | null {
+  if (!canStartFanOut(run)) return null;
+  if (run.status === "held") {
+    const reason = fanOutHoldLabel(run.hold ?? "review_requested", resolve);
+    return planOn && run.research !== true
+      ? resolve(msg`${{ reason }}. Start turns Plan off.`)
+      : reason;
+  }
+  return planOn
+    ? resolve(msg("Paused because Plan is on. Start turns it off."))
+    : resolve(msg("Paused because Plan was on"));
 }
 
 /** Says so on the card when a check shares its model with the work, or null. */

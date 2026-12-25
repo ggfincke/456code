@@ -96,6 +96,7 @@ import {
   type ProviderSubagentStatus,
 } from "@t3tools/client-runtime/state/thread-execution";
 import { formatModelSlugName, resolveSelectableModel } from "@t3tools/shared/model";
+import { isFanOutHoldTask } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import { AuthOrchestrationOperateScope, isProviderNativeSubagentThread } from "@t3tools/contracts";
 import { getQueuedRunEdit, type QueuedRunEdit } from "../../state/queued-run-edit";
 import type { FollowUpBehavior } from "../../lib/followUpBehavior";
@@ -914,7 +915,11 @@ function ThreadDetailBody(
   };
   // The background line shows only while its toggle is on; the user's line always shows.
   const backgroundLine = props.onCloseBackground ? workLine("background", background, true) : null;
-  const userActionLine = workLine("user-action", userAction, backgroundLine === null);
+  const userActionLine = workLine(
+    "user-action",
+    userAction,
+    backgroundLine === null && userAction?.items.every(isFanOutHoldTask) === false,
+  );
   const lifecycleLine = ((): ThreadStatusLineModel | null => {
     if (contentPresentationKind !== "ready" || !(lifecycleSnoozed || settled || woke)) return null;
     const actionLabel = lifecycleSnoozed
