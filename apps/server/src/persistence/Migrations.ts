@@ -479,6 +479,7 @@ const migrationEntries = [
   ],
   [165, "FanOutRuns", () => import("./Migrations/165_FanOutRuns.ts")],
   [166, "FanOutModelSets", () => import("./Migrations/166_FanOutModelSets.ts")],
+  [167, "RepairFanOutHolds", () => import("./Migrations/167_RepairFanOutHolds.ts")],
 ] as const;
 
 export const migrationManifest = migrationEntries.map(([id, name]) => [id, name] as const);

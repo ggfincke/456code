@@ -78,7 +78,7 @@ Units wait until you choose **Start** on the card when:
 - The run would open a branch or pull request per unit.
 - They take the run past double its first split. Units that declined the work don't count.
 
-Only the units that need your OK wait. The ones approved before them go on, and the thread shows that it needs you.
+Only the units that need your OK wait. The ones approved before them go on, and the thread shows that it needs you. Once you send a newer fan-out in the same thread, only the newer one can flag it. You can still choose **Start** or **Discard** on the older card.
 
 To change a split that hasn't started, tell the agent what to change and the card updates. Choose **Discard** to drop the units that wait for your OK. It does not ask first. Finished, running and already approved units are not affected. If no others are left, the fan-out ends.
 

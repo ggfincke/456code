@@ -100,7 +100,10 @@ export class FanOutRunRepository extends Context.Service<
     ) => Effect.Effect<ReadonlyArray<FanOutRun>, FanOutRunRepositoryError>;
     /** Every run with units that can still be going, on any thread. */
     readonly listRunning: Effect.Effect<ReadonlyArray<RunKey>, FanOutRunRepositoryError>;
-    /** Whether any of the thread's runs waits for the user to press Start. */
+    /**
+     * Whether the thread's newest run waits for the user to press Start. Work an older one held
+     * back has often gone on in a newer run, so its card can wait without flagging the thread.
+     */
     readonly waitsForStart: (
       parentThreadId: ThreadId,
     ) => Effect.Effect<boolean, FanOutRunRepositoryError>;
@@ -151,11 +154,15 @@ const make = Effect.gen(function* () {
     execute: (parentThreadId) =>
       sql`
         SELECT request_id AS "requestId" FROM fan_out_runs
-        WHERE thread_id = ${parentThreadId}
+        WHERE rowid = (
+            SELECT rowid FROM fan_out_runs
+            WHERE thread_id = ${parentThreadId}
+            ORDER BY created_at DESC, rowid DESC
+            LIMIT 1
+          )
           AND (json_extract(state_json, '$.status') = 'held'
             OR (json_extract(state_json, '$.status') = 'running'
               AND json_extract(state_json, '$.pausedByPlan') = 1))
-        LIMIT 1
       `,
   });
   const encodeState = Schema.encodeEffect(Schema.fromJsonString(FanOutRun));
