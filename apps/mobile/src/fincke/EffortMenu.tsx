@@ -1,6 +1,6 @@
 // apps/mobile/src/fincke/EffortMenu.tsx
 // the reasoning effort control beside a picked model
-import type { ModelSelection } from "@t3tools/contracts";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import { useWindowDimensions } from "react-native";
 
 import { AppText as Text } from "../components/ui/AppText";

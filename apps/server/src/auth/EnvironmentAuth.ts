@@ -12,19 +12,23 @@ import {
   type AuthEnvironmentScope,
   type AuthPairingLink,
   type AuthPairingCredentialResult,
-  type AuthSessionId,
   type AuthSessionState,
   authScopeResponse,
   type ServerAuthDescriptor,
   type ServerAuthSessionMethod,
   type AuthWebSocketTicketResult,
   type AuthWebSocketTicketUse,
+  mcpClientScopes,
+} from "@t3tools/contracts/auth";
+import {
+  type AuthSessionId,
   DpopFailureReason,
   type DpopFailureReason as DpopFailureReasonType,
+} from "@t3tools/contracts/baseSchemas";
+import {
   EnvironmentAuthCredentialFailureReason,
   type EnvironmentAuthCredentialFailureReason as EnvironmentAuthCredentialFailureReasonType,
-  mcpClientScopes,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/environmentHttp";
 import { isLocalLoopbackHost } from "@t3tools/shared/hostClassification";
 import { encodeOAuthScope } from "@t3tools/shared/oauthScope";
 import * as Context from "effect/Context";
@@ -98,7 +102,7 @@ export interface McpClientSession {
   readonly sessionId: AuthSessionId;
   readonly label: string;
   readonly access: AuthMcpClientAccess;
-  /** Another T3 Code environment's link, whose work here stays within it. */
+  /** Another 456code environment's link, whose work here stays within it. */
   readonly peerLink: boolean;
   /** When a peer link's session ends unless it is used again; the linking side keeps this. */
   readonly linkExpiresAt?: DateTime.Utc;
@@ -435,6 +439,7 @@ export class EnvironmentAuth extends Context.Service<
       ServerAuthInvalidCredentialError | ServerAuthInternalError
     >;
     readonly createPairingLink: (input?: {
+      readonly callerSessionId?: AuthSessionId;
       readonly ttl?: Duration.Duration;
       readonly label?: string;
       readonly scopes?: ReadonlyArray<AuthEnvironmentScope>;
@@ -444,14 +449,27 @@ export class EnvironmentAuth extends Context.Service<
       readonly mcpApproval?: AuthMcpClientAccess;
     }) => Effect.Effect<
       IssuedPairingLink,
-      ServerAuthInternalError | ManagedLimits.ManagedPolicyRefusedError
+      | ServerAuthInvalidCredentialError
+      | ServerAuthInternalError
+      | ManagedLimits.ManagedPolicyRefusedError
     >;
-    readonly issuePairingCredential: (
-      input?: AuthCreatePairingCredentialInput,
-    ) => Effect.Effect<
-      AuthPairingCredentialResult,
-      ServerAuthInternalError | ManagedLimits.ManagedPolicyRefusedError
-    >;
+    readonly issuePairingCredential: {
+      (
+        input?: AuthCreatePairingCredentialInput,
+      ): Effect.Effect<
+        AuthPairingCredentialResult,
+        ServerAuthInternalError | ManagedLimits.ManagedPolicyRefusedError
+      >;
+      (
+        input: AuthCreatePairingCredentialInput,
+        callerSessionId: AuthSessionId,
+      ): Effect.Effect<
+        AuthPairingCredentialResult,
+        | ServerAuthInvalidCredentialError
+        | ServerAuthInternalError
+        | ManagedLimits.ManagedPolicyRefusedError
+      >;
+    };
     readonly issueStartupPairingCredential: () => Effect.Effect<
       AuthPairingCredentialResult,
       ServerAuthInternalError
@@ -1103,6 +1121,9 @@ export const make = Effect.gen(function* () {
   const createPairingLink: EnvironmentAuth["Service"]["createPairingLink"] = Effect.fn(
     "EnvironmentAuth.createPairingLink",
   )(function* (input) {
+    if (input?.callerSessionId !== undefined) {
+      yield* sessions.verifyActive(input.callerSessionId).pipe(mapSessionVerificationErrors);
+    }
     // The startup link is for a browser on this machine; every other link lets a device pair.
     if (input?.purpose !== "startup" && !ManagedLimits.allowsRemoteClients(managedPolicy)) {
       return yield* ManagedLimits.refuseRemoteClients(
@@ -1111,7 +1132,7 @@ export const make = Effect.gen(function* () {
       );
     }
     return yield* issuePairingLink(input);
-  });
+  }, otherSessionsLock.withPermits(1));
 
   const listPairingLinks: EnvironmentAuth["Service"]["listPairingLinks"] = (input) =>
     bootstrapCredentials.listActive().pipe(
@@ -1178,6 +1199,7 @@ export const make = Effect.gen(function* () {
 
   const revokeSession: EnvironmentAuth["Service"]["revokeSession"] = (sessionId) =>
     sessions.revoke(sessionId).pipe(
+      otherSessionsLock.withPermits(1),
       Effect.mapError((cause) => new ServerAuthSessionRevocationError({ cause })),
       Effect.withSpan("EnvironmentAuth.revokeSession"),
     );
@@ -1188,8 +1210,12 @@ export const make = Effect.gen(function* () {
       Effect.withSpan("EnvironmentAuth.revokeOtherSessionsExcept"),
     );
 
-  const issuePairingCredential: EnvironmentAuth["Service"]["issuePairingCredential"] = (input) =>
-    createPairingLink({
+  const issuePairingCredential = Effect.fn("EnvironmentAuth.issuePairingCredential")(function* (
+    input?: AuthCreatePairingCredentialInput,
+    callerSessionId?: AuthSessionId,
+  ) {
+    const issued = yield* createPairingLink({
+      ...(callerSessionId !== undefined ? { callerSessionId } : {}),
       scopes: input?.access
         ? mcpClientScopes(input.access)
         : (input?.scopes ?? AuthStandardClientScopes),
@@ -1199,14 +1225,13 @@ export const make = Effect.gen(function* () {
           : "one-time-token",
       ...(input?.label ? { label: input.label } : {}),
       ...(input?.access && input.purpose !== "peer-link" ? { mcpApproval: input.access } : {}),
-    }).pipe(
-      Effect.map((issued) => ({
-        ...toPairingCredential(issued),
-        ...(input?.access ? { access: input.access } : {}),
-        ...(input?.access && input.purpose === "peer-link" ? { purpose: input.purpose } : {}),
-      })),
-      Effect.withSpan("EnvironmentAuth.issuePairingCredential"),
-    );
+    });
+    return {
+      ...toPairingCredential(issued),
+      ...(input?.access ? { access: input.access } : {}),
+      ...(input?.access && input.purpose === "peer-link" ? { purpose: input.purpose } : {}),
+    };
+  }) as EnvironmentAuth["Service"]["issuePairingCredential"];
 
   const issueStartupPairingCredential: EnvironmentAuth["Service"]["issueStartupPairingCredential"] =
     () => {

@@ -2,12 +2,9 @@
 // authorizes remote environments with bearer tokens
 import { msg } from "gt-i18n";
 import { translatableDetail } from "../errors/translatable.ts";
-import {
-  AuthAccessTokenType,
-  type ClientConnectionMethod,
-  EnvironmentId,
-  type ExecutionEnvironmentDescriptor,
-} from "@t3tools/contracts";
+import { AuthAccessTokenType } from "@t3tools/contracts/auth";
+import { type ClientConnectionMethod, EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ExecutionEnvironmentDescriptor } from "@t3tools/contracts/environment";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import * as DpopProof from "./dpopProof.ts";
 import {

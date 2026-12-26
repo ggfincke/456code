@@ -1,9 +1,9 @@
-import {
-  isModifierPairShortcut,
-  type DesktopCaptureConfigApplied,
-  type DesktopCaptureConfigPreview,
-  type DesktopSnapShotState,
-} from "@t3tools/contracts";
+import type {
+  DesktopCaptureConfigApplied,
+  DesktopCaptureConfigPreview,
+  DesktopSnapShotState,
+} from "@t3tools/contracts/ipc";
+import { isModifierPairShortcut } from "@t3tools/contracts/settings";
 import { parseKeybindingShortcut } from "@t3tools/shared/keybindings";
 import { FileDiff } from "@pierre/diffs/react";
 import { T, useGT, Var } from "gt-react";
@@ -236,7 +236,9 @@ export function CaptureShortcutConfig({
           </Button>
           {!bridge ? (
             <p className="text-xs text-muted-foreground">
-              Update {APP_BASE_NAME} to finish setting up your shortcut.
+              <T>
+                Update <Var>{APP_BASE_NAME}</Var> to finish setting up your shortcut.
+              </T>
             </p>
           ) : null}
         </>

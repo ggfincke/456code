@@ -4,12 +4,12 @@ import {
   readSourceControlHostSettings,
   type SourceControlDefinition,
 } from "@t3tools/source-control-core/shared/definition";
-import {
-  PullRequestUnavailableError,
-  type ServerSettings,
-  type SourceControlProviderDiscoveryItem,
-  type SourceControlProviderKind,
-} from "@t3tools/contracts";
+import { PullRequestUnavailableError } from "@t3tools/contracts/pullRequest";
+import type { ServerSettings } from "@t3tools/contracts/settings";
+import type {
+  SourceControlProviderDiscoveryItem,
+  SourceControlProviderKind,
+} from "@t3tools/contracts/sourceControl";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { mSource, msg, type M } from "gt-i18n";
@@ -41,7 +41,7 @@ export function pullRequestAuthenticationSettingsProvider(
   if (
     !isPullRequestUnavailable(failure) ||
     failure.reason !== "cli-unauthenticated" ||
-    failure.provider !== "bitbucket"
+    failure.provider !== "github"
   ) {
     return undefined;
   }

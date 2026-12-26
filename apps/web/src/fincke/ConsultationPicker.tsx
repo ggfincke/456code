@@ -5,12 +5,10 @@ import {
   sameParticipant,
   toggleParticipant,
 } from "@t3tools/client-runtime/consultation";
-import {
-  ModelSelection,
-  type EnvironmentId,
-  type ProviderInstanceId,
-  type ResolvedKeybindingsConfig,
-} from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ResolvedKeybindingsConfig } from "@t3tools/contracts/keybindings";
+import { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { createModelSelection } from "@t3tools/shared/model";
 import * as Schema from "effect/Schema";
 import { MessagesSquareIcon, XIcon } from "lucide-react";

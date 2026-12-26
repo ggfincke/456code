@@ -4,7 +4,8 @@ import { createContext, startTransition, use, useMemo, type ReactNode } from "re
 import { Appearance, Platform, useColorScheme } from "react-native";
 
 import { useAtomValue } from "@effect/atom-react";
-import { Atom, AsyncResult } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 
 import { ScopedTheme, ScopedVariables, Uniwind } from "uniwind";
 

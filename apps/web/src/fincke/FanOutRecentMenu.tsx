@@ -1,7 +1,7 @@
 // apps/web/src/fincke/FanOutRecentMenu.tsx
 // the clock in the lineup popover, listing the model sets recent fan-outs were sent with
 import { fanOutRecentRows } from "@t3tools/client-runtime/fan-out";
-import type { FanOutModelSet } from "@t3tools/contracts";
+import type { FanOutModelSet } from "@t3tools/contracts/fanOut";
 import { workingFanOutModels } from "@t3tools/shared/fanOut";
 import { T, useGT, useMessages } from "gt-react";
 import { ClockIcon } from "lucide-react";

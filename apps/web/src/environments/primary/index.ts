@@ -1,4 +1,6 @@
 export {
+  type ServerClientSessionRecord,
+  type ServerPairingLinkRecord,
   peekPairingTokenFromUrl,
   PrimaryEnvironmentPairingCredentialRejectedError,
   PrimaryEnvironmentRequestError,
@@ -6,16 +8,14 @@ export {
   stripPairingTokenFromUrl,
   submitServerAuthCredential,
   takePairingTokenFromUrl,
-  type ServerClientSessionRecord,
-  type ServerPairingLinkRecord,
   __resetServerAuthBootstrapForTests,
 } from "./auth";
 
 export {
+  isLoopbackHostname,
   DesktopEnvironmentBootstrapIncompleteError,
   PrimaryEnvironmentProtocolUnsupportedError,
   PrimaryEnvironmentUrlInvalidError,
   resolvePrimaryEnvironmentHttpUrl,
-  isLoopbackHostname,
   type PrimaryEnvironmentTarget,
 } from "./target";

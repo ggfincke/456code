@@ -1,10 +1,8 @@
 // apps/mobile/src/features/usage/usageProviders.ts
 // native usage series colors and active theme bar accents
-import {
-  PROVIDER_DISPLAY_NAMES,
-  ProviderDriverKind,
-  type UsageProviderKind,
-} from "@t3tools/contracts";
+import { PROVIDER_DISPLAY_NAMES } from "@t3tools/contracts/model";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import type { UsageProviderKind } from "@t3tools/contracts/usage";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { providerColors } from "./providerColors";
 
@@ -18,6 +16,7 @@ export const PROVIDER_LABEL = {
   opencode: "OpenCode",
   antigravity: "Antigravity",
   pi: "Pi",
+  githubCopilot: "GitHub Copilot",
   muse: "Muse Code",
 } satisfies Record<UsageProviderKind, string>;
 

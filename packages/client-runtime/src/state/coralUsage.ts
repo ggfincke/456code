@@ -5,11 +5,15 @@ import type {
   OrchestrationV2ProviderThread,
   OrchestrationV2ProviderTurn,
   OrchestrationV2RunStatus,
+} from "@t3tools/contracts/orchestrationV2";
+import type {
   CoralSessionInsights,
+  ThreadTokenUsageSnapshot,
+} from "@t3tools/contracts/providerRuntime";
+import type {
   ServerProviderModelCoral,
   ServerProviderModelCoralProvenance,
-  ThreadTokenUsageSnapshot,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/server";
 import { msg, type M, type Msg } from "gt-i18n";
 
 import { formatContextWindowTokens } from "./contextWindow.ts";

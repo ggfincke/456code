@@ -54,18 +54,20 @@ import {
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { restrictToFirstScrollableAncestor, restrictToVerticalAxis } from "@dnd-kit/modifiers";
 import { CSS } from "@dnd-kit/utilities";
+import { AuthOrchestrationOperateScope, AuthPreviewOperateScope } from "@t3tools/contracts/auth";
+import { type EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { ContextMenuItem } from "@t3tools/contracts/ipc";
+import type { ResolvedKeybindingsConfig } from "@t3tools/contracts/keybindings";
+import { resolveEnvironmentMachineKind } from "@t3tools/contracts/server";
 import {
-  AuthOrchestrationOperateScope,
-  AuthPreviewOperateScope,
-  type ContextMenuItem,
-  type EnvironmentId,
-  ProjectId,
-  type ScopedThreadRef,
-  type ResolvedKeybindingsConfig,
   type SidebarProjectGroupingMode,
-  resolveEnvironmentMachineKind,
-  ThreadId,
-} from "@t3tools/contracts";
+  MAX_SIDEBAR_THREAD_PREVIEW_COUNT,
+  MIN_SIDEBAR_THREAD_PREVIEW_COUNT,
+  type SidebarProjectSortOrder,
+  type SidebarThreadPreviewCount,
+  type SidebarThreadSortOrder,
+} from "@t3tools/contracts/settings";
 import {
   parseScopedThreadKey,
   scopedProjectKey,
@@ -81,13 +83,7 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import { threadRuntimeCanArchive } from "@t3tools/client-runtime/state/models";
 import { useNavigate, useRouter } from "@tanstack/react-router";
-import {
-  MAX_SIDEBAR_THREAD_PREVIEW_COUNT,
-  MIN_SIDEBAR_THREAD_PREVIEW_COUNT,
-  type SidebarProjectSortOrder,
-  type SidebarThreadPreviewCount,
-  type SidebarThreadSortOrder,
-} from "@t3tools/contracts/settings";
+
 import { isDesktopLocalConnectionTarget, isWslConnectionTarget } from "../connection/desktopLocal";
 import { useDesktopLocalBootstraps } from "../connection/useDesktopLocalBootstraps";
 import { isElectron } from "../env";

@@ -1,4 +1,4 @@
-import { OrchestratorMcpFailure } from "@t3tools/contracts";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import { THEME_GUIDE } from "@t3tools/shared/themeCss";
 import { MOBILE_THEME_IDS } from "@t3tools/shared/themePalettes";
 import * as Effect from "effect/Effect";

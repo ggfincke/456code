@@ -1,11 +1,11 @@
+import { copilotClient } from "@t3tools/provider-copilot/client";
+import { isProviderDriverKind, ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import {
   AntigravitySettings,
   ClaudeSettings,
   CodexSettings,
   CoralSettings,
-  isProviderDriverKind,
-  ProviderDriverKind,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/settings";
 import { acpRegistryClient } from "@t3tools/provider-acp-registry/client";
 import { makeProviderClientRegistry, type ProviderIcon } from "@t3tools/provider-core/client";
 import { modelShortName } from "@t3tools/provider-core/modelShortName";
@@ -47,6 +47,7 @@ export const providerClients = makeProviderClientRegistry([
     settingsSchema: ClaudeSettings,
   },
   openCodeClient,
+  copilotClient,
   {
     driverKind: ProviderDriverKind.make("antigravity"),
     label: "Antigravity",

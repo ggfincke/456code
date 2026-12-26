@@ -4,7 +4,8 @@
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import type { PendingThreadRequests } from "@t3tools/client-runtime/state/thread-requests";
 import { threadRuntimeIsActive } from "@t3tools/client-runtime/state/models";
-import type { EnvironmentId, ThreadPullRequestLink } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ThreadPullRequestLink } from "@t3tools/contracts/threadPullRequest";
 import { visibleThreadPullRequests } from "@t3tools/shared/threadPullRequests";
 import {
   collectLimitAccounts,

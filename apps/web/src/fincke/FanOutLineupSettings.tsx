@@ -1,7 +1,7 @@
 // apps/web/src/fincke/FanOutLineupSettings.tsx
 // the Settings section for the lineup a new fan-out starts from
 import { fanOutLineupForSettings } from "@t3tools/client-runtime/fan-out";
-import { DEFAULT_FAN_OUT_LINEUP, type FanOutLineup } from "@t3tools/contracts";
+import { DEFAULT_FAN_OUT_LINEUP, type FanOutLineup } from "@t3tools/contracts/fanOut";
 import { fanOutModelSet } from "@t3tools/shared/fanOut";
 import * as Equal from "effect/Equal";
 import { useGT } from "gt-react";
@@ -38,6 +38,7 @@ export function FanOutLineupSettings() {
   const providers =
     (target && providersByEnvironment.get(target.environmentId)) ?? EMPTY_SERVER_PROVIDERS;
   const modelDisabledReason = useScopedModelDisabledReason(
+    "defaultModelSelection",
     settings,
     providerInstanceEntriesFor(providers, settings, null),
   );

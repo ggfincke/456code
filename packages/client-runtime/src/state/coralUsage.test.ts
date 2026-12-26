@@ -1,4 +1,5 @@
-import { ProviderThreadId, type CoralSessionInsights } from "@t3tools/contracts";
+import { ProviderThreadId } from "@t3tools/contracts/baseSchemas";
+import type { CoralSessionInsights } from "@t3tools/contracts/providerRuntime";
 import { describe, expect, it } from "vite-plus/test";
 
 import {

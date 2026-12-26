@@ -2,11 +2,9 @@
 // a provider's limit windows under its thread settings header, one line or a row per pool
 
 import { useAtomValue } from "@effect/atom-react";
-import type {
-  EnvironmentId,
-  ProviderInstanceId,
-  ServerProviderUsageWindow,
-} from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerProviderUsageWindow } from "@t3tools/contracts/providerUsageLimits";
 import { finckeLimitPools } from "@t3tools/shared/fincke-limit-pools";
 import { collectProviderUsageLimits, remainingPercent } from "@t3tools/shared/usageLimits";
 import { formatDuration, limitsNotice } from "@t3tools/shared/usageLimitsCopy";

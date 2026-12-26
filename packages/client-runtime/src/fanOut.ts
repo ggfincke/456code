@@ -1,9 +1,12 @@
 // packages/client-runtime/src/fanOut.ts
 // the fan-out chip & launch card logic every client shares, so web & iPhone say the same thing
+import type {
+  FanOutContextRecord,
+  OrchestrationMessageContext,
+} from "@t3tools/contracts/composerContext";
 import {
   FAN_OUT_RANKED_LIMIT,
   type FanOutAggression,
-  type FanOutContextRecord,
   type FanOutHoldReason,
   type FanOutLineup,
   type FanOutModelSet,
@@ -12,9 +15,8 @@ import {
   type FanOutThreadState,
   type FanOutUnitStatus,
   type FanOutUnitView,
-  type ModelSelection,
-  type OrchestrationMessageContext,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/fanOut";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import {
   formatComposerContextReference,
   toKindScopedComposerContextId,

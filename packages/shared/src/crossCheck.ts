@@ -1,6 +1,6 @@
 // packages/shared/src/crossCheck.ts
 // the prompt a cross-check fork's checker gets, shared by every provider
-import type { CrossCheckContextRecord } from "@t3tools/contracts";
+import type { CrossCheckContextRecord } from "@t3tools/contracts/composerContext";
 
 type CrossCheckSource = Pick<
   CrossCheckContextRecord,

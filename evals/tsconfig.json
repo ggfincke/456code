@@ -2,6 +2,8 @@
   "extends": "../tsconfig.base.json",
   "compilerOptions": {
     "types": ["node"],
+    "module": "Preserve",
+    "moduleResolution": "Bundler",
     "lib": ["ESNext", "esnext.disposable"]
   },
   "include": ["**/*.ts"]

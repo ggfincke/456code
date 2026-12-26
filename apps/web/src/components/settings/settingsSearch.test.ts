@@ -81,23 +81,6 @@ describe("searchSettings", () => {
     }
   });
 
-  it("shows the Tools page in search only when an environment has the Labs MCP gateway on", () => {
-    for (const enabled of [false, true]) {
-      const searchPaths = searchSettings(
-        "mcp",
-        filterAvailableSettingsSearchItems({
-          hasEnvironment: true,
-          hasProviderSettingsEnvironment: true,
-          canManageLocalBackend: false,
-          isWslSettingsRowVisible: false,
-          hasThreadAutoSettlement: false,
-          hasMcpGatewayEnvironment: enabled,
-        }),
-      ).map((item) => item.to);
-      expect(searchPaths.includes("/settings/tools")).toBe(enabled);
-    }
-  });
-
   it("finds settings by the section heading they sit under", () => {
     const ids = (query: string) => searchSettings(query).map((item) => item.id);
     expect(ids("creation")).toEqual(
@@ -110,6 +93,8 @@ describe("searchSettings", () => {
     expect(ids("confirmations")).toEqual(
       expect.arrayContaining(["unpin-confirmation", "terminal-close-confirmation"]),
     );
+    expect(ids("opening threads")).toEqual(["open-threads-at-last-user-message"]);
+    expect(ids("checkouts")).toContain("project-overview");
   });
 
   it("matches query words across fields and ranks the strongest result first", () => {
@@ -173,7 +158,6 @@ describe("searchSettings", () => {
       hasFastWorktreeCheckoutEnvironment: true,
       hasTextGeneratorsEnvironment: true,
       hasSecretProvidersEnvironment: true,
-      hasMcpGatewayEnvironment: true,
     }).filter((item) => item.to === "/settings/labs");
 
     const blockedInAllScope = labsItems

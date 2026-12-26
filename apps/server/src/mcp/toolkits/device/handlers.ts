@@ -8,8 +8,8 @@ import {
   type DeviceSummary,
   DeviceToolUnavailableError,
   LOCAL_DEVICE_HOST_ID,
-  type ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/device";
+import { type ThreadId } from "@t3tools/contracts/baseSchemas";
 import { splitsSurrogatePair } from "@t3tools/shared/assistantCitations";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import * as HostProcess from "@t3tools/shared/HostProcess";

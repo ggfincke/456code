@@ -1,4 +1,21 @@
 import * as DateTime from "effect/DateTime";
+import {
+  type AuthClientSession,
+  type AuthGrantScope,
+  type AuthPairingLink,
+  AuthTerminalOperateScope,
+  AuthTerminalReadScope,
+  type ServerAuthPolicy,
+} from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type {
+  DesktopBridge,
+  DesktopServerExposureState,
+  DesktopUpdateState,
+  DesktopWslState,
+} from "@t3tools/contracts/ipc";
+import type { AdvertisedEndpoint } from "@t3tools/contracts/remoteAccess";
+import type { ServerDirectEndpoint } from "@t3tools/contracts/server";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { mSource, msg, plural, part as gtPart } from "gt-react";
 
@@ -15,21 +32,7 @@ import {
   type ServerClientSessionRecord,
   type ServerPairingLinkRecord,
 } from "~/environments/primary";
-import {
-  type AdvertisedEndpoint,
-  type AuthClientSession,
-  type AuthGrantScope,
-  type AuthPairingLink,
-  AuthTerminalOperateScope,
-  AuthTerminalReadScope,
-  type DesktopBridge,
-  type DesktopServerExposureState,
-  type DesktopUpdateState,
-  type DesktopWslState,
-  type EnvironmentId,
-  type ServerAuthPolicy,
-  type ServerDirectEndpoint,
-} from "@t3tools/contracts";
+
 import {
   getDesktopUpdateDownloadedVersion,
   resolveDesktopUpdateButtonAction,

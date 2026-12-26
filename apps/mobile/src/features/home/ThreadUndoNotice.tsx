@@ -24,7 +24,8 @@ import {
 } from "./thread-undo-notice";
 
 /**
- * The bottom notice slot: an undo while one is offered, otherwise the machine load pill.
+ * The bottom notice slot: an undo while one is offered, then the machine load pill, then a store
+ * update.
  * `onClearanceChange` reports how far above the bottom a list must end to stay clear of the
  * pill. The brief undo notice keeps what was reserved, so the list does not jump around it.
  */
@@ -96,6 +97,10 @@ export function ThreadUndoNotice(props: {
     const height = measuredHeight ?? pillHeight.current;
     props.onClearanceChange(height === null ? 0 : bottom + height + 8);
   };
+  const reportPillHeight = (height: number) => {
+    pillHeight.current = height;
+    reportClearance();
+  };
   const noticeCount = notice?.count ?? 1;
   const undoMessage =
     notice === null
@@ -151,11 +156,9 @@ export function ThreadUndoNotice(props: {
         props.selectionBar
       ) : notice === null ? (
         <HostPressurePill
+          fallback={null}
           onOpenThread={props.onOpenThread}
-          onCollapsedHeightChange={(height) => {
-            pillHeight.current = height;
-            reportClearance();
-          }}
+          onCollapsedHeightChange={reportPillHeight}
         />
       ) : (
         <Toast

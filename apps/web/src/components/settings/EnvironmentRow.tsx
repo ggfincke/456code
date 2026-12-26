@@ -4,7 +4,7 @@ import {
   connectionRouteLabelText,
   connectionRoutes,
 } from "@t3tools/client-runtime/connection";
-import type { EnvironmentMachineKind } from "@t3tools/contracts";
+import type { EnvironmentMachineKind } from "@t3tools/contracts/environment";
 import { mSource, msg, useMessages } from "gt-react";
 import type { ReactNode } from "react";
 

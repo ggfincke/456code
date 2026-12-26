@@ -5,6 +5,7 @@ import { mSource } from "gt-react-native";
 export {
   applyPendingThreadOrder,
   computeThreadMoveAvailability,
+  type ThreadMoveAvailability,
   createPendingThreadOrder,
   createThreadMovePlanner,
   reconcilePendingThreadOrder,
@@ -13,7 +14,6 @@ export {
   type OrderRow,
   type PendingThreadOrder,
   type ThreadDragSection,
-  type ThreadMoveAvailability,
   type ThreadMoveDestination,
 } from "@t3tools/client-runtime/state/thread-order";
 

@@ -12,20 +12,24 @@ import {
   v2ThreadShell,
 } from "../../../../packages/client-runtime/src/state/orchestrationV2TestFixtures";
 import * as Option from "effect/Option";
-import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { afterEach, describe, expect, it } from "@effect/vitest";
 import {
   CommandId,
-  ComposerContextId,
   EnvironmentId,
   MessageId,
   ProjectId,
-  ProviderInstanceId,
   ThreadId,
-  type OrchestrationV2ThreadShell,
-  type OrchestrationV2ShellSnapshot,
-  type ModelSelection,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import { ComposerContextId } from "@t3tools/contracts/composerContext";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type {
+  OrchestrationV2ThreadShell,
+  OrchestrationV2ShellSnapshot,
+} from "@t3tools/contracts/orchestrationV2";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { onTestFinished, vi } from "vite-plus/test";
 
 import { buildIncomingShareDraft } from "../features/sharing/incoming-share-model";
@@ -179,6 +183,7 @@ vi.mock("../features/sharing/incoming-share-storage", () => ({
 import type { DraftComposerAttachment } from "../lib/composerImages";
 import { formatComposerContextReference } from "@t3tools/shared/composerContextReferences";
 import { appAtomRegistry } from "./atom-registry";
+import { startComposerDraftOperation } from "./composerDraftOperations";
 import { moveQuestionAttachmentsToThread } from "./question-attachment-preparation";
 import { threadOutboxManager } from "./thread-outbox";
 import {
@@ -516,7 +521,7 @@ describe("mobile composer drafts", () => {
     const instanceId = ProviderInstanceId.make("coral");
     const model = "qwen3.8:27b";
     const options = [{ id: "coral.contextProfile", value: "small" }];
-    rememberModelOptions(instanceId, model, options);
+    rememberModelOptions({ instanceId, model, options });
     expect(appAtomRegistry.get(modelOptionMemoryAtom)).toEqual({});
     // saved by an earlier version of the app
     appAtomRegistry.set(modelOptionMemoryAtom, { [instanceId]: { [model]: options } });
@@ -554,6 +559,32 @@ describe("mobile composer drafts", () => {
     expect(after.text).not.toContain("dropped.txt");
     expect(after.context?.records.map((record) => record.contextId)).toEqual([
       before.context?.records[0]?.contextId,
+    ]);
+  });
+
+  it("keeps attachments in the order they were added when an earlier one is ready last", () => {
+    const key = "environment:added-order";
+    const file = (id: string) => ({
+      type: "file" as const,
+      id,
+      name: `${id}.txt`,
+      mimeType: "text/plain",
+      sizeBytes: 1,
+      fileUri: `file:///${id}.txt`,
+    });
+    // A long pasted text is still being written when a picked file is ready.
+    const paste = startComposerDraftOperation(key);
+    const pick = startComposerDraftOperation(key);
+    appendComposerDraftAttachments(key, [file("picked")], { addition: pick.addition });
+    pick.finish();
+    appendComposerDraftAttachments(key, [file("pasted")], { addition: paste.addition });
+    paste.finish();
+    appendComposerDraftAttachments(key, [file("restored")], { restore: true });
+
+    expect(getComposerDraftSnapshot(key).attachments.map(({ id }) => id)).toEqual([
+      "pasted",
+      "picked",
+      "restored",
     ]);
   });
 
@@ -803,6 +834,24 @@ describe("mobile composer drafts", () => {
     expect(draft.context?.records.some((record) => record.contextId === "file-0")).toBe(false);
     await cleanup.promise;
     expect(composerAttachmentCleanupMocks.remove).toHaveBeenCalledWith(files[0]!.fileUri);
+  });
+
+  it("inserts an attachment inside an opening bold delimiter without breaking it", () => {
+    const key = "environment-1:bold-thread";
+    const file = {
+      id: "bold",
+      type: "file" as const,
+      name: "notes.txt",
+      mimeType: "text/plain",
+      sizeBytes: 4,
+      fileUri: "file:///notes.txt",
+    };
+    setComposerDraftText(key, "**bold**");
+    const insertion = captureComposerDraftInsertion(key, { start: 2, end: 2 });
+    appendComposerDraftAttachments(key, [file], { appendReference: true, insertion });
+    expect(getComposerDraftSnapshot(key).text).toBe(
+      "**[notes.txt](t3-context://v1/file/bold) bold**",
+    );
   });
 
   it("inserts context at the saved caret and retains its payload through persistence and restore", () => {

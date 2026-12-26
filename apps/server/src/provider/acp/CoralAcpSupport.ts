@@ -1,6 +1,8 @@
 // apps/server/src/provider/acp/CoralAcpSupport.ts
 // configures coral native sessions, runtime modes and model selection
-import type { CoralSettings, ModelSelection, RuntimeMode } from "@t3tools/contracts";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
+import type { CoralSettings } from "@t3tools/contracts/settings";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

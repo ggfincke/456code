@@ -10,16 +10,15 @@ import {
   withRankedModels,
   withReplacedModel,
 } from "@t3tools/client-runtime/fan-out";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import {
   FAN_OUT_AGGRESSION_LEVELS,
   FAN_OUT_RANKED_LIMIT,
-  type EnvironmentId,
   type FanOutLineup,
   type FanOutRole,
-  type ModelSelection,
-  type ProjectId,
-  type ServerConfig,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/fanOut";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { ServerConfig } from "@t3tools/contracts/server";
 import {
   mostlyFanOutModel,
   sameFanOutModel,

@@ -1,11 +1,11 @@
 // apps/server/src/mcp/fanOutPrompts.ts
 // what a fan-out's units are told & what its lead should do next
 
+import type { FanOutHoldReason } from "@t3tools/contracts/fanOut";
 import type {
-  FanOutHoldReason,
   OrchestratorMcpFanOutResult,
   OrchestratorMcpFanOutResultUnit,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestratorMcp";
 import { describeFanOutLineup, FAN_OUT_LEVELS, fanOutRules } from "@t3tools/shared/fanOut";
 
 import type { FanOutRun, FanOutUnit } from "../persistence/FanOutRuns.ts";

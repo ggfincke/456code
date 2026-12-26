@@ -178,7 +178,7 @@ const config: ExpoConfig = {
   slug: "t3-code",
   platforms: ["ios"],
   scheme: variant.scheme,
-  version: repoEnv.T3CODE_MOBILE_VERSION ?? "2.6.2",
+  version: repoEnv.T3CODE_MOBILE_VERSION ?? "2.6.3",
   runtimeVersion: {
     // Skip costly fingerprinting on dev launches; preview and production OTAs require matching native projects.
     policy: runtimeVersionPolicy,
@@ -201,7 +201,7 @@ const config: ExpoConfig = {
     // Avoid Personal Team fallback: it cannot sign App Groups entitlements.
     appleTeamId: "3ZX5P538FH",
     entitlements: {
-      "keychain-access-groups": [`$(AppIdentifierPrefix)${variant.iosBundleIdentifier}`],
+      "keychain-access-groups": [`$(AppIdentifierPrefix)${iosBundleIdentifier}`],
     },
     infoPlist: {
       UISupportedInterfaceOrientations: [

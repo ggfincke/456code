@@ -4,6 +4,8 @@
 
 ## Base and local change groups
 
+Stable `v0.1.18` (`54edf6af83e72fefa86c2977afdd762b9075101c`) adds 2,398 commits since v0.1.17. The fork keeps its existing migration IDs through 167. Upstream migrations 165–185 occupy 168–188 here. The fork retains its ACP session lifecycle, GitHub-only source control, direct host connections, local updates and iOS-only client.
+
 Stable `v0.1.17` (`7d83e0cad934e53da313b1e4e410695d9706669d`) adds 2,562 commits since v0.1.16. Keep the fork’s consultation and fan-out migrations in their original slots when reconciling upstream indexes. Account selection applies to GitHub actions in the app. Agent processes keep their own credentials. Claude in Chrome and provider updates require opt-in. The iOS app remains photo-only and needs a new native build for the Swift changes.
 
 - Starting upstream base: `e816064945144957b6eb9b268912a98b0555644b`.

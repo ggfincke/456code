@@ -5,6 +5,7 @@ import { defineConfig } from "vite-plus";
 import * as NodeURL from "node:url";
 import { cachedTestInclude, cachedTestTasks } from "./scripts/lib/cached-tests.ts";
 import { cliTestFiles } from "./scripts/lib/cli-test-files.ts";
+import { testWorkerLimit } from "./packages/shared/src/testing/workerLimit.ts";
 import legacyMockSoupAllowlist from "./oxlint-plugin-t3code/legacy-mock-soup-allowlist.json" with { type: "json" };
 
 const TEST_EXCLUDE = [
@@ -37,6 +38,8 @@ const ownedTestProjects = await (async () => {
   const files = isRepoRootTestRun ? await cliTestFiles() : undefined;
   if (!files) return undefined;
   const owner = (file: string) => {
+    if (file.startsWith("tests/apps/server/")) return "apps/server";
+    if (file.startsWith("tests/apps/web/")) return "apps/web";
     if (file.startsWith("native/kde-snap-shot/")) return "apps/desktop";
     return TEST_CONFIG_PACKAGES.find((dir) => file.startsWith(`${dir}/`)) ?? "root";
   };
@@ -56,6 +59,11 @@ const RESTRICTED_IMPORT_PATHS = [
     name: "@t3tools/client-runtime",
     message:
       "Import from an explicit @t3tools/client-runtime/* subpath. The package has no root export.",
+  },
+  {
+    name: "@t3tools/contracts",
+    message:
+      "Import from an explicit @t3tools/contracts/* subpath. The package has no root export: a barrel loads every schema.",
   },
   {
     name: "@pierre/diffs/react",
@@ -214,7 +222,7 @@ const EFFECT_RULES = {
   "effecttsgo/prefer-effect-number": "off",
   "effecttsgo/prefer-effect-record": "off",
   "effecttsgo/prefer-effect-string": "off",
-  "effecttsgo/prefer-namespace-import": "off",
+  "effecttsgo/prefer-namespace-import": "error",
   "effecttsgo/prefer-schema-over-json": "off",
   "effecttsgo/prefer-schema-tagged-error": "error",
   "effecttsgo/prefer-schema-type-property": "error",
@@ -297,6 +305,7 @@ export default defineConfig({
     },
   },
   test: {
+    ...testWorkerLimit(),
     environment: "node",
     // Fixture subprocesses must not inherit the outer task runner’s cache policy.
     env: { VP_REMOTE_CACHE: "off", VP_REMOTE_CACHE_URL: "", T3_CACHED_TEST_INCLUDE: "" },
@@ -347,6 +356,7 @@ export default defineConfig({
                         ...TEST_EXCLUDE,
                         ...TEST_CONFIG_PACKAGES.map((dir) => `${dir}/**`),
                         "native/kde-snap-shot/**",
+                        "tests/apps/{server,web}/**",
                       ],
                     },
                   },
@@ -699,6 +709,11 @@ export default defineConfig({
                   ],
                   message:
                     "A forge's client entry is UI-only; the server reads its `shared/definition`.",
+                },
+                {
+                  group: ["@t3tools/shared/*Copy"],
+                  message:
+                    "The server stays English without gt-i18n; import the non-Copy sibling from @t3tools/shared.",
                 },
               ],
             },

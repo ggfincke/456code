@@ -3,10 +3,10 @@ import {
   CORAL_CONTEXT_PROFILE_CONFIG_ID,
   CORAL_OPTION_AUTO_VALUE,
   CORAL_THINKING_CONFIG_ID,
-  ProviderInstanceId,
-  type OrchestrationV2AppThread,
   type ProviderOptionSelection,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/model";
+import type { OrchestrationV2AppThread } from "@t3tools/contracts/orchestrationV2";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as DateTime from "effect/DateTime";
 
 import {

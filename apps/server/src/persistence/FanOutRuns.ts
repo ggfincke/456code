@@ -1,14 +1,9 @@
 // apps/server/src/persistence/FanOutRuns.ts
 // stores each fan-out's lineup, units & progress per parent thread
 
-import {
-  FanOutHandoff,
-  FanOutRunView,
-  FanOutUnitView,
-  MessageId,
-  ProviderInstanceId,
-  ThreadId,
-} from "@t3tools/contracts";
+import { MessageId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { FanOutHandoff, FanOutRunView, FanOutUnitView } from "@t3tools/contracts/fanOut";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";

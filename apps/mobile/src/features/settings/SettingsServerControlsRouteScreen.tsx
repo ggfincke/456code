@@ -5,23 +5,24 @@ import { FanOutLineupFields } from "../../fincke/FanOutLineupFields";
 import { DefaultModelRows } from "./components/DefaultModelRows";
 import { SettingsSelectRow } from "./components/SettingsSelectRow";
 import { SettingsRow } from "./components/SettingsRow";
-import { AuthSettingsWriteScope, codexMcpToolApprovalKey } from "@t3tools/contracts";
+import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ThreadEnvMode, WorktreeSubmodules } from "@t3tools/contracts/environment";
+import type { FanOutLineup } from "@t3tools/contracts/fanOut";
+import {
+  codexMcpToolApprovalKey,
+  type ResponseStreamingMode,
+  type ServerSettings,
+  type ServerSettingsPatch,
+  PROJECT_SCOPED_SERVER_SETTING_KEYS,
+  type ProjectScopedServerSettingKey,
+} from "@t3tools/contracts/settings";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { serverEnvironment } from "../../state/server";
 import { readEnvironmentScope, useEnvironmentsWithScope } from "../../state/session";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
 import { AppText as Text } from "../../components/ui/AppText";
-import {
-  type EnvironmentId,
-  type FanOutLineup,
-  type ResponseStreamingMode,
-  type ServerSettings,
-  type ServerSettingsPatch,
-  type ThreadEnvMode,
-  type WorktreeSubmodules,
-  PROJECT_SCOPED_SERVER_SETTING_KEYS,
-  type ProjectScopedServerSettingKey,
-} from "@t3tools/contracts";
+
 import { useRef, useState } from "react";
 import { Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";

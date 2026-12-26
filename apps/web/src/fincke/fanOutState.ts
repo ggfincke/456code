@@ -7,14 +7,9 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import type {
-  EnvironmentId,
-  FanOutAction,
-  FanOutModels,
-  FanOutThreadState,
-  ServerConfig,
-  ThreadId,
-} from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { FanOutAction, FanOutModels, FanOutThreadState } from "@t3tools/contracts/fanOut";
+import type { ServerConfig } from "@t3tools/contracts/server";
 import { useGT, useMessages } from "gt-react";
 
 import { toastManager } from "../components/ui/toast";

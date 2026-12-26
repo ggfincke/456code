@@ -1,6 +1,10 @@
 // apps/server/vite.config.ts
 // configures the server build and its focused tests
 import "vite-plus/test/config";
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- tsdown embeds the server assets as source text.
+import * as NodeFS from "node:fs";
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- tsdown needs the asset path when it reads this config.
+import * as NodePath from "node:path";
 import { defineConfig, mergeConfig } from "vite-plus";
 
 import baseConfig from "../../vite.config.ts";
@@ -16,6 +20,16 @@ import {
 
 export { shouldBundleCliDependency };
 
+const sourceDir = NodePath.join(import.meta.dirname, "src");
+const serverAssets = Object.fromEntries(
+  NodeFS.globSync("**/*.raw.{html,js,mjs,cjs}", { cwd: sourceDir })
+    .sort()
+    .map((file) => [
+      file.replaceAll("\\", "/"),
+      NodeFS.readFileSync(NodePath.join(sourceDir, file), "utf8"),
+    ]),
+);
+
 // tsdown SEA needs one chunk (sourcemaps count) and Node >=25.7, so package separately.
 // "bundle" emits the embedded CLI. "1" builds dist-exe/t3 from the bootstrap.
 const packMode = process.env.T3CODE_PACK_EXE;
@@ -23,6 +37,7 @@ const packBootstrap = packMode === "1";
 const packExecutable = packBootstrap || packMode === "bundle";
 const cliAssetDir = process.env.T3CODE_CLI_ASSET_DIR ?? "";
 if (packExecutable && !cliAssetDir) throw new Error("Build the executable with build:exe.");
+const bundledOfficeEngines = new Set<string>();
 const SEA_TARGETS = {
   "darwin-arm64": { platform: "darwin", arch: "arm64" },
   "darwin-x64": { platform: "darwin", arch: "x64" },
@@ -80,12 +95,51 @@ export default mergeConfig(
       },
     },
     pack: {
+      plugins: [
+        {
+          // 456code launches the user's Copilot CLI. The SDK's in-process runtime is unused, and
+          // it imports koffi, which a single executable cannot load.
+          name: "t3code:copilot-in-process-runtime",
+          load: {
+            filter: { id: /copilot-sdk[\\/]dist[\\/]ffiRuntimeHost\.js$/ },
+            handler: () => ({ code: "export const FfiRuntimeHost = undefined;", moduleType: "js" }),
+          },
+        },
+        {
+          // The web client beside the bundle already ships these engines.
+          name: "t3code:office-engines",
+          transform: {
+            filter: { id: /@betteroffice/, code: /_bg\.wasm/ },
+            handler: (source) => ({
+              map: null,
+              code: source.replaceAll(
+                /new URL\("\.\/generated\/(?:edit\/)?((?:docx_edit|pptx_wasm|xlsx_wasm)_bg)\.wasm",import\.meta\.url\)/g,
+                (_, engine: string) => {
+                  bundledOfficeEngines.add(engine);
+                  const assets = 'new URL("./client/assets/",import.meta.url)';
+                  return `new URL(process.getBuiltinModule("node:fs").readdirSync(${assets}).find((name)=>name.startsWith("${engine}-")),${assets})`;
+                },
+              ),
+            }),
+          },
+          buildEnd() {
+            if (!packBootstrap && bundledOfficeEngines.size !== 3)
+              this.error("BetterOffice changed how it locates its engines.");
+          },
+        },
+      ],
       // SEA embeds one entry; expose the workers as hidden subcommands.
+      // Desktop precompiles server.mjs. Shared chunks can also be named server-<hash>.mjs.
       entry: packBootstrap
         ? ["src/bin.ts"]
         : packExecutable
           ? ["src/binMain.ts"]
-          : ["src/bin.ts", "src/claude-history-worker.ts", "src/cartographerWorker.ts"],
+          : [
+              "src/bin.ts",
+              "src/claude-history-worker.ts",
+              "src/cartographerWorker.ts",
+              "src/server.ts",
+            ],
       outDir: packBootstrap ? "dist-exe" : packExecutable ? cliAssetDir : "dist",
       // Cartographer's bundled TypeScript parser reads CommonJS file globals.
       // Use the bundler's ESM shims for the Node/desktop worker output.
@@ -130,6 +184,9 @@ export default mergeConfig(
       },
       banner: {
         js: "#!/usr/bin/env node\n",
+      },
+      define: {
+        __T3CODE_SERVER_ASSETS__: JSON.stringify(serverAssets),
       },
     },
     test: {

@@ -21,12 +21,10 @@ import {
   deriveThreadStructureRuntime,
   pendingProviderStartup,
 } from "@t3tools/client-runtime/state/thread-execution";
-import type {
-  ComposerContextRecord,
-  ModelSelection,
-  OrchestrationV2TurnItemStatus,
-  ScopedThreadRef,
-} from "@t3tools/contracts";
+import type { ComposerContextRecord } from "@t3tools/contracts/composerContext";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { OrchestrationV2TurnItemStatus } from "@t3tools/contracts/orchestrationV2";
 
 import { referencedComposerContext } from "../../../lib/composerContext";
 import { scopedThreadKey } from "../../../lib/scopedEntities";
@@ -43,6 +41,7 @@ import {
   dispatchingQueuedMessageIdsAtom,
   useThreadOutboxMessages,
 } from "../../../state/use-thread-outbox";
+import { presentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { threadDetailToShell } from "../../../state/use-thread-selection";
 
 const SETTLED_ITEM_STATUSES: ReadonlySet<OrchestrationV2TurnItemStatus> = new Set([
@@ -123,7 +122,10 @@ export function useCoralSession(ref: ScopedThreadRef): CoralThreadSession {
   const projection = useQuietThreadStructure(ref)?.projection ?? null;
   // the list leaves out idle subagents & older settled threads, which can still be open
   const thread =
-    shell ?? (projection === null ? null : threadDetailToShell(ref.environmentId, projection));
+    shell ??
+    (projection === null
+      ? null
+      : presentThreadShell(ref.environmentId, threadDetailToShell(projection)!));
   const visibleTurnItems = useQuietVisibleTurnItems(ref);
   const requests = useAtomValue(environmentThreadDetails.pendingRequestsAtom(ref));
   const current = useThreadIsCurrent(ref);

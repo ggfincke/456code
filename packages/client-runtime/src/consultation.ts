@@ -1,12 +1,12 @@
 // packages/client-runtime/src/consultation.ts
 // keep panel membership and model options identical on each client
-import {
-  ProviderInstanceId,
-  type ConsultationContextRecord,
-  type ModelSelection,
-  type ServerProviderModel,
-  type OrchestrationMessageContext,
-} from "@t3tools/contracts";
+import type {
+  ConsultationContextRecord,
+  OrchestrationMessageContext,
+} from "@t3tools/contracts/composerContext";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerProviderModel } from "@t3tools/contracts/server";
 import {
   formatComposerContextReference,
   toKindScopedComposerContextId,
@@ -28,7 +28,7 @@ const NON_MCP_DRIVERS: ReadonlySet<string> = new Set(["coral", "replay"]);
 export function consultationLeadHasMcp(input: {
   readonly instanceId: ProviderInstanceId | null | undefined;
   readonly driver: string | null | undefined;
-  readonly projection: ThreadStructure | null | undefined;
+  readonly projection: Pick<ThreadStructure, "providerSessions"> | null | undefined;
 }): boolean {
   const { instanceId, driver, projection } = input;
   if (!instanceId || !driver || NON_MCP_DRIVERS.has(driver)) return false;

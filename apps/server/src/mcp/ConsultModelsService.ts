@@ -7,7 +7,7 @@ import {
   type OrchestratorMcpConsultParticipant,
   type OrchestratorMcpConsultResult,
   type OrchestratorMcpDelegateTaskResult,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestratorMcp";
 import {
   DECLINED_APPROVAL_EMPTY_CHILD_RESULT_MESSAGE,
   isEmptySubagentResult,

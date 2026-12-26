@@ -1,6 +1,7 @@
 // packages/client-runtime/src/consultation.test.ts
 // check what reaches the lead when a panel is sent or resumed
-import { OrchestrationMessageContext, ProviderInstanceId } from "@t3tools/contracts";
+import { OrchestrationMessageContext } from "@t3tools/contracts/composerContext";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { projectComposerContextForProvider } from "@t3tools/shared/composerContextReferences";
 import * as Schema from "effect/Schema";
 import { expect, it } from "vite-plus/test";

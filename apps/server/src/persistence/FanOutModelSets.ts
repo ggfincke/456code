@@ -1,7 +1,8 @@
 // apps/server/src/persistence/FanOutModelSets.ts
 // remembers the model sets this environment's fan-outs were last sent with
 
-import { FAN_OUT_RECENT_LIMIT, FanOutModelSet, MessageId } from "@t3tools/contracts";
+import { MessageId } from "@t3tools/contracts/baseSchemas";
+import { FAN_OUT_RECENT_LIMIT, FanOutModelSet } from "@t3tools/contracts/fanOut";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";

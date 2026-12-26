@@ -1,8 +1,6 @@
-import type {
-  ModelSelection,
-  OrchestrationV2ReportedFastMode,
-  ProviderDriverKind,
-} from "@t3tools/contracts";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { OrchestrationV2ReportedFastMode } from "@t3tools/contracts/orchestrationV2";
+import type { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import { useGT, useMessages } from "gt-react-native";
 import {
   buildTraitsTriggerDisplay,

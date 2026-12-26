@@ -5,7 +5,7 @@ import type { MenuAction } from "@react-native-menu/menu";
 import { getProviderClient } from "@t3tools/client-runtime/provider-clients";
 import { isReasoningControl } from "@t3tools/client-runtime/model-traits";
 import { getProviderOptionCurrentLabel } from "@t3tools/shared/model";
-import type { ModelSelection } from "@t3tools/contracts";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import { useEnvironmentServerConfig } from "../../../state/entities";
 import { ProviderIcon } from "../../../components/ProviderIcon";
 import { buildModelOptions, groupByProvider } from "../../../lib/modelOptions";

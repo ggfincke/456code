@@ -3,6 +3,11 @@
 
 import {
   CommandId,
+  MessageId,
+  type ProjectId,
+  type ThreadId,
+} from "@t3tools/contracts/baseSchemas";
+import {
   type FanOutAction,
   FanOutError,
   type FanOutHandoff,
@@ -10,21 +15,22 @@ import {
   type FanOutRunView,
   type FanOutThreadState,
   type FanOutUpdateInput,
-  MessageId,
-  type ModelSelection,
+} from "@t3tools/contracts/fanOut";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import {
   type OrchestrationV2ConversationMessage,
   type OrchestrationV2DomainEvent,
   type OrchestrationV2Run,
+  RUN_STOPPED_BY_USER_REASON,
+} from "@t3tools/contracts/orchestrationV2";
+import {
   type OrchestratorMcpDelegateTaskResult,
   OrchestratorMcpFailure,
   type OrchestratorMcpFanOutInput,
   type OrchestratorMcpFanOutLane,
   type OrchestratorMcpFanOutResult,
   type OrchestratorMcpFanOutUnit,
-  type ProjectId,
-  RUN_STOPPED_BY_USER_REASON,
-  type ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestratorMcp";
 import {
   FAN_OUT_GROWTH_LIMIT,
   FAN_OUT_LEVELS,

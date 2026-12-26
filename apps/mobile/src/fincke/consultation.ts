@@ -10,15 +10,11 @@ import {
   selectableProviderOptionChoices,
 } from "@t3tools/client-runtime/model-traits";
 import type { ThreadStructure } from "@t3tools/client-runtime/state/models";
-import type {
-  EnvironmentId,
-  ModelSelection,
-  OrchestrationV2AppThreadLineage,
-  ProjectId,
-  ProviderOptionChoice,
-  ProviderOptionDescriptor,
-  ServerConfig,
-} from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { ProviderOptionChoice, ProviderOptionDescriptor } from "@t3tools/contracts/model";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { OrchestrationV2AppThreadLineage } from "@t3tools/contracts/orchestrationV2";
+import type { ServerConfig } from "@t3tools/contracts/server";
 import {
   buildExplicitProviderOptionSelectionsFromDescriptors,
   getProviderOptionCurrentLabel,
@@ -54,7 +50,7 @@ export type ConsultationSheetParams = {
 function leadHasMcp(
   serverConfig: ServerConfig,
   selection: ModelSelection | null | undefined,
-  projection?: ThreadStructure | null,
+  projection?: Pick<ThreadStructure, "providerSessions"> | null,
 ) {
   const instanceId = selection?.instanceId;
   const driver =
@@ -67,7 +63,7 @@ function leadHasMcp(
 export function canLeadConsultation(
   serverConfig: ServerConfig | null | undefined,
   selection: ModelSelection | null | undefined,
-  projection?: ThreadStructure | null,
+  projection?: Pick<ThreadStructure, "providerSessions"> | null,
 ) {
   return (
     serverConfig?.environment.capabilities.consultations === true &&
@@ -81,7 +77,7 @@ export function canLeadFanOut(
   selection: ModelSelection | null | undefined,
   thread?: {
     readonly lineage: OrchestrationV2AppThreadLineage;
-    readonly projection: ThreadStructure | null | undefined;
+    readonly projection: Pick<ThreadStructure, "providerSessions"> | null | undefined;
   },
 ): serverConfig is ServerConfig {
   return (
@@ -97,7 +93,7 @@ export function consultationUnavailableReason(
     readonly threadCreation: ThreadSelection["selectedThreadCreation"];
     readonly serverConfig: ServerConfig | null | undefined;
     readonly modelSelection: ModelSelection | null | undefined;
-    readonly projection: ThreadStructure | null | undefined;
+    readonly projection: Pick<ThreadStructure, "providerSessions"> | null | undefined;
   },
   resolve: MessageResolver = mSource,
 ): string | null {

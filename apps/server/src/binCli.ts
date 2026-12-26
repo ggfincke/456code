@@ -9,7 +9,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as References from "effect/References";
 import * as Runtime from "effect/Runtime";
-import { Command } from "effect/cli";
+import * as Command from "effect/cli/Command";
 import * as CliError from "effect/cli/CliError";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 
@@ -28,6 +28,7 @@ import type { serveCommand, startCommand } from "./cli/serverCommand.ts";
 import { sharedServerCommandFlags } from "./cli/serverFlags.ts";
 import type { themeCommand } from "./cli/theme.ts";
 import type { threadCommand } from "./cli/thread.ts";
+import type { usageCommand } from "./cli/usage.ts";
 import type { traceCommand } from "./cli/trace.ts";
 import { extendConnectionAttemptTimeout, keepOutboundFetchOnHttp1 } from "./outboundHttp.ts";
 
@@ -76,6 +77,7 @@ type LoadedCliSubcommand =
   | typeof threadCommand
   | typeof claudeHistoryCommand
   | typeof themeCommand
+  | typeof usageCommand
   | typeof traceCommand
   | typeof doctorCommand
   | typeof policyCommand;
@@ -163,6 +165,11 @@ function makeSubcommandEntries(): ReadonlyArray<CliSubcommand | LazySubcommandDe
       name: "theme",
       description: "Inspect and set environment-wide theme defaults.",
       load: () => import("./cli/theme.ts").then((m) => m.themeCommand),
+    },
+    {
+      name: "usage",
+      description: "Read usage and subscription limits as JSON from the running local server.",
+      load: () => import("./cli/usage.ts").then((m) => m.usageCommand),
     },
     {
       name: "trace",

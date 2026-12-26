@@ -1,6 +1,6 @@
 // apps/web/src/fincke/ConsultationChip.tsx
 // the `/consult` or `/debate` chip on a consultation's message, naming the models it asked
-import type { ConsultationContextRecord } from "@t3tools/contracts";
+import type { ConsultationContextRecord } from "@t3tools/contracts/composerContext";
 import { useGT } from "gt-react";
 
 import { ContextChip, ContextChipLabel } from "../components/ContextChip";

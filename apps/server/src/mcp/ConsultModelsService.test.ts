@@ -1,16 +1,14 @@
 // apps/server/src/mcp/ConsultModelsService.test.ts
 // checks advisory rounds, retries and participant isolation
 
+import { EnvironmentId, NodeId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
-  EnvironmentId,
-  NodeId,
   OrchestratorMcpFailure,
   type OrchestratorMcpConsultInput,
   type OrchestratorMcpDelegateTaskInput,
   type OrchestratorMcpDelegateTaskResult,
-  ProviderInstanceId,
-  ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestratorMcp";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { assert, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

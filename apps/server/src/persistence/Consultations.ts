@@ -7,14 +7,13 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as SqlSchema from "effect/sql/SqlSchema";
 
+import { NodeId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ProviderOptionSelection } from "@t3tools/contracts/model";
 import {
-  NodeId,
   OrchestratorMcpConsultEntryStatus,
   OrchestratorMcpConsultRound,
-  ProviderInstanceId,
-  ProviderOptionSelection,
-  ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestratorMcp";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 
 import { PersistenceDecodeError, PersistenceSqlError } from "./Errors.ts";
 

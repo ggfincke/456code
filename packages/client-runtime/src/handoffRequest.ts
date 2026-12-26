@@ -1,12 +1,9 @@
 import { mSource, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
-import {
-  type AuthMcpClientAccess,
-  type EnvironmentId,
-  type OrchestrationV2TurnItem,
-  type RuntimeMode,
-  runtimeModeOverLink,
-} from "@t3tools/contracts";
+import { type AuthMcpClientAccess, runtimeModeOverLink } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
+import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
 
 import type { LinkableMachine } from "./linkRequest.ts";
 

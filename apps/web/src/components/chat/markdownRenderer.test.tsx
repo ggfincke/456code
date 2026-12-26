@@ -7,11 +7,12 @@ import { createMarkdownRenderer } from "./markdownRenderer";
 const urlTransform = (url: string) => `${url}#seen`;
 
 describe("createMarkdownRenderer", () => {
-  const renderer = createMarkdownRenderer({
+  const options = {
     markdown: { math: false, breaks: false, escapeHtml: false, insights: false, extensions: {} },
     components: {},
     urlTransform,
-  });
+  };
+  const renderer = createMarkdownRenderer(options);
   const render = (text: string) => renderer.element(renderer.parse(text));
   const renderAndRemember = (text: string) => {
     const entry = renderer.parse(text);

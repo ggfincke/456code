@@ -75,10 +75,9 @@ export const ConnectionRouteOrder = Context.Reference<RouteOrder>(
 );
 
 const ROUTE_CHECK_TIMEOUT_MS = 2_500;
-// Preferred direct routes share one head start, so a relay connection does not
-// wait the full probe timeout for a LAN the device has already left. A route
-// that misses it connects over relay, then upgrades with a second reconnect.
 const ROUTE_CHECK_HEAD_START_MS = 500;
+// A responsive tailnet can take over once a preferred LAN route has had a chance to answer.
+const NEARBY_ROUTE_GRACE_MS = 100;
 
 export interface ConnectionConnectOptions {
   /** Cooled-down routes attempted only after every non-cooled route fails. */
@@ -179,6 +178,25 @@ const connectOverRoutes = Effect.fn("ConnectionDriver.connectOverRoutes")(functi
       routeOrder === "responsive"
         ? yield* Effect.forkChild(Effect.sleep(ROUTE_CHECK_HEAD_START_MS))
         : undefined;
+    const isNearby = routes.map((route) => {
+      const kind = connectionRouteKind(route);
+      return kind === "loopback" || kind === "lan";
+    });
+    const nearbyHeadStart =
+      headStart === undefined || !isNearby.includes(false)
+        ? headStart
+        : yield* Effect.raceAll(
+            checks
+              .filter((_, index) => !isNearby[index])
+              .map((check) =>
+                Fiber.join(check).pipe(Effect.filterOrFail((answer) => answer === "answered")),
+              ),
+          ).pipe(
+            Effect.andThen(Effect.sleep(NEARBY_ROUTE_GRACE_MS)),
+            Effect.catch(() => Effect.never),
+            Effect.raceFirst(Fiber.join(headStart)),
+            Effect.forkChild,
+          );
     const silent: Array<{ readonly route: ConnectionRoute; readonly index: number }> = [];
     const stillSilent: typeof silent = [];
     for (let start = 0; start < routes.length;) {
@@ -192,18 +210,19 @@ const connectOverRoutes = Effect.fn("ConnectionDriver.connectOverRoutes")(functi
           end += 1;
         }
       }
+      const patience = isNearby[start] ? nearbyHeadStart : headStart;
       if (end - start === 1) {
         const route = routes[start]!;
         const checked = Fiber.join(checks[start]!);
-        const check = yield* headStart === undefined
+        const check = yield* patience === undefined
           ? checked
-          : Effect.raceFirst(checked, Fiber.join(headStart).pipe(Effect.as<RouteCheck>("silent")));
+          : Effect.raceFirst(checked, Fiber.join(patience).pipe(Effect.as<RouteCheck>("silent")));
         if (check === "silent") {
           (headStart === undefined ? stillSilent : silent).push({ route, index: start });
         } else {
           const result = yield* attemptInTier(route);
           if (result._tag === "Success") {
-            return { ...result.success, refusedRouteIds, attemptedRouteIds };
+            return { ...result.success, refusedRouteIds };
           }
           // An incompatible server is the same server on every route.
           if (result.failure.reason === "unsupported") return yield* result.failure;
@@ -222,7 +241,7 @@ const connectOverRoutes = Effect.fn("ConnectionDriver.connectOverRoutes")(functi
                 Effect.map((check) => ({ _tag: "Checked" as const, candidate, position, check })),
               ),
             ),
-            Fiber.join(headStart!).pipe(Effect.as({ _tag: "HeadStartExpired" as const })),
+            Fiber.join(patience!).pipe(Effect.as({ _tag: "HeadStartExpired" as const })),
           ]);
           if (raced._tag === "HeadStartExpired") {
             silent.push(...pending);

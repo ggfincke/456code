@@ -1,22 +1,27 @@
+import { copilotClient } from "@t3tools/provider-copilot/client";
 import {
+  CoralSettings,
+  isRetiredProviderDriver,
   AntigravitySettings,
   ClaudeSettings,
   CodexSettings,
-  CoralSettings,
-  defaultInstanceIdForDriver,
   disallowedProviderMessage,
-  isRetiredProviderDriver,
-  type ManagedProviderInstance,
-  type ManagedProviderLimits,
-  type ManagedPolicySummary,
+  resolveProviderInstanceEnabled,
+  type ServerSettings,
+} from "@t3tools/contracts/settings";
+import {
+  defaultInstanceIdForDriver,
   ProviderDriverKind,
   type ProviderInstanceConfig,
   type ProviderInstanceEnvironmentVariable,
   type ProviderInstanceId,
-  resolveProviderInstanceEnabled,
-  type RuntimeMode,
-  type ServerSettings,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/providerInstance";
+import {
+  type ManagedProviderInstance,
+  type ManagedProviderLimits,
+  type ManagedPolicySummary,
+} from "@t3tools/contracts/managedPolicy";
+import { type RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import { acpRegistryClient } from "@t3tools/provider-acp-registry/client";
 import { museClient } from "@t3tools/provider-muse/client";
 import { openCodeClient } from "@t3tools/provider-opencode/client";
@@ -41,6 +46,7 @@ const known = (
 
 const PACKAGED_CLIENTS: ReadonlyArray<ProviderClientDefinition> = [
   museClient,
+  copilotClient,
   openCodeClient,
   acpRegistryClient,
 ];

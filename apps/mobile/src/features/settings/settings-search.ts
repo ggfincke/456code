@@ -17,7 +17,21 @@ const SETTINGS_SEARCH_TERMS = {
     msg({ context: "settings search keyword" })`link machine`,
     "tailscale",
   ],
+  SettingsAccess: [
+    msg({ context: "settings search keyword" })`pair`,
+    msg({ context: "settings search keyword" })`pairing link`,
+    msg({ context: "settings search keyword" })`QR code`,
+    msg({ context: "settings search keyword" })`authorized clients`,
+    msg({ context: "settings search keyword" })`devices`,
+    msg({ context: "settings search keyword" })`revoke`,
+    msg({ context: "settings search keyword" })`permissions`,
+  ],
   SettingsAppearance: [
+    msg({
+      context: "settings row for the typeface of code, diffs, and the terminal",
+    })`Monospace font`,
+    msg("Color scheme"),
+    msg("Themes"),
     msg({ context: "settings search keyword" })`show usage consumed`,
     msg({ context: "settings search keyword" })`usage limits`,
     msg({ context: "settings search keyword" })`usage bars`,
@@ -56,6 +70,16 @@ const SETTINGS_SEARCH_TERMS = {
     msg({ context: "settings search keyword" })`new line`,
     msg({ context: "settings search keyword" })`hardware keyboard`,
   ],
+  SettingsTools: [
+    msg("Found in your agents"),
+    "mcp",
+    msg({ context: "settings search keyword" })`MCP servers`,
+    msg({ context: "settings search keyword" })`sign in`,
+    msg({ context: "settings search keyword" })`sign out`,
+    "oauth",
+    msg({ context: "settings search keyword" })`gateway`,
+    msg({ context: "settings search keyword" })`connector`,
+  ],
   SettingsScheduledTasks: [
     msg({ context: "settings search keyword" })`automations`,
     msg({ context: "settings search keyword" })`schedule`,
@@ -85,6 +109,7 @@ const SETTINGS_SEARCH_TERMS = {
     msg({ context: "settings search keyword" })`default model`,
     msg({ context: "settings search keyword" })`reasoning`,
     msg({ context: "settings search keyword" })`effort`,
+    msg("Auto-settle"),
     msg({ context: "settings search keyword" })`new threads`,
     msg({ context: "settings search keyword" })`default workspace`,
     msg({ context: "settings search keyword" })`default permissions`,
@@ -93,6 +118,7 @@ const SETTINGS_SEARCH_TERMS = {
     msg({ context: "settings search keyword" })`access`,
     msg({ context: "settings search keyword" })`response streaming`,
     msg({ context: "settings search keyword" })`preview browser`,
+    msg("Agent browser access"),
     msg({ context: "settings search keyword" })`browser access`,
     msg({ context: "settings search keyword" })`auto-archive`,
     msg({ context: "settings search keyword" })`archive`,
@@ -108,6 +134,8 @@ const SETTINGS_SEARCH_TERMS = {
     msg({ context: "settings search keyword" })`queue`,
     msg({ context: "settings search keyword" })`steer`,
     msg({ context: "settings search keyword" })`while the agent is running`,
+    msg("Opening threads"),
+    msg("Open threads at your last message"),
     msg({ context: "settings search keyword" })`attachments`,
     msg({ context: "settings search keyword" })`resize image attachments`,
     msg({ context: "settings search keyword" })`image resizing`,
@@ -121,6 +149,11 @@ const SETTINGS_SEARCH_TERMS = {
     msg({ context: "settings search keyword" })`vibrate`,
   ],
   SettingsProviderAccounts: [
+    msg("Show in Usage"),
+    msg("Native sessions"),
+    msg({ context: "settings field, the program a provider runs" })`Command`,
+    msg("Display name"),
+    msg("Name"),
     msg({ context: "settings search keyword" })`provider accounts`,
     "codex",
     "claude",
@@ -132,6 +165,10 @@ const SETTINGS_SEARCH_TERMS = {
     msg({ context: "settings search keyword" })`sign in`,
     msg({ context: "settings search keyword" })`login`,
     msg({ context: "settings search keyword" })`auth`,
+    msg({ context: "settings search keyword" })`environment variables`,
+    msg({ context: "settings search keyword" })`API key`,
+    msg({ context: "settings search keyword" })`binary path`,
+    msg({ context: "settings search keyword" })`models`,
   ],
   SettingsEnvironmentSourceControl: [
     "linear",
@@ -145,6 +182,8 @@ const SETTINGS_SEARCH_TERMS = {
     "ghq",
   ],
   SettingsWorktrees: [
+    msg("Worktree branch naming"),
+    msg("Branch naming instructions"),
     msg({ context: "settings search keyword" })`worktree`,
     msg({ context: "settings search keyword" })`branch naming`,
     msg({ context: "settings search keyword" })`branch prefix`,
@@ -161,6 +200,7 @@ const SETTINGS_SEARCH_TERMS = {
     msg({ context: "settings search keyword" })`fast worktree checkout`,
     msg({ context: "settings search keyword" })`clone cache`,
     msg({ context: "settings search keyword" })`background compaction`,
+    msg("Delete old tool calls"),
   ],
   SettingsEnvironmentMaintenance: [
     msg({ context: "settings search keyword" })`updates`,
@@ -186,6 +226,7 @@ const termsById: ReadonlyMap<string, readonly (string | Msg)[]> = new Map(
 export interface SettingsSearchRow {
   readonly id: string;
   readonly label: string;
+  readonly terms?: readonly (string | Msg)[];
 }
 
 export interface SettingsSearchSection<Row extends SettingsSearchRow> {
@@ -214,6 +255,7 @@ export function filterSettingsSections<
               row.label,
               ...(section ? [section] : []),
               ...(termsById.get(row.id) ?? []).map((term) => resolve(term)),
+              ...(row.terms ?? []).map((term) => resolve(term)),
             ],
             options,
           ),

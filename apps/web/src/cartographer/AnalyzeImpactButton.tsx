@@ -1,7 +1,8 @@
 // apps/web/src/cartographer/AnalyzeImpactButton.tsx
 // starts permitted impact analysis and opens its review surface
 import { useAtomValue } from "@effect/atom-react";
-import type { CartographerComparison, ScopedThreadRef } from "@t3tools/contracts";
+import type { CartographerComparison } from "@t3tools/contracts/cartographer";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { useState } from "react";
 import { Button } from "../components/ui/button";
 import { useRightPanelStore } from "../rightPanelStore";

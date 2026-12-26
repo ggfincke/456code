@@ -2,7 +2,7 @@
 // owned copy of the activity sidebar's unsent drafts w/ the two-line card, from components/sidebar/SidebarDraftBlock.tsx
 import "./sidebarTokens.css";
 import { discardComposerDraft } from "../lib/discardComposerDraft";
-import type { ContextMenuSource } from "@t3tools/contracts";
+import type { ContextMenuSource } from "@t3tools/contracts/ipc";
 import { contextMenuSourceOf } from "../contextMenuSource";
 import { assistantCitationsToPlainText } from "@t3tools/shared/assistantCitations";
 import { replaceComposerContextReferences } from "@t3tools/shared/composerContextReferences";

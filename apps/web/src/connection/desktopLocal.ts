@@ -3,7 +3,7 @@ import {
   PRIMARY_LOCAL_ENVIRONMENT_ID,
   type DesktopBridge,
   type DesktopEnvironmentBootstrap,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/ipc";
 
 export function isWslConnectionTarget(target: ConnectionTarget): boolean {
   return desktopLocalBackendId(target)?.startsWith("wsl:") === true;

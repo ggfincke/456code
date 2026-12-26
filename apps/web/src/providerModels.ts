@@ -1,18 +1,16 @@
+import { selectDefaultProviderModelSlug } from "@t3tools/shared/model";
 import {
   DEFAULT_MODEL,
   DEFAULT_MODEL_BY_PROVIDER,
+  type ModelCapabilities,
+} from "@t3tools/contracts/model";
+import {
   defaultInstanceIdForDriver,
   ProviderDriverKind,
-  type ModelCapabilities,
   type ProviderInstanceId,
-  type ServerProvider,
-  type ServerProviderModel,
-} from "@t3tools/contracts";
-import {
-  createModelCapabilities,
-  resolveSelectableModel,
-  selectDefaultProviderModelSlug,
-} from "@t3tools/shared/model";
+} from "@t3tools/contracts/providerInstance";
+import type { ServerProvider, ServerProviderModel } from "@t3tools/contracts/server";
+import { createModelCapabilities, resolveSelectableModel } from "@t3tools/shared/model";
 
 const EMPTY_CAPABILITIES: ModelCapabilities = createModelCapabilities({
   optionDescriptors: [],
@@ -23,7 +21,7 @@ const RUNTIME_MODEL_CATALOG_DRIVERS: ReadonlySet<string> = new Set([
   "coral",
   "opencode",
   "antigravity",
-  "cursor",
+  "githubCopilot",
   "acpRegistry",
 ]);
 

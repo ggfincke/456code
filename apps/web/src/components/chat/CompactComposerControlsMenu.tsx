@@ -1,6 +1,6 @@
 // apps/web/src/components/chat/CompactComposerControlsMenu.tsx
 // presents compact provider-aware composer controls
-import { ProviderInteractionMode, RuntimeMode } from "@t3tools/contracts";
+import { ProviderInteractionMode, RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import { useGT } from "gt-react";
 import { memo, useRef } from "react";
 import { EllipsisIcon } from "lucide-react";

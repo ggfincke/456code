@@ -2,7 +2,8 @@
 // reads `$fan-out` from a draft & turns a sent one back into what was typed
 import { parseConsultationCommand } from "@t3tools/client-runtime/consultation";
 import { takeFanOutCommand } from "@t3tools/client-runtime/fan-out";
-import type { FanOutLineup, OrchestrationMessageContext } from "@t3tools/contracts";
+import type { OrchestrationMessageContext } from "@t3tools/contracts/composerContext";
+import type { FanOutLineup } from "@t3tools/contracts/fanOut";
 import { collectComposerContextReferences } from "@t3tools/shared/composerContextReferences";
 import { parseCrossCheckCommand, parseSideChatCommand } from "@t3tools/shared/composerTrigger";
 import { isFanOutContextRecord } from "@t3tools/shared/fanOut";

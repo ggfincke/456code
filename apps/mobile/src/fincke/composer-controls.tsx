@@ -1,7 +1,8 @@
 // apps/mobile/src/fincke/composer-controls.tsx
 // touch controls for the plan mode chip, reasoning, coral quick read, and low usage
 
-import type { ProviderInteractionMode, ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { ProviderInteractionMode } from "@t3tools/contracts/providerPolicy";
 import { Pressable } from "react-native";
 import Svg, { Circle } from "react-native-svg";
 import { ComposerToolbarRow, ComposerToolbarScroller } from "../components/ComposerToolbar";

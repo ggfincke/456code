@@ -1,12 +1,9 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import {
-  EnvironmentId,
-  McpServerName,
-  ProviderInstanceId,
-  ThreadId,
-  type ThreadTokenUsageSnapshot,
-} from "@t3tools/contracts";
+import { McpServerName } from "@t3tools/contracts/agentTools";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ThreadTokenUsageSnapshot } from "@t3tools/contracts/providerRuntime";
 
 import { acpCarriedCoralUsage, acpMcpContext, acpUnnamedTextEndsInsideCode } from "./adapter.ts";
 

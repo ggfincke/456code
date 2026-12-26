@@ -8,8 +8,10 @@ import * as SubscriptionRef from "effect/SubscriptionRef";
 import {
   ORCHESTRATION_PROTOCOL_HEADER,
   ORCHESTRATION_PROTOCOL_VERSION_TEXT,
-} from "@t3tools/contracts";
-import { FetchHttpClient, HttpClientError, type HttpMethod } from "effect/http";
+} from "@t3tools/contracts/environment";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import * as HttpClientError from "effect/http/HttpClientError";
+import type * as HttpMethod from "effect/http/HttpMethod";
 
 import type { PreparedConnection, PreparedHttpAuthorization } from "../connection/model.ts";
 import { translatableMessage } from "../errors/translatable.ts";

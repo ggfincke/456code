@@ -1,4 +1,4 @@
-import type { UsageCacheCoverage, UsageTokenTotals } from "@t3tools/contracts";
+import type { UsageCacheCoverage, UsageTokenTotals } from "@t3tools/contracts/usage";
 import {
   isModelCostUnknown,
   splitOutputTokens,

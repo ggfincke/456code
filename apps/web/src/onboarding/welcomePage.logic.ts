@@ -1,14 +1,11 @@
 // apps/web/src/onboarding/welcomePage.logic.ts
 // groups and classifies agents for the first-run page
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { isProviderAvailable, type ServerProvider } from "@t3tools/contracts/server";
 import {
-  isProviderAvailable,
-  type ProviderInstanceConfig,
-  ProviderDriverKind,
-  ProviderInstanceId,
   resolveProjectProviderInstanceEnabled,
-  type ServerProvider,
   type ServerSettings,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/settings";
 
 import { getOnboardingProviderState } from "./providerReadiness.logic";
 
@@ -58,14 +55,27 @@ const firstClassAgents = (allowed: ReadonlyArray<ServerProvider>) =>
     return pick === undefined ? [] : [pick];
   });
 
+const COPILOT_DRIVER = ProviderDriverKind.make("githubCopilot");
+
+/** Welcome cannot install Copilot, so it guides Copilot's sign-in only once the CLI is there. */
+export const welcomeGuidesSignIn = (provider: ServerProvider) =>
+  provider.driver === COPILOT_DRIVER &&
+  provider.installed &&
+  provider.auth.status === "unauthenticated" &&
+  provider.setup?.canAuthenticate === true;
+
 /**
- * Whether the Welcome page guides this instance's setup. It guides only the first-class rows, so
- * a second account of the same agent, such as `codex-work`, is set up in Settings instead.
+ * Whether the Welcome page guides this instance's setup. It guides the first-class rows and a
+ * signed-out Copilot, so a second account of a first-class agent, such as `codex-work`, is set up
+ * in Settings instead.
  */
 export const welcomeGuidesInstance = (
   allowed: ReadonlyArray<ServerProvider>,
   instanceId: ProviderInstanceId,
-) => firstClassAgents(allowed).some((provider) => provider.instanceId === instanceId);
+) =>
+  [...firstClassAgents(allowed), ...allowed.filter(welcomeGuidesSignIn)].some(
+    (provider) => provider.instanceId === instanceId,
+  );
 
 /**
  * Splits allowed providers into first-class agents (each driver's default instance, else its
@@ -105,21 +115,6 @@ export function groupWelcomeAgents(
     firstClass,
     found: found.map((entry) => entry.provider),
     available,
-  };
-}
-
-/** Older settings can also keep `enabled: false` inside `config`, which still turns the agent off. */
-export function turnedOnInstance(instance: ProviderInstanceConfig): ProviderInstanceConfig {
-  const { config } = instance;
-  const configOff =
-    typeof config === "object" &&
-    config !== null &&
-    "enabled" in config &&
-    config.enabled === false;
-  return {
-    ...instance,
-    enabled: true,
-    ...(configOff ? { config: { ...config, enabled: true } } : {}),
   };
 }
 

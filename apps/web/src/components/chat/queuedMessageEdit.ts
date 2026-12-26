@@ -1,16 +1,19 @@
-import { resolveQueuedEditExit } from "@t3tools/client-runtime/queued-run-edit";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type {
   ChatAttachment,
   ChatFileAttachment,
   ChatImageAttachment,
+} from "@t3tools/contracts/chatAttachment";
+import type {
   ComposerContextId,
   ComposerContextRecord,
-  EnvironmentId,
-  FanOutLineup,
-  ModelSelection,
   OrchestrationMessageContext,
   ResponseContextRecord,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/composerContext";
+import type { FanOutLineup } from "@t3tools/contracts/fanOut";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import { resolveQueuedEditExit } from "@t3tools/client-runtime/queued-run-edit";
+
 import * as Equal from "effect/Equal";
 import {
   composerDraftHasUserContent,
@@ -23,6 +26,10 @@ import {
 import { getMessages, msg } from "gt-react";
 
 import { movePendingKeys } from "./pendingKeys";
+import {
+  countPreparingComposerImages,
+  movePreparingComposerImagesToThread,
+} from "./preparingComposerImages";
 import { discardComposerDraftContent } from "../../lib/discardComposerDraft";
 import {
   attachmentContextRecord,
@@ -120,18 +127,21 @@ export function recoverQueuedMessageEdit(input: {
     : undefined;
   const modelChanged =
     modelSelection !== undefined && !Equal.equals(modelSelection, input.originalModelSelection);
+  const editPreparingImages = countPreparingComposerImages(composerTargetKey(input.editTarget));
   const recovery = resolveQueuedEditExit({
     editChanged:
       modelChanged ||
       input.removedExistingAttachment === true ||
       !Equal.equals(draft?.replyTo ?? null, input.originalReplyTo) ||
       !Equal.equals(draft?.fanOutLineup ?? null, input.originalFanOutLineup ?? null) ||
+      editPreparingImages > 0 ||
       (draft !== null &&
         (draft.prompt !== input.originalText || draft.images.length > 0 || draft.files.length > 0)),
     // A cleared edit has nothing to put back, so it can only be discarded.
     threadDraftEmpty:
-      composerDraftHasUserContent(recoveredDraft) &&
-      !composerDraftHasUserContent(store.getComposerDraft(input.threadTarget)),
+      (composerDraftHasUserContent(recoveredDraft) || editPreparingImages > 0) &&
+      !composerDraftHasUserContent(store.getComposerDraft(input.threadTarget)) &&
+      countPreparingComposerImages(composerTargetKey(input.threadTarget)) === 0,
   });
   // Keys can join an occupied draft without copying the original queued message back into it.
   const movedKeys = movePendingKeys(
@@ -143,6 +153,7 @@ export function recoverQueuedMessageEdit(input: {
       store.setPrompt(input.editTarget, strippedPrompt);
     }
     store.moveComposerContent(input.editTarget, input.threadTarget);
+    movePreparingComposerImagesToThread(composerTargetKey(input.editTarget), input.threadTarget);
     if (modelChanged)
       store.setModelSelection(input.threadTarget, modelSelection, {
         explicit: true,
