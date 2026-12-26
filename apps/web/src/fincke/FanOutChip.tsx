@@ -26,6 +26,8 @@ import { FanOutModelIcon } from "./FanOutLineupModelControls";
 import { FanOutRecentMenu } from "./FanOutRecentMenu";
 import { useFanOutModels, useFanOutSharing } from "./fanOutState";
 
+const PANEL_GAP = 4;
+
 export function FanOutChip({
   lineup,
   onChange,
@@ -69,16 +71,35 @@ export function FanOutChip({
     return { ...stage, text: check ? gt`${{ model }} check` : gt`${{ model }} final` };
   };
 
-  // Edits widen the chip, which would slide a panel beside it away from the pointer.
+  // edits resize both the chip & the panel, so the panel keeps the corner it opened at & only
+  // its bottom edge moves; a new window size places it again
   const chipRef = useRef<HTMLButtonElement>(null);
-  const anchorRef = useRef<HTMLSpanElement>(null);
-  const [anchorWidth, setAnchorWidth] = useState<number>();
+  const panelRef = useRef<HTMLDivElement>(null);
+  const heldRef = useRef<{ window: string; corner: DOMRect }>(null);
+  const [anchor] = useState(() => ({
+    getBoundingClientRect: () => {
+      const size = `${window.innerWidth}x${window.innerHeight}`;
+      if (heldRef.current?.window === size) return heldRef.current.corner;
+      const chip = chipRef.current?.getBoundingClientRect() ?? new DOMRect();
+      const height = panelRef.current?.offsetHeight;
+      if (height === undefined) return chip;
+      const above = chip.top - PANEL_GAP - height;
+      const below = chip.bottom + PANEL_GAP;
+      const y =
+        above >= PANEL_GAP || chip.top > window.innerHeight - chip.bottom
+          ? Math.max(PANEL_GAP, above)
+          : below;
+      const corner = new DOMRect(chip.x, y, chip.width, 0);
+      heldRef.current = { window: size, corner };
+      return corner;
+    },
+  }));
 
   return (
     <Popover
       defaultOpen={defaultOpen}
       onOpenChange={(open) => {
-        if (open) setAnchorWidth(chipRef.current?.offsetWidth);
+        if (open) heldRef.current = null;
       }}
     >
       <PopoverTrigger
@@ -86,16 +107,10 @@ export function FanOutChip({
         render={
           <button
             type="button"
-            className="relative flex max-w-full min-w-0 cursor-pointer flex-wrap items-center gap-x-1.5 gap-y-0.5 rounded-md border border-(--fan-out-accent)/40 bg-(--fan-out-accent)/10 px-2 py-1 text-start text-xs outline-none [--fan-out-accent:var(--fincke-purple,var(--context-chip-skill))] hover:bg-(--fan-out-accent)/20 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-popup-open:bg-(--fan-out-accent)/20"
+            className="flex max-w-full min-w-0 cursor-pointer flex-wrap items-center gap-x-1.5 gap-y-0.5 rounded-md border border-(--fan-out-accent)/40 bg-(--fan-out-accent)/10 px-2 py-1 text-start text-xs outline-none [--fan-out-accent:var(--fincke-purple,var(--context-chip-skill))] hover:bg-(--fan-out-accent)/20 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-popup-open:bg-(--fan-out-accent)/20"
           />
         }
       >
-        <span
-          ref={anchorRef}
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0"
-          style={{ width: anchorWidth }}
-        />
         <span className="font-medium text-(--fan-out-accent)">
           <T>Fan-out</T>
         </span>
@@ -134,9 +149,11 @@ export function FanOutChip({
       <PopoverPopup
         {...composerFloatingLayerProps}
         aria-label={gt`Fan-out lineup`}
-        anchor={anchorRef}
-        side="top"
+        ref={panelRef}
+        anchor={anchor}
         align="start"
+        sideOffset={0}
+        collisionAvoidance={{ side: "none", align: "shift" }}
         className="w-100 max-w-[calc(100vw-2rem)] before:hidden"
         padding="none"
         contentResizes

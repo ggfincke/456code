@@ -17,6 +17,7 @@ const loadPlaywright = () =>
 
 const BADGE_STUB = `if (typeof WorkerNavigator === "function") for (const name of ["setAppBadge", "clearAppBadge"]) WorkerNavigator.prototype[name] = () => Promise.resolve();`;
 const PASSKEYS_SCRIPT = rawAsset("preview/passkeys.raw.js");
+export const CLIPBOARD_WRITE_SCRIPT = rawAsset("preview/previewClipboardWrite.raw.js");
 
 interface CdpSession {
   send(method: string, params?: object): Promise<unknown>;
@@ -360,6 +361,7 @@ export class ServerBrowserContexts {
           throw new Error("The preview browser is closed.");
         }
         await context.addInitScript(PASSKEYS_SCRIPT);
+        await context.addInitScript(CLIPBOARD_WRITE_SCRIPT);
         return context;
       });
     this.contexts.set(key, pending);

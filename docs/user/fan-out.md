@@ -10,9 +10,11 @@ With `$fan-out` in your draft, a **Fan-out** chip shows what will run. Send it a
 
 - **Aggression**: How much ground to cover inside the job.
 - **Workers**: The models that do the work. Check more than one to share the units between them. Unchecked models are backups.
-- **Cross-check**: A fresh agent checks finished work, on a different model when one is available. You can turn it off.
+- **Cross-check**: A fresh agent checks finished work. You can turn it off.
 - **Final review**: One review of the whole result, once fixes are in. It is off unless you turn it on.
 - **Review split before launch**: Always wait for your OK before any agent starts.
+
+Cross-checks and final reviews each use the first available model in their own list, even if it also did the work. The card shows when a fresh agent uses the same model.
 
 Every fan-out starts from the lineup in **Settings → Models & agents → Fan-out** (on mobile, under **Settings → Models & agents → New threads**), with the models you last sent. **Recent** brings back an earlier set of models. Recent sets are kept per environment, so they are the same in every thread and on every device connected to it. Changing the models in Settings makes those the next ones again.
 
@@ -66,7 +68,7 @@ Units use the lead thread's [permission mode](./permission-modes.md). The card m
 
 - **Out of usage**: Another checked worker takes over, then your backups in order. Reviews move to the next model in their own list. If none is left, the unit stops and shows **Out of usage**. Choose **Send to next model** once one has usage again.
 - **Refused or failed**: The unit stops and the others keep going. Choose **Send to next model** on the card to hand it on, as long as your order has another model that hasn't refused or failed it.
-- **Unchecked**: None of the models for that check or final review was available. If only the model that did the work is available, a fresh agent on it does the check, and the card says so.
+- **Unchecked**: None of the models for that check or final review was available.
 
 ## When it waits for your OK
 

@@ -146,7 +146,7 @@ function makeSession(viewport: { width: number; height: number }) {
       if (method === "Runtime.evaluate" && (input as { contextId?: number }).contextId === 7) {
         const value = pageCopy;
         pageCopy = "";
-        return { result: { value } };
+        return { result: { value: { text: value, host: "other.example" } } };
       }
       if (method === "Runtime.evaluate" && (input as { contextId?: number }).contextId === 9)
         return desktopSizeAnswer?.() ?? { result: { value: { ...viewport } } };
@@ -266,6 +266,7 @@ function makeContext(onClose?: (context: BrowserContext) => void, initialUrl = "
     cssViewport,
     newPage: async () => page as unknown as Page,
     grantPermissions: vi.fn(async () => {}),
+    addInitScript: vi.fn(async () => {}),
     newCDPSession: async (_target: unknown) => {
       const session = makeSession(cssViewport);
       const send = session.send.getMockImplementation()!;

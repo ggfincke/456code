@@ -20,7 +20,6 @@ import {
   dealFanOutWorker,
   FAN_OUT_LEVELS,
   type FanOutModelSource,
-  nextFanOutChecker,
   nextFanOutModel,
   sameFanOutModel,
   withFanOutSplit,
@@ -379,13 +378,10 @@ export function pickUnitModel(
     const selection = dealUnit(run, unit, others, source);
     return selection === null ? null : { selection, sameModel: false };
   }
-  // A lane covers nothing, so for it this is simply the next ranked model.
-  return nextFanOutChecker(
-    rankedFor(run, unit).filter(usable),
-    source,
-    coveredModels(run, unit),
-    tried,
-  );
+  const selection = nextFanOutModel(rankedFor(run, unit).filter(usable), source, tried);
+  return selection === null
+    ? null
+    : { selection, sameModel: sharesWorkModel(run, unit, selection) };
 }
 
 /** The model the lead means by `name`: its id, an alias or the name the user sees. */
@@ -548,8 +544,7 @@ export function withReview(
 ): FanOutRun {
   const used = new Set(review.covered.flatMap(modelsUsed).map((worker) => worker.model));
   const ranked = rankedModels(run.lineup, review.kind);
-  const selection =
-    ranked.find((checker) => !used.has(checker.model)) ?? ranked[0] ?? review.covered[0]?.selection;
+  const selection = ranked[0] ?? review.covered[0]?.selection;
   if (selection === undefined) return run;
   const covers = review.covered.map((unit) => unit.id);
   return {
