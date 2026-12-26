@@ -4,16 +4,18 @@ import {
   CORAL_CONTEXT_PROFILE_CONFIG_ID,
   CORAL_OPTION_AUTO_VALUE,
   CORAL_THINKING_CONFIG_ID,
-  type CoralSettings,
   type ModelCapabilities,
   type ProviderOptionDescriptor,
-  type ServerProvider,
-  type ServerProviderModel,
-  type ServerProviderModelCoral,
-  type ServerProviderModelCoralProfile,
-  type ServerProviderModelCoralProvenance,
-  type ServerProviderSubProvider,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/model";
+import type {
+  ServerProvider,
+  ServerProviderModel,
+  ServerProviderModelCoral,
+  ServerProviderModelCoralProfile,
+  ServerProviderModelCoralProvenance,
+  ServerProviderSubProvider,
+} from "@t3tools/contracts/server";
+import type { CoralSettings } from "@t3tools/contracts/settings";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as ProviderLatestVersions from "@t3tools/provider-core/server/ProviderLatestVersions";
 import { causeErrorTag } from "@t3tools/shared/observability";
@@ -27,8 +29,11 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
-import { HttpClient, HttpClientResponse, HttpIncomingMessage } from "effect/http";
+import * as ChildProcess from "effect/process/ChildProcess";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
+import * as HttpIncomingMessage from "effect/http/HttpIncomingMessage";
 
 import {
   buildCoralAcpEnvironment,

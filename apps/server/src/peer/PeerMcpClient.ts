@@ -1,12 +1,12 @@
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
-  type EnvironmentId,
   LINK_CLIENT_NAME_PREFIX,
-  OrchestratorMcpFailure,
-  type PeerLinkError,
-  type ProviderInteractionMode,
   type OrchestrationV2LinkedSender,
-  type RuntimeMode,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
+import type { PeerLinkError } from "@t3tools/contracts/peerLink";
+import type { ProviderInteractionMode, RuntimeMode } from "@t3tools/contracts/providerPolicy";
+
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -23,7 +23,7 @@ import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as McpInvocationContext from "../mcp/McpInvocationContext.ts";
 import * as PeerLinks from "./PeerLinks.ts";
 
-/** The only MCP protocol version a T3 Code `/mcp` registers. */
+/** The only MCP protocol version a 456code `/mcp` registers. */
 const PROTOCOL_VERSION = "2025-06-18";
 
 /** A title can be any length; the header carrying it stays well under HTTP header limits. */

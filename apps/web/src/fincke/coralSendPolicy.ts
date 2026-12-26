@@ -1,7 +1,7 @@
 // apps/web/src/fincke/coralSendPolicy.ts
 // keeps coral sends within its one-turn-at-a-time boundary
 
-import type { ProviderDriverKind } from "@t3tools/contracts";
+import type { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 
 export function canSendToProvider(
   provider: ProviderDriverKind | undefined,

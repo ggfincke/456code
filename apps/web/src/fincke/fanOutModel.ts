@@ -1,7 +1,8 @@
 // apps/web/src/fincke/fanOutModel.ts
 // names a fan-out model the way the model picker does, and fits a lineup to its server
 import { formatModelSelectionEffort } from "@t3tools/client-runtime/state/thread-execution";
-import type { FanOutLineup, ModelSelection } from "@t3tools/contracts";
+import type { FanOutLineup } from "@t3tools/contracts/fanOut";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import { fanOutModelSet, withFanOutModelSet } from "@t3tools/shared/fanOut";
 
 import { getTriggerDisplayModelName } from "../components/chat/providerIconUtils";

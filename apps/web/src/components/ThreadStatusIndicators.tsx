@@ -18,16 +18,16 @@ import {
   visibleThreadPullRequests,
 } from "@t3tools/shared/threadPullRequests";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import {
-  resolveEnvironmentMachineKind,
-  type EnvironmentId,
-  type ProjectId,
-  type PullRequestSummary,
-  type ScopedThreadRef,
-  type ThreadLinkedPullRequest,
-  type ThreadPullRequestLink,
-  type VcsStatusResult,
-} from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { VcsStatusResult } from "@t3tools/contracts/git";
+import type { ThreadIssueLink } from "@t3tools/contracts/issue";
+import type { PullRequestSummary } from "@t3tools/contracts/pullRequest";
+import { resolveEnvironmentMachineKind } from "@t3tools/contracts/server";
+import type {
+  ThreadLinkedPullRequest,
+  ThreadPullRequestLink,
+} from "@t3tools/contracts/threadPullRequest";
 import { mSource, msg, T, useGT, useMessages, Var, plural, part, select } from "gt-react";
 import { TerminalIcon } from "lucide-react";
 import type { MessageResolver } from "../i18n/messages";
@@ -56,6 +56,8 @@ import {
   preloadThreadPullRequestsPanel,
 } from "./chat/rightPanelSurfacePreload";
 import { Button } from "./ui/button";
+import { readRightPanelSheetLayout } from "~/hooks/useRightPanelSheetLayout";
+import { threadPopoutWindow } from "../threadPopoutStore";
 import { revealThreadTerminal } from "../lib/revealThreadTerminal";
 import { preloadThreadTerminalDrawer } from "./PersistentThreadTerminals";
 
@@ -91,7 +93,6 @@ import { resolvePullRequestState } from "./pullRequest/pullRequestPresentation";
 import { ThreadDetailsIssueRows } from "./chat/ThreadDetailsIssueRows";
 import { IssueGlyph, issueStatePresentation } from "./issue/issuePresentation";
 import { useSidebarLinkedIssueState } from "../state/issues";
-import type { ThreadIssueLink } from "@t3tools/contracts";
 
 export interface PrStatusIndicator {
   label: string;
@@ -1151,7 +1152,9 @@ export function ThreadTerminalStatusButton({
           onClick={(event) => {
             event.preventDefault();
             event.stopPropagation();
-            revealThreadTerminal(threadRef, terminalId);
+            revealThreadTerminal(threadRef, terminalId, {
+              sheetLayout: readRightPanelSheetLayout(threadPopoutWindow(threadRef) ?? window),
+            });
             onThreadActivate(threadRef);
           }}
         />

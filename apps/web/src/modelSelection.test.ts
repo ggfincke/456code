@@ -1,9 +1,6 @@
-import {
-  ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  type ServerProvider,
-} from "@t3tools/contracts";
+import { ProjectId } from "@t3tools/contracts/baseSchemas";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import { DEFAULT_UNIFIED_SETTINGS, type UnifiedSettings } from "@t3tools/contracts/settings";
 import { describe, expect, it } from "vite-plus/test";
 import { createModelSelection } from "@t3tools/shared/model";
@@ -147,8 +144,8 @@ describe("instance-scoped model selection", () => {
       missingModel: "gemini-3.1-pro-high",
     },
     {
-      driverName: "cursor",
-      availableModel: "auto-smart",
+      driverName: "githubCopilot",
+      availableModel: "auto",
       missingModel: "claude-opus-5-5",
     },
   ])("$driverName catalog gaps", ({ driverName, availableModel, missingModel }) => {

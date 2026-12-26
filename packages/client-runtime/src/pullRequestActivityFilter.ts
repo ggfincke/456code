@@ -2,8 +2,9 @@ import {
   pullRequestConversationThreads,
   type PullRequestActivity,
   type PullRequestActor,
+  type PullRequestComment,
   type PullRequestConversationThread,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/pullRequest";
 
 export interface ActivityFilter {
   readonly kind: "all" | "comments" | "commits";
@@ -23,10 +24,15 @@ function isBot(actor: PullRequestActor | null) {
   return actor?.isBot === true;
 }
 
-// A bot's approval or change request is a verdict, not chatter.
-function isVerdict(reviewState: string | null) {
-  const state = reviewState?.trim().toUpperCase().replaceAll("-", "_");
-  return state === "APPROVED" || state === "CHANGES_REQUESTED";
+export function matchesPullRequestCommentFilter(
+  comment: PullRequestComment,
+  filter: Pick<ActivityFilter, "bots" | "resolved">,
+) {
+  const state = comment.reviewState?.trim().toUpperCase().replaceAll("-", "_");
+  if (!filter.resolved && state === "DISMISSED") return false;
+  return (
+    filter.bots || !isBot(comment.author) || state === "APPROVED" || state === "CHANGES_REQUESTED"
+  );
 }
 
 export function filterPullRequestActivity(activity: PullRequestActivity, filter: ActivityFilter) {
@@ -49,9 +55,7 @@ export function filterPullRequestActivity(activity: PullRequestActivity, filter:
       ? []
       : activity.comments.filter(
           (comment) =>
-            !allDiscussionIds.has(comment.id) &&
-            (filter.bots || !isBot(comment.author) || isVerdict(comment.reviewState)) &&
-            (filter.resolved || comment.reviewState?.trim().toLowerCase() !== "dismissed"),
+            !allDiscussionIds.has(comment.id) && matchesPullRequestCommentFilter(comment, filter),
         );
   const filtered = {
     ...activity,

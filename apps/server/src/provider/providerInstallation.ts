@@ -1,14 +1,11 @@
+import { AntigravitySettings, ClaudeSettings, CodexSettings } from "@t3tools/contracts/settings";
+import { ProviderDriverKind, type ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import {
-  AntigravitySettings,
-  ClaudeSettings,
-  CodexSettings,
-  ProviderDriverKind,
   type ProviderInstallCancelInput,
   type ProviderInstallState,
-  type ProviderInstanceId,
   ProviderSetupError,
   type ProviderSetupInput,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/providerSetup";
 import { resolveCommandPath } from "@t3tools/shared/shell";
 import type { VendorCliInstallDriver } from "@t3tools/shared/vendorCliInstall";
 import * as Context from "effect/Context";
@@ -221,7 +218,7 @@ const make = Effect.fn("makeProviderInstallation")(function* () {
         instanceId,
         operation,
         detail:
-          "This instance uses a custom executable. Clear its binary path to manage installation in 456code.",
+          "This provider runs a custom executable. Clear Command in its settings to manage installation in 456code.",
       });
     // The vendor scripts install into these folders, so their verify step must look there too.
     const env = yield* withVendorCliInstallPath(

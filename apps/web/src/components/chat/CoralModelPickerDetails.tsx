@@ -5,7 +5,7 @@ import {
   formatCoralWindowReading,
   provenanceLabel,
 } from "@t3tools/client-runtime/state/coral-usage";
-import type { ServerProviderModelCoral } from "@t3tools/contracts";
+import type { ServerProviderModelCoral } from "@t3tools/contracts/server";
 import { T, useGT, useMessages } from "gt-react";
 import { memo } from "react";
 

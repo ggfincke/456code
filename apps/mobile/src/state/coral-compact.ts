@@ -5,13 +5,10 @@ import { sessionDeniesScope } from "@t3tools/client-runtime/state/session";
 import { threadRuntimeIsActive } from "@t3tools/client-runtime/state/shell";
 import { deriveThreadStructureRuntime } from "@t3tools/client-runtime/state/thread-execution";
 import { threadHasCaughtUpTo } from "@t3tools/client-runtime/state/threads";
-import {
-  AuthOrchestrationOperateScope,
-  CommandId,
-  MessageId,
-  type ScopedThreadRef,
-} from "@t3tools/contracts";
-import { Atom } from "effect/reactivity";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import { CommandId, MessageId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import * as Atom from "effect/reactivity/Atom";
 import { getMessages, msg, useMessages } from "gt-react-native";
 
 import * as Dialog from "../components/ui/Dialog";

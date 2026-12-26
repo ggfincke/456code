@@ -3,7 +3,9 @@
 
 import { rankModelPickerSearch } from "@t3tools/client-runtime/model-search";
 import type { ModelOption, ProviderGroup } from "../../lib/modelOptions";
-import type { ModelSelection, ProviderInstanceId, ProviderOptionChoice } from "@t3tools/contracts";
+import type { ProviderOptionChoice } from "@t3tools/contracts/model";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import {
   buildExplicitProviderOptionSelectionsFromDescriptors,
   getProviderOptionDescriptors,

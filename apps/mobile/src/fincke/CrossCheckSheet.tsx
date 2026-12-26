@@ -1,19 +1,16 @@
 // apps/mobile/src/fincke/CrossCheckSheet.tsx
 // the model sheet a cross-check opens, confirmed by forking & sending instead of saving
 import { useAtomValue } from "@effect/atom-react";
-import type {
-  EnvironmentId,
-  ModelSelection,
-  RunId,
-  RuntimeMode,
-  ThreadId,
-} from "@t3tools/contracts";
-import { PROVIDER_SEND_TURN_MAX_ATTACHMENTS } from "@t3tools/contracts";
+import type { EnvironmentId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { PROVIDER_SEND_TURN_MAX_ATTACHMENTS } from "@t3tools/contracts/chatAttachment";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
+
 import { parseCrossCheckCommand } from "@t3tools/shared/composerTrigger";
 import type { StaticScreenProps } from "@react-navigation/native";
 import { useNavigation } from "@react-navigation/native";
 import * as Effect from "effect/Effect";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useGT, useMessages } from "gt-react-native";
 import { useRef, useState } from "react";
 import { View } from "react-native";

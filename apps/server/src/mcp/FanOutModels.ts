@@ -5,10 +5,12 @@ import {
   FanOutError,
   type FanOutLineup,
   type FanOutModels as FanOutModelsState,
-  isManagedSettingPath,
-  type OrchestrationV2ConversationMessage,
-  type OrchestrationV2DomainEvent,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/fanOut";
+import { isManagedSettingPath } from "@t3tools/contracts/managedPolicy";
+import type {
+  OrchestrationV2ConversationMessage,
+  OrchestrationV2DomainEvent,
+} from "@t3tools/contracts/orchestrationV2";
 import { formatComposerContextReference } from "@t3tools/shared/composerContextReferences";
 import { fanOutModelSet, isFanOutContextRecord, withFanOutModelSet } from "@t3tools/shared/fanOut";
 import * as Context from "effect/Context";

@@ -23,11 +23,11 @@ import {
 import { bootstrapRemoteBearerSession, DpopProof } from "@t3tools/client-runtime/authorization";
 import { fetchRemoteEnvironmentDescriptor } from "@t3tools/client-runtime/environment";
 import { clearIssueCommentDraftsEnvironment } from "@t3tools/client-runtime/state/issues";
+import { AuthStandardClientScopes } from "@t3tools/contracts/auth";
 import {
-  AuthStandardClientScopes,
   type DesktopEnvironmentBootstrap,
   PRIMARY_LOCAL_ENVIRONMENT_ID,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/ipc";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -36,7 +36,7 @@ import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
-import { FetchHttpClient } from "effect/http";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
 
 import { APP_VERSION } from "../branding";
 import * as ConnectionDpop from "./dpop";

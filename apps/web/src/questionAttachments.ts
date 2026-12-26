@@ -6,13 +6,9 @@ import {
   resolvedQuestionDraftKeys,
   userInputDraftKey,
 } from "@t3tools/client-runtime/state/thread-requests";
-import type {
-  EnvironmentId,
-  RuntimeRequestId,
-  ScopedThreadRef,
-  ThreadContextRecord,
-  ThreadId,
-} from "@t3tools/contracts";
+import type { EnvironmentId, RuntimeRequestId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ThreadContextRecord } from "@t3tools/contracts/composerContext";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { create } from "zustand";
 import { movePendingKeys, pendingKeyOwners } from "./components/chat/pendingKeys";
 import {
@@ -178,7 +174,7 @@ function pruneResolvedQuestionAttachmentDrafts(
 }
 
 /**
- * Stop cancels an open question and a provider timeout expires it; neither sent
+ * A question closed by Stop, a provider timeout or a dismissal never sent
  * the typed answers, so they move to the thread's own draft (not a queued-message
  * edit the composer may be showing) with the thread chips they reference and
  * every file or image attached to them.

@@ -2,16 +2,20 @@ import {
   AntigravitySettings,
   ClaudeSettings,
   CodexSettings,
-  type ProviderInstanceConfig,
-  type ProviderInstanceId,
   type ServerSettings,
-  type SettingsSecretValue,
   TextGeneratorConfig,
   UsageLimitSourceConfig,
-  type UsageLimitSourceId,
-  isSecretReference,
   secretSettingsFields,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/settings";
+import {
+  type ProviderInstanceConfig,
+  type ProviderInstanceId,
+} from "@t3tools/contracts/providerInstance";
+import {
+  type SettingsSecretValue,
+  isSecretReference,
+} from "@t3tools/contracts/settingsSecretValue";
+import { type UsageLimitSourceId } from "@t3tools/contracts/usageLimitSourceId";
 import * as Predicate from "effect/Predicate";
 import { acpRegistryClient } from "@t3tools/provider-acp-registry/client";
 import { museClient } from "@t3tools/provider-muse/client";

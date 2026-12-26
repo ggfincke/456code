@@ -480,6 +480,55 @@ const migrationEntries = [
   [165, "FanOutRuns", () => import("./Migrations/165_FanOutRuns.ts")],
   [166, "FanOutModelSets", () => import("./Migrations/166_FanOutModelSets.ts")],
   [167, "RepairFanOutHolds", () => import("./Migrations/167_RepairFanOutHolds.ts")],
+  [168, "ProviderTurnUsageIndex", () => import("./Migrations/168_ProviderTurnUsageIndex.ts")],
+  [
+    169,
+    "PendingMergeBackTransferIndex",
+    () => import("./Migrations/169_PendingMergeBackTransferIndex.ts"),
+  ],
+  [170, "RemoteDelegatedTaskIndex", () => import("./Migrations/170_RemoteDelegatedTaskIndex.ts")],
+  [171, "TurnPlanningIndexes", () => import("./Migrations/171_TurnPlanningIndexes.ts")],
+  [172, "LiveWindowReadIndexes", () => import("./Migrations/172_LiveWindowReadIndexes.ts")],
+  [173, "TaskFolderBaseBranch", () => import("./Migrations/173_TaskFolderBaseBranch.ts")],
+  [
+    174,
+    "DeletedThreadWorktreeIndex",
+    () => import("./Migrations/174_DeletedThreadWorktreeIndex.ts"),
+  ],
+  [
+    175,
+    "PullRequestWatchCandidateIndex",
+    () => import("./Migrations/175_PullRequestWatchCandidateIndex.ts"),
+  ],
+  [176, "RemoteResultIndex", () => import("./Migrations/176_RemoteResultIndex.ts")],
+  [177, "DeletedThreadIndex", () => import("./Migrations/177_DeletedThreadIndex.ts")],
+  [178, "RunProviderInstanceIndex", () => import("./Migrations/178_RunProviderInstanceIndex.ts")],
+  [179, "WorkflowStepThreadIndexes", () => import("./Migrations/179_WorkflowStepThreadIndexes.ts")],
+  [
+    180,
+    "ProviderAutoUpdateReleases",
+    () => import("./Migrations/180_ProviderAutoUpdateReleases.ts"),
+  ],
+  [181, "ScheduledTaskCreatedFrom", () => import("./Migrations/181_ScheduledTaskCreatedFrom.ts")],
+  [182, "ContextHandoffWindowIndex", () => import("./Migrations/182_ContextHandoffWindowIndex.ts")],
+  [
+    183,
+    "ScopedMessageSearchThreadTriggers",
+    () => import("./Migrations/183_ScopedMessageSearchThreadTriggers.ts"),
+  ],
+  [184, "RefreshEscapeSearchText", () => import("./Migrations/184_RefreshEscapeSearchText.ts")],
+  [185, "WorkflowStepMessage", () => import("./Migrations/185_WorkflowStepMessage.ts")],
+  [
+    186,
+    "DeletedThreadCleanupClaims",
+    () => import("./Migrations/186_DeletedThreadCleanupClaims.ts"),
+  ],
+  [
+    187,
+    "LatestAuthoredMessageIndex",
+    () => import("./Migrations/187_LatestAuthoredMessageIndex.ts"),
+  ],
+  [188, "FewerEventIndexWrites", () => import("./Migrations/188_FewerEventIndexWrites.ts")],
 ] as const;
 
 export const migrationManifest = migrationEntries.map(([id, name]) => [id, name] as const);
@@ -487,8 +536,11 @@ export const migrationManifest = migrationEntries.map(([id, name]) => [id, name]
 // Startup screens warn before steps that scan or rewrite every turn item, event, or message.
 const LONG_MIGRATION_IDS: ReadonlySet<number> = new Set([
   60, 62, 64, 66, 68, 69, 72, 73, 81, 82, 85, 86, 88, 92, 94, 95, 99, 130, 133, 134, 139, 149, 153,
-  161, 163,
+  161, 163, 168, 171, 184, 187, 188,
 ]);
+
+// Node accounts for the process's cgroup limit. Leave room for the WAL and other allocations.
+const migrationPrefetchBytes = (availableBytes: number) => Math.floor(availableBytes * 0.75);
 
 // SQLite skips overflow pages during index builds, defeating filesystem read-ahead.
 // Closing another descriptor here would drop SQLite's POSIX locks. Only a child opens the file.
@@ -524,11 +576,10 @@ const migrationPrefetch = Effect.fn("migrationPrefetch")(
       return;
     }
 
-    // Node accounts for the process's cgroup limit. Leave room for the WAL and other allocations.
     const available = yield* HostProcess.AvailableMemoryBytes;
     const count = Math.min(
       Math.ceil(db.bytes / (4 * MiB)),
-      Math.floor((available() * 0.75) / (4 * MiB)),
+      Math.floor(migrationPrefetchBytes(available()) / (4 * MiB)),
     );
     if (count < 1) return;
     // exitCode scopes each child to its read so a failure stops the other readers before migrations run.
@@ -667,7 +718,8 @@ export const runMigrations = Effect.fn("runMigrations")(function* ({
   const executedMigrations: Array<readonly [id: number, name: string]> = [...previewMigrations];
   yield* Effect.gen(function* () {
     const prefetch =
-      latestRecordedId > 0 && pending.some(([id]) => id === 139 || id === 149 || id === 153)
+      latestRecordedId > 0 &&
+      pending.some(([id]) => id === 139 || id === 149 || id === 153 || id === 188)
         ? yield* migrationPrefetch()
         : undefined;
     for (const [index, [id, name]] of pending.entries()) {

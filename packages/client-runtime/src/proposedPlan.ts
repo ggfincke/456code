@@ -1,11 +1,8 @@
 // packages/client-runtime/src/proposedPlan.ts
 // latest proposed plan & implement-plan prompt helpers shared by web and mobile
-import type {
-  OrchestrationV2PlanArtifact,
-  PlanId,
-  ProviderInteractionMode,
-  RunId,
-} from "@t3tools/contracts";
+import type { PlanId, RunId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2PlanArtifact } from "@t3tools/contracts/orchestrationV2";
+import type { ProviderInteractionMode } from "@t3tools/contracts/providerPolicy";
 import { PLAN_IMPLEMENTATION_PROMPT_PREFIX } from "@t3tools/shared/planImplementation";
 import { proposedPlanTitle } from "@t3tools/shared/proposedPlanText";
 import * as DateTime from "effect/DateTime";

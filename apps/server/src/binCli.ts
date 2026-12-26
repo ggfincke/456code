@@ -6,10 +6,11 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NetService from "@t3tools/shared/Net";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as References from "effect/References";
 import * as Runtime from "effect/Runtime";
-import { Command } from "effect/cli";
+import * as Command from "effect/cli/Command";
 import * as CliError from "effect/cli/CliError";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 
@@ -19,6 +20,7 @@ import type { appCommand } from "./cli/app.ts";
 import type { authCommand } from "./cli/auth.ts";
 import type { browserCommand } from "./cli/browser.ts";
 import type { claudeHistoryCommand } from "./cli/claudeHistory.ts";
+import { isServerRunning } from "./cli/serverStop.ts";
 import type { doctorCommand } from "./cli/doctor.ts";
 import type { environmentCommand } from "./cli/environment.ts";
 import type { pairCommand } from "./cli/pair.ts";
@@ -28,6 +30,7 @@ import type { serveCommand, startCommand } from "./cli/serverCommand.ts";
 import { sharedServerCommandFlags } from "./cli/serverFlags.ts";
 import type { themeCommand } from "./cli/theme.ts";
 import type { threadCommand } from "./cli/thread.ts";
+import type { usageCommand } from "./cli/usage.ts";
 import type { traceCommand } from "./cli/trace.ts";
 import { extendConnectionAttemptTimeout, keepOutboundFetchOnHttp1 } from "./outboundHttp.ts";
 
@@ -76,6 +79,7 @@ type LoadedCliSubcommand =
   | typeof threadCommand
   | typeof claudeHistoryCommand
   | typeof themeCommand
+  | typeof usageCommand
   | typeof traceCommand
   | typeof doctorCommand
   | typeof policyCommand;
@@ -165,6 +169,11 @@ function makeSubcommandEntries(): ReadonlyArray<CliSubcommand | LazySubcommandDe
       load: () => import("./cli/theme.ts").then((m) => m.themeCommand),
     },
     {
+      name: "usage",
+      description: "Read usage and subscription limits as JSON from the running local server.",
+      load: () => import("./cli/usage.ts").then((m) => m.usageCommand),
+    },
+    {
       name: "trace",
       description: "Inspect the local server trace file.",
       load: () => import("./cli/trace.ts").then((m) => m.traceCommand),
@@ -244,6 +253,13 @@ export function runCli() {
   extendConnectionAttemptTimeout();
   keepOutboundFetchOnHttp1();
   const args = process.argv.slice(2);
+  // runMain treats SIGTERM like Ctrl-C and exits 130; a supervisor stopping the server is a clean exit.
+  let terminated = false;
+  const onSigterm = () => {
+    terminated = true;
+  };
+  process.on("SIGTERM", onSigterm);
+
   makeCli({ args }).pipe(
     Effect.flatMap((command) => Command.run(command, { version: packageJson.version })),
     Effect.scoped,
@@ -254,6 +270,20 @@ export function runCli() {
         ? Effect.void
         : Effect.logError(cause).pipe(Effect.provideService(References.LogToStderr, true)),
     ),
-    NodeRuntime.runMain({ disableErrorReporting: true }),
+    NodeRuntime.runMain({
+      disableErrorReporting: true,
+      teardown: (exit, onExit) => {
+        process.removeListener("SIGTERM", onSigterm);
+        if (
+          terminated &&
+          isServerRunning() &&
+          Exit.isFailure(exit) &&
+          Cause.hasInterruptsOnly(exit.cause)
+        ) {
+          return onExit(0);
+        }
+        return Runtime.defaultTeardown(exit, onExit);
+      },
+    }),
   );
 }

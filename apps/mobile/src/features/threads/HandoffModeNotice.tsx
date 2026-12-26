@@ -2,7 +2,7 @@
 // warns that a move will lower the thread's permission mode
 
 import type { HandoffModeDrop } from "@t3tools/client-runtime/handoff-request";
-import type { RuntimeMode } from "@t3tools/contracts";
+import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import { useMessages } from "gt-react-native";
 import { View } from "react-native";
 

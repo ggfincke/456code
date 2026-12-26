@@ -1,6 +1,7 @@
 // apps/web/src/components/chat/ComposerPendingUserInputPanel.tsx
 // presents collapsible questions with inline answer recovery
-import { type RuntimeRequestId, type ScopedThreadRef } from "@t3tools/contracts";
+import type { RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { markdownProseDirection, textDirection } from "~/textDirection";
 import { useGT } from "gt-react";
 import { CheckIcon, ChevronDownIcon } from "lucide-react";

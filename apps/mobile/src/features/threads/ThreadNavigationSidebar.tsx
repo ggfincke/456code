@@ -1,7 +1,13 @@
 // apps/mobile/src/features/threads/ThreadNavigationSidebar.tsx
 // shared sidebar thread navigation with native chrome
 
-import { createListedThreadGroupsCache } from "@t3tools/client-runtime/state/thread-groups";
+import { threadGroupHeadingPermissions } from "@t3tools/client-runtime/state/thread-list";
+import type { ScopedProjectRef } from "@t3tools/contracts/environment";
+import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
+import {
+  createThreadGroupDestinationsCache,
+  createListedThreadGroupsCache,
+} from "@t3tools/client-runtime/state/thread-groups";
 import { useGT, useMessages } from "gt-react-native";
 import { useActiveNewTask } from "../../state/active-new-task";
 import { ThreadUndoNotice } from "../home/ThreadUndoNotice";
@@ -67,8 +73,9 @@ import {
   useThreadListSnoozePresets,
 } from "./useThreadList";
 import { useSidebarRowThreadKey } from "./useSidebarRowThreadKey";
+import { ThreadJumpHintBadge } from "../keyboard/ThreadJumpHintBadge";
 import { useThreadJumpShortcuts } from "../keyboard/threadKeyboardShortcuts";
-import { requestThreadMessageJump } from "./threadMessageJump";
+import { requestThreadMessageJump } from "@t3tools/client-runtime/thread-message-jump";
 import { useThreadListSearchMatches } from "./useThreadListSearchMatches";
 import { useHomeListOptions } from "../home/home-list-options";
 import { useAtomValueWhileVisible } from "../home/home-route-visibility";
@@ -142,6 +149,7 @@ interface ThreadNavigationSidebarProps {
   readonly onAddProject: () => void;
   readonly onStartNewTask: () => void;
   readonly onNewThreadOnBranch: (thread: EnvironmentThreadShell) => void;
+  readonly onNewThreadInGroup: (group: ThreadGroup, projectRef: ScopedProjectRef) => void;
   readonly onNewThreadInProject: (project: EnvironmentProject) => void;
   readonly onOpenPendingTask: (pendingTask: PendingNewTask) => void;
   readonly onSearchQueryChange: (query: string) => void;
@@ -288,6 +296,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     projectTitleByKey: searchProjectTitleByKey,
     environmentLabelById: searchEnvironmentLabelById,
   } = useThreadListSearchMatches({
+    selectedThreadKey,
     threads,
     projects,
     environmentLabelsById,
@@ -367,6 +376,25 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
   } = listEnvironments;
   const rowPermissionsByEnvironmentId = useAtomValue(threadRowPermissionsAtom);
   const threadSwipes = useAtomValue(threadSwipesAtom);
+  const [readGroupDestinations] = useState(createThreadGroupDestinationsCache);
+  const groupDestinationsOf = readGroupDestinations({
+    threads: threads,
+    projectLabel: (projectRef) => {
+      const key = scopedProjectKey(projectRef.environmentId, projectRef.projectId);
+      const project = projectByKey.get(key);
+      return project &&
+        project.archivedAt == null &&
+        environments.some(
+          (environment) =>
+            environment.environmentId === projectRef.environmentId &&
+            environment.connectionState === "connected",
+        ) &&
+        rowPermissionsByEnvironmentId.get(projectRef.environmentId)?.canGroupThreads === true
+        ? (projectTitleByProjectKey.get(key) ?? project.title)
+        : null;
+    },
+    environmentLabel: (environmentId) => environmentLabelsById.get(environmentId) ?? null,
+  });
   const { locale: snoozeMenuLocale, presetsByEnvironment: resolvedSnoozePresets } =
     useThreadListSnoozePresets(snoozePresetsByEnvironmentId, now);
   const resolveProviderInstance = useThreadRowProviderInstanceResolver(providersByEnvironmentId);
@@ -502,8 +530,15 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     onScroll: onFabScroll,
     onScrollBeginDrag: handleScrollBeginDrag,
   });
+  const jumpHintByKey = useThreadJumpShortcuts(
+    listItems.filter((item) => !isFinckeProjectListItem(item)),
+    listActive,
+    handleSelectThread,
+    props.onOpenPendingTask,
+  );
   // Recycle equality needs project/search data for titles and favicons; keep the minute clock on items to limit updates.
   const listExtraData = {
+    jumpHintByKey,
     snoozeMenuLocale,
     activeNewTask,
     selectedThreadKey: selectedThreadKey ?? "",
@@ -530,12 +565,9 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     // recycled rows compare equal across the two views, so the view must re-render them
     projectsView: sidebarView.projectsView,
     listedThreadGroups,
+    groupDestinationsOf,
   };
-  useThreadJumpShortcuts(
-    listItems.filter((item) => !isFinckeProjectListItem(item)),
-    handleSelectThread,
-    props.onOpenPendingTask,
-  );
+
   const sidebarItemsAreEqual = (previous: SidebarListItem, item: SidebarListItem): boolean => {
     if (isThreadListRowItem(previous) && isThreadListRowItem(item)) {
       return threadListRowsAreEqual(previous, item);
@@ -550,6 +582,15 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
   };
   const sidebarLayout = sidebarView.projectsView ? "project" : "activity";
   const renderListItem = ({ item }: { readonly item: SidebarListItem }) => {
+    const hint = item.type === "list-thread" ? jumpHintByKey?.get(item.key) : undefined;
+    return (
+      <>
+        {renderRow(item)}
+        {hint ? <ThreadJumpHintBadge label={hint} /> : null}
+      </>
+    );
+  };
+  const renderRow = (item: SidebarListItem) => {
     switch (item.type) {
       case "fincke-project":
         return (
@@ -590,6 +631,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
             environmentMachine={machineByEnvironmentId.get(item.pendingTask.environmentId)}
             pane="sidebar"
             showPendingDivider={item.showPendingDivider}
+            jumpHint={jumpHintByKey?.get(item.key)}
             onSelectPendingTask={props.onOpenPendingTask}
             onDeletePendingTask={confirmDeletePendingTask}
             fullSwipeWidth={props.width - 20}
@@ -707,9 +749,22 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
           <ThreadListGroupHeader
             heading={item.heading}
             sharedWakeLabelText={item.sharedWakeLabelText}
-            canEdit={item.heading.environmentIds.every(
-              (id) => rowPermissionsByEnvironmentId.get(id)?.canOperateThread === true,
-            )}
+            {...threadGroupHeadingPermissions({
+              heading: item.heading,
+              canOperate: (id) => rowPermissionsByEnvironmentId.get(id)?.canOperateThread === true,
+              canTriage: (id) => {
+                const permissions = rowPermissionsByEnvironmentId.get(id);
+                return permissions?.canOperateThread === true || permissions?.triageOnly === true;
+              },
+              pinningEnvironmentIds,
+              settlementEnvironmentIds,
+              snoozeEnvironmentIds,
+            })}
+            snoozePresets={resolvedSnoozePresets.get(item.heading.environmentIds[0]!)}
+            snoozePresetSettings={snoozePresetsByEnvironmentId.get(item.heading.environmentIds[0]!)}
+            actions={threadListActions}
+            newThreadDestinations={groupDestinationsOf(item.heading.group.id)}
+            onNewThreadInGroup={props.onNewThreadInGroup}
             onToggle={toggleThreadGroup}
             pane="sidebar"
           />

@@ -21,18 +21,15 @@ import {
   fanOutUnitRows,
   fanOutUnitStatusLabel,
 } from "@t3tools/client-runtime/fan-out";
+import type { EnvironmentId, MessageId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type {
-  EnvironmentId,
   FanOutAction,
   FanOutLineup,
   FanOutRunView,
   FanOutUnitView,
-  MessageId,
-  ModelSelection,
-  ProjectId,
-  ServerConfig,
-  ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/fanOut";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { ServerConfig } from "@t3tools/contracts/server";
 import { mostlyFanOutModel, sameFanOutModel } from "@t3tools/shared/fanOut";
 import * as Equal from "effect/Equal";
 import * as Haptics from "expo-haptics";

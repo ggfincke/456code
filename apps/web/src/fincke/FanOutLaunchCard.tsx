@@ -26,18 +26,16 @@ import {
   fanOutUnitStatusLabel,
 } from "@t3tools/client-runtime/fan-out";
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
+import type { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type {
-  EnvironmentId,
   FanOutAction,
   FanOutHandoff,
   FanOutLineup,
   FanOutRunView,
   FanOutUnitView,
-  MessageId,
-  ModelSelection,
-  ProviderInstanceId,
-  ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/fanOut";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { mostlyFanOutModel, sameFanOutModel } from "@t3tools/shared/fanOut";
 import { createModelSelection } from "@t3tools/shared/model";
 import * as Equal from "effect/Equal";

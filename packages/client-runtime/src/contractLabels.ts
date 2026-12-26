@@ -2,22 +2,25 @@
  * Translatable copies of the English labels in `@t3tools/contracts` helpers. Same ids, same
  * English; apps call these instead of the contracts helpers so the text follows the UI language.
  */
+import type { BrowserImportFailureReason } from "@t3tools/contracts/browserImport";
 import {
-  type BrowserImportFailureReason,
-  isRuntimeModeAbove,
   managedCapabilityDenial as contractsManagedCapabilityDenial,
   managedUpdatesDenial as contractsManagedUpdatesDenial,
   type ManagedPolicySummary,
-  type ProjectCloneSnapshot,
-  type ProjectCloneStage,
-  type ProviderRuntimeModeLimit,
+} from "@t3tools/contracts/managedPolicy";
+import {
   RUN_STOPPED_BY_PROVIDER_REASON,
   RUN_STOPPED_BY_USER_REASON,
-  type RuntimeMode,
+} from "@t3tools/contracts/orchestrationV2";
+import type { ProjectCloneSnapshot, ProjectCloneStage } from "@t3tools/contracts/projectClone";
+import { isRuntimeModeAbove, type RuntimeMode } from "@t3tools/contracts/providerPolicy";
+import type { ProviderRuntimeModeLimit } from "@t3tools/contracts/server";
+import type { IdleCompactionMode } from "@t3tools/contracts/settings";
+import {
   type WorktreeSetupStageId,
   worktreeSetupStageLabel as contractsWorktreeSetupStageLabel,
-} from "@t3tools/contracts";
-import type { IdleCompactionMode } from "@t3tools/contracts/settings";
+} from "@t3tools/contracts/worktreeSetup";
+
 import { mSource, msg, type Msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 

@@ -5,7 +5,9 @@ import {
   fanOutReviewModel,
   fanOutWorkingNow,
 } from "@t3tools/client-runtime/fan-out";
-import type { EnvironmentId, FanOutLineup, ModelSelection, ProjectId } from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { FanOutLineup } from "@t3tools/contracts/fanOut";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import { mostlyFanOutModel, sameFanOutModel, withFanOutModelSet } from "@t3tools/shared/fanOut";
 import { T, useGT, useMessages } from "gt-react";
 import { ArrowRightIcon } from "lucide-react";

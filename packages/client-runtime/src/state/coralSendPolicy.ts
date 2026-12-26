@@ -1,6 +1,7 @@
 // packages/client-runtime/src/state/coralSendPolicy.ts
 // refuses sends coral cannot take before a client uploads, clears or dispatches anything
-import type { ProviderDriverKind, ProviderInteractionMode, RuntimeMode } from "@t3tools/contracts";
+import type { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import type { ProviderInteractionMode, RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import { msg, type M } from "gt-i18n";
 
 export type CoralSendRefusal = "model_required" | "attachments_unsupported" | "compact_arguments";

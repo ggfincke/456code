@@ -1,4 +1,4 @@
-import { isCoralHostedUsageModel } from "@t3tools/contracts";
+import { isCoralHostedUsageModel } from "@t3tools/contracts/usage";
 import { T, useGT, useLocale, Var, plural, part } from "gt-react";
 import { cacheHitRate, hasIncompleteCacheCoverage } from "@t3tools/shared/usageBreakdown";
 import { formatCount, formatPercent, formatTokens, formatUsd } from "@t3tools/shared/usageFormat";

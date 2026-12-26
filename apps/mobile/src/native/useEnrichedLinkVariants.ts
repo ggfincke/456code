@@ -8,7 +8,7 @@ import {
 } from "@t3tools/shared/assistantCitations";
 import { Image } from "react-native";
 import type { LinkPillContent, MarkdownStyle } from "react-native-enriched-markdown";
-import type { ComposerContextRecord } from "@t3tools/contracts";
+import type { ComposerContextRecord } from "@t3tools/contracts/composerContext";
 import type { MessageResolver } from "../i18n/messages";
 import { contextChipAccent, contextChipPresentation } from "../lib/composerChipPresentation";
 import { CONTEXT_CHIP_ICON_SOURCES } from "../lib/contextChipIcons.generated";
@@ -76,7 +76,10 @@ export function withChipIcon(
 
 function presentation(
   url: string,
-  props: Pick<SelectableMarkdownTextProps, "linkCustomization" | "skills" | "models" | "textStyle">,
+  props: Pick<
+    SelectableMarkdownTextProps,
+    "linkCustomization" | "skills" | "models" | "textStyle" | "localFileLinks"
+  >,
   ocean: boolean,
 ): MarkdownLinkCustomization | undefined {
   const link = resolveMarkdownLinkPresentation(url);
@@ -113,7 +116,7 @@ function presentation(
       },
     };
   }
-  if (link.kind === "file")
+  if (link.kind === "file" && props.localFileLinks !== false)
     return {
       label: link.label,
       icon: markdownFileIconSource(link.icon),
@@ -137,7 +140,14 @@ export function useEnrichedLinkVariants(
 ) {
   const { themeId } = useAppearancePreferences();
   const ocean = themeId === "fincke-ocean";
-  const { linkCustomization, skills, models, textStyle, fileEmbedLabel } = props;
+  const {
+    linkCustomization,
+    skills,
+    models,
+    textStyle,
+    fileEmbedLabel,
+    localFileLinks = true,
+  } = props;
   const theme = useUniwindTheme();
   const { fontFamilies } = useAppearancePreferences();
   const links = useMemo(() => {
@@ -145,20 +155,41 @@ export function useEnrichedLinkVariants(
     for (const url of urls) {
       if (byUrl.has(url)) continue;
       const label = fileHrefs.has(url) ? fileEmbedLabel?.(url, false) : null;
-      const fileIcon = label ? resolveMarkdownFileIcon(label) : null;
-      const value =
-        label && fileIcon
-          ? {
-              label,
-              color: textStyle.fileTextColor,
-              icon: markdownFileIconSource(fileIcon),
-              ...(ocean ? { iconTintColor: finckeFileIconColor(fileIcon) } : {}),
-            }
-          : presentation(url, { linkCustomization, skills, models, textStyle }, ocean);
+      const link = label ? resolveMarkdownLinkPresentation(url) : null;
+      const value = label
+        ? {
+            label,
+            color: textStyle.fileTextColor,
+            ...(ocean
+              ? {
+                  iconTintColor: finckeFileIconColor(
+                    link?.kind === "file" ? link.icon : resolveMarkdownFileIcon(label),
+                  ),
+                }
+              : {}),
+            icon: markdownFileIconSource(
+              link?.kind === "file" ? link.icon : resolveMarkdownFileIcon(label),
+            ),
+          }
+        : presentation(
+            url,
+            { linkCustomization, skills, models, textStyle, localFileLinks },
+            ocean,
+          );
       if (value) byUrl.set(url, value);
     }
     return byUrl;
-  }, [urls, linkCustomization, ocean, skills, models, textStyle, fileHrefs, fileEmbedLabel]);
+  }, [
+    urls,
+    linkCustomization,
+    skills,
+    models,
+    textStyle,
+    fileHrefs,
+    fileEmbedLabel,
+    localFileLinks,
+    ocean,
+  ]);
   const chipForegrounds = useMemo(
     () =>
       new Map(

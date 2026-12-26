@@ -1,6 +1,7 @@
 // apps/server/src/fincke/HostAppUpdates.ts
 // the hosting desktop app's newer staged build, read from its updater reports
-import type { DesktopUpdateState, HostAppUpdate } from "@t3tools/contracts";
+import type { DesktopUpdateState } from "@t3tools/contracts/ipc";
+import type { HostAppUpdate } from "@t3tools/contracts/server";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

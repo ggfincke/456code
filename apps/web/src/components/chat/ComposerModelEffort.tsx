@@ -3,7 +3,8 @@ import {
   selectableProviderOptionChoices,
   serviceTierSpeed,
 } from "@t3tools/client-runtime/model-traits";
-import type { ProviderOptionDescriptor, RuntimeMode } from "@t3tools/contracts";
+import type { ProviderOptionDescriptor } from "@t3tools/contracts/model";
+import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import { useGT, useMessages } from "gt-react";
 import { ChevronUpIcon, WorkflowIcon } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";

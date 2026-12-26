@@ -1,13 +1,13 @@
-import type {
-  DeviceBootError,
-  DeviceHostId,
-  DeviceHostUnavailableError,
-  DeviceHostSummary,
-  DeviceOperationError,
-  DevicePlatform,
-  DevicePlatformAvailability,
-  DeviceSummary,
-} from "@t3tools/contracts";
+import {
+  type DeviceBootError,
+  type DeviceHostId,
+  type DeviceHostUnavailableError,
+  type DeviceHostSummary,
+  type DeviceOperationError,
+  type DevicePlatform,
+  type DevicePlatformAvailability,
+  type DeviceSummary,
+} from "@t3tools/contracts/device";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -108,6 +108,11 @@ export interface DeviceOperations {
     readonly platform: DevicePlatform;
   }) => Effect.Effect<void, DeviceOperationError>;
   readonly screenshot: (device: HostDevice) => Effect.Effect<Uint8Array, DeviceOperationError>;
+  /**
+   * Platforms whose device ids never change and whose `boot` and `attach` act on the live device
+   * whatever the last listing said, so opening a listed device needs no new listing.
+   */
+  readonly fixedIdPlatforms?: ReadonlyArray<DevicePlatform>;
 }
 
 export interface DeviceHostReady {

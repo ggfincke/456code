@@ -1,7 +1,7 @@
 // tests/apps/web/components/ChatView.logic.test.ts
 // protects shared coral send eligibility
 
-import { ProviderDriverKind } from "@t3tools/contracts";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import { expect, it } from "vite-plus/test";
 import { canSendToProvider } from "../../../../apps/web/src/fincke/coralSendPolicy";
 

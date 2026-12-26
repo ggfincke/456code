@@ -1,6 +1,7 @@
 // apps/web/src/fincke/ModelPickerLimitsLine.tsx
 // the shown provider's limit windows under the model picker search, one line or two rows per pool
-import type { EnvironmentId, ServerProviderUsageWindow } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ServerProviderUsageWindow } from "@t3tools/contracts/providerUsageLimits";
 import { finckeLimitPools } from "@t3tools/shared/fincke-limit-pools";
 import { remainingPercent } from "@t3tools/shared/usageLimits";
 import { Fragment, useState } from "react";

@@ -10,16 +10,11 @@ import {
   readyProposedPlan,
 } from "@t3tools/client-runtime/proposed-plan";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import {
-  AuthOrchestrationOperateScope,
-  CommandId,
-  MessageId,
-  type PlanId,
-  type ProjectId,
-  type ProviderInteractionMode,
-  type ScopedThreadRef,
-  type ServerConfig,
-} from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import { CommandId, MessageId, type PlanId, type ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { ProviderInteractionMode } from "@t3tools/contracts/providerPolicy";
+import type { ServerConfig } from "@t3tools/contracts/server";
 import { useGT, useMessages } from "gt-react-native";
 import { createContext, use, useRef, useState, type ReactNode } from "react";
 import { Pressable, View } from "react-native";

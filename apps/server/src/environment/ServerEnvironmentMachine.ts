@@ -1,4 +1,4 @@
-import { EnvironmentMachineKind } from "@t3tools/contracts";
+import { EnvironmentMachineKind } from "@t3tools/contracts/environment";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
@@ -74,14 +74,18 @@ function machineKindFromAppleProductName(name: string): EnvironmentMachineKind |
   return null;
 }
 
+function namesVirtualMachine(sysVendor: string | null, productName: string | null): boolean {
+  const vendorAndProduct = `${sysVendor ?? ""} ${productName ?? ""}`.toLowerCase();
+  return VIRTUALIZATION_MARKERS.some((marker) => vendorAndProduct.includes(marker));
+}
+
 function machineKindFromDmi(input: {
   readonly chassisType: string | null;
   readonly sysVendor: string | null;
   readonly productName: string | null;
 }): EnvironmentMachineKind | null {
   const productName = input.productName ?? "";
-  const vendorAndProduct = `${input.sysVendor ?? ""} ${productName}`.toLowerCase();
-  if (VIRTUALIZATION_MARKERS.some((marker) => vendorAndProduct.includes(marker))) {
+  if (namesVirtualMachine(input.sysVendor, input.productName)) {
     return "cloud";
   }
   const appleKind = machineKindFromAppleProductName(productName);

@@ -1,3 +1,4 @@
+import { parseUrl } from "@t3tools/shared/url";
 import {
   isLocalLoopbackHost,
   isPrivateNetworkHost,
@@ -102,7 +103,7 @@ function routeHostname(route: ConnectionRoute): string | null {
   }
 }
 
-function directAddressKind(hostname: string, tailscale = false) {
+export function directAddressKind(hostname: string, tailscale = false) {
   if (isLocalLoopbackHost(hostname)) return "loopback";
   if (tailscale || isTailnetHost(hostname)) return "tailnet";
   if (isSharedAddressSpaceHost(hostname)) return "vpn";
@@ -157,6 +158,17 @@ export function isDirectUploadConnection(
   } catch {
     return false;
   }
+}
+
+export type IndirectUploadRoute = "other";
+
+export function indirectUploadRoute(
+  connection: Pick<PreparedConnection, "target" | "httpBaseUrl"> | null,
+  tailscalePeer = false,
+): IndirectUploadRoute | null {
+  return connection === null || isDirectUploadConnection(connection, tailscalePeer)
+    ? null
+    : "other";
 }
 
 /** A loopback or LAN host answers within a few seconds or is not there. */
@@ -225,7 +237,15 @@ function routeAddressKey(route: ConnectionRoute): string | null {
 
 /** @public */
 export function connectionRouteLabelText(route: ConnectionRoute, resolve: M = mSource): string {
-  switch (connectionRouteKind(route)) {
+  return addressLabelText(connectionRouteKind(route), routeHttpBaseUrl(route), resolve);
+}
+
+export function addressLabelText(
+  kind: ReturnType<typeof directAddressKind>,
+  httpBaseUrl: string | null,
+  resolve: M = mSource,
+): string {
+  switch (kind) {
     case "loopback":
       return resolve(msg("This device"));
     case "lan":
@@ -233,13 +253,16 @@ export function connectionRouteLabelText(route: ConnectionRoute, resolve: M = mS
     case "tailnet":
       // Tailscale Serve answers over HTTPS on the machine's name; the same machine's
       // plain address is another route, so the two are told apart.
-      return routeHttpBaseUrl(route)?.startsWith("https:") === true
+      return httpBaseUrl?.startsWith("https:") === true
         ? resolve(msg("Tailscale HTTPS"))
         : "Tailscale";
     case "vpn":
       return "VPN";
     case "public":
-      return routeHostname(route) ?? resolve(msg("Remote link"));
+      return (
+        (httpBaseUrl === null ? null : parseUrl(httpBaseUrl)?.hostname) ??
+        resolve(msg("Remote link"))
+      );
   }
 }
 

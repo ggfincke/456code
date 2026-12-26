@@ -6,10 +6,10 @@ import {
   sameParticipant,
   toggleParticipant,
 } from "@t3tools/client-runtime/consultation";
-import type { ModelSelection } from "@t3tools/contracts";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import type { StaticScreenProps } from "@react-navigation/native";
 import { useNavigation } from "@react-navigation/native";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Haptics from "expo-haptics";
 import { part, plural, useGT } from "gt-react-native";
 import { useRef, useState } from "react";

@@ -1,4 +1,21 @@
 import * as DateTime from "effect/DateTime";
+import {
+  type AuthClientSession,
+  type AuthGrantScope,
+  type AuthPairingLink,
+  AuthTerminalOperateScope,
+  AuthTerminalReadScope,
+  type ServerAuthPolicy,
+} from "@t3tools/contracts/auth";
+
+import type {
+  DesktopBridge,
+  DesktopServerExposureState,
+  DesktopUpdateState,
+  DesktopWslState,
+} from "@t3tools/contracts/ipc";
+import type { AdvertisedEndpoint } from "@t3tools/contracts/remoteAccess";
+import type { ServerDirectEndpoint } from "@t3tools/contracts/server";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { mSource, msg, plural, part as gtPart } from "gt-react";
 
@@ -15,21 +32,7 @@ import {
   type ServerClientSessionRecord,
   type ServerPairingLinkRecord,
 } from "~/environments/primary";
-import {
-  type AdvertisedEndpoint,
-  type AuthClientSession,
-  type AuthGrantScope,
-  type AuthPairingLink,
-  AuthTerminalOperateScope,
-  AuthTerminalReadScope,
-  type DesktopBridge,
-  type DesktopServerExposureState,
-  type DesktopUpdateState,
-  type DesktopWslState,
-  type EnvironmentId,
-  type ServerAuthPolicy,
-  type ServerDirectEndpoint,
-} from "@t3tools/contracts";
+
 import {
   getDesktopUpdateDownloadedVersion,
   resolveDesktopUpdateButtonAction,
@@ -406,23 +409,4 @@ export function endpointShareHint(
     case "loopback":
       return resolve(msg("Clients on this machine"));
   }
-}
-
-/** An explicit choice while it is listed, else the primary, else a connected environment. */
-export function resolveAccessEnvironmentId(input: {
-  readonly primaryEnvironmentId: EnvironmentId | null;
-  readonly environments: ReadonlyArray<{
-    readonly environmentId: EnvironmentId;
-    readonly connected: boolean;
-  }>;
-  readonly selected: EnvironmentId | null;
-}): EnvironmentId | null {
-  const isListed = (environmentId: EnvironmentId | null) =>
-    input.environments.some((environment) => environment.environmentId === environmentId);
-  if (isListed(input.selected)) return input.selected;
-  if (isListed(input.primaryEnvironmentId)) return input.primaryEnvironmentId;
-  return (
-    (input.environments.find((environment) => environment.connected) ?? input.environments[0])
-      ?.environmentId ?? null
-  );
 }

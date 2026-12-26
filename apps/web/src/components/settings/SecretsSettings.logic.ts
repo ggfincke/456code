@@ -1,17 +1,22 @@
 import {
-  isSecretReference,
-  secretReferencesInSettings,
   type ServerSettings,
   TextGeneratorConfig,
   UsageLimitSourceConfig,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/settings";
+import {
+  isSecretReference,
+  secretReferencesInSettings,
+} from "@t3tools/contracts/settingsSecretValue";
 import { getProviderClient } from "@t3tools/client-runtime/provider-clients";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import { mSource } from "gt-react";
 
 import type { MessageResolver } from "../../i18n/messages";
 
-import { deriveProviderSettingsFields, type SettingsFormDefinition } from "./ProviderSettingsForm";
+import {
+  deriveProviderSettingsFields,
+  type SettingsFormDefinition,
+} from "@t3tools/client-runtime/provider-settings-form";
 
 type SecretUseSettings = Pick<
   ServerSettings,

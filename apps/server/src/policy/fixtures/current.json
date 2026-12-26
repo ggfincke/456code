@@ -91,6 +91,10 @@
       "value": "worktree",
       "locked": true
     },
+    "deleteOldToolCalls": {
+      "value": false,
+      "locked": true
+    },
     "deviceHosts": {
       "value": [
         {
@@ -192,8 +196,8 @@
       "value": true,
       "locked": true
     },
-    "mcpGatewayEnabled": {
-      "value": false,
+    "eagerMcpServers": {
+      "value": [],
       "locked": true
     },
     "mcpServers": {
@@ -412,11 +416,13 @@
     "previewTunnel": false,
     "worktreeLayoutCommands": false,
     "linkedEnvironments": false,
+    "mcpGateway": false,
     "providers": {
       "allowedDrivers": [
         "codex",
         "claudeAgent",
         "coral",
+        "githubCopilot",
         "opencode",
         "antigravity",
         "muse",

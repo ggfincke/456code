@@ -1,12 +1,12 @@
 // apps/web/src/connection/clientMetadata.ts
 // presents browser and desktop clients in environment sessions
+import { APP_BASE_NAME } from "../branding";
 import type {
   AuthClientMetadataDeviceType,
   AuthClientPresentationMetadata,
-  ClientOs,
-  DesktopBridge,
-} from "@t3tools/contracts";
-import { APP_BASE_NAME } from "~/branding";
+} from "@t3tools/contracts/auth";
+import type { ClientOs } from "@t3tools/contracts/baseSchemas";
+import type { DesktopBridge } from "@t3tools/contracts/ipc";
 
 export interface BrowserIdentity {
   readonly userAgent: string;

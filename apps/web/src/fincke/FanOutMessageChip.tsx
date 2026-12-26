@@ -2,7 +2,9 @@
 // the `$fan-out` chip on a sent message, naming the level & models it asked for
 import { useAtomValue } from "@effect/atom-react";
 import { fanOutAggressionLabel, fanOutRoleLabel } from "@t3tools/client-runtime/fan-out";
-import type { EnvironmentId, FanOutContextRecord, ModelSelection } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { FanOutContextRecord } from "@t3tools/contracts/composerContext";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import { backupFanOutModels, mostlyFanOutModel, workingFanOutModels } from "@t3tools/shared/fanOut";
 import { useGT, useMessages } from "gt-react";
 

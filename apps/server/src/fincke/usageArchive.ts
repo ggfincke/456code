@@ -3,7 +3,7 @@
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- usage row ids hash synchronously.
 import * as NodeCrypto from "node:crypto";
 
-import type { UsageProviderKind } from "@t3tools/contracts";
+import type { UsageProviderKind } from "@t3tools/contracts/usage";
 import type { UsageRecord, UsageSpeed } from "@t3tools/provider-core/server/usage";
 import * as Schema from "effect/Schema";
 

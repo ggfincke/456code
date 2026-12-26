@@ -1,12 +1,12 @@
 // packages/client-runtime/src/state/coralSession.ts
 // picks one coral instance's session data out of a thread, and lays out its history
+import type { RunId } from "@t3tools/contracts/baseSchemas";
 import type {
   OrchestrationV2ProviderTurn,
   OrchestrationV2RunStatus,
   OrchestrationV2TurnItemStatus,
-  ProviderInstanceId,
-  RunId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as DateTime from "effect/DateTime";
 import { msg, type Msg } from "gt-i18n";
 

@@ -1,13 +1,9 @@
 // apps/web/src/fincke/fanOutLineupCatalog.ts
 // names, effort & picker options for a lineup's models on one environment
 import { getDescriptorStringValue, isReasoningSelect } from "@t3tools/client-runtime/model-traits";
-import type {
-  EnvironmentId,
-  FanOutLineup,
-  FanOutRole,
-  ModelSelection,
-  ProjectId,
-} from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { FanOutLineup, FanOutRole } from "@t3tools/contracts/fanOut";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import { offersFanOutModel } from "@t3tools/shared/fanOut";
 import {
   formatModelSlugName,

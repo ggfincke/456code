@@ -1,6 +1,6 @@
 // apps/server/benchmarks/TransferBudgetReport.integration.ts
 // formats transfer measurements and enforces thread traffic budgets
-import type { ProviderDriverKind } from "@t3tools/contracts";
+import { type ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 
 import type {
   HttpTransferMeasurement,

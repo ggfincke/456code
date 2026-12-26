@@ -1,18 +1,15 @@
 // packages/client-runtime/src/crossCheck.ts
 // starts a cross-check: forks a thread, then sends the cross-check message on another model
+import type { EnvironmentId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type {
   CrossCheckContextRecord,
-  EnvironmentId,
-  ModelCapabilities,
-  ModelSelection,
   OrchestrationMessageContext,
-  OrchestrationV2Run,
-  ProviderInstanceId,
-  ProviderOptionSelection,
-  RunId,
-  RuntimeMode,
-  ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/composerContext";
+import type { ModelCapabilities, ProviderOptionSelection } from "@t3tools/contracts/model";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { OrchestrationV2Run } from "@t3tools/contracts/orchestrationV2";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import {
   formatComposerContextReference,
   sanitizeComposerContextLabel,

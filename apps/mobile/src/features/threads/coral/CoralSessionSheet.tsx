@@ -25,13 +25,10 @@ import {
   type CoralPromptSpaceState,
   type CoralResolvedBudget,
 } from "@t3tools/client-runtime/state/coral-usage";
-import type {
-  EnvironmentId,
-  ProviderInstanceId,
-  ScopedThreadRef,
-  ServerProviderModelCoral,
-  ThreadId,
-} from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerProviderModelCoral } from "@t3tools/contracts/server";
 import { formatDuration } from "@t3tools/shared/orchestrationTimingCopy";
 import { formatPercent } from "@t3tools/shared/usageFormat";
 import { part, plural, useGT, useMessages } from "gt-react-native";

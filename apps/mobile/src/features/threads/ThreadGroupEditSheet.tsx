@@ -6,8 +6,9 @@ import {
   groupIconSvg,
   groupIconColorLabels,
 } from "@t3tools/client-runtime/thread-group-editor";
-import { ProjectIconColor, type ProjectIconOverride, type ThreadGroup } from "@t3tools/contracts";
-import { AsyncResult } from "effect/reactivity";
+import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
+import { ProjectIconColor, type ProjectIconOverride } from "@t3tools/contracts/project";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 
 const PROJECT_ICON_COLORS: Record<ProjectIconColor, string> = {
   gray: "#6b7280",

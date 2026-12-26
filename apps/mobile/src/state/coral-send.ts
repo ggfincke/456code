@@ -8,17 +8,17 @@ import {
   prepareComposerTargets,
 } from "@t3tools/client-runtime/state/coral-send-policy";
 import type { ThreadStructure } from "@t3tools/client-runtime/state/models";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { OrchestrationV2ThreadModelSettings } from "@t3tools/contracts/orchestrationV2";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import {
   DEFAULT_PROVIDER_INTERACTION_MODE,
-  ProviderDriverKind,
-  type ModelSelection,
-  type OrchestrationV2ThreadModelSettings,
   type RuntimeMode,
-  type ServerConfig,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/providerPolicy";
+import type { ServerConfig } from "@t3tools/contracts/server";
 import { canonicalizeCoralModelSelection } from "@t3tools/shared/coralModelSettings";
 import { modelSelectionsEqual } from "@t3tools/shared/model";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import { type M, getLocale } from "gt-react-native";
 
 import { serverConfigForCwd, withSavedCoralThreadOptions } from "../lib/modelOptions";
@@ -137,7 +137,10 @@ export function coralFitWarning(
   input: {
     readonly config: ServerConfig | null | undefined;
     readonly cwd: string | null;
-    readonly projection: ThreadStructure | null | undefined;
+    readonly projection:
+      | Pick<ThreadStructure, "thread" | "providerThreads" | "runs">
+      | null
+      | undefined;
     readonly selection: ModelSelection;
   },
   m: M,

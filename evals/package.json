@@ -7,11 +7,11 @@
     "mcp-tool-use:trim-capture": "node mcp-tool-use/trim-capture.ts",
     "mcp-tool-use:regrade": "node mcp-tool-use/regrade.ts",
     "mcp-tool-use:compare": "node mcp-tool-use/compare-arms.ts",
+    "thread-search": "node thread-search/run.ts",
     "thread-titles": "node --env-file-if-exists=../.env thread-titles/run.ts",
     "pr-content": "node --env-file-if-exists=../.env pr-content/run.ts",
     "prompt-suggestions": "node prompt-suggestions/run.ts",
-    "test-signal": "node --env-file-if-exists=../.env test-signal/run.ts",
-    "test": "vp test run --config ../vite.config.ts --dir ."
+    "test-signal": "node --env-file-if-exists=../.env test-signal/run.ts"
   },
   "dependencies": {
     "@effect/platform-node": "catalog:",

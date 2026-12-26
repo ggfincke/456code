@@ -5,63 +5,78 @@ import * as NodeHttpPlatform from "@effect/platform-node/NodeHttpPlatform";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
+import { AuthOrchestrationReadScope } from "@t3tools/contracts/auth";
 import {
-  AuthOrchestrationReadScope,
   AuthSessionId,
   CheckpointId,
   CheckpointScopeId,
   CommandId,
-  EnvironmentAuthenticatedAuth,
-  EnvironmentAuthenticatedPrincipal,
-  EnvironmentHttpApi,
   EnvironmentId,
   EventId,
   MessageId,
   NodeId,
+  ProjectId,
+  ProviderThreadId,
+  ProviderTurnId,
+  RunId,
+  ThreadId,
+  TurnItemId,
+  type IsoDateTime,
+} from "@t3tools/contracts/baseSchemas";
+import {
+  EnvironmentAuthenticatedAuth,
+  EnvironmentAuthenticatedPrincipal,
+  EnvironmentHttpApi,
+  type EnvironmentOrchestrationShellSnapshotQuery,
+  type EnvironmentOrchestrationThreadBoundedSnapshotQuery,
+  type EnvironmentOrchestrationThreadHistoryQuery,
+} from "@t3tools/contracts/environmentHttp";
+import {
   ORCHESTRATION_PROTOCOL_HEADER,
   ORCHESTRATION_PROTOCOL_QUERY_PARAM,
   ORCHESTRATION_PROTOCOL_VERSION,
+} from "@t3tools/contracts/environment";
+import {
   ORCHESTRATION_V2_WS_METHODS,
   OrchestrationV2ShellHttpSnapshot,
   OrchestrationV2ShellResumable,
   OrchestrationV2ThreadBoundedSnapshot,
   OrchestrationV2ThreadHistoryPage,
-  ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  ProviderThreadId,
-  ProviderTurnId,
-  PullRequestDiffResult,
-  RunId,
-  SERVER_SETTINGS_DEFAULTS_DIGEST,
-  SourceControlProviderKind,
-  ThreadId,
-  TurnItemId,
-  WS_METHODS,
-  type EnvironmentOrchestrationShellSnapshotQuery,
-  type EnvironmentOrchestrationThreadBoundedSnapshotQuery,
-  type EnvironmentOrchestrationThreadHistoryQuery,
-  type IsoDateTime,
-  type ModelCapabilities,
   type OrchestrationV2DomainEvent,
   type OrchestrationV2ShellStreamItem,
   type OrchestrationV2SubscribeShellInput,
   type OrchestrationV2SubscribeThreadInput,
   type OrchestrationV2ThreadStreamItem,
-  type ProjectEntry,
-  type PullRequestDiffInput,
+} from "@t3tools/contracts/orchestrationV2";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { PullRequestDiffResult, type PullRequestDiffInput } from "@t3tools/contracts/pullRequest";
+import { SERVER_SETTINGS_DEFAULTS_DIGEST } from "@t3tools/contracts/settings";
+import { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
+import { WS_METHODS, type WsSubscribeServerConfigRpc } from "@t3tools/contracts/rpc";
+import { type ModelCapabilities } from "@t3tools/contracts/model";
+import { type ProjectEntry } from "@t3tools/contracts/project";
+import {
   type ResourceMonitorProcessSample,
   type ResourceMonitorSnapshotEvent,
-  type ReviewDiffPreviewResult,
+} from "@t3tools/contracts/resourceTelemetry";
+import { type ReviewDiffPreviewResult } from "@t3tools/contracts/review";
+import {
   type ServerConfigStreamEvent,
   type ServerProvider,
-  type TerminalAttachStreamEvent,
+  expandCompactServerConfig,
+  serverConfigSnapshotDigest,
+  type ServerConfig as ServerConfigType,
+} from "@t3tools/contracts/server";
+import { type TerminalAttachStreamEvent } from "@t3tools/contracts/terminal";
+import {
   type VcsStatusLocalResult,
   type VcsStatusRemoteResult,
   type VcsStatusStreamEvent,
-  type WsSubscribeServerConfigRpc,
-} from "@t3tools/contracts";
-import { KEYBINDINGS_DEFAULTS_DIGEST } from "@t3tools/shared/keybindings";
+} from "@t3tools/contracts/git";
+import {
+  KEYBINDINGS_DEFAULTS_DIGEST,
+  mergeWithDefaultKeybindings,
+} from "@t3tools/shared/keybindings";
 import * as PtyAdapter from "@t3tools/shared/PtyAdapter";
 import { SpawnExecutableResolution } from "@t3tools/shared/shell";
 import * as Clock from "effect/Clock";
@@ -78,7 +93,8 @@ import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as RpcServer from "effect/rpc/RpcServer";
-import { HttpRouter, HttpServer } from "effect/http";
+import * as HttpRouter from "effect/http/HttpRouter";
+import * as HttpServer from "effect/http/HttpServer";
 import * as HttpApi from "effect/http-api/HttpApi";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 
@@ -88,6 +104,7 @@ import * as CommandOutputHub from "../src/orchestration-v2/CommandOutputHub.ts";
 import * as EventSink from "../src/orchestration-v2/EventSink.ts";
 import * as OrchestrationHttp from "../src/orchestration-v2/http.ts";
 import * as ProjectStore from "../src/orchestration-v2/ProjectStore.ts";
+import * as OrchestrationEventStore from "../src/persistence/OrchestrationEventStore.ts";
 import * as ProjectionStore from "../src/orchestration-v2/ProjectionStore.ts";
 import * as ProcessRunner from "../src/processRunner.ts";
 import * as PullRequestHttp from "../src/pullRequest/http.ts";
@@ -152,7 +169,9 @@ const CLIENT_SHELL_OPT_INS = {
   omitOlderSettled: "1",
   compactShell: "1",
   compactIds: "1",
-} satisfies Required<Omit<typeof EnvironmentOrchestrationShellSnapshotQuery.Type, "resumeFrom">>;
+} satisfies Required<
+  Omit<typeof EnvironmentOrchestrationShellSnapshotQuery.Type, "resumeFrom" | "eventLogId">
+>;
 const CLIENT_THREAD_SUBSCRIPTION = {
   requestCompletionMarker: true,
   acceptBoundedSnapshot: true,
@@ -165,7 +184,9 @@ const CLIENT_THREAD_SUBSCRIPTION = {
   acceptTextDeltas: true,
   acceptPrunedOffWindowMessages: true,
   acceptHistoryGap: true,
-} satisfies Required<Omit<OrchestrationV2SubscribeThreadInput, "threadId" | "afterSequence">>;
+} satisfies Required<
+  Omit<OrchestrationV2SubscribeThreadInput, "threadId" | "afterSequence" | "eventLogId">
+>;
 const CLIENT_SHELL_SUBSCRIPTION = {
   requestCompletionMarker: true,
   omitIdleSubagents: true,
@@ -176,7 +197,7 @@ const CLIENT_SHELL_SUBSCRIPTION = {
 } satisfies Required<
   Omit<
     OrchestrationV2SubscribeShellInput,
-    "afterSequence" | "httpSnapshotFallback" | "knownProjectIdentities"
+    "afterSequence" | "eventLogId" | "httpSnapshotFallback" | "knownProjectIdentities"
   >
 >;
 const CLIENT_SERVER_CONFIG_OPT_INS = {
@@ -197,7 +218,9 @@ const CLIENT_SERVER_CONFIG_OPT_INS = {
   modelCapabilityProfiles: true,
   discoveryDeltas: true,
   checkStampDeltas: true,
-} satisfies Required<typeof WsSubscribeServerConfigRpc.payloadSchema.Type>;
+} satisfies Required<
+  Omit<typeof WsSubscribeServerConfigRpc.payloadSchema.Type, "knownConfigDigest">
+>;
 
 const query = (optIns: Readonly<Record<string, string>>) => new URLSearchParams(optIns).toString();
 const CLIENT_BOUNDED_QUERY = query(CLIENT_BOUNDED_OPT_INS);
@@ -1328,12 +1351,47 @@ const runModeBenchmark = Effect.fn("wireBench.runModeBenchmark")(function* (
       let sawConfigSnapshot = false;
       let sawUsageSources = false;
       let sawHostAppUpdate = false;
-      yield* collectUntil(configQueue, (event) => {
-        if (isCompactSnapshotEvent(event)) sawConfigSnapshot = true;
+      let latestHeldConfig: ServerConfigType | undefined;
+      const coldConfigEvents = yield* collectUntil(configQueue, (event) => {
+        if (isCompactSnapshotEvent(event)) {
+          sawConfigSnapshot = true;
+          const expanded = expandCompactServerConfig(event.config);
+          latestHeldConfig =
+            event.config.keybindingsOverridesOnly === true
+              ? { ...expanded, keybindings: mergeWithDefaultKeybindings(expanded.keybindings) }
+              : expanded;
+        }
         if (event.type === "usageLimitSourcesUpdated") sawUsageSources = true;
         if (event.type === "hostAppUpdateUpdated") sawHostAppUpdate = true;
         return sawConfigSnapshot && sawUsageSources && sawHostAppUpdate;
       });
+      assert.isAbove(coldConfigEvents.length, 0);
+      if (latestHeldConfig === undefined) {
+        return yield* Effect.die("Expected expanded config from cold open");
+      }
+      let heldConfig: ServerConfigType = latestHeldConfig;
+      const applyDiscoveryToHeld = (events: ReadonlyArray<ServerConfigStreamEvent>) => {
+        const next: Record<string, unknown> = { ...heldConfig };
+        for (const event of events) {
+          if (event.type !== "discoveryUpdated") continue;
+          if (event.payload.availableEditors !== undefined) {
+            next.availableEditors = event.payload.availableEditors;
+          }
+          if (event.payload.shellRevealInFileManager !== undefined) {
+            next.shellRevealInFileManager = event.payload.shellRevealInFileManager;
+          }
+          if (event.payload.shellRevealInFileManagerKind !== undefined) {
+            next.shellRevealInFileManagerKind = event.payload.shellRevealInFileManagerKind;
+          }
+          if (event.payload.remoteOpenTargets !== undefined) {
+            next.remoteOpenTargets = event.payload.remoteOpenTargets;
+          }
+          if (event.payload.directEndpoints !== undefined) {
+            next.directEndpoints = event.payload.directEndpoints;
+          }
+        }
+        heldConfig = next as ServerConfigType;
+      };
       yield* wsConfig.recorder.awaitFlushed;
       const afterConfigColdOpen = wsConfig.recorder.totals();
       scenarios.push(
@@ -1347,26 +1405,34 @@ const runModeBenchmark = Effect.fn("wireBench.runModeBenchmark")(function* (
 
       // Late discovery: editors, remote targets, and direct endpoints resolve after snapshot.
       yield* Deferred.succeed(lateEditorsGate, undefined);
-      yield* collectUntil(
-        configQueue,
-        (event) =>
-          (isCompactSnapshotEvent(event) && event.config.availableEditors.includes("cursor")) ||
-          (event.type === "discoveryUpdated" &&
-            (event.payload.availableEditors?.includes("cursor") ?? false)),
+      applyDiscoveryToHeld(
+        yield* collectUntil(
+          configQueue,
+          (event) =>
+            (isCompactSnapshotEvent(event) && event.config.availableEditors.includes("cursor")) ||
+            (event.type === "discoveryUpdated" &&
+              (event.payload.availableEditors?.includes("cursor") ?? false)),
+        ),
       );
       yield* Deferred.succeed(lateRemoteTargetsGate, undefined);
-      yield* collectUntil(
-        configQueue,
-        (event) =>
-          (isCompactSnapshotEvent(event) && (event.config.remoteOpenTargets?.length ?? 0) > 0) ||
-          (event.type === "discoveryUpdated" && (event.payload.remoteOpenTargets?.length ?? 0) > 0),
+      applyDiscoveryToHeld(
+        yield* collectUntil(
+          configQueue,
+          (event) =>
+            (isCompactSnapshotEvent(event) && (event.config.remoteOpenTargets?.length ?? 0) > 0) ||
+            (event.type === "discoveryUpdated" &&
+              (event.payload.remoteOpenTargets?.length ?? 0) > 0),
+        ),
       );
       yield* Deferred.succeed(lateDirectEndpointsGate, undefined);
-      yield* collectUntil(
-        configQueue,
-        (event) =>
-          (isCompactSnapshotEvent(event) && (event.config.directEndpoints?.length ?? 0) >= 2) ||
-          (event.type === "discoveryUpdated" && (event.payload.directEndpoints?.length ?? 0) >= 2),
+      applyDiscoveryToHeld(
+        yield* collectUntil(
+          configQueue,
+          (event) =>
+            (isCompactSnapshotEvent(event) && (event.config.directEndpoints?.length ?? 0) >= 2) ||
+            (event.type === "discoveryUpdated" &&
+              (event.payload.directEndpoints?.length ?? 0) >= 2),
+        ),
       );
       yield* wsConfig.recorder.awaitFlushed;
       const afterLateDiscovery = wsConfig.recorder.totals();
@@ -1416,6 +1482,7 @@ const runModeBenchmark = Effect.fn("wireBench.runModeBenchmark")(function* (
         settingsDefaultsDigest: SERVER_SETTINGS_DEFAULTS_DIGEST,
       }).pipe(Effect.orDie);
       assert.isTrue(updatedSettings.sidebarAutoSettleOnMerge);
+      heldConfig = { ...heldConfig, settings: updatedSettings };
       const settingsEvent = yield* collectUntil(
         configQueue,
         (event) =>
@@ -2093,11 +2160,56 @@ const runModeBenchmark = Effect.fn("wireBench.runModeBenchmark")(function* (
         }),
       );
 
+      const wsConfigReconnect = yield* openWs();
+      const configReconnectQueue = yield* Queue.unbounded<ServerConfigStreamEvent>();
+      yield* wsConfigReconnect.client[WS_METHODS.subscribeServerConfig]({
+        ...CLIENT_SERVER_CONFIG_OPT_INS,
+        knownConfigDigest: serverConfigSnapshotDigest(heldConfig),
+      }).pipe(
+        Stream.runForEach((event) => Queue.offer(configReconnectQueue, event)),
+        Scope.provide(wsConfigReconnect.scope),
+        Effect.forkIn(wsConfigReconnect.scope),
+      );
+      let sawConfigInitial = false;
+      let sawConfigUnchanged = false;
+      let sawReconnectUsageSources = false;
+      const reconnectConfigEvents = yield* collectUntil(configReconnectQueue, (event) => {
+        if (event.type === "snapshotUnchanged") {
+          sawConfigUnchanged = true;
+          sawConfigInitial = true;
+        } else if (event.type === "snapshot" || event.type === "compactSnapshot") {
+          sawConfigInitial = true;
+        }
+        if (event.type === "usageLimitSourcesUpdated") sawReconnectUsageSources = true;
+        return sawConfigInitial && sawReconnectUsageSources;
+      });
+      assert.isTrue(sawConfigUnchanged);
+      assert.isFalse(
+        reconnectConfigEvents.some(
+          (event) => event.type === "snapshot" || event.type === "compactSnapshot",
+        ),
+      );
+      yield* wsConfigReconnect.recorder.awaitFlushed;
+      scenarios.push(
+        wsScenarioInput({
+          bucket: "reconnect-resume",
+          id: "config-reconnect-unchanged",
+          label: "WS subscribeServerConfig reconnect unchanged",
+          totals: wsConfigReconnect.recorder.totals(),
+        }),
+      );
+      yield* wsConfigReconnect.close;
+
+      const { eventLogId } = Context.get(
+        serviceContext,
+        OrchestrationEventStore.OrchestrationEventStore,
+      );
       const wsIdleResume = yield* openWs();
       const idleItems = yield* wsIdleResume.client[ORCHESTRATION_V2_WS_METHODS.subscribeThread]({
         ...CLIENT_THREAD_SUBSCRIPTION,
         threadId: FOLDED_THREAD_ID,
         afterSequence: foldedSnapshot.snapshotSequence,
+        eventLogId,
       }).pipe(
         Stream.takeUntil((item) => item.kind === "synchronized"),
         Stream.runCollect,
@@ -2139,6 +2251,7 @@ const runModeBenchmark = Effect.fn("wireBench.runModeBenchmark")(function* (
         ...CLIENT_THREAD_SUBSCRIPTION,
         threadId: STREAM_THREAD_ID,
         afterSequence: latestBeforeShortTurn,
+        eventLogId,
       }).pipe(
         Stream.takeUntil((item) => item.kind === "synchronized"),
         Stream.runCollect,

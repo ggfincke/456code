@@ -9,7 +9,7 @@ import {
   replaceDescriptorCurrentValue,
   selectableProviderOptionChoices,
 } from "@t3tools/client-runtime/model-traits";
-import type { ProviderOptionDescriptor, ProviderOptionSelection } from "@t3tools/contracts";
+import type { ProviderOptionDescriptor, ProviderOptionSelection } from "@t3tools/contracts/model";
 import { isFinckeUltraEffort } from "@t3tools/shared/fincke-effort-scale";
 import {
   buildProviderOptionSelectionsFromDescriptors,

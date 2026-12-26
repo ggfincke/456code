@@ -1,10 +1,11 @@
 // packages/client-runtime/src/crossCheck.test.ts
 // a cross-check reaches the model as its prompt, & a failed start leaves no empty fork
-import { EnvironmentId, ProviderInstanceId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { projectComposerContextForProvider } from "@t3tools/shared/composerContextReferences";
 import { isSlashCommand, parseCrossCheckCommand } from "@t3tools/shared/composerTrigger";
 import { createModelCapabilities } from "@t3tools/shared/model";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { expect, it, vi } from "vite-plus/test";
 
 import { carryCrossCheckEffort, crossCheckMessage, runCrossCheckFork } from "./crossCheck.ts";

@@ -6,12 +6,9 @@ import {
   fanOutRoleLabel,
   resolveFanOutLineup,
 } from "@t3tools/client-runtime/fan-out";
-import type {
-  FanOutLineup,
-  FanOutModelSet,
-  OrchestrationMessageContext,
-  ServerConfig,
-} from "@t3tools/contracts";
+import type { OrchestrationMessageContext } from "@t3tools/contracts/composerContext";
+import type { FanOutLineup, FanOutModelSet } from "@t3tools/contracts/fanOut";
+import type { ServerConfig } from "@t3tools/contracts/server";
 import { mostlyFanOutModel, withFanOutSplit } from "@t3tools/shared/fanOut";
 import { msg } from "gt-react-native";
 

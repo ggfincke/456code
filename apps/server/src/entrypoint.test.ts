@@ -103,6 +103,7 @@ describe("isEntrypoint", () => {
 });
 
 describe("t3 CLI", () => {
+  // regression: #62813
   it("reports an unexpected failure on stderr, so --json stdout stays empty", () => {
     const dir = makeTempDir();
     try {

@@ -1,6 +1,17 @@
-import type { IssueDetail, IssueEvent } from "@t3tools/contracts";
+import type { IssueDetail, IssueEvent } from "@t3tools/contracts/issue";
 import { mSource, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
+
+type IssueKeyFields = Pick<IssueDetail, "scope" | "displayKey">;
+
+/** A team key already includes its scope, while an issue number needs its repository. */
+function issueKeyIncludesScope({ scope, displayKey }: IssueKeyFields) {
+  return displayKey.startsWith(`${scope}-`);
+}
+
+export function issueDisplayKey(issue: IssueKeyFields) {
+  return issueKeyIncludesScope(issue) ? issue.displayKey : `${issue.scope} ${issue.displayKey}`;
+}
 
 /** "completed" → "Completed"; a reason the tracker spells with a dash reads as words. */
 function issueCloseReasonLabel(reason: string): string {

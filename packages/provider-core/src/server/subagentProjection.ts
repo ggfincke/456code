@@ -1,33 +1,36 @@
-import { graphemeSegmenter } from "./graphemes.ts";
+import type { OrchestrationV2RuntimeRequest } from "@t3tools/contracts/orchestrationV2";
+import { graphemePrefix } from "@t3tools/shared/graphemes";
 
 import type {
   EventId,
   MessageId,
-  ModelSelection,
   NodeId,
-  OrchestrationV2AppThread,
-  OrchestrationV2Actor,
-  OrchestrationV2ConversationMessage,
-  OrchestrationV2CreationSource,
-  OrchestrationV2DomainEvent,
-  OrchestrationV2ProviderRef,
-  OrchestrationV2Run,
-  OrchestrationV2RuntimeRequest,
-  OrchestrationV2ThreadProjection,
-  OrchestrationV2TurnItem,
-  ProviderInstanceId,
   ProviderThreadId,
   ProviderTurnId,
   ThreadId,
   TurnItemId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import {
+  type OrchestrationV2AppThread,
+  type OrchestrationV2Actor,
+  type OrchestrationV2ConversationMessage,
+  type OrchestrationV2CreationSource,
+  type OrchestrationV2DomainEvent,
+  type OrchestrationV2ProviderRef,
+  type OrchestrationV2Run,
+  type OrchestrationV2ThreadProjection,
+  type OrchestrationV2TurnItem,
+  isOrchestrationV2WorkActive,
+  latestProviderTurnForAttempt,
+} from "@t3tools/contracts/orchestrationV2";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import { runRanAfter } from "@t3tools/shared/orchestrationV2ThreadError";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Struct from "effect/Struct";
 import { derive } from "./IdAllocator.ts";
-import { isOrchestrationV2WorkActive, latestProviderTurnForAttempt } from "@t3tools/contracts";
 
 function trimmed(value: string | null | undefined): string | undefined {
   const result = value?.trim();
@@ -44,13 +47,7 @@ export function subagentThreadTitle(input: {
   if (detail === undefined) {
     return `${input.parentTitle} subagent ${input.ordinal}`;
   }
-  if (detail.length <= 72) return detail;
-  let prefix = "";
-  for (const { segment } of graphemeSegmenter().segment(detail)) {
-    if (prefix.length + segment.length > 69) break;
-    prefix += segment;
-  }
-  return `${prefix}...`;
+  return detail.length <= 72 ? detail : `${graphemePrefix(detail, 69)}...`;
 }
 
 export function makeSubagentChildThread(input: {
@@ -65,10 +62,11 @@ export function makeSubagentChildThread(input: {
   readonly createdBy: OrchestrationV2Actor;
   readonly creationSource: OrchestrationV2CreationSource;
 }): OrchestrationV2AppThread {
-  // The remote parent delegated the parent thread, not its subagents.
-  // Nor does a subagent take part in its parent's move or fan-outs, or join its group.
+  // The remote parent delegated the parent thread, and an agent launched it, not its subagents.
+  // Nor does a subagent take part in its parent's move, or join its group.
   const {
     delegatedFrom: _delegatedFrom,
+    launchedFrom: _launchedFrom,
     handoff: _handoff,
     fanOutHeldAt: _fanOutHeldAt,
     group: _group,
@@ -346,37 +344,48 @@ type SubagentResultProjection = Pick<
   readonly runtimeRequests?: ReadonlyArray<OrchestrationV2RuntimeRequest>;
 };
 
-function hasDeclinedApprovalForRun(
-  projection: Pick<SubagentResultProjection, "turnItems" | "providerTurns" | "runtimeRequests">,
+export function subagentApprovalScope(
+  projection: Pick<SubagentResultProjection, "turnItems" | "providerTurns">,
   run: OrchestrationV2Run,
-): boolean {
+) {
   const approvalItems = projection.turnItems.filter(
     (item): item is Extract<OrchestrationV2TurnItem, { readonly type: "approval_request" }> =>
       item.runId === run.id && item.type === "approval_request",
   );
-  if (projection.runtimeRequests !== undefined) {
-    const runProviderTurnIds = new Set(
-      projection.providerTurns.flatMap((turn) =>
-        (run.activeAttemptId !== null && turn.runAttemptId === run.activeAttemptId) ||
-        (run.rootNodeId !== null && turn.nodeId === run.rootNodeId)
-          ? [turn.id]
-          : [],
-      ),
-    );
-    const approvalNodeIds = new Set(
-      approvalItems.flatMap((item) => (item.nodeId === null ? [] : [item.nodeId])),
-    );
-    const approvalRequestIds = new Set(approvalItems.map((item) => item.requestId));
-    return projection.runtimeRequests.some(
-      (request) =>
-        !NON_APPROVAL_REQUEST_KINDS.has(request.kind) &&
-        request.decision === "decline" &&
-        (approvalRequestIds.has(request.id) ||
-          approvalNodeIds.has(request.nodeId) ||
-          (request.providerTurnId !== null && runProviderTurnIds.has(request.providerTurnId))),
+  return {
+    requestIds: approvalItems.map((item) => item.requestId),
+    nodeIds: approvalItems.flatMap((item) => (item.nodeId === null ? [] : [item.nodeId])),
+    providerTurnIds: projection.providerTurns.flatMap((turn) =>
+      (run.activeAttemptId !== null && turn.runAttemptId === run.activeAttemptId) ||
+      (run.rootNodeId !== null && turn.nodeId === run.rootNodeId)
+        ? [turn.id]
+        : [],
+    ),
+  };
+}
+
+function hasDeclinedApprovalForRun(
+  projection: Pick<SubagentResultProjection, "turnItems" | "providerTurns" | "runtimeRequests">,
+  run: OrchestrationV2Run,
+): boolean {
+  if (projection.runtimeRequests === undefined) {
+    return projection.turnItems.some(
+      (item) =>
+        item.runId === run.id && item.type === "approval_request" && item.status === "cancelled",
     );
   }
-  return approvalItems.some((item) => item.status === "cancelled");
+  const scope = subagentApprovalScope(projection, run);
+  const requestIds = new Set(scope.requestIds);
+  const nodeIds = new Set(scope.nodeIds);
+  const providerTurnIds = new Set(scope.providerTurnIds);
+  return projection.runtimeRequests.some(
+    (request) =>
+      !NON_APPROVAL_REQUEST_KINDS.has(request.kind) &&
+      request.decision === "decline" &&
+      (requestIds.has(request.id) ||
+        nodeIds.has(request.nodeId) ||
+        (request.providerTurnId !== null && providerTurnIds.has(request.providerTurnId))),
+  );
 }
 
 /**

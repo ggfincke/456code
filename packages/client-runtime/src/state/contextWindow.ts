@@ -1,13 +1,12 @@
-import {
-  resolveIdleCompaction,
-  type ModelSelection,
-  type OrchestrationV2ProviderTurn,
-  type OrchestrationV2ProviderTurnTokenUsage,
-  type OrchestrationV2ProviderThread,
-  type ServerProvider,
-  type ServerSettings,
-  type ThreadTokenUsageSnapshot,
-} from "@t3tools/contracts";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type {
+  OrchestrationV2ProviderTurn,
+  OrchestrationV2ProviderTurnTokenUsage,
+  OrchestrationV2ProviderThread,
+} from "@t3tools/contracts/orchestrationV2";
+import type { ThreadTokenUsageSnapshot } from "@t3tools/contracts/providerRuntime";
+import type { ServerProvider } from "@t3tools/contracts/server";
+import { resolveIdleCompaction, type ServerSettings } from "@t3tools/contracts/settings";
 import {
   CLAUDE_RESUME_COMPACTION_NEVER_ANSWER,
   COMPACTION_SUGGESTION_MIN_TOKENS,
@@ -400,14 +399,14 @@ export function compactBeforeSendTokens(input: {
     : null;
 }
 
-const fractionFormats = new Map<string, Intl.NumberFormat>();
+const formats = new Map<string, Intl.NumberFormat>();
 
-function formatFraction(value: number, locale: string | undefined): string {
+function formatNumber(value: number, locale: string | undefined): string {
   const key = locale ?? "";
-  let format = fractionFormats.get(key);
+  let format = formats.get(key);
   if (!format) {
     format = new Intl.NumberFormat(locale, { maximumFractionDigits: 1, useGrouping: false });
-    fractionFormats.set(key, format);
+    formats.set(key, format);
   }
   return format.format(value);
 }
@@ -418,16 +417,16 @@ export function formatContextWindowTokens(
   locale: string | undefined,
 ): string {
   if (value === null || !Number.isFinite(value)) {
-    return "0";
+    return formatNumber(0, locale);
   }
   if (value < 1_000) {
-    return `${Math.round(value)}`;
+    return formatNumber(Math.round(value), locale);
   }
   if (value < 10_000) {
-    return `${formatFraction(Math.round(value / 100) / 10, locale)}k`;
+    return `${formatNumber(Math.round(value / 100) / 10, locale)}k`;
   }
   if (value < 999_500) {
-    return `${Math.round(value / 1_000)}k`;
+    return `${formatNumber(Math.round(value / 1_000), locale)}k`;
   }
-  return `${formatFraction(Math.round(value / 100_000) / 10, locale)}m`;
+  return `${formatNumber(Math.round(value / 100_000) / 10, locale)}m`;
 }

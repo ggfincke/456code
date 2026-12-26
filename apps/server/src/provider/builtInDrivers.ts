@@ -1,5 +1,6 @@
 // apps/server/src/provider/builtInDrivers.ts
 // registers upstream providers and the coral fork extension
+import { CopilotDriver, type CopilotDriverEnv } from "@t3tools/provider-copilot/server";
 import { CoralDriver, type CoralDriverEnv } from "./Drivers/CoralDriver.ts";
 import {
   AcpRegistryDriver,
@@ -16,6 +17,7 @@ import type {
 } from "@t3tools/provider-core/server/driver";
 
 export type BuiltInDriversEnv =
+  | CopilotDriverEnv
   | CoralDriverEnv
   | AcpRegistryDriverEnv
   | AntigravityDriverEnv
@@ -28,6 +30,7 @@ export const BUILT_IN_DRIVERS: ReadonlyArray<AnyProviderDriver<BuiltInDriversEnv
   CodexDriver,
   ClaudeDriver,
   CoralDriver,
+  CopilotDriver,
   OpenCodeDriver,
   AntigravityDriver,
   MuseDriver,
@@ -38,6 +41,7 @@ export type BuiltInUsageReadersEnv =
   | ProviderUsageReaderEnv<typeof ClaudeDriver>
   | ProviderUsageReaderEnv<typeof CodexDriver>
   | ProviderUsageReaderEnv<typeof CoralDriver>
+  | ProviderUsageReaderEnv<typeof CopilotDriver>
   | ProviderUsageReaderEnv<typeof OpenCodeDriver>
   | ProviderUsageReaderEnv<typeof AntigravityDriver>
   | ProviderUsageReaderEnv<typeof MuseDriver>;
@@ -45,4 +49,12 @@ export type BuiltInUsageReadersEnv =
 /** Order matters: aggregation keeps the first duplicate record. */
 export const BUILT_IN_USAGE_DRIVERS: ReadonlyArray<
   AnyProviderDriver<BuiltInDriversEnv, BuiltInUsageReadersEnv>
-> = [ClaudeDriver, CodexDriver, CoralDriver, OpenCodeDriver, MuseDriver, AntigravityDriver];
+> = [
+  ClaudeDriver,
+  CodexDriver,
+  CoralDriver,
+  CopilotDriver,
+  OpenCodeDriver,
+  MuseDriver,
+  AntigravityDriver,
+];

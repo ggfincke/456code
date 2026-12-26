@@ -1,10 +1,7 @@
 // packages/client-runtime/src/fastMode.ts
 // what the fast mode toggle asked for vs. what the provider says it is running
-import type {
-  OrchestrationV2ReportedFastMode,
-  ProviderOptionDescriptor,
-  ProviderOptionSelection,
-} from "@t3tools/contracts";
+import type { ProviderOptionDescriptor, ProviderOptionSelection } from "@t3tools/contracts/model";
+import type { OrchestrationV2ReportedFastMode } from "@t3tools/contracts/orchestrationV2";
 import { mSource, msg, type M } from "gt-i18n";
 
 type FastModeDescriptor = Extract<ProviderOptionDescriptor, { type: "boolean" }>;

@@ -1,4 +1,4 @@
-import type { UsageCacheCoverage } from "@t3tools/contracts";
+import type { UsageCacheCoverage } from "@t3tools/contracts/usage";
 import { mSource, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 

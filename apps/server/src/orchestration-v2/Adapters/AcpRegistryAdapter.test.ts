@@ -1,13 +1,8 @@
 import { assert, describe, it } from "@effect/vitest";
-import {
-  EnvironmentId,
-  ProviderInstanceId,
-  ProviderSessionId,
-  ThreadId,
-  type ModelSelection,
-  type ProviderUserInputAnswers,
-  type RuntimeMode,
-} from "@t3tools/contracts";
+import { EnvironmentId, ProviderSessionId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ProviderUserInputAnswers, RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import * as AcpRegistryRuntimeCoordinator from "@t3tools/provider-acp-registry/server/AcpRegistryRuntimeCoordinator";
 import * as AcpRegistrySupport from "@t3tools/provider-acp-registry/server/AcpRegistrySupport";
 import { AcpRegistryAdapterDriver } from "@t3tools/provider-acp-registry/server";
@@ -516,6 +511,7 @@ describe("AcpRegistryAdapter", () => {
     }) {
       const configurations: Array<AcpRegistryLiveConfiguration | undefined> = [];
       let controller: FakeAcpRuntimeController | undefined;
+      let modelChanges: ReadonlyArray<unknown> = [];
       yield* Effect.gen(function* () {
         const reg = yield* openRegistryHarness({
           settings: {
@@ -561,6 +557,9 @@ describe("AcpRegistryAdapter", () => {
           configurations.push(reg.latestPublished());
           current = target;
         }
+        modelChanges = reg.harness
+          .eventsOf("thread_model_selection.updated")
+          .flatMap((e) => (e.modelChange === undefined ? [] : [e.modelChange]));
       }).pipe(
         Effect.match({
           onFailure: (error) => {
@@ -574,7 +573,7 @@ describe("AcpRegistryAdapter", () => {
         }),
         Effect.scoped,
       );
-      return { configurations, controller: controller! };
+      return { configurations, controller: controller!, modelChanges };
     });
 
     it.effect.each([
@@ -805,7 +804,7 @@ describe("AcpRegistryAdapter", () => {
     it.effect("keeps unadvertised default and auto selections agent-controlled", () =>
       Effect.gen(function* () {
         let turn = 0;
-        const { configurations, controller } = yield* openPicks({
+        const { configurations, controller, modelChanges } = yield* openPicks({
           runtime: {
             models: {
               currentModelId: "hermes",
@@ -834,6 +833,7 @@ describe("AcpRegistryAdapter", () => {
           configurations.map((c) => c?.currentModelId),
           ["hermes", "hermes", "hermes", "other", "other", "other", "other", "other"],
         );
+        assert.deepEqual(modelChanges, []);
       }).pipe(Effect.provide(layerTest)),
     );
   });
@@ -2276,6 +2276,34 @@ describe("AcpRegistryAdapter", () => {
       assert.equal(qTerminal.status, "interrupted");
       assert.isNull(qTerminal.failure);
       assert.isFalse(yield* queued.harness.session.hasPendingBackgroundWork!);
+    }).pipe(Effect.provide(layerTest)),
+  );
+
+  it.effect("keeps the reset time when an ACP agent rejects a prompt for exceeding quota", () =>
+    Effect.gen(function* () {
+      const reg = yield* openRegistryHarness({
+        settings: "test-agent",
+        runtime: {
+          initializeResult: defaultAcpInitializeResult({ protocolVersion: 1 }),
+          onPrompt: () =>
+            Effect.fail(
+              acpRequestError({
+                code: -32003,
+                message: "Weekly limit reached",
+                data: { resetsAt: "2026-10-09T09:00:00Z" },
+              }),
+            ),
+        },
+      });
+      const { terminal } = yield* reg.thread.turn("test prompt");
+      assert.equal(terminal.status, "failed");
+      assert.deepEqual(terminal.failure, {
+        class: "usage_limit",
+        code: "-32003",
+        message: "Weekly limit reached",
+        retryable: null,
+        resetAt: "2026-10-09T09:00:00.000Z",
+      });
     }).pipe(Effect.provide(layerTest)),
   );
 

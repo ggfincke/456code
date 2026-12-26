@@ -2,14 +2,11 @@
 // replays a reboot that resumes antigravity offline, then sends on an auto thread
 
 import { expect, it } from "@effect/vitest";
-import {
-  AntigravitySettings,
-  ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  type OrchestrationV2AppThread,
-  type OrchestrationProjectShell,
-} from "@t3tools/contracts";
+import { ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationProjectShell } from "@t3tools/contracts/orchestrationProject";
+import type { OrchestrationV2AppThread } from "@t3tools/contracts/orchestrationV2";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { AntigravitySettings } from "@t3tools/contracts/settings";
 import type { ProviderInstance } from "@t3tools/provider-core/server/driver";
 import * as AdapterHarness from "@t3tools/provider-testing/adapterHarness";
 import * as Effect from "effect/Effect";

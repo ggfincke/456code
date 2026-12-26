@@ -2,14 +2,10 @@
 // coral thread details disclosure row, 4x24 quick read, and context/speed/history inspector
 import { Tabs } from "@base-ui/react/tabs";
 import { useAtomValue } from "@effect/atom-react";
-import {
-  ProviderDriverKind,
-  type EnvironmentId,
-  type OrchestrationV2ProviderTurn,
-  type ProviderInstanceId,
-  type ServerProviderModelCoral,
-  type ThreadId,
-} from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2ProviderTurn } from "@t3tools/contracts/orchestrationV2";
+import { ProviderDriverKind, type ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerProviderModelCoral } from "@t3tools/contracts/server";
 import { resolveProvidersForCwd } from "@t3tools/client-runtime/providerSkills";
 import {
   formatContextWindowTokens,

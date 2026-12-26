@@ -1,19 +1,23 @@
+import { PROVIDER_DISPLAY_NAMES } from "@t3tools/contracts/model";
 import {
-  PROVIDER_DISPLAY_NAMES,
-  isRetiredProviderDriver,
-  providerInstanceConfigEnabledFlag,
   ProviderInstanceId,
   type ProviderInstanceConfig,
   type ProviderInstanceConfigMap,
   type ProviderInstanceEnvironment,
   type ProviderDriverKind,
   type ResolvedProviderInstanceEnvironment,
-  type SecretReference,
+} from "@t3tools/contracts/providerInstance";
+import {
+  isRetiredProviderDriver,
+  providerInstanceConfigEnabledFlag,
+} from "@t3tools/contracts/settings";
+import { type SecretReference } from "@t3tools/contracts/secretReference";
+import {
   secretReferencesInSettings,
-  type ServerProvider,
   type SettingsSecretSlot,
   withSettingsSecrets,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/settingsSecretValue";
+import { type ServerProvider } from "@t3tools/contracts/server";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
