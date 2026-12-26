@@ -344,37 +344,48 @@ type SubagentResultProjection = Pick<
   readonly runtimeRequests?: ReadonlyArray<OrchestrationV2RuntimeRequest>;
 };
 
-function hasDeclinedApprovalForRun(
-  projection: Pick<SubagentResultProjection, "turnItems" | "providerTurns" | "runtimeRequests">,
+export function subagentApprovalScope(
+  projection: Pick<SubagentResultProjection, "turnItems" | "providerTurns">,
   run: OrchestrationV2Run,
-): boolean {
+) {
   const approvalItems = projection.turnItems.filter(
     (item): item is Extract<OrchestrationV2TurnItem, { readonly type: "approval_request" }> =>
       item.runId === run.id && item.type === "approval_request",
   );
-  if (projection.runtimeRequests !== undefined) {
-    const runProviderTurnIds = new Set(
-      projection.providerTurns.flatMap((turn) =>
-        (run.activeAttemptId !== null && turn.runAttemptId === run.activeAttemptId) ||
-        (run.rootNodeId !== null && turn.nodeId === run.rootNodeId)
-          ? [turn.id]
-          : [],
-      ),
-    );
-    const approvalNodeIds = new Set(
-      approvalItems.flatMap((item) => (item.nodeId === null ? [] : [item.nodeId])),
-    );
-    const approvalRequestIds = new Set(approvalItems.map((item) => item.requestId));
-    return projection.runtimeRequests.some(
-      (request) =>
-        !NON_APPROVAL_REQUEST_KINDS.has(request.kind) &&
-        request.decision === "decline" &&
-        (approvalRequestIds.has(request.id) ||
-          approvalNodeIds.has(request.nodeId) ||
-          (request.providerTurnId !== null && runProviderTurnIds.has(request.providerTurnId))),
+  return {
+    requestIds: approvalItems.map((item) => item.requestId),
+    nodeIds: approvalItems.flatMap((item) => (item.nodeId === null ? [] : [item.nodeId])),
+    providerTurnIds: projection.providerTurns.flatMap((turn) =>
+      (run.activeAttemptId !== null && turn.runAttemptId === run.activeAttemptId) ||
+      (run.rootNodeId !== null && turn.nodeId === run.rootNodeId)
+        ? [turn.id]
+        : [],
+    ),
+  };
+}
+
+function hasDeclinedApprovalForRun(
+  projection: Pick<SubagentResultProjection, "turnItems" | "providerTurns" | "runtimeRequests">,
+  run: OrchestrationV2Run,
+): boolean {
+  if (projection.runtimeRequests === undefined) {
+    return projection.turnItems.some(
+      (item) =>
+        item.runId === run.id && item.type === "approval_request" && item.status === "cancelled",
     );
   }
-  return approvalItems.some((item) => item.status === "cancelled");
+  const scope = subagentApprovalScope(projection, run);
+  const requestIds = new Set(scope.requestIds);
+  const nodeIds = new Set(scope.nodeIds);
+  const providerTurnIds = new Set(scope.providerTurnIds);
+  return projection.runtimeRequests.some(
+    (request) =>
+      !NON_APPROVAL_REQUEST_KINDS.has(request.kind) &&
+      request.decision === "decline" &&
+      (requestIds.has(request.id) ||
+        nodeIds.has(request.nodeId) ||
+        (request.providerTurnId !== null && providerTurnIds.has(request.providerTurnId))),
+  );
 }
 
 /**

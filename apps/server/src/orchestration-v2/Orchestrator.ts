@@ -271,6 +271,7 @@ import {
   endRunlessRootTurns,
   makeSubagentChildThread,
   SUBAGENT_RESULT_TURN_ITEM_TYPES,
+  subagentApprovalScope,
   subagentResultForRun,
   delegatedTaskProgress,
   delegatedTaskReportRuns,
@@ -14748,6 +14749,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       });
     }
     yield* emitQueuedRunCancellation({ command, events, projection, run: queuedRun, now });
+    return queuedMessage?.delegatedCompletion?.parentRunId;
   });
 
   const dispatchRunOutputSubmit = Effect.fn("Orchestrator.dispatchRunOutputSubmit")(function* (
@@ -18219,7 +18221,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       const resultRunIds = [childRun.id, ...reportRuns.map((run) => run.id)];
       const childResult = yield* projectionStore.getThreadRecords(
         childThreadId,
-        ["messages", "turnItems", "providerTurns", "attempts", "runtimeRequests"],
+        ["messages", "turnItems", "providerTurns", "attempts"],
         {
           messageRoles: ["assistant"],
           messageRunIds: resultRunIds,
@@ -18247,7 +18249,6 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         turnItems: childResult.turnItems,
         providerTurns: [...childResult.providerTurns, ...steeredTurns],
         attempts: childResult.attempts,
-        runtimeRequests: childResult.runtimeRequests,
       };
       const parentThreadId = childControls.thread.lineage.parentThreadId;
       // The task's node and turn item share its id.
@@ -18306,7 +18307,30 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       }
 
       const now = yield* DateTime.now;
-      const result = subagentResultForRun(childProjection, { ...childRun, status: outcome });
+      const declinedRuntimeRequests =
+        outcome === "completed" &&
+        !childProjection.messages.some(
+          (message) =>
+            message.runId === childRun.id &&
+            message.role === "assistant" &&
+            message.text.trim().length > 0,
+        ) &&
+        !childProjection.turnItems.some(
+          (item) =>
+            item.runId === childRun.id &&
+            item.type === "assistant_message" &&
+            item.text.trim().length > 0,
+        )
+          ? (yield* projectionStore.getThreadRecords(childThreadId, ["runtimeRequests"], {
+              declinedApprovalsFor: subagentApprovalScope(childProjection, childRun),
+            })).runtimeRequests
+          : undefined;
+      const result = subagentResultForRun(
+        declinedRuntimeRequests === undefined
+          ? childProjection
+          : { ...childProjection, runtimeRequests: declinedRuntimeRequests },
+        { ...childRun, status: outcome },
+      );
       const { parentRun, ...parentProjection } = yield* readDelegatedCompletionPlanRecords(
         parentThreadId,
         task,

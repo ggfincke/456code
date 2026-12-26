@@ -197,29 +197,6 @@ function accessPlaceState(
       };
 }
 
-/** What one environment says about a client on its page: name, address, and when it paired. */
-export function accessPlaceDetails(
-  place: AccessPlace,
-  kind: AccessClientRow["kind"],
-  formatDate: (iso: string) => string,
-  resolve: M,
-): string {
-  const [session] = place.sessions;
-  const address = session?.client.ipAddress;
-  return [
-    // The sessions on a look-alikes page share their name, which is its title.
-    kind === "sessions" ? null : accessPlaceName(place, resolve),
-    address,
-    kind === "sessions" && session !== undefined
-      ? resolve(msg`Paired ${{ date: formatDate(session.issuedAt) }}`)
-      : null,
-    place.sessions.length > 1 ? sessionCount(place.sessions.length, resolve) : null,
-  ]
-    .filter((part) => typeof part === "string")
-    .join(" · ");
-}
-
-/** `accessPlaceDetails` cut to what fits one line on a phone. */
 export function accessPlaceSummary(
   { sessions }: AccessPlace,
   kind: AccessClientRow["kind"],

@@ -79,7 +79,6 @@
     "./desktopReadinessProof": "./src/desktopReadinessProof.ts",
     "./dpopCommon": "./src/dpopCommon.ts",
     "./fileContentRevision": "./src/fileContentRevision.ts",
-    "./telemetryScrub": "./src/telemetryScrub.ts",
     "./oauthScope": "./src/oauthScope.ts",
     "./searchRanking": "./src/searchRanking.ts",
     "./qrCode": "./src/qrCode.ts",

@@ -94,10 +94,6 @@ export const desktopWslStateAtom = desktopWslStateCache.pipe(
 
 export const desktopWslAccessStateAtom = desktopWslStateCache.pipe(revalidateOnMount(0));
 
-export function setDesktopWslState(state: DesktopWslState): void {
-  appAtomRegistry.set(desktopWslStateCache, state);
-}
-
 export function refreshDesktopWslState(): void {
   appAtomRegistry.refresh(desktopWslStateCache);
 }

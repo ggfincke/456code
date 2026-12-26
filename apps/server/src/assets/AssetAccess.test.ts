@@ -1649,7 +1649,7 @@ it.layer(layerOrchestrator, { excludeTestServices: true })("AssetAccess", (it) =
   });
 
   it.effect("sends the client to media its host's driver will not fetch", () => {
-    const url = `https://gitlab.example.test/team/app/uploads/${"0".repeat(32)}/demo.mp4`;
+    const url = "https://raw.githubusercontent.com/team/app/main/demo.mp4";
     const media = sourceControlDefinitions.mediaUrl(url)!;
     const layerDrivers = Layer.succeed(
       BuiltInDrivers.SourceControlDrivers,

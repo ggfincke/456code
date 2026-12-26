@@ -26,7 +26,7 @@ import { setPairingTokenOnUrl } from "@t3tools/shared/remote";
 import { parseUrl } from "@t3tools/shared/url";
 import { sessionPermissionsUnavailableMessage } from "@t3tools/shared/authScopeOptions";
 import * as DateTime from "effect/DateTime";
-import { mSource, msg, part as gtPart, plural, type M } from "gt-i18n";
+import { mSource, msg, type M } from "gt-i18n";
 
 import type { ConnectionCatalogEntry } from "./connection/catalog.ts";
 import type { PreparedConnection } from "./connection/model.ts";
@@ -138,21 +138,6 @@ export function createdPairingLinkEnded(
   );
 }
 
-export function accessScopeCountLabel(
-  scopes: ReadonlyArray<AuthEnvironmentScope>,
-  resolve: M = mSource,
-): string {
-  return resolve(
-    msg`${plural(
-      { count: scopes.length },
-      {
-        one: gtPart`${{ count: scopes.length }} scope`,
-        other: gtPart`${{ count: scopes.length }} scopes`,
-      },
-    )}`,
-  );
-}
-
 export function clientSessionName({
   client,
   subject,
@@ -215,13 +200,6 @@ export function pairingLinkUnavailableMessage(
       ? null
       : resolve(msg("This connection does not have permission to manage access.")))
   );
-}
-
-export function revokedOtherClientsMessage(count: number, resolve: M = mSource): string {
-  if (count === 0) return resolve(msg("Revoked access for all other devices"));
-  return count === 1
-    ? resolve(msg("Revoked 1 other client"))
-    : resolve(msg`${plural({ count }, { other: gtPart`Revoked ${{ count }} clients` })}`);
 }
 
 /** The scopes a session may hand to another client. The server checks each again. */
@@ -297,7 +275,6 @@ export function togglePairingScopeSelection(
 }
 
 /** What handing out `scope` means beyond its description, for the scopes where that matters. */
-/** `pairingScopeWarning` in one line, for a row on a phone. */
 export function pairingScopeHint(scope: AuthGrantScope, resolve: M = mSource): string | undefined {
   switch (scope) {
     case AuthTerminalOperateScope:
@@ -309,29 +286,16 @@ export function pairingScopeHint(scope: AuthGrantScope, resolve: M = mSource): s
   }
 }
 
-export function pairingScopeWarning(scope: AuthGrantScope, resolve: M = mSource): string | null {
-  switch (scope) {
-    case AuthTerminalOperateScope:
-      return resolve(
-        msg("Terminal commands can read or change files within the server account’s permissions."),
-      );
-    case AuthAccessWriteScope:
-      return resolve(msg("This client can create or revoke access for other devices."));
-    default:
-      return null;
-  }
-}
-
 /** Never offer loopback URLs as QR targets; scanning devices would connect to themselves. */
 function isQrShareableEndpoint(endpoint: AdvertisedEndpoint): boolean {
   return endpoint.status !== "unavailable" && endpoint.reachability !== "loopback";
 }
 
-export function isTailscaleHttpsEndpoint(endpoint: AdvertisedEndpoint): boolean {
+function isTailscaleHttpsEndpoint(endpoint: AdvertisedEndpoint): boolean {
   return endpoint.id.startsWith("tailscale-magicdns:");
 }
 
-export function endpointDefaultPreferenceKey(endpoint: AdvertisedEndpoint): string {
+function endpointDefaultPreferenceKey(endpoint: AdvertisedEndpoint): string {
   if (endpoint.id.startsWith("desktop-loopback:")) {
     return "desktop-core:loopback:http";
   }
@@ -356,27 +320,7 @@ export function endpointDefaultPreferenceKey(endpoint: AdvertisedEndpoint): stri
   return `${endpoint.provider.id}:${endpoint.reachability}:${scheme}:${endpoint.label}`;
 }
 
-export function selectPairingEndpoint(
-  endpoints: ReadonlyArray<AdvertisedEndpoint>,
-  defaultEndpointKey?: string | null,
-): AdvertisedEndpoint | null {
-  const availableEndpoints = endpoints.filter((endpoint) => endpoint.status !== "unavailable");
-  if (defaultEndpointKey) {
-    const selectedEndpoint = availableEndpoints.find(
-      (endpoint) => endpointDefaultPreferenceKey(endpoint) === defaultEndpointKey,
-    );
-    if (selectedEndpoint) {
-      return selectedEndpoint;
-    }
-  }
-  return (
-    availableEndpoints.find((endpoint) => endpoint.isDefault) ??
-    availableEndpoints.find((endpoint) => endpoint.reachability !== "loopback") ??
-    null
-  );
-}
-
-export function resolveDirectPairingUrl(endpointUrl: string, credential: string): string {
+function resolveDirectPairingUrl(endpointUrl: string, credential: string): string {
   const url = new URL(endpointUrl);
   url.pathname = "/pair";
   return setPairingTokenOnUrl(url, credential).toString();

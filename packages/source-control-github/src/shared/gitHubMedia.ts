@@ -82,7 +82,7 @@ export interface GitHubReleaseAsset {
 }
 
 /** A release download on github.com, which a private repository serves only through the API. */
-export function gitHubReleaseAsset(url: URL): GitHubReleaseAsset | null {
+function gitHubReleaseAsset(url: URL): GitHubReleaseAsset | null {
   if (url.protocol !== "https:" || url.username !== "" || url.password !== "" || url.port !== "")
     return null;
   if (!WEB_HOSTS.has(url.hostname.toLowerCase())) return null;

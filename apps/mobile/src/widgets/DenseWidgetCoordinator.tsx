@@ -4,7 +4,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { requireOptionalNativeModule } from "expo";
 import * as Linking from "expo-linking";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import { useEffect, useRef } from "react";
 import { Platform } from "react-native";
 

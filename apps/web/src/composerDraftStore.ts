@@ -198,11 +198,6 @@ function readStoredComposerDraftState(): PersistedComposerDraftStoreState | null
   return parsed?.version === COMPOSER_DRAFT_STORAGE_VERSION ? parsed.state : null;
 }
 
-/** Drafts saved by every tab, including ones this tab never loaded into memory. */
-export function readStoredComposerDrafts() {
-  return Object.values(readStoredComposerDraftState()?.draftsByThreadKey ?? {});
-}
-
 /** Writes only what this tab changed since its last write over what other tabs saved since. */
 function mergeComposerDraftStates(
   stored: PersistedComposerDraftStoreState,

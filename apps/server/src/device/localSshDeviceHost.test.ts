@@ -62,6 +62,7 @@ const provide = <A, E>(
 it.effect("removes only self targets from a fanned-out host list", () =>
   provide(
     Effect.gen(function* () {
+      interfaces = { tailscale0: [iface("100.65.180.100")] };
       expect(
         yield* remoteSshDeviceHosts([host("mac-mini"), host("remote"), host("forwarded")]),
       ).toEqual([host("remote"), host("forwarded")]);

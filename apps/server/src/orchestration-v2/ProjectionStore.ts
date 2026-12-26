@@ -718,6 +718,11 @@ export interface ProjectionRecordFilter {
   /** Only the provider turn whose token usage was updated last. */
   readonly latestProviderTurnUsageOnly?: true;
   readonly runtimeRequestStatuses?: ReadonlyArray<OrchestrationV2RuntimeRequest["status"]>;
+  readonly declinedApprovalsFor?: {
+    readonly requestIds: ReadonlyArray<RuntimeRequestId>;
+    readonly nodeIds: ReadonlyArray<NodeId>;
+    readonly providerTurnIds: ReadonlyArray<ProviderTurnId>;
+  };
   readonly contextTransferStatuses?: ReadonlyArray<OrchestrationV2ContextTransfer["status"]>;
   readonly subagentIds?: ReadonlyArray<NodeId>;
   readonly subagentRunIds?: ReadonlyArray<RunId>;
@@ -5789,6 +5794,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             ? yield* recentCommandRunIds(threadId, filter.recentCommandRuns)
             : null;
         const recentRunIds = recentRuns === null ? null : encodeIdList(recentRuns);
+        const approvalScope = filter?.declinedApprovalsFor;
         const delivery = filter?.mailboxDelivery;
         const deliveryRun = sql`SELECT run_id FROM orchestration_v2_projection_messages
           WHERE message_id = ${delivery?.messageId ?? null} AND +thread_id = ${threadId}`;
@@ -6821,6 +6827,17 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             FROM orchestration_v2_projection_runtime_requests
             WHERE thread_id = ${threadId}
               ${filter?.runtimeRequestStatuses === undefined ? sql`` : sql`AND status IN (SELECT value FROM json_each(${encodeIdList(filter.runtimeRequestStatuses)}))`}
+              ${
+                approvalScope === undefined
+                  ? sql``
+                  : sql`AND (
+                    runtime_request_id IN (SELECT value FROM json_each(${encodeIdList(approvalScope.requestIds)}))
+                    OR node_id IN (SELECT value FROM json_each(${encodeIdList(approvalScope.nodeIds)}))
+                    OR provider_turn_id IN (SELECT value FROM json_each(${encodeIdList(approvalScope.providerTurnIds)}))
+                  )
+                  AND CASE WHEN json_valid(payload_json)
+                    THEN json_extract(payload_json, '$.decision') END = 'decline'`
+              }
             ORDER BY created_at ASC, runtime_request_id ASC
           `
               : sql<PayloadRow>`

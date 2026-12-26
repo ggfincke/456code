@@ -177,7 +177,7 @@ it("offers Details for a task the line already shows only when the line is cut o
 });
 
 it("keeps the ticking timer out of the alert that says a task waits on you", async () => {
-  await using _screen = await render(
+  await using screen = await render(
     <ThreadNow
       work={null}
       goal={null}
@@ -231,8 +231,11 @@ it("keeps the ticking timer out of the alert that says a task waits on you", asy
   await expect
     .element(page.getByRole("alert").getByText("Waiting on you", { exact: false }))
     .toBeVisible();
-  const timer = page.getByText(/^\d.*[dhms]$/);
+  const details = screen.getByRole("button", { name: "Details", exact: true });
+  expect(details.element().closest('[role="alert"]')).toBeNull();
+  await details.click();
+  const timer = screen.getByRole("region", { name: "Background work" }).getByText(/^\d.*[dhms]$/);
   await expect.element(timer).toBeVisible();
   // Every tick inside an alert is announced again.
-  expect(timer.element().closest("[aria-live], [role]")?.getAttribute("role")).not.toBe("alert");
+  expect(timer.element().closest('[role="alert"]')).toBeNull();
 });

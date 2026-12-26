@@ -24,8 +24,10 @@ vi.mock("@t3tools/client-runtime/state/runtime", async () => {
     squashAtomCommandFailure: (result: AsyncResult.Failure<unknown, unknown>) =>
       Cause.squash(result.cause),
     runAtomCommand: vi.fn(async (_registry: unknown, command: unknown, { input }) => {
-      if (command !== "writeFile")
+      if (command !== "writeFile") {
+        queueMicrotask(() => startHandled.resolve());
         return AsyncResult.success({ projectId: startReply.projectId, cwd: "/work/repo" });
+      }
       // The server only writes below a registered project's folder.
       if (input.cwd !== target.projectRoot && !input.cwd.startsWith(`${target.projectRoot}/`))
         return AsyncResult.failure(
@@ -44,9 +46,6 @@ vi.mock("../state/projectClones", async () => {
 vi.mock("../state/sourceControl", () => ({ sourceControlEnvironment: {} }));
 vi.mock("../state/projects", () => ({
   projectEnvironment: { readFile: vi.fn(), writeFile: "writeFile" },
-}));
-vi.mock("../components/sourceControlAppAccessToast", () => ({
-  suggestAppAccessForRemote: vi.fn(() => startHandled.resolve()),
 }));
 
 describe("withDecodedBom", () => {

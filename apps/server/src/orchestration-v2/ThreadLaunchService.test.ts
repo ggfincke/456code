@@ -906,7 +906,14 @@ it.live("a chosen thread or task title names the branch without asking a model",
       });
       assert.equal(yield* delegate("titled", "Session length"), "t3/session-length");
       assert.equal(yield* delegate("untitled"), "generated-branch-1");
-    }).pipe(Effect.provide(makeLaunchFixture({ workspaceRoot: repo }).layer)),
+    }).pipe(
+      Effect.provide(
+        makeLaunchFixture({
+          workspaceRoot: repo,
+          serverSettings: { branchNamingMode: "static", branchNamePrefix: "t3" },
+        }).layer,
+      ),
+    ),
   ),
 );
 

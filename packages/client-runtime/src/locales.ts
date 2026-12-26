@@ -21,14 +21,6 @@ export function nativeLanguageName(locale: string): string {
   return LANGUAGE_NAMES[locale]?.native ?? locale;
 }
 
-/** Names that find the Language setting in settings search: each language's own and its English one. */
-export function languageSearchTerms(locales: ReadonlyArray<string>): ReadonlyArray<string> {
-  return locales.flatMap((locale) => {
-    const names = LANGUAGE_NAMES[locale];
-    return names ? [names.native, names.english] : [locale];
-  });
-}
-
 // Our `zh` is Simplified, so Traditional tags only match an exact locale.
 const TRADITIONAL_CHINESE = /^zh-(hant|tw|hk|mo)\b/;
 

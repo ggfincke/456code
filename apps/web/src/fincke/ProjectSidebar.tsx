@@ -391,11 +391,7 @@ interface SidebarThreadRowProps {
     position: { x: number; y: number },
   ) => Promise<void>;
   clearSelection: () => void;
-  commitRename: (
-    threadRef: ScopedThreadRef,
-    newTitle: string,
-    originalTitle: string,
-  ) => Promise<void>;
+  commitRename: (threadRef: ScopedThreadRef, newTitle: string) => Promise<void>;
   cancelRename: () => void;
   attemptArchiveThread: (threadRef: ScopedThreadRef) => Promise<void>;
   openPrLink: (
@@ -591,6 +587,16 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
     startThreadRename(threadKey, thread.title);
   };
   const handleRowKeyDown = (event: React.KeyboardEvent) => {
+    if (event.target !== event.currentTarget) return;
+    if (
+      event.key === "F2" &&
+      renamingThreadKey !== threadKey &&
+      readEnvironmentScope(thread.environmentId, AuthOrchestrationOperateScope)
+    ) {
+      event.preventDefault();
+      startThreadRename(threadKey, thread.title);
+      return;
+    }
     if (event.key !== "Enter" && event.key !== " ") return;
     event.preventDefault();
     navigateToThread(threadRef);
@@ -666,10 +672,11 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
   };
   const handleRenameInputKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
     event.stopPropagation();
+    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
     if (event.key === "Enter") {
       event.preventDefault();
       renamingCommittedRef.current = true;
-      void commitRename(threadRef, renamingTitle, thread.title);
+      void commitRename(threadRef, renamingTitle);
     } else if (event.key === "Escape") {
       event.preventDefault();
       renamingCommittedRef.current = true;
@@ -678,7 +685,8 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
   };
   const handleRenameInputBlur = () => {
     if (!renamingCommittedRef.current) {
-      void commitRename(threadRef, renamingTitle, thread.title);
+      renamingCommittedRef.current = true;
+      void commitRename(threadRef, renamingTitle);
     }
   };
   // Stop dblclick propagation so word selection cannot restart rename and discard edits.
@@ -1049,11 +1057,7 @@ interface SidebarProjectThreadListProps {
     position: { x: number; y: number },
   ) => Promise<void>;
   clearSelection: () => void;
-  commitRename: (
-    threadRef: ScopedThreadRef,
-    newTitle: string,
-    originalTitle: string,
-  ) => Promise<void>;
+  commitRename: (threadRef: ScopedThreadRef, newTitle: string) => Promise<void>;
   cancelRename: () => void;
   attemptArchiveThread: (threadRef: ScopedThreadRef) => Promise<void>;
   openPrLink: (
@@ -1514,6 +1518,7 @@ const SidebarProjectItem = memo(function SidebarProjectItem(props: SidebarProjec
     SidebarProjectGroupingMode | "inherit"
   >("inherit");
   const renamingCommittedRef = useRef(false);
+  const renamingOriginalTitleRef = useRef("");
   const renamingInputRef = useRef<HTMLInputElement | null>(null);
   const confirmArchiveButtonRefs = useRef(new Map<string, HTMLButtonElement>());
   const {
@@ -2183,22 +2188,18 @@ const SidebarProjectItem = memo(function SidebarProjectItem(props: SidebarProjec
     if (!threadRef || !checkTaskPermission(threadRef.environmentId)) return;
     setRenamingThreadKey(threadKey);
     setRenamingTitle(title);
+    renamingOriginalTitleRef.current = title;
     renamingCommittedRef.current = false;
   };
 
-  const commitRename = async (
-    threadRef: ScopedThreadRef,
-    newTitle: string,
-    originalTitle: string,
-  ) => {
+  const commitRename = async (threadRef: ScopedThreadRef, newTitle: string) => {
+    const originalTitle = renamingOriginalTitleRef.current;
     const threadKey = scopedThreadKey(threadRef);
-    const finishRename = () => {
-      setRenamingThreadKey((current) => {
-        if (current !== threadKey) return current;
-        renamingInputRef.current = null;
-        return null;
-      });
-    };
+    setRenamingThreadKey((current) => {
+      if (current !== threadKey) return current;
+      renamingInputRef.current = null;
+      return null;
+    });
 
     const trimmed = newTitle.trim();
     if (trimmed.length === 0) {
@@ -2206,11 +2207,9 @@ const SidebarProjectItem = memo(function SidebarProjectItem(props: SidebarProjec
         type: "warning",
         title: "Thread title cannot be empty",
       });
-      finishRename();
       return;
     }
     if (trimmed === originalTitle) {
-      finishRename();
       return;
     }
     const result = await updateThreadMetadata({
@@ -2230,7 +2229,6 @@ const SidebarProjectItem = memo(function SidebarProjectItem(props: SidebarProjec
         }),
       );
     }
-    finishRename();
   };
 
   const closeProjectRenameDialog = () => {

@@ -245,10 +245,7 @@ export function derivePendingUserInputs(
 }
 
 // fork: latest-plan selection is shared with mobile's Implement button
-export {
-  findLatestProposedPlan,
-  hasActionableProposedPlan,
-} from "@t3tools/client-runtime/proposed-plan";
+export { hasActionableProposedPlan } from "@t3tools/client-runtime/proposed-plan";
 export type TaskListPlan = Extract<OrchestrationV2PlanArtifact, { readonly kind: "todo_list" }>;
 
 const TASK_LIST_LIVE_RUN_STATUSES = new Set<OrchestrationV2RunStatus>([

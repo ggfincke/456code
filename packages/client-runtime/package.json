@@ -11,7 +11,6 @@
     "./scoped-choice": "./src/scopedChoice.ts",
     "./provider-advanced": "./src/providerAdvanced.ts",
     "./created-pairing-links": "./src/createdPairingLinks.ts",
-    "./t3-connect-state": "./src/t3ConnectState.ts",
     "./mobile-terminal-input": "./src/mobileTerminalInput.ts",
     "./mobile-thread-title": "./src/mobileThreadTitle.ts",
     "./list-format": "./src/listFormat.ts",

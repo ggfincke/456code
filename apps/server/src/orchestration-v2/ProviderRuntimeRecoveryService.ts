@@ -446,9 +446,10 @@ export const make = Effect.gen(function* () {
       const bufferedMessageIds = new Set(
         queuedMessages.filter(isBufferedProviderNotification).map((message) => message.id),
       );
-      // The CLI and agents launch threads for the user too. A delegated task
+      // The CLI and agents launch threads for the user too. A delegated task or a workflow step
       // reports its cancelled run to whoever waits for it instead.
-      const launchedForUser = !isDelegatedAppThread(projection.thread);
+      const launchedForUser =
+        !isDelegatedAppThread(projection.thread) && projection.thread.workflowRun == null;
       const preparingMessageIds = new Set(
         unstartedRuns.flatMap((run) => (run.status === "preparing" ? [run.userMessageId] : [])),
       );

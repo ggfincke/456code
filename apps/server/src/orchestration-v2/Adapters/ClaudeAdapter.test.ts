@@ -3053,6 +3053,7 @@ describe("ClaudeAdapter approvals, permissions, settings restrictions & plan mod
       const options = [{ id: "fastMode", value: true }];
       const h = yield* makeClaudeHarness({
         modelSelection: { instanceId, model: "claude-opus-5-5", options },
+        runtimePolicy: { runtimeMode: "approval-required" },
       });
       const key = "fast-mode-overage-rejected";
       const refused = F.raw({ type: "system", subtype: "notification", key, text: "No credits" });

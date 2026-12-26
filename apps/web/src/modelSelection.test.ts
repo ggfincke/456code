@@ -144,8 +144,8 @@ describe("instance-scoped model selection", () => {
       missingModel: "gemini-3.1-pro-high",
     },
     {
-      driverName: "cursor",
-      availableModel: "auto-smart",
+      driverName: "githubCopilot",
+      availableModel: "auto",
       missingModel: "claude-opus-5-5",
     },
   ])("$driverName catalog gaps", ({ driverName, availableModel, missingModel }) => {
