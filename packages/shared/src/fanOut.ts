@@ -172,7 +172,7 @@ export function offersFanOutModel(selection: ModelSelection, source: FanOutModel
 
 /**
  * The first ranked model that is offered here, has usage left and is not in `except`. `except`
- * holds the models already tried, or for a check, the models that did the work.
+ * holds the models already tried on this unit.
  */
 export function nextFanOutModel(
   ranked: readonly ModelSelection[],
@@ -191,28 +191,6 @@ export function nextFanOutModel(
         ) === undefined,
     ) ?? null
   );
-}
-
-/**
- * Who checks work done by `workers`: the first usable ranked model that did none of it, else the
- * first usable one, in a fresh agent and marked `sameModel`. A second account is the same model.
- */
-export function nextFanOutChecker(
-  ranked: readonly ModelSelection[],
-  source: FanOutModelSource,
-  workers: readonly ModelSelection[],
-  tried: readonly ModelSelection[] = [],
-): { readonly selection: ModelSelection; readonly sameModel: boolean } | null {
-  const didWork = (selection: ModelSelection) =>
-    workers.some((worker) => worker.model === selection.model);
-  const other = nextFanOutModel(
-    ranked.filter((selection) => !didWork(selection)),
-    source,
-    tried,
-  );
-  if (other !== null) return { selection: other, sameModel: false };
-  const same = nextFanOutModel(ranked, source, tried);
-  return same === null ? null : { selection: same, sameModel: true };
 }
 
 export function isFanOutContextRecord(

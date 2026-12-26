@@ -23,7 +23,6 @@ import {
   backupFanOutModels,
   type FanOutModelSource,
   mostlyFanOutModel,
-  nextFanOutChecker,
   nextFanOutModel,
   offersFanOutModel,
   sameFanOutModel,
@@ -155,9 +154,7 @@ export function fanOutReviewModel(
   source: FanOutModelSource,
 ): ModelSelection | undefined {
   const { models } = lineup[role];
-  return (
-    nextFanOutChecker(models, source, fanOutWorkingNow(lineup, source))?.selection ?? models[0]
-  );
+  return nextFanOutModel(models, source) ?? models[0];
 }
 
 /** A lineup that cannot start: no worker, or a review stage that is on with no model. */
@@ -168,16 +165,10 @@ export function fanOutLineupProblem(lineup: FanOutLineup): FanOutRole | null {
   return null;
 }
 
-/** Some worker's only ranked checker is its own model, so a fresh agent on it does that check. */
+/** The first choice for checks also shares the work. */
 export function fanOutChecksOwnWork(lineup: FanOutLineup): boolean {
   const { enabled, models } = lineup.crossCheck;
-  return (
-    enabled &&
-    models.length > 0 &&
-    workingFanOutModels(lineup).some((worker) =>
-      models.every((checker) => checker.model === worker.model),
-    )
-  );
+  return enabled && workingFanOutModels(lineup).some((worker) => worker.model === models[0]?.model);
 }
 
 /** The outgoing message: the chip leads, since only a leading chip starts a run. */
