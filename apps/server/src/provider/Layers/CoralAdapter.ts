@@ -108,6 +108,21 @@ const coralPromptFailure = (cause: unknown) =>
     ...(isAcpRequestError(cause) ? { message: cause.errorMessage, code: String(cause.code) } : {}),
   });
 
+// pass deferred-proxy only to tool-enabled coral terminals without enabling ACP deferred policy
+const coralProcessEnvironment = (
+  base: NodeJS.ProcessEnv,
+  mcpEnv: NodeJS.ProcessEnv | undefined,
+): NodeJS.ProcessEnv => {
+  const { T3_ACP_MCP_TOOL_EXPOSURE: _ambientExposure, ...rest } = base;
+  return {
+    ...rest,
+    ...mcpEnv,
+    ...(mcpEnv?.T3_ACP_MCP_ENDPOINT !== undefined && mcpEnv.T3_ACP_MCP_AUTHORIZATION !== undefined
+      ? { T3_ACP_MCP_TOOL_EXPOSURE: "deferred-proxy" }
+      : {}),
+  };
+};
+
 export const makeCoralAdapter = Effect.fn("makeCoralAdapter")(function* (
   coralSettings: CoralSettings,
   options: CoralAdapterLiveOptions,
@@ -151,7 +166,7 @@ export const makeCoralAdapter = Effect.fn("makeCoralAdapter")(function* (
           ...input,
           coralSettings,
           childProcessSpawner,
-          environment: { ...options.environment, ...input.processEnvironment },
+          environment: coralProcessEnvironment(options.environment, input.processEnvironment),
         }).pipe(
           Effect.provideService(SecureRandom.SecureRandom, crypto),
           Effect.map((runtime) => ({

@@ -81,6 +81,39 @@ describe("AcpMcpStdioBridge", () => {
     );
   });
 
+  it("asks for schemas only for terminal tool_search, leaving other calls direct", async () => {
+    vi.stubEnv("T3_ACP_MCP_ENDPOINT", "http://127.0.0.1:1/mcp");
+    vi.stubEnv("T3_ACP_MCP_AUTHORIZATION", "Bearer bridge-test");
+    vi.stubEnv("T3_ACP_MCP_TOOL_EXPOSURE", "deferred-proxy");
+    try {
+      const calls: Array<[string, string | null]> = [];
+      using _fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
+        const { method, id, params } = JSON.parse(String(init?.body ?? "{}"));
+        const exposure = new Headers(init?.headers).get("t3-tool-exposure");
+        if (method === "tools/call") calls.push([params.name, exposure]);
+        else expect(exposure).toBeNull();
+        if (!id) return new Response(null, { status: 202 });
+        return Response.json(
+          {
+            jsonrpc: "2.0",
+            id,
+            result: method === "initialize" ? { protocolVersion: "2025-06-18" } : { content: [] },
+          },
+          { headers: { "mcp-session-id": "s" } },
+        );
+      });
+      using _output = vi.spyOn(process.stdout, "write").mockReturnValue(true);
+      await runAcpMcpCliFastPath("acp-mcp-call", ["tool_search", '{"query":"delegate_task"}']);
+      await runAcpMcpCliFastPath("acp-mcp-call", ["orchestrator_capabilities", "{}"]);
+      expect(calls).toEqual([
+        ["tool_search", "deferred-proxy"],
+        ["orchestrator_capabilities", null],
+      ]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("reads the arguments from stdin when given -", async () => {
     const originalEnvironment = process.env;
     using _environment = {
