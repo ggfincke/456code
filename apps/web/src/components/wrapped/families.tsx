@@ -14,13 +14,19 @@ interface Family {
   readonly light: string;
 }
 
-function provider(driver: string, dark: string, light: string): Family {
-  const { label, icon } = getProviderClient(driver)!;
-  const [x, y, w, h] = icon!.viewBox.split(" ").map(Number);
+function provider(
+  driver: WrappedFamily,
+  fallbackName: string,
+  dark: string,
+  light: string,
+): Family {
+  const { label = fallbackName, icon } = getProviderClient(driver) ?? {};
+  if (!icon) return { name: label, logo: null, dark, light };
+  const [x, y, w, h] = icon.viewBox.split(" ").map(Number);
   return {
     name: label,
     // Parts with a fill of their own are details that only a logo in full colour needs.
-    logo: { x: x!, y: y!, w: w!, h: h!, paths: icon!.paths.filter(({ fill }) => !fill) },
+    logo: { x: x!, y: y!, w: w!, h: h!, paths: icon.paths.filter(({ fill }) => !fill) },
     dark,
     light,
   };
@@ -61,12 +67,12 @@ const FAMILY: Record<WrappedFamily, Family> = {
     dark: "#6EA0FF",
     light: "#2F5BFF",
   },
-  cursor: provider("cursor", "#5CD6C0", "#0F766E"),
-  opencode: provider("opencode", "#F2C14E", "#8A5A00"),
-  kiro: provider("kiro", "#B48CFF", "#7C3AED"),
-  muse: provider("muse", "#FF8DB8", "#BE185D"),
-  pi: provider("pi", "#A5D86E", "#4D7C0F"),
-  fx: provider("fx", "#7DD3FC", "#0369A1"),
+  cursor: provider("cursor", "Grok Build", "#5CD6C0", "#0F766E"),
+  opencode: provider("opencode", "OpenCode", "#F2C14E", "#8A5A00"),
+  kiro: provider("kiro", "Kiro", "#B48CFF", "#7C3AED"),
+  muse: provider("muse", "Muse Code", "#FF8DB8", "#BE185D"),
+  pi: provider("pi", "Pi", "#A5D86E", "#4D7C0F"),
+  fx: provider("fx", "fx", "#7DD3FC", "#0369A1"),
   other: { name: "", logo: null, dark: "#8A90A0", light: "#8A90A0" },
 };
 
