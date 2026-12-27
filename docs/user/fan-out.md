@@ -72,15 +72,15 @@ Units use the lead thread's [permission mode](./permission-modes.md). The card m
 
 ## When it waits for your OK
 
-Units wait until you choose **Start** on the card when:
+Choose **Start** above the composer to approve work in any of these cases.
 
 - **Review split before launch** is on.
 - The job could reasonably be split another way.
 - The run would act on an audit you haven't approved.
 - The run would open a branch or pull request per unit.
-- They take the run past double its first split. Units that declined the work don't count.
+- New units take the run past twice its approved size. Approving a batch resets that limit to twice the new total. Units that declined the work don't count.
 
-Only the units that need your OK wait. The ones approved before them go on, and the thread shows that it needs you. Once you send a newer fan-out in the same thread, only the newer one can flag it. You can still choose **Start** or **Discard** on the older card.
+The approval card lists only the work waiting for your OK. Choose **View full run** to inspect the whole split without scrolling back. **Start** approves all work currently waiting on that run and closes the prompt. Previously approved units keep going. A later batch can ask again. Only the newest fan-out can flag the thread, but older pending approvals stay above the composer.
 
 To change a split that hasn't started, tell the agent what to change and the card updates. Choose **Discard** to drop the units that wait for your OK. It does not ask first. Finished, running and already approved units are not affected. If no others are left, the fan-out ends.
 

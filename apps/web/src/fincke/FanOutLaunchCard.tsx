@@ -7,9 +7,10 @@ import {
   canChangeFanOutModel,
   canRemoveFanOutLane,
   canSendFanOutUnitOn,
-  canDiscardFanOut,
   canStartFanOut,
   canStopFanOut,
+  fanOutApproval,
+  fanOutApprovals,
   fanOutLaneLabel,
   fanOutLaneModels,
   fanOutModelCounts,
@@ -34,6 +35,7 @@ import type {
   FanOutRunView,
   FanOutUnitView,
 } from "@t3tools/contracts/fanOut";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { mostlyFanOutModel, sameFanOutModel } from "@t3tools/shared/fanOut";
@@ -43,10 +45,11 @@ import { part, plural, T, useGT, useMessages } from "gt-react";
 import { PlusIcon } from "lucide-react";
 import { memo, type ReactElement, type ReactNode, use, useId, useState } from "react";
 
+import { ComposerBanner } from "../components/chat/ComposerBanner";
 import { ComposerControl } from "../components/chat/ComposerControl";
 import { ProviderInstanceIcon } from "../components/chat/ProviderInstanceIcon";
 import { ProviderModelPicker } from "../components/chat/ProviderModelPicker";
-import { TimelineRowCtx } from "../components/chat/timelineRowContext";
+import { TimelineRowCtx, type TimelineRowSharedState } from "../components/chat/timelineRowContext";
 import { Button, InlineButton } from "../components/ui/button";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../components/ui/menu";
 import { useComposerHandleContext } from "../composerHandleContext";
@@ -87,6 +90,117 @@ export function FanOutLaunchCard(props: {
       run={run}
     />
   ));
+}
+
+type OpenThread = TimelineRowSharedState["onOpenThread"];
+
+export function FanOutApprovals({
+  threadRef,
+  onOpenThread,
+}: {
+  threadRef: ScopedThreadRef;
+  onOpenThread: OpenThread;
+}) {
+  const { environmentId, threadId } = threadRef;
+  const runs = fanOutApprovals(useFanOutThread(environmentId, threadId));
+  if (runs.length === 0) return null;
+  return (
+    <div className="mb-2 grid max-h-[35dvh] gap-2 overflow-y-auto overscroll-contain">
+      {runs.map((run) => (
+        <FanOutApproval
+          key={JSON.stringify([environmentId, threadId, run.requestId])}
+          threadRef={threadRef}
+          run={run}
+          onOpenThread={onOpenThread}
+        />
+      ))}
+    </div>
+  );
+}
+
+function FanOutApproval({
+  threadRef,
+  run,
+  onOpenThread,
+}: {
+  threadRef: ScopedThreadRef;
+  run: FanOutRunView;
+  onOpenThread: OpenThread;
+}) {
+  const gt = useGT();
+  const m = useMessages();
+  const [showRun, setShowRun] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const planOn = useQuietThreadShellSelector(
+    threadRef,
+    (shell) => shell?.interactionMode === "plan",
+  );
+  const { environmentId, threadId } = threadRef;
+  const { allowed, update } = useFanOutUpdate(environmentId, threadId);
+  if (!allowed) return null;
+  const decide = async (type: "start" | "discard") => {
+    if (busy) return;
+    setBusy(true);
+    await update(run.requestId, { type });
+    setBusy(false);
+  };
+  const approval = fanOutApproval(run, planOn, m);
+  return (
+    <ComposerBanner.Root detached density="spacious">
+      <ComposerBanner.Row layout="approval">
+        <ComposerBanner.Content className="flex-col items-start gap-0.5" aria-live="polite">
+          <strong className="font-medium">{approval.title}</strong>
+          <span className="text-muted-foreground">{approval.reason}</span>
+        </ComposerBanner.Content>
+        <ComposerBanner.Actions>
+          <Button
+            size="xs"
+            variant="ghost-muted"
+            aria-expanded={showRun}
+            onClick={() => setShowRun(!showRun)}
+          >
+            {showRun ? gt`Show pending only` : gt`View full run`}
+          </Button>
+          <Button
+            size="xs"
+            variant="outline"
+            disabled={busy}
+            onClick={() => void decide("discard")}
+          >
+            <T context="verb, drops units that have not started">Discard</T>
+          </Button>
+          <Button size="xs" disabled={busy} onClick={() => void decide("start")}>
+            <T context="verb, launches the held units">Start</T>
+          </Button>
+        </ComposerBanner.Actions>
+      </ComposerBanner.Row>
+      <ComposerBanner.Scroll
+        key={showRun ? "run" : "pending"}
+        className="max-h-[min(18rem,23dvh)]"
+        chainVerticalScroll
+      >
+        {showRun ? (
+          <FanOutRunCard
+            environmentId={environmentId}
+            threadId={threadId}
+            run={run}
+            approvalOpenThread={onOpenThread}
+          />
+        ) : (
+          <ul className="mt-2 grid gap-1 px-2">
+            {approval.units.map((unit) => (
+              <li key={unit.id} className="flex flex-wrap justify-between gap-x-3">
+                <span dir="auto" className="min-w-0 flex-1 basis-48 wrap-anywhere">
+                  {unit.title}
+                </span>
+                <span className="min-w-0 wrap-anywhere text-muted-foreground">{unit.model}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </ComposerBanner.Scroll>
+    </ComposerBanner.Root>
+  );
 }
 
 const needsUser = (unit: FanOutUnitView) =>
@@ -137,18 +251,21 @@ interface FanOutRunCardProps {
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
   readonly run: FanOutRunView;
+  readonly approvalOpenThread?: OpenThread;
 }
 
 const sameRunCard = (previous: FanOutRunCardProps, next: FanOutRunCardProps) =>
   previous.environmentId === next.environmentId &&
   previous.threadId === next.threadId &&
+  previous.approvalOpenThread === next.approvalOpenThread &&
   Equal.equals(previous.run, next.run);
 
 const FanOutRunCard = memo(function FanOutRunCard(props: FanOutRunCardProps) {
   const gt = useGT();
   const m = useMessages();
   const { environmentId, threadId, run } = props;
-  const { workGroupViewState, onToggleWorkEntry } = use(TimelineRowCtx);
+  const timeline = props.approvalOpenThread ? null : use(TimelineRowCtx);
+  const onOpenThread = timeline?.onOpenThread ?? props.approvalOpenThread;
   const composerRef = useComposerHandleContext();
   const { allowed, update } = useFanOutUpdate(environmentId, threadId);
   const sharing = useFanOutSharing(environmentId);
@@ -165,7 +282,9 @@ const FanOutRunCard = memo(function FanOutRunCard(props: FanOutRunCardProps) {
   const entries = providerInstanceEntriesFor(providers, settings, projectId);
   // The list drops rows that scroll away, so an open card is remembered beside the open tool calls.
   const foldKey = `fan-out:${run.requestId}`;
-  const [expanded, setExpanded] = useState(() => workGroupViewState.expandedEntries.has(foldKey));
+  const [expanded, setExpanded] = useState(
+    () => timeline?.workGroupViewState.expandedEntries.has(foldKey) ?? true,
+  );
   const [busy, setBusy] = useState(false);
 
   const act = async (action: FanOutAction) => {
@@ -190,6 +309,8 @@ const FanOutRunCard = memo(function FanOutRunCard(props: FanOutRunCardProps) {
     await act({ type: "stop" });
   };
   const toggleFold = (button: HTMLElement) => {
+    if (!timeline) return;
+    const { workGroupViewState, onToggleWorkEntry } = timeline;
     const rowId = button.closest<HTMLElement>("[data-timeline-row-id]")?.dataset.timelineRowId;
     if (rowId !== undefined) onToggleWorkEntry(rowId);
     if (expanded) workGroupViewState.expandedEntries.delete(foldKey);
@@ -218,7 +339,7 @@ const FanOutRunCard = memo(function FanOutRunCard(props: FanOutRunCardProps) {
       : null,
   ].filter((entry) => entry !== null);
   const count = run.units.length;
-  const foldable = count > FOLDED_UNITS;
+  const foldable = timeline !== null && count > FOLDED_UNITS;
   const groups = unitGroups(run.units);
   const shownGroups = foldable && !expanded ? foldedGroups(groups) : groups;
   // Approved units go on while others wait, so the card then says both.
@@ -284,18 +405,7 @@ const FanOutRunCard = memo(function FanOutRunCard(props: FanOutRunCardProps) {
                 <T>Stop all</T>
               </Button>
             ) : null}
-            {canDiscardFanOut(run) ? (
-              <Button
-                ref={keepFocus}
-                size="xs"
-                variant="outline"
-                aria-disabled={busy}
-                onClick={() => void act({ type: "discard" })}
-              >
-                <T context="verb, drops units that have not started">Discard</T>
-              </Button>
-            ) : null}
-            {canStartFanOut(run) ? (
+            {!held && canStartFanOut(run) ? (
               <Button
                 ref={keepFocus}
                 size="xs"
@@ -333,6 +443,7 @@ const FanOutRunCard = memo(function FanOutRunCard(props: FanOutRunCardProps) {
             allowed,
             busy,
             laneColumn,
+            onOpenThread,
             onAction: (action: FanOutAction) => void act(action),
           };
           return (
@@ -386,6 +497,7 @@ function dotClassName(unit: FanOutUnitView): string {
 }
 
 function FanOutUnitRow(props: {
+  onOpenThread: OpenThread | undefined;
   environmentId: EnvironmentId;
   run: FanOutRunView;
   unit: FanOutUnitView;
@@ -402,7 +514,7 @@ function FanOutUnitRow(props: {
 }) {
   const gt = useGT();
   const m = useMessages();
-  const { onOpenThread } = use(TimelineRowCtx);
+  const { onOpenThread } = props;
   const trigger = useSideThreadTrigger();
   const { run, unit, entries, laneModels } = props;
   const { childThreadId, outcome } = unit;
@@ -446,7 +558,7 @@ function FanOutUnitRow(props: {
         />
         <div className="flex min-w-0 flex-1 flex-col gap-1 @min-[40rem]:flex-row @min-[40rem]:gap-3">
           <div className="min-w-0 flex-1 text-xs leading-5">
-            {childThreadId === null ? (
+            {childThreadId === null || !onOpenThread ? (
               <span
                 id={titleId}
                 className={cn(
