@@ -27,12 +27,13 @@ export const UsageProviderKind = Schema.Literals([
 ]);
 export type UsageProviderKind = typeof UsageProviderKind.Type;
 
-/** Coral routes only explicit `anthropic/<id>` and `openai/<id>` refs to hosted APIs; all other refs stay local. */
+/** Coral routes only explicit `anthropic/<id>`, `openai/<id>` and `google/<id>` refs to hosted APIs; all other refs stay local. */
 export function isCoralHostedUsageModel(model: string): boolean {
   const trimmed = model.trim();
   return (
     (trimmed.startsWith("anthropic/") && trimmed.length > "anthropic/".length) ||
-    (trimmed.startsWith("openai/") && trimmed.length > "openai/".length)
+    (trimmed.startsWith("openai/") && trimmed.length > "openai/".length) ||
+    (trimmed.startsWith("google/") && trimmed.length > "google/".length)
   );
 }
 

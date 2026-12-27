@@ -34,7 +34,7 @@ const ERROR_MAX = 300;
 const BATCHED_CHECK_UNITS = 5;
 // Coral only words a hosted model's 429. Its ordinary threads show that as the error it is; here
 // the next model can take over.
-const CORAL_LIMIT = /\b(?:Anthropic|OpenAI) rate limit\b.*\(429\)/u;
+const CORAL_LIMIT = /\b(?:Anthropic|OpenAI|Google) rate limit\b.*\(429\)/u;
 
 export const clip = (text: string, max: number, note = "") =>
   text.length <= max ? text : `${text.slice(0, max)}\n[... cut at ${max} characters${note}]`;

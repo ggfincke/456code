@@ -506,7 +506,7 @@ function observedUsage(
     models: [sample.model],
     ...(!partial &&
     turn.costUsd !== undefined &&
-    /^(?:openai|anthropic)\//.test(sample.model) &&
+    /^(?:openai|anthropic|google)\//.test(sample.model) &&
     (!response ||
       (response.inputTokens === turn.inputTokens && response.outputTokens === turn.outputTokens))
       ? { coralCostUsd: turn.costUsd }

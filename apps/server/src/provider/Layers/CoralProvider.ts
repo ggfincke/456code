@@ -99,7 +99,7 @@ const CORAL_DETAILS_BATCH_SIZE = 16;
 const CORAL_DETAILS_MAX_MODELS = 64;
 const MAX_MODELS = 512;
 
-export type CoralBackend = "ollama" | "openai" | "anthropic";
+export type CoralBackend = "ollama" | "openai" | "anthropic" | "google";
 
 export type CoralCliProfileWindows = Partial<
   Readonly<Record<ServerProviderModelCoralProfile, number>>
@@ -130,6 +130,8 @@ export interface CoralCliBackends {
   readonly ollama: boolean;
   readonly openai: boolean;
   readonly anthropic: boolean;
+  // absent on Coral builds from before Google support
+  readonly google?: boolean;
 }
 
 export interface CoralCliInventory {
@@ -142,7 +144,13 @@ export interface CoralCliInventory {
 const CORAL_VENDORS = [
   { prefix: "anthropic/", name: "Anthropic", backend: "anthropic" as const },
   { prefix: "openai/", name: "OpenAI", backend: "openai" as const },
+  { prefix: "google/", name: "Google", backend: "google" as const },
 ] as const;
+
+const CORAL_BACKENDS: ReadonlyArray<CoralBackend> = [
+  "ollama",
+  ...CORAL_VENDORS.map((vendor) => vendor.backend),
+];
 
 function isCoralEmbeddingOnlyModel(name: string): boolean {
   return CORAL_EMBEDDING_ONLY_MODEL.test(name.trim());
@@ -232,7 +240,8 @@ function readBackends(value: unknown): CoralCliBackends | undefined {
   if (
     typeof value.ollama !== "boolean" ||
     typeof value.openai !== "boolean" ||
-    typeof value.anthropic !== "boolean"
+    typeof value.anthropic !== "boolean" ||
+    (value.google !== undefined && typeof value.google !== "boolean")
   ) {
     return undefined;
   }
@@ -240,6 +249,7 @@ function readBackends(value: unknown): CoralCliBackends | undefined {
     ollama: value.ollama,
     openai: value.openai,
     anthropic: value.anthropic,
+    ...(value.google !== undefined ? { google: value.google } : {}),
   };
 }
 
@@ -629,18 +639,18 @@ function mergeCoralInventory(input: {
   readonly authoritativeBackends: ReadonlyArray<CoralBackend>;
   readonly allBackendsFailed: boolean;
 } {
-  const backendStatus: CoralCliBackends =
+  // a build that never mentions Google has no Google models, so its list isn't stale
+  const backendStatus: Record<CoralBackend, boolean> =
     input.source === "legacy-tags"
-      ? { ollama: true, openai: false, anthropic: false }
-      : (input.inventory.backends ?? { ollama: true, openai: true, anthropic: true });
-  const authoritativeBackends = (["ollama", "openai", "anthropic"] as const).filter(
-    (backend) => backendStatus[backend],
-  );
+      ? { ollama: true, openai: false, anthropic: false, google: false }
+      : { ollama: true, openai: true, anthropic: true, google: true, ...input.inventory.backends };
+  const authoritativeBackends = CORAL_BACKENDS.filter((backend) => backendStatus[backend]);
 
   const freshByBackend: Record<CoralBackend, CoralCliModelEntry[]> = {
     ollama: [],
     anthropic: [],
     openai: [],
+    google: [],
   };
   const seenFresh = new Set<string>();
   for (const entry of input.inventory.models) {
@@ -653,6 +663,7 @@ function mergeCoralInventory(input: {
     ollama: [],
     anthropic: [],
     openai: [],
+    google: [],
   };
   const previousBySlug = new Map<string, ServerProviderModel>();
   for (const model of input.lastKnownModels) {
@@ -728,6 +739,7 @@ function mergeCoralInventory(input: {
   const hostedModels = [
     ...resolveBackendModels("anthropic").map(withoutDefaultFlag),
     ...resolveBackendModels("openai").map(withoutDefaultFlag),
+    ...resolveBackendModels("google").map(withoutDefaultFlag),
   ];
   const models = [...localModels, ...hostedModels];
   const staleSubProviders = new Set<CoralBackend>(
@@ -743,7 +755,8 @@ function mergeCoralInventory(input: {
       input.inventory.backends !== undefined &&
       !backendStatus.ollama &&
       !backendStatus.openai &&
-      !backendStatus.anthropic,
+      !backendStatus.anthropic &&
+      input.inventory.backends.google !== true,
   };
 }
 
@@ -913,7 +926,7 @@ function retainAllKnownModelsStale(lastKnownModels: ReadonlyArray<ServerProvider
   const models = lastKnownModels
     .filter((model) => !isCoralEmbeddingOnlyModel(model.slug))
     .map((model) => markCoralModelStale(model, coralBackendForSlug(model.slug) === "ollama"));
-  const staleBackends = new Set<CoralBackend>(["openai", "anthropic"]);
+  const staleBackends = new Set<CoralBackend>(["openai", "anthropic", "google"]);
   return {
     models,
     subProviders: coralSubProviders(models, staleBackends),
@@ -1175,7 +1188,7 @@ export const probeCoralProviderStatus = Effect.fn("probeCoralProviderStatus")(fu
           "Cannot initialize Coral ACP. Configure a Coral build supporting `coral acp` and check its executable path.",
       }),
       authoritativeBackends: [],
-      staleBackends: ["ollama", "openai", "anthropic"],
+      staleBackends: CORAL_BACKENDS,
       supportsDetails: false,
     };
   }
@@ -1188,7 +1201,7 @@ export const probeCoralProviderStatus = Effect.fn("probeCoralProviderStatus")(fu
         message: "Coral ACP initialization timed out. Check the executable path and launcher.",
       }),
       authoritativeBackends: [],
-      staleBackends: ["ollama", "openai", "anthropic"],
+      staleBackends: CORAL_BACKENDS,
       supportsDetails: false,
     };
   }
@@ -1206,7 +1219,7 @@ export const probeCoralProviderStatus = Effect.fn("probeCoralProviderStatus")(fu
         message:
           "This Coral build does not support the required ACP protocol and native session resume.",
       }),
-      authoritativeBackends: ["ollama", "openai", "anthropic"],
+      authoritativeBackends: CORAL_BACKENDS,
       staleBackends: [],
       supportsDetails: false,
     };
@@ -1220,7 +1233,7 @@ export const probeCoralProviderStatus = Effect.fn("probeCoralProviderStatus")(fu
         message:
           "This Coral agent requires authentication, which the Coral integration does not support.",
       }),
-      authoritativeBackends: ["ollama", "openai", "anthropic"],
+      authoritativeBackends: CORAL_BACKENDS,
       staleBackends: [],
       supportsDetails: false,
     };
@@ -1368,7 +1381,7 @@ export const probeCoralProviderStatus = Effect.fn("probeCoralProviderStatus")(fu
             : "Cannot read Coral's local or configured hosted models. Check provider credentials or Ollama and refresh.",
       }),
       authoritativeBackends: [],
-      staleBackends: ["ollama", "openai", "anthropic"],
+      staleBackends: CORAL_BACKENDS,
       supportsDetails: false,
     };
   }

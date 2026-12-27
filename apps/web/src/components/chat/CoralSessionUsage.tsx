@@ -918,9 +918,11 @@ function CoralSpeedUsageTab({
       ? gt`Anthropic API (hosted)`
       : route.kind === "openai"
         ? gt`OpenAI API (hosted)`
-        : route.kind === "reported" && route.label
-          ? route.label
-          : gt`Unknown`;
+        : route.kind === "google"
+          ? gt`Google API (hosted)`
+          : route.kind === "reported" && route.label
+            ? route.label
+            : gt`Unknown`;
 
   const formatOptionalTotal = (value: number | null, partial: boolean) =>
     value === null ? "-" : `${value.toLocaleString(locale)}${partial ? "+" : ""}`;

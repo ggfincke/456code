@@ -133,6 +133,7 @@ function useRouteLabel(coral: CoralThreadSession): string {
   );
   if (route.kind === "anthropic") return gt`Anthropic API (hosted)`;
   if (route.kind === "openai") return gt`OpenAI API (hosted)`;
+  if (route.kind === "google") return gt`Google API (hosted)`;
   return route.label ?? gt`Unknown`;
 }
 

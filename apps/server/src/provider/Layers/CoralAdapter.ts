@@ -135,7 +135,7 @@ export const makeCoralAdapter = Effect.fn("makeCoralAdapter")(function* (
       driver: DRIVER,
       runtimeHarness: "Coral",
       // only explicit hosted refs leave Ollama, including when local tags contain slashes
-      compactInstructions: (model) => !/^(?:openai|anthropic)\/.+/.test(model.trim()),
+      compactInstructions: (model) => !/^(?:openai|anthropic|google)\/.+/.test(model.trim()),
       reportsPerTurnPromptUsage: true,
       readSessionInsights: (meta) =>
         Option.getOrUndefined(readInsights(meta?.["coral.dev/session"])),

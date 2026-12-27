@@ -30,7 +30,11 @@ export interface SelectableModelOption {
 
 function isCoralHostedModelSlug(slug: string): boolean {
   const trimmed = slug.trim();
-  return trimmed.startsWith("anthropic/") || trimmed.startsWith("openai/");
+  return (
+    trimmed.startsWith("anthropic/") ||
+    trimmed.startsWith("openai/") ||
+    trimmed.startsWith("google/")
+  );
 }
 
 /** Coral never auto-selects a hosted model when no local chat model is available. */
@@ -539,7 +543,7 @@ export function resolveSelectableModel(
     return direct.slug;
   }
 
-  // Coral slugs encode the backend prefix (bare = local Ollama, anthropic/ or openai/ = hosted);
+  // Coral slugs encode the backend prefix (bare = local Ollama; anthropic/, openai/ or google/ = hosted);
   // never fall back to display name or alias matching, which can silently route local to hosted.
   if (provider === "coral") {
     return null;
