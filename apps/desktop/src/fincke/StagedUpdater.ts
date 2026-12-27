@@ -7,7 +7,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
-import { app } from "electron";
+import { app, autoUpdater } from "electron";
 
 import {
   STAGED_UPDATE_MANIFEST,
@@ -133,6 +133,8 @@ const make = Effect.gen(function* () {
           // this process exits right after, so a failed spawn has no one left to recover it
           child.on("error", () => {});
           child.unref();
+          // lets DesktopLifecycle allow this quit, as electron-updater does
+          autoUpdater.emit("before-quit-for-update");
           app.quit();
         },
         catch: (cause) =>
