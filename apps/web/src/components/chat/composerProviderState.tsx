@@ -128,7 +128,9 @@ export function getComposerProviderState(input: ComposerProviderStateInput): Com
 
   const modelOptionsForDispatch =
     provider === "coral"
-      ? resolveCoralDispatchOptions(descriptors, selections)
+      ? models.find((entry) => entry.slug === model.trim())?.coral?.stale
+        ? canonicalizeCoralOptionSelections(selections)
+        : resolveCoralDispatchOptions(descriptors, selections)
       : buildExplicitProviderOptionSelectionsFromDescriptors(descriptors, selections);
   return {
     provider,

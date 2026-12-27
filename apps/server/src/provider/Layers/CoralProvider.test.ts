@@ -319,7 +319,7 @@ it.effect(
                   loaded: false,
                   profiles: ['safe', 'default', 'aggressive'],
                   profileWindows: { safe: 32768, default: 65536, aggressive: 98304 },
-                  thinking: ['true', 'false'],
+                  thinking: ['true', 'false', 'xhigh'],
                 }
               : {
                   name,
@@ -370,6 +370,15 @@ it.effect(
         default: 65536,
         aggressive: 98304,
       });
+      const thinkingDescriptor = selected?.capabilities?.optionDescriptors?.find(
+        (descriptor) => descriptor.id === "coral.thinking",
+      );
+      expect(thinkingDescriptor?.type === "select" ? thinkingDescriptor.options : []).toEqual(
+        expect.arrayContaining([
+          { id: "auto", label: "Auto", isDefault: true },
+          { id: "xhigh", label: "Extra High" },
+        ]),
+      );
       const profileDescriptor = selected?.capabilities?.optionDescriptors?.find(
         (descriptor) => descriptor.id === "coral.contextProfile",
       );
