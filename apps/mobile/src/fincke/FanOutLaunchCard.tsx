@@ -5,9 +5,9 @@ import {
   canChangeFanOutModel,
   canRemoveFanOutLane,
   canSendFanOutUnitOn,
-  canDiscardFanOut,
   canStartFanOut,
   canStopFanOut,
+  fanOutApproval,
   fanOutLaneLabel,
   fanOutLaneModels,
   fanOutModelCounts,
@@ -28,6 +28,7 @@ import type {
   FanOutRunView,
   FanOutUnitView,
 } from "@t3tools/contracts/fanOut";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import type { ServerConfig } from "@t3tools/contracts/server";
 import { mostlyFanOutModel, sameFanOutModel } from "@t3tools/shared/fanOut";
@@ -35,7 +36,8 @@ import * as Equal from "effect/Equal";
 import * as Haptics from "expo-haptics";
 import { part, plural, useGT, useMessages } from "gt-react-native";
 import { memo, useState } from "react";
-import { Pressable, useWindowDimensions, View } from "react-native";
+import { Pressable, ScrollView, useWindowDimensions, View } from "react-native";
+import Animated, { useAnimatedStyle, type DerivedValue } from "react-native-reanimated";
 
 import { ProviderIcon } from "../components/ProviderIcon";
 import { SymbolView } from "../components/ui/AppSymbol";
@@ -50,7 +52,12 @@ import { useEnvironmentServerConfig, useQuietThreadShellSelector } from "../stat
 import { fanOutModelMenu, fanOutModelOptions, fanOutModelView } from "./fanOutModels";
 import { canShareFanOut } from "./fanOutSend";
 import { FanOutSplitControl } from "./FanOutSplitControl";
-import { useFanOutRequestIds, useFanOutRun, useFanOutUpdate } from "./fanOutState";
+import {
+  useFanOutApprovals,
+  useFanOutRequestIds,
+  useFanOutRun,
+  useFanOutUpdate,
+} from "./fanOutState";
 import { MenuButton } from "./MenuButton";
 
 const FOLDED_UNITS = 8;
@@ -83,12 +90,119 @@ export function FanOutLaunchCard(props: FanOutLaunchCardProps) {
   });
 }
 
+export function FanOutApprovals({
+  threadRef,
+  maxHeight,
+}: {
+  threadRef: ScopedThreadRef;
+  maxHeight: DerivedValue<number>;
+}) {
+  const { environmentId, threadId } = threadRef;
+  const runs = useFanOutApprovals(environmentId, threadId);
+  const heightStyle = useAnimatedStyle(() => ({
+    maxHeight: Math.min(320, maxHeight.value / 2),
+    flexGrow: 0,
+  }));
+  if (runs.length === 0) return null;
+  return (
+    <Animated.ScrollView
+      style={heightStyle}
+      keyboardShouldPersistTaps="handled"
+      nestedScrollEnabled
+    >
+      <View className="px-3.5">
+        {runs.map((run) => (
+          <FanOutApproval
+            key={JSON.stringify([environmentId, threadId, run.requestId])}
+            threadRef={threadRef}
+            run={run}
+          />
+        ))}
+      </View>
+    </Animated.ScrollView>
+  );
+}
+
+function FanOutApproval({ threadRef, run }: { threadRef: ScopedThreadRef; run: FanOutRunView }) {
+  const gt = useGT();
+  const m = useMessages();
+  const [showRun, setShowRun] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const planOn = useQuietThreadShellSelector(
+    threadRef,
+    (shell) => shell?.interactionMode === "plan",
+  );
+  const { environmentId, threadId } = threadRef;
+  const { allowed, update } = useFanOutUpdate(environmentId, threadId);
+  if (!allowed) return null;
+  const decide = async (type: "start" | "discard") => {
+    if (busy) return;
+    setBusy(true);
+    await update(run.requestId, { type });
+    setBusy(false);
+  };
+  const approval = fanOutApproval(run, planOn, m);
+  return (
+    <View className="mb-2 gap-2 rounded-[20px] border border-border bg-card-alt px-3 py-2">
+      <View accessibilityLiveRegion="polite">
+        <Text accessibilityRole="header" className="font-t3-bold text-sm text-foreground">
+          {approval.title}
+        </Text>
+        <Text className="text-xs text-foreground-muted">{approval.reason}</Text>
+      </View>
+      <View className="flex-row flex-wrap items-center justify-end gap-1">
+        <Button
+          label={showRun ? gt`Show pending only` : gt`View full run`}
+          tone="text"
+          onPress={() => setShowRun(!showRun)}
+        />
+        <Button
+          label={gt({ context: "verb, drops units that have not started" })`Discard`}
+          tone="text"
+          disabled={busy}
+          onPress={() => void decide("discard")}
+        />
+        <Button
+          label={gt({ context: "verb, launches the held units" })`Start`}
+          tone="primary"
+          disabled={busy}
+          onPress={() => void decide("start")}
+        />
+      </View>
+      <ScrollView
+        key={showRun ? "run" : "pending"}
+        className="max-h-44"
+        contentContainerClassName="gap-2"
+        keyboardShouldPersistTaps="handled"
+        nestedScrollEnabled
+      >
+        {showRun ? (
+          <FanOutRunContent
+            environmentId={environmentId}
+            threadId={threadId}
+            requestId={run.requestId}
+            run={run}
+            expanded
+          />
+        ) : (
+          approval.units.map((unit) => (
+            <View key={unit.id} className="flex-row items-baseline justify-between gap-2">
+              <Text className="flex-1 text-sm text-foreground">{unit.title}</Text>
+              <Text className="max-w-[40%] text-xs text-foreground-muted">{unit.model}</Text>
+            </View>
+          ))
+        )}
+      </ScrollView>
+    </View>
+  );
+}
+
 interface FanOutRunCardProps {
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
   readonly requestId: string;
   readonly expanded: boolean;
-  readonly onToggleExpanded: () => void;
+  readonly onToggleExpanded?: () => void;
 }
 
 function FanOutRunCard(props: FanOutRunCardProps) {
@@ -187,7 +301,7 @@ function FanOutRunContent(props: FanOutRunCardProps & { readonly run: FanOutRunV
   const status = [startLabel, startLabel === null || underway ? progress.join(", ") : ""]
     .filter(Boolean)
     .join(" · ");
-  const foldable = count > FOLDED_UNITS;
+  const foldable = props.onToggleExpanded !== undefined && count > FOLDED_UNITS;
   const rows = fanOutUnitRows(run.units);
   const units = foldable && !props.expanded ? foldedUnits(rows) : rows;
   const nameOf = (selection: ModelSelection) => fanOutModelView(config, selection, projectId).name;
@@ -220,15 +334,7 @@ function FanOutRunContent(props: FanOutRunCardProps & { readonly run: FanOutRunV
         {allowed && canStopFanOut(run) ? (
           <Button label={gt`Stop all`} tone="text" disabled={busy} onPress={stop} />
         ) : null}
-        {allowed && canDiscardFanOut(run) ? (
-          <Button
-            label={gt({ context: "verb, drops units that have not started" })`Discard`}
-            tone="text"
-            disabled={busy}
-            onPress={() => void act({ type: "discard" })}
-          />
-        ) : null}
-        {allowed && canStartFanOut(run) ? (
+        {allowed && run.status !== "held" && canStartFanOut(run) ? (
           <Button
             label={gt({ context: "verb, launches the held units" })`Start`}
             tone="primary"

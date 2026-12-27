@@ -9,6 +9,7 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell
 import { msg, useGT, useMessages, plural, part as gtPart } from "gt-react";
 import { resolveThreadOrigin } from "@t3tools/client-runtime/thread-origin";
 import { useThreadTitle } from "../state/threadTitles";
+import { FanOutApprovals } from "../fincke/FanOutLaunchCard";
 import { ChildThreadApprovals } from "./chat/ChildThreadApprovals";
 import {
   draftRuntimeModeLimitsInstance,
@@ -4550,6 +4551,12 @@ export default function ChatView(props: ChatViewProps) {
                         : undefined
                     }
                   >
+                    {isServerThread && activeThreadRef && canOperateThread ? (
+                      <FanOutApprovals
+                        threadRef={activeThreadRef}
+                        onOpenThread={onOpenRelatedThreadStable}
+                      />
+                    ) : null}
                     <ChildThreadApprovals
                       threadRef={activeThreadRef}
                       onOpenThread={onOpenRelatedThreadStable}

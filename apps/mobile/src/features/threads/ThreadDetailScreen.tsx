@@ -2,6 +2,7 @@
 // coordinates native thread content and composer presentation
 
 import { leadingBoundary } from "@t3tools/client-runtime/composer-editor/inline-context-references";
+import { FanOutApprovals } from "../../fincke/FanOutLaunchCard";
 import { ChildThreadApprovals } from "./ChildThreadApprovals";
 import { useFormattingLocale } from "../../i18n/formattingLocale";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
@@ -2154,6 +2155,12 @@ function ThreadDetailBody(
                       thread={props.selectedThread}
                       environmentId={props.environmentId}
                     />
+                    {props.selectedThreadDetailRef && props.canOperateThread ? (
+                      <FanOutApprovals
+                        threadRef={props.selectedThreadDetailRef}
+                        maxHeight={pendingUserInputMaxHeight}
+                      />
+                    ) : null}
                     <ChildThreadApprovals
                       threadRef={props.selectedThreadDetailRef}
                       maxHeight={pendingUserInputMaxHeight}

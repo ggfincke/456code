@@ -32,6 +32,7 @@ import {
   withFanOutSplit,
   workingFanOutModels,
 } from "@t3tools/shared/fanOut";
+import { formatModelSlugName } from "@t3tools/shared/model";
 import { msg, part, plural } from "gt-i18n";
 import type { M } from "gt-i18n";
 
@@ -218,10 +219,32 @@ export const fanOutRunsForMessage = (
     .filter((run) => run.messageId === messageId)
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 
+/** Each pending decision belongs to one run, even when its message is outside the loaded page. */
+export function fanOutApprovals(state: FanOutThreadState | null) {
+  return (state?.runs ?? [])
+    .filter(canDiscardFanOut)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+export function fanOutApproval(run: FanOutRunView, planOn: boolean, resolve: M) {
+  // A new lane can need approval even when its parent already started.
+  const units = run.units.filter((unit) => unit.awaitsOk === true);
+  const count = fanOutRunTitle({ units }, resolve);
+  return {
+    title: resolve(msg`Fan-out · ${{ count }}`),
+    reason: fanOutStartLabel(run, planOn, resolve),
+    units: units.map(({ id, title, selection }) => ({
+      id,
+      title,
+      model: formatModelSlugName(selection.model),
+    })),
+  };
+}
+
 const hasRunningUnit = (run: FanOutRunView) => run.units.some((unit) => unit.status === "running");
 
 /** Drops only the units waiting for this OK. Everything approved before them goes on. */
-export const canDiscardFanOut = (run: FanOutRunView) => run.status === "held";
+const canDiscardFanOut = (run: FanOutRunView) => run.status === "held";
 
 /** Start launches the units waiting for an OK, and the ones that found Plan on. */
 export const canStartFanOut = (run: FanOutRunView) =>
@@ -482,7 +505,7 @@ function fanOutHoldLabel(reason: FanOutHoldReason, resolve: M): string {
     case "branch_per_unit":
       return resolve(msg("Waiting for your OK: this opens a branch or PR per unit"));
     case "growing":
-      return resolve(msg("Waiting for your OK: this grew past double its first split"));
+      return resolve(msg("This fan-out grew to more than twice its approved size"));
   }
 }
 

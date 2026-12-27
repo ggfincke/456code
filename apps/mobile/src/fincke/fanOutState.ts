@@ -2,7 +2,7 @@
 // a thread's live fan-out runs, and the actions its launch card sends
 import { useAtomValue } from "@effect/atom-react";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
-import { fanOutRunsForMessage } from "@t3tools/client-runtime/fan-out";
+import { fanOutApprovals, fanOutRunsForMessage } from "@t3tools/client-runtime/fan-out";
 import { createFanOutEnvironmentAtoms } from "@t3tools/client-runtime/state/fan-out";
 import {
   isAtomCommandInterrupted,
@@ -94,6 +94,10 @@ const fanOutModelsAtom = Atom.family((environmentId: EnvironmentId) =>
 /** The models this environment's fan-outs were last sent with. */
 export function useFanOutModels(environmentId: EnvironmentId | null): FanOutModels {
   return useAtomValue(environmentId === null ? NO_MODELS_ATOM : fanOutModelsAtom(environmentId));
+}
+
+export function useFanOutApprovals(environmentId: EnvironmentId, threadId: ThreadId) {
+  return useAtomValue(fanOutThreadAtom(JSON.stringify([environmentId, threadId])), fanOutApprovals);
 }
 
 /** Re-renders only when this run changes. */
