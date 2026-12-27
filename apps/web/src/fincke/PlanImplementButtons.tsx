@@ -1,5 +1,5 @@
 // apps/web/src/fincke/PlanImplementButtons.tsx
-// the composer's pill on a ready plan: implement it, or implement it w/ a fan-out
+// the composer's pill on a ready plan: implement it, or set up a fan-out that does
 import { fanOutAggressionLabel, fanOutWorkingNow } from "@t3tools/client-runtime/fan-out";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import type { FanOutLineup } from "@t3tools/contracts/fanOut";
@@ -14,7 +14,7 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "../components/ui/tooltip"
 import { cn } from "../lib/utils";
 import { useFanOutLineupCatalog } from "./fanOutLineupCatalog";
 
-/** What "Fan out" on a ready plan runs with, shown before it is pressed. */
+/** What "Fan out" on a ready plan starts from, shown before it is pressed. */
 export interface PlanFanOut {
   readonly environmentId: EnvironmentId;
   readonly projectId: ProjectId | null;
@@ -81,6 +81,7 @@ export function PlanImplementButtons({
               onClick={onFanOut}
               disabled={disabled}
               aria-label={gt`Implement with fan-out`}
+              aria-haspopup="dialog"
             />
           }
         >

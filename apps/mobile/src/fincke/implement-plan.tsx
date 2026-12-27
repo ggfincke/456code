@@ -1,10 +1,7 @@
 // apps/mobile/src/fincke/implement-plan.tsx
-// the plan card's pill for the latest proposed plan: implement it, or implement it w/ a fan-out
-import {
-  fanOutAggressionLabel,
-  fanOutPlanMessage,
-  fanOutWorkingNow,
-} from "@t3tools/client-runtime/fan-out";
+// the plan card's pill for the latest proposed plan: implement it, or set up a fan-out that does
+import { StackActions, useNavigation } from "@react-navigation/native";
+import { fanOutAggressionLabel, fanOutWorkingNow } from "@t3tools/client-runtime/fan-out";
 import {
   buildPlanImplementationPrompt,
   readyProposedPlan,
@@ -15,9 +12,9 @@ import { CommandId, MessageId, type PlanId, type ProjectId } from "@t3tools/cont
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { ProviderInteractionMode } from "@t3tools/contracts/providerPolicy";
 import type { ServerConfig } from "@t3tools/contracts/server";
-import { useGT, useMessages } from "gt-react-native";
+import { msg, useGT, useMessages } from "gt-react-native";
 import { createContext, use, useRef, useState, type ReactNode } from "react";
-import { Pressable, View } from "react-native";
+import { Keyboard, Pressable, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { withUniwind } from "uniwind";
 
@@ -35,10 +32,17 @@ import { scopedThreadKey } from "../lib/scopedEntities";
 import { readEnvironmentScope } from "../state/session";
 import { clearThreadComposerError, setThreadComposerError } from "../state/thread-composer-error";
 import { enqueueThreadOutboxMessage } from "../state/thread-outbox";
+import {
+  getComposerDraftSnapshot,
+  replaceComposerDraftAttachments,
+  setComposerDraftText,
+} from "../state/use-composer-drafts";
 import { useQuietThreadStructure } from "../state/use-thread-detail";
 import { canLeadFanOut } from "./consultation";
+import { draftFanOutNote } from "./fanOut";
 import { fanOutModelView } from "./fanOutModels";
-import { draftFanOutLineup, prepareFanOut } from "./fanOutSend";
+import { draftFanOutLineup } from "./fanOutSend";
+import type { FanOutSheetParams } from "./FanOutSheet";
 import { useFanOutModels } from "./fanOutState";
 
 const ThemedSvg = withUniwind(Svg);
@@ -65,15 +69,16 @@ export function withImplementPlan(input: ImplementPlanInput, children: ReactNode
   return <ImplementPlanContext value={input}>{children}</ImplementPlanContext>;
 }
 
-/** Implements the plan as it is, or with a fan-out where this thread can lead one. */
+/** Implements the plan as it is, or sets up a fan-out for it where this thread can lead one. */
 export function ImplementPlanButtons(props: { readonly planId: PlanId }) {
   const gt = useGT();
   const m = useMessages();
   const input = use(ImplementPlanContext);
   const structure = useQuietThreadStructure(input?.detailRef ?? null);
   const { last } = useFanOutModels(input?.thread.environmentId ?? null);
+  const navigation = useNavigation();
   const inFlight = useRef(false);
-  const [sending, setSending] = useState<"plan" | "fan-out" | null>(null);
+  const [sending, setSending] = useState(false);
   if (input === null) return null;
   const { thread, serverConfig } = input;
   const plan = readyProposedPlan({
@@ -90,7 +95,21 @@ export function ImplementPlanButtons(props: { readonly planId: PlanId }) {
   })
     ? { config: serverConfig, edited: undefined, last }
     : null;
-  const implement = async (kind: "plan" | "fan-out") => {
+  const threadKey = scopedThreadKey(thread.environmentId, thread.id);
+  // sending the draft is what implements the plan, so its lineup can still change
+  const fanOut = () =>
+    draftPlanFanOut(threadKey, m, () => {
+      Keyboard.dismiss();
+      navigation.dispatch(
+        StackActions.push("FanOut", {
+          environmentId: thread.environmentId,
+          projectId: thread.projectId,
+          threadId: thread.id,
+          draftKey: threadKey,
+        } satisfies FanOutSheetParams),
+      );
+    });
+  const implement = async () => {
     if (
       inFlight.current ||
       !readEnvironmentScope(thread.environmentId, AuthOrchestrationOperateScope)
@@ -108,18 +127,12 @@ export function ImplementPlanButtons(props: { readonly planId: PlanId }) {
       Dialog.alert(title, detail);
       return;
     }
-    let message: PlanMessage = { text: buildPlanImplementationPrompt(plan.planMarkdown) };
-    if (kind === "fan-out") {
-      const fanOut = lineup && prepareFanOut({ note: "", lineup, context: undefined }, m);
-      if (!fanOut) return;
-      message = fanOutPlanMessage({ ...fanOut, planMarkdown: plan.planMarkdown });
-    }
-    const threadKey = scopedThreadKey(thread.environmentId, thread.id);
+    const text = buildPlanImplementationPrompt(plan.planMarkdown);
     const metadata = makeQueuedMessageMetadata();
     inFlight.current = true;
-    setSending(kind);
+    setSending(true);
     clearThreadComposerError(threadKey);
-    const failure = await queueImplementation(thread, plan.id, message, metadata);
+    const failure = await queueImplementation(thread, plan.id, text, metadata);
     if (failure === null) {
       // leaving plan mode clears the composer's Plan chip, as web does after Implement
       input.onUpdateInteractionMode?.("default");
@@ -128,17 +141,17 @@ export function ImplementPlanButtons(props: { readonly planId: PlanId }) {
       setThreadComposerError(threadKey, failure);
     }
     inFlight.current = false;
-    setSending(null);
+    setSending(false);
   };
-  const disabled = input.busy || sending !== null;
+  const disabled = input.busy || sending;
 
   return (
     <View className={cn("flex-row overflow-hidden rounded-full", disabled && "opacity-50")}>
       <PillHalf
         label={gt({ context: "verb, builds the plan" })`Implement`}
         disabled={disabled}
-        busy={sending === "plan"}
-        onPress={() => void implement("plan")}
+        busy={sending}
+        onPress={() => void implement()}
       >
         <SymbolView
           name="arrow.up"
@@ -156,8 +169,7 @@ export function ImplementPlanButtons(props: { readonly planId: PlanId }) {
             label={gt`Implement with fan-out`}
             hint={fanOutSummary(lineup, thread.projectId, m)}
             disabled={disabled}
-            busy={sending === "fan-out"}
-            onPress={() => void implement("fan-out")}
+            onPress={fanOut}
           >
             <SplitGlyph />
           </PillHalf>
@@ -171,7 +183,7 @@ function PillHalf(props: {
   readonly label: string;
   readonly hint?: string;
   readonly disabled: boolean;
-  readonly busy: boolean;
+  readonly busy?: boolean;
   readonly onPress: () => void;
   readonly children: ReactNode;
 }) {
@@ -234,15 +246,43 @@ function fanOutSummary(
   ].join(", ");
 }
 
-type PlanMessage = Pick<ReturnType<typeof fanOutPlanMessage>, "text"> &
-  Partial<Pick<ReturnType<typeof fanOutPlanMessage>, "context">>;
+/** Makes the draft only `$fan-out`, since more text would send a new request, not the plan. */
+function draftPlanFanOut(draftKey: string, resolve: MessageResolver, onReady: () => void) {
+  const draft = getComposerDraftSnapshot(draftKey);
+  const textOnly = draft.attachments.length === 0;
+  if (textOnly && draftFanOutNote(draft.text) === "") {
+    onReady();
+    return;
+  }
+  const replace = () => {
+    replaceComposerDraftAttachments(draftKey, []);
+    setComposerDraftText(draftKey, "$fan-out ");
+    onReady();
+  };
+  if (textOnly && draft.text.trim() === "") {
+    replace();
+    return;
+  }
+  Dialog.alert(
+    resolve(msg("Replace draft?")),
+    resolve(msg("The fan-out is set up in the composer, which already has a draft.")),
+    [
+      { text: resolve(msg("Keep mine")), style: "cancel" },
+      {
+        text: resolve(msg({ context: "verb, replaces the draft" })`Replace`),
+        style: "destructive",
+        onPress: replace,
+      },
+    ],
+  );
+}
 
 // the try/catch lives outside the component: the React Compiler can't lower conditionals or
 // finally clauses inside one. resolves to an error message, or null once the message is queued
 async function queueImplementation(
   thread: EnvironmentThreadShell,
   planId: PlanId,
-  message: PlanMessage,
+  text: string,
   metadata: ReturnType<typeof makeQueuedMessageMetadata>,
 ): Promise<string | null> {
   try {
@@ -251,7 +291,7 @@ async function queueImplementation(
       threadId: thread.id,
       messageId: MessageId.make(metadata.messageId),
       commandId: CommandId.make(metadata.commandId),
-      ...message,
+      text,
       attachments: [],
       modelSelection: thread.modelSelection,
       runtimeMode: thread.runtimeMode,

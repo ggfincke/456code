@@ -2759,13 +2759,14 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     return true;
   };
   const submitComposerStable = useStableCallback(submitComposer);
-  // Sends what typing the command would, so a send that fails leaves it in the box to try again.
+  // The draft whose fan-out panel opens by itself, until that panel closes.
+  const [fanOutPanelDraft, setFanOutPanelDraft] = useState<string | null>(null);
+  // Types the command and opens its lineup. Sending that draft is what implements the plan.
   const fanOutPlan = () => {
-    promptRef.current = "$fan-out";
-    setPrompt("$fan-out");
-    if (submitComposer()) return;
-    promptRef.current = "";
-    setPrompt("");
+    applyPromptReplacement(0, promptRef.current.length, "$fan-out ", {
+      focusEditorAfterReplace: false,
+    });
+    setFanOutPanelDraft(composerDraftTargetKey);
   };
   const fanOutPlanStable = useStableCallback(fanOutPlan);
   const handleSubmitMessage = (event: React.MouseEvent<HTMLButtonElement>) => {
@@ -4978,6 +4979,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     onChange={setFanOutLineupStable}
                     environmentId={environmentId}
                     projectId={activeProjectId}
+                    defaultOpen={fanOutPanelDraft === composerDraftTargetKey}
+                    onClose={() => setFanOutPanelDraft(null)}
                   />
                 </div>
               ) : null}
