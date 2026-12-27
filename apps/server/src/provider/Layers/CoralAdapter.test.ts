@@ -144,6 +144,7 @@ function makeTurnInput(input: {
   readonly ordinal: number;
   readonly modelSelection: ModelSelection;
   readonly text: string;
+  readonly userGoalSpan?: { start: number; end: number };
 }): ProviderAdapterTurnInput {
   const suffix = `${input.threadId}:${input.ordinal}`;
   return {
@@ -182,6 +183,7 @@ function makeTurnInput(input: {
       creationSource: "web",
       messageId: MessageId.make(`message:${suffix}`),
       text: input.text,
+      ...(input.userGoalSpan ? { userGoalSpan: input.userGoalSpan } : {}),
       attachments: [],
     },
     modelSelection: input.modelSelection,
@@ -427,11 +429,13 @@ const fs = require("node:fs");
 const readline = require("node:readline");
 const logPath = ${JSON.stringify(logPath)};
 let runtimeMode = "full-access";
+let thinking = "auto";
 let nextRequestId = 1;
 const pending = new Map();
 const log = (entry) => fs.appendFileSync(logPath, JSON.stringify(entry) + "\\n");
 const send = (payload) => process.stdout.write(JSON.stringify(payload) + "\\n");
 const configOptions = () => [
+  {id:"coral.thinking",name:"Thinking",type:"select",currentValue:thinking,options:[{value:"auto",name:"Auto"},{value:"xhigh",name:"Extra High"}]},
   {
     id: "model",
     name: "Model",
@@ -470,7 +474,7 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
       result: {
         protocolVersion: 1,
         agentInfo: { name: "coral", version: "fixture" },
-        agentCapabilities: { sessionCapabilities: { resume: {} } },
+        agentCapabilities: { sessionCapabilities: { resume: {} }, _meta: message.params.clientCapabilities._meta },
         authMethods: [],
       },
     });
@@ -485,6 +489,7 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
     return;
   }
   if (message.method === "session/set_config_option") {
+    if (message.params.configId === "model") thinking = message.params._meta["coral.dev/settings"].thinking;
     if (message.params.configId === "coral.runtime-mode") {
       runtimeMode = message.params.value;
       log({ type: "runtime-mode", value: runtimeMode });
@@ -494,7 +499,9 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
   }
   if (message.method === "session/prompt") {
     const promptText = message.params.prompt.map((part) => part.text).join("\\n");
-    log({ type: "prompt", text: promptText, runtimeMode });
+    const span = message.params._meta?.["coral.dev/userGoal"];
+    const goal = span && message.params.prompt[span.block].text.slice(span.start,span.end);
+    log({ type: "prompt", text: promptText, runtimeMode, goal, thinking });
     const permissionId = "perm-" + nextRequestId++;
     pending.set(permissionId, (result) => {
       log({ type: "permission", result });
@@ -577,8 +584,12 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
           runtimePolicy: planPolicy,
           now: yield* DateTime.now,
           ordinal: 1,
-          modelSelection,
-          text: "Plan a refactor",
+          modelSelection: {
+            ...modelSelection,
+            options: [{ id: "coral.thinking", value: "xhigh" }],
+          },
+          text: "history 🌊\nPlan a refactor\n<context/>",
+          userGoalSpan: { start: 11, end: 26 },
         }),
       );
       expect(yield* waitForTerminal).toMatchObject({ status: "completed" });
@@ -606,9 +617,14 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
         .map((entry) => entry.value);
       expect(modeChanges).toEqual(["approval-required", "full-access"]);
       const prompts = entries.filter((entry) => entry.type === "prompt");
-      expect(prompts[0]).toMatchObject({ runtimeMode: "approval-required" });
+      expect(prompts[0]).toMatchObject({
+        runtimeMode: "approval-required",
+        goal: "Plan a refactor",
+        thinking: "xhigh",
+      });
       expect(prompts[0].text).toContain("456code interaction mode: Plan");
-      expect(prompts[1]).toMatchObject({ runtimeMode: "full-access" });
+      expect(prompts[1]).toMatchObject({ runtimeMode: "full-access", thinking: "auto" });
+      expect(prompts[1].goal).toBeUndefined();
       const permissions = entries
         .filter((entry) => entry.type === "permission")
         .map((entry) => entry.result);

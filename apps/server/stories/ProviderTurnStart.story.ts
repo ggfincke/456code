@@ -109,10 +109,12 @@ describe("Spec: Provider turn startup", () => {
         threadId: side,
         text: /SIDE_CHAT_FINDING[\s\S]*First question/,
       }),
-      Story.fail(
-        Provider.startTurn,
-        Provider.startError("Prompt refused", { refusedBeforePrompt: true }),
-      ),
+      Story.fail(Provider.startTurn, (call) => {
+        const { text, userGoalSpan } = call.raw.message;
+        assert.isDefined(userGoalSpan);
+        assert.equal(text.slice(userGoalSpan!.start, userGoalSpan!.end), "First question");
+        return Provider.startError("Prompt refused", { refusedBeforePrompt: true })(call);
+      }),
       Story.runs(side, ["failed"]),
       Story.projection(side, ({ contextHandoffs }) => {
         assert.lengthOf(contextHandoffs, 1);

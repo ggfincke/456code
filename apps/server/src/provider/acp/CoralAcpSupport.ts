@@ -142,7 +142,12 @@ export const makeCoralAcpRuntime = Effect.fn("CoralAcpSupport.makeRuntime")(func
       acpMcpServers: [],
       authenticateOnAuthRequired: false,
       clientCapabilities: {
-        _meta: { "coral.dev/session": 1, "coral.dev/settings": 1, "coral.dev/compact": 1 },
+        _meta: {
+          "coral.dev/session": 1,
+          "coral.dev/settings": 1,
+          "coral.dev/compact": 1,
+          "coral.dev/userGoal": 1,
+        },
       },
       resumeMethod: "resume",
       cancelBehavior: "wait-for-prompt",

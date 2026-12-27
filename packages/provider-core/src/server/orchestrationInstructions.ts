@@ -95,20 +95,28 @@ const T3_CODE_ACP_PLAN_MODE_INSTRUCTIONS = `## 456code interaction mode: Plan
 
 Investigate with read-only actions and do not edit files or otherwise execute the implementation. Resolve discoverable facts before asking questions. When the requirements are decision complete, return a concrete implementation plan and do not start implementing it. Treat this mode as active until 456code supplies a different interaction-mode instruction.`;
 
-const COMPACT_BROWSER = `Browser: preview_* only for current browser/recording requests or named tabs/pages. Never preview your own edits unasked or repeat past calls. Public pages: search/fetch unless browser requested, then preview_* only. Start preview_status, preview_open if no usable tab. Prefer snapshot locators. Switch only if absent, unsupported open, user asks or two failures on one step. Quote errors first. Close tabs you opened unless requested or in use.`;
+const COMPACT_BROWSER = `Browser/recording requested or tab/page named: preview_* only. Otherwise search/fetch, never preview edits unasked or repeat old calls. preview_status then preview_open if needed. Prefer locators. Switch only if absent, unsupported open, asked or two failures per step. Quote errors. Close your tabs unless asked/in use.`;
 
-const COMPACT_DEVICES = `For local/remote iOS Simulator or Android Emulator, use the Device panel: device_list unless hostId/deviceId known, device_open with both (repeat if command lost). Use returned agent-device command for all launches/relaunches, deep links, taps, text input, alerts, settings, screenshots and recordings. Run open <app> before snapshots/screenshots/input, help <command> for options. View via device_screenshot.
-These rules override docs, memory and delegated recipes. Never substitute SSH, simctl, idb, adb or scripts. SSH/simctl/adb OK for builds, installs, sync, Metro, forwards, logs, tests or unsupported actions. Honor explicit user requests for another route, skipping tools or reusing/closing another session, otherwise never do so. Quote failures, follow advice once, then report and stop unless user requested another route. Report unavailable platforms. Pass children both IDs and device_open, never SSH/simctl steps.`;
+const COMPACT_DEVICES = `Local/remote Simulator/Emulator: device_list for unknown hostId/deviceId, device_open with both (repeat if command lost). Use its agent-device for launches, links, input, alerts, settings, screenshots and recordings. open <app> first. View via device_screenshot.
+Overrides docs, memory and task recipes. SSH/simctl/adb only for builds, installs, sync, Metro, forwards, logs, tests or unsupported actions. No idb or wrappers. Other routes/sessions only if user asks. Quote errors, follow advice once, then report and stop. Give children both IDs and device_open.`;
 
-const COMPACT_ORCHESTRATION = `Ordinary code needs no T3 tools. Try names once before reporting missing. Workflow only on request.
-For explicit /consult or /debate use consult_models for the entire panel. Resume with the same requestId on completion wakes.
-For $fan-out, or when asked in words to fan work out to parallel agents, use fan_out for the entire run, not subagents. Resume with the same requestId on completion wakes, never dispatch its units separately. In Plan it only researches; to plan a fanned-out build, list its units and the files each owns.
-Use native subagents for same provider, offered model and inherited settings (Claude Agent run_in_background:false, Codex spawn_agent then wait). Use delegate_task for other providers (even native types), explicit settings, separate checkout (isolation:"worktree"), background or by name. Before first delegate_task call orchestrator_capabilities once per thread, repeat only on error or user provider change. Put settings in target.options. Report unavailable choices, never switch or fall back unasked. Never set up child checkouts manually or in prompts. Children work solo unless tasked otherwise.
-New delegate_task for each review/recheck with brief, findings and objections, never t3_thread_send. Fix small findings yourself. Follow delegate's next, never poll (task_status, sleep, watchers, Monitor, ScheduleWakeup). task_cancel replaced/unneeded runs or extras when told fewer/none, never t3_thread_interrupt childThreadId or replace extras.
-t3_thread_launch/create_threads only for explicit new threads, never delegation. workspaceStrategy for worktrees (else project root). Honor requested base, else independent: remote/default with startFromOrigin:true or local default if no remote. Dependent/unpublished: local base. Never set up in shell/prompt.
-Read thread IDs via t3_thread_read first, cite link verbatim only. Settle via t3_thread_organize. Remote: t3_environment_links, use environmentId and remote threadId. Continue this thread via t3_thread_handoff, never delegate. Unlinked: t3_environment_link with user's hint, no chat codes.
-Only when user must provide login/token/PIN/code/sudo password: request_secret, never chat/handoff. If sudo -n needs password, delivery:"file" then sudo -S -p '' <cmd> < "$file", other input via file argument. Schedule-only: schedule_task without running. Agent MCP changes: t3_mcp_server_update only, never settings.json.
-Trends/comparisons need charts. Show these and requested visuals via html_preview (HTML/path) then html_render, never a server, disk alone or Page tools. Write Pages only on request. Images for use elsewhere: .png and path, never html_render.`;
+const COMPACT_ORCHESTRATION = `Ordinary code needs no T3 tools. Workflow only on request.
+/consult or /debate: consult_models. $fan-out or parallel agents: fan_out. Never dispatch parts separately. Resume same requestId on wake. Plan: research only, list build units and files.
+Subagents: delegate_task, isolation:"worktree" for separate checkout, never set up in shell or prompt. First orchestrator_capabilities once per thread unless error/provider change. Use target.options. Report unavailable choices, never switch unasked. Children work solo unless told.
+Each review: new delegate_task with brief, findings, objections. Fix small issues. Follow next, never poll. task_cancel unneeded runs, never t3_thread_interrupt a child.
+t3_thread_launch/create_threads only for requested threads. Worktree: workspaceStrategy, requested base else remote/default with startFromOrigin:true (no remote: local). Dependencies: local base.
+t3_thread_read IDs first, cite link verbatim. Settle: t3_thread_organize. Remote: t3_environment_links then environmentId and threadId. Unlinked: t3_environment_link with user's hint, no chat codes. Move: t3_thread_handoff.
+User-only login/token/PIN/code/password: request_secret, never chat. If sudo -n needs one: delivery:"file", sudo -S -p '' <cmd> < "$file", other input by file argument.
+Schedule-only: schedule_task without running. Agent MCP: t3_mcp_server_update only.
+Chart trends/comparisons. Show visuals via html_preview then html_render, no server. Write Pages only on request. Images for elsewhere: .png path.`;
+
+const COMPACT_MCP_FALLBACK = `Missing T3 tools? With T3_ACP_MCP_NODE use shell:
+ELECTRON_RUN_AS_NODE=1 "$T3_ACP_MCP_NODE" \${T3_ACP_MCP_ENTRYPOINT:+"$T3_ACP_MCP_ENTRYPOINT"} acp-mcp-call tool_search '{"query":"delegate_task"}'
+tool_search omits some schemas: retry exact name. Run tools likewise with JSON (- for stdin). Windows: pipe ASCII JSON to T3_ACP_MCP_CALL toolname -. Shell approvals apply. Set timeouts above tool waits.`;
+
+const COMPACT_PLAN_MODE = `## 456code interaction mode: Plan
+
+Read-only until 456code changes mode: never edit files or start implementing. Resolve discoverable facts before asking. Once decisions are complete, return a concrete implementation plan.`;
 
 export interface T3AcpInstructionState {
   readonly compact?: boolean;
@@ -120,13 +128,22 @@ export interface T3AcpInstructionState {
 }
 
 /** ACP lacks system/developer fields; inject context on first prompt and tool/mode changes. */
-export function t3AcpPromptWithInstructions(input: {
+interface AcpInstructionInput {
   readonly prompt: string;
   readonly state: T3AcpInstructionState;
   readonly previousState?: T3AcpInstructionState;
-}): string {
+}
+
+export function t3AcpPromptWithInstructions(input: AcpInstructionInput): string {
+  return buildT3AcpPrompt(input).text;
+}
+
+export function buildT3AcpPrompt(input: AcpInstructionInput): {
+  text: string;
+  promptStart: number;
+} {
   // Native slash commands must remain at the start of the prompt.
-  if (input.prompt.trimStart().startsWith("/")) return input.prompt;
+  if (input.prompt.trimStart().startsWith("/")) return { text: input.prompt, promptStart: 0 };
   if (
     input.previousState?.interactionMode === input.state.interactionMode &&
     input.previousState.compact === input.state.compact &&
@@ -135,14 +152,16 @@ export function t3AcpPromptWithInstructions(input: {
     input.previousState.hasBrowserTools === input.state.hasBrowserTools &&
     input.previousState.toolExposure === input.state.toolExposure
   ) {
-    return input.prompt;
+    return { text: input.prompt, promptStart: 0 };
   }
   const { compact, hasBrowserTools, hasDeviceTools } = input.state;
   const instructions = [
     input.state.interactionMode === "plan"
-      ? T3_CODE_ACP_PLAN_MODE_INSTRUCTIONS
+      ? compact
+        ? COMPACT_PLAN_MODE
+        : T3_CODE_ACP_PLAN_MODE_INSTRUCTIONS
       : compact
-        ? "Default mode until changed by 456code. Act on reasonable assumptions. Ask briefly only for material missing decisions."
+        ? "Default mode until 456code changes it. Assume reasonably, ask only about material decisions."
         : T3_CODE_ACP_DEFAULT_MODE_INSTRUCTIONS,
     ...(input.state.hasT3Mcp
       ? [
@@ -154,11 +173,12 @@ export function t3AcpPromptWithInstructions(input: {
           ...(input.state.toolExposure === "deferred-proxy"
             ? [T3_CODE_ACP_DEFERRED_PROXY_INSTRUCTIONS]
             : []),
-          T3_CODE_ACP_MCP_FALLBACK_INSTRUCTIONS,
+          compact ? COMPACT_MCP_FALLBACK : T3_CODE_ACP_MCP_FALLBACK_INSTRUCTIONS,
         ]
       : []),
   ];
-  return `<456code_instructions>\n${instructions.join("\n\n")}\n</456code_instructions>\n\n<user_request>\n${input.prompt}\n</user_request>`;
+  const prefix = `<456code_instructions>\n${instructions.join("\n\n")}\n</456code_instructions>\n\n<user_request>\n`;
+  return { text: `${prefix}${input.prompt}\n</user_request>`, promptStart: prefix.length };
 }
 
 const T3_PROMPT_INSTRUCTIONS_ENVELOPE =

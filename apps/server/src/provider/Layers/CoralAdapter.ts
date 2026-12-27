@@ -141,6 +141,11 @@ export const makeCoralAdapter = Effect.fn("makeCoralAdapter")(function* (
       capabilities: CAPABILITIES,
       sessionModeForPolicy: () => "default",
       promptFailure: coralPromptFailure,
+      promptMeta: ({ initializeResult, userGoalSpan }) =>
+        userGoalSpan !== undefined &&
+        initializeResult.agentCapabilities?._meta?.["coral.dev/userGoal"] === 1
+          ? { "coral.dev/userGoal": userGoalSpan }
+          : undefined,
       makeRuntime: (input) =>
         makeCoralAcpRuntime({
           ...input,

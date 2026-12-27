@@ -12,6 +12,7 @@ import {
   isImageReferencesOnly,
   parseComposerContextHref,
   projectComposerContextForProvider,
+  projectComposerContextWithBody,
   restoreAttachmentOnlyBootstrapPrompt,
   sanitizeComposerContextLabel,
   stripAttachmentOnlyBootstrapPrompt,
@@ -267,7 +268,7 @@ describe("provider projection", () => {
   });
 
   it("projects a reply as the response's opening, its subagent and a read call, never its text", () => {
-    const projected = projectComposerContextForProvider({
+    const { text: projected, bodyLength } = projectComposerContextWithBody({
       text: "[Reviewer (search) finished](t3-context://v1/response/response_m1) tell it to also check the empty state",
       records: [
         {
@@ -298,7 +299,7 @@ describe("provider projection", () => {
         },
       ],
     });
-    expect(projected.split("\n")[0]).toBe(
+    expect(projected.slice(0, bodyLength)).toBe(
       "[Response: Reviewer (search) finished; ref=response_m1] tell it to also check the empty state",
     );
     expect(projected).toContain('<context kind="response" id="response_m1">');
