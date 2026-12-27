@@ -15,6 +15,7 @@ import {
   type McpToolExposureMode,
   parseMcpToolExposureMode,
 } from "@t3tools/provider-core/server/mcpSession";
+import { TOOL_SEARCH } from "./McpToolExposure.ts";
 
 /** ACP mandates stdio MCP support; HTTP/SSE support varies. */
 
@@ -126,6 +127,7 @@ export interface McpToolSessionOptions {
   readonly endpoint: string;
   readonly authorization: string;
   readonly clientName: string;
+  readonly toolExposure?: McpToolExposureMode | undefined;
   readonly fetchImplementation?: (url: string, init?: RequestInit) => Promise<Response>;
 }
 
@@ -158,12 +160,17 @@ export const mcpToolSession = (
 
   const send = Effect.fn("AcpMcpStdioBridge.send")(function* (
     message: unknown,
+    toolExposure?: McpToolExposureMode,
   ): Effect.fn.Return<ReadonlyArray<unknown>, AcpMcpBridgeError> {
     const response = yield* Effect.tryPromise({
       try: (signal) =>
         fetchImplementation(options.endpoint, {
           method: "POST",
-          headers: { "content-type": "application/json", ...headers() },
+          headers: {
+            "content-type": "application/json",
+            ...headers(),
+            ...(toolExposure === undefined ? {} : { [MCP_TOOL_EXPOSURE_HEADER]: toolExposure }),
+          },
           body: JSON.stringify(message),
           signal,
         }),
@@ -192,9 +199,10 @@ export const mcpToolSession = (
   const request = Effect.fn("AcpMcpStdioBridge.request")(function* (
     method: string,
     params: unknown,
+    toolExposure?: McpToolExposureMode,
   ): Effect.fn.Return<JsonRpcEnvelope, AcpMcpBridgeError> {
     const id = `t3-cli-${nextId++}`;
-    const responses = yield* send({ jsonrpc: "2.0", id, method, params });
+    const responses = yield* send({ jsonrpc: "2.0", id, method, params }, toolExposure);
     const envelope = asEnvelope(responses.find((entry) => asEnvelope(entry)?.id === id));
     if (envelope === null || envelope.error !== undefined) {
       const rpcError = Option.getOrUndefined(decodeRpcError(envelope?.error));
@@ -228,9 +236,11 @@ export const mcpToolSession = (
     yield* send({ jsonrpc: "2.0", method: "notifications/initialized" });
     return {
       call: (tool, args) =>
-        request("tools/call", { name: tool, arguments: args }).pipe(
-          Effect.map((envelope) => envelope.result),
-        ),
+        request(
+          "tools/call",
+          { name: tool, arguments: args },
+          tool === TOOL_SEARCH ? options.toolExposure : undefined,
+        ).pipe(Effect.map((envelope) => envelope.result)),
     } satisfies McpToolSession;
   });
 };
@@ -243,6 +253,7 @@ export const mcpToolSession = (
 function callAcpMcpTool(options: {
   readonly endpoint: string;
   readonly authorization: string;
+  readonly toolExposure?: McpToolExposureMode | undefined;
   readonly tool: string;
   readonly arguments: Readonly<Record<string, unknown>>;
 }): Effect.Effect<unknown, AcpMcpBridgeError> {
@@ -461,8 +472,8 @@ export async function runAcpMcpCliFastPath(
     process.exitCode = 2;
     return;
   }
+  const toolExposure = parseMcpToolExposureMode(process.env.T3_ACP_MCP_TOOL_EXPOSURE);
   if (command === "acp-mcp-bridge") {
-    const toolExposure = parseMcpToolExposureMode(process.env.T3_ACP_MCP_TOOL_EXPOSURE);
     await Effect.runPromise(
       runAcpMcpStdioBridge({
         endpoint,
@@ -502,6 +513,7 @@ export async function runAcpMcpCliFastPath(
       callAcpMcpTool({
         endpoint,
         authorization,
+        toolExposure,
         tool,
         arguments: parsed as Record<string, unknown>,
       }),

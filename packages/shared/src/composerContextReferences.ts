@@ -18,7 +18,7 @@ import type { Nodes } from "mdast";
 import remarkParse from "remark-parse";
 import { unified } from "unified";
 
-import { expandAssistantCitationsForProvider } from "./assistantCitations.ts";
+import { projectAssistantCitationsForProvider } from "./assistantCitations.ts";
 import { crossCheckPrompt, crossCheckRequest } from "./crossCheck.ts";
 import { describeFanOutLineup, fanOutRequest, isFanOutContextRecord } from "./fanOut.ts";
 import { graphemeCutIndex, trimCutPrefix } from "./String.ts";
@@ -578,12 +578,19 @@ function formatEnvelopeEntry(
   return `${open}>\n${escapeComposerContextPayloadText(body)}\n</${CONTEXT_ENTRY_TAG}>`;
 }
 
-export function projectComposerContextForProvider(input: {
+interface ComposerContextProjectionInput {
   text: string;
   records: ReadonlyArray<ComposerContextRecord>;
-}): string {
+}
+
+export function projectComposerContextForProvider(input: ComposerContextProjectionInput): string {
+  return projectComposerContextWithBody(input).text;
+}
+
+/** Measure the projected request before appending payloads. Typed envelope tags are ordinary text. */
+export function projectComposerContextWithBody(input: ComposerContextProjectionInput) {
   const occurrences = collectComposerContextReferences(input.text);
-  if (occurrences.length === 0) return expandAssistantCitationsForProvider(input.text);
+  if (occurrences.length === 0) return projectAssistantCitationsForProvider(input.text);
   const recordsById = new Map<ComposerContextId, ComposerContextRecord | undefined>();
   for (const record of input.records) {
     recordsById.set(record.contextId, recordsById.has(record.contextId) ? undefined : record);
@@ -596,7 +603,7 @@ export function projectComposerContextForProvider(input: {
   let consultation: ConsultationContextRecord | undefined;
   let fanOut: FanOutContextRecord | undefined;
   let crossCheck: CrossCheckContextRecord | undefined;
-  const note = expandAssistantCitationsForProvider(
+  const projection = projectAssistantCitationsForProvider(
     replaceComposerContextReferences(input.text, (occurrence) => {
       if (isExample(occurrence)) return occurrence.source;
       const record = recordsById.get(occurrence.contextId);
@@ -624,6 +631,7 @@ export function projectComposerContextForProvider(input: {
       );
     }),
   );
+  const note = projection.text;
   const body = consultation
     ? consultationRequest(consultation, note)
     : fanOut
@@ -650,8 +658,14 @@ export function projectComposerContextForProvider(input: {
     );
     entries.push(entry);
   }
-  if (entries.length === 0) return body;
-  return `${body}\n\n<${CONTEXT_ENVELOPE_TAG} version="1">\n${entries.join("\n")}\n</${CONTEXT_ENVELOPE_TAG}>`;
+  return {
+    text:
+      entries.length === 0
+        ? body
+        : `${body}\n\n<${CONTEXT_ENVELOPE_TAG} version="1">\n${entries.join("\n")}\n</${CONTEXT_ENVELOPE_TAG}>`,
+    // Command templates rewrite the request instead of preserving it as a prefix.
+    bodyLength: consultation || fanOut || crossCheck ? 0 : projection.bodyLength,
+  };
 }
 
 const ENVELOPE_CLOSE = `</${CONTEXT_ENVELOPE_TAG}>`;

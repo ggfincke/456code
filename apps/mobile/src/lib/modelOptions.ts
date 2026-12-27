@@ -214,8 +214,8 @@ function coralModelDetails(
 }
 
 /**
- * drops options the model no longer offers. Coral's stay as saved, since its catalog can still be
- * loading, and an empty list stays empty: it is the user's reset to automatic
+ * Keep Coral settings until a fresh list rules out the saved thinking level.
+ * An empty list is an explicit reset, so switching models cannot restore a stale choice.
  */
 export function normalizeModelSelection(
   selection: ModelSelection,
@@ -224,7 +224,12 @@ export function normalizeModelSelection(
 ): ModelSelection {
   if (driver !== "coral") return normalizeSelectionOptions(selection, driver, capabilities);
   return selection.options?.length
-    ? { ...selection, options: canonicalizeCoralOptionSelections(selection.options) ?? [] }
+    ? {
+        ...selection,
+        options:
+          canonicalizeCoralOptionSelections(selection.options, capabilities?.optionDescriptors) ??
+          [],
+      }
     : selection;
 }
 
@@ -339,7 +344,9 @@ export function resolveSelectableModelSelection(
     ? normalizeModelSelection(
         selection,
         driver,
-        findSelectedModel(provider, selection.model)?.capabilities,
+        driver === "coral" && (model?.slug !== selection.model || model.coral?.stale)
+          ? undefined
+          : model?.capabilities,
       )
     : null;
 }
@@ -632,7 +639,10 @@ function computeModelOptions(
         selection: normalizeModelSelection(
           fallbackModelSelection,
           existing.providerDriver,
-          existing.capabilities,
+          existing.coral?.stale ||
+            (existing.providerDriver === "coral" && existing.slug !== fallbackModelSelection.model)
+            ? undefined
+            : existing.capabilities,
         ),
       });
     } else if (

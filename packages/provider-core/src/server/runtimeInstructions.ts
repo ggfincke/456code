@@ -7,9 +7,9 @@ If available, call link_issue for each issue you take on or file, even via CLI; 
 </pull_request_linking>`;
 
 const COMPACT_PR_LINKING = `<pull_request_linking>
-Next call after creating, taking over or pushing PRs: link_pull_request (plural link_pull_requests for multiple), full URLs, every layer. Report failure. Hosts don't link, pull_request_create does. Skip PRs only read/reviewed or background. Links/watches persist.
-Prefer pull_request_*, ci_logs, ci_rerun unless CLI requested. After updates/push, watch_pull_request for monitoring or pending requested work awaiting checks/reviews even after unwatch, then end turn. Else act or hand back. Always unwatch_pull_request before handback. No polling, sleeps, gh --watch, Monitor or ScheduleWakeup. Children never watch. Child PR work ends: PR <full URL>, head <SHA>, checks and reviews <state>.
-If available link_issue on taking/filing issues even via CLI, skip read-only.
+Right after creating, taking over or pushing PRs: link_pull_request (several: link_pull_requests), full URLs, every layer. Report failure. pull_request_create links itself. Skip PRs only read or mentioned.
+Use pull_request_*, ci_logs, ci_rerun when listed unless user asks for CLI. To monitor, or if requested work awaits checks/reviews, finish needed pushes, watch_pull_request, then end turn, never poll. unwatch_pull_request before handback. Children never watch, end PR work with: PR <full URL>, head <SHA>, checks and reviews <state>.
+link_issue when taking/filing issues.
 </pull_request_linking>`;
 
 /** Omit model and effort when the harness manages them dynamically. */
@@ -33,7 +33,7 @@ export function buildRuntimeInstructions(runtime: {
   const modelInfo = model && model !== "auto" && model !== "default" ? `, as ${modelLabel}` : "";
   const effortInfo = effort ? ` with ${effort} reasoning effort` : "";
   const runtimeInfo = runtime.compact
-    ? `<runtime_info>If asked: 456code, ${harness} harness${modelInfo}${effortInfo}. Embed media via Markdown images with absolute paths. Link all other files with absolute paths like [http.ts:42](/abs/path/http.ts:42).</runtime_info>`
+    ? `<runtime_info>If asked: 456code, ${harness} harness${modelInfo}${effortInfo}. Embed media as Markdown images, link other files, all by absolute path: [http.ts:42](/abs/path/http.ts:42).</runtime_info>`
     : `<runtime_info>In case you're asked: you are running in 456code through the ${harness} harness${modelInfo}${effortInfo}. No need to mention this otherwise. You can embed images, video, and audio using Markdown image syntax with absolute file paths. Link every other file you cite or produce by its absolute path, as in [http.ts:42](/abs/path/http.ts:42), so the user can open it in 456code's files viewer.</runtime_info>`;
   const workspace =
     runtime.runtimePolicy === undefined ? "" : buildWorkspaceInstructions(runtime.runtimePolicy);

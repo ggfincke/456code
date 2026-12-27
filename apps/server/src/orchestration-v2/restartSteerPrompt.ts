@@ -4,13 +4,37 @@ import {
   withMessageSenderNote,
 } from "@t3tools/contracts/orchestrationV2";
 import type { ProviderAdapterSessionRuntime } from "@t3tools/provider-core/server/ProviderAdapter";
-import { projectComposerContextForProvider } from "@t3tools/shared/composerContextReferences";
+import {
+  isAttachmentOnlyBootstrapPrompt,
+  projectComposerContextWithBody,
+} from "@t3tools/shared/composerContextReferences";
+import { PLAN_IMPLEMENTATION_PROMPT_PREFIX } from "@t3tools/shared/planImplementation";
 import * as Effect from "effect/Effect";
 
 import { isSlashCommandMessage } from "./ContextHandoffDelivery.ts";
 import { withMessageReferences } from "./NotificationMailbox.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import { isProviderCommand } from "./runOutput.ts";
+
+function isHumanRequest(message: OrchestrationV2ConversationMessage) {
+  return (
+    message.role === "user" &&
+    message.createdBy === "user" &&
+    (message.creationSource === "web" || message.creationSource === "mobile") &&
+    message.scheduledTaskId === undefined &&
+    message.senderThreadId === undefined &&
+    message.linkedSender === undefined &&
+    message.notification === undefined &&
+    message.delegatedCompletion === undefined &&
+    message.idleCompaction === undefined &&
+    !message.id.startsWith("async-answer:") &&
+    !message.workflowScript &&
+    !isSlashCommandMessage(message) &&
+    !isProviderCommand(message) &&
+    !message.text.trimStart().startsWith(PLAN_IMPLEMENTATION_PROMPT_PREFIX) &&
+    !isAttachmentOnlyBootstrapPrompt(message.text.trim())
+  );
+}
 
 export const restartSteerPrompt = Effect.fn("ProviderTurnStartService.restartSteerPrompt")(
   function* (input: {
@@ -54,23 +78,32 @@ export const restartSteerPrompt = Effect.fn("ProviderTurnStartService.restartSte
             .toSorted((a, b) => a.ordinal - b.ordinal)
         : [];
     const promptMessages = [...carriedSteers, providerMessage];
-    const promptText = promptMessages
-      .map((part, index) => {
-        const text = withMessageSenderNote(
-          part,
-          projectComposerContextForProvider({
-            text: part.text,
-            records: part.context?.records ?? [],
-          }),
-        );
-        return part.createdBy === "user" && promptMessages[index - 1]?.createdBy === "agent"
-          ? `User message:\n${text}`
-          : text;
-      })
-      .join("\n\n");
+    const parts = promptMessages.map((part, index) => {
+      const projected = projectComposerContextWithBody({
+        text: part.text,
+        records: part.context?.records ?? [],
+      });
+      const text = withMessageSenderNote(part, projected.text);
+      return {
+        text:
+          part.createdBy === "user" && promptMessages[index - 1]?.createdBy === "agent"
+            ? `User message:\n${text}`
+            : text,
+        bodyLength: projected.bodyLength,
+      };
+    });
+    const promptText = parts.map((part) => part.text).join("\n\n");
+    const bodyLength = parts[0]?.bodyLength ?? 0;
+    const hasUserGoal =
+      parts.length === 1 &&
+      !input.manualResume &&
+      attempt.reason !== "steering_restart" &&
+      isHumanRequest(providerMessage) &&
+      promptText.slice(0, bodyLength).trim() !== "";
     const promptAttachments = promptMessages.flatMap((part) => part.attachments);
     return {
       promptText,
+      ...(hasUserGoal ? { userGoalSpan: { start: 0, end: bodyLength } } : {}),
       promptAttachments,
       carriedSteerMessageIds: carriedSteers.map((steer) => steer.messageId),
     };

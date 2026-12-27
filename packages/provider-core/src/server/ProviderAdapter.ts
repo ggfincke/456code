@@ -5,6 +5,7 @@ import {
   CheckpointId,
   MessageId,
   NodeId,
+  NonNegativeInt,
   PositiveInt,
   ProviderSessionId,
   ProviderThreadId,
@@ -132,6 +133,8 @@ export function runtimePolicyEnvironmentAccountKey(
 export const ProviderAdapterTurnMessage = Schema.Struct({
   messageId: MessageId,
   text: Schema.String,
+  /** Half-open UTF-16 offsets of the projected human request in text, including any prefix shift. */
+  userGoalSpan: Schema.optional(Schema.Struct({ start: NonNegativeInt, end: PositiveInt })),
   attachments: Schema.Array(ChatAttachment),
   createdBy: OrchestrationV2ConversationMessage.fields.createdBy,
   creationSource: OrchestrationV2ConversationMessage.fields.creationSource,

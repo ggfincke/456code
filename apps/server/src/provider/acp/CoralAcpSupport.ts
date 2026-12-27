@@ -1,8 +1,10 @@
 // apps/server/src/provider/acp/CoralAcpSupport.ts
 // configures coral native sessions, runtime modes and model selection
+import { CORAL_THINKING_CONFIG_ID } from "@t3tools/contracts/model";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import type { CoralSettings } from "@t3tools/contracts/settings";
+import { coralThinkingUnavailable } from "@t3tools/shared/coralModelSettings";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -142,7 +144,12 @@ export const makeCoralAcpRuntime = Effect.fn("CoralAcpSupport.makeRuntime")(func
       acpMcpServers: [],
       authenticateOnAuthRequired: false,
       clientCapabilities: {
-        _meta: { "coral.dev/session": 1, "coral.dev/settings": 1, "coral.dev/compact": 1 },
+        _meta: {
+          "coral.dev/session": 1,
+          "coral.dev/settings": 1,
+          "coral.dev/compact": 1,
+          "coral.dev/userGoal": 1,
+        },
       },
       resumeMethod: "resume",
       cancelBehavior: "wait-for-prompt",
@@ -238,7 +245,7 @@ export function currentCoralModelFromSessionSetup(sessionSetupResult: {
 
 export const CORAL_MODEL_OPTIONS: readonly string[] = [
   CORAL_EFFORT_CONFIG_ID,
-  "coral.thinking",
+  CORAL_THINKING_CONFIG_ID,
   "coral.contextProfile",
 ];
 
@@ -257,19 +264,47 @@ export function applyCoralAcpModelSelection<E>(input: {
   const requested = modelSelection.model.trim();
   if (!requested) return Effect.succeed(input.currentModel);
   const value = (id: string) => modelSelection.options?.find((option) => option.id === id)?.value;
-  const settings = {
-    thinking: value("coral.thinking") ?? "auto",
-    contextProfile: value("coral.contextProfile") ?? "auto",
-    effort: value(CORAL_EFFORT_CONFIG_ID) ?? "auto",
-  };
   const refused = (message: string) => EffectAcpErrors.AcpRequestError.invalidParams(message);
   return Effect.gen(function* () {
+    const settings = {
+      thinking: value(CORAL_THINKING_CONFIG_ID) ?? "auto",
+      contextProfile: value("coral.contextProfile") ?? "auto",
+      effort: value(CORAL_EFFORT_CONFIG_ID) ?? "auto",
+    };
     if (negotiated) {
-      // one write lets Coral check fit before changing either model or profile
-      yield* runtime.setConfigOption("model", requested, {
-        resendCurrentValue: true,
-        meta: { "coral.dev/settings": settings },
-      });
+      // A resume can replay the last accepted selection without going through a picker.
+      if (settings.thinking !== "auto") {
+        const current = yield* runtime.getConfigOptions;
+        const model = current.find((option) => option.id === "model");
+        const thinking = current.find((option) => option.id === CORAL_THINKING_CONFIG_ID);
+        if (
+          model?.currentValue === requested &&
+          thinking &&
+          coralThinkingUnavailable(settings.thinking, collectSessionConfigOptionValues(thinking))
+        ) {
+          settings.thinking = "auto";
+        }
+      }
+      // A different model's choices may only be known after its atomic fit check.
+      const apply = () =>
+        runtime.setConfigOption("model", requested, {
+          resendCurrentValue: true,
+          meta: { "coral.dev/settings": { ...settings } },
+        });
+      const result = yield* Effect.result(apply());
+      if (result._tag === "Failure") {
+        const error = result.failure;
+        if (
+          settings.thinking === "auto" ||
+          /^(?:openai|anthropic)\//.test(requested) ||
+          error._tag !== "AcpRequestError" ||
+          error.code !== -32602 ||
+          error.errorMessage !== "Invalid params: Unsupported thinking value for this model"
+        )
+          return yield* error;
+        settings.thinking = "auto";
+        yield* apply();
+      }
     } else {
       if (settings.thinking !== "auto" || settings.contextProfile !== "auto")
         return yield* refused("Update Coral to use these model settings.");
@@ -287,7 +322,7 @@ export function applyCoralAcpModelSelection<E>(input: {
     if (read("model") !== requested)
       return yield* refused("Coral did not confirm the requested model.");
     for (const id of CORAL_MODEL_OPTIONS) {
-      const desired = value(id) ?? "auto";
+      const desired = id === CORAL_THINKING_CONFIG_ID ? settings.thinking : (value(id) ?? "auto");
       if (!negotiated && id === CORAL_EFFORT_CONFIG_ID && desired === "auto") {
         if (
           input.currentModel === requested &&

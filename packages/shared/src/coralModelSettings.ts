@@ -55,8 +55,17 @@ export function stripCoralModelOptions(
   return kept.length > 0 ? kept : undefined;
 }
 
+// Missing details do not mean a saved level disappeared. Only a list offering Auto can reset it.
+export function coralThinkingUnavailable(
+  value: string | boolean,
+  offered: ReadonlyArray<string>,
+): boolean {
+  return offered.includes(CORAL_OPTION_RESET_VALUE) && !offered.includes(String(value));
+}
+
 export function canonicalizeCoralOptionSelections(
   options: ReadonlyArray<ProviderOptionSelection> | null | undefined,
+  descriptors?: ReadonlyArray<ProviderOptionDescriptor>,
 ): ReadonlyArray<ProviderOptionSelection> | undefined {
   if (!options || options.length === 0) return undefined;
   const result: Array<ProviderOptionSelection> = [];
@@ -69,6 +78,17 @@ export function canonicalizeCoralOptionSelections(
       const value = option.value.trim();
       if (!value) continue;
       if (isCoralModelOptionId(id) && value === CORAL_OPTION_RESET_VALUE) continue;
+      if (id === CORAL_THINKING_OPTION_ID && descriptors) {
+        const thinking = descriptors.find((descriptor) => descriptor.id === id);
+        if (
+          thinking?.type === "select" &&
+          coralThinkingUnavailable(
+            value,
+            thinking.options.map((choice) => choice.id),
+          )
+        )
+          continue;
+      }
       result.push({ id, value });
     } else {
       result.push({ id, value: option.value });
@@ -81,10 +101,9 @@ export function resolveCoralDispatchOptions(
   descriptors: ReadonlyArray<ProviderOptionDescriptor>,
   selections: ReadonlyArray<ProviderOptionSelection> | null | undefined,
 ): ReadonlyArray<ProviderOptionSelection> | undefined {
-  const canonical = canonicalizeCoralOptionSelections(selections);
+  const canonical = canonicalizeCoralOptionSelections(selections, descriptors);
   if (!canonical) return undefined;
-  // Preserve explicit Coral settings before details resolve or when a saved value is unavailable,
-  // so Coral validates and rejects incompatible settings at dispatch instead of silently stripping.
+  // Coral still validates the context profile and hosted effort atomically.
   const nonCoral = canonical.filter((option) => !isCoralModelOptionId(option.id));
   if (nonCoral.length === 0) return canonical;
   const normalizedNonCoral = buildExplicitProviderOptionSelectionsFromDescriptors(

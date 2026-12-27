@@ -1985,13 +1985,14 @@ export const layer: Layer.Layer<
                 ? { ...item, text: promptMessage.text }
                 : item,
             );
-      const { promptText, promptAttachments, carriedSteerMessageIds } = yield* restartSteerPrompt({
-        attempt,
-        attempts: projection.attempts,
-        providerMessage: promptMessage,
-        manualResume,
-        session,
-      }).pipe(Effect.provideService(ProjectionStore.ProjectionStoreV2, projectionStore));
+      const { promptText, promptAttachments, carriedSteerMessageIds, userGoalSpan } =
+        yield* restartSteerPrompt({
+          attempt,
+          attempts: projection.attempts,
+          providerMessage: promptMessage,
+          manualResume,
+          session,
+        }).pipe(Effect.provideService(ProjectionStore.ProjectionStoreV2, projectionStore));
       // Part of the user text, so every way a turn starts carries it, after the user's own words.
       const userText =
         run.outputSchema === undefined || goalCommand || isProviderCommand(providerMessage)
@@ -3516,6 +3517,9 @@ export const layer: Layer.Layer<
           const requestText =
             turnInput.resume && prompted && userText === "" ? RESUME_PROMPT : userText;
           const text = slashCommand ? userText : withInlineContext(context, requestText);
+          const inlineContextLength = text.length - userText.length;
+          // A lost session retries the original input with a different handoff.
+          const span = turnInput.message.userGoalSpan;
           let offerRecorded = false;
           const onPromptOffer = Effect.suspend(() => {
             // An adapter can send the same prompt again, also after its delivery was recorded.
@@ -3556,13 +3560,19 @@ export const layer: Layer.Layer<
                   message: {
                     ...turnInput.message,
                     text,
+                    ...(span === undefined
+                      ? {}
+                      : {
+                          userGoalSpan: {
+                            start: span.start + inlineContextLength,
+                            end: span.end + inlineContextLength,
+                          },
+                        }),
                     ...(missedAttachments.length === 0
                       ? {}
                       : { attachments: [...missedAttachments, ...turnInput.message.attachments] }),
                   },
-                  ...(text === userText
-                    ? {}
-                    : { inlineContextLength: text.length - userText.length }),
+                  ...(text === userText ? {} : { inlineContextLength }),
                   ...(delivery.inlineHandoffs.length === 0 ? {} : { onPromptOffer }),
                 });
           yield* operation.pipe(
@@ -3820,6 +3830,12 @@ export const layer: Layer.Layer<
         message: {
           messageId: message.id,
           text: userText,
+          ...(userGoalSpan === undefined ||
+          run.sourcePlanRef !== undefined ||
+          run.restartContinuationOfRunId !== undefined ||
+          run.usageLimitContinuationOfRunId !== undefined
+            ? {}
+            : { userGoalSpan }),
           attachments: promptAttachments,
           ...(carriedSteerMessageIds.length === 0 ? {} : { carriedSteerMessageIds }),
           createdBy: message.createdBy,

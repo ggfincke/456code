@@ -153,6 +153,7 @@ import {
 } from "./sessionConfig.ts";
 import * as AcpSessionRuntime from "./AcpSessionRuntime.ts";
 import {
+  buildT3AcpPrompt,
   startsWithT3PromptInstructions,
   stripT3PromptInstructions,
   t3AcpPromptWithInstructions,
@@ -232,6 +233,32 @@ function mergeAcpAppContext(
     merged.set(entry.key, entry.text);
   }
   return merged;
+}
+
+type AcpPromptTextSpan = {
+  readonly block: number;
+  readonly start: number;
+  readonly end: number;
+};
+
+function resolveAcpPromptUserGoalSpan(
+  message: ProviderAdapter.ProviderAdapterTurnMessage,
+  promptStart: number,
+  block: number,
+): AcpPromptTextSpan | undefined {
+  const span = message.userGoalSpan;
+  if (
+    !span ||
+    !Number.isSafeInteger(span.start) ||
+    !Number.isSafeInteger(span.end) ||
+    span.start < 0 ||
+    span.start >= span.end ||
+    span.end > message.text.length
+  )
+    return undefined;
+  const goal = message.text.slice(span.start, span.end);
+  if (!goal.isWellFormed() || !goal.trim()) return undefined;
+  return { block, start: promptStart + span.start, end: promptStart + span.end };
 }
 
 function sendPromptWhenIdle<A>(
@@ -862,6 +889,11 @@ export interface AcpAdapterFlavor {
    * An agent that refuses it with -32600 (its turn ended first) gets the steer as a plain prompt.
    */
   readonly steerPromptMeta?: NonNullable<EffectAcpSchema.PromptRequest["_meta"]>;
+  /** Optional `session/prompt` `_meta`, derived from the negotiated agent and built prompt. */
+  readonly promptMeta?: (input: {
+    readonly initializeResult: EffectAcpSchema.InitializeResponse;
+    readonly userGoalSpan: AcpPromptTextSpan | undefined;
+  }) => NonNullable<EffectAcpSchema.PromptRequest["_meta"]> | undefined;
   /**
    * Optional per-turn boundary classifier for `steersWithPrompt` flavors whose agent can finish
    * an in-flight reply before starting a steered prompt.
@@ -12585,12 +12617,14 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             deliveredContext,
             isNativeSlashCommand,
           );
-          const text = t3AcpPromptWithInstructions({
+          const effectivePreviousInstructionState =
+            compactionMarker !== undefined ? undefined : previousInstructionState;
+          const { text, promptStart } = buildT3AcpPrompt({
             prompt: messageText,
             state: instructionState,
-            ...(previousInstructionState === undefined || compactionMarker !== undefined
+            ...(effectivePreviousInstructionState === undefined
               ? {}
-              : { previousState: previousInstructionState }),
+              : { previousState: effectivePreviousInstructionState }),
           });
           const sessionSetup = yield* Ref.get(activeSessionSetup);
           const runtimeInstructions = buildRuntimeInstructions({
@@ -12628,8 +12662,28 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           if (sendRuntimeInstructions) {
             prompt.push({ type: "text", text: runtimeInstructions });
           }
+          // Only append-only transforms preserve the span supplied by the composer.
+          const promptMeta =
+            sessionSetup &&
+            flavor.promptMeta &&
+            !isNativeSlashCommand &&
+            !isCompactionMessage(turnInput.message) &&
+            !isCompactCommand(turnInput.message) &&
+            userText === turnInput.message.text &&
+            messageText.startsWith(userText) &&
+            promptText === text
+              ? flavor.promptMeta({
+                  initializeResult: sessionSetup.initializeResult,
+                  userGoalSpan: resolveAcpPromptUserGoalSpan(
+                    turnInput.message,
+                    promptStart,
+                    appContextEntries.length,
+                  ),
+                })
+              : undefined;
           return {
             prompt,
+            promptMeta,
             instructionState: text === messageText ? undefined : instructionState,
             runtimeInstructions: sendRuntimeInstructions ? runtimeInstructions : undefined,
             appContextEntries,
@@ -13572,7 +13626,16 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                 compactSession === undefined
                   ? sendPromptWhenIdle(
                       context,
-                      () => runtime.prompt({ prompt: promptParts!.prompt }, promptOptions),
+                      () =>
+                        runtime.prompt(
+                          {
+                            prompt: promptParts!.prompt,
+                            ...(promptParts!.promptMeta === undefined
+                              ? {}
+                              : { _meta: promptParts!.promptMeta }),
+                          },
+                          promptOptions,
+                        ),
                       superseded,
                     )
                   : compactSession.compact(runtime, requestedSessionId).pipe(
