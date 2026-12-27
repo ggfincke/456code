@@ -1,20 +1,33 @@
 // apps/web/src/fincke/CoralIcon.tsx
-// renders coral's pixel mark in its kelp forest colors
+// renders coral's colony logo in its coral reef colors
 import type { Icon } from "../components/Icons";
 
 // coral/src/tui/shell/welcome.ts owns the full grid; src/tui/themes.ts owns the colors
 export const CoralIcon: Icon = (props) => (
-  <svg {...props} viewBox="2 0 18 11" fill="none" shapeRendering="crispEdges">
-    <path fill="#2ea88a" d="M10 0h2v1H10z" />
-    <path fill="#37a688" d="M7 1h2v1H7zM10 1h6v1H10z" />
-    <path fill="#40a486" d="M7 2h9v1H7z" />
-    <path fill="#4aa284" d="M5 3h2v1H5zM8 3h7v1H8zM16 3h2v1H16z" />
-    <path fill="#53a082" d="M5 4h2v1H5zM8 4h7v1H8zM16 4h2v1H16z" />
-    <path fill="#5c9e80" d="M3 5h2v1H3zM6 5h2v1H6zM9 5h5v1H9zM15 5h2v1H15zM18 5h2v1H18z" />
-    <path fill="#659c7e" d="M3 6h2v1H3zM6 6h2v1H6zM9 6h5v1H9zM15 6h2v1H15zM18 6h2v1H18z" />
-    <path fill="#6e9a7c" d="M4 7h2v1H4zM7 7h2v1H7zM10 7h6v1H10zM17 7h2v1H17z" />
-    <path fill="#78987a" d="M4 8h2v1H4zM7 8h2v1H7zM10 8h6v1H10zM17 8h2v1H17z" />
-    <path fill="#819678" d="M2 9h18v1H2z" />
-    <path fill="#8a9476" d="M3 10h16v1H3z" />
+  <svg {...props} viewBox="0 0 19 18" fill="none" shapeRendering="crispEdges">
+    <path
+      fill="#ffbda5"
+      d="M10 0h1v1H10zM2 3h1v1H2zM15 3h1v1H15zM6 4h1v1H6zM0 9h1v1H0zM18 9h1v1H18z"
+    />
+    <path fill="#ff9974" d="M9 1h2v1H9z" />
+    <path fill="#ff936c" d="M9 2h2v1H9z" />
+    <path fill="#ff8d63" d="M9 3h2v1H9z" />
+    <path
+      fill="#c76d48"
+      d="M2 4h2v1H2zM14 4h2v1H14zM2 5h2v1H2zM14 5h2v1H14zM2 6h2v1H2zM14 6h2v1H14zM2 7h3v1H2zM13 7h3v1H13zM2 8h3v1H2zM13 8h3v1H13zM3 9h3v1H3zM12 9h3v1H12zM4 10h2v1H4zM12 10h2v1H12z"
+    />
+    <path fill="#fe885d" d="M9 4h2v1H9z" />
+    <path fill="#fe895d" d="M6 5h2v1H6zM9 5h2v1H9z" />
+    <path fill="#fd8a5e" d="M6 6h2v1H6zM9 6h2v1H9z" />
+    <path fill="#fc8c5e" d="M6 7h5v1H6z" />
+    <path fill="#fb8d5f" d="M7 8h4v1H7z" />
+    <path fill="#fa9060" d="M9 9h2v1H9z" />
+    <path fill="#f89262" d="M0 10h2v1H0zM9 10h2v1H9zM17 10h2v1H17z" />
+    <path fill="#f69563" d="M0 11h6v1H0zM9 11h2v1H9zM12 11h7v1H12z" />
+    <path fill="#f49865" d="M1 12h6v1H1zM9 12h2v1H9zM12 12h6v1H12z" />
+    <path fill="#f29c67" d="M2 13h15v1H2z" />
+    <path fill="#efa069" d="M4 14h11v1H4z" />
+    <path fill="#eda46b" d="M6 15h7v1H6z" />
+    <path fill="#e0b875" d="M2 16h15v1H2zM0 17h1v1H0zM2 17h15v1H2zM18 17h1v1H18z" />
   </svg>
 );

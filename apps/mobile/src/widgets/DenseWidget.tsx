@@ -129,7 +129,7 @@ function DenseWidget(
         assetName={asset}
         modifiers={[
           resizable(),
-          frame({ width: size, height: provider === "coral" ? (size * 11) / 18 : size }),
+          frame({ width: size, height: provider === "coral" ? (size * 18) / 19 : size }),
         ]}
       />
     ) : (
