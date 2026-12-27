@@ -50,9 +50,9 @@ A higher level uses more agents and more usage. It never widens the job: problem
 
 While [Plan mode](./composer.md) is on, a fan-out only researches: its agents read and report instead of editing.
 
-When the plan is ready, the button that implements it has two halves. The arrow implements the plan with the thread's own agent. The split icon implements it with a fan-out, using your aggression level from Settings and the models you last sent. That one press approves the plan, how it is split and the models, so agents start right away. On mobile, the button is on the plan itself.
+When the plan is ready, the button that implements it has two halves. The arrow implements the plan with the thread's own agent. The split icon sets up a fan-out instead: it puts `$fan-out` in your draft and opens the lineup, starting from your aggression level in Settings and the models you last sent. On mobile, the button is on the plan itself.
 
-To pick other models first, type `$fan-out` and nothing else, then change the lineup in the chip and send.
+Change what you want, then send. Sending approves the plan, how it is split and the models, so agents start right away. Send `$fan-out` on its own: with more text, it is a new request. To go back, clear the draft.
 
 If you want a say in the split, ask for a plan that will be built with a fan-out, and the plan lists its units.
 

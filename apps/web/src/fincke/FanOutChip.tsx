@@ -34,12 +34,14 @@ export function FanOutChip({
   environmentId,
   projectId = null,
   defaultOpen = false,
+  onClose,
 }: {
   lineup: FanOutLineup;
   onChange: (lineup: FanOutLineup) => void;
   environmentId: EnvironmentId;
   projectId?: ProjectId | null;
   defaultOpen?: boolean;
+  onClose?: () => void;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -100,6 +102,7 @@ export function FanOutChip({
       defaultOpen={defaultOpen}
       onOpenChange={(open) => {
         if (open) heldRef.current = null;
+        else onClose?.();
       }}
     >
       <PopoverTrigger
