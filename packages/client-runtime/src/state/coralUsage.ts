@@ -219,7 +219,11 @@ function trimmedNonEmpty(value: unknown): string | null {
 export function isCoralHostedModel(model: string | null | undefined): boolean {
   const normalized = trimmedNonEmpty(model);
   if (normalized === null) return false;
-  return normalized.startsWith("anthropic/") || normalized.startsWith("openai/");
+  return (
+    normalized.startsWith("anthropic/") ||
+    normalized.startsWith("openai/") ||
+    normalized.startsWith("google/")
+  );
 }
 
 function coralModelMatchesSelected(
@@ -260,10 +264,14 @@ export function formatCoralModelHeading(
 export function coralServingRoute(
   model: string | null | undefined,
   reportedRoute?: string | null,
-): { readonly kind: "anthropic" | "openai" | "reported" | "unknown"; readonly label?: string } {
+): {
+  readonly kind: "anthropic" | "openai" | "google" | "reported" | "unknown";
+  readonly label?: string;
+} {
   const normalized = trimmedNonEmpty(model);
   if (normalized?.startsWith("anthropic/")) return { kind: "anthropic" };
   if (normalized?.startsWith("openai/")) return { kind: "openai" };
+  if (normalized?.startsWith("google/")) return { kind: "google" };
   const route = trimmedNonEmpty(reportedRoute);
   if (route !== null) return { kind: "reported", label: route };
   return { kind: "unknown" };

@@ -296,7 +296,7 @@ export function applyCoralAcpModelSelection<E>(input: {
         const error = result.failure;
         if (
           settings.thinking === "auto" ||
-          /^(?:openai|anthropic)\//.test(requested) ||
+          /^(?:openai|anthropic|google)\//.test(requested) ||
           error._tag !== "AcpRequestError" ||
           error.code !== -32602 ||
           error.errorMessage !== "Invalid params: Unsupported thinking value for this model"
