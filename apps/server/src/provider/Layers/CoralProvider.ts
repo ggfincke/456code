@@ -43,6 +43,7 @@ import {
   makeCoralAcpRuntime,
   normalizeCoralOllamaHost,
 } from "../acp/CoralAcpSupport.ts";
+import { BUNDLED_MODEL_MANIFEST } from "../ModelManifest.ts";
 import {
   buildServerProvider,
   isCommandMissingCause,
@@ -140,12 +141,53 @@ export interface CoralCliInventory {
   readonly models: ReadonlyArray<CoralCliModelEntry>;
 }
 
+// the native picker shows current models first and folds legacy ones below them
+function nativeModelOrder(driver: "claudeAgent" | "codex"): ReadonlyArray<string> {
+  const models = BUNDLED_MODEL_MANIFEST.providers?.[driver]?.models ?? [];
+  return [
+    ...models.filter((model) => model.status === "current"),
+    ...models.filter((model) => model.status === "legacy"),
+  ].map((model) => model.slug);
+}
+
+// follows Antigravity's live list, then newest first; the manifest lacks most of these ids
+const GEMINI_MODEL_ORDER: ReadonlyArray<string> = [
+  "gemini-4-neon",
+  "gemini-4-carbon",
+  "gemini-helium",
+  "gemini-4-hydrogen",
+  "gemini-3.8-flash",
+  "gemini-3.6-flash",
+  "gemini-3.5-flash-lite",
+  "gemini-3.1-pro-preview",
+  "gemini-3.1-pro-preview-customtools",
+  "gemini-3.1-flash-lite",
+  "gemini-3-flash-preview",
+];
+
+interface CoralVendor {
+  readonly prefix: string;
+  readonly name: string;
+  readonly backend: Exclude<CoralBackend, "ollama">;
+  readonly modelOrder: ReadonlyArray<string>;
+}
+
 // only these exact prefixes are hosted vendors, matching coral's parseModelRef
-const CORAL_VENDORS = [
-  { prefix: "anthropic/", name: "Anthropic", backend: "anthropic" as const },
-  { prefix: "openai/", name: "OpenAI", backend: "openai" as const },
-  { prefix: "google/", name: "Google", backend: "google" as const },
-] as const;
+const CORAL_VENDORS: ReadonlyArray<CoralVendor> = [
+  {
+    prefix: "anthropic/",
+    name: "Anthropic",
+    backend: "anthropic",
+    modelOrder: nativeModelOrder("claudeAgent"),
+  },
+  {
+    prefix: "openai/",
+    name: "OpenAI",
+    backend: "openai",
+    modelOrder: nativeModelOrder("codex"),
+  },
+  { prefix: "google/", name: "Google", backend: "google", modelOrder: GEMINI_MODEL_ORDER },
+];
 
 const CORAL_BACKENDS: ReadonlyArray<CoralBackend> = [
   "ollama",
@@ -622,6 +664,16 @@ function orderLocalCoralModels(
   });
 }
 
+// models missing from the vendor's order go last, in the order coral listed them
+function orderHostedCoralModels(
+  vendor: CoralVendor,
+  models: ReadonlyArray<ServerProviderModel>,
+): ReadonlyArray<ServerProviderModel> {
+  const rankBySlug = new Map(vendor.modelOrder.map((id, index) => [vendor.prefix + id, index]));
+  const rankOf = (model: ServerProviderModel) => rankBySlug.get(model.slug) ?? rankBySlug.size;
+  return models.toSorted((left, right) => rankOf(left) - rankOf(right));
+}
+
 function withoutDefaultFlag(model: ServerProviderModel): ServerProviderModel {
   if (!model.isDefault) return model;
   const { isDefault: _removed, ...rest } = model;
@@ -736,11 +788,9 @@ function mergeCoralInventory(input: {
     !backendStatus.ollama,
   );
   // never mark hosted models as default so local-first never auto-selects paid backends
-  const hostedModels = [
-    ...resolveBackendModels("anthropic").map(withoutDefaultFlag),
-    ...resolveBackendModels("openai").map(withoutDefaultFlag),
-    ...resolveBackendModels("google").map(withoutDefaultFlag),
-  ];
+  const hostedModels = CORAL_VENDORS.flatMap((vendor) =>
+    orderHostedCoralModels(vendor, resolveBackendModels(vendor.backend)).map(withoutDefaultFlag),
+  );
   const models = [...localModels, ...hostedModels];
   const staleSubProviders = new Set<CoralBackend>(
     [...staleBackends].filter((backend) => backend !== "ollama"),
