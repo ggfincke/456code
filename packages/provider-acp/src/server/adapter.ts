@@ -130,8 +130,10 @@ import {
   acpChangedPathsOfToolCall,
   acpPermissionDisposition,
   mergeAcpChangedPaths,
+  type AcpOwnTempFiles,
   type AcpPermissionDisposition,
   makeAcpClientPolicyGrants,
+  makeAcpOwnTempFiles,
   unknownRecord,
 } from "./clientPolicy.ts";
 import {
@@ -784,6 +786,7 @@ export interface AcpAdapterFlavor {
     request: EffectAcpSchema.RequestPermissionRequest,
     context?: {
       readonly runtime: AcpSessionRuntime.AcpSessionRuntime["Service"];
+      readonly ownTempFiles: AcpOwnTempFiles;
     },
   ) => AcpPermissionDisposition;
   readonly approvalOptions?: (
@@ -3181,6 +3184,8 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           });
         // Client terminals run with server privileges; apply turn policy and prior user approvals.
         const clientPolicyGrants = makeAcpClientPolicyGrants();
+        // Kept for the whole session, because Stop replaces the runtime but not the worker's files.
+        const ownTempFiles = makeAcpOwnTempFiles(yield* Clock.currentTimeMillis);
         let latestRuntimePolicy: ProviderAdapter.ProviderAdapterRuntimePolicy = input.runtimePolicy;
         let runtimeSpawnPolicy: ProviderAdapter.ProviderAdapterRuntimePolicy = input.runtimePolicy;
         let clearedPendingTasksSinceRestart = false;
@@ -7036,6 +7041,14 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
               ? toolCall
               : { ...toolCall, backgroundCommandTaskId },
           );
+          if (
+            toolCall.kind === "edit" &&
+            toolCall.status === "completed" &&
+            previous?.status !== "completed" &&
+            toolCall.changedPaths !== undefined
+          ) {
+            ownTempFiles.recordEdit(toolCall.toolCallId, toolCall.changedPaths);
+          }
           // A failure racing Stop needs the provider's cancellation signal before relabeling it.
           const previousStatus = previous === undefined ? undefined : toolStatus(previous.status);
           if (
@@ -10259,6 +10272,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
               ) =>
                 (flavor.permissionDisposition ?? acpPermissionDisposition)(policy, request, {
                   runtime: targetRuntime,
+                  ownTempFiles,
                 });
               // Kiro leaves the kind off the permission request for a `tool_call` it already
               // sent, so policy takes it and the call's changed paths from that tool. Tool ids
@@ -10312,6 +10326,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                     };
                   }
                   if (disposition === "deny") {
+                    ownTempFiles.refuseEdit(params.toolCall.toolCallId);
                     const optionId = selectPermissionOptionId(answerableParams, "decline");
                     return {
                       _tag: "Immediate" as const,
@@ -10393,6 +10408,8 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                   scope: decision === "acceptForSession" ? "session" : "turn",
                   turnKey: String(context.providerTurnId),
                 });
+              } else {
+                ownTempFiles.refuseEdit(params.toolCall.toolCallId);
               }
               const response = (() => {
                 if (decision === "cancel") {

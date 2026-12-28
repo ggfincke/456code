@@ -413,3 +413,73 @@ export function makeAcpClientPolicyGrants(): AcpClientPolicyGrants {
     allowsExecute: (turnKey) => sessionExecute || (turnKey !== null && turnExecute === turnKey),
   };
 }
+
+// macOS links /tmp here. The rule names the target, so it never applies where /tmp is a real folder.
+const MACOS_TEMP_ROOT = "/private/tmp";
+
+export interface AcpOwnTempFiles {
+  /** Records the files a completed edit wrote, unless the edit was refused. */
+  readonly recordEdit: (toolCallId: string, changedPaths: AcpChangedPaths) => void;
+  readonly refuseEdit: (toolCallId: string) => void;
+  /** True when every path is a macOS temp file this session edited, no older than it, outside Git. */
+  readonly ownsAll: (runtimePolicy: AcpRuntimePolicy, changedPaths: AcpChangedPaths) => boolean;
+}
+
+function acpTempFilePath(path: string): string | undefined {
+  if (!NodePath.isAbsolute(path)) return undefined;
+  const canonicalPath = acpCanonicalPathForContainment(path);
+  return canonicalPath !== undefined && acpPathIsWithinRoot(canonicalPath, MACOS_TEMP_ROOT)
+    ? canonicalPath
+    : undefined;
+}
+
+function acpTempFileIsInGitCheckout(file: string): boolean {
+  let folder = file;
+  while (folder !== MACOS_TEMP_ROOT) {
+    folder = NodePath.dirname(folder);
+    if (NodeFS.lstatSync(NodePath.join(folder, ".git"), { throwIfNoEntry: false }) !== undefined) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Tracks the temp files one session has edited. Anything unreadable is not owned. */
+export function makeAcpOwnTempFiles(sessionStartedAtMs: number): AcpOwnTempFiles {
+  const edited = new Set<string>();
+  const refused = new Set<string>();
+  const owns = (path: string): boolean => {
+    try {
+      const file = acpTempFilePath(path);
+      if (file === undefined || !edited.has(file)) return false;
+      const stat = NodeFS.lstatSync(file);
+      return (
+        stat.isFile() &&
+        // Another hard link would carry the edit outside the temp folder.
+        stat.nlink === 1 &&
+        stat.uid === process.getuid?.() &&
+        stat.birthtimeMs >= sessionStartedAtMs &&
+        !acpTempFileIsInGitCheckout(file)
+      );
+    } catch {
+      return false;
+    }
+  };
+  return {
+    recordEdit: (toolCallId, changedPaths) => {
+      if (changedPaths === "unknown" || refused.has(toolCallId)) return;
+      for (const path of changedPaths) {
+        const file = acpTempFilePath(path);
+        if (file !== undefined) edited.add(file);
+      }
+    },
+    refuseEdit: (toolCallId) => {
+      refused.add(toolCallId);
+    },
+    ownsAll: (runtimePolicy, changedPaths) =>
+      changedPaths !== "unknown" &&
+      changedPaths.length > 0 &&
+      changedPaths.every(owns) &&
+      !acpChangeMayTouchGitFolder(runtimePolicy, changedPaths),
+  };
+}

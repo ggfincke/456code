@@ -36,7 +36,10 @@ import {
   acpChangedPathsOfToolCall,
   acpChangeMayTouchGitFolder,
   acpPermissionDisposition,
+  mergeAcpChangedPaths,
   unknownRecord,
+  type AcpChangedPaths,
+  type AcpOwnTempFiles,
   type AcpRuntimePolicy,
 } from "@t3tools/provider-acp/server/clientPolicy";
 import { parseSessionModeState } from "@t3tools/provider-acp/server/runtimeModel";
@@ -64,6 +67,7 @@ export {
   OPEN_MODEL_ACCESS_RELEASE,
 };
 import {
+  ANTIGRAVITY_EDIT_PATH_KEYS,
   COMMAND_LINE_TRUNCATED,
   extractAntigravityCommand,
   normalizeAntigravitySessionUpdate,
@@ -442,6 +446,18 @@ function isAntigravitySandboxedCommand(request: EffectAcpSchema.RequestPermissio
   return !hasAntigravitySandboxBypass(rawInput);
 }
 
+/** Every path an edit request names, including agy's own argument names, which ACP does not list. */
+function antigravityEditPaths(request: EffectAcpSchema.RequestPermissionRequest): AcpChangedPaths {
+  const rawInput = unknownRecord(request.toolCall.rawInput);
+  const nativePaths = ANTIGRAVITY_EDIT_PATH_KEYS.flatMap((key) =>
+    rawInput?.[key] == null ? [] : [{ path: rawInput[key] }],
+  );
+  return mergeAcpChangedPaths(
+    acpChangedPathsOfToolCall(request.toolCall),
+    acpChangedPathsOfToolCall({ locations: nativePaths }),
+  );
+}
+
 export function antigravityPermissionDisposition(
   policy: AcpRuntimePolicy,
   request: EffectAcpSchema.RequestPermissionRequest,
@@ -449,6 +465,8 @@ export function antigravityPermissionDisposition(
     readonly planReadOnlySandbox?: boolean;
     /** The live session does not list agy's own Auto, so agy asks before everything. */
     readonly sessionLacksAuto?: boolean;
+    /** Set only when the live session offers agy's own Auto. */
+    readonly ownTempFiles?: AcpOwnTempFiles | undefined;
   },
 ): ReturnType<typeof acpPermissionDisposition> {
   // Plan's sandbox arms without Auto, so only a session that offers Auto may skip its prompts.
@@ -519,6 +537,20 @@ export function antigravityPermissionDisposition(
       },
       request,
     );
+  }
+  // On macOS agy resolves /tmp to /private/tmp, then asks before a worker changes its own temp file.
+  if (
+    options?.ownTempFiles !== undefined &&
+    options.sessionLacksAuto !== true &&
+    !isPlan &&
+    unreviewed &&
+    hasAllowOnce &&
+    request.toolCall.kind === "edit" &&
+    request.subject?.type !== "command" &&
+    !isAntigravityMcpCall(request) &&
+    options.ownTempFiles.ownsAll(policy, antigravityEditPaths(request))
+  ) {
+    return "allow";
   }
   // agy's Auto has already reviewed what it sends; the user decides unless the sandbox forbids it.
   return "ask";

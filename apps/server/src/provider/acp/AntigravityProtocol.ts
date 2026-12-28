@@ -1020,7 +1020,7 @@ const ANTIGRAVITY_COMMAND_INPUT_KEYS = [
   "command",
 ] as const;
 const ANTIGRAVITY_COMMAND_OUTPUT_KEYS = ["commandLine", "command_line"] as const;
-const ANTIGRAVITY_EDIT_PATH_KEYS = [
+export const ANTIGRAVITY_EDIT_PATH_KEYS = [
   "TargetFile",
   "target_file",
   "AbsolutePath",

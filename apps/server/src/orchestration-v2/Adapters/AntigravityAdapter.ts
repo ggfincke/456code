@@ -573,6 +573,11 @@ export function makeAntigravityAcpAdapterFlavor(
           verifiedPlanReadOnlySandboxByRuntime.get(context.runtime) === true,
         sessionLacksAuto:
           context !== undefined && sessionLacksAutoByRuntime.get(context.runtime) === true,
+        // Only a session known to offer Auto has had agy review the edit.
+        ownTempFiles:
+          context !== undefined && sessionLacksAutoByRuntime.get(context.runtime) === false
+            ? context.ownTempFiles
+            : undefined,
       }),
     approvalOptions: antigravityApprovalOptions,
     approvalPresentation: antigravityApprovalPresentation,
