@@ -16,7 +16,7 @@ use crate::{
     },
 };
 use smithay_client_toolkit::{
-    delegate_registry, delegate_shm,
+    delegate_dispatch2, delegate_registry,
     registry::{ProvidesRegistryState, RegistryState},
     shm::{
         Shm, ShmHandler,
@@ -314,7 +314,7 @@ impl Dispatch<Frame, ()> for Capture {
 delegate_noop!(Capture: ignore Export);
 delegate_noop!(Capture: ignore Mapping);
 delegate_registry!(Capture);
-delegate_shm!(Capture);
+delegate_dispatch2!(Capture);
 impl ProvidesRegistryState for Capture {
     fn registry(&mut self) -> &mut RegistryState {
         &mut self.registry

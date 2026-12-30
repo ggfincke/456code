@@ -248,7 +248,7 @@
     "jsonc-parser": "catalog:",
     "jszip": "catalog:",
     "mdast-util-directive": "catalog:",
-    "mdast-util-to-hast": "^13.2.1",
+    "mdast-util-to-hast": "^13.2.2",
     "micromark": "catalog:",
     "micromark-extension-directive": "catalog:",
     "micromark-util-character": "catalog:",
@@ -275,8 +275,8 @@
     "@types/hast": "^3.0.5",
     "@types/mdast": "^4.0.4",
     "@types/node": "catalog:",
-    "hast-util-to-html": "^9.0.5",
-    "koffi": "3.3.6",
+    "hast-util-to-html": "^9.0.7",
+    "koffi": "3.5.1",
     "micromark-util-types": "catalog:",
     "vite-plus": "catalog:"
   }
