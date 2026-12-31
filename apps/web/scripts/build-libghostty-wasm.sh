@@ -26,6 +26,25 @@ require_cmd() {
   command -v "$1" >/dev/null 2>&1 || die "missing required command: $1"
 }
 
+# From https://ziglang.org/download/index.json; update these with GHOSTTY_ZIG_VERSION.
+zig_sha256() {
+  case "$1" in
+    0.17.0-x86_64-linux) echo 1cbe9df9f27e6b78d14ccbca43b6703a404ef79ef1c463de901d7f088d4e2026 ;;
+    0.17.0-aarch64-linux) echo 9e8d11661d4ae3bd57702a3832781e23ad151dde5798e16a5ccd503f65234ff8 ;;
+    0.17.0-x86_64-macos) echo 4f9a1c5269aa17ebda5e6d3c2b89d6cbf36f7d2b22a0306e9ab98f25f95529c6 ;;
+    0.17.0-aarch64-macos) echo b607e9b9234790a008116ae5bdb71c6243b84b9fb42a53a9e70fde41c06c536a ;;
+    *) die "no pinned SHA-256 for Zig $1; set GHOSTTY_ZIG to a trusted compiler" ;;
+  esac
+}
+
+sha256_of() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$1" | cut -d ' ' -f 1
+  else
+    shasum -a 256 "$1" | cut -d ' ' -f 1
+  fi
+}
+
 ensure_zig() {
   if [[ -n "${GHOSTTY_ZIG}" ]]; then
     [[ -x "${GHOSTTY_ZIG}" ]] || die "GHOSTTY_ZIG is not executable: ${GHOSTTY_ZIG}"
@@ -38,7 +57,7 @@ ensure_zig() {
     return
   fi
 
-  local host_os host_arch cache_dir
+  local host_os host_arch cache_dir expected_sha256 actual_sha256 archive
   host_os="$(uname -s | tr '[:upper:]' '[:lower:]')"
   host_arch="$(uname -m)"
   case "${host_os}" in
@@ -60,11 +79,19 @@ ensure_zig() {
 
   require_cmd curl
   require_cmd tar
+  expected_sha256="$(zig_sha256 "${GHOSTTY_ZIG_VERSION}-${host_arch}-${host_os}")"
   mkdir -p "${cache_dir}"
+  archive="${cache_dir}/zig.tar.xz"
   log "downloading Zig ${GHOSTTY_ZIG_VERSION}"
-  curl -fsSL \
-    "https://ziglang.org/download/${GHOSTTY_ZIG_VERSION}/zig-${host_arch}-${host_os}-${GHOSTTY_ZIG_VERSION}.tar.xz" \
-    | tar -xJ --strip-components=1 -C "${cache_dir}"
+  curl -fsSL -o "${archive}" \
+    "https://ziglang.org/download/${GHOSTTY_ZIG_VERSION}/zig-${host_arch}-${host_os}-${GHOSTTY_ZIG_VERSION}.tar.xz"
+  actual_sha256="$(sha256_of "${archive}")"
+  if [[ "${actual_sha256}" != "${expected_sha256}" ]]; then
+    rm -f "${archive}"
+    die "Zig ${GHOSTTY_ZIG_VERSION} checksum mismatch: expected ${expected_sha256}, got ${actual_sha256}"
+  fi
+  tar -xJf "${archive}" --strip-components=1 -C "${cache_dir}"
+  rm -f "${archive}"
 }
 
 ensure_ghostty_source() {

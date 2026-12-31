@@ -1,8 +1,8 @@
 diff --git a/out/targets/nsis/NsisTarget.js b/out/targets/nsis/NsisTarget.js
-index 8a3462b185b078a260483635e6d774e2ece6e269..8d493b8f676ee4acb025d875cb67bbd633c9458b 100644
+index 89b2dc8..6492874 100644
 --- a/out/targets/nsis/NsisTarget.js
 +++ b/out/targets/nsis/NsisTarget.js
-@@ -366,7 +366,9 @@ class NsisTarget extends core_1.Target {
+@@ -463,7 +463,9 @@ class NsisTarget extends core_1.Target {
          await this.executeMakensis(defines, commands, sharedHeader + (await this.computeFinalScript(script, false, archs)));
          // http://forums.winamp.com/showthread.php?p=3078545
          // TODO: remove workaround when wine is fully upgraded to 11
@@ -13,7 +13,7 @@ index 8a3462b185b078a260483635e6d774e2ece6e269..8d493b8f676ee4acb025d875cb67bbd6
              try {
                  await nsisUtil_1.UninstallerReader.exec(installerPath, uninstallerPath);
              }
-@@ -587,6 +589,7 @@ class NsisTarget extends core_1.Target {
+@@ -683,6 +685,7 @@ class NsisTarget extends core_1.Target {
          const scriptGenerator = new nsisScriptGenerator_1.NsisScriptGenerator();
          const langConfigurator = new nsisLang_1.LangConfigurator(options);
          scriptGenerator.include(path.join(nsisUtil_1.nsisTemplatesDir, "include", "StdUtils.nsh"));
@@ -22,7 +22,7 @@ index 8a3462b185b078a260483635e6d774e2ece6e269..8d493b8f676ee4acb025d875cb67bbd6
          scriptGenerator.addIncludeDir(includeDir);
          scriptGenerator.flags(["updated", "force-run", "keep-shortcuts", "no-desktop-shortcut", "delete-app-data", "allusers", "currentuser"]);
 diff --git a/out/targets/nsis/nsisScriptGenerator.js b/out/targets/nsis/nsisScriptGenerator.js
-index f6913614a0fda2edb9a5ffc068d79ade82cb0e43..be861ec918a4d788b53d5cd77d11ab4b213342c5 100644
+index f691361..be861ec 100644
 --- a/out/targets/nsis/nsisScriptGenerator.js
 +++ b/out/targets/nsis/nsisScriptGenerator.js
 @@ -30,7 +30,7 @@ class NsisScriptGenerator {
@@ -35,7 +35,7 @@ index f6913614a0fda2edb9a5ffc068d79ade82cb0e43..be861ec918a4d788b53d5cd77d11ab4b
  !macroend
  !define ${variableName} \`"" ${variableName} ""\`
 diff --git a/templates/nsis/include/allowOnlyOneInstallerInstance.nsh b/templates/nsis/include/allowOnlyOneInstallerInstance.nsh
-index 7d08e55f5ddf70e51ebd965803d001561bca6d71..b2c978cf090eb55ebc1fc383a943598d3f001ea7 100644
+index 7d08e55..b2c978c 100644
 --- a/templates/nsis/include/allowOnlyOneInstallerInstance.nsh
 +++ b/templates/nsis/include/allowOnlyOneInstallerInstance.nsh
 @@ -2,6 +2,9 @@
@@ -150,7 +150,7 @@ index 7d08e55f5ddf70e51ebd965803d001561bca6d71..b2c978cf090eb55ebc1fc383a943598d
            Goto loop
 diff --git a/templates/nsis/include/commandLineParameter.nsh b/templates/nsis/include/commandLineParameter.nsh
 new file mode 100644
-index 0000000000000000000000000000000000000000..1d51fdded70c9cfd6a855b06bd8176b210f0ce09
+index 0000000..1d51fdd
 --- /dev/null
 +++ b/templates/nsis/include/commandLineParameter.nsh
 @@ -0,0 +1,95 @@
@@ -250,7 +250,7 @@ index 0000000000000000000000000000000000000000..1d51fdded70c9cfd6a855b06bd8176b2
 +  !undef _CMD_PARAM_L
 +!macroend
 diff --git a/templates/nsis/include/installUtil.nsh b/templates/nsis/include/installUtil.nsh
-index 47367741632726ba0886ac516461dbe98b7aea58..4b556c1d6666e63c8fca57b25df98ae527776030 100644
+index 4736774..4b556c1 100644
 --- a/templates/nsis/include/installUtil.nsh
 +++ b/templates/nsis/include/installUtil.nsh
 @@ -234,6 +234,14 @@ Function uninstallOldVersion
@@ -269,7 +269,7 @@ index 47367741632726ba0886ac516461dbe98b7aea58..4b556c1d6666e63c8fca57b25df98ae5
      Sleep 1000
      Goto UninstallLoop
 diff --git a/templates/nsis/include/installer.nsh b/templates/nsis/include/installer.nsh
-index 300ef3dd699d0f5a081b1934fcc22dbe12025bdb..a84e560871afa7559c9ae13bc57d3b2e002e886d 100644
+index 300ef3d..a84e560 100644
 --- a/templates/nsis/include/installer.nsh
 +++ b/templates/nsis/include/installer.nsh
 @@ -14,7 +14,7 @@
@@ -282,7 +282,7 @@ index 300ef3dd699d0f5a081b1934fcc22dbe12025bdb..a84e560871afa7559c9ae13bc57d3b2e
          !ifdef APP_64_NAME
            !ifdef APP_32_NAME
 diff --git a/templates/nsis/installSection.nsh b/templates/nsis/installSection.nsh
-index 053772f55ca6ece52f0a34c4fa0f05c9a5f07bd2..3f603a3719be36ed3a9fb96bb2f3aacea54352ff 100644
+index 053772f..3f603a3 100644
 --- a/templates/nsis/installSection.nsh
 +++ b/templates/nsis/installSection.nsh
 @@ -49,6 +49,12 @@ ${if} $isTryToKeepShortcuts == "true"
