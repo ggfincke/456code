@@ -64,14 +64,16 @@ export function revealServerTabs(
       continue;
     }
     const panel = useRightPanelStore.getState().byThreadKey[scopedThreadKey(threadRef)];
+    // Most threads rest on Details, and a narrow window hides it, so it counts as a closed panel.
+    const panelInUse = panel?.isOpen === true && panel.activeSurfaceId !== "details";
     const surface = panel?.surfaces.find(
       (surface) => surface.kind === "preview" && surface.resourceId === session.tabId,
     );
-    if (surface && force && (panel?.isOpen || !panelCoversChat(threadRef))) {
+    if (surface && force && (panelInUse || !panelCoversChat(threadRef))) {
       useRightPanelStore.getState().revealSurface(threadRef, surface.id);
       setActivePreviewTab(threadRef, session.tabId);
       dockFloatingPreviewInPanel(threadRef);
-    } else if (!surface || !panel?.isOpen) {
+    } else if (!surface || !panelInUse) {
       usePreviewMiniPlayerStore.getState().open(threadRef, browserMiniPlayerSource(session.tabId));
     }
   }

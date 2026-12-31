@@ -195,6 +195,9 @@ field gets its own undo back. Terminals always keep their native shortcut.
 `sidebar.toggleView` (`mod+alt+u` by default) switches the sidebar between the
 Projects and Activity views; see [Choose a sidebar view](./thread-sidebar.md#choose-a-sidebar-view).
 
+`threadPanel.toggle` (`mod+shift+b` by default) shows or hides a thread's
+[Details](./thread-sidebar.md#inspect-agent-work).
+
 `navigation.back` (`mod+[` by default) and `navigation.forward` (`mod+]`) move
 through the pages you have visited, like a browser's back and forward buttons.
 

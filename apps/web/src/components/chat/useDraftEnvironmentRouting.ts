@@ -37,6 +37,7 @@ import { readInitialBranchRefs } from "../../state/queries";
 import { resolveDefaultWorktreeBaseBranch } from "../BranchToolbar.logic";
 import { seedDraftModelSelection } from "../../lib/seedDraftModelSelection";
 import { draftFanoutSelectionsAtom } from "./chatViewSend";
+import { carryDetailsPanel } from "../../fincke/details-placement";
 
 interface DraftEnvironmentRoutingInput {
   readonly draftId: DraftId | null;
@@ -59,7 +60,8 @@ interface DraftEnvironmentRoutingInput {
   readonly sendInFlightRef: { readonly current: boolean };
 }
 
-// Multiple-model selections are kept per route, so a draft moving machine takes them along.
+// Multiple-model selections and Details are kept per route, so a draft moving machine takes
+// them along.
 export function carryFanoutSelections(
   draft: Pick<DraftSessionState, "environmentId" | "threadId">,
   environmentId: EnvironmentId,
@@ -71,6 +73,7 @@ export function carryFanoutSelections(
     selectionsOn(environmentId),
     appAtomRegistry.get(selectionsOn(draft.environmentId)),
   );
+  carryDetailsPanel(draft, environmentId);
 }
 
 // A send waits on this; a read stuck on a reconnecting machine falls back to no project file.

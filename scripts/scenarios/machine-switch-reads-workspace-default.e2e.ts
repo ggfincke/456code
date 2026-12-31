@@ -23,6 +23,8 @@ test(
       await runPromise(run("git", ["branch", "-m", "remote-base"], { cwd: remoteProject }));
 
       await t3.open();
+      // Beside Details in a smaller window, the workspace control is a menu.
+      await browser.setViewport({ width: 1440, height: 900 });
       const workspace = screen.getByRole("combobox", "Workspace", { exact: true });
       await workspace.getByText("Current checkout").waitFor();
       await screen.getByRole("combobox", "Branch: main", { exact: true }).first().waitFor();

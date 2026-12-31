@@ -13,11 +13,12 @@ test(
     await browser.setViewport({ width: 1440, height: 900 });
     await t3.open(first);
     const openTabs = async () => {
-      await screen.getByRole("button", "Toggle right panel", { exact: true }).tap();
-      await screen.getByRole("button", "Files F", { exact: true }).tap();
+      await screen.getByRole("button", "Add panel surface").tap();
+      await screen.getByRole("menuitem", /^Files/).tap();
       await screen.getByRole("button", "Add panel surface").tap();
       await screen.getByRole("menuitem", /^Diff/).tap();
       await screen.getByRole("button", "Close Diff", { exact: true }).waitFor();
+      await screen.getByRole("button", "Close Details", { exact: true }).tap();
     };
     await openTabs();
     await browser.locator(`[data-sidebar-row$=":${second.threadId}"]`).click();

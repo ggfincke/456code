@@ -38,8 +38,8 @@ test(
         return null;
       }, second.threadId);
       const other = browser.frameLocator("#second-client");
-      await other.getByRole("button", "Toggle right panel").tap();
-      await other.getByRole("button", "Browser B").tap();
+      await other.getByRole("button", "Add panel surface").tap();
+      await other.getByRole("menuitem", /^Browser/).tap();
       const otherAddress = other.getByRole("textbox", "Search or enter URL");
       await otherAddress.waitFor();
       await browser.evaluate(() => {
@@ -47,8 +47,8 @@ test(
         return null;
       });
 
-      await screen.getByRole("button", "Toggle right panel").tap();
-      await screen.getByRole("button", "Browser B").tap();
+      await screen.getByRole("button", "Add panel surface").tap();
+      await screen.getByRole("menuitem", /^Browser/).tap();
       await screen.getByRole("textbox", "Search or enter URL").fill(`${origin}/first`);
       await browser.keyboard.press("Enter");
       await screen.getByText("First preview visit", { exact: true }).waitFor();
@@ -64,8 +64,8 @@ test(
       const historyUrl = new URL(await browser.url());
       historyUrl.pathname = historyUrl.pathname.replace(/[^/]+$/, history.threadId);
       await app.open(historyUrl.pathname);
-      await screen.getByRole("button", "Toggle right panel").tap();
-      await screen.getByRole("button", "Browser B").tap();
+      await screen.getByRole("button", "Add panel surface").tap();
+      await screen.getByRole("menuitem", /^Browser/).tap();
       await screen.getByText(`${host}/second`, { exact: false }).waitFor();
       await app.screenshot("browser-history-after-both-visits");
       await expect(screen.getByText(`${host}/first`, { exact: false })).toBeVisible();

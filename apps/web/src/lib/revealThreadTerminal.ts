@@ -1,5 +1,6 @@
 import type { ScopedThreadRef } from "@456code/contracts/environment";
 
+import { withoutDetailsSurface } from "../fincke/details-placement";
 import {
   selectThreadRightPanelState,
   useRightPanelStore,
@@ -10,7 +11,7 @@ import { isThreadPoppedOut } from "../threadPopoutStore";
 import { closeRightPanel } from "./closeRightPanel";
 import { focusTerminalOnNavigation } from "./terminalFocus";
 
-/** `sheetLayout`: whether the window that shows the thread draws its panel as a sheet. */
+/** `sheetLayout`: whether the thread's window draws the panel over the chat. */
 export function revealThreadTerminal(
   threadRef: ScopedThreadRef,
   terminalId: string,
@@ -27,9 +28,8 @@ export function revealThreadTerminal(
     focusTerminalOnNavigation(threadRef, terminalId);
     return;
   }
-  // The drawer is in the chat column: a maximized panel hides it and a sheet covers it. A pop-out
-  // draws no conversation tabs, so a stored panel that holds only those is not in the way.
-  const shown = isThreadPoppedOut(threadRef) ? withoutConversationSurfaces(stored) : stored;
+  const panel = isThreadPoppedOut(threadRef) ? withoutConversationSurfaces(stored) : stored;
+  const shown = options.sheetLayout ? withoutDetailsSurface(panel) : panel;
   if (shown.isOpen) {
     if (options.sheetLayout) {
       closeRightPanel(

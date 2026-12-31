@@ -111,9 +111,8 @@ test(
     await t3.open(parent);
     await screen.getByRole("button", "Thread actions for Main work").waitFor();
     const sideChats = browser.locator("[data-thread-side-chats-panel]");
-    if (!(await sideChats.isVisible())) {
-      await screen.getByRole("button", "Toggle thread details panel", { exact: true }).tap();
-    }
+    const details = screen.getByRole("button", "Toggle thread details panel", { exact: true });
+    if ((await details.getAttribute("aria-pressed")) !== "true") await details.tap();
     await sideChats.waitFor();
     await app.screenshot("side-chats-after-retry");
     await expect(sideChats.getByRole("listitem")).toHaveCount(1);

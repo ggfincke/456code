@@ -68,6 +68,7 @@ import { useStableCallback } from "../hooks/useStableCallback";
 import { useProjectScriptEditing } from "./chat/useProjectScriptEditing";
 import {
   ThreadDetailsPanelHost,
+  ThreadDetailsTabHost,
   ThreadFilePreviewDialogHost,
   ThreadRightPanelSurfaceContent,
   ThreadWorkspaceMutationIdProvider,
@@ -185,8 +186,9 @@ import { resolveProjectSettings } from "@456code/shared/projectSettings";
 import { backgroundWorkHoldsCompletion } from "@456code/shared/orchestrationV2PendingBackgroundWork";
 import { orchestrationV2WorktreePending } from "@456code/shared/orchestrationV2ThreadError";
 import { resolveTerminalSessionLabel } from "@456code/shared/terminalLabelsCopy";
-import { useAtomValue } from "@effect/atom-react";
+import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import {
+  type ComponentProps,
   type CSSProperties,
   type MouseEvent as ReactMouseEvent,
   type SetStateAction,
@@ -205,7 +207,8 @@ import {
   useSideChatCitationReveal,
 } from "../lib/assistantCitationNavigation";
 import type { AssistantCitationSourceAnchor } from "~/lib/assistantTextSelection";
-import { useStore } from "zustand";
+import { DraftBranchSync } from "../fincke/DraftBranchSync";
+import { useThreadDetails } from "../fincke/use-thread-details";
 import { shallow } from "zustand/vanilla/shallow";
 import { useShallow } from "zustand/react/shallow";
 import {
@@ -240,20 +243,11 @@ import { useMediaQuery } from "../hooks/useMediaQuery";
 import { FileMetadataThreadProvider } from "../hooks/FileMetadataThreadProvider";
 import { useRightPanelLayout } from "../hooks/useRightPanelSheetLayout";
 import { PopoverCreateHandle } from "./ui/popover";
-import {
-  selectThreadPanelOpen,
-  selectThreadRightPanelState,
-  withoutConversationSurfaces,
-  useRightPanelStore,
-} from "../rightPanelStore";
+import { useRightPanelStore } from "../rightPanelStore";
 import { isPreviewSupportedInRuntime } from "../previewStateStore";
 import { ThreadPreviewMiniPlayerHost } from "./preview/ThreadPreviewMiniPlayerHost";
 import { useThreadPreviewCanvasSource } from "./preview/threadPreviewMiniPlayerState";
-import {
-  createChatCanvasStore,
-  resolveChatCanvasModel,
-  selectCanvasMeasurements,
-} from "./chat/canvasStore";
+import { createChatCanvasStore } from "./chat/canvasStore";
 import { usePreviewSession } from "./preview/usePreviewSession";
 
 import {
@@ -298,7 +292,6 @@ import {
   useEnvironmentSettings,
 } from "../hooks/useSettings";
 import { useDeadlinePassed, useNowAfter, useNowAfterDeadlines } from "../hooks/useDeadline";
-import { usePanelAnimationSettings, usePanelPresence } from "../panelAnimations";
 import { useNewThreadHandler } from "../hooks/useHandleNewThread";
 import { useWorktreeRepositoryChoices } from "../hooks/useWorktreeRepositoryChoices";
 import { useRememberedWorktreeRepositories } from "../worktreeRepositoryChoiceStore";
@@ -345,7 +338,7 @@ import {
   resolveProviderMentionSkillsForCwd,
   resolveProvidersForCwd,
 } from "@456code/client-runtime/providerSkills";
-import { vcsEnvironment } from "../state/vcs";
+import { vcsEnvironment, vcsStatusRevalidation } from "../state/vcs";
 import {
   type EnvironmentPresentation,
   useEnvironmentLabel,
@@ -1320,12 +1313,30 @@ export default function ChatView(props: ChatViewProps) {
   if (anchorRunSettled) {
     setTimelineAnchor({ threadKey: activeThreadKey, messageId: null });
   }
-  const storedRightPanelState = useRightPanelStore((state) =>
-    selectThreadRightPanelState(state.byThreadKey, activeThreadRef),
-  );
-  const rightPanelState = poppedOut
-    ? withoutConversationSurfaces(storedRightPanelState)
-    : storedRightPanelState;
+  const activeThreadEnvironmentId = activeThread?.environmentId;
+  const activeThreadProjectId = activeThread?.projectId;
+  const activeProjectRef =
+    activeThreadEnvironmentId !== undefined && activeThreadProjectId !== undefined
+      ? scopeProjectRef(activeThreadEnvironmentId, activeThreadProjectId)
+      : null;
+  const activeProject = useProject(activeProjectRef);
+  const backgroundThread = use(BackgroundThreadContext);
+  const {
+    placement,
+    popoverOpen,
+    rightPanelState,
+    renderedRightPanelState,
+    rightPanelPresent,
+    panelAnimationsActive,
+    panelAnimationDurationMs,
+  } = useThreadDetails({
+    activeThreadRef,
+    activeThreadKey,
+    rightPanelLayout,
+    offersDetails: !embedded && activeProject !== null,
+    poppedOut,
+    backgroundThread,
+  });
   const shouldUsePlanSidebarSheet =
     rightPanelLayout === "sheet" && rightPanelState.maximized !== true;
   const activeRightPanelSurface = rightPanelState.isOpen
@@ -1344,26 +1355,9 @@ export default function ChatView(props: ChatViewProps) {
   const canReuseTerminal = activeThreadKnownSessionsRaw !== null;
   const previewPanelOpen = activeRightPanelSurface?.kind === "preview" && browserAvailable;
   const rightPanelOpen = rightPanelState.isOpen;
-  const { active: panelAnimationsActive, durationMs: panelAnimationDurationMs } =
-    usePanelAnimationSettings();
-  // `usePanelPresence` keeps the last open value and compares it by identity, so it takes the
-  // store's own object. An object built in this render is new each time, and renders forever.
-  const rightPanelPresence = usePanelPresence(
-    rightPanelOpen && activeThreadRef !== null,
-    storedRightPanelState,
-    panelAnimationsActive,
-    activeThreadKey,
-    panelAnimationDurationMs,
-  );
-  const rightPanelPresent = rightPanelPresence.present;
   const rightPanelControlsInPanel =
     shouldUsePlanSidebarSheet && rightPanelPresent && rightPanelOpen;
   const rightPanelControlsAtRoot = rightPanelPresent && !shouldUsePlanSidebarSheet;
-  // What the panel draws, which outlives `rightPanelState` while the panel animates closed.
-  const renderedRightPanelState =
-    rightPanelPresence.value !== null && poppedOut
-      ? withoutConversationSurfaces(rightPanelPresence.value)
-      : rightPanelPresence.value;
   const renderedRightPanelSurfaces = renderedRightPanelState?.surfaces ?? [];
   const renderedRightPanelSurface =
     renderedRightPanelSurfaces.find(
@@ -1373,7 +1367,7 @@ export default function ChatView(props: ChatViewProps) {
     activePreviewMiniPlayer?.source ?? null,
     renderedRightPanelSurface,
   );
-  const canMaximizeRightPanel = rightPanelOpen && rightPanelLayout !== "over";
+  const canMaximizeRightPanel = rightPanelLayout !== "over";
   // An embedded side chat has no panel; a stale maximized flag would hide its own column.
   const rightPanelMaximized = !embedded && rightPanelOpen && rightPanelState.maximized === true;
   const rightPanelOver = !embedded && rightPanelOpen && rightPanelLayout === "over";
@@ -1383,13 +1377,6 @@ export default function ChatView(props: ChatViewProps) {
   const [chatCanvasStore] = useState(createChatCanvasStore);
 
   const latestRunSettled = isLatestRunSettled(activeLatestRun, activeRuntime);
-  const activeThreadEnvironmentId = activeThread?.environmentId;
-  const activeThreadProjectId = activeThread?.projectId;
-  const activeProjectRef =
-    activeThreadEnvironmentId !== undefined && activeThreadProjectId !== undefined
-      ? scopeProjectRef(activeThreadEnvironmentId, activeThreadProjectId)
-      : null;
-  const activeProject = useProject(activeProjectRef);
   const canMoveWorkspace = useAtomValue(canMoveThreadWorkspaceAtom(environmentId));
   const workspacePath = activeThread?.worktreePath ?? activeProject?.workspaceRoot;
   const missingPath = missingWorkspacePath(serverRuntime?.lastError);
@@ -2110,7 +2097,17 @@ export default function ChatView(props: ChatViewProps) {
   // Git's HEAD commit, or on its branch from a server that does not send the commit.
   const filesHead = gitStatusQuery.data?.headSha ?? gitStatusQuery.data?.refName ?? null;
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
-  const backgroundThread = use(BackgroundThreadContext);
+  useAtomMount(
+    vcsStatusRevalidation(
+      !embedded &&
+        !backgroundThread &&
+        !activeProjectIsScratch &&
+        activeThreadRef &&
+        gitCwd !== null
+        ? { environmentId: activeThreadRef.environmentId, cwd: gitCwd }
+        : null,
+    ),
+  );
   const ownerDocument = view.document;
   const scriptKeybindings =
     environmentById.get(environmentId)?.serverConfig?.keybindings ?? DEFAULT_RESOLVED_KEYBINDINGS;
@@ -2233,10 +2230,18 @@ export default function ChatView(props: ChatViewProps) {
           providerSubagentModels,
           reportedModelSelection,
         );
+  const canOverrideServerThreadEnvMode = Boolean(
+    isServerThread &&
+    activeThread &&
+    activeMessageCount === 0 &&
+    activeThread.worktreePath === null &&
+    !workspaceLocked,
+  );
   const showComposerContextStrip =
     !embedded &&
     shouldShowComposerContextStrip({
-      isDraftHeroState,
+      isDraftHeroState:
+        isDraftHeroState || (canOverrideServerThreadEnvMode && !threadDetailLoading),
       persistInActiveThreads: settings.persistComposerContextStrip,
       hasActiveProject: activeProject !== null && !showProviderSubagentBar,
       isGitRepo,
@@ -2429,30 +2434,9 @@ export default function ChatView(props: ChatViewProps) {
       ? activePreviewMiniPlayer
       : null;
   const canvasPreview = useThreadPreviewCanvasSource(activeThreadRef, shownPreviewMiniPlayer);
-  const detailsCardThread = embedded ? null : activeThreadRef;
-  const threadPanelInlineOpen = useRightPanelStore((state) =>
-    selectThreadPanelOpen(state.threadPanelVisibilityByThreadKey, detailsCardThread, "inline"),
-  );
-  // Selects only the mode, so canvas resizes rerender the chat view only when the
-  // card switches presentation.
-  const threadPanelPresentation = useStore(
-    chatCanvasStore,
-    (state) =>
-      resolveChatCanvasModel({
-        measurements: selectCanvasMeasurements(state, rightPanelOpen),
-        detailsCardMeasurement: state.detailsCardMeasurement,
-        threadRef: detailsCardThread,
-        preview: canvasPreview,
-        detailsCardInlineOpen: threadPanelInlineOpen,
-      }).detailsCardMode,
-  );
-  const threadPanelOpen = useRightPanelStore((state) =>
-    selectThreadPanelOpen(
-      state.threadPanelVisibilityByThreadKey,
-      activeThreadRef,
-      threadPanelPresentation,
-    ),
-  );
+  const threadPanelPresentation = placement === "tab" ? "inline" : "popover";
+  const threadPanelOpen =
+    placement === "tab" ? activeRightPanelSurface?.kind === "details" : popoverOpen;
   const supportsThreadPullRequests = serverConfig !== null;
   const visiblePullRequests = visibleThreadPullRequests(
     (activeThreadShell ?? activeThread)?.pullRequests ?? [],
@@ -2594,14 +2578,20 @@ export default function ChatView(props: ChatViewProps) {
     hasActiveSubagents,
     onDiffPanelOpen,
   });
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- consumes a pending maximize request from the right panel store once the panel is open; over the chat it already fills the row, so the request is dropped there
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- desktop links request maximization before their browser replaces the default details tab
   useEffect(() => {
-    if (!rightPanelOpen) return;
+    if (embedded || !rightPanelOpen || activeRightPanelSurface?.id === "details") return;
     const requested = useRightPanelStore.getState().consumeMaximizeRequest(routeThreadRef);
     if (requested && canMaximizeRightPanel) {
       useRightPanelStore.getState().setMaximized(routeThreadRef, true);
     }
-  }, [rightPanelOpen, canMaximizeRightPanel, routeThreadRef]);
+  }, [
+    embedded,
+    rightPanelOpen,
+    activeRightPanelSurface?.id,
+    canMaximizeRightPanel,
+    routeThreadRef,
+  ]);
   const {
     closeSurface: closeRightPanelSurface,
     closeSelectedSurfaces: closeSelectedRightPanelSurfaces,
@@ -2780,13 +2770,6 @@ export default function ChatView(props: ChatViewProps) {
     draftThreadEnvMode: isLocalDraftThread ? draftThread?.envMode : undefined,
     preparingWorktree: isPreparingWorktree,
   });
-  const canOverrideServerThreadEnvMode = Boolean(
-    isServerThread &&
-    activeThread &&
-    activeMessageCount === 0 &&
-    activeThread.worktreePath === null &&
-    !workspaceLocked,
-  );
   if (
     !canOverrideServerThreadEnvMode &&
     (pendingServerThreadEnvModeEntry !== null || pendingServerThreadBranchEntry !== null)
@@ -2979,6 +2962,7 @@ export default function ChatView(props: ChatViewProps) {
     : null;
   const {
     activateRightPanelSurfaceStable,
+    addDetailsSurfaceStable,
     addDeviceSurfaceStable,
     addDiffSurfaceStable,
     addMapSurfaceStable,
@@ -3006,7 +2990,7 @@ export default function ChatView(props: ChatViewProps) {
     activeRightPanelSurface,
     serverSettings: serverConfig?.settings ?? null,
     pullRequestPanelTarget,
-    threadPanelPresentation,
+    placement,
     isServerThread,
     embedded,
     diffAvailable,
@@ -3528,6 +3512,7 @@ export default function ChatView(props: ChatViewProps) {
     if (embedded || backgroundThread || poppedOut) return;
     return window.desktopBridge?.onMenuAction((action) => {
       if (action === "rightPanel.toggle") toggleRightPanelStable();
+      else if (action === "threadPanel.toggle") toggleThreadPanelStable();
       else if (action === "rightPanel.toggleMaximized") toggleRightPanelMaximizedStable();
       else if (action === "rightPanel.close") closeActiveRightPanelSurfaceStable();
       else if (action === "thread.copyReference" && !isCommandPaletteOpen()) {
@@ -3538,6 +3523,7 @@ export default function ChatView(props: ChatViewProps) {
     embedded,
     backgroundThread,
     poppedOut,
+    toggleThreadPanelStable,
     toggleRightPanelStable,
     toggleRightPanelMaximizedStable,
     closeActiveRightPanelSurfaceStable,
@@ -4169,8 +4155,147 @@ export default function ChatView(props: ChatViewProps) {
     return embedded ? null : <NoActiveThreadState />;
   }
 
+  // The details fragment's compiler cache depends on these values instead of the whole thread.
+  const {
+    environmentId: detailsEnvironmentId,
+    id: detailsThreadId,
+    projectId: detailsProjectId,
+    worktreePath: detailsWorktreePath,
+  } = activeThread;
+  const detailsTaskList = embedded ? null : findLatestTaskList(serverProjection);
+
+  // Inline in the props, it costs most of this component its compiler cache.
+  const detailsUsage = (() => {
+    const matchingProviderThread =
+      activeProviderThread?.providerInstanceId === activeProviderInstanceId
+        ? activeProviderThread
+        : null;
+    const providerTurns =
+      serverProjection && matchingProviderThread
+        ? keptProviderTurns(serverProjection).filter(
+            (turn) => turn.providerThreadId === matchingProviderThread.id,
+          )
+        : [];
+    if (selectedProvider !== "coral") {
+      return {
+        providerInstanceId: activeProviderInstanceId,
+        model: activeUsageModel,
+        sources: serverConfig?.usageLimitSources ?? EMPTY_USAGE_LIMIT_SOURCES,
+        contextWindow: activeContextWindow,
+        providerTurns,
+      };
+    }
+    const coralSession = selectCoralSession({
+      projection: serverProjection ? { ...serverProjection, turnItems: coralTurnItems } : null,
+      visibleTurnItems: serverCompactionRows,
+      providerInstanceId: activeProviderInstanceId,
+    });
+    const coralFresh =
+      !activeEnvironmentUnavailable && (routeThreadDetailRef === null || threadStatus === "live");
+    return {
+      providerInstanceId: activeProviderInstanceId,
+      model: activeUsageModel,
+      sources: serverConfig?.usageLimitSources ?? EMPTY_USAGE_LIMIT_SOURCES,
+      contextWindow: coralSession.contextWindow,
+      providerTurns: coralSession.providerTurns,
+      providerThread: coralSession.providerThread,
+      coralFresh,
+      ...(coralCompactAvailable
+        ? {
+            coralCompact: {
+              disabled: compactDisabled,
+              run: onComposerCompactContextStable,
+            },
+          }
+        : {}),
+      coralLivePhaseInput: coralSession.otherProviderRunning
+        ? null
+        : {
+            fresh: coralFresh,
+            isWorking,
+            isSendBusy,
+            isCompacting,
+            isPreparingWorktree,
+            hasPendingApproval:
+              activePendingApproval !== null || activeThreadShell?.hasPendingApprovals === true,
+            hasPendingUserInput:
+              activePendingUserInput !== null || activeThreadShell?.hasPendingUserInput === true,
+            activeRunStatus: activeActivityRun?.status ?? null,
+            activeRunTurnEnded: activeActivityRun?.turnEnded === true,
+            providerStartingPhase: dispatchedProviderStartup?.phase ?? null,
+            providerSessionStatus: coralSession.providerSession?.status ?? null,
+            activeRunItems: coralSession.activeRunItems,
+          },
+      coralCompactionHistory: coralSession.compactionHistory,
+    };
+  })();
+  const detailsProps = embedded
+    ? null
+    : ({
+        forceNewWorktree: multipleModelSelections !== null,
+        environmentId: detailsEnvironmentId,
+        threadId: detailsThreadId,
+        projectId: detailsProjectId,
+        worktreePath: detailsWorktreePath,
+        isServerThread,
+        ...(draftId ? { draftId } : {}),
+        composerDraftTarget,
+        baseComposerDraftTarget,
+        activeProjectName: activeProject?.title,
+        activeProjectScripts: activeProject ? activeProjectScripts : undefined,
+        preferredScriptId: activeProject
+          ? (lastInvokedScriptByProjectId[activeProject.id] ?? null)
+          : null,
+        keybindings,
+        availableEditors,
+        showOpenInPicker,
+        openInShortcutEnabled: !(
+          rightPanelOpen &&
+          renderedRightPanelSurface?.kind === "file" &&
+          renderedRightPanelSurface.attachment === undefined
+        ),
+        gitCwd,
+        workspace: threadWorkspace,
+        isGitRepo,
+        offersWorkspaceModes: workspaceModesOffered,
+        envLocked: workspaceLocked,
+        machineLocked,
+        availableEnvironments: logicalProjectEnvironments,
+        autoEnvironmentLabel,
+        onAutoEnvironment:
+          draftId &&
+          !machineLocked &&
+          canAutoBalanceEnvironments &&
+          loadBalancingSettings.loadBalancingEnabled
+            ? onAutoEnvironmentStable
+            : undefined,
+        ...(canChangeEnvironment ? { onEnvironmentChange: onEnvironmentChangeStable } : {}),
+        onEnvModeChange: onEnvModeChangeStable,
+        envMode,
+        ...(canOverrideServerThreadEnvMode
+          ? {
+              activeThreadBranchOverride: activeThreadBranch,
+              onActiveThreadBranchOverrideChange: setPendingServerThreadBranch,
+            }
+          : {}),
+        startFromOrigin,
+        onStartFromOriginChange,
+        ...(canCheckoutPullRequestIntoThread
+          ? { onCheckoutPullRequestRequest: openPullRequestDialogStable }
+          : {}),
+        onComposerFocusRequest: scheduleComposerFocusStable,
+        ...(isGitRepo ? { onOpenChanges: openChangesFromThreadPanelStable } : {}),
+        onRunProjectScript: runProjectScriptStable,
+        onAddProjectScript: saveProjectScriptStable,
+        onUpdateProjectScript: updateProjectScriptStable,
+        onDeleteProjectScript: deleteProjectScriptStable,
+        usage: detailsUsage,
+        taskList: detailsTaskList,
+      } satisfies ComponentProps<typeof ThreadDetailsTabHost>);
+
   const rightPanelContent = activeThreadRef ? (
     <ThreadRightPanelSurfaceContent
+      details={detailsProps && <ThreadDetailsTabHost {...detailsProps} />}
       cartographerAvailable={serverConfig?.environment.capabilities.cartographer === true}
       surface={renderedRightPanelSurface}
       surfaces={renderedRightPanelSurfaces}
@@ -4275,15 +4400,6 @@ export default function ChatView(props: ChatViewProps) {
     onUnreadyImages: handleUnreadyDroppedImagesStable,
   });
 
-  // The details fragment's compiler cache depends on these values instead of the whole thread.
-  const {
-    environmentId: detailsEnvironmentId,
-    id: detailsThreadId,
-    projectId: detailsProjectId,
-    worktreePath: detailsWorktreePath,
-  } = activeThread;
-  const detailsTaskList = embedded ? null : findLatestTaskList(serverProjection);
-
   const content = (
     <div
       ref={setWorkspaceLayoutElement}
@@ -4385,7 +4501,7 @@ export default function ChatView(props: ChatViewProps) {
             }}
             store={chatCanvasStore}
             rightPanelOpen={rightPanelOpen}
-            threadRef={detailsCardThread}
+            threadRef={null}
             preview={canvasPreview}
             detailsCardTopInset={isThreadFindActive ? THREAD_FIND_BAR_RESERVED_HEIGHT : 0}
             composerOverlayElement={isDraftHeroState ? null : composerOverlayElement}
@@ -4964,142 +5080,21 @@ export default function ChatView(props: ChatViewProps) {
                   onConfirm={handleSwitchCheckoutToThreadStable}
                 />
 
-                <ThreadDetailsPanelHost
-                  anchor={threadPanelPopoverAnchorRef}
-                  handle={threadPanelPopoverHandle}
-                  forceNewWorktree={multipleModelSelections !== null}
-                  environmentId={detailsEnvironmentId}
-                  threadId={detailsThreadId}
-                  projectId={detailsProjectId}
-                  worktreePath={detailsWorktreePath}
-                  isServerThread={isServerThread}
-                  {...(draftId ? { draftId } : {})}
-                  composerDraftTarget={composerDraftTarget}
-                  baseComposerDraftTarget={baseComposerDraftTarget}
-                  activeProjectName={activeProject?.title}
-                  activeProjectScripts={activeProject ? activeProjectScripts : undefined}
-                  preferredScriptId={
-                    activeProject ? (lastInvokedScriptByProjectId[activeProject.id] ?? null) : null
-                  }
-                  keybindings={keybindings}
-                  availableEditors={availableEditors}
-                  showOpenInPicker={showOpenInPicker}
-                  openInShortcutEnabled={
-                    !(
-                      rightPanelOpen &&
-                      renderedRightPanelSurface?.kind === "file" &&
-                      renderedRightPanelSurface.attachment === undefined
-                    )
-                  }
-                  gitCwd={gitCwd}
-                  workspace={threadWorkspace}
-                  isGitRepo={isGitRepo}
-                  offersWorkspaceModes={workspaceModesOffered}
-                  envLocked={workspaceLocked}
-                  machineLocked={machineLocked}
-                  availableEnvironments={logicalProjectEnvironments}
-                  autoEnvironmentLabel={autoEnvironmentLabel}
-                  onAutoEnvironment={
-                    draftId &&
-                    !machineLocked &&
-                    canAutoBalanceEnvironments &&
-                    loadBalancingSettings.loadBalancingEnabled
-                      ? onAutoEnvironmentStable
-                      : undefined
-                  }
-                  {...(canChangeEnvironment
-                    ? { onEnvironmentChange: onEnvironmentChangeStable }
-                    : {})}
-                  onEnvModeChange={onEnvModeChangeStable}
-                  envMode={envMode}
-                  {...(canOverrideServerThreadEnvMode
-                    ? {
-                        activeThreadBranchOverride: activeThreadBranch,
-                        onActiveThreadBranchOverrideChange: setPendingServerThreadBranch,
-                      }
-                    : {})}
-                  startFromOrigin={startFromOrigin}
-                  onStartFromOriginChange={onStartFromOriginChange}
-                  {...(canCheckoutPullRequestIntoThread
-                    ? { onCheckoutPullRequestRequest: openPullRequestDialogStable }
-                    : {})}
-                  onComposerFocusRequest={scheduleComposerFocusStable}
-                  {...(isGitRepo ? { onOpenChanges: openChangesFromThreadPanelStable } : {})}
-                  onRunProjectScript={runProjectScriptStable}
-                  onAddProjectScript={saveProjectScriptStable}
-                  onUpdateProjectScript={updateProjectScriptStable}
-                  onDeleteProjectScript={deleteProjectScriptStable}
-                  usage={(() => {
-                    const matchingProviderThread =
-                      activeProviderThread?.providerInstanceId === activeProviderInstanceId
-                        ? activeProviderThread
-                        : null;
-                    const providerTurns =
-                      serverProjection && matchingProviderThread
-                        ? keptProviderTurns(serverProjection).filter(
-                            (turn) => turn.providerThreadId === matchingProviderThread.id,
-                          )
-                        : [];
-                    if (selectedProvider !== "coral") {
-                      return {
-                        providerInstanceId: activeProviderInstanceId,
-                        model: activeUsageModel,
-                        sources: serverConfig?.usageLimitSources ?? EMPTY_USAGE_LIMIT_SOURCES,
-                        contextWindow: activeContextWindow,
-                        providerTurns,
-                      };
-                    }
-                    const coralSession = selectCoralSession({
-                      projection: serverProjection
-                        ? { ...serverProjection, turnItems: coralTurnItems }
-                        : null,
-                      visibleTurnItems: serverCompactionRows,
-                      providerInstanceId: activeProviderInstanceId,
-                    });
-                    const coralFresh =
-                      !activeEnvironmentUnavailable &&
-                      (routeThreadDetailRef === null || threadStatus === "live");
-                    return {
-                      providerInstanceId: activeProviderInstanceId,
-                      model: activeUsageModel,
-                      sources: serverConfig?.usageLimitSources ?? EMPTY_USAGE_LIMIT_SOURCES,
-                      contextWindow: coralSession.contextWindow,
-                      providerTurns: coralSession.providerTurns,
-                      providerThread: coralSession.providerThread,
-                      coralFresh,
-                      ...(coralCompactAvailable
-                        ? {
-                            coralCompact: {
-                              disabled: compactDisabled,
-                              run: onComposerCompactContextStable,
-                            },
-                          }
-                        : {}),
-                      coralLivePhaseInput: coralSession.otherProviderRunning
-                        ? null
-                        : {
-                            fresh: coralFresh,
-                            isWorking,
-                            isSendBusy,
-                            isCompacting,
-                            isPreparingWorktree,
-                            hasPendingApproval:
-                              activePendingApproval !== null ||
-                              activeThreadShell?.hasPendingApprovals === true,
-                            hasPendingUserInput:
-                              activePendingUserInput !== null ||
-                              activeThreadShell?.hasPendingUserInput === true,
-                            activeRunStatus: activeActivityRun?.status ?? null,
-                            activeRunTurnEnded: activeActivityRun?.turnEnded === true,
-                            providerStartingPhase: dispatchedProviderStartup?.phase ?? null,
-                            providerSessionStatus: coralSession.providerSession?.status ?? null,
-                            activeRunItems: coralSession.activeRunItems,
-                          },
-                      coralCompactionHistory: coralSession.compactionHistory,
-                    };
-                  })()}
-                  taskList={detailsTaskList}
-                />
+                {isLocalDraftThread && activeThreadRef ? (
+                  <DraftBranchSync
+                    gitCwd={gitCwd}
+                    threadRef={activeThreadRef}
+                    draftId={draftId ?? undefined}
+                  />
+                ) : null}
+                {detailsProps && (
+                  <ThreadDetailsPanelHost
+                    {...detailsProps}
+                    anchor={threadPanelPopoverAnchorRef}
+                    handle={threadPanelPopoverHandle}
+                    placement={placement}
+                  />
+                )}
 
                 <PullRequestThreadDialogHost
                   threadKey={activeThreadKey}
@@ -5140,10 +5135,7 @@ export default function ChatView(props: ChatViewProps) {
           threadRef={activeThreadRef}
           sheet={shouldUsePlanSidebarSheet}
           workspaceLayoutElement={workspaceLayoutElement}
-          // `undefined` selects the hook's single app-wide key.
-          widthStorageKey={
-            settings.sharedPanelWidth ? undefined : `t3code:preview-panel-width:${activeThreadKey}`
-          }
+          sharedPanelWidth={settings.sharedPanelWidth}
           sheetAnimationDurationMs={panelAnimationsActive ? panelAnimationDurationMs : 0}
           onCloseSheet={closePreviewPanelStable}
           open={rightPanelOpen}
@@ -5202,6 +5194,7 @@ export default function ChatView(props: ChatViewProps) {
           onAddBrowserInProfile={createBrowserSurfaceStable}
           onDuplicateBrowser={duplicateBrowserSurfaceStable}
           onAddTerminal={addTerminalSurfaceStable}
+          onAddDetails={placement === "tab" ? addDetailsSurfaceStable : undefined}
           onAddDiff={addDiffSurfaceStable}
           onAddMap={
             isServerThread &&

@@ -233,7 +233,7 @@ export function AppearanceSettingsPanel() {
 
         <SettingsRow
           {...searchableSetting("shared-panel-width")}
-          description={gt`Use one right panel width in every thread. When off, each thread keeps its own width.`}
+          description={gt`Use the same right panel widths in every thread. When off, each thread keeps its own.`}
           resetAction={
             settings.sharedPanelWidth !== DEFAULT_UNIFIED_SETTINGS.sharedPanelWidth ? (
               <SettingResetButton

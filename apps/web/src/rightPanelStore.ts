@@ -9,6 +9,7 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
 import { useClosedViewStore } from "./closedViewStore";
+import { readRightPanelLayout } from "./hooks/useRightPanelSheetLayout";
 import { createTabMergedStorage } from "./lib/storage";
 import type { LinkedThreadTarget } from "@456code/client-runtime/linked-thread";
 import { sourceControlClients } from "@456code/client-runtime/source-control-clients";
@@ -18,9 +19,11 @@ import {
   type LinkedThreadSurface,
 } from "./linkedThreadSurface";
 import type { ThreadPanelPresentation } from "./rightPanelLayout";
+import { threadPopoutWindow } from "./threadPopoutStore";
 import type { ChatFileAttachment } from "./types";
 
 const RIGHT_PANEL_KINDS = [
+  "details",
   "cartographer-map",
   "cartographer-impact",
   "diff",
@@ -50,6 +53,7 @@ export interface DeviceTabTarget {
 }
 
 export type RightPanelSurface =
+  | { id: "details"; kind: "details" }
   | { id: "cartographer-map"; kind: "cartographer-map" }
   | { id: "cartographer-impact"; kind: "cartographer-impact" }
   | { id: `browser:${string}`; kind: "preview"; resourceId: string }
@@ -303,7 +307,11 @@ interface RightPanelStoreState {
   show: (ref: ScopedThreadRef) => void;
   close: (ref: ScopedThreadRef) => void;
   setMaximized: (ref: ScopedThreadRef, maximized: boolean) => void;
-  toggleVisibility: (ref: ScopedThreadRef, inPopout?: boolean) => void;
+  showDefaultDetails: (ref: ScopedThreadRef) => void;
+  toggleVisibility: (
+    ref: ScopedThreadRef,
+    hidden?: { conversations: boolean; details: boolean },
+  ) => void;
   setThreadPanelOpen: (
     ref: ScopedThreadRef,
     presentation: ThreadPanelPresentation,
@@ -324,6 +332,32 @@ const EMPTY_THREAD_STATE: ThreadRightPanelState = {
   surfaces: [],
 };
 
+export const DEFAULT_DETAILS_PANEL_STATE: ThreadRightPanelState = {
+  isOpen: true,
+  activeSurfaceId: "details",
+  surfaces: [{ id: "details", kind: "details" }],
+};
+
+function hasPanelMetadata(state: ThreadRightPanelState) {
+  return (
+    state.maximized ||
+    state.proactiveDiffTurnId !== undefined ||
+    state.proactiveSubagentsKey !== undefined ||
+    state.proactivePullRequestsKey !== undefined ||
+    state.dismissedDeviceSurfaceIds !== undefined
+  );
+}
+
+/**
+ * The default Details is derived again on the next load, so it is saved as the untouched panel it
+ * came from. A visit then writes nothing, and cannot replace tabs another window saved meanwhile.
+ */
+function withoutDefaultDetails(state: ThreadRightPanelState): ThreadRightPanelState | null {
+  if (!state.isOpen || state.activeSurfaceId !== "details" || state.surfaces.length !== 1)
+    return state;
+  return hasPanelMetadata(state) ? { ...state, ...EMPTY_THREAD_STATE } : null;
+}
+
 const DEFAULT_THREAD_PANEL_VISIBILITY: ThreadPanelVisibility = {
   inlineOpen: true,
   popoverOpen: false,
@@ -336,6 +370,8 @@ const singletonSurface = (
   >,
 ): RightPanelSurface => {
   switch (kind) {
+    case "details":
+      return { id: "details", kind };
     case "cartographer-map":
       return { id: "cartographer-map", kind };
     case "cartographer-impact":
@@ -574,15 +610,6 @@ const updateThread = (
       threadKey,
       (visibility) => (visibility.popoverOpen ? { ...visibility, popoverOpen: false } : visibility),
     );
-  } else if (current.isOpen && !next.isOpen) {
-    threadPanelVisibilityByThreadKey = updateThreadPanelVisibilityMap(
-      threadPanelVisibilityByThreadKey,
-      threadKey,
-      (visibility) =>
-        visibility.popoverOpen && !visibility.inlineOpen
-          ? { ...visibility, inlineOpen: true }
-          : visibility,
-    );
   }
 
   return { byThreadKey, threadPanelVisibilityByThreadKey };
@@ -595,6 +622,44 @@ const automaticUpdate = (
 ): Partial<RightPanelStoreState> => ({
   ...updateThread(state, threadKey, updater),
 });
+
+/** Whether the window that shows the thread has room for Details beside the chat. */
+const fitsDetailsTab = (threadKey: string) => {
+  const ref = parseScopedThreadKey(threadKey);
+  return (
+    ref !== null &&
+    typeof window !== "undefined" &&
+    readRightPanelLayout(threadPopoutWindow(ref) ?? window) === "beside"
+  );
+};
+
+/** A Git dialog opened from Details unmounts with it, so an automatic tab must join behind it. */
+const detailsDialogOpen = (current: ThreadRightPanelState, ref: ScopedThreadRef) =>
+  current.isOpen &&
+  current.activeSurfaceId === "details" &&
+  typeof window !== "undefined" &&
+  (threadPopoutWindow(ref) ?? window).document.querySelector(
+    '[data-slot="dialog-popup"]:not([data-app-modal])',
+  ) !== null;
+
+/** Whether the thread's right side is untouched: nothing open, saved or dismissed. */
+const offersDefaultDetails = (state: RightPanelStoreData, ref: ScopedThreadRef) => {
+  const threadKey = scopedThreadKey(ref);
+  const current = state.byThreadKey[threadKey] ?? EMPTY_THREAD_STATE;
+  return (
+    !current.isOpen &&
+    current.surfaces.length === 0 &&
+    state.threadPanelVisibilityByThreadKey[threadKey]?.inlineOpen !== false &&
+    !isPullRequestsPanelKey(threadKey)
+  );
+};
+
+const withDefaultDetails = (current: ThreadRightPanelState): ThreadRightPanelState => {
+  const { maximized: _maximized, ...rest } = current;
+  return hasPanelMetadata(rest)
+    ? { ...rest, ...DEFAULT_DETAILS_PANEL_STATE }
+    : DEFAULT_DETAILS_PANEL_STATE;
+};
 
 // A side chat pane has no panel of its own, so its panel actions open in its parent's panel.
 const panelHosts = new Map<string, ScopedThreadRef>();
@@ -700,15 +765,31 @@ const userActionOnThread = (
   ) {
     openedPanelPage = panelPages.get(threadKey);
   }
-  const threadPanelVisibilityByThreadKey =
-    nextThread.isOpen && !closesView
-      ? updateThreadPanelVisibilityMap(
-          updated.threadPanelVisibilityByThreadKey,
-          threadKey,
-          (visibility) =>
-            visibility.popoverOpen ? { ...visibility, popoverOpen: false } : visibility,
-        )
-      : updated.threadPanelVisibilityByThreadKey;
+  const hadDetails =
+    state.byThreadKey[threadKey]?.surfaces.some((surface) => surface.kind === "details") ?? false;
+  const hasDetails = nextThread.surfaces.some((surface) => surface.kind === "details");
+  // Hiding the right side with nothing left in it must not bring the default Details up instead.
+  // A narrow window shows no default, so there this says nothing about Details.
+  const hidEmpty =
+    state.byThreadKey[threadKey]?.isOpen === true &&
+    !nextThread.isOpen &&
+    nextThread.surfaces.length === 0 &&
+    !isPullRequestsPanelKey(threadKey) &&
+    fitsDetailsTab(threadKey);
+  const threadPanelVisibilityByThreadKey = updateThreadPanelVisibilityMap(
+    updated.threadPanelVisibilityByThreadKey,
+    threadKey,
+    (visibility) => {
+      const inlineOpen =
+        hadDetails !== hasDetails && (closesView || hasDetails)
+          ? hasDetails
+          : visibility.inlineOpen && !hidEmpty;
+      const popoverOpen = visibility.popoverOpen && (!nextThread.isOpen || closesView);
+      return inlineOpen === visibility.inlineOpen && popoverOpen === visibility.popoverOpen
+        ? visibility
+        : { inlineOpen, popoverOpen };
+    },
+  );
   return {
     byThreadKey: updated.byThreadKey,
     threadPanelVisibilityByThreadKey,
@@ -727,6 +808,22 @@ const userActionOnThread = (
   };
 };
 
+/** Tabs that can take over from a closed one. Details only when alone: a narrow window hides it. */
+const takeoverSurfaces = (surfaces: ReadonlyArray<RightPanelSurface>) => {
+  const others = surfaces.filter((surface) => surface.kind !== "details");
+  return others.length > 0 ? others : surfaces;
+};
+
+/** Details never takes over maximized: a short list would cover the chat. */
+const handedOver = (
+  before: ThreadRightPanelState,
+  after: ThreadRightPanelState,
+): ThreadRightPanelState => {
+  if (after.activeSurfaceId !== "details" || before.activeSurfaceId === "details") return after;
+  const { maximized: _maximized, ...rest } = after;
+  return rest;
+};
+
 const withoutSurfaces = (
   current: ThreadRightPanelState,
   closing: ReadonlySet<string>,
@@ -736,17 +833,18 @@ const withoutSurfaces = (
   let activeSurfaceId = current.activeSurfaceId;
   if (activeSurfaceId !== null && closing.has(activeSurfaceId)) {
     const activeIndex = current.surfaces.findIndex((surface) => surface.id === activeSurfaceId);
+    const candidates = takeoverSurfaces(surfaces);
     const fallbackIndex = current.surfaces
       .slice(0, activeIndex)
-      .filter((surface) => !closing.has(surface.id)).length;
-    activeSurfaceId = surfaces[Math.min(fallbackIndex, surfaces.length - 1)]?.id ?? null;
+      .filter((surface) => candidates.includes(surface)).length;
+    activeSurfaceId = candidates[Math.min(fallbackIndex, candidates.length - 1)]?.id ?? null;
   }
-  return {
+  return handedOver(current, {
     ...current,
     isOpen: surfaces.length > 0 && current.isOpen,
     surfaces,
     activeSurfaceId,
-  };
+  });
 };
 
 const withoutTerminal = (
@@ -759,18 +857,7 @@ const withoutTerminal = (
   );
   if (!surface || surface.kind !== "terminal") return current;
   const terminalIds = surface.terminalIds.filter((id) => id !== terminalId);
-  if (terminalIds.length === 0) {
-    const index = current.surfaces.findIndex((entry) => entry.id === surfaceId);
-    const surfaces = current.surfaces.filter((entry) => entry.id !== surfaceId);
-    const fallback = surfaces[Math.min(index, surfaces.length - 1)] ?? null;
-    return {
-      ...current,
-      isOpen: surfaces.length > 0 && current.isOpen,
-      surfaces,
-      activeSurfaceId:
-        current.activeSurfaceId === surfaceId ? (fallback?.id ?? null) : current.activeSurfaceId,
-    };
-  }
+  if (terminalIds.length === 0) return withoutSurfaces(current, new Set([surfaceId]));
   return {
     ...current,
     surfaces: current.surfaces.map((entry) =>
@@ -1110,7 +1197,9 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
               !pullRequestActive;
             // Record the offer even when refused, so a revisit does not retry this turn.
             return automaticUpdate(state, threadKey, (thread) => ({
-              ...(opened ? upsertSurface(thread, singletonSurface("diff")) : thread),
+              ...(opened
+                ? upsertSurface(thread, singletonSurface("diff"), !detailsDialogOpen(thread, ref))
+                : thread),
               proactiveDiffTurnId: request.turnId,
             }));
           }
@@ -1134,10 +1223,11 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
                 expectedUserActionRevision && !alreadyInSurfaces;
             // Activating would unmount a side thread's composer mid-keystroke, so the tab joins behind it.
             const activate =
-              request.activeThreadYields === true ||
-              !current.isOpen ||
-              current.surfaces.find((entry) => entry.id === current.activeSurfaceId)?.kind !==
-                "thread";
+              !detailsDialogOpen(current, ref) &&
+              (request.activeThreadYields === true ||
+                !current.isOpen ||
+                current.surfaces.find((entry) => entry.id === current.activeSurfaceId)?.kind !==
+                  "thread");
             // Record the union of offered ids even when refused, so an omitted child shrinking the key does not reopen.
             return automaticUpdate(state, threadKey, (thread) => ({
               ...(opened ? upsertSurface(thread, singletonSurface("subagents"), activate) : thread),
@@ -1156,7 +1246,7 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
             request.kind === "pull-requests" ? { id: request.id, kind: request.kind } : request;
           // Record the offer even when refused, so a revisit does not reopen a closed tab.
           return automaticUpdate(state, threadKey, (thread) => ({
-            ...(opened ? upsertSurface(thread, surface) : thread),
+            ...(opened ? upsertSurface(thread, surface, !detailsDialogOpen(thread, ref)) : thread),
             proactivePullRequestsKey: offerKey,
           }));
         });
@@ -1174,9 +1264,11 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
         ),
       openDevice: (ref, target, automatic = false) =>
         set((state) =>
-          (automatic ? automaticUpdate : userAction)(state, scopedThreadKey(ref), (current) => {
+          (automatic ? automaticUpdate : userAction)(state, scopedThreadKey(ref), (stored) => {
             const id = deviceSurfaceId(target);
-            if (automatic && current.dismissedDeviceSurfaceIds?.includes(id)) return current;
+            if (automatic && stored.dismissedDeviceSurfaceIds?.includes(id)) return stored;
+            const current =
+              automatic && offersDefaultDetails(state, ref) ? withDefaultDetails(stored) : stored;
             const surface: RightPanelSurface = { id, kind: "device", target };
             const existing = current.surfaces.find((entry) => entry.id === id);
             const surfaces = existing
@@ -1191,6 +1283,7 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
                 ),
               },
               existing ?? surface,
+              !automatic || !detailsDialogOpen(current, ref),
             );
           }),
         ),
@@ -1504,7 +1597,9 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
         ),
       revealSurface: (ref, surfaceId) =>
         set((state) =>
-          automaticUpdate(state, scopedThreadKey(ref), (current) => activated(current, surfaceId)),
+          automaticUpdate(state, scopedThreadKey(ref), (current) =>
+            detailsDialogOpen(current, ref) ? current : activated(current, surfaceId),
+          ),
         ),
       closeSurface: (ref, surfaceId) => get().closeSurfaces(ref, [surfaceId]),
       closeSurfaces: (ref, surfaceIds) => {
@@ -1585,7 +1680,12 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
         ),
       reconcileBrowserSurfaces: (ref, tabIds, hiddenTabIds, openerTabIds) => {
         const state = get();
-        const next = automaticUpdate(state, scopedThreadKey(ref), (current) => {
+        const next = automaticUpdate(state, scopedThreadKey(ref), (stored) => {
+          // A browser an agent opens before the thread is visited joins the default Details.
+          const current =
+            tabIds.some((tabId) => !hiddenTabIds?.has(tabId)) && offersDefaultDetails(state, ref)
+              ? withDefaultDetails(stored)
+              : stored;
           const validIds = new Set(tabIds.map((tabId) => `browser:${tabId}`));
           const kept = current.surfaces.filter(
             (surface) =>
@@ -1599,8 +1699,10 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
           if (
             kept.length === current.surfaces.length &&
             added.length === 0 &&
-            (current.surfaces.length === 0
-              ? current.activeSurfaceId === null
+            // the launcher can be open with a hidden details tab still saved
+            (current.activeSurfaceId === null
+              ? current.surfaces.length === 0 ||
+                current.surfaces.some((surface) => surface.kind === "details")
               : current.surfaces.some((surface) => surface.id === current.activeSurfaceId))
           ) {
             return current;
@@ -1625,14 +1727,14 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
           const closedLastSessionTab =
             surfaces.length === 0 &&
             current.surfaces.some((surface) => surface.kind === "preview" && surface.resourceId);
-          return {
+          return handedOver(current, {
             ...current,
             isOpen: closedLastSessionTab ? false : current.isOpen,
             surfaces,
             activeSurfaceId: activeStillExists
               ? current.activeSurfaceId
-              : (fallbackBrowser?.id ?? surfaces[0]?.id ?? null),
-          };
+              : (fallbackBrowser?.id ?? takeoverSurfaces(surfaces)[0]?.id ?? null),
+          });
         });
         if (next.byThreadKey !== state.byThreadKey) set(next);
       },
@@ -1649,14 +1751,14 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
           const activeStillExists = surfaces.some(
             (surface) => surface.id === current.activeSurfaceId,
           );
-          return {
+          return handedOver(current, {
             ...current,
             isOpen: surfaces.length > 0 ? current.isOpen : false,
             surfaces,
             activeSurfaceId: activeStillExists
               ? current.activeSurfaceId
-              : (surfaces.at(-1)?.id ?? null),
-          };
+              : (takeoverSurfaces(surfaces).at(-1)?.id ?? null),
+          });
         });
         if (next.byThreadKey !== state.byThreadKey) set(next);
       },
@@ -1717,43 +1819,48 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
             return maximized ? { ...rest, maximized: true } : rest;
           }),
         ),
-      toggleVisibility: (ref, inPopout) =>
+      showDefaultDetails: (ref) => {
+        const state = get();
+        if (offersDefaultDetails(state, ref))
+          set(automaticUpdate(state, scopedThreadKey(ref), withDefaultDetails));
+      },
+      toggleVisibility: (ref, hidden) =>
         set((state) =>
           userAction(state, scopedThreadKey(ref), (current) => {
-            // With only hidden tabs, explicitly opening the panel shows the launcher.
+            const shown = hidden?.conversations ? withoutConversationSurfaces(current) : current;
             if (
-              inPopout &&
               current.activeSurfaceId !== null &&
-              current.surfaces.every(isConversationSurface)
+              (shown.activeSurfaceId === null ||
+                (hidden?.details && shown.activeSurfaceId === "details"))
             ) {
+              const first = shown.surfaces.find((surface) => surface.kind !== "details");
+              if (first) return { ...current, isOpen: true, activeSurfaceId: first.id };
+              // With only hidden tabs, explicitly opening the panel shows the launcher.
               const { maximized: _maximized, ...rest } = current;
               return { ...rest, isOpen: true, activeSurfaceId: null };
             }
             return { ...current, isOpen: !current.isOpen };
           }),
         ),
-      setThreadPanelOpen: (ref, presentation, open) =>
-        set((state) => ({
-          threadPanelVisibilityByThreadKey: updateThreadPanelVisibilityMap(
-            state.threadPanelVisibilityByThreadKey,
-            scopedThreadKey(ref),
-            (visibility) => {
-              const key = presentation === "inline" ? "inlineOpen" : "popoverOpen";
-              return visibility[key] === open ? visibility : { ...visibility, [key]: open };
-            },
-          ),
-        })),
-      toggleThreadPanel: (ref, presentation) =>
+      setThreadPanelOpen: (ref, presentation, open) => {
+        if (presentation !== "popover") return;
         set((state) => ({
           threadPanelVisibilityByThreadKey: updateThreadPanelVisibilityMap(
             state.threadPanelVisibilityByThreadKey,
             scopedThreadKey(ref),
             (visibility) =>
-              presentation === "inline"
-                ? { ...visibility, inlineOpen: !visibility.inlineOpen }
-                : { ...visibility, popoverOpen: !visibility.popoverOpen },
+              visibility.popoverOpen === open ? visibility : { ...visibility, popoverOpen: open },
           ),
-        })),
+        }));
+      },
+      toggleThreadPanel: (ref, presentation) => {
+        const state = get();
+        state.setThreadPanelOpen(
+          ref,
+          presentation,
+          !selectThreadPanelOpen(state.threadPanelVisibilityByThreadKey, ref, presentation),
+        );
+      },
       removeThread: (ref) => {
         const threadKey = scopedThreadKey(ref);
         rightPanelStorage.forget(threadKey);
@@ -1792,16 +1899,14 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
       storage: rightPanelStorage,
       partialize: (state) => ({
         byThreadKey: Object.fromEntries(
-          Object.entries(state.byThreadKey).flatMap(([threadKey, threadState]) =>
-            isPullRequestsPanelKey(threadKey)
+          Object.entries(state.byThreadKey).flatMap(([threadKey, threadState]) => {
+            const saved = isPullRequestsPanelKey(threadKey)
+              ? null
+              : withoutDefaultDetails(threadState);
+            return saved === null
               ? []
-              : [
-                  [
-                    threadKey,
-                    { ...threadState, surfaces: threadState.surfaces.map(withoutReveal) },
-                  ],
-                ],
-          ),
+              : [[threadKey, { ...saved, surfaces: saved.surfaces.map(withoutReveal) }]];
+          }),
         ),
         threadPanelVisibilityByThreadKey: Object.fromEntries(
           Object.entries(state.threadPanelVisibilityByThreadKey).flatMap(
@@ -1879,7 +1984,7 @@ export function withoutConversationSurfaces(state: ThreadRightPanelState): Threa
   ) {
     return { ...state, surfaces };
   }
-  const fallback = surfaces[0];
+  const fallback = takeoverSurfaces(surfaces)[0];
   return fallback ? { ...state, surfaces, activeSurfaceId: fallback.id } : EMPTY_THREAD_STATE;
 }
 
@@ -1892,7 +1997,11 @@ export function selectThreadRightPanelState(
 }
 
 export function isRightPanelOpen(ref: ScopedThreadRef | null): boolean {
-  return selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, ref).isOpen;
+  const panel = selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, ref);
+  return (
+    panel.isOpen &&
+    (panel.activeSurfaceId !== "details" || readRightPanelLayout(window) === "beside")
+  );
 }
 
 function selectThreadPanelVisibility(

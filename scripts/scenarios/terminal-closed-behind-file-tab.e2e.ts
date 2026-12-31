@@ -15,8 +15,8 @@ test(
     const thread = await t3.thread({ project, title: "Shared terminals", messages: ["Start"] });
     const threadId = ThreadId.make(thread.threadId);
     await t3.open(thread);
-    await screen.getByRole("button", "Toggle right panel", { exact: true }).tap();
-    await screen.getByRole("button", "Terminal T", { exact: true }).tap();
+    await screen.getByRole("button", "Add panel surface").tap();
+    await screen.getByRole("menuitem", /^Terminal/).tap();
     const input = browser
       .locator('[data-terminal-owner="right-panel"]')
       .getByRole("textbox", "Terminal input");

@@ -81,6 +81,7 @@ import {
   RotateCcwIcon,
   SearchCheckIcon,
   SettingsIcon,
+  SquareMenuIcon,
   MonitorIcon,
   PinIcon,
   PinOffIcon,
@@ -295,7 +296,9 @@ import { readPullRequestListPreferences } from "~/components/pullRequest/pullReq
 import { readIssueListPreferences } from "~/components/issue/issueListPreferences";
 import { IssueGlyph } from "~/components/issue/issuePresentation";
 import { threadRecentUse } from "@456code/shared/paletteSearch";
+import { openThreadDetails } from "../fincke/details-placement";
 import { toggleSidebarView } from "../fincke/sidebarView";
+import { threadPopoutWindow } from "../threadPopoutStore";
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";
 
 const EMPTY_BROWSE_ENTRIES: FilesystemBrowseResult["entries"] = [];
@@ -1766,6 +1769,25 @@ function OpenCommandPaletteDialog(props: {
       icon: <PullRequestGlyph.link className={ITEM_ICON_CLASS} />,
       run: async () => {
         useRightPanelStore.getState().open(threadRef, "pull-requests");
+      },
+    });
+  }
+
+  if (
+    referencePanelRef !== null &&
+    activeCopyProject &&
+    pathname !== "/pull-requests" &&
+    pathname !== "/issues"
+  ) {
+    actionItems.push({
+      kind: "action",
+      value: "action:open-thread-details",
+      searchTerms: ["details", "thread", "branch", "git", "workspace", "servers", "panel"],
+      title: gt`Show details`,
+      icon: <SquareMenuIcon className={ITEM_ICON_CLASS} />,
+      shortcutCommand: "threadPanel.toggle",
+      run: async () => {
+        openThreadDetails(referencePanelRef, threadPopoutWindow(referencePanelRef) ?? window);
       },
     });
   }

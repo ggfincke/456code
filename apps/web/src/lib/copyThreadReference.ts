@@ -318,6 +318,7 @@ export function resolveActiveReferenceCopyTarget(
         return threadCopyTarget(threadChipCopyTarget(ref, title, resolve), resolve);
       }
       case "pull-requests":
+      case "details":
       case "subagents":
       case "device":
       case "terminal":

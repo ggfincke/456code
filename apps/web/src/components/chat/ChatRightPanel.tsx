@@ -1,4 +1,5 @@
 import type { ScopedThreadRef } from "@456code/contracts/environment";
+import { scopedThreadKey } from "@456code/client-runtime/environment";
 import { previewRuntimeTabId } from "../../browser/previewRuntimeTabId";
 import { CHAT_COLUMN_MIN_WIDTH } from "../../fincke/panel-layout";
 import { usePreviewPanelInlineSize } from "../../hooks/usePreviewPanelInlineSize";
@@ -21,7 +22,7 @@ type ChatRightPanelProps = Omit<
   /** Fills the row, over the chat column. */
   readonly maximized: boolean;
   readonly workspaceLayoutElement: HTMLElement | null;
-  readonly widthStorageKey: string | undefined;
+  readonly sharedPanelWidth: boolean;
   readonly sheetAnimationDurationMs: number;
   readonly onCloseSheet: () => void;
 };
@@ -36,17 +37,20 @@ export function ChatRightPanel(props: ChatRightPanelProps) {
     threadRef,
     sheet,
     workspaceLayoutElement,
-    widthStorageKey,
+    sharedPanelWidth,
     sheetAnimationDurationMs,
     onCloseSheet,
     maximized,
     layoutControls,
     ...tabs
   } = props;
+  const details = tabs.activeSurfaceId === "details";
+  const widthKey = details ? "456code:details-panel-width" : "t3code:preview-panel-width";
   const inlineSize = usePreviewPanelInlineSize({
     container: workspaceLayoutElement,
     columnMinWidth: CHAT_COLUMN_MIN_WIDTH,
-    widthStorageKey,
+    widthStorageKey: sharedPanelWidth ? widthKey : `${widthKey}:${scopedThreadKey(threadRef)}`,
+    defaultWidth: details ? 380 : undefined,
   });
   const previewState = useThreadPreviewState(threadRef);
   const resolvePreviewRuntimeTabId = (tabId: string) =>

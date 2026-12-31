@@ -13,7 +13,7 @@ import type {
   ThreadPullRequestLink,
 } from "@456code/contracts/threadPullRequest";
 import { scopedThreadKey } from "@456code/client-runtime/environment";
-import { lazy, Suspense, useState } from "react";
+import { lazy, type ReactNode, Suspense, useState } from "react";
 import { LinkedThreadPane } from "./LinkedThreadPane";
 import SideThreadPane from "./SideThreadPane";
 import { ThreadSubagentsPanel } from "./ThreadSubagentsPanel";
@@ -82,6 +82,7 @@ interface RightPanelFileProps {
 }
 
 interface RightPanelSurfaceContentProps {
+  readonly details: ReactNode;
   readonly cartographerAvailable?: boolean;
   readonly surface: RightPanelSurface | null;
   /** Every open tab of this panel; a kept document leaves when its tab closes. */
@@ -257,6 +258,8 @@ function SelectedSurface(props: RightPanelSurfaceContentProps) {
   const gt = useGT();
   if (surface === null) return null;
   switch (surface.kind) {
+    case "details":
+      return props.details;
     case "cartographer-map":
     case "cartographer-impact":
       return (

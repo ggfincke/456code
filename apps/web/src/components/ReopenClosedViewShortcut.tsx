@@ -17,6 +17,7 @@ import { isCommandPaletteOpen } from "../commandPaletteBus";
 import { useClosedViewStore } from "../closedViewStore";
 import { useComposerDraftStore } from "../composerDraftStore";
 import { environmentCatalog } from "../connection/catalog";
+import { shownPanelStateFor } from "../fincke/details-placement";
 import { effectiveShortcutsForCommand, resolveShortcutCommand } from "../keybindings";
 import { isEditableFocused } from "../lib/editableFocus";
 import { onNavigationBlocked } from "../lib/navigationBlockers";
@@ -30,17 +31,18 @@ import {
   reopenClosedView,
 } from "../reopenClosedView";
 import {
+  isRightPanelOpen,
   ISSUES_PANEL_REF,
   PULL_REQUESTS_PANEL_REF,
   selectActiveRightPanel,
   selectSelectedRightPanelSurface,
-  selectThreadRightPanelState,
+  selectThreadPanelOpen,
   useRightPanelStore,
 } from "../rightPanelStore";
 import { blockConfirmationShortcut } from "../shortcuts/dispatcher";
 import { serverEnvironment } from "../state/server";
 import { appAtomRegistry } from "../rpc/atomRegistry";
-import { usePagePanelRef } from "../state/pagePanel";
+import { readPagePanelRef } from "../state/pagePanel";
 import { readProject, readThreadShell } from "../state/entities";
 import { previewEnvironment } from "../state/preview";
 import { primaryServerKeybindingsAtom } from "../state/server";
@@ -53,6 +55,7 @@ import {
   buildThreadRouteParams,
   resolveThreadRouteTarget,
 } from "../threadRoutes";
+import { threadPopoutWindow } from "../threadPopoutStore";
 import { toastManager } from "./ui/toast";
 import { readIssueListPreferences } from "./issue/issueListPreferences";
 import { readPullRequestListPreferences } from "./pullRequest/pullRequestListPreferences";
@@ -72,6 +75,7 @@ const PREVIEW_FORWARDED_COMMANDS = [
   "rightPanel.toggleMaximized",
   "rightPanel.new",
   "rightPanel.close",
+  "threadPanel.toggle",
   "thread.copyReference",
   "preview.focusUrl",
   "preview.zoomIn",
@@ -125,9 +129,8 @@ export function ReopenClosedViewShortcut() {
   const previewOpen = useRightPanelStore(
     (state) => selectActiveRightPanel(state.byThreadKey, threadRef) === "preview",
   );
-  const pagePanelRef = usePagePanelRef();
-  const rightPanelOpen = useRightPanelStore(
-    (state) => selectThreadRightPanelState(state.byThreadKey, threadRef ?? pagePanelRef).isOpen,
+  const readRightPanelOpen = useEffectEvent(() =>
+    isRightPanelOpen(threadRef ?? readPagePanelRef(router.state.location.pathname)),
   );
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const hasHistory = useClosedViewStore((state) => state.entries.length > 0);
@@ -140,13 +143,12 @@ export function ReopenClosedViewShortcut() {
   const planReopen = (requested: ReadonlySet<string>, ownerFamilies: OwnerFamilies) => {
     const catalog = appAtomRegistry.get(environmentCatalog.catalogValueAtom);
     const drafts = useComposerDraftStore.getState();
-    const panelsByThread = useRightPanelStore.getState().byThreadKey;
     const entries = useClosedViewStore
       .getState()
       .entries.filter((entry) => requested.has(entry.id));
     return planNextReopen(entries, (entry) => {
       const ref = entry.threadRef;
-      const panel = selectThreadRightPanelState(panelsByThread, ref);
+      const panel = shownPanelStateFor(ref, threadPopoutWindow(ref) ?? window);
       if (isGlobalPullRequests(ref) || isGlobalIssues(ref)) {
         return {
           environmentKnown: true,
@@ -179,6 +181,11 @@ export function ReopenClosedViewShortcut() {
             ?.shellThreadFamilies === true,
         shellLive,
         panel,
+        detailsPopupOpen: selectThreadPanelOpen(
+          useRightPanelStore.getState().threadPanelVisibilityByThreadKey,
+          ref,
+          "popover",
+        ),
       };
     });
   };
@@ -317,7 +324,7 @@ export function ReopenClosedViewShortcut() {
           terminalOpen,
           previewFocus: isPreviewFocused(),
           previewOpen,
-          rightPanelOpen,
+          rightPanelOpen: readRightPanelOpen(),
           editableFocus: isEditableFocused(event.target),
           modelPickerOpen: isModelPickerOpen(),
         }),
@@ -336,7 +343,7 @@ export function ReopenClosedViewShortcut() {
       window.removeEventListener("keydown", onKeyDown, true);
       unsubscribe?.();
     };
-  }, [keybindings, previewOpen, rightPanelOpen, terminalOpen]);
+  }, [keybindings, previewOpen, terminalOpen]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers forwarded shortcut chords with the desktop preview bridge and clears them on cleanup
   useEffect(() => {

@@ -1,3 +1,5 @@
+// apps/web/src/components/chat/ThreadRelationshipsControl.tsx
+// shows a thread's lineage, subagents and side chats
 import { useAtomValue } from "@effect/atom-react";
 import { threadKey } from "@456code/client-runtime/state/entities";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
@@ -107,7 +109,6 @@ import { reconcileProjectedSubagent } from "./threadSubagentsPanel.logic";
 import { useSideThreadTrigger } from "../../hooks/useSideThreadTrigger";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { useOwnerWindow } from "../../lib/ownerWindow";
-import { requestWorkspaceFocus } from "../../lib/workspaceFocus";
 import { openSideThread, resolveThreadOpenRoute } from "../../lib/sideChatPane";
 import {
   rightPanelHostRef,
@@ -609,14 +610,6 @@ export const ThreadRelationshipsPanel = memo(function ThreadRelationshipsPanel(p
     if (subagentsOpen) {
       panels.setMaximized(rightPanelHostRef(ref), false);
       panels.close(ref);
-      // Closing the panel can remount this button in the inline details card.
-      requestWorkspaceFocus(
-        {
-          area: "details",
-          selector: '[data-thread-details-panel="inline"] [data-lineage-subagents]',
-        },
-        view.document,
-      );
     } else {
       panels.open(ref, "subagents");
     }
