@@ -1,5 +1,5 @@
-import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
-import { insertLead } from "@t3tools/client-runtime/state/thread-search";
+import type { EnvironmentProject } from "@456code/client-runtime/state/shell";
+import { insertLead } from "@456code/client-runtime/state/thread-search";
 import {
   foldSearchQuery,
   isMessagePhraseMatch,
@@ -13,7 +13,7 @@ import {
   type SearchRange,
   type SearchTermsMatch,
   type ThreadSearchSubject,
-} from "@t3tools/shared/paletteSearch";
+} from "@456code/shared/paletteSearch";
 
 export interface CommandPaletteItem {
   readonly key: string;

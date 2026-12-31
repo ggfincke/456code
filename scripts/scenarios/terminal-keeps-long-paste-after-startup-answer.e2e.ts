@@ -1,5 +1,5 @@
-import { ThreadId } from "@t3tools/contracts/baseSchemas";
-import { DEFAULT_TERMINAL_ID } from "@t3tools/contracts/terminal";
+import { ThreadId } from "@456code/contracts/baseSchemas";
+import { DEFAULT_TERMINAL_ID } from "@456code/contracts/terminal";
 import { expect } from "e2e";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";

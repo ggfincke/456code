@@ -1,4 +1,4 @@
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as HostProcess from "@456code/shared/HostProcess";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -13,9 +13,9 @@ import * as Semaphore from "effect/Semaphore";
 import * as Electron from "electron";
 import { msg } from "gt-i18n";
 
-import type { DesktopSnapShotEvent } from "@t3tools/contracts/ipc";
-import type { DatabaseMigrationProgress } from "@t3tools/contracts/server";
-import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
+import type { DesktopSnapShotEvent } from "@456code/contracts/ipc";
+import type { DatabaseMigrationProgress } from "@456code/contracts/server";
+import { DEFAULT_CLIENT_SETTINGS } from "@456code/contracts/settings";
 
 import * as DesktopAssets from "../app/DesktopAssets.ts";
 import * as DesktopClerk from "../app/DesktopClerk.ts";
@@ -172,7 +172,7 @@ export class DesktopWindow extends Context.Service<
     readonly runMainContentsCommand: (command: MainWindowContentsCommand) => Effect.Effect<void>;
     readonly syncAppearance: Effect.Effect<void>;
   }
->()("@t3tools/desktop/window/DesktopWindow") {}
+>()("@456code/desktop/window/DesktopWindow") {}
 
 const { logInfo: logWindowInfo, logWarning: logWindowWarning } =
   makeComponentLogger("desktop-window");

@@ -1,5 +1,5 @@
-import { ProviderOptionSelection } from "@t3tools/contracts/model";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import { ProviderOptionSelection } from "@456code/contracts/model";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
 import * as Schema from "effect/Schema";
 
 /** The options last set for each model, by provider instance and model slug. */

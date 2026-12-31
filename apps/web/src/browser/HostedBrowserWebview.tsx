@@ -1,6 +1,6 @@
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import type { DesktopPreviewColorScheme } from "@t3tools/contracts/ipc";
-import type { PreviewViewportSetting } from "@t3tools/contracts/preview";
+import type { ScopedThreadRef } from "@456code/contracts/environment";
+import type { DesktopPreviewColorScheme } from "@456code/contracts/ipc";
+import type { PreviewViewportSetting } from "@456code/contracts/preview";
 import { useShallow } from "zustand/react/shallow";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 

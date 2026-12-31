@@ -1,5 +1,5 @@
 // oxlint-disable effecttsgo/node-builtin-import -- index swaps hold Git's lock, review copies need ctime, and checkout defaults read host CPU parallelism
-import { graphemePrefix } from "@t3tools/shared/graphemes";
+import { graphemePrefix } from "@456code/shared/graphemes";
 import * as NodeBuffer from "node:buffer";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
@@ -33,13 +33,13 @@ import * as Stream from "effect/Stream";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
-import { trimAsciiWhitespace } from "@t3tools/contracts/baseSchemas";
+import { trimAsciiWhitespace } from "@456code/contracts/baseSchemas";
 import {
   GitCommandError,
   type GitCommandFailureReason,
   type VcsCreateWorktreeInput,
   type VcsRef,
-} from "@t3tools/contracts/git";
+} from "@456code/contracts/git";
 import type {
   ReviewBranchCommitsInput,
   ReviewDiffChangeType,
@@ -48,19 +48,19 @@ import type {
   ReviewDiffPreviewInput,
   ReviewDiffFileStat,
   ReviewDiffPreviewSource,
-} from "@t3tools/contracts/review";
-import { T3_PROJECT_FILE_NAME } from "@t3tools/contracts/t3ProjectFile";
-import { createLegacyTextEncodingDetector } from "@t3tools/shared/filePreview";
-import { isOriginRefShadowedByLocal, refSearchMatcher } from "@t3tools/shared/git";
-import { unquoteGitPatchPath } from "@t3tools/shared/gitPatchPath";
-import { RAISE_OOM_SCORE_LINE } from "@t3tools/shared/AgentScope";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import * as KeyedLock from "@t3tools/shared/KeyedLock";
-import { compactTraceAttributes } from "@t3tools/shared/observability";
-import { decodeJsonResult } from "@t3tools/shared/schemaJson";
-import { resolveSpawnCommand, runsGitWithoutConsole } from "@t3tools/shared/shell";
-import { parseT3ProjectFile } from "@t3tools/shared/t3ProjectFile";
-import { resolveProjectFileBackedSetting } from "@t3tools/shared/projectSettings";
+} from "@456code/contracts/review";
+import { T3_PROJECT_FILE_NAME } from "@456code/contracts/t3ProjectFile";
+import { createLegacyTextEncodingDetector } from "@456code/shared/filePreview";
+import { isOriginRefShadowedByLocal, refSearchMatcher } from "@456code/shared/git";
+import { unquoteGitPatchPath } from "@456code/shared/gitPatchPath";
+import { RAISE_OOM_SCORE_LINE } from "@456code/shared/AgentScope";
+import * as HostProcess from "@456code/shared/HostProcess";
+import * as KeyedLock from "@456code/shared/KeyedLock";
+import { compactTraceAttributes } from "@456code/shared/observability";
+import { decodeJsonResult } from "@456code/shared/schemaJson";
+import { resolveSpawnCommand, runsGitWithoutConsole } from "@456code/shared/shell";
+import { parseT3ProjectFile } from "@456code/shared/t3ProjectFile";
+import { resolveProjectFileBackedSetting } from "@456code/shared/projectSettings";
 import { gitCommandDuration, gitCommandsTotal, withMetrics } from "../observability/Metrics.ts";
 import { collapseBinaryFormatPatches, isBinaryFormat } from "./binaryFormatDiff.ts";
 import { gitBool } from "./checkpointCaptureIndex.ts";
@@ -3360,7 +3360,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
     }
     const repository = yield* resolveCheckoutRepositoryPaths(cwd);
     if (repository?.worktreeRoot == null) return null;
-    // The cached branch outlives a checkout made outside T3 Code, so it is read fresh.
+    // The cached branch outlives a checkout made outside 456code, so it is read fresh.
     const currentBranch = needsCurrentBranch
       ? yield* readLiveCurrentBranch("GitVcsDriver.review.currentBranch", cwd, repository)
       : null;
@@ -3398,7 +3398,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
       }),
     {
       capacity: 2_048,
-      // A remote added outside T3 Code must show on the next status read, so only a hit is kept.
+      // A remote added outside 456code must show on the next status read, so only a hit is kept.
       timeToLive: Exit.match({
         onSuccess: (exists) => (exists ? STATUS_ORIGIN_EXISTS_CACHE_TTL : Duration.zero),
         onFailure: () => Duration.zero,
@@ -10288,7 +10288,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
         };
       }
 
-      // Both caches outlive a checkout made outside T3 Code, so this checkout's branch is read
+      // Both caches outlive a checkout made outside 456code, so this checkout's branch is read
       // on every call and replaces whatever the cached snapshot claims for it.
       const [snapshot, currentBranch] = yield* Effect.all(
         [
@@ -10308,7 +10308,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
       );
       const { worktreeRoot } = repositoryPaths;
       const views = snapshotRefViews(snapshot);
-      // The snapshot misses a branch created outside T3 Code until it refreshes. An unborn HEAD
+      // The snapshot misses a branch created outside 456code until it refreshes. An unborn HEAD
       // names a branch with no ref yet, so the ref must exist before it is listed.
       const currentBranchUnlisted = currentBranch !== null && !views.localNames.has(currentBranch);
       const unlistedCurrentBranch: ReadonlyArray<VcsRef> =
@@ -10324,7 +10324,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
               },
             ]
           : [];
-      // A refresh coalesces into a snapshot that still misses a branch created outside T3 Code
+      // A refresh coalesces into a snapshot that still misses a branch created outside 456code
       // without a checkout, so a refreshed query reads its exact name from Git.
       const queriedName = input.refresh === true ? input.query : undefined;
       const unlistedQueriedBranch: ReadonlyArray<VcsRef> =

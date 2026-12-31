@@ -8,7 +8,7 @@ import * as Drizzle from "@alchemy.run/drizzle";
 import * as Planetscale from "@alchemy.run/planetscale";
 import * as Test from "@alchemy.run/test/Vitest";
 import { describe, expect, it } from "@effect/vitest";
-import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { EnvironmentId } from "@456code/contracts/baseSchemas";
 import {
   RelayAccessTokenType,
   RelayDpopTokenExchangeGrantType,
@@ -17,8 +17,8 @@ import {
   RelayEnvironmentStatusScope,
   RelayJwtSubjectTokenType,
   RelayMobileClientId,
-} from "@t3tools/contracts/relay";
-import { RELAY_LINK_PROOF_TYP } from "@t3tools/shared/relayJwt";
+} from "@456code/contracts/relay";
+import { RELAY_LINK_PROOF_TYP } from "@456code/shared/relayJwt";
 import * as Clock from "effect/Clock";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";

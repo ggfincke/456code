@@ -7,7 +7,7 @@
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
-import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { EnvironmentId, ThreadId } from "@456code/contracts/baseSchemas";
 import {
   DeviceError,
   DeviceOperationError,
@@ -16,9 +16,9 @@ import {
   type DeviceHostId,
   type DevicePlatform,
   type DeviceSummary,
-} from "@t3tools/contracts/device";
-import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+} from "@456code/contracts/device";
+import { ProviderInstanceId } from "@456code/contracts/providerInstance";
+import * as HostProcess from "@456code/shared/HostProcess";
 import * as ByteSize from "effect/ByteSize";
 import * as Context from "effect/Context";
 import * as Digest from "effect/crypto/Digest";
@@ -538,7 +538,7 @@ const decodeDeviceError = Schema.decodeUnknownOption(DeviceError);
 export const deviceFailure = (mock: unknown) => Option.getOrUndefined(decodeDeviceError(mock));
 
 const Injected = Context.Reference<DeviceError | undefined>(
-  "@t3tools/evals/mcp-tool-use/devices/Injected",
+  "@456code/evals/mcp-tool-use/devices/Injected",
   { defaultValue: () => undefined },
 );
 const failing = <A, R>(effect: Effect.Effect<A, DeviceError, R>) =>

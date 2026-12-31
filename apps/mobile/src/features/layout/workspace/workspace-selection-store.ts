@@ -1,5 +1,5 @@
 import type { NavigationState } from "@react-navigation/native";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { EnvironmentId, ThreadId } from "@456code/contracts/baseSchemas";
 import * as Linking from "expo-linking";
 import { AppState, Dimensions, Platform } from "react-native";
 

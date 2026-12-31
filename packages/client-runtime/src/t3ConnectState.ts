@@ -1,9 +1,9 @@
-import type { EnvironmentCloudLinkStateResult } from "@t3tools/contracts/environmentHttp";
+import type { EnvironmentCloudLinkStateResult } from "@456code/contracts/environmentHttp";
 import type {
   RelayManagedEndpoint,
   RelayManagedEndpointProviderKind,
-} from "@t3tools/contracts/relay";
-import { parseUrl } from "@t3tools/shared/url";
+} from "@456code/contracts/relay";
+import { parseUrl } from "@456code/shared/url";
 
 // Require managed discovery: stale tunnel config after a publish-only switch causes endpoint_provider_not_managed.
 export function isManagedTunnelActive(

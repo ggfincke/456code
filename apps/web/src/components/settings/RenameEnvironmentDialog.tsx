@@ -1,7 +1,7 @@
-import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import { ENVIRONMENT_NAME_MAX_LENGTH } from "@t3tools/contracts/environment";
-import type { ServerConfig } from "@t3tools/contracts/server";
+import { AuthSettingsWriteScope } from "@456code/contracts/auth";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
+import { ENVIRONMENT_NAME_MAX_LENGTH } from "@456code/contracts/environment";
+import type { ServerConfig } from "@456code/contracts/server";
 import { useRef, useState } from "react";
 import { T, useGT } from "gt-react";
 
@@ -43,7 +43,7 @@ function RenameEnvironmentForm({
     serverConfig === null
       ? gt`Connect to this environment to rename it.`
       : serverConfig.environment.capabilities.environmentName !== true
-        ? gt`Update T3 Code on this environment to rename it.`
+        ? gt`Update 456code on this environment to rename it.`
         : !canWriteSettings
           ? gt`Your session on this environment cannot change its settings.`
           : null;

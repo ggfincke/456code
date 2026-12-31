@@ -6,12 +6,12 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 
-import type { OtlpEndpointSource, ServerTelemetryStatus } from "@t3tools/contracts/server";
+import type { OtlpEndpointSource, ServerTelemetryStatus } from "@456code/contracts/server";
 import {
   DEFAULT_TELEMETRY_TIER,
   isTelemetryTier,
   type TelemetryTier,
-} from "@t3tools/contracts/settings";
+} from "@456code/contracts/settings";
 
 import { OtlpHeadersFromString, OtlpProtocol, type SignalExport } from "./observability.ts";
 
@@ -182,7 +182,7 @@ const exporter = (name: string): Config.Config<Setting<Exporter>> =>
         ? { value }
         : {
             value,
-            warning: `${name} names ${ignored.join(", ")}, which T3 Code does not export to, so ${ignored.length === 1 ? "it was" : "they were"} ignored`,
+            warning: `${name} names ${ignored.join(", ")}, which 456code does not export to, so ${ignored.length === 1 ? "it was" : "they were"} ignored`,
           };
     }),
   );
@@ -341,7 +341,7 @@ const CI_VARIABLES = [
   "APPVEYOR",
 ] as const;
 
-/** CI runs are not installs, so telemetry is off there unless a T3 Code variable says otherwise. */
+/** CI runs are not installs, so telemetry is off there unless a 456code variable says otherwise. */
 const isCiEnvironment = (env: Readonly<Record<string, string | undefined>>) =>
   CI_VARIABLES.some((name) => {
     const value = env[name]?.trim().toLowerCase();

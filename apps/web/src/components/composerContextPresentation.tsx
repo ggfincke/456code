@@ -5,20 +5,20 @@ import {
   isFileReviewSectionId,
   isUserAuthoredReviewComment,
   resolveReviewCommentSectionTitle,
-} from "@t3tools/shared/reviewCommentFormat";
+} from "@456code/shared/reviewCommentFormat";
 import { ReadOnlySourcePreview } from "./files/AttachmentFilePreview";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
+import type { ChatAttachment } from "@456code/contracts/chatAttachment";
 import type {
   ComposerContextId,
   EnvironmentContextRecord,
   ThreadContextRecord,
-} from "@t3tools/contracts/composerContext";
-import type { PreviewAnnotationPayload } from "@t3tools/contracts/ipc";
-import { formatAttachmentSize } from "@t3tools/client-runtime/state/attachments";
+} from "@456code/contracts/composerContext";
+import type { PreviewAnnotationPayload } from "@456code/contracts/ipc";
+import { formatAttachmentSize } from "@456code/client-runtime/state/attachments";
 import { useFormattingLocale } from "~/i18n/I18nProvider";
-import { videoMimeType } from "@t3tools/shared/video";
-import { voiceMessageDuration } from "@t3tools/shared/speech";
+import { videoMimeType } from "@456code/shared/video";
+import { voiceMessageDuration } from "@456code/shared/speech";
 import { InlineAudioPreview } from "./files/InlineAudioPreview";
 import { MessageCircleIcon, MousePointerClickIcon, QuoteIcon } from "lucide-react";
 import { createContext, type ReactElement, type ReactNode, use } from "react";

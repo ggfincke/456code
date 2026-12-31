@@ -1,22 +1,22 @@
 import { ThreadDetailsMoreButton } from "./ThreadDetailsControl";
-import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import type { VcsStatusResult } from "@t3tools/contracts/git";
-import type { ThreadPullRequestLink } from "@t3tools/contracts/threadPullRequest";
-import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
+import type { EnvironmentId, ProjectId } from "@456code/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@456code/contracts/environment";
+import type { VcsStatusResult } from "@456code/contracts/git";
+import type { ThreadPullRequestLink } from "@456code/contracts/threadPullRequest";
+import type { EnvironmentProject } from "@456code/client-runtime/state/shell";
 import {
   pullRequestListLines,
   resolveThreadPullRequestChains,
   threadPullRequestKeyOf,
-} from "@t3tools/client-runtime/thread-pull-requests";
+} from "@456code/client-runtime/thread-pull-requests";
 import { useMessages } from "gt-react";
 import type { ComponentProps, MouseEvent as ReactMouseEvent } from "react";
 
-import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
+import { sourceControlClients } from "@456code/client-runtime/source-control-clients";
 import {
   findProjectForChangeRequest,
   findProjectOnChangeRequestHost,
-} from "@t3tools/client-runtime/change-request-links";
+} from "@456code/client-runtime/change-request-links";
 
 import type { ComposerThreadTarget } from "~/composerDraftStore";
 import { useProjects, useQuietThreadShell } from "~/state/entities";

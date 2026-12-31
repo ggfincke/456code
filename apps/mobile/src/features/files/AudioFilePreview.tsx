@@ -1,4 +1,4 @@
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
 import { Button } from "../../components/ui/Button";
 import { useAudioPlayerStatus } from "expo-audio";
 import { T, useGT } from "gt-react-native";

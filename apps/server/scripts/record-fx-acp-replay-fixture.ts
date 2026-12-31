@@ -6,12 +6,12 @@
  */
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import type { ProviderReplayEntry } from "@t3tools/contracts/orchestrationV2";
-import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import { FxSettings } from "@t3tools/provider-fx/settings";
-import { FX_DRIVER_KIND, makeFxAcpRuntime, makeFxAdapter } from "@t3tools/provider-fx/testing";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import { resolveSelfInvocation } from "@t3tools/shared/nodeRuntime";
+import type { ProviderReplayEntry } from "@456code/contracts/orchestrationV2";
+import { ProviderInstanceId } from "@456code/contracts/providerInstance";
+import { FxSettings } from "@456code/provider-fx/settings";
+import { FX_DRIVER_KIND, makeFxAcpRuntime, makeFxAdapter } from "@456code/provider-fx/testing";
+import * as HostProcess from "@456code/shared/HostProcess";
+import { resolveSelfInvocation } from "@456code/shared/nodeRuntime";
 import * as Clock from "effect/Clock";
 import * as Console from "effect/Console";
 import * as Config from "effect/Config";
@@ -24,11 +24,11 @@ import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import type * as EffectAcpProtocol from "effect-acp/protocol";
 
-import { ACP_PROTOCOL } from "@t3tools/provider-acp/server/adapter";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
-import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
-import * as TestProviderHost from "@t3tools/provider-testing/TestProviderHost";
-import { checkpointWorkspace } from "@t3tools/provider-testing/replayWorkspace";
+import { ACP_PROTOCOL } from "@456code/provider-acp/server/adapter";
+import * as IdAllocator from "@456code/provider-core/server/IdAllocator";
+import type * as ProviderAdapter from "@456code/provider-core/server/ProviderAdapter";
+import * as TestProviderHost from "@456code/provider-testing/TestProviderHost";
+import { checkpointWorkspace } from "@456code/provider-testing/replayWorkspace";
 import * as ProviderAdapterRegistry from "../src/orchestration-v2/ProviderAdapterRegistry.ts";
 import { provideDeterministicTestRuntime } from "../testkit/DeterministicRuntime.ts";
 import { ORCHESTRATOR_REPLAY_FIXTURES } from "../testkit/fixtures/index.ts";

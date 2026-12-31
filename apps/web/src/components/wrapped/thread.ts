@@ -1,4 +1,4 @@
-import type { WrappedReport } from "@t3tools/shared/wrappedReport";
+import type { WrappedReport } from "@456code/shared/wrappedReport";
 
 /** How much of the room between two rows the thread fills. */
 const THICK = 0.62;

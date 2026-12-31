@@ -1,10 +1,10 @@
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
-import type { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
+import type { ProviderDriverKind } from "@456code/contracts/providerInstance";
 import { useGT, useMessages } from "gt-react-native";
 import {
   buildTraitsTriggerDisplay,
   getPromptControlledTraits,
-} from "@t3tools/client-runtime/model-traits";
+} from "@456code/client-runtime/model-traits";
 import type { ModelOption } from "../lib/modelOptions";
 import { resolveProviderOptionDescriptors } from "../lib/providerOptions";
 import { AppText as Text } from "./ui/AppText";

@@ -1,7 +1,7 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { ORCHESTRATION_V2_WS_METHODS } from "@t3tools/contracts/orchestrationV2";
-import { WS_METHODS } from "@t3tools/contracts/rpc";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import { ORCHESTRATION_V2_WS_METHODS } from "@456code/contracts/orchestrationV2";
+import { WS_METHODS } from "@456code/contracts/rpc";
+import * as HostProcess from "@456code/shared/HostProcess";
 import { assert, describe, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import type * as Duration from "effect/Duration";

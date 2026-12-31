@@ -2,7 +2,7 @@ import {
   threadGroupRowLayout,
   type ThreadGroupDestination,
   type ThreadGroupRow,
-} from "@t3tools/client-runtime/state/thread-groups";
+} from "@456code/client-runtime/state/thread-groups";
 import { useAtomValue } from "@effect/atom-react";
 import * as Dialog from "../../components/ui/Dialog";
 import type { ThreadRowProviderInstance } from "./thread-provider-instance";
@@ -30,26 +30,26 @@ import type { ThreadMoveDestination } from "./threadOrder";
 import type {
   EnvironmentProject,
   EnvironmentThreadShell,
-} from "@t3tools/client-runtime/state/shell";
-import type { EnvironmentThreadSearchMatch } from "@t3tools/client-runtime/state/thread-search";
+} from "@456code/client-runtime/state/shell";
+import type { EnvironmentThreadSearchMatch } from "@456code/client-runtime/state/thread-search";
 import {
   formatWorkingDurationLabel,
   resolveThreadWorkingStartedAt,
   workingDurationShownMs,
-} from "@t3tools/client-runtime/state/models";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { EnvironmentMachineKind, ScopedProjectRef } from "@t3tools/contracts/environment";
-import type { ThreadIssueLink } from "@t3tools/contracts/issue";
-import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
-import { toServerClock } from "@t3tools/client-runtime/clock";
-import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
-import { issueChoiceLabels } from "@t3tools/client-runtime/issue-presentation";
-import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import type { SnoozePresetSetting } from "@t3tools/contracts/settings";
-import { canMarkThreadUnread } from "@t3tools/client-runtime/state/thread-selection";
-import { canSnooze, type SnoozePreset } from "@t3tools/client-runtime/state/thread-settled";
-import { shouldRecedeThreadListRow } from "@t3tools/client-runtime/state/thread-status";
-import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
+} from "@456code/client-runtime/state/models";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
+import type { EnvironmentMachineKind, ScopedProjectRef } from "@456code/contracts/environment";
+import type { ThreadIssueLink } from "@456code/contracts/issue";
+import type { ThreadGroup } from "@456code/contracts/orchestrationV2";
+import { toServerClock } from "@456code/client-runtime/clock";
+import { errorDisplayMessage } from "@456code/client-runtime/errors";
+import { issueChoiceLabels } from "@456code/client-runtime/issue-presentation";
+import { squashAtomCommandFailure } from "@456code/client-runtime/state/runtime";
+import type { SnoozePresetSetting } from "@456code/contracts/settings";
+import { canMarkThreadUnread } from "@456code/client-runtime/state/thread-selection";
+import { canSnooze, type SnoozePreset } from "@456code/client-runtime/state/thread-settled";
+import { shouldRecedeThreadListRow } from "@456code/client-runtime/state/thread-status";
+import { threadChipCopyTarget } from "@456code/client-runtime/thread-reference";
 import type { MenuAction } from "@react-native-menu/menu";
 import { StackActions, useNavigation } from "@react-navigation/native";
 import {
@@ -91,14 +91,14 @@ import { Menu } from "../../components/ui/Menu";
 import { EnvironmentMachineSymbol } from "../../components/EnvironmentMachineSymbol";
 import { ThreadGroupIcon, ThreadGroupTint } from "./ThreadGroupEditSheet";
 import { ProjectFavicon } from "../../components/ProjectFavicon";
-import { groupIconFallbacks, sameProjects } from "@t3tools/client-runtime/state/project-grouping";
+import { groupIconFallbacks, sameProjects } from "@456code/client-runtime/state/project-grouping";
 import type {
   ProjectFolderDot,
   ThreadListGroupHeading,
   ThreadListProjectFolderListItem,
   ThreadListProjectFolderMoreListItem,
   ThreadListVariant,
-} from "@t3tools/client-runtime/state/thread-list";
+} from "@456code/client-runtime/state/thread-list";
 import type { HomeProjectScope } from "../home/homeThreadList";
 import {
   ProviderIcon,
@@ -154,14 +154,14 @@ import {
   threadListMinute,
   type ThreadListStatus,
   type ThreadSwipePreferences,
-} from "@t3tools/client-runtime/state/thread-list";
-import { scopedProjectKey } from "@t3tools/client-runtime/environment";
-import { threadGroupPinnable } from "@t3tools/client-runtime/state/thread-groups";
+} from "@456code/client-runtime/state/thread-list";
+import { scopedProjectKey } from "@456code/client-runtime/environment";
+import { threadGroupPinnable } from "@456code/client-runtime/state/thread-groups";
 import { threadCanArchive } from "../home/threadArchive";
 import {
   threadCanChangeProject,
   threadCanStartHandoff,
-} from "@t3tools/client-runtime/state/peerLinks";
+} from "@456code/client-runtime/state/peerLinks";
 import {
   threadListRowAccessibilityLabel,
   threadListShowMoreAccessibilityLabel,
@@ -181,7 +181,7 @@ import {
   resolveSidebarRowLines,
   type SidebarRowLayout,
   type SidebarRowToken,
-} from "@t3tools/client-runtime/thread-row-layout";
+} from "@456code/client-runtime/thread-row-layout";
 
 interface StatusLabel {
   // Null when the icon and timer carry the status on their own.

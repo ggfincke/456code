@@ -1,22 +1,22 @@
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
 import type {
   BrowserNavigationTarget,
   PreviewUrlResolution,
-} from "@t3tools/contracts/previewAutomation";
-import { isLoopbackHost, normalizePreviewUrl } from "@t3tools/shared/preview";
+} from "@456code/contracts/previewAutomation";
+import { isLoopbackHost, normalizePreviewUrl } from "@456code/shared/preview";
 import {
   isLocalLoopbackHost,
   isPrivateNetworkHost,
   isWildcardHost,
-} from "@t3tools/shared/hostClassification";
+} from "@456code/shared/hostClassification";
 
-import type { ConnectionTarget } from "@t3tools/client-runtime/connection";
+import type { ConnectionTarget } from "@456code/client-runtime/connection";
 
 import { isDesktopLocalConnectionTarget } from "~/connection/desktopLocal";
 import { isElectron } from "~/env";
 import { readPreparedConnection } from "~/state/session";
 
-export { normalizeHostname, isLocalLoopbackHost } from "@t3tools/shared/hostClassification";
+export { normalizeHostname, isLocalLoopbackHost } from "@456code/shared/hostClassification";
 
 const readEnvironmentUrl = (environmentId: EnvironmentId): URL => {
   const connection = readPreparedConnection(environmentId);

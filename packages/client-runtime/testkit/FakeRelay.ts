@@ -1,5 +1,5 @@
-import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { ExecutionEnvironmentDescriptor } from "@t3tools/contracts/environment";
+import { EnvironmentId } from "@456code/contracts/baseSchemas";
+import type { ExecutionEnvironmentDescriptor } from "@456code/contracts/environment";
 import {
   RelayAccessTokenType,
   RelayMobileClientId,
@@ -7,7 +7,7 @@ import {
   type RelayEnvironmentConnectResponse,
   type RelayEnvironmentStatusResponse,
   type RelayManagedEndpoint,
-} from "@t3tools/contracts/relay";
+} from "@456code/contracts/relay";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";

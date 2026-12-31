@@ -3,7 +3,7 @@
 import * as NodeChildProcess from "node:child_process";
 import * as NodePath from "node:path";
 
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as HostProcess from "@456code/shared/HostProcess";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -27,7 +27,7 @@ import {
 import { projectLocationFlags, resolveCliAuthConfig } from "./config.ts";
 import * as CliService from "./service.ts";
 import { awaitDetachedSpawn } from "../process/windowsVerbatimSpawn.ts";
-import { windowsSystem32Path } from "@t3tools/shared/windowsSystem";
+import { windowsSystem32Path } from "@456code/shared/windowsSystem";
 import { findWindowsShim } from "./update.ts";
 
 export class CliUninstallError extends Schema.TaggedError<CliUninstallError>()(
@@ -252,12 +252,12 @@ export const uninstallCommand = Command.make("uninstall", {
 const logLeftService = (plan: UninstallPlan) =>
   plan.unknownHomeService !== undefined
     ? Console.log(
-        `A T3 Code service definition was found, but its T3 home could not be determined, so it was not removed. Check ${plan.unknownHomeService}.`,
+        `A 456code service definition was found, but its T3 home could not be determined, so it was not removed. Check ${plan.unknownHomeService}.`,
       )
     : plan.otherHomeService === undefined
       ? Effect.void
       : Console.log(
-          `The T3 Code service serves ${plan.otherHomeService}, so it was not removed. Pass \`${BootService.formatBootServiceBaseDirOption(plan.otherHomeService)}\` to remove it.`,
+          `The 456code service serves ${plan.otherHomeService}, so it was not removed. Pass \`${BootService.formatBootServiceBaseDirOption(plan.otherHomeService)}\` to remove it.`,
         );
 
 const runUninstall = Effect.fn("cli.uninstall.run")(function* (input: {
@@ -359,6 +359,6 @@ const runUninstall = Effect.fn("cli.uninstall.run")(function* (input: {
     }
   }
   yield* Console.log("");
-  yield* Console.log("t3 is uninstalled. Thanks for trying T3 Code.");
+  yield* Console.log("t3 is uninstalled. Thanks for trying 456code.");
   yield* logLeftService(plan);
 });

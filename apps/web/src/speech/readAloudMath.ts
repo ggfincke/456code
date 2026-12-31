@@ -1,5 +1,5 @@
-import { markdownMathRanges } from "@t3tools/shared/markdownMath";
-import { speakTex, type SpeakMath } from "@t3tools/shared/read-aloud";
+import { markdownMathRanges } from "@456code/shared/markdownMath";
+import { speakTex, type SpeakMath } from "@456code/shared/read-aloud";
 import { getClientSettings } from "../hooks/useSettings";
 import { getLocale } from "gt-react";
 

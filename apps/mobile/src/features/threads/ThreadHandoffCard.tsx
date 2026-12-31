@@ -3,10 +3,10 @@ import { StackActions, useIsFocused, useNavigation } from "@react-navigation/nat
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
-import { environmentTurnedOff } from "@t3tools/client-runtime/state/connections";
-import { threadAwaitsAdoption } from "@t3tools/client-runtime/state/peerLinks";
-import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
+} from "@456code/client-runtime/state/runtime";
+import { environmentTurnedOff } from "@456code/client-runtime/state/connections";
+import { threadAwaitsAdoption } from "@456code/client-runtime/state/peerLinks";
+import type { EnvironmentThreadShell } from "@456code/client-runtime/state/shell";
 import { useGT } from "gt-react-native";
 import { useEffect, useEffectEvent, useState } from "react";
 import { View } from "react-native";

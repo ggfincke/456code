@@ -1,5 +1,5 @@
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
+import * as HostProcess from "@456code/shared/HostProcess";
+import * as NodeSqliteClient from "@456code/shared/nodeSqliteClient";
 import * as Migrator from "effect/sql/Migrator";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -13,7 +13,7 @@ import {
   DATABASE_MIGRATIONS_FINISHED_MESSAGE,
   DATABASE_MIGRATIONS_STARTED_MESSAGE,
   formatDatabaseMigrationProgress,
-} from "@t3tools/shared/databaseMigrationLog";
+} from "@456code/shared/databaseMigrationLog";
 import {
   reconciledV2PreviewHistory,
   reconcileV2PreviewMigration,
@@ -624,7 +624,7 @@ export function checkMigrationHistory(
   );
   if (unknown) {
     return {
-      reason: `This T3 Code build does not support database migration ${unknown.id}_${unknown.name}. Its latest migration is ${BUILD_MIGRATION_HEAD}. Start the build that wrote the database or update to a release that includes this migration.`,
+      reason: `This 456code build does not support database migration ${unknown.id}_${unknown.name}. Its latest migration is ${BUILD_MIGRATION_HEAD}. Start the build that wrote the database or update to a release that includes this migration.`,
     };
   }
 

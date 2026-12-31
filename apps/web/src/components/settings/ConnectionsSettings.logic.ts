@@ -1,21 +1,21 @@
-import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import type { TimestampFormat } from "@t3tools/contracts/settings";
+import { thrownErrorMessage } from "@456code/client-runtime/errors";
+import type { TimestampFormat } from "@456code/contracts/settings";
 import { mSource, msg } from "gt-react";
 
-import { getPairingTokenFromUrl } from "@t3tools/shared/remote";
+import { getPairingTokenFromUrl } from "@456code/shared/remote";
 import { readHostedPairingRequest } from "../../hostedPairing";
 import type { MessageResolver } from "../../i18n/messages";
 import { formatDateTimeTimestamp } from "../../timestampFormat";
-import type { AuthClientMetadata, ServerAuthPolicy } from "@t3tools/contracts/auth";
+import type { AuthClientMetadata, ServerAuthPolicy } from "@456code/contracts/auth";
 import type {
   DesktopBridge,
   DesktopServerExposureState,
   DesktopSshEnvironmentTarget,
   DesktopUpdateState,
   DesktopWslState,
-} from "@t3tools/contracts/ipc";
-import type { AdvertisedEndpoint } from "@t3tools/contracts/remoteAccess";
-import type { ServerDirectEndpoint } from "@t3tools/contracts/server";
+} from "@456code/contracts/ipc";
+import type { AdvertisedEndpoint } from "@456code/contracts/remoteAccess";
+import type { ServerDirectEndpoint } from "@456code/contracts/server";
 import {
   getDesktopUpdateDownloadedVersion,
   resolveDesktopUpdateButtonAction,

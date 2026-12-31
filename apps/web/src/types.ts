@@ -1,34 +1,34 @@
-import { imageMimeType } from "@t3tools/shared/image";
+import { imageMimeType } from "@456code/shared/image";
 import type {
   MessageId,
   PlanId,
   RunId,
   ScheduledTaskId,
   ThreadId,
-} from "@t3tools/contracts/baseSchemas";
+} from "@456code/contracts/baseSchemas";
 import type {
   ChatFileAttachment as ContractChatFileAttachment,
   ChatImageAttachment as ContractChatImageAttachment,
   ChatUnknownAttachment as ContractChatUnknownAttachment,
-} from "@t3tools/contracts/chatAttachment";
+} from "@456code/contracts/chatAttachment";
 import type {
   OrchestrationV2Actor,
   OrchestrationV2CreationSource,
   OrchestrationV2PlanArtifact,
   OrchestrationV2UserMessageInputIntent,
   OrchestrationV2LinkedSender,
-} from "@t3tools/contracts/orchestrationV2";
-import type { ProjectScript as ContractProjectScript } from "@t3tools/contracts/project";
-import type { ProviderInteractionMode, RuntimeMode } from "@t3tools/contracts/providerPolicy";
+} from "@456code/contracts/orchestrationV2";
+import type { ProjectScript as ContractProjectScript } from "@456code/contracts/project";
+import type { ProviderInteractionMode, RuntimeMode } from "@456code/contracts/providerPolicy";
 import type {
   EnvironmentProject,
   EnvironmentThreadShell,
   ThreadRuntimeSummary,
-} from "@t3tools/client-runtime/state/shell";
-import type { ThreadCheckpointSummary } from "@t3tools/client-runtime/state/thread-checkpoints";
-import { videoMimeType } from "@t3tools/shared/video";
+} from "@456code/client-runtime/state/shell";
+import type { ThreadCheckpointSummary } from "@456code/client-runtime/state/thread-checkpoints";
+import { videoMimeType } from "@456code/shared/video";
 
-export { videoMimeType } from "@t3tools/shared/video";
+export { videoMimeType } from "@456code/shared/video";
 
 export type SessionPhase = "disconnected" | "connecting" | "ready" | "running";
 export const DEFAULT_RUNTIME_MODE: RuntimeMode = "full-access";
@@ -77,14 +77,14 @@ export function isVideoAttachment(attachment: ChatFileAttachment): boolean {
 
 export interface ChatMessage {
   readonly context?:
-    | import("@t3tools/contracts/composerContext").OrchestrationMessageContext
+    | import("@456code/contracts/composerContext").OrchestrationMessageContext
     | undefined;
   readonly id: MessageId;
   readonly role: "user" | "assistant" | "system";
   readonly text: string;
   readonly attachments?: ReadonlyArray<ChatAttachment> | undefined;
   readonly mediaSizes?:
-    | import("@t3tools/contracts/orchestrationV2").OrchestrationV2MessageMediaSizes
+    | import("@456code/contracts/orchestrationV2").OrchestrationV2MessageMediaSizes
     | undefined;
   readonly runId: RunId | null;
   readonly streaming: boolean;
@@ -93,7 +93,7 @@ export interface ChatMessage {
   readonly scheduledTaskId?: ScheduledTaskId;
   readonly senderThreadId?: ThreadId;
   readonly linkedSender?: OrchestrationV2LinkedSender;
-  readonly idleCompaction?: import("@t3tools/contracts/orchestrationV2").OrchestrationV2IdleCompaction;
+  readonly idleCompaction?: import("@456code/contracts/orchestrationV2").OrchestrationV2IdleCompaction;
   readonly createdAt: string;
   readonly updatedAt: string;
   readonly inputIntent?: OrchestrationV2UserMessageInputIntent | undefined;

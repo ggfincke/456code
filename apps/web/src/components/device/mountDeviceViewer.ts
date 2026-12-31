@@ -1,4 +1,4 @@
-import { createPhoneInteraction } from "@t3tools/client-runtime/device/phone-interaction";
+import { createPhoneInteraction } from "@456code/client-runtime/device/phone-interaction";
 import { observeResize } from "../../lib/observeResize";
 import { bindPhoneTrackpad } from "./phoneTrackpad";
 

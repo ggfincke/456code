@@ -1,4 +1,4 @@
-import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
+import { errorDisplayMessage } from "@456code/client-runtime/errors";
 import { useMessages, T, useGT } from "gt-react-native";
 import { Button } from "../../components/ui/Button";
 import { ListRow } from "../../components/ui/ListRow";
@@ -13,7 +13,7 @@ import {
   useNavigation,
   type StaticScreenProps,
 } from "@react-navigation/native";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
 import { useAtomValue } from "@effect/atom-react";
 import { useEffect, useRef, useState } from "react";
 import { Linking, Pressable, StyleSheet, View } from "react-native";

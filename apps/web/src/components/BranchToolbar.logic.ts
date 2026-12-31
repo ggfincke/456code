@@ -1,16 +1,16 @@
-import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
-import type { EnvironmentMachineKind, WorktreeSubmodules } from "@t3tools/contracts/environment";
-import type { VcsRef } from "@t3tools/contracts/git";
-import { gitCommandErrorDetail, thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import type { ThreadStructureRuntime } from "@t3tools/client-runtime/state/shell";
+import type { EnvironmentId, ProjectId } from "@456code/contracts/baseSchemas";
+import type { EnvironmentMachineKind, WorktreeSubmodules } from "@456code/contracts/environment";
+import type { VcsRef } from "@456code/contracts/git";
+import { gitCommandErrorDetail, thrownErrorMessage } from "@456code/client-runtime/errors";
+import type { ThreadStructureRuntime } from "@456code/client-runtime/state/shell";
 import * as Schema from "effect/Schema";
 import { type M, mSource, msg } from "gt-react";
-import { refSearchMatches, sanitizeNewRefName } from "@t3tools/shared/git";
-import { workspaceRelativeFilePath } from "@t3tools/shared/path";
-import { toSortableTimestamp } from "@t3tools/client-runtime/state/thread-sort";
+import { refSearchMatches, sanitizeNewRefName } from "@456code/shared/git";
+import { workspaceRelativeFilePath } from "@456code/shared/path";
+import { toSortableTimestamp } from "@456code/client-runtime/state/thread-sort";
 import type { MessageResolver } from "../i18n/messages";
 import { deriveCanInterruptRunningThread } from "../session-logic";
-export { deriveLocalBranchNameFromRemoteRef, sanitizeNewRefName } from "@t3tools/shared/git";
+export { deriveLocalBranchNameFromRemoteRef, sanitizeNewRefName } from "@456code/shared/git";
 
 export function toBranchActionErrorMessage(error: unknown, m: M): string {
   return (

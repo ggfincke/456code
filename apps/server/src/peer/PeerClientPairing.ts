@@ -1,7 +1,7 @@
-import { type AuthEnvironmentScope, AuthStandardClientScopes } from "@t3tools/contracts/auth";
-import type { AuthSessionId } from "@t3tools/contracts/baseSchemas";
-import { EnvironmentHttpApi } from "@t3tools/contracts/environmentHttp";
-import { managedCapabilityDenial } from "@t3tools/contracts/managedPolicy";
+import { type AuthEnvironmentScope, AuthStandardClientScopes } from "@456code/contracts/auth";
+import type { AuthSessionId } from "@456code/contracts/baseSchemas";
+import { EnvironmentHttpApi } from "@456code/contracts/environmentHttp";
+import { managedCapabilityDenial } from "@456code/contracts/managedPolicy";
 import {
   type PeerLinkClientPairingCredential,
   type PeerLinkClientPairingInput,
@@ -9,7 +9,7 @@ import {
   type PeerLinkClientPairingResult,
   type PeerLinkLinkPairingInput,
   PeerLinkError,
-} from "@t3tools/contracts/peerLink";
+} from "@456code/contracts/peerLink";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
@@ -166,7 +166,7 @@ const make = Effect.gen(function* () {
           sessions.find((session) => session.sessionId === sessionId)?.client,
         ),
       ),
-      Effect.orElseSucceed(() => "T3 Code client"),
+      Effect.orElseSucceed(() => "456code client"),
     );
 
   /** Asks the linked environment for a pairing; `payload` says for whom. */

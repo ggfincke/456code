@@ -1,4 +1,4 @@
-import { canonicalRepositoryPath } from "@t3tools/shared/git";
+import { canonicalRepositoryPath } from "@456code/shared/git";
 
 /** A repository as the REST API addresses it. A personal project's key is `~` and the user's slug. */
 export interface RepositoryAddress {

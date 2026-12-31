@@ -1,4 +1,4 @@
-import { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
+import { SourceControlProviderKind } from "@456code/contracts/sourceControl";
 import { describe, expect, it } from "vite-plus/test";
 
 import { appSignInTargetForRemote, sourceControlClients } from "./sourceControlClients.ts";

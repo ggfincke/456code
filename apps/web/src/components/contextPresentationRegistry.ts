@@ -1,7 +1,7 @@
 import {
   COMPOSER_CONTEXT_KINDS,
   type KnownComposerContextKind,
-} from "@t3tools/contracts/composerContext";
+} from "@456code/contracts/composerContext";
 
 export interface ContextPresentationCapability {
   details: "none" | "tooltip" | "popover";

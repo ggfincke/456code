@@ -1,6 +1,6 @@
 // Shared with the client settings form; keep schema code browser-safe.
-import { CustomModelSetting } from "@t3tools/contracts/model";
-import { makeBinaryPathSetting, makeProviderSettingsSchema } from "@t3tools/contracts/settings";
+import { CustomModelSetting } from "@456code/contracts/model";
+import { makeBinaryPathSetting, makeProviderSettingsSchema } from "@456code/contracts/settings";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 

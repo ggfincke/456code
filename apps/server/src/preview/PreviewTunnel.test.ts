@@ -7,8 +7,8 @@ import {
   AuthOrchestrationReadScope,
   AuthTerminalOperateScope,
   type AuthEnvironmentScope,
-} from "@t3tools/contracts/auth";
-import type { ManagedPolicySummary } from "@t3tools/contracts/managedPolicy";
+} from "@456code/contracts/auth";
+import type { ManagedPolicySummary } from "@456code/contracts/managedPolicy";
 import * as NodeNet from "node:net";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";

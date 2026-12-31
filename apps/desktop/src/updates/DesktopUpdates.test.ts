@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
-import { DESKTOP_UPDATE_RESTART_MARKER_FILE } from "@t3tools/contracts/desktopBootstrap";
-import { DesktopUpdateStateSchema } from "@t3tools/contracts/ipc";
+import { DESKTOP_UPDATE_RESTART_MARKER_FILE } from "@456code/contracts/desktopBootstrap";
+import { DesktopUpdateStateSchema } from "@456code/contracts/ipc";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -1070,7 +1070,7 @@ describe("describeUpdateErrorCause", () => {
 });
 
 describe("DesktopUpdates under a managed policy", () => {
-  const message = "Example Corp manages T3 Code updates.";
+  const message = "Example Corp manages 456code updates.";
   const managed = (
     policy: Partial<DesktopUpdatePolicy.UpdatePolicy>,
   ): DesktopUpdatePolicy.UpdatePolicy => ({

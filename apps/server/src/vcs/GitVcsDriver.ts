@@ -18,7 +18,7 @@ import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
-import type { WorktreeSubmodules } from "@t3tools/contracts/environment";
+import type { WorktreeSubmodules } from "@456code/contracts/environment";
 import {
   GitCommandError,
   type VcsSwitchRefInput,
@@ -34,7 +34,7 @@ import {
   type VcsRemoveWorktreeInput,
   type VcsStatusInput,
   type VcsStatusResult,
-} from "@t3tools/contracts/git";
+} from "@456code/contracts/git";
 import type {
   ReviewBranchCommitsInput,
   ReviewBranchCommitsResult,
@@ -42,17 +42,17 @@ import type {
   ReviewDiffPreviewResult,
   ReviewDiffFileContentsInput,
   ReviewDiffFileContentsResult,
-} from "@t3tools/contracts/review";
+} from "@456code/contracts/review";
 import {
   VcsCheckpointStorageError,
   VcsProcessExitError,
   VcsRepositoryDetectionError,
   VcsUnsupportedOperationError,
   type VcsError,
-} from "@t3tools/contracts/vcs";
-import { isMissingExecutable } from "@t3tools/source-control-core/server/discovery";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import { quoteGitPatchPath, unquoteGitPatchPath } from "@t3tools/shared/gitPatchPath";
+} from "@456code/contracts/vcs";
+import { isMissingExecutable } from "@456code/source-control-core/server/discovery";
+import * as HostProcess from "@456code/shared/HostProcess";
+import { quoteGitPatchPath, unquoteGitPatchPath } from "@456code/shared/gitPatchPath";
 import { parseGitfileTarget } from "../project/worktreeContainer.ts";
 import {
   makeGitVcsDriverCore,
@@ -1375,9 +1375,9 @@ export const makeVcsDriverShape = Effect.fn("makeGitVcsDriverShape")(function* (
     (excludePaths ?? []).map((relativePath) => `:(exclude,literal)${relativePath}`);
 
   const checkpointIdentity: NodeJS.ProcessEnv = {
-    GIT_AUTHOR_NAME: "T3 Code",
+    GIT_AUTHOR_NAME: "456code",
     GIT_AUTHOR_EMAIL: "t3code@users.noreply.github.com",
-    GIT_COMMITTER_NAME: "T3 Code",
+    GIT_COMMITTER_NAME: "456code",
     GIT_COMMITTER_EMAIL: "t3code@users.noreply.github.com",
   };
 
@@ -1853,9 +1853,9 @@ export const makeVcsDriverShape = Effect.fn("makeGitVcsDriverShape")(function* (
         GIT_ALTERNATE_OBJECT_DIRECTORIES: quotedObjects.startsWith('"')
           ? quotedObjects
           : `"${quotedObjects}"`,
-        GIT_AUTHOR_NAME: "T3 Code",
+        GIT_AUTHOR_NAME: "456code",
         GIT_AUTHOR_EMAIL: "t3code@users.noreply.github.com",
-        GIT_COMMITTER_NAME: "T3 Code",
+        GIT_COMMITTER_NAME: "456code",
         GIT_COMMITTER_EMAIL: "t3code@users.noreply.github.com",
         // Any command on the scratch index can run the clean filter, not just add.
         ...VcsProcess.gitConfigEnv(hostEnv, "lfs.storage", privateLfs, hostPlatform),

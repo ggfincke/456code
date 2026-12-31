@@ -1,6 +1,6 @@
-import type { ThreadToolOverrides } from "@t3tools/contracts/agentTools";
-import type { ProjectId } from "@t3tools/contracts/baseSchemas";
-import type { ServerSettings } from "@t3tools/contracts/settings";
+import type { ThreadToolOverrides } from "@456code/contracts/agentTools";
+import type { ProjectId } from "@456code/contracts/baseSchemas";
+import type { ServerSettings } from "@456code/contracts/settings";
 
 import { mergeProjectDisabledSkills } from "./projectSettings.ts";
 

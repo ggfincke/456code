@@ -2,7 +2,7 @@ import {
   environmentFormProblem,
   settleFormSave,
   startFormSave,
-} from "@t3tools/client-runtime/environment-form";
+} from "@456code/client-runtime/environment-form";
 import {
   addProviderTo,
   applyNewProviderInstance,
@@ -34,14 +34,14 @@ import {
   updateNewProvider,
   updateNewProviderSecret,
   updateNewProviderText,
-} from "@t3tools/client-runtime/new-provider";
-import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
-import { type ProviderSecretSetting } from "@t3tools/client-runtime/provider-secret-forms";
-import type { ProvidersEnvironment } from "@t3tools/client-runtime/providers-matrix";
-import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/provider-instance-display";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import { acpAgentChoices, acpAgentSearchKey } from "@t3tools/client-runtime/acp-agents";
-import type { AcpRegistrySearchAgent } from "@t3tools/contracts/acpRegistry";
+} from "@456code/client-runtime/new-provider";
+import { runAtomCommand } from "@456code/client-runtime/state/runtime";
+import { type ProviderSecretSetting } from "@456code/client-runtime/provider-secret-forms";
+import type { ProvidersEnvironment } from "@456code/client-runtime/providers-matrix";
+import { normalizeProviderAccentColor } from "@456code/client-runtime/state/provider-instance-display";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
+import { acpAgentChoices, acpAgentSearchKey } from "@456code/client-runtime/acp-agents";
+import type { AcpRegistrySearchAgent } from "@456code/contracts/acpRegistry";
 import { useAtomValue } from "@effect/atom-react";
 import { useDebouncedValue } from "../../state/queries";
 import { acpAgentSearchAtom } from "./providers";
@@ -596,7 +596,7 @@ function ProviderDetails(props: {
     draft.driver === "claudeAgent" && !fixed
       ? gt`To use an account that is already signed in, enter its config folder below.`
       : undefined,
-    chatGpt ? gt`T3 Code downloads and manages Codex for you.` : undefined,
+    chatGpt ? gt`456code downloads and manages Codex for you.` : undefined,
     !view.downloads || fixed
       ? undefined
       : view.picked.length === 1
@@ -671,7 +671,7 @@ function ProviderDetails(props: {
           <ListActionRow
             icon="globe"
             label={gt`More info`}
-            description={gt`We do not recommend managing multiple ${{ provider }} accounts in T3 Code.`}
+            description={gt`We do not recommend managing multiple ${{ provider }} accounts in 456code.`}
             onPress={() => void tryOpenExternalUrl(MULTIPLE_ACCOUNTS_FAQ_URL, "external-link")}
           />
         </ListSection>

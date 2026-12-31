@@ -1,37 +1,37 @@
-import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import { thrownErrorMessage } from "@456code/client-runtime/errors";
 
 import { useAtomValue } from "@effect/atom-react";
 import * as Option from "effect/Option";
-import { AuthProvidersManageScope } from "@t3tools/contracts/auth";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { AuthProvidersManageScope } from "@456code/contracts/auth";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
+import type { ProviderInstanceId } from "@456code/contracts/providerInstance";
 import type {
   ChatGptHandoffInput,
   ChatGptTransferredProfile,
-} from "@t3tools/contracts/providerSetup";
-import type { ServerProvider } from "@t3tools/contracts/server";
+} from "@456code/contracts/providerSetup";
+import type { ServerProvider } from "@456code/contracts/server";
 import { useEnvironmentScope, usePreparedConnection } from "../../state/session";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
   type AtomCommandResult,
-} from "@t3tools/client-runtime/state/runtime";
+} from "@456code/client-runtime/state/runtime";
 import {
   isProviderInstallActive,
   managedCodexStatus,
   managedCodexUpdateAvailable,
-} from "@t3tools/client-runtime/provider-install";
+} from "@456code/client-runtime/provider-install";
 import {
   CHATGPT_METHOD,
   chatGptSignInHint,
   chatGptSignOutWarning,
   OTHER_CHATGPT_ACCOUNT_METHOD,
   savedChatGptAccounts,
-} from "@t3tools/client-runtime/chatgpt-accounts";
-import { isProviderSignInActive, providerNames } from "@t3tools/client-runtime/provider-sign-in";
-import { providerVersionState } from "@t3tools/client-runtime/provider-update";
-import { codexAuthHandoffUrl } from "@t3tools/shared/codexAuthHandoff";
-import { providerAuthReturnUrl } from "@t3tools/shared/providerAuthReturnUrl";
+} from "@456code/client-runtime/chatgpt-accounts";
+import { isProviderSignInActive, providerNames } from "@456code/client-runtime/provider-sign-in";
+import { providerVersionState } from "@456code/client-runtime/provider-update";
+import { codexAuthHandoffUrl } from "@456code/shared/codexAuthHandoff";
+import { providerAuthReturnUrl } from "@456code/shared/providerAuthReturnUrl";
 import { ChevronRightIcon, ExternalLinkIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { T, useGT, useMessages } from "gt-react";
@@ -628,7 +628,7 @@ function ManagedCodexSetup({
     !handoff && auth?.phase === "waiting" && url ? (
       <div className="flex w-full flex-col items-start gap-3 text-xs leading-relaxed text-muted-foreground">
         <p>
-          <T>If sign-in doesn't return to T3 Code, paste the URL from the final localhost page.</T>
+          <T>If sign-in doesn't return to 456code, paste the URL from the final localhost page.</T>
         </p>
         <form
           className="flex w-full flex-col gap-2 sm:flex-row sm:items-center"
@@ -940,7 +940,7 @@ export function CodexManagedRuntimeFields({
     <>
       <ManagedPathRow
         title={gt`Command`}
-        description={gt`The copy of Codex that T3 Code installed.`}
+        description={gt`The copy of Codex that 456code installed.`}
         path={installation.data?.executablePath}
         missing={installation.error ? gt`Could not read runtime path` : gt`Not installed`}
       />
@@ -962,7 +962,7 @@ export function CodexManagedRuntimeFields({
   );
 }
 
-/** A path T3 Code picks, shown to be read and copied, not edited. */
+/** A path 456code picks, shown to be read and copied, not edited. */
 function ManagedPathRow({
   title,
   description,

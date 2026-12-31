@@ -1,5 +1,5 @@
-import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
-import { speechLanguageLabel } from "@t3tools/client-runtime/speech-model-search";
+import { errorDisplayMessage } from "@456code/client-runtime/errors";
+import { speechLanguageLabel } from "@456code/client-runtime/speech-model-search";
 import { useMessages, T, useGT, useLocale, Var } from "gt-react-native";
 import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
 import { useIsFocused, useNavigation } from "@react-navigation/native";
@@ -8,11 +8,11 @@ import {
   installEnvironmentSpeechModel,
   selectEnvironmentSpeechModel,
   unloadEnvironmentSpeechModel,
-} from "@t3tools/client-runtime/voice-input";
-import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { EnvironmentSpeechModel, SpeechBenchmarkTier } from "@t3tools/contracts/speech";
-import { chooseSetupSpeechModel, speechModelDownloadPercent } from "@t3tools/shared/speech";
+} from "@456code/client-runtime/voice-input";
+import { AuthSettingsWriteScope } from "@456code/contracts/auth";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
+import type { EnvironmentSpeechModel, SpeechBenchmarkTier } from "@456code/contracts/speech";
+import { chooseSetupSpeechModel, speechModelDownloadPercent } from "@456code/shared/speech";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { type ReactNode, useEffect, useState } from "react";
 import { Platform, Text as NativeText, View } from "react-native";
@@ -26,7 +26,7 @@ import { ListChoiceRow } from "../../components/ui/ListChoiceRow";
 import { ListRow } from "../../components/ui/ListRow";
 import { ListRowLayout } from "../../components/ui/ListRowLayout";
 import { Progress } from "../../components/ui/Progress";
-import { formatBytes } from "@t3tools/shared/formatBytes";
+import { formatBytes } from "@456code/shared/formatBytes";
 import { useEnvironmentScope } from "../../state/session";
 import { SettingsSection } from "./components/SettingsSection";
 import {
@@ -338,7 +338,7 @@ export function LocalModelChoice(props: {
             ? gt`Local model · ${{ size: formatBytes(active.size) }}`
             : voice.canManage
               ? gt`No model installed · Choose one to download`
-              : gt`No model installed · Add one using ${{ product: "T3 Code" }} on ${{ environment: props.label }}`
+              : gt`No model installed · Add one using ${{ product: "456code" }} on ${{ environment: props.label }}`
       }
       selected={props.selected}
       onPress={() => {
@@ -449,7 +449,7 @@ export function EnvironmentVoiceStatus(props: {
     return (
       <VoiceStatusRow
         label={gt`Local model`}
-        description={gt`No model installed · Add one using ${{ product: "T3 Code" }} on ${{ environment: props.label }}`}
+        description={gt`No model installed · Add one using ${{ product: "456code" }} on ${{ environment: props.label }}`}
       />
     );
   return (

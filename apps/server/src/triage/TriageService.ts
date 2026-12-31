@@ -1,9 +1,9 @@
-import type { AuthClientPresentationMetadata } from "@t3tools/contracts/auth";
+import type { AuthClientPresentationMetadata } from "@456code/contracts/auth";
 import {
   ServerPrepareTriageError,
   type ServerPrepareTriageInput,
   type ServerPrepareTriageResult,
-} from "@t3tools/contracts/server";
+} from "@456code/contracts/server";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";

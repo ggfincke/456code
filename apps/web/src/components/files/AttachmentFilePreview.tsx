@@ -1,14 +1,14 @@
-import { voiceMessageDuration } from "@t3tools/shared/speech";
+import { voiceMessageDuration } from "@456code/shared/speech";
 import { useAtomValue } from "@effect/atom-react";
 import { clientHostEnvironmentAtom } from "~/state/clientHostEnvironment";
-import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { filePreviewDelimiter } from "@t3tools/shared/delimitedPreview";
-import type { AssetResource } from "@t3tools/contracts/assets";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import { formatAttachmentSize } from "@t3tools/client-runtime/state/attachments";
-import { downloadWithRetry, readFilePreviewResponse } from "@t3tools/client-runtime/file-preview";
-import { settlePromise } from "@t3tools/client-runtime/state/runtime";
+import { thrownErrorMessage } from "@456code/client-runtime/errors";
+import { filePreviewDelimiter } from "@456code/shared/delimitedPreview";
+import type { AssetResource } from "@456code/contracts/assets";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@456code/contracts/environment";
+import { formatAttachmentSize } from "@456code/client-runtime/state/attachments";
+import { downloadWithRetry, readFilePreviewResponse } from "@456code/client-runtime/file-preview";
+import { settlePromise } from "@456code/client-runtime/state/runtime";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Cause from "effect/Cause";
 import {
@@ -17,7 +17,7 @@ import {
   filePreviewKind,
   officePreviewKind,
   FILE_TEXT_PREVIEW_MAX_BYTES,
-} from "@t3tools/shared/filePreview";
+} from "@456code/shared/filePreview";
 import {
   ChevronRightIcon,
   DownloadIcon,
@@ -41,7 +41,7 @@ import { useFormattingLocale } from "~/i18n/I18nProvider";
 import { useAssetUrlRefresh } from "~/assets/assetUrls";
 import { textDirection } from "~/textDirection";
 import ChatMarkdown from "~/components/ChatMarkdown";
-import { maskMarkdownFrontmatter } from "@t3tools/shared/markdownFrontmatter";
+import { maskMarkdownFrontmatter } from "@456code/shared/markdownFrontmatter";
 import { Button } from "~/components/ui/button";
 import { ScrollArea } from "~/components/ui/scroll-area";
 import { toastManager } from "~/components/ui/toast";

@@ -1,16 +1,16 @@
-import { CommandId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import { DEFAULT_MODEL } from "@t3tools/contracts/model";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
-import type { Project } from "@t3tools/contracts/project";
-import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import { DEFAULT_PROVIDER_INTERACTION_MODE } from "@t3tools/contracts/providerPolicy";
-import { sendingTelemetryTier } from "@t3tools/contracts/server";
+import { CommandId, ProjectId, ThreadId } from "@456code/contracts/baseSchemas";
+import { DEFAULT_MODEL } from "@456code/contracts/model";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
+import type { Project } from "@456code/contracts/project";
+import { ProviderInstanceId } from "@456code/contracts/providerInstance";
+import { DEFAULT_PROVIDER_INTERACTION_MODE } from "@456code/contracts/providerPolicy";
+import { sendingTelemetryTier } from "@456code/contracts/server";
 import {
   DEFAULT_AUTOMATIC_GIT_FETCH_INTERVAL,
   DEFAULT_SERVER_SETTINGS,
   resolveProviderInstanceEnabled,
-} from "@t3tools/contracts/settings";
-import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
+} from "@456code/contracts/settings";
+import { resolveProjectSettings } from "@456code/shared/projectSettings";
 import * as Cause from "effect/Cause";
 import * as Console from "effect/Console";
 import * as Clock from "effect/Clock";
@@ -428,7 +428,7 @@ const resolveAutoBootstrapWelcomeTargets = Effect.gen(function* () {
 
 /** Prints the one-time admin pairing URL to stdout only; logger records reach trace files and collectors. */
 export const announceStartupPairingUrl = (pairingUrl: string) =>
-  Effect.logInfo("Authentication required. Open T3 Code using the pairing URL.").pipe(
+  Effect.logInfo("Authentication required. Open 456code using the pairing URL.").pipe(
     Effect.andThen(Console.log(`  pairingUrl: ${pairingUrl}`)),
   );
 

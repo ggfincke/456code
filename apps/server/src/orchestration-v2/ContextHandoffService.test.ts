@@ -10,20 +10,20 @@ import {
   RunId,
   ThreadId,
   TurnItemId,
-} from "@t3tools/contracts/baseSchemas";
-import { ComposerContextId } from "@t3tools/contracts/composerContext";
+} from "@456code/contracts/baseSchemas";
+import { ComposerContextId } from "@456code/contracts/composerContext";
 import type {
   OrchestrationV2AppThread,
   OrchestrationV2TurnItem,
-} from "@t3tools/contracts/orchestrationV2";
-import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+} from "@456code/contracts/orchestrationV2";
+import { ProviderInstanceId } from "@456code/contracts/providerInstance";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
 import * as ServerConfig from "../config.ts";
 import * as ContextHandoffService from "./ContextHandoffService.ts";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
+import * as IdAllocator from "@456code/provider-core/server/IdAllocator";
 import { ProjectionStoreThreadNotFoundError } from "./ProjectionStore.ts";
 
 const layerTest = ContextHandoffService.layer.pipe(

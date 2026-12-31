@@ -3,35 +3,35 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   type AgentSessionProjectCandidate,
   AgentSessionSource,
-} from "@t3tools/contracts/agentSessions";
+} from "@456code/contracts/agentSessions";
 import {
   AuthProvidersManageScope,
   AuthRelayReadScope,
   AuthRelayWriteScope,
   AuthTerminalOperateScope,
   AuthOrchestrationOperateScope,
-} from "@t3tools/contracts/auth";
+} from "@456code/contracts/auth";
 import {
   type EnvironmentId,
   type ProjectId,
   CommandId,
   ThreadId,
-} from "@t3tools/contracts/baseSchemas";
-import type { ScopedProjectRef } from "@t3tools/contracts/environment";
-import { isManagedDriverAllowed } from "@t3tools/contracts/managedPolicy";
+} from "@456code/contracts/baseSchemas";
+import type { ScopedProjectRef } from "@456code/contracts/environment";
+import { isManagedDriverAllowed } from "@456code/contracts/managedPolicy";
 import {
   type ProviderInstanceId,
   ProviderDriverKind,
   withProviderUsageAccess,
-} from "@t3tools/contracts/providerInstance";
-import type { ServerConfig, ServerProvider } from "@t3tools/contracts/server";
-import { vendorCliInstallCommand } from "@t3tools/shared/vendorCliInstall";
-import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { resolveProviderInstanceDisplayName as agentName } from "@t3tools/client-runtime/state/provider-instance-display";
+} from "@456code/contracts/providerInstance";
+import type { ServerConfig, ServerProvider } from "@456code/contracts/server";
+import { vendorCliInstallCommand } from "@456code/shared/vendorCliInstall";
+import { scopeProjectRef, scopeThreadRef } from "@456code/client-runtime/environment";
+import { resolveProviderInstanceDisplayName as agentName } from "@456code/client-runtime/state/provider-instance-display";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
+} from "@456code/client-runtime/state/runtime";
 import { Link, useBlocker } from "@tanstack/react-router";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -109,8 +109,8 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import {
   managedInstanceLocks,
   withProviderEnabled,
-} from "@t3tools/client-runtime/provider-instance-settings";
-import { getProviderSummary } from "@t3tools/client-runtime/provider-status";
+} from "@456code/client-runtime/provider-instance-settings";
+import { getProviderSummary } from "@456code/client-runtime/provider-status";
 import { AddProviderInstanceDialog } from "../settings/AddProviderInstanceDialog";
 import { useDesktopCliCommand } from "../settings/CliCommandSettingsRow";
 import { useTelemetryLockedOffMessage } from "../settings/TelemetrySettings";
@@ -133,7 +133,7 @@ import { SidebarInset } from "../ui/sidebar";
 import { toastManager } from "../ui/toast";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { cn } from "../../lib/utils";
-import { formatCompactRelativeTime } from "@t3tools/client-runtime/relative-time";
+import { formatCompactRelativeTime } from "@456code/client-runtime/relative-time";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 const AGENT_ONBOARDING_THREAD_ID = ThreadId.make("onboarding-agent-setup");
@@ -455,7 +455,7 @@ function TelemetryNotice({ environmentId }: { readonly environmentId: Environmen
     <p className="mt-auto pt-12 text-2xs leading-relaxed text-muted-foreground/70">
       {telemetryOff === undefined ? (
         <T>
-          T3 Code collects pseudonymous product usage data to improve the app. To change the level
+          456code collects pseudonymous product usage data to improve the app. To change the level
           or turn it off, open Settings. For details, see the{" "}
           <a
             className="underline decoration-current/40 underline-offset-2 hover:text-muted-foreground"
@@ -1021,7 +1021,7 @@ function FindProjectsSection({
           </span>
           <span className="block text-xs text-muted-foreground">
             <T>
-              T3 Code can read your <Var>{importSourcesLabel}</Var> session history to find the
+              456code can read your <Var>{importSourcesLabel}</Var> session history to find the
               folders you worked in, and their git remotes.
             </T>
           </span>
@@ -1254,7 +1254,7 @@ function PhoneSection({ environmentId }: { readonly environmentId: EnvironmentId
             <SmartphoneIcon className="size-4" />
           </RowIcon>
           <span className="min-w-0 flex-1 text-sm font-medium text-foreground">
-            <T>Use T3 Code on your phone</T>
+            <T>Use 456code on your phone</T>
           </span>
           <CollapsibleTrigger render={<Button variant="ghost-muted" size="xs" />}>
             {open ? gt`Hide` : gt`Set up`}
@@ -1280,7 +1280,7 @@ function PhoneSection({ environmentId }: { readonly environmentId: EnvironmentId
                 size={124}
                 level="M"
                 marginSize={2}
-                title={gt`T3 Code app for iPhone and Android`}
+                title={gt`456code app for iPhone and Android`}
               />
             </div>
           </div>
@@ -1703,7 +1703,7 @@ function useProjectImport({
       })),
     ),
   );
-  // Projects already in T3 Code stay in the list, but reopening the page does not import their
+  // Projects already in 456code stay in the list, but reopening the page does not import their
   // history again unless the user picks them. The scan can be 30 s old, so the live list decides.
   const projects = useProjects();
   const isNewProject = isNewOnboardingProject(projects);

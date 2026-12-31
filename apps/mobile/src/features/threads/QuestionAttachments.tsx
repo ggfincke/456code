@@ -1,6 +1,6 @@
-import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
-import type { AttachmentAddition } from "@t3tools/client-runtime/state/attachments";
+import { settlePromise, squashAtomCommandFailure } from "@456code/client-runtime/state/runtime";
+import { errorDisplayMessage } from "@456code/client-runtime/errors";
+import type { AttachmentAddition } from "@456code/client-runtime/state/attachments";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Dialog from "../../components/ui/Dialog";
 import { TextInputWrapper } from "expo-paste-input";
@@ -11,8 +11,8 @@ import {
   type ComposerMediaSource,
 } from "../../lib/composerImages";
 import { loadResizeImageAttachments } from "../../state/preferences";
-import { PROVIDER_SEND_TURN_MAX_ATTACHMENTS } from "@t3tools/contracts/chatAttachment";
-import type { UserInputQuestion } from "@t3tools/contracts/providerRuntime";
+import { PROVIDER_SEND_TURN_MAX_ATTACHMENTS } from "@456code/contracts/chatAttachment";
+import type { UserInputQuestion } from "@456code/contracts/providerRuntime";
 import { useAtomValue } from "@effect/atom-react";
 import { View, type TextInputInstance } from "react-native";
 import { useEffect, useEffectEvent, useRef, useState } from "react";

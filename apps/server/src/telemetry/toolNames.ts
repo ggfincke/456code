@@ -1,7 +1,7 @@
-import { resolveT3McpToolId, T3_MCP_TOOL_NAMES } from "@t3tools/shared/t3McpToolPresentation";
+import { resolveT3McpToolId, T3_MCP_TOOL_NAMES } from "@456code/shared/t3McpToolPresentation";
 
 /**
- * Provider tools that reach T3 Code as a generic tool call. A tool with its own kind, such as a
+ * Provider tools that reach 456code as a generic tool call. A tool with its own kind, such as a
  * shell command or a file edit, is counted by that kind. The list is closed, and ingest keeps
  * the same one.
  */
@@ -40,7 +40,7 @@ const OTHER_TOOL = "other";
 const MAX_TOOL_NAME_KEYS = 24;
 const BUILT_IN: ReadonlySet<string> = new Set(BUILT_IN_TOOL_NAMES);
 
-/** Every key `toolNameCounts` can hold. T3 Code's own MCP tools carry the `t3.` prefix. */
+/** Every key `toolNameCounts` can hold. 456code's own MCP tools carry the `t3.` prefix. */
 export const TOOL_NAME_KEYS: ReadonlySet<string> = new Set([
   ...BUILT_IN_TOOL_NAMES,
   ...Array.from(T3_MCP_TOOL_NAMES, (tool) => `t3.${tool}`),

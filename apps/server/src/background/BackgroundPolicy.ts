@@ -4,13 +4,13 @@ import type {
   ClientActivityLease,
   ClientActivityReportInput,
   HostPowerSnapshot,
-} from "@t3tools/contracts/background";
-import type { AuthSessionId, RpcClientId } from "@t3tools/contracts/baseSchemas";
+} from "@456code/contracts/background";
+import type { AuthSessionId, RpcClientId } from "@456code/contracts/baseSchemas";
 import {
   getBackgroundActivityPresetSettings,
   resolveServerBackgroundActivitySettings,
   type ResolvedBackgroundActivitySettings,
-} from "@t3tools/shared/backgroundActivitySettings";
+} from "@456code/shared/backgroundActivitySettings";
 import * as DateTime from "effect/DateTime";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";

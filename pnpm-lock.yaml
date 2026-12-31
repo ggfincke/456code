@@ -523,6 +523,21 @@ importers:
 
   apps/desktop:
     dependencies:
+      '@456code/client-runtime':
+        specifier: workspace:*
+        version: link:../../packages/client-runtime
+      '@456code/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@456code/shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
+      '@456code/ssh':
+        specifier: workspace:*
+        version: link:../../packages/ssh
+      '@456code/tailscale':
+        specifier: workspace:*
+        version: link:../../packages/tailscale
       '@clerk/electron':
         specifier: 0.1.28
         version: 0.1.28(@clerk/electron-passkeys@0.0.3)(electron-store@8.2.0)(electron@44.13.3(supports-color@8.1.1))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
@@ -538,21 +553,6 @@ importers:
       '@napi-rs/keyring':
         specifier: ^1.3.0
         version: 1.3.0
-      '@t3tools/client-runtime':
-        specifier: workspace:*
-        version: link:../../packages/client-runtime
-      '@t3tools/contracts':
-        specifier: workspace:*
-        version: link:../../packages/contracts
-      '@t3tools/shared':
-        specifier: workspace:*
-        version: link:../../packages/shared
-      '@t3tools/ssh':
-        specifier: workspace:*
-        version: link:../../packages/ssh
-      '@t3tools/tailscale':
-        specifier: workspace:*
-        version: link:../../packages/tailscale
       dbus-next:
         specifier: 0.10.2
         version: 0.10.2(patch_hash=106e4eb30a91772bdbd43527c94c8b69e4a6fd487119a572f9c9b7c68a0fe86a)
@@ -626,12 +626,12 @@ importers:
 
   apps/marketing:
     dependencies:
+      '@456code/shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
       '@fontsource-variable/inter':
         specifier: ^5.3.0
         version: 5.3.0
-      '@t3tools/shared':
-        specifier: workspace:*
-        version: link:../../packages/shared
       astro:
         specifier: ^7.3.5
         version: 7.3.5(@types/node@24.12.4)(@vercel/functions@3.12.0(@aws-sdk/credential-provider-web-identity@3.973.2)(ws@8.22.0))(@volar/typescript@2.4.28(typescript@6.0.3))(aws4fetch@1.0.20)(jiti@2.7.0)(terser@5.48.0)(tsrs@7.1.0-beta.tsrs7)(typescript@6.0.3)(yaml@2.9.0)
@@ -642,12 +642,12 @@ importers:
         specifier: 0.35.5
         version: 0.35.5(@types/node@24.12.4)
     devDependencies:
+      '@456code/docs':
+        specifier: workspace:*
+        version: link:../docs
       '@astrojs/check':
         specifier: ^0.9.10
         version: 0.9.10(prettier@3.8.3)(typescript@6.0.3)
-      '@t3tools/docs':
-        specifier: workspace:*
-        version: link:../docs
       '@types/matter-js':
         specifier: ^0.20.0
         version: 0.20.2
@@ -660,6 +660,27 @@ importers:
 
   apps/mobile:
     dependencies:
+      '@456code/client-runtime':
+        specifier: workspace:*
+        version: link:../../packages/client-runtime
+      '@456code/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@456code/mobile-highlights-native':
+        specifier: file:./modules/t3-highlights
+        version: file:apps/mobile/modules/t3-highlights(react-native-nitro-modules@0.37.2(react-native@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0))
+      '@456code/mobile-review-diff-native':
+        specifier: file:./modules/t3-review-diff
+        version: file:apps/mobile/modules/t3-review-diff
+      '@456code/mobile-source-text':
+        specifier: file:./modules/t3-source-text
+        version: file:apps/mobile/modules/t3-source-text(react-native@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)
+      '@456code/mobile-terminal-native':
+        specifier: file:./modules/t3-terminal
+        version: file:apps/mobile/modules/t3-terminal
+      '@456code/shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
       '@clerk/expo':
         specifier: 4.18.8
         version: 4.18.8(f3824595654b0f790445c44335cacd65)
@@ -717,27 +738,6 @@ importers:
       '@react-navigation/native-stack':
         specifier: 7.21.0
         version: 7.21.0(patch_hash=990d575444c4af2ce8218b3b7a8280fe244c03abbdb32b822a2e862f791dbf42)(34b9f48cc4a70922649d3cc14a7c5239)
-      '@t3tools/client-runtime':
-        specifier: workspace:*
-        version: link:../../packages/client-runtime
-      '@t3tools/contracts':
-        specifier: workspace:*
-        version: link:../../packages/contracts
-      '@t3tools/mobile-highlights-native':
-        specifier: file:./modules/t3-highlights
-        version: file:apps/mobile/modules/t3-highlights(react-native-nitro-modules@0.37.2(react-native@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0))
-      '@t3tools/mobile-review-diff-native':
-        specifier: file:./modules/t3-review-diff
-        version: file:apps/mobile/modules/t3-review-diff
-      '@t3tools/mobile-source-text':
-        specifier: file:./modules/t3-source-text
-        version: file:apps/mobile/modules/t3-source-text(react-native@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)
-      '@t3tools/mobile-terminal-native':
-        specifier: file:./modules/t3-terminal
-        version: file:apps/mobile/modules/t3-terminal
-      '@t3tools/shared':
-        specifier: workspace:*
-        version: link:../../packages/shared
       '@tabler/icons-react-native':
         specifier: ^3.44.0
         version: 3.44.0(react-native-svg@15.16.1(patch_hash=8900226d8346450b54cf138cf5aaf18b4edfa9955bb2b1fce7cf86871f3dd990)(react-native@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0))(react@19.3.0)
@@ -979,6 +979,15 @@ importers:
 
   apps/mobile-nitro:
     dependencies:
+      '@456code/client-runtime':
+        specifier: workspace:*
+        version: link:../../packages/client-runtime
+      '@456code/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@456code/shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
       '@effect/atom-react':
         specifier: 4.2.0
         version: 4.2.0(effect@4.2.2(patch_hash=e1da98d4a21fddb18e560660e7d9cfb450961e1d793f208221c610750111f453))(react@19.3.0)(scheduler@0.28.0)
@@ -997,15 +1006,6 @@ importers:
       '@pierre/diffs':
         specifier: 1.7.0-beta.4
         version: 1.7.0-beta.4(patch_hash=dce6312bb5f59c8fab7ab754b65e206873158a9ff7c61066e853d0654c3ee080)(@shikijs/themes@4.6.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
-      '@t3tools/client-runtime':
-        specifier: workspace:*
-        version: link:../../packages/client-runtime
-      '@t3tools/contracts':
-        specifier: workspace:*
-        version: link:../../packages/contracts
-      '@t3tools/shared':
-        specifier: workspace:*
-        version: link:../../packages/shared
       app-t3clerk:
         specifier: workspace:*
         version: link:Modules/T3Clerk
@@ -1142,6 +1142,75 @@ importers:
 
   apps/server:
     dependencies:
+      '@456code/issue-tracker-jira':
+        specifier: workspace:*
+        version: link:../../packages/issue-tracker-jira
+      '@456code/issue-tracker-linear':
+        specifier: workspace:*
+        version: link:../../packages/issue-tracker-linear
+      '@456code/provider-acp':
+        specifier: workspace:*
+        version: link:../../packages/provider-acp
+      '@456code/provider-acp-registry':
+        specifier: workspace:*
+        version: link:../../packages/provider-acp-registry
+      '@456code/provider-copilot':
+        specifier: workspace:*
+        version: link:../../packages/provider-copilot
+      '@456code/provider-core':
+        specifier: workspace:*
+        version: link:../../packages/provider-core
+      '@456code/provider-cursor':
+        specifier: workspace:*
+        version: link:../../packages/provider-cursor
+      '@456code/provider-fx':
+        specifier: workspace:*
+        version: link:../../packages/provider-fx
+      '@456code/provider-kiro':
+        specifier: workspace:*
+        version: link:../../packages/provider-kiro
+      '@456code/provider-muse':
+        specifier: workspace:*
+        version: link:../../packages/provider-muse
+      '@456code/provider-opencode':
+        specifier: workspace:*
+        version: link:../../packages/provider-opencode
+      '@456code/provider-pi':
+        specifier: workspace:*
+        version: link:../../packages/provider-pi
+      '@456code/source-control-azure-devops':
+        specifier: workspace:*
+        version: link:../../packages/source-control-azure-devops
+      '@456code/source-control-bitbucket':
+        specifier: workspace:*
+        version: link:../../packages/source-control-bitbucket
+      '@456code/source-control-bitbucket-data-center':
+        specifier: workspace:*
+        version: link:../../packages/source-control-bitbucket-data-center
+      '@456code/source-control-core':
+        specifier: workspace:*
+        version: link:../../packages/source-control-core
+      '@456code/source-control-cursor-origin':
+        specifier: workspace:*
+        version: link:../../packages/source-control-cursor-origin
+      '@456code/source-control-definitions':
+        specifier: workspace:*
+        version: link:../../packages/source-control-definitions
+      '@456code/source-control-forgejo':
+        specifier: workspace:*
+        version: link:../../packages/source-control-forgejo
+      '@456code/source-control-gitcafe':
+        specifier: workspace:*
+        version: link:../../packages/source-control-gitcafe
+      '@456code/source-control-github':
+        specifier: workspace:*
+        version: link:../../packages/source-control-github
+      '@456code/source-control-gitlab':
+        specifier: workspace:*
+        version: link:../../packages/source-control-gitlab
+      '@456code/source-control-tanstack-source':
+        specifier: workspace:*
+        version: link:../../packages/source-control-tanstack-source
       '@anthropic-ai/claude-agent-sdk':
         specifier: 0.3.326
         version: 0.3.326(@anthropic-ai/sdk@0.129.0(zod@4.6.7))(@modelcontextprotocol/sdk@1.32.2(supports-color@8.1.1)(zod@4.6.7))(zod@4.6.7)
@@ -1172,75 +1241,6 @@ importers:
       '@muse-code/sdk':
         specifier: 1.4.6
         version: 1.4.6(patch_hash=e77dbb28105a39fad317279d9f89343903dcdd4e7048dfc6733338cdb9c234f9)(@types/node@24.12.4)
-      '@t3tools/issue-tracker-jira':
-        specifier: workspace:*
-        version: link:../../packages/issue-tracker-jira
-      '@t3tools/issue-tracker-linear':
-        specifier: workspace:*
-        version: link:../../packages/issue-tracker-linear
-      '@t3tools/provider-acp':
-        specifier: workspace:*
-        version: link:../../packages/provider-acp
-      '@t3tools/provider-acp-registry':
-        specifier: workspace:*
-        version: link:../../packages/provider-acp-registry
-      '@t3tools/provider-copilot':
-        specifier: workspace:*
-        version: link:../../packages/provider-copilot
-      '@t3tools/provider-core':
-        specifier: workspace:*
-        version: link:../../packages/provider-core
-      '@t3tools/provider-cursor':
-        specifier: workspace:*
-        version: link:../../packages/provider-cursor
-      '@t3tools/provider-fx':
-        specifier: workspace:*
-        version: link:../../packages/provider-fx
-      '@t3tools/provider-kiro':
-        specifier: workspace:*
-        version: link:../../packages/provider-kiro
-      '@t3tools/provider-muse':
-        specifier: workspace:*
-        version: link:../../packages/provider-muse
-      '@t3tools/provider-opencode':
-        specifier: workspace:*
-        version: link:../../packages/provider-opencode
-      '@t3tools/provider-pi':
-        specifier: workspace:*
-        version: link:../../packages/provider-pi
-      '@t3tools/source-control-azure-devops':
-        specifier: workspace:*
-        version: link:../../packages/source-control-azure-devops
-      '@t3tools/source-control-bitbucket':
-        specifier: workspace:*
-        version: link:../../packages/source-control-bitbucket
-      '@t3tools/source-control-bitbucket-data-center':
-        specifier: workspace:*
-        version: link:../../packages/source-control-bitbucket-data-center
-      '@t3tools/source-control-core':
-        specifier: workspace:*
-        version: link:../../packages/source-control-core
-      '@t3tools/source-control-cursor-origin':
-        specifier: workspace:*
-        version: link:../../packages/source-control-cursor-origin
-      '@t3tools/source-control-definitions':
-        specifier: workspace:*
-        version: link:../../packages/source-control-definitions
-      '@t3tools/source-control-forgejo':
-        specifier: workspace:*
-        version: link:../../packages/source-control-forgejo
-      '@t3tools/source-control-gitcafe':
-        specifier: workspace:*
-        version: link:../../packages/source-control-gitcafe
-      '@t3tools/source-control-github':
-        specifier: workspace:*
-        version: link:../../packages/source-control-github
-      '@t3tools/source-control-gitlab':
-        specifier: workspace:*
-        version: link:../../packages/source-control-gitlab
-      '@t3tools/source-control-tanstack-source':
-        specifier: workspace:*
-        version: link:../../packages/source-control-tanstack-source
       character-entities:
         specifier: 2.0.2
         version: 2.0.2
@@ -1311,6 +1311,39 @@ importers:
         specifier: ^4.6.5
         version: 4.6.7
     devDependencies:
+      '@456code/audio-cpp':
+        specifier: workspace:*
+        version: link:../../packages/audio-cpp
+      '@456code/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@456code/provider-testing':
+        specifier: workspace:*
+        version: link:../../packages/provider-testing
+      '@456code/secret-provider-core':
+        specifier: workspace:*
+        version: link:../../packages/secret-provider-core
+      '@456code/secret-provider-definitions':
+        specifier: workspace:*
+        version: link:../../packages/secret-provider-definitions
+      '@456code/secret-provider-onepassword':
+        specifier: workspace:*
+        version: link:../../packages/secret-provider-onepassword
+      '@456code/shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
+      '@456code/source-control-testing':
+        specifier: workspace:*
+        version: link:../../packages/source-control-testing
+      '@456code/ssh':
+        specifier: workspace:*
+        version: link:../../packages/ssh
+      '@456code/tailscale':
+        specifier: workspace:*
+        version: link:../../packages/tailscale
+      '@456code/web':
+        specifier: workspace:*
+        version: link:../web
       '@effect/graphql-generator':
         specifier: 'catalog:'
         version: 4.2.0(@effect/platform-node@4.2.0(effect@4.2.2(patch_hash=e1da98d4a21fddb18e560660e7d9cfb450961e1d793f208221c610750111f453))(redis@6.2.1))(effect@4.2.2(patch_hash=e1da98d4a21fddb18e560660e7d9cfb450961e1d793f208221c610750111f453))
@@ -1323,39 +1356,6 @@ importers:
       '@opencode-ai/sdk':
         specifier: 1.15.13
         version: 1.15.13(patch_hash=8baa895f1aa22188d41ec6b96e3cbce8d43af74e7e8f57ea497341df40bc1fe4)
-      '@t3tools/audio-cpp':
-        specifier: workspace:*
-        version: link:../../packages/audio-cpp
-      '@t3tools/contracts':
-        specifier: workspace:*
-        version: link:../../packages/contracts
-      '@t3tools/provider-testing':
-        specifier: workspace:*
-        version: link:../../packages/provider-testing
-      '@t3tools/secret-provider-core':
-        specifier: workspace:*
-        version: link:../../packages/secret-provider-core
-      '@t3tools/secret-provider-definitions':
-        specifier: workspace:*
-        version: link:../../packages/secret-provider-definitions
-      '@t3tools/secret-provider-onepassword':
-        specifier: workspace:*
-        version: link:../../packages/secret-provider-onepassword
-      '@t3tools/shared':
-        specifier: workspace:*
-        version: link:../../packages/shared
-      '@t3tools/source-control-testing':
-        specifier: workspace:*
-        version: link:../../packages/source-control-testing
-      '@t3tools/ssh':
-        specifier: workspace:*
-        version: link:../../packages/ssh
-      '@t3tools/tailscale':
-        specifier: workspace:*
-        version: link:../../packages/tailscale
-      '@t3tools/web':
-        specifier: workspace:*
-        version: link:../web
       '@types/node':
         specifier: 24.12.4
         version: 24.12.4
@@ -1380,6 +1380,27 @@ importers:
 
   apps/web:
     dependencies:
+      '@456code/client-runtime':
+        specifier: workspace:*
+        version: link:../../packages/client-runtime
+      '@456code/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@456code/provider-core':
+        specifier: workspace:*
+        version: link:../../packages/provider-core
+      '@456code/secret-provider-definitions':
+        specifier: workspace:*
+        version: link:../../packages/secret-provider-definitions
+      '@456code/secret-provider-onepassword':
+        specifier: workspace:*
+        version: link:../../packages/secret-provider-onepassword
+      '@456code/shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
+      '@456code/terminal-ghostty':
+        specifier: workspace:*
+        version: link:../../packages/terminal-ghostty
       '@base-ui/react':
         specifier: ^1.9.0
         version: 1.9.0(@date-fns/tz@1.5.0)(@types/react@19.3.0)(date-fns@4.4.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
@@ -1446,27 +1467,6 @@ importers:
       '@pierre/words':
         specifier: file:deps/pierre-words-0.2.2-t3.9-95a24f16.tgz
         version: file:apps/web/deps/pierre-words-0.2.2-t3.9-95a24f16.tgz(@pierre/highlights@0.5.1)(react@19.3.0)
-      '@t3tools/client-runtime':
-        specifier: workspace:*
-        version: link:../../packages/client-runtime
-      '@t3tools/contracts':
-        specifier: workspace:*
-        version: link:../../packages/contracts
-      '@t3tools/provider-core':
-        specifier: workspace:*
-        version: link:../../packages/provider-core
-      '@t3tools/secret-provider-definitions':
-        specifier: workspace:*
-        version: link:../../packages/secret-provider-definitions
-      '@t3tools/secret-provider-onepassword':
-        specifier: workspace:*
-        version: link:../../packages/secret-provider-onepassword
-      '@t3tools/shared':
-        specifier: workspace:*
-        version: link:../../packages/shared
-      '@t3tools/terminal-ghostty':
-        specifier: workspace:*
-        version: link:../../packages/terminal-ghostty
       '@tanstack/react-pacer':
         specifier: ^0.19.4
         version: 0.19.4(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
@@ -1648,18 +1648,18 @@ importers:
 
   evals:
     dependencies:
+      '@456code/contracts':
+        specifier: workspace:*
+        version: link:../packages/contracts
+      '@456code/provider-core':
+        specifier: workspace:*
+        version: link:../packages/provider-core
+      '@456code/shared':
+        specifier: workspace:*
+        version: link:../packages/shared
       '@effect/platform-node':
         specifier: 4.2.0
         version: 4.2.0(effect@4.2.2(patch_hash=e1da98d4a21fddb18e560660e7d9cfb450961e1d793f208221c610750111f453))(redis@6.2.1)
-      '@t3tools/contracts':
-        specifier: workspace:*
-        version: link:../packages/contracts
-      '@t3tools/provider-core':
-        specifier: workspace:*
-        version: link:../packages/provider-core
-      '@t3tools/shared':
-        specifier: workspace:*
-        version: link:../packages/shared
       effect:
         specifier: 4.2.2
         version: 4.2.2(patch_hash=e1da98d4a21fddb18e560660e7d9cfb450961e1d793f208221c610750111f453)
@@ -1676,6 +1676,12 @@ importers:
 
   infra/relay:
     dependencies:
+      '@456code/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@456code/shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
       '@alchemy.run/aws':
         specifier: 'catalog:'
         version: 2.0.0-beta.88(c297b4ba6d9f173b04c5653f901ce47c)
@@ -1709,12 +1715,6 @@ importers:
       '@noble/hashes':
         specifier: 'catalog:'
         version: 1.8.0
-      '@t3tools/contracts':
-        specifier: workspace:*
-        version: link:../../packages/contracts
-      '@t3tools/shared':
-        specifier: workspace:*
-        version: link:../../packages/shared
       alchemy:
         specifier: 2.0.0-beta.88
         version: 2.0.0-beta.88(@effect/platform-bun@4.2.0(effect@4.2.2(patch_hash=e1da98d4a21fddb18e560660e7d9cfb450961e1d793f208221c610750111f453)))(@effect/platform-node@4.2.0(effect@4.2.2(patch_hash=e1da98d4a21fddb18e560660e7d9cfb450961e1d793f208221c610750111f453))(redis@6.2.1))(@types/react@19.3.0)(@voidzero-dev/vite-plus-core@8.4.0(@types/node@24.12.4)(@volar/typescript@2.4.28(typescript@6.0.3))(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsrs@7.1.0-beta.tsrs7)(typescript@6.0.3)(yaml@2.9.0))(effect@4.2.2(patch_hash=e1da98d4a21fddb18e560660e7d9cfb450961e1d793f208221c610750111f453))(react-devtools-core@6.1.5)(ws@8.22.0)
@@ -1845,54 +1845,54 @@ importers:
 
   packages/client-runtime:
     dependencies:
+      '@456code/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@456code/issue-tracker-linear':
+        specifier: workspace:*
+        version: link:../issue-tracker-linear
+      '@456code/provider-acp-registry':
+        specifier: workspace:*
+        version: link:../provider-acp-registry
+      '@456code/provider-copilot':
+        specifier: workspace:*
+        version: link:../provider-copilot
+      '@456code/provider-core':
+        specifier: workspace:*
+        version: link:../provider-core
+      '@456code/provider-cursor':
+        specifier: workspace:*
+        version: link:../provider-cursor
+      '@456code/provider-fx':
+        specifier: workspace:*
+        version: link:../provider-fx
+      '@456code/provider-kiro':
+        specifier: workspace:*
+        version: link:../provider-kiro
+      '@456code/provider-muse':
+        specifier: workspace:*
+        version: link:../provider-muse
+      '@456code/provider-opencode':
+        specifier: workspace:*
+        version: link:../provider-opencode
+      '@456code/provider-pi':
+        specifier: workspace:*
+        version: link:../provider-pi
+      '@456code/secret-provider-definitions':
+        specifier: workspace:*
+        version: link:../secret-provider-definitions
+      '@456code/shared':
+        specifier: workspace:*
+        version: link:../shared
+      '@456code/source-control-core':
+        specifier: workspace:*
+        version: link:../source-control-core
+      '@456code/source-control-definitions':
+        specifier: workspace:*
+        version: link:../source-control-definitions
       '@pierre/diffs':
         specifier: 1.7.0-beta.4
         version: 1.7.0-beta.4(patch_hash=dce6312bb5f59c8fab7ab754b65e206873158a9ff7c61066e853d0654c3ee080)(@shikijs/themes@4.6.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
-      '@t3tools/contracts':
-        specifier: workspace:*
-        version: link:../contracts
-      '@t3tools/issue-tracker-linear':
-        specifier: workspace:*
-        version: link:../issue-tracker-linear
-      '@t3tools/provider-acp-registry':
-        specifier: workspace:*
-        version: link:../provider-acp-registry
-      '@t3tools/provider-copilot':
-        specifier: workspace:*
-        version: link:../provider-copilot
-      '@t3tools/provider-core':
-        specifier: workspace:*
-        version: link:../provider-core
-      '@t3tools/provider-cursor':
-        specifier: workspace:*
-        version: link:../provider-cursor
-      '@t3tools/provider-fx':
-        specifier: workspace:*
-        version: link:../provider-fx
-      '@t3tools/provider-kiro':
-        specifier: workspace:*
-        version: link:../provider-kiro
-      '@t3tools/provider-muse':
-        specifier: workspace:*
-        version: link:../provider-muse
-      '@t3tools/provider-opencode':
-        specifier: workspace:*
-        version: link:../provider-opencode
-      '@t3tools/provider-pi':
-        specifier: workspace:*
-        version: link:../provider-pi
-      '@t3tools/secret-provider-definitions':
-        specifier: workspace:*
-        version: link:../secret-provider-definitions
-      '@t3tools/shared':
-        specifier: workspace:*
-        version: link:../shared
-      '@t3tools/source-control-core':
-        specifier: workspace:*
-        version: link:../source-control-core
-      '@t3tools/source-control-definitions':
-        specifier: workspace:*
-        version: link:../source-control-definitions
       '@tiptap/core':
         specifier: ^3.31.3
         version: 3.31.3(@tiptap/pm@3.31.3)
@@ -2044,10 +2044,10 @@ importers:
 
   packages/issue-tracker-jira:
     dependencies:
-      '@t3tools/contracts':
+      '@456code/contracts':
         specifier: workspace:*
         version: link:../contracts
-      '@t3tools/source-control-core':
+      '@456code/source-control-core':
         specifier: workspace:*
         version: link:../source-control-core
       effect:
@@ -2075,10 +2075,10 @@ importers:
 
   packages/issue-tracker-linear:
     dependencies:
-      '@t3tools/contracts':
+      '@456code/contracts':
         specifier: workspace:*
         version: link:../contracts
-      '@t3tools/source-control-core':
+      '@456code/source-control-core':
         specifier: workspace:*
         version: link:../source-control-core
       effect:
@@ -2100,13 +2100,13 @@ importers:
 
   packages/provider-acp:
     dependencies:
-      '@t3tools/contracts':
+      '@456code/contracts':
         specifier: workspace:*
         version: link:../contracts
-      '@t3tools/provider-core':
+      '@456code/provider-core':
         specifier: workspace:*
         version: link:../provider-core
-      '@t3tools/shared':
+      '@456code/shared':
         specifier: workspace:*
         version: link:../shared
       diff:
@@ -2134,34 +2134,34 @@ importers:
 
   packages/provider-acp-registry:
     dependencies:
+      '@456code/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@456code/provider-acp':
+        specifier: workspace:*
+        version: link:../provider-acp
+      '@456code/provider-core':
+        specifier: workspace:*
+        version: link:../provider-core
+      '@456code/shared':
+        specifier: workspace:*
+        version: link:../shared
       '@noble/hashes':
         specifier: 'catalog:'
         version: 1.8.0
-      '@t3tools/contracts':
-        specifier: workspace:*
-        version: link:../contracts
-      '@t3tools/provider-acp':
-        specifier: workspace:*
-        version: link:../provider-acp
-      '@t3tools/provider-core':
-        specifier: workspace:*
-        version: link:../provider-core
-      '@t3tools/shared':
-        specifier: workspace:*
-        version: link:../shared
       effect:
         specifier: 4.2.2
         version: 4.2.2(patch_hash=e1da98d4a21fddb18e560660e7d9cfb450961e1d793f208221c610750111f453)
     devDependencies:
+      '@456code/provider-testing':
+        specifier: workspace:*
+        version: link:../provider-testing
       '@effect/platform-node':
         specifier: 4.2.0
         version: 4.2.0(effect@4.2.2(patch_hash=e1da98d4a21fddb18e560660e7d9cfb450961e1d793f208221c610750111f453))(redis@6.2.1)
       '@effect/vitest':
         specifier: 4.2.0
         version: 4.2.0(patch_hash=ad2db0b4df808cf52800fb8320afbf7b7a008b16c9c5e3d19c97c489581b20c0)(@astrojs/compiler-rs@0.5.1)(@types/node@24.12.4)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(@volar/typescript@2.4.28(typescript@6.0.3))(effect@4.2.2(patch_hash=e1da98d4a21fddb18e560660e7d9cfb450961e1d793f208221c610750111f453))(esbuild@0.28.2)(jiti@2.7.0)(jsdom@30.1.0(@noble/hashes@1.8.0))(playwright@1.64.1)(terser@5.48.0)(typescript@6.0.3)(yaml@2.9.0)
-      '@t3tools/provider-testing':
-        specifier: workspace:*
-        version: link:../provider-testing
       '@types/node':
         specifier: 24.12.4
         version: 24.12.4
@@ -2174,31 +2174,31 @@ importers:
 
   packages/provider-copilot:
     dependencies:
+      '@456code/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@456code/provider-acp':
+        specifier: workspace:*
+        version: link:../provider-acp
+      '@456code/provider-core':
+        specifier: workspace:*
+        version: link:../provider-core
+      '@456code/shared':
+        specifier: workspace:*
+        version: link:../shared
       '@microsoft/copilot-sdk':
         specifier: 2.0.16
         version: 2.0.16(patch_hash=574004af7bf5ac3f41b5f6fec93d45c670e6415c02dcbbb0e31fb6a80e8288bc)
-      '@t3tools/contracts':
-        specifier: workspace:*
-        version: link:../contracts
-      '@t3tools/provider-acp':
-        specifier: workspace:*
-        version: link:../provider-acp
-      '@t3tools/provider-core':
-        specifier: workspace:*
-        version: link:../provider-core
-      '@t3tools/shared':
-        specifier: workspace:*
-        version: link:../shared
       effect:
         specifier: 4.2.2
         version: 4.2.2(patch_hash=e1da98d4a21fddb18e560660e7d9cfb450961e1d793f208221c610750111f453)
     devDependencies:
+      '@456code/provider-testing':
+        specifier: workspace:*
+        version: link:../provider-testing
       '@effect/vitest':
         specifier: 4.2.0
         version: 4.2.0(patch_hash=ad2db0b4df808cf52800fb8320afbf7b7a008b16c9c5e3d19c97c489581b20c0)(@astrojs/compiler-rs@0.5.1)(@types/node@24.12.4)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(@volar/typescript@2.4.28(typescript@6.0.3))(effect@4.2.2(patch_hash=e1da98d4a21fddb18e560660e7d9cfb450961e1d793f208221c610750111f453))(esbuild@0.28.2)(jiti@2.7.0)(jsdom@30.1.0(@noble/hashes@1.8.0))(playwright@1.64.1)(terser@5.48.0)(typescript@6.0.3)(yaml@2.9.0)
-      '@t3tools/provider-testing':
-        specifier: workspace:*
-        version: link:../provider-testing
       '@types/node':
         specifier: 24.12.4
         version: 24.12.4
@@ -2208,10 +2208,10 @@ importers:
 
   packages/provider-core:
     dependencies:
-      '@t3tools/contracts':
+      '@456code/contracts':
         specifier: workspace:*
         version: link:../contracts
-      '@t3tools/shared':
+      '@456code/shared':
         specifier: workspace:*
         version: link:../shared
       effect:
@@ -2233,18 +2233,18 @@ importers:
 
   packages/provider-cursor:
     dependencies:
+      '@456code/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@456code/provider-core':
+        specifier: workspace:*
+        version: link:../provider-core
+      '@456code/shared':
+        specifier: workspace:*
+        version: link:../shared
       '@cursor/sdk':
         specifier: 1.7.0
         version: 1.7.0(patch_hash=47a9f46b03981430fe70c5ba27df1918bd979e5d93385d4e0f7898c6b46b6b12)(zod@4.6.7)
-      '@t3tools/contracts':
-        specifier: workspace:*
-        version: link:../contracts
-      '@t3tools/provider-core':
-        specifier: workspace:*
-        version: link:../provider-core
-      '@t3tools/shared':
-        specifier: workspace:*
-        version: link:../shared
       effect:
         specifier: 4.2.2
         version: 4.2.2(patch_hash=e1da98d4a21fddb18e560660e7d9cfb450961e1d793f208221c610750111f453)
@@ -2255,15 +2255,15 @@ importers:
         specifier: ^2.9.0
         version: 2.9.0
     devDependencies:
+      '@456code/provider-testing':
+        specifier: workspace:*
+        version: link:../provider-testing
       '@effect/platform-node':
         specifier: 4.2.0
         version: 4.2.0(effect@4.2.2(patch_hash=e1da98d4a21fddb18e560660e7d9cfb450961e1d793f208221c610750111f453))(redis@6.2.1)
       '@effect/vitest':
         specifier: 4.2.0
         version: 4.2.0(patch_hash=ad2db0b4df808cf52800fb8320afbf7b7a008b16c9c5e3d19c97c489581b20c0)(@astrojs/compiler-rs@0.5.1)(@types/node@24.12.4)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(@volar/typescript@2.4.28(typescript@6.0.3))(effect@4.2.2(patch_hash=e1da98d4a21fddb18e560660e7d9cfb450961e1d793f208221c610750111f453))(esbuild@0.28.2)(jiti@2.7.0)(jsdom@30.1.0(@noble/hashes@1.8.0))(playwright@1.64.1)(terser@5.48.0)(typescript@6.0.3)(yaml@2.9.0)
-      '@t3tools/provider-testing':
-        specifier: workspace:*
-        version: link:../provider-testing
       '@types/node':
         specifier: 24.12.4
         version: 24.12.4
@@ -2273,16 +2273,16 @@ importers:
 
   packages/provider-fx:
     dependencies:
-      '@t3tools/contracts':
+      '@456code/contracts':
         specifier: workspace:*
         version: link:../contracts
-      '@t3tools/provider-acp':
+      '@456code/provider-acp':
         specifier: workspace:*
         version: link:../provider-acp
-      '@t3tools/provider-core':
+      '@456code/provider-core':
         specifier: workspace:*
         version: link:../provider-core
-      '@t3tools/shared':
+      '@456code/shared':
         specifier: workspace:*
         version: link:../shared
       effect:
@@ -2307,16 +2307,16 @@ importers:
 
   packages/provider-kiro:
     dependencies:
-      '@t3tools/contracts':
+      '@456code/contracts':
         specifier: workspace:*
         version: link:../contracts
-      '@t3tools/provider-acp':
+      '@456code/provider-acp':
         specifier: workspace:*
         version: link:../provider-acp
-      '@t3tools/provider-core':
+      '@456code/provider-core':
         specifier: workspace:*
         version: link:../provider-core
-      '@t3tools/shared':
+      '@456code/shared':
         specifier: workspace:*
         version: link:../shared
       effect:
@@ -2338,31 +2338,31 @@ importers:
 
   packages/provider-muse:
     dependencies:
+      '@456code/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@456code/provider-core':
+        specifier: workspace:*
+        version: link:../provider-core
+      '@456code/shared':
+        specifier: workspace:*
+        version: link:../shared
       '@muse-code/sdk':
         specifier: 1.4.6
         version: 1.4.6(patch_hash=e77dbb28105a39fad317279d9f89343903dcdd4e7048dfc6733338cdb9c234f9)(@types/node@24.12.4)
-      '@t3tools/contracts':
-        specifier: workspace:*
-        version: link:../contracts
-      '@t3tools/provider-core':
-        specifier: workspace:*
-        version: link:../provider-core
-      '@t3tools/shared':
-        specifier: workspace:*
-        version: link:../shared
       effect:
         specifier: 4.2.2
         version: 4.2.2(patch_hash=e1da98d4a21fddb18e560660e7d9cfb450961e1d793f208221c610750111f453)
     devDependencies:
+      '@456code/provider-testing':
+        specifier: workspace:*
+        version: link:../provider-testing
       '@effect/platform-node':
         specifier: 4.2.0
         version: 4.2.0(effect@4.2.2(patch_hash=e1da98d4a21fddb18e560660e7d9cfb450961e1d793f208221c610750111f453))(redis@6.2.1)
       '@effect/vitest':
         specifier: 4.2.0
         version: 4.2.0(patch_hash=ad2db0b4df808cf52800fb8320afbf7b7a008b16c9c5e3d19c97c489581b20c0)(@astrojs/compiler-rs@0.5.1)(@types/node@24.12.4)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(@volar/typescript@2.4.28(typescript@6.0.3))(effect@4.2.2(patch_hash=e1da98d4a21fddb18e560660e7d9cfb450961e1d793f208221c610750111f453))(esbuild@0.28.2)(jiti@2.7.0)(jsdom@30.1.0(@noble/hashes@1.8.0))(playwright@1.64.1)(terser@5.48.0)(typescript@6.0.3)(yaml@2.9.0)
-      '@t3tools/provider-testing':
-        specifier: workspace:*
-        version: link:../provider-testing
       '@types/node':
         specifier: 24.12.4
         version: 24.12.4
@@ -2372,6 +2372,15 @@ importers:
 
   packages/provider-opencode:
     dependencies:
+      '@456code/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@456code/provider-core':
+        specifier: workspace:*
+        version: link:../provider-core
+      '@456code/shared':
+        specifier: workspace:*
+        version: link:../shared
       '@opencode-ai/sdk':
         specifier: 1.15.13
         version: 1.15.13(patch_hash=8baa895f1aa22188d41ec6b96e3cbce8d43af74e7e8f57ea497341df40bc1fe4)
@@ -2384,28 +2393,19 @@ importers:
       '@opencode/schema':
         specifier: 2.0.28
         version: 2.0.28
-      '@t3tools/contracts':
-        specifier: workspace:*
-        version: link:../contracts
-      '@t3tools/provider-core':
-        specifier: workspace:*
-        version: link:../provider-core
-      '@t3tools/shared':
-        specifier: workspace:*
-        version: link:../shared
       effect:
         specifier: 4.2.2
         version: 4.2.2(patch_hash=e1da98d4a21fddb18e560660e7d9cfb450961e1d793f208221c610750111f453)
     devDependencies:
+      '@456code/provider-testing':
+        specifier: workspace:*
+        version: link:../provider-testing
       '@effect/platform-node':
         specifier: 4.2.0
         version: 4.2.0(effect@4.2.2(patch_hash=e1da98d4a21fddb18e560660e7d9cfb450961e1d793f208221c610750111f453))(redis@6.2.1)
       '@effect/vitest':
         specifier: 4.2.0
         version: 4.2.0(patch_hash=ad2db0b4df808cf52800fb8320afbf7b7a008b16c9c5e3d19c97c489581b20c0)(@astrojs/compiler-rs@0.5.1)(@types/node@24.12.4)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(@volar/typescript@2.4.28(typescript@6.0.3))(effect@4.2.2(patch_hash=e1da98d4a21fddb18e560660e7d9cfb450961e1d793f208221c610750111f453))(esbuild@0.28.2)(jiti@2.7.0)(jsdom@30.1.0(@noble/hashes@1.8.0))(playwright@1.64.1)(terser@5.48.0)(typescript@6.0.3)(yaml@2.9.0)
-      '@t3tools/provider-testing':
-        specifier: workspace:*
-        version: link:../provider-testing
       '@types/node':
         specifier: 24.12.4
         version: 24.12.4
@@ -2415,19 +2415,22 @@ importers:
 
   packages/provider-pi:
     dependencies:
-      '@t3tools/contracts':
+      '@456code/contracts':
         specifier: workspace:*
         version: link:../contracts
-      '@t3tools/provider-core':
+      '@456code/provider-core':
         specifier: workspace:*
         version: link:../provider-core
-      '@t3tools/shared':
+      '@456code/shared':
         specifier: workspace:*
         version: link:../shared
       effect:
         specifier: 4.2.2
         version: 4.2.2(patch_hash=e1da98d4a21fddb18e560660e7d9cfb450961e1d793f208221c610750111f453)
     devDependencies:
+      '@456code/provider-testing':
+        specifier: workspace:*
+        version: link:../provider-testing
       '@earendil-works/pi-coding-agent':
         specifier: 1.10.0
         version: 1.10.0(@modelcontextprotocol/sdk@1.32.2(supports-color@8.1.1)(zod@4.6.7))(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1(supports-color@8.1.1))(supports-color@8.1.1)(ws@8.22.0)(zod@4.6.7)
@@ -2437,9 +2440,6 @@ importers:
       '@effect/vitest':
         specifier: 4.2.0
         version: 4.2.0(patch_hash=ad2db0b4df808cf52800fb8320afbf7b7a008b16c9c5e3d19c97c489581b20c0)(@astrojs/compiler-rs@0.5.1)(@types/node@24.12.4)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(@volar/typescript@2.4.28(typescript@6.0.3))(effect@4.2.2(patch_hash=e1da98d4a21fddb18e560660e7d9cfb450961e1d793f208221c610750111f453))(esbuild@0.28.2)(jiti@2.7.0)(jsdom@30.1.0(@noble/hashes@1.8.0))(playwright@1.64.1)(terser@5.48.0)(typescript@6.0.3)(yaml@2.9.0)
-      '@t3tools/provider-testing':
-        specifier: workspace:*
-        version: link:../provider-testing
       '@types/node':
         specifier: 24.12.4
         version: 24.12.4
@@ -2452,18 +2452,18 @@ importers:
 
   packages/provider-testing:
     dependencies:
+      '@456code/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@456code/provider-core':
+        specifier: workspace:*
+        version: link:../provider-core
+      '@456code/shared':
+        specifier: workspace:*
+        version: link:../shared
       '@effect/platform-node':
         specifier: 4.2.0
         version: 4.2.0(effect@4.2.2(patch_hash=e1da98d4a21fddb18e560660e7d9cfb450961e1d793f208221c610750111f453))(redis@6.2.1)
-      '@t3tools/contracts':
-        specifier: workspace:*
-        version: link:../contracts
-      '@t3tools/provider-core':
-        specifier: workspace:*
-        version: link:../provider-core
-      '@t3tools/shared':
-        specifier: workspace:*
-        version: link:../shared
       effect:
         specifier: 4.2.2
         version: 4.2.2(patch_hash=e1da98d4a21fddb18e560660e7d9cfb450961e1d793f208221c610750111f453)
@@ -2480,7 +2480,7 @@ importers:
 
   packages/secret-provider-core:
     dependencies:
-      '@t3tools/contracts':
+      '@456code/contracts':
         specifier: workspace:*
         version: link:../contracts
       effect:
@@ -2502,25 +2502,25 @@ importers:
 
   packages/secret-provider-definitions:
     dependencies:
-      '@t3tools/secret-provider-core':
+      '@456code/secret-provider-core':
         specifier: workspace:*
         version: link:../secret-provider-core
-      '@t3tools/secret-provider-onepassword':
+      '@456code/secret-provider-onepassword':
         specifier: workspace:*
         version: link:../secret-provider-onepassword
 
   packages/secret-provider-onepassword:
     dependencies:
-      '@t3tools/contracts':
+      '@456code/contracts':
         specifier: workspace:*
         version: link:../contracts
-      '@t3tools/provider-core':
+      '@456code/provider-core':
         specifier: workspace:*
         version: link:../provider-core
-      '@t3tools/secret-provider-core':
+      '@456code/secret-provider-core':
         specifier: workspace:*
         version: link:../secret-provider-core
-      '@t3tools/shared':
+      '@456code/shared':
         specifier: workspace:*
         version: link:../shared
       effect:
@@ -2542,15 +2542,15 @@ importers:
 
   packages/shared:
     dependencies:
+      '@456code/contracts':
+        specifier: workspace:*
+        version: link:../contracts
       '@noble/curves':
         specifier: 'catalog:'
         version: 1.9.1
       '@noble/hashes':
         specifier: 'catalog:'
         version: 1.8.0
-      '@t3tools/contracts':
-        specifier: workspace:*
-        version: link:../contracts
       culori:
         specifier: 'catalog:'
         version: 4.0.2
@@ -2666,13 +2666,13 @@ importers:
 
   packages/source-control-azure-devops:
     dependencies:
-      '@t3tools/contracts':
+      '@456code/contracts':
         specifier: workspace:*
         version: link:../contracts
-      '@t3tools/shared':
+      '@456code/shared':
         specifier: workspace:*
         version: link:../shared
-      '@t3tools/source-control-core':
+      '@456code/source-control-core':
         specifier: workspace:*
         version: link:../source-control-core
       diff:
@@ -2682,15 +2682,15 @@ importers:
         specifier: 4.2.2
         version: 4.2.2(patch_hash=e1da98d4a21fddb18e560660e7d9cfb450961e1d793f208221c610750111f453)
     devDependencies:
+      '@456code/source-control-testing':
+        specifier: workspace:*
+        version: link:../source-control-testing
       '@effect/platform-node':
         specifier: 4.2.0
         version: 4.2.0(effect@4.2.2(patch_hash=e1da98d4a21fddb18e560660e7d9cfb450961e1d793f208221c610750111f453))(redis@6.2.1)
       '@effect/vitest':
         specifier: 4.2.0
         version: 4.2.0(patch_hash=ad2db0b4df808cf52800fb8320afbf7b7a008b16c9c5e3d19c97c489581b20c0)(@astrojs/compiler-rs@0.5.1)(@types/node@24.12.4)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(@volar/typescript@2.4.28(typescript@6.0.3))(effect@4.2.2(patch_hash=e1da98d4a21fddb18e560660e7d9cfb450961e1d793f208221c610750111f453))(esbuild@0.28.2)(jiti@2.7.0)(jsdom@30.1.0(@noble/hashes@1.8.0))(playwright@1.64.1)(terser@5.48.0)(typescript@6.0.3)(yaml@2.9.0)
-      '@t3tools/source-control-testing':
-        specifier: workspace:*
-        version: link:../source-control-testing
       '@types/node':
         specifier: 24.12.4
         version: 24.12.4
@@ -2700,31 +2700,31 @@ importers:
 
   packages/source-control-bitbucket:
     dependencies:
-      '@t3tools/contracts':
+      '@456code/contracts':
         specifier: workspace:*
         version: link:../contracts
-      '@t3tools/provider-core':
+      '@456code/provider-core':
         specifier: workspace:*
         version: link:../provider-core
-      '@t3tools/shared':
+      '@456code/shared':
         specifier: workspace:*
         version: link:../shared
-      '@t3tools/source-control-core':
+      '@456code/source-control-core':
         specifier: workspace:*
         version: link:../source-control-core
       effect:
         specifier: 4.2.2
         version: 4.2.2(patch_hash=e1da98d4a21fddb18e560660e7d9cfb450961e1d793f208221c610750111f453)
     devDependencies:
+      '@456code/source-control-testing':
+        specifier: workspace:*
+        version: link:../source-control-testing
       '@effect/platform-node':
         specifier: 4.2.0
         version: 4.2.0(effect@4.2.2(patch_hash=e1da98d4a21fddb18e560660e7d9cfb450961e1d793f208221c610750111f453))(redis@6.2.1)
       '@effect/vitest':
         specifier: 4.2.0
         version: 4.2.0(patch_hash=ad2db0b4df808cf52800fb8320afbf7b7a008b16c9c5e3d19c97c489581b20c0)(@astrojs/compiler-rs@0.5.1)(@types/node@24.12.4)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(@volar/typescript@2.4.28(typescript@6.0.3))(effect@4.2.2(patch_hash=e1da98d4a21fddb18e560660e7d9cfb450961e1d793f208221c610750111f453))(esbuild@0.28.2)(jiti@2.7.0)(jsdom@30.1.0(@noble/hashes@1.8.0))(playwright@1.64.1)(terser@5.48.0)(typescript@6.0.3)(yaml@2.9.0)
-      '@t3tools/source-control-testing':
-        specifier: workspace:*
-        version: link:../source-control-testing
       '@types/node':
         specifier: 24.12.4
         version: 24.12.4
@@ -2734,34 +2734,34 @@ importers:
 
   packages/source-control-bitbucket-data-center:
     dependencies:
-      '@t3tools/contracts':
+      '@456code/contracts':
         specifier: workspace:*
         version: link:../contracts
-      '@t3tools/provider-core':
+      '@456code/provider-core':
         specifier: workspace:*
         version: link:../provider-core
-      '@t3tools/shared':
+      '@456code/shared':
         specifier: workspace:*
         version: link:../shared
-      '@t3tools/source-control-bitbucket':
+      '@456code/source-control-bitbucket':
         specifier: workspace:*
         version: link:../source-control-bitbucket
-      '@t3tools/source-control-core':
+      '@456code/source-control-core':
         specifier: workspace:*
         version: link:../source-control-core
       effect:
         specifier: 4.2.2
         version: 4.2.2(patch_hash=e1da98d4a21fddb18e560660e7d9cfb450961e1d793f208221c610750111f453)
     devDependencies:
+      '@456code/source-control-testing':
+        specifier: workspace:*
+        version: link:../source-control-testing
       '@effect/platform-node':
         specifier: 4.2.0
         version: 4.2.0(effect@4.2.2(patch_hash=e1da98d4a21fddb18e560660e7d9cfb450961e1d793f208221c610750111f453))(redis@6.2.1)
       '@effect/vitest':
         specifier: 4.2.0
         version: 4.2.0(patch_hash=ad2db0b4df808cf52800fb8320afbf7b7a008b16c9c5e3d19c97c489581b20c0)(@astrojs/compiler-rs@0.5.1)(@types/node@24.12.4)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(@volar/typescript@2.4.28(typescript@6.0.3))(effect@4.2.2(patch_hash=e1da98d4a21fddb18e560660e7d9cfb450961e1d793f208221c610750111f453))(esbuild@0.28.2)(jiti@2.7.0)(jsdom@30.1.0(@noble/hashes@1.8.0))(playwright@1.64.1)(terser@5.48.0)(typescript@6.0.3)(yaml@2.9.0)
-      '@t3tools/source-control-testing':
-        specifier: workspace:*
-        version: link:../source-control-testing
       '@types/node':
         specifier: 24.12.4
         version: 24.12.4
@@ -2771,10 +2771,10 @@ importers:
 
   packages/source-control-core:
     dependencies:
-      '@t3tools/contracts':
+      '@456code/contracts':
         specifier: workspace:*
         version: link:../contracts
-      '@t3tools/shared':
+      '@456code/shared':
         specifier: workspace:*
         version: link:../shared
       effect:
@@ -2793,21 +2793,21 @@ importers:
 
   packages/source-control-cursor-origin:
     dependencies:
+      '@456code/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@456code/provider-core':
+        specifier: workspace:*
+        version: link:../provider-core
+      '@456code/shared':
+        specifier: workspace:*
+        version: link:../shared
+      '@456code/source-control-core':
+        specifier: workspace:*
+        version: link:../source-control-core
       '@effect/platform-node':
         specifier: 4.2.0
         version: 4.2.0(effect@4.2.2(patch_hash=e1da98d4a21fddb18e560660e7d9cfb450961e1d793f208221c610750111f453))(redis@6.2.1)
-      '@t3tools/contracts':
-        specifier: workspace:*
-        version: link:../contracts
-      '@t3tools/provider-core':
-        specifier: workspace:*
-        version: link:../provider-core
-      '@t3tools/shared':
-        specifier: workspace:*
-        version: link:../shared
-      '@t3tools/source-control-core':
-        specifier: workspace:*
-        version: link:../source-control-core
       effect:
         specifier: 4.2.2
         version: 4.2.2(patch_hash=e1da98d4a21fddb18e560660e7d9cfb450961e1d793f208221c610750111f453)
@@ -2824,64 +2824,64 @@ importers:
 
   packages/source-control-definitions:
     dependencies:
-      '@t3tools/source-control-azure-devops':
+      '@456code/source-control-azure-devops':
         specifier: workspace:*
         version: link:../source-control-azure-devops
-      '@t3tools/source-control-bitbucket':
+      '@456code/source-control-bitbucket':
         specifier: workspace:*
         version: link:../source-control-bitbucket
-      '@t3tools/source-control-bitbucket-data-center':
+      '@456code/source-control-bitbucket-data-center':
         specifier: workspace:*
         version: link:../source-control-bitbucket-data-center
-      '@t3tools/source-control-core':
+      '@456code/source-control-core':
         specifier: workspace:*
         version: link:../source-control-core
-      '@t3tools/source-control-cursor-origin':
+      '@456code/source-control-cursor-origin':
         specifier: workspace:*
         version: link:../source-control-cursor-origin
-      '@t3tools/source-control-forgejo':
+      '@456code/source-control-forgejo':
         specifier: workspace:*
         version: link:../source-control-forgejo
-      '@t3tools/source-control-gitcafe':
+      '@456code/source-control-gitcafe':
         specifier: workspace:*
         version: link:../source-control-gitcafe
-      '@t3tools/source-control-github':
+      '@456code/source-control-github':
         specifier: workspace:*
         version: link:../source-control-github
-      '@t3tools/source-control-gitlab':
+      '@456code/source-control-gitlab':
         specifier: workspace:*
         version: link:../source-control-gitlab
-      '@t3tools/source-control-tanstack-source':
+      '@456code/source-control-tanstack-source':
         specifier: workspace:*
         version: link:../source-control-tanstack-source
 
   packages/source-control-forgejo:
     dependencies:
-      '@t3tools/contracts':
+      '@456code/contracts':
         specifier: workspace:*
         version: link:../contracts
-      '@t3tools/provider-core':
+      '@456code/provider-core':
         specifier: workspace:*
         version: link:../provider-core
-      '@t3tools/shared':
+      '@456code/shared':
         specifier: workspace:*
         version: link:../shared
-      '@t3tools/source-control-core':
+      '@456code/source-control-core':
         specifier: workspace:*
         version: link:../source-control-core
       effect:
         specifier: 4.2.2
         version: 4.2.2(patch_hash=e1da98d4a21fddb18e560660e7d9cfb450961e1d793f208221c610750111f453)
     devDependencies:
+      '@456code/source-control-testing':
+        specifier: workspace:*
+        version: link:../source-control-testing
       '@effect/platform-node':
         specifier: 4.2.0
         version: 4.2.0(effect@4.2.2(patch_hash=e1da98d4a21fddb18e560660e7d9cfb450961e1d793f208221c610750111f453))(redis@6.2.1)
       '@effect/vitest':
         specifier: 4.2.0
         version: 4.2.0(patch_hash=ad2db0b4df808cf52800fb8320afbf7b7a008b16c9c5e3d19c97c489581b20c0)(@astrojs/compiler-rs@0.5.1)(@types/node@24.12.4)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(@volar/typescript@2.4.28(typescript@6.0.3))(effect@4.2.2(patch_hash=e1da98d4a21fddb18e560660e7d9cfb450961e1d793f208221c610750111f453))(esbuild@0.28.2)(jiti@2.7.0)(jsdom@30.1.0(@noble/hashes@1.8.0))(playwright@1.64.1)(terser@5.48.0)(typescript@6.0.3)(yaml@2.9.0)
-      '@t3tools/source-control-testing':
-        specifier: workspace:*
-        version: link:../source-control-testing
       '@types/node':
         specifier: 24.12.4
         version: 24.12.4
@@ -2891,28 +2891,28 @@ importers:
 
   packages/source-control-gitcafe:
     dependencies:
-      '@t3tools/contracts':
+      '@456code/contracts':
         specifier: workspace:*
         version: link:../contracts
-      '@t3tools/provider-core':
+      '@456code/provider-core':
         specifier: workspace:*
         version: link:../provider-core
-      '@t3tools/shared':
+      '@456code/shared':
         specifier: workspace:*
         version: link:../shared
-      '@t3tools/source-control-core':
+      '@456code/source-control-core':
         specifier: workspace:*
         version: link:../source-control-core
       effect:
         specifier: 4.2.2
         version: 4.2.2(patch_hash=e1da98d4a21fddb18e560660e7d9cfb450961e1d793f208221c610750111f453)
     devDependencies:
+      '@456code/source-control-testing':
+        specifier: workspace:*
+        version: link:../source-control-testing
       '@effect/vitest':
         specifier: 4.2.0
         version: 4.2.0(patch_hash=ad2db0b4df808cf52800fb8320afbf7b7a008b16c9c5e3d19c97c489581b20c0)(@astrojs/compiler-rs@0.5.1)(@types/node@24.12.4)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(@volar/typescript@2.4.28(typescript@6.0.3))(effect@4.2.2(patch_hash=e1da98d4a21fddb18e560660e7d9cfb450961e1d793f208221c610750111f453))(esbuild@0.28.2)(jiti@2.7.0)(jsdom@30.1.0(@noble/hashes@1.8.0))(playwright@1.64.1)(terser@5.48.0)(typescript@6.0.3)(yaml@2.9.0)
-      '@t3tools/source-control-testing':
-        specifier: workspace:*
-        version: link:../source-control-testing
       '@types/node':
         specifier: 24.12.4
         version: 24.12.4
@@ -2922,21 +2922,21 @@ importers:
 
   packages/source-control-github:
     dependencies:
+      '@456code/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@456code/provider-core':
+        specifier: workspace:*
+        version: link:../provider-core
+      '@456code/shared':
+        specifier: workspace:*
+        version: link:../shared
+      '@456code/source-control-core':
+        specifier: workspace:*
+        version: link:../source-control-core
       '@effect/platform-node':
         specifier: 4.2.0
         version: 4.2.0(effect@4.2.2(patch_hash=e1da98d4a21fddb18e560660e7d9cfb450961e1d793f208221c610750111f453))(redis@6.2.1)
-      '@t3tools/contracts':
-        specifier: workspace:*
-        version: link:../contracts
-      '@t3tools/provider-core':
-        specifier: workspace:*
-        version: link:../provider-core
-      '@t3tools/shared':
-        specifier: workspace:*
-        version: link:../shared
-      '@t3tools/source-control-core':
-        specifier: workspace:*
-        version: link:../source-control-core
       effect:
         specifier: 4.2.2
         version: 4.2.2(patch_hash=e1da98d4a21fddb18e560660e7d9cfb450961e1d793f208221c610750111f453)
@@ -2944,15 +2944,15 @@ importers:
         specifier: ^2.9.0
         version: 2.9.0
     devDependencies:
+      '@456code/source-control-testing':
+        specifier: workspace:*
+        version: link:../source-control-testing
       '@effect/graphql-generator':
         specifier: 'catalog:'
         version: 4.2.0(@effect/platform-node@4.2.0(effect@4.2.2(patch_hash=e1da98d4a21fddb18e560660e7d9cfb450961e1d793f208221c610750111f453))(redis@6.2.1))(effect@4.2.2(patch_hash=e1da98d4a21fddb18e560660e7d9cfb450961e1d793f208221c610750111f453))
       '@effect/vitest':
         specifier: 4.2.0
         version: 4.2.0(patch_hash=ad2db0b4df808cf52800fb8320afbf7b7a008b16c9c5e3d19c97c489581b20c0)(@astrojs/compiler-rs@0.5.1)(@types/node@24.12.4)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(@volar/typescript@2.4.28(typescript@6.0.3))(effect@4.2.2(patch_hash=e1da98d4a21fddb18e560660e7d9cfb450961e1d793f208221c610750111f453))(esbuild@0.28.2)(jiti@2.7.0)(jsdom@30.1.0(@noble/hashes@1.8.0))(playwright@1.64.1)(terser@5.48.0)(typescript@6.0.3)(yaml@2.9.0)
-      '@t3tools/source-control-testing':
-        specifier: workspace:*
-        version: link:../source-control-testing
       '@types/node':
         specifier: 24.12.4
         version: 24.12.4
@@ -2962,28 +2962,28 @@ importers:
 
   packages/source-control-gitlab:
     dependencies:
-      '@t3tools/contracts':
+      '@456code/contracts':
         specifier: workspace:*
         version: link:../contracts
-      '@t3tools/shared':
+      '@456code/shared':
         specifier: workspace:*
         version: link:../shared
-      '@t3tools/source-control-core':
+      '@456code/source-control-core':
         specifier: workspace:*
         version: link:../source-control-core
       effect:
         specifier: 4.2.2
         version: 4.2.2(patch_hash=e1da98d4a21fddb18e560660e7d9cfb450961e1d793f208221c610750111f453)
     devDependencies:
+      '@456code/source-control-testing':
+        specifier: workspace:*
+        version: link:../source-control-testing
       '@effect/platform-node':
         specifier: 4.2.0
         version: 4.2.0(effect@4.2.2(patch_hash=e1da98d4a21fddb18e560660e7d9cfb450961e1d793f208221c610750111f453))(redis@6.2.1)
       '@effect/vitest':
         specifier: 4.2.0
         version: 4.2.0(patch_hash=ad2db0b4df808cf52800fb8320afbf7b7a008b16c9c5e3d19c97c489581b20c0)(@astrojs/compiler-rs@0.5.1)(@types/node@24.12.4)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(@volar/typescript@2.4.28(typescript@6.0.3))(effect@4.2.2(patch_hash=e1da98d4a21fddb18e560660e7d9cfb450961e1d793f208221c610750111f453))(esbuild@0.28.2)(jiti@2.7.0)(jsdom@30.1.0(@noble/hashes@1.8.0))(playwright@1.64.1)(terser@5.48.0)(typescript@6.0.3)(yaml@2.9.0)
-      '@t3tools/source-control-testing':
-        specifier: workspace:*
-        version: link:../source-control-testing
       '@types/node':
         specifier: 24.12.4
         version: 24.12.4
@@ -2993,25 +2993,25 @@ importers:
 
   packages/source-control-tanstack-source:
     dependencies:
-      '@t3tools/contracts':
+      '@456code/contracts':
         specifier: workspace:*
         version: link:../contracts
-      '@t3tools/shared':
+      '@456code/shared':
         specifier: workspace:*
         version: link:../shared
-      '@t3tools/source-control-core':
+      '@456code/source-control-core':
         specifier: workspace:*
         version: link:../source-control-core
       effect:
         specifier: 4.2.2
         version: 4.2.2(patch_hash=e1da98d4a21fddb18e560660e7d9cfb450961e1d793f208221c610750111f453)
     devDependencies:
+      '@456code/source-control-testing':
+        specifier: workspace:*
+        version: link:../source-control-testing
       '@effect/vitest':
         specifier: 4.2.0
         version: 4.2.0(patch_hash=ad2db0b4df808cf52800fb8320afbf7b7a008b16c9c5e3d19c97c489581b20c0)(@astrojs/compiler-rs@0.5.1)(@types/node@24.12.4)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(@volar/typescript@2.4.28(typescript@6.0.3))(effect@4.2.2(patch_hash=e1da98d4a21fddb18e560660e7d9cfb450961e1d793f208221c610750111f453))(esbuild@0.28.2)(jiti@2.7.0)(jsdom@30.1.0(@noble/hashes@1.8.0))(playwright@1.64.1)(terser@5.48.0)(typescript@6.0.3)(yaml@2.9.0)
-      '@t3tools/source-control-testing':
-        specifier: workspace:*
-        version: link:../source-control-testing
       '@types/node':
         specifier: 24.12.4
         version: 24.12.4
@@ -3021,18 +3021,18 @@ importers:
 
   packages/source-control-testing:
     dependencies:
+      '@456code/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@456code/shared':
+        specifier: workspace:*
+        version: link:../shared
+      '@456code/source-control-core':
+        specifier: workspace:*
+        version: link:../source-control-core
       '@effect/platform-node':
         specifier: 4.2.0
         version: 4.2.0(effect@4.2.2(patch_hash=e1da98d4a21fddb18e560660e7d9cfb450961e1d793f208221c610750111f453))(redis@6.2.1)
-      '@t3tools/contracts':
-        specifier: workspace:*
-        version: link:../contracts
-      '@t3tools/shared':
-        specifier: workspace:*
-        version: link:../shared
-      '@t3tools/source-control-core':
-        specifier: workspace:*
-        version: link:../source-control-core
       effect:
         specifier: 4.2.2
         version: 4.2.2(patch_hash=e1da98d4a21fddb18e560660e7d9cfb450961e1d793f208221c610750111f453)
@@ -3043,10 +3043,10 @@ importers:
 
   packages/ssh:
     dependencies:
-      '@t3tools/contracts':
+      '@456code/contracts':
         specifier: workspace:*
         version: link:../contracts
-      '@t3tools/shared':
+      '@456code/shared':
         specifier: workspace:*
         version: link:../shared
       effect:
@@ -3068,10 +3068,10 @@ importers:
 
   packages/tailscale:
     dependencies:
-      '@t3tools/contracts':
+      '@456code/contracts':
         specifier: workspace:*
         version: link:../contracts
-      '@t3tools/shared':
+      '@456code/shared':
         specifier: workspace:*
         version: link:../shared
       effect:
@@ -3090,12 +3090,24 @@ importers:
 
   packages/terminal-ghostty:
     dependencies:
-      '@t3tools/shared':
+      '@456code/shared':
         specifier: workspace:*
         version: link:../shared
 
   scripts:
     dependencies:
+      '@456code/contracts':
+        specifier: workspace:*
+        version: link:../packages/contracts
+      '@456code/provider-testing':
+        specifier: workspace:*
+        version: link:../packages/provider-testing
+      '@456code/shared':
+        specifier: workspace:*
+        version: link:../packages/shared
+      '@456code/tailscale':
+        specifier: workspace:*
+        version: link:../packages/tailscale
       '@e2e-dev/mobile':
         specifier: 0.12.6
         version: 0.12.6(ai@7.0.187(zod@4.6.7))(e2e@0.24.0(ai@7.0.187(zod@4.6.7)))
@@ -3111,18 +3123,6 @@ importers:
       '@electron/osx-sign':
         specifier: 2.7.0
         version: 2.7.0(supports-color@8.1.1)
-      '@t3tools/contracts':
-        specifier: workspace:*
-        version: link:../packages/contracts
-      '@t3tools/provider-testing':
-        specifier: workspace:*
-        version: link:../packages/provider-testing
-      '@t3tools/shared':
-        specifier: workspace:*
-        version: link:../packages/shared
-      '@t3tools/tailscale':
-        specifier: workspace:*
-        version: link:../packages/tailscale
       agent-device:
         specifier: 0.22.0
         version: 0.22.0(ai@7.0.187(zod@4.6.7))
@@ -3180,6 +3180,23 @@ packages:
     peerDependenciesMeta:
       typescript:
         optional: true
+
+  '@456code/mobile-highlights-native@file:apps/mobile/modules/t3-highlights':
+    resolution: {directory: apps/mobile/modules/t3-highlights, type: directory}
+    peerDependencies:
+      react-native-nitro-modules: '*'
+
+  '@456code/mobile-review-diff-native@file:apps/mobile/modules/t3-review-diff':
+    resolution: {directory: apps/mobile/modules/t3-review-diff, type: directory}
+
+  '@456code/mobile-source-text@file:apps/mobile/modules/t3-source-text':
+    resolution: {directory: apps/mobile/modules/t3-source-text, type: directory}
+    peerDependencies:
+      react: '*'
+      react-native: '*'
+
+  '@456code/mobile-terminal-native@file:apps/mobile/modules/t3-terminal':
+    resolution: {directory: apps/mobile/modules/t3-terminal, type: directory}
 
   '@ai-sdk/gateway@4.0.160':
     resolution: {integrity: sha512-CE5n2rOyNNcxX3Ao2NndCDXGnb7jhikeM581XPkzlIh1U6iOayZAibbcTDNRPdI5cWa5Ei4QNjN4ZuJWmt+IGA==}
@@ -8395,23 +8412,6 @@ packages:
   '@szmarczak/http-timer@4.0.6':
     resolution: {integrity: sha512-4BAffykYOgO+5nzBWYwE3W90sBgLJoUPRWWcL8wlyiM8IB8ipJz3UMJ9KXQd1RKQXpKp8Tutn80HZtWsu2u76w==}
     engines: {node: '>=10'}
-
-  '@t3tools/mobile-highlights-native@file:apps/mobile/modules/t3-highlights':
-    resolution: {directory: apps/mobile/modules/t3-highlights, type: directory}
-    peerDependencies:
-      react-native-nitro-modules: '*'
-
-  '@t3tools/mobile-review-diff-native@file:apps/mobile/modules/t3-review-diff':
-    resolution: {directory: apps/mobile/modules/t3-review-diff, type: directory}
-
-  '@t3tools/mobile-source-text@file:apps/mobile/modules/t3-source-text':
-    resolution: {directory: apps/mobile/modules/t3-source-text, type: directory}
-    peerDependencies:
-      react: '*'
-      react-native: '*'
-
-  '@t3tools/mobile-terminal-native@file:apps/mobile/modules/t3-terminal':
-    resolution: {directory: apps/mobile/modules/t3-terminal, type: directory}
 
   '@tabler/icons-react-native@3.44.0':
     resolution: {integrity: sha512-/Ppp68bpl9vQQsI/c+YiDC9dnLq4JUo0YI5qP72OQMC1WmCaRzdYn3CU79q01M2L3MfXO9a8WctWN8ay1Odkow==}
@@ -16047,6 +16047,19 @@ snapshots:
     optionalDependencies:
       typescript: 6.0.3
 
+  '@456code/mobile-highlights-native@file:apps/mobile/modules/t3-highlights(react-native-nitro-modules@0.37.2(react-native@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0))':
+    dependencies:
+      react-native-nitro-modules: 0.37.2(react-native@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)
+
+  '@456code/mobile-review-diff-native@file:apps/mobile/modules/t3-review-diff': {}
+
+  '@456code/mobile-source-text@file:apps/mobile/modules/t3-source-text(react-native@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)':
+    dependencies:
+      react: 19.3.0
+      react-native: 0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1)
+
+  '@456code/mobile-terminal-native@file:apps/mobile/modules/t3-terminal': {}
+
   '@ai-sdk/gateway@4.0.160(zod@4.6.7)':
     dependencies:
       '@ai-sdk/provider': 4.0.40
@@ -20905,19 +20918,6 @@ snapshots:
   '@szmarczak/http-timer@4.0.6':
     dependencies:
       defer-to-connect: 2.0.1
-
-  '@t3tools/mobile-highlights-native@file:apps/mobile/modules/t3-highlights(react-native-nitro-modules@0.37.2(react-native@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0))':
-    dependencies:
-      react-native-nitro-modules: 0.37.2(react-native@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)
-
-  '@t3tools/mobile-review-diff-native@file:apps/mobile/modules/t3-review-diff': {}
-
-  '@t3tools/mobile-source-text@file:apps/mobile/modules/t3-source-text(react-native@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)':
-    dependencies:
-      react: 19.3.0
-      react-native: 0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1)
-
-  '@t3tools/mobile-terminal-native@file:apps/mobile/modules/t3-terminal': {}
 
   '@tabler/icons-react-native@3.44.0(react-native-svg@15.16.1(patch_hash=8900226d8346450b54cf138cf5aaf18b4edfa9955bb2b1fce7cf86871f3dd990)(react-native@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0))(react@19.3.0)':
     dependencies:

@@ -1,5 +1,5 @@
-import type { resolveUserMessageDelivery } from "@t3tools/client-runtime/user-message";
-import type { OrchestrationV2UserMessageInputIntent } from "@t3tools/contracts/orchestrationV2";
+import type { resolveUserMessageDelivery } from "@456code/client-runtime/user-message";
+import type { OrchestrationV2UserMessageInputIntent } from "@456code/contracts/orchestrationV2";
 import { mSource, msg } from "gt-react-native";
 
 import type { MessageResolver } from "../../i18n/messages";

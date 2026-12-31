@@ -2,8 +2,8 @@ import * as NodeSqlite from "node:sqlite";
 
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
-import { updatingTroubleshootingUrl } from "@t3tools/contracts/server";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import { updatingTroubleshootingUrl } from "@456code/contracts/server";
+import * as HostProcess from "@456code/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";

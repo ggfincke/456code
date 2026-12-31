@@ -1,11 +1,11 @@
-import { ASSISTANT_CITATION_MAX_TEXT_LENGTH } from "@t3tools/contracts/assistantCitations";
+import { ASSISTANT_CITATION_MAX_TEXT_LENGTH } from "@456code/contracts/assistantCitations";
 import {
   HTML_RENDER_CITE_HEIGHT,
   htmlRenderCiteTop,
-} from "@t3tools/client-runtime/html-render-citation";
+} from "@456code/client-runtime/html-render-citation";
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { useNavigation } from "@react-navigation/native";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { EnvironmentId, ThreadId } from "@456code/contracts/baseSchemas";
 import {
   HTML_RENDER_NATIVE_OPEN_IMAGE_SCRIPT,
   HTML_RENDER_NATIVE_SELECTION_SCRIPT,
@@ -17,7 +17,7 @@ import {
   readHtmlRenderImageRequest,
   type HtmlRenderReference,
   type HtmlRenderTheme,
-} from "@t3tools/shared/htmlRender";
+} from "@456code/shared/htmlRender";
 import { T, useGT } from "gt-react-native";
 import { useEffect, useRef, useState } from "react";
 import {

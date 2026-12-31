@@ -1,6 +1,6 @@
-import { TextGenerationError } from "@t3tools/contracts/git";
-import type { OrchestrationV2ProviderCapabilities } from "@t3tools/contracts/orchestrationV2";
-import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { TextGenerationError } from "@456code/contracts/git";
+import type { OrchestrationV2ProviderCapabilities } from "@456code/contracts/orchestrationV2";
+import type { ProviderDriverKind, ProviderInstanceId } from "@456code/contracts/providerInstance";
 import * as Cache from "effect/Cache";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";

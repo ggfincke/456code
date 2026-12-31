@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import { hostPressureCulprit, hostPressureRanking } from "@t3tools/contracts/resourceTelemetry";
+import type { EnvironmentId, ThreadId } from "@456code/contracts/baseSchemas";
+import { hostPressureCulprit, hostPressureRanking } from "@456code/contracts/resourceTelemetry";
 import { useGT } from "gt-react";
 import { TriangleAlertIcon } from "lucide-react";
 

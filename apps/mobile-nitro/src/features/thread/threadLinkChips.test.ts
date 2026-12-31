@@ -1,5 +1,5 @@
-import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import { themeColorContrastRatio } from "@t3tools/shared/mobileTheme";
+import { EnvironmentId, ThreadId } from "@456code/contracts/baseSchemas";
+import { themeColorContrastRatio } from "@456code/shared/mobileTheme";
 import { describe, expect, it } from "vite-plus/test";
 import {
   mentionedSkills,

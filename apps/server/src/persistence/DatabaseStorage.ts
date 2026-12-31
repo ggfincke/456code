@@ -2,7 +2,7 @@ import {
   DATABASE_COMPACTION_RECOMMENDED_BYTES,
   DatabaseReclaimError,
   type DatabaseStorageStatus,
-} from "@t3tools/contracts/settings";
+} from "@456code/contracts/settings";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
@@ -288,7 +288,7 @@ const make = Effect.gen(function* () {
   const requestReclaim = Effect.gen(function* () {
     if (restart === null || pending === null || openedFile === null) {
       return yield* new DatabaseReclaimError({
-        reason: `Stop T3 Code on this machine, then run: ${compactCommand}`,
+        reason: `Stop 456code on this machine, then run: ${compactCommand}`,
       });
     }
     const { autoVacuum, databaseBytes, reclaimableBytes } =
@@ -308,7 +308,7 @@ const make = Effect.gen(function* () {
     );
     if (!DatabaseMaintenance.sameDatabase(openedFile, yield* fs.stat(config.dbPath))) {
       return yield* new DatabaseReclaimError({
-        reason: "The database changed. Restart T3 Code and try again.",
+        reason: "The database changed. Restart 456code and try again.",
       });
     }
     yield* fs.remove(failure, { force: true });

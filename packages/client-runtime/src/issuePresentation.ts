@@ -1,4 +1,4 @@
-import type { IssueDetail, IssueEvent, ThreadIssueLink } from "@t3tools/contracts/issue";
+import type { IssueDetail, IssueEvent, ThreadIssueLink } from "@456code/contracts/issue";
 import { mSource, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 

@@ -4,12 +4,12 @@ import {
   ProjectId,
   RunId,
   ThreadId,
-} from "@t3tools/contracts/baseSchemas";
-import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+} from "@456code/contracts/baseSchemas";
+import { ProviderInstanceId } from "@456code/contracts/providerInstance";
 import {
   formatComposerContextReference,
   threadContextRecord,
-} from "@t3tools/shared/composerContextReferences";
+} from "@456code/shared/composerContextReferences";
 import * as Atom from "effect/reactivity/Atom";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { expect, it, vi } from "vite-plus/test";

@@ -8,8 +8,8 @@ import {
   nextShownOrder,
   type EnvironmentThreadSearchMatch,
   type ShownOrder,
-} from "@t3tools/client-runtime/state/thread-search";
-import { THREAD_JUMP_KEYBINDING_COMMANDS } from "@t3tools/contracts/keybindings";
+} from "@456code/client-runtime/state/thread-search";
+import { THREAD_JUMP_KEYBINDING_COMMANDS } from "@456code/contracts/keybindings";
 import {
   foldSearchQuery,
   isMessageWordMatch,
@@ -19,9 +19,9 @@ import {
   splitSearchText,
   pickedQuery,
   threadRecentUse,
-} from "@t3tools/shared/paletteSearch";
-import { searchMatchHintLabel } from "@t3tools/shared/paletteSearchCopy";
-import { POP_DIRECTIONAL_ISOLATE, textDirectionIsolate } from "@t3tools/shared/textDirection";
+} from "@456code/shared/paletteSearch";
+import { searchMatchHintLabel } from "@456code/shared/paletteSearchCopy";
+import { POP_DIRECTIONAL_ISOLATE, textDirectionIsolate } from "@456code/shared/textDirection";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { T, useGT, useMessages } from "gt-react-native";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -58,16 +58,16 @@ import { readNewThreadProject } from "../../state/new-thread-project";
 import { environmentPresentations } from "../../state/presentation";
 import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
 import { useThreadSearch } from "../../state/queries";
-import { requestThreadMessageJump } from "@t3tools/client-runtime/thread-message-jump";
+import { requestThreadMessageJump } from "@456code/client-runtime/thread-message-jump";
 import { useCanShareWithGuest } from "../threads/useCanShareWithGuest";
 import { useCanMoveThreads } from "../../state/threadHandoff";
 import { useCanMoveThreadWorkspace } from "../threads/useThreadWorkspace";
 import {
   threadCanChangeProject,
   threadCanStartHandoff,
-} from "@t3tools/client-runtime/state/peerLinks";
-import { threadRuntimeCanArchive } from "@t3tools/client-runtime/state/models";
-import { pickTriageEnvironment } from "@t3tools/client-runtime/state/triage-target";
+} from "@456code/client-runtime/state/peerLinks";
+import { threadRuntimeCanArchive } from "@456code/client-runtime/state/models";
+import { pickTriageEnvironment } from "@456code/client-runtime/state/triage-target";
 import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { serverEnvironment } from "../../state/server";

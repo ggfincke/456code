@@ -26,7 +26,7 @@ Attach up to **100 files** per message:
 Files upload to the environment's machine as soon as you attach them, and all uploads must finish before sending. Provider and model limits still apply.
 
 - **Web and desktop**: Drag, paste, or pick files. Reloading before an upload finishes requires re-attaching.
-- **Mobile**: Pick files, share into T3 Code via the system share sheet, or drag images in Android split screen.
+- **Mobile**: Pick files, share into 456code via the system share sheet, or drag images in Android split screen.
 
 In the desktop app, when the thread's environment runs on this computer, drag a
 folder onto the composer or choose **Folder…** from the attach button to add its
@@ -57,7 +57,7 @@ Mobile keeps local copies of draft attachments so you can preview them and queue
 
 ## Custom models and defaults
 
-- **Remembered defaults**: T3 Code remembers your last provider, model, and options for new threads. A project's configured model overrides this. Leaving reasoning level or service tier unset uses the provider's default.
+- **Remembered defaults**: 456code remembers your last provider, model, and options for new threads. A project's configured model overrides this. Leaving reasoning level or service tier unset uses the provider's default.
 - **Custom models**: Add unlisted models under **Models** on a provider's page in **Settings → Providers** (not supported for Antigravity, which uses its account catalog).
 - **Rename a built-in model across all clients**: Add an entry in the server's `userdata/settings.json`:
 
@@ -131,10 +131,10 @@ through your selected environment and use API billing. They share the API keys s
 voice, then use the preview to try it. For OpenRouter, you can choose **Sign in with OpenRouter**
 instead of pasting a key: OpenRouter creates a key for your environment after you approve it. If
 your environment isn't reachable over HTTPS or on this computer, OpenRouter shows a code to paste
-back into T3 Code instead.
+back into 456code instead.
 
 **Local model** reads replies on your selected environment, so the text never leaves it.
-Download a model once from the same settings page. After a T3 Code update, the first playback
+Download a model once from the same settings page. After a 456code update, the first playback
 may need an internet connection to update the speech engine. It reuses your downloaded models.
 The list starts filtered to your language, so clear the filter to see every model.
 Kokoro (about 220 MB) is the default, with natural English voices plus Spanish, French, Hindi,
@@ -201,14 +201,14 @@ Attached context—files, terminal excerpts, diff/file review comments, preview 
 
 Select any file chip in a draft or sent message to preview it (syntax-highlighted code/JSON, rendered/raw Markdown/HTML/CSV/TSV, audio playback, and ZIP folder browsing). Select **Load anyway** when a remote attachment exceeds the preview download limit.
 
-When a preview asks for a file password, enter it and select **Unlock**. T3 Code uses the password on your device. Web and desktop can unlock supported PDF, ZIP, Office, and OpenDocument files. The mobile app can unlock ZIP attachments, and Android can unlock PDFs. Ebooks protected by DRM need a compatible reader.
+When a preview asks for a file password, enter it and select **Unlock**. 456code uses the password on your device. Web and desktop can unlock supported PDF, ZIP, Office, and OpenDocument files. The mobile app can unlock ZIP attachments, and Android can unlock PDFs. Ebooks protected by DRM need a compatible reader.
 
 ## Images and videos in messages
 
 Select an image or video attachment or link to preview it.
 
 - **Web and desktop**: Right-click media to save it or copy its path/URL.
-- **Desktop**: Right-click media or any file link and choose **Copy file** to paste the file itself into Finder, Explorer, or another app. A file on a remote environment is downloaded first. On Linux with Wayland, return to T3 Code if you switched away during the download; the copy finishes then.
+- **Desktop**: Right-click media or any file link and choose **Copy file** to paste the file itself into Finder, Explorer, or another app. A file on a remote environment is downloaded first. On Linux with Wayland, return to 456code if you switched away during the download; the copy finishes then.
 - **Mobile**: Long-press a thumbnail and choose **Save or share**.
 
 File links point to the file on the environment's machine, so moving or deleting the original breaks the preview—save a copy if you need to keep it.
@@ -219,4 +219,4 @@ Following an agent's file link to a file outside the workspace opens it read-onl
 
 ## HTML and PDF files in the file viewer
 
-On web and desktop, HTML and PDF files open rendered (HTML previews are sandboxed from your T3 Code session; line-specific HTML links open source view). On mobile, PDFs open in the native iOS viewer or an installed Android viewer.
+On web and desktop, HTML and PDF files open rendered (HTML previews are sandboxed from your 456code session; line-specific HTML links open source view). On mobile, PDFs open in the native iOS viewer or an installed Android viewer.

@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { EnvironmentId } from "@456code/contracts/baseSchemas";
 import * as Atom from "effect/reactivity/Atom";
 import { ChevronRightIcon } from "lucide-react";
 import { msg, T, useGT, useMessages, plural, part, Var } from "gt-react";
@@ -169,7 +169,7 @@ function UpdateEverythingDialogContent({
               </T>
             ) : (
               <>
-                T3 Code <span className="font-mono text-xs">{version}</span>
+                456code <span className="font-mono text-xs">{version}</span>
               </>
             )}
             {version !== null && providerCount > 0 ? " · " : null}
@@ -209,7 +209,7 @@ function UpdateEverythingDialogContent({
                   <span role="columnheader">
                     <T>Machine</T>
                   </span>
-                  <span role="columnheader">T3 Code</span>
+                  <span role="columnheader">456code</span>
                   <span role="columnheader">
                     <T>Providers</T>
                   </span>

@@ -11,13 +11,13 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
 
-import type { OrchestrationV2DomainEvent } from "@t3tools/contracts/orchestrationV2";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
+import type { OrchestrationV2DomainEvent } from "@456code/contracts/orchestrationV2";
+import * as HostProcess from "@456code/shared/HostProcess";
+import * as NodeSqliteClient from "@456code/shared/nodeSqliteClient";
 
 import { PULL_REQUEST_WATCH_CANDIDATE_CONDITION } from "../orchestration-v2/pullRequestWatch.ts";
 import * as OrchestrationEventStore from "../persistence/OrchestrationEventStore.ts";
-import { windowsPowerShellPath } from "@t3tools/shared/windowsSystem";
+import { windowsPowerShellPath } from "@456code/shared/windowsSystem";
 import { forkParked } from "../serverActivation.ts";
 import * as Settings from "../serverSettings.ts";
 import { holdWindowsSleepInhibitorNative } from "./windowsKeepAwake.ts";
@@ -85,7 +85,7 @@ function inhibitorCommand(
         command: "systemd-inhibit",
         args: [
           "--what=sleep",
-          "--who=T3 Code",
+          "--who=456code",
           "--why=Agents are working",
           "--mode=block",
           // systemd-inhibit starts this only after logind grants the lock.

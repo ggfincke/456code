@@ -1,10 +1,10 @@
-import { ConnectionOnboarding } from "@t3tools/client-runtime/connection";
+import { ConnectionOnboarding } from "@456code/client-runtime/connection";
 import {
   createAtomCommandScheduler,
   createRuntimeCommand,
-} from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { DesktopSshEnvironmentTarget } from "@t3tools/contracts/ipc";
+} from "@456code/client-runtime/state/runtime";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
+import type { DesktopSshEnvironmentTarget } from "@456code/contracts/ipc";
 import * as Effect from "effect/Effect";
 
 import { connectionAtomRuntime } from "./runtime";

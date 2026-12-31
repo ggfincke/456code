@@ -2,8 +2,8 @@ import { useNavigation, type StaticScreenProps } from "@react-navigation/native"
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+} from "@456code/client-runtime/state/runtime";
+import type { EnvironmentId, ProjectId, ThreadId } from "@456code/contracts/baseSchemas";
 import * as Haptics from "expo-haptics";
 import { msg, T, useGT, useMessages } from "gt-react-native";
 import { useState } from "react";

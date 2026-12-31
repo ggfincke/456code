@@ -2,14 +2,14 @@ import {
   scopeProjectRef,
   scopeThreadRef,
   scopedThreadKey,
-} from "@t3tools/client-runtime/environment";
+} from "@456code/client-runtime/environment";
 import {
   BearerConnectionCredential,
   BearerConnectionProfile,
   BearerConnectionRegistration,
   BearerConnectionTarget,
-} from "@t3tools/client-runtime/connection";
-import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
+} from "@456code/client-runtime/connection";
+import { runAtomCommand } from "@456code/client-runtime/state/runtime";
 import {
   EnvironmentId,
   EventId,
@@ -19,20 +19,20 @@ import {
   RunId,
   ThreadId,
   TurnItemId,
-} from "@t3tools/contracts/baseSchemas";
+} from "@456code/contracts/baseSchemas";
 import {
   ORCHESTRATION_V2_WS_METHODS,
   type OrchestrationV2ProviderThread,
   type OrchestrationV2ThreadLaunchInput,
-} from "@t3tools/contracts/orchestrationV2";
-import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import { WS_METHODS } from "@t3tools/contracts/rpc";
-import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
+} from "@456code/contracts/orchestrationV2";
+import { ProviderDriverKind, ProviderInstanceId } from "@456code/contracts/providerInstance";
+import { WS_METHODS } from "@456code/contracts/rpc";
+import { DEFAULT_CLIENT_SETTINGS } from "@456code/contracts/settings";
 import {
   COMPOSER_CONTEXT_CLIPBOARD_MIME,
   decodeComposerContextFragment,
-} from "@t3tools/shared/composerContextClipboard";
-import { formatComposerContextReference } from "@t3tools/shared/composerContextReferences";
+} from "@456code/shared/composerContextClipboard";
+import { formatComposerContextReference } from "@456code/shared/composerContextReferences";
 import type * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";

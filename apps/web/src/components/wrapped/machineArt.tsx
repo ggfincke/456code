@@ -1,6 +1,6 @@
 /* oxlint-disable shadcn/no-unknown-classes -- the story's own stylesheet is in styles.ts */
 
-import type { EnvironmentMachineKind } from "@t3tools/contracts/environment";
+import type { EnvironmentMachineKind } from "@456code/contracts/environment";
 
 import { d } from "./stage";
 

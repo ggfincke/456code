@@ -5,22 +5,22 @@ import {
   type EnvironmentId,
   type ProjectId,
   type ThreadId,
-} from "@t3tools/contracts/baseSchemas";
+} from "@456code/contracts/baseSchemas";
 import {
   isMovedThreadId,
   linkOriginIsFenced,
   ORCHESTRATION_V2_HANDOFF_BLOCKING_RUN_STATUSES,
   type OrchestrationV2AppThread,
   type OrchestrationV2ThreadHandoff,
-} from "@t3tools/contracts/orchestrationV2";
+} from "@456code/contracts/orchestrationV2";
 import {
   OrchestratorMcpFailure,
   type OrchestratorMcpImportedMessage,
   type OrchestratorMcpThreadImportInput,
-} from "@t3tools/contracts/orchestratorMcp";
-import { ThreadHandoffError } from "@t3tools/contracts/peerLink";
-import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
-import type { ThreadHandoffOption, ThreadHandoffProjectChoice } from "@t3tools/contracts/rpc";
+} from "@456code/contracts/orchestratorMcp";
+import { ThreadHandoffError } from "@456code/contracts/peerLink";
+import type { RuntimeMode } from "@456code/contracts/providerPolicy";
+import type { ThreadHandoffOption, ThreadHandoffProjectChoice } from "@456code/contracts/rpc";
 import * as Context from "effect/Context";
 import * as Digest from "effect/crypto/Digest";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -185,9 +185,9 @@ const fromRemote = (cause: OrchestratorMcpFailure) =>
   new ThreadHandoffError({
     reason: "failed",
     message: refusesArgument(cause, "scratch")
-      ? "Update T3 Code on the other machine before moving a No project thread."
+      ? "Update 456code on the other machine before moving a No project thread."
       : refusesArgument(cause, "subagentBranches")
-        ? "Update T3 Code on the other machine before moving a thread with subagent branches."
+        ? "Update 456code on the other machine before moving a thread with subagent branches."
         : cause.message,
     cause,
   });

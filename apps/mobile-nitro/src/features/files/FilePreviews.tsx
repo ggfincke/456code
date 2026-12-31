@@ -1,7 +1,7 @@
-import type { AssetResource } from "@t3tools/contracts/assets";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import { imageMimeType } from "@t3tools/shared/image";
-import { videoMimeType } from "@t3tools/shared/video";
+import type { AssetResource } from "@456code/contracts/assets";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
+import { imageMimeType } from "@456code/shared/image";
+import { videoMimeType } from "@456code/shared/video";
 import { msg } from "gt-i18n";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { Platform } from "nitro-ui-core";
@@ -274,7 +274,7 @@ export async function saveMediaUrlToLibrary(
   const mimeType = inferMediaMimeType(media.name, url, media.mimeType);
   const libraryKind = mimeType ? mediaLibraryKind(mimeType) : null;
   if (libraryKind === null || mimeType === null) return false;
-  const folder = libraryKind === "video" ? "Movies/T3 Code" : "Pictures/T3 Code";
+  const folder = libraryKind === "video" ? "Movies/456code" : "Pictures/456code";
   const toastMessage = Platform.OS === "android" ? resolve(msg`Saved to ${{ folder }}`) : "";
   try {
     await saveToMediaLibrary(

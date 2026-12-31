@@ -1,4 +1,4 @@
-import { MACHINE_SYMBOLS } from "@t3tools/client-runtime/machine-symbols";
+import { MACHINE_SYMBOLS } from "@456code/client-runtime/machine-symbols";
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import {
   ANOTHER_ADDRESS,
@@ -17,15 +17,15 @@ import {
   type LinkRequestItem,
   linkRequestTarget,
   rankMachinesByHint,
-} from "@t3tools/client-runtime/link-request";
+} from "@456code/client-runtime/link-request";
 import {
   isAtomCommandInterrupted,
   runAtomCommand,
   squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
-import { AuthAccessWriteScope, type AuthMcpClientAccess } from "@t3tools/contracts/auth";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { OrchestrationV2ProjectedTurnItem } from "@t3tools/contracts/orchestrationV2";
+} from "@456code/client-runtime/state/runtime";
+import { AuthAccessWriteScope, type AuthMcpClientAccess } from "@456code/contracts/auth";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
+import type { OrchestrationV2ProjectedTurnItem } from "@456code/contracts/orchestrationV2";
 import { T3UIKit } from "app-t3uikit";
 import { msg } from "gt-i18n";
 import * as Option from "effect/Option";

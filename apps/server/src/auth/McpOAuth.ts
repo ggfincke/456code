@@ -16,11 +16,11 @@ import {
   type AuthMcpTokenResult,
   type AuthMcpClientAccess,
   type AuthEnvironmentScope,
-} from "@t3tools/contracts/auth";
-import { managedCapabilityDenial } from "@t3tools/contracts/managedPolicy";
-import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
-import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/connectAuth";
-import { encodeOAuthScope } from "@t3tools/shared/oauthScope";
+} from "@456code/contracts/auth";
+import { managedCapabilityDenial } from "@456code/contracts/managedPolicy";
+import type { RuntimeMode } from "@456code/contracts/providerPolicy";
+import { DEFAULT_HOSTED_APP_URL } from "@456code/shared/connectAuth";
+import { encodeOAuthScope } from "@456code/shared/oauthScope";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Digest from "effect/crypto/Digest";
@@ -90,7 +90,7 @@ export const protectedResourceMetadata = (
   authorization_servers: [urls.issuer],
   scopes_supported: MCP_OAUTH_SCOPES,
   bearer_methods_supported: ["header"],
-  resource_name: "T3 Code",
+  resource_name: "456code",
 });
 
 export const authorizationServerMetadata = (
@@ -153,7 +153,7 @@ const ClientIdPayload = Schema.Struct({
   v: Schema.Literal(1),
   n: Schema.String,
   r: Schema.Array(Schema.String),
-  /** Registered as another T3 Code environment's peer link. */
+  /** Registered as another 456code environment's peer link. */
   p: Schema.optionalKey(Schema.Literal(1)),
 });
 const decodeClientIdPayload = Schema.decodeUnknownOption(Schema.fromJsonString(ClientIdPayload));
@@ -383,7 +383,7 @@ const make = Effect.gen(function* () {
       return yield* new McpOAuthPageError({
         // A local link opened on another computer reaches that computer's own server.
         description: LOOPBACK_HOSTNAMES.has(new URL(urls.issuer).hostname)
-          ? "This T3 Code server doesn't recognize the app. If your agent runs on another computer, open this link on that computer."
+          ? "This 456code server doesn't recognize the app. If your agent runs on another computer, open this link on that computer."
           : "This sign-in link names an unknown app. Start the sign-in again from it.",
       });
     }

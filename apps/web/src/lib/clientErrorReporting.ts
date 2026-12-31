@@ -1,6 +1,6 @@
-import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
-import { type ClientErrorSource, sendingTelemetryTier } from "@t3tools/contracts/server";
-import { extractAppStackFrames, scrubErrorTag } from "@t3tools/shared/telemetryScrub";
+import { runAtomCommand } from "@456code/client-runtime/state/runtime";
+import { type ClientErrorSource, sendingTelemetryTier } from "@456code/contracts/server";
+import { extractAppStackFrames, scrubErrorTag } from "@456code/shared/telemetryScrub";
 
 import { getClientTelemetryTier } from "~/cloud/publicConfig";
 import { appAtomRegistry } from "~/rpc/atomRegistry";

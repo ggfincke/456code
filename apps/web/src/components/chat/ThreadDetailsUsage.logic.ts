@@ -1,10 +1,10 @@
-import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { EnvironmentId } from "@456code/contracts/baseSchemas";
+import type { ProviderInstanceId } from "@456code/contracts/providerInstance";
 import type {
   ServerProviderUsageLimits,
   UsageLimitSourceSnapshots,
-} from "@t3tools/contracts/providerUsageLimits";
-import type { ServerProvider } from "@t3tools/contracts/server";
+} from "@456code/contracts/providerUsageLimits";
+import type { ServerProvider } from "@456code/contracts/server";
 import {
   collectLimitAccounts,
   collectLimitPools,
@@ -14,8 +14,8 @@ import {
   instanceHubs,
   sortUsageWindows,
   type LimitPoolWindow,
-} from "@t3tools/shared/usageLimits";
-import { limitsNotice } from "@t3tools/shared/usageLimitsCopy";
+} from "@456code/shared/usageLimits";
+import { limitsNotice } from "@456code/shared/usageLimitsCopy";
 
 export type ThreadDetailsLimits =
   | { readonly kind: "instance"; readonly limits: ServerProviderUsageLimits }

@@ -108,7 +108,7 @@ jobs:
         uses: ./.github/actions/setup-ci-deps
         with:
           task-cache-read-token: ${{ secrets.T3_TASK_CACHE_READ_TOKEN }}
-          install-args: --filter=@t3tools/mobile-nitro...
+          install-args: --filter=@456code/mobile-nitro...
           # On a Mac a hit saves about 3s of install and each save takes about 17s.
           save-pnpm-store: false
 
@@ -129,7 +129,7 @@ jobs:
             nitro-swiftpm-v1-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Prepare native iOS project
-        run: vp run --filter @t3tools/mobile-nitro prepare:native
+        run: vp run --filter @456code/mobile-nitro prepare:native
 
       # The trigger paths cover every package the app might import, so most pushes change
       # nothing it ships. The identity is the native inputs plus the release bundle; the

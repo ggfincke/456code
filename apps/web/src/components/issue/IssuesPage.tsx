@@ -9,11 +9,11 @@ import {
   issueTrackerKey,
   createIssuePageRereader,
   type HeldIssuePage,
-} from "@t3tools/client-runtime/issue-list";
-import { issueTrackerDetailText } from "@t3tools/client-runtime/state/issue-trackers";
-import { issueEntryKey } from "@t3tools/client-runtime/state/issues";
-import { leftOutEnvironmentIds } from "@t3tools/client-runtime/state/workspace";
-import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+} from "@456code/client-runtime/issue-list";
+import { issueTrackerDetailText } from "@456code/client-runtime/state/issue-trackers";
+import { issueEntryKey } from "@456code/client-runtime/state/issues";
+import { leftOutEnvironmentIds } from "@456code/client-runtime/state/workspace";
+import type { EnvironmentId, ProjectId } from "@456code/contracts/baseSchemas";
 import type {
   IssueInvolvement,
   IssueListCursors,
@@ -22,7 +22,7 @@ import type {
   IssueListState,
   IssueTrackerKind,
   IssueTrackerSummary,
-} from "@t3tools/contracts/issue";
+} from "@456code/contracts/issue";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import {
   ArrowDownUpIcon,
@@ -116,7 +116,7 @@ import {
   type RightPanelSurface,
 } from "~/rightPanelStore";
 import { useAtomCommand } from "~/state/use-atom-command";
-import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
+import { squashAtomCommandFailure } from "@456code/client-runtime/state/runtime";
 import { useProjects } from "~/state/entities";
 import { useEnvironments, useIssuesSupported } from "~/state/environments";
 import { issueEnvironment, useIssueList } from "~/state/issues";
@@ -622,7 +622,7 @@ export function IssuesPage() {
     <PullRequestsUnavailableState
       icon={<IssueGlyph.issue />}
       title={gt`Issues unavailable`}
-      error={gt`Update this environment's T3 Code server to browse issues.`}
+      error={gt`Update this environment's 456code server to browse issues.`}
     />
   ) : noneAnswered && list.awaitingFirstAnswer ? (
     <PullRequestListGhost ariaLabel={gt`Loading issues`} />

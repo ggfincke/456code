@@ -1,17 +1,17 @@
-import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
-import type { ProviderInstallState } from "@t3tools/contracts/providerSetup";
-import { collectUint8StreamText } from "@t3tools/provider-core/server/collectStreamText";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import { ProviderDriverKind } from "@456code/contracts/providerInstance";
+import type { ProviderInstallState } from "@456code/contracts/providerSetup";
+import { collectUint8StreamText } from "@456code/provider-core/server/collectStreamText";
+import * as HostProcess from "@456code/shared/HostProcess";
 import {
   CommandResolutionCache,
   resolveCommandPath,
   resolveSpawnCommand,
-} from "@t3tools/shared/shell";
+} from "@456code/shared/shell";
 import {
   type VendorCliInstallDriver,
   vendorCliBinary,
   vendorCliInstallCommand,
-} from "@t3tools/shared/vendorCliInstall";
+} from "@456code/shared/vendorCliInstall";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -189,7 +189,7 @@ export const make = Effect.fn("VendorCliInstallation.make")(function* (
   ) {
     const name = DISPLAY_NAMES[driver];
     const missing = () =>
-      failure(driver, "verify", `The ${name} installer finished, but T3 Code cannot find the CLI.`);
+      failure(driver, "verify", `The ${name} installer finished, but 456code cannot find the CLI.`);
     const executablePath = yield* resolveCommandPath(vendorCliBinary(driver), { env }).pipe(
       Effect.provideService(FileSystem.FileSystem, fileSystem),
       Effect.provideService(Path.Path, path),

@@ -5,11 +5,11 @@ import {
   AuthMcpClientRegistration,
   AuthMcpRegistrationError,
   mcpClientScopes,
-} from "@t3tools/contracts/auth";
+} from "@456code/contracts/auth";
 import {
   type EnvironmentCloudLinkStateResult,
   EnvironmentHttpApi,
-} from "@t3tools/contracts/environmentHttp";
+} from "@456code/contracts/environmentHttp";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -21,7 +21,7 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as HttpEffect from "effect/http/HttpEffect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 
-import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/connectAuth";
+import { DEFAULT_HOSTED_APP_URL } from "@456code/shared/connectAuth";
 
 import * as CloudLink from "../cloud/CloudLink.ts";
 import { agentApprovalAppUrlConfig } from "../cloud/publicConfig.ts";

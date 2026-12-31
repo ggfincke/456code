@@ -4,7 +4,7 @@ import * as NodeHttp from "node:http";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
-import type { ResolvedMcpServer } from "@t3tools/contracts/agentTools";
+import type { ResolvedMcpServer } from "@456code/contracts/agentTools";
 import {
   CommandId,
   EnvironmentId,
@@ -14,10 +14,10 @@ import {
   ProviderThreadId,
   RunId,
   ThreadId,
-} from "@t3tools/contracts/baseSchemas";
-import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
+} from "@456code/contracts/baseSchemas";
+import { ProviderDriverKind, ProviderInstanceId } from "@456code/contracts/providerInstance";
+import { DEFAULT_SERVER_SETTINGS } from "@456code/contracts/settings";
+import * as IdAllocator from "@456code/provider-core/server/IdAllocator";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";

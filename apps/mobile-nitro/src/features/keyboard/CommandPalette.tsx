@@ -1,14 +1,14 @@
-import { canShareWithGuest } from "@t3tools/client-runtime/state/guest-share";
-import { threadRuntimeCanArchive } from "@t3tools/client-runtime/state/models";
-import { threadCanChangeProject } from "@t3tools/client-runtime/state/peerLinks";
-import { homeProjectGroupOrder } from "@t3tools/client-runtime/state/home-project-scopes";
+import { canShareWithGuest } from "@456code/client-runtime/state/guest-share";
+import { threadRuntimeCanArchive } from "@456code/client-runtime/state/models";
+import { threadCanChangeProject } from "@456code/client-runtime/state/peerLinks";
+import { homeProjectGroupOrder } from "@456code/client-runtime/state/home-project-scopes";
 import {
   sameProjectGroupOrder,
   sortProjectsByGroupOrder,
-} from "@t3tools/client-runtime/state/project-grouping";
-import { quietThreadShellList } from "@t3tools/client-runtime/state/threads";
+} from "@456code/client-runtime/state/project-grouping";
+import { quietThreadShellList } from "@456code/client-runtime/state/threads";
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
-import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
+import { runAtomCommand } from "@456code/client-runtime/state/runtime";
 import {
   claimThreadOpen,
   filterSearchableThreads,
@@ -17,11 +17,11 @@ import {
   threadSearchSubject,
   type EnvironmentThreadSearchMatch,
   type ShownOrder,
-} from "@t3tools/client-runtime/state/thread-search";
-import { pickTriageEnvironment } from "@t3tools/client-runtime/state/triage-target";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import { THREAD_JUMP_KEYBINDING_COMMANDS } from "@t3tools/contracts/keybindings";
+} from "@456code/client-runtime/state/thread-search";
+import { pickTriageEnvironment } from "@456code/client-runtime/state/triage-target";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@456code/contracts/environment";
+import { THREAD_JUMP_KEYBINDING_COMMANDS } from "@456code/contracts/keybindings";
 import {
   foldSearchQuery,
   isMessageWordMatch,
@@ -30,9 +30,9 @@ import {
   projectSearchPathTerm,
   rankMessageMatches,
   threadRecentUse,
-} from "@t3tools/shared/paletteSearch";
-import { searchMatchHintLabel } from "@t3tools/shared/paletteSearchCopy";
-import { POP_DIRECTIONAL_ISOLATE, textDirectionIsolate } from "@t3tools/shared/textDirection";
+} from "@456code/shared/paletteSearch";
+import { searchMatchHintLabel } from "@456code/shared/paletteSearchCopy";
+import { POP_DIRECTIONAL_ISOLATE, textDirectionIsolate } from "@456code/shared/textDirection";
 import { T3UIKit } from "app-t3uikit";
 import * as Atom from "effect/reactivity/Atom";
 import { msg } from "gt-i18n";

@@ -3,9 +3,9 @@ import {
   AuthRelayConfigureScope,
   AuthRelayReadScope,
   AuthRelayWriteScope,
-} from "@t3tools/contracts/auth";
-import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { EnvironmentCloudLinkStateResult } from "@t3tools/contracts/environmentHttp";
+} from "@456code/contracts/auth";
+import { EnvironmentId } from "@456code/contracts/baseSchemas";
+import type { EnvironmentCloudLinkStateResult } from "@456code/contracts/environmentHttp";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";

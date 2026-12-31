@@ -1,6 +1,6 @@
-import { CommandId, MessageId, type ProjectId, type RunId } from "@t3tools/contracts/baseSchemas";
-import type { GitCommandError, VcsListRefsInput, VcsListRefsResult } from "@t3tools/contracts/git";
-import type { TaskFolderError } from "@t3tools/contracts/workspaceFolders";
+import { CommandId, MessageId, type ProjectId, type RunId } from "@456code/contracts/baseSchemas";
+import type { GitCommandError, VcsListRefsInput, VcsListRefsResult } from "@456code/contracts/git";
+import type { TaskFolderError } from "@456code/contracts/workspaceFolders";
 import {
   WorktreeMcpFailure,
   type WorktreeMcpContinuationStatus,
@@ -8,8 +8,8 @@ import {
   type WorktreeMcpHandoffResult,
   type WorktreeMcpSetupScriptStatus,
   type WorktreeMcpStatusResult,
-} from "@t3tools/contracts/worktreeMcp";
-import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
+} from "@456code/contracts/worktreeMcp";
+import { resolveProjectSettings } from "@456code/shared/projectSettings";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -88,7 +88,7 @@ const make = Effect.gen(function* () {
       ? Effect.fail(
           failure(
             "thread_credential_required",
-            "Worktree handoff and status act as the calling T3 thread, so they need an agent running inside T3 Code.",
+            "Worktree handoff and status act as the calling T3 thread, so they need an agent running inside 456code.",
           ),
         )
       : Effect.succeed(scope as McpThreadInvocationScope);

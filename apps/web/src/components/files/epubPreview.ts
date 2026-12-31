@@ -1,10 +1,10 @@
-import { resolveEpubLocation } from "@t3tools/client-runtime/preview/epub-location";
-import { trimAsciiWhitespace } from "@t3tools/contracts/baseSchemas";
-import { scriptNumber } from "@t3tools/shared/scriptNumber";
+import { resolveEpubLocation } from "@456code/client-runtime/preview/epub-location";
+import { trimAsciiWhitespace } from "@456code/contracts/baseSchemas";
+import { scriptNumber } from "@456code/shared/scriptNumber";
 import { sha1 } from "@noble/hashes/legacy";
-import { GENERIC_MIME_TYPES } from "@t3tools/shared/image";
-import { graphemeCutIndex } from "@t3tools/shared/String";
-import { parseUrl } from "@t3tools/shared/url";
+import { GENERIC_MIME_TYPES } from "@456code/shared/image";
+import { graphemeCutIndex } from "@456code/shared/String";
+import { parseUrl } from "@456code/shared/url";
 import type JSZip from "jszip";
 import { base64Bytes } from "../../lib/base64";
 import {

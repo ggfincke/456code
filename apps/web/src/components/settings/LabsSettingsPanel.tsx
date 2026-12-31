@@ -1,14 +1,14 @@
 import {
   backgroundCompactionDescription,
   managedCapabilityDenial,
-} from "@t3tools/client-runtime/contract-labels";
+} from "@456code/client-runtime/contract-labels";
 import { useAuth } from "@clerk/react";
 import { Link } from "@tanstack/react-router";
 import { TriangleAlertIcon, XIcon } from "lucide-react";
 import {
   DEFAULT_WORKFLOW_SKIPPED_RUNS_KEPT,
   MAX_WORKFLOW_SKIPPED_RUNS_KEPT,
-} from "@t3tools/contracts/settings";
+} from "@456code/contracts/settings";
 import { T, useGT, useMessages } from "gt-react";
 
 import { hasCloudPublicConfig } from "~/cloud/publicConfig";
@@ -225,8 +225,8 @@ function KeepRunningInTrayRow() {
       devicePreference
       description={
         navigator.platform.toLowerCase().includes("linux")
-          ? gt`Closing the window keeps T3 Code running in the system tray, so agents and remote connections keep working. Open or quit it from the tray icon. If your desktop has no system tray, closing the window quits T3 Code.`
-          : gt`Closing the window keeps T3 Code running in the system tray, so agents and remote connections keep working. Open or quit it from the tray icon.`
+          ? gt`Closing the window keeps 456code running in the system tray, so agents and remote connections keep working. Open or quit it from the tray icon. If your desktop has no system tray, closing the window quits 456code.`
+          : gt`Closing the window keeps 456code running in the system tray, so agents and remote connections keep working. Open or quit it from the tray icon.`
       }
       status={permissionMessage}
       control={

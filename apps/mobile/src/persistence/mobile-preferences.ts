@@ -1,10 +1,10 @@
-import { ThreadSwipePreferences } from "@t3tools/client-runtime/state/thread-list";
-import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
-import { IssueInvolvement, IssueListSort, IssueListState } from "@t3tools/contracts/issue";
-import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import { PullRequestMergeMethod } from "@t3tools/contracts/pullRequest";
-import { ReadAloudSettings } from "@t3tools/contracts/readAloud";
-import { type SidebarProjectGroupingMode, ToolCallVisibility } from "@t3tools/contracts/settings";
+import { ThreadSwipePreferences } from "@456code/client-runtime/state/thread-list";
+import { EnvironmentId, ProjectId } from "@456code/contracts/baseSchemas";
+import { IssueInvolvement, IssueListSort, IssueListState } from "@456code/contracts/issue";
+import type { ProviderInstanceId } from "@456code/contracts/providerInstance";
+import { PullRequestMergeMethod } from "@456code/contracts/pullRequest";
+import { ReadAloudSettings } from "@456code/contracts/readAloud";
+import { type SidebarProjectGroupingMode, ToolCallVisibility } from "@456code/contracts/settings";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -12,17 +12,17 @@ import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
-import { SavedViewIdentity } from "@t3tools/client-runtime/saved-views";
-import { readSearchQueryHistory } from "@t3tools/client-runtime/search-query-history";
+import { SavedViewIdentity } from "@456code/client-runtime/saved-views";
+import { readSearchQueryHistory } from "@456code/client-runtime/search-query-history";
 import {
   PullRequestListControls,
   PullRequestSavedView,
-} from "@t3tools/client-runtime/pull-request-list";
-import { ReviewPromptHistory } from "@t3tools/client-runtime/app-store";
+} from "@456code/client-runtime/pull-request-list";
+import { ReviewPromptHistory } from "@456code/client-runtime/app-store";
 import {
   HostPressureDismissal,
   type HostPressureDismissals,
-} from "@t3tools/client-runtime/host-pressure-dismissals";
+} from "@456code/client-runtime/host-pressure-dismissals";
 import type { AndroidNavigationStyle } from "../lib/androidNavigationStyle";
 import type { MobileFontId, MobileMonoFontId } from "../lib/fontFamilies";
 import type { ComposerEnterBehavior } from "../lib/composerEnterBehavior";
@@ -257,7 +257,7 @@ export class MobilePreferencesStore extends Context.Service<
       transform: (current: Preferences) => Partial<Preferences>,
     ) => Effect.Effect<Preferences, MobilePreferencesSaveError>;
   }
->()("@t3tools/mobile/persistence/mobile-preferences/MobilePreferencesStore") {}
+>()("@456code/mobile/persistence/mobile-preferences/MobilePreferencesStore") {}
 
 const isReadAloudSettings = Schema.is(ReadAloudSettings);
 const isToolCallVisibility = Schema.is(ToolCallVisibility);

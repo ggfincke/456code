@@ -1,8 +1,8 @@
-import { resolveChangeRequestLinkTarget } from "@t3tools/client-runtime/change-request-links";
-import { parsePullRequestReference } from "@t3tools/client-runtime/pull-request-link-input";
-import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
-import { executeAtomQuery, runAtomCommand } from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { resolveChangeRequestLinkTarget } from "@456code/client-runtime/change-request-links";
+import { parsePullRequestReference } from "@456code/client-runtime/pull-request-link-input";
+import { sourceControlClients } from "@456code/client-runtime/source-control-clients";
+import { executeAtomQuery, runAtomCommand } from "@456code/client-runtime/state/runtime";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
 import * as Atom from "effect/reactivity/Atom";
 import { msg, select } from "gt-i18n";
 import type { StackNavigationProp } from "nitro-ui-navigation";
@@ -23,7 +23,7 @@ import {
 } from "./pullRequestActions.ts";
 import { pullRequestTarget } from "./pullRequestDiff.ts";
 import type { EnvironmentPullRequestListEntry } from "./pullRequestList.ts";
-import { canPerformPullRequestAction } from "@t3tools/client-runtime/pull-request-actions";
+import { canPerformPullRequestAction } from "@456code/client-runtime/pull-request-actions";
 
 function entryParams(entry: EnvironmentPullRequestListEntry): DetailRoutes["PullRequest"] {
   return {

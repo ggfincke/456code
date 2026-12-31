@@ -1,16 +1,16 @@
-import type { ProviderOptionChoice, ProviderOptionDescriptor } from "@t3tools/contracts/model";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { ProviderOptionChoice, ProviderOptionDescriptor } from "@456code/contracts/model";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
 import {
   buildProviderOptionSelectionsFromDescriptors,
   getProviderOptionCurrentLabel,
   getProviderOptionCurrentValue,
   isClaudeUltrathinkPrompt,
-} from "@t3tools/shared/model";
+} from "@456code/shared/model";
 import { REASONING_EFFORT_OPTION_IDS } from "./state/threadExecution.ts";
 import { mSource, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 
-export { selectableProviderOptionChoices } from "@t3tools/shared/model";
+export { selectableProviderOptionChoices } from "@456code/shared/model";
 
 /** The model's reasoning control: a known effort id, or a select its agent marked as reasoning. */
 export function isReasoningControl(descriptor: ProviderOptionDescriptor): boolean {

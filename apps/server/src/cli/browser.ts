@@ -1,10 +1,10 @@
-import { AuthPreviewOperateScope } from "@t3tools/contracts/auth";
-import { ThreadId } from "@t3tools/contracts/baseSchemas";
-import { EnvironmentPreviewOpenUrl } from "@t3tools/contracts/environmentHttp";
-import type { BrowserLinkTarget } from "@t3tools/contracts/settings";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import { AuthPreviewOperateScope } from "@456code/contracts/auth";
+import { ThreadId } from "@456code/contracts/baseSchemas";
+import { EnvironmentPreviewOpenUrl } from "@456code/contracts/environmentHttp";
+import type { BrowserLinkTarget } from "@456code/contracts/settings";
+import * as HostProcess from "@456code/shared/HostProcess";
 import * as Console from "effect/Console";
-import { directoryCandidateNames } from "@t3tools/shared/directoryEntries";
+import { directoryCandidateNames } from "@456code/shared/directoryEntries";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
@@ -325,7 +325,7 @@ export const openBrowserUrl = Effect.fn("cli.browser.open")(function* <E1, R1, E
     const opened = yield* Effect.exit(input.openInThread(ThreadId.make(threadId), input.url));
     if (Exit.isSuccess(opened) && opened.value === "app") {
       return yield* Console.error(
-        `Opened in T3 Code's browser. If the page does not load, use this URL: ${input.url}`,
+        `Opened in 456code's browser. If the page does not load, use this URL: ${input.url}`,
       );
     }
   }

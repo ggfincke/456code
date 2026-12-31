@@ -1,17 +1,17 @@
 import { usageLimitsShowUsedAtom } from "../../state/preferences";
-import { environmentIdsKey, resetCreditFailureText } from "@t3tools/client-runtime/state/usage";
+import { environmentIdsKey, resetCreditFailureText } from "@456code/client-runtime/state/usage";
 import * as Dialog from "../../components/ui/Dialog";
 import { RegistryContext, useAtomMount, useAtomValue } from "@effect/atom-react";
-import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/provider-instance-display";
-import { AuthProvidersManageScope } from "@t3tools/contracts/auth";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { normalizeProviderAccentColor } from "@456code/client-runtime/state/provider-instance-display";
+import { AuthProvidersManageScope } from "@456code/contracts/auth";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
 import type {
   ProviderConsumeResetCreditOutcome,
   ProviderConsumeResetCreditInput,
   ServerProviderResetCredits,
   ServerProviderUsageWindow,
-} from "@t3tools/contracts/providerUsageLimits";
-import type { ServerProvider } from "@t3tools/contracts/server";
+} from "@456code/contracts/providerUsageLimits";
+import type { ServerProvider } from "@456code/contracts/server";
 import {
   type ResetCreditChoice,
   paceOf,
@@ -19,8 +19,8 @@ import {
   remainingPercent,
   usageLimitDisplayPercent,
   resetCountdown,
-} from "@t3tools/shared/usageLimits";
-import { formatDuration, limitsNotice, resetCreditChoices } from "@t3tools/shared/usageLimitsCopy";
+} from "@456code/shared/usageLimits";
+import { formatDuration, limitsNotice, resetCreditChoices } from "@456code/shared/usageLimitsCopy";
 import { msg, T, useGT, useMessages, Var } from "gt-react-native";
 import { type ReactNode, use, useContext, useRef, useState } from "react";
 import * as Atom from "effect/reactivity/Atom";

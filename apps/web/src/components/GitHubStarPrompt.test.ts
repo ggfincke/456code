@@ -3,15 +3,15 @@ import {
   AuthSettingsWriteScope,
   type AuthEnvironmentScope,
   type AuthSessionState,
-} from "@t3tools/contracts/auth";
-import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+} from "@456code/contracts/auth";
+import { EnvironmentId } from "@456code/contracts/baseSchemas";
 import {
   DEFAULT_CLIENT_SETTINGS,
   DEFAULT_SERVER_SETTINGS,
   type ClientSettings,
   type ServerSettings,
   type ServerSettingsPatch,
-} from "@t3tools/contracts/settings";
+} from "@456code/contracts/settings";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
@@ -151,7 +151,7 @@ vi.mock("../state/server", () => ({
   },
 }));
 vi.mock("../state/session", async () => {
-  const { sessionGrantsScope } = await import("@t3tools/contracts/auth");
+  const { sessionGrantsScope } = await import("@456code/contracts/auth");
   return {
     environmentSession: {
       sessionStateAtom: (environmentId: EnvironmentId) => getSessionAtom(environmentId),
@@ -200,7 +200,7 @@ vi.mock("../hooks/useSettings", () => ({
   },
 }));
 vi.mock("../state/sourceControl", () => ({ sourceControlEnvironment: sourceControlCommands }));
-vi.mock("@t3tools/client-runtime/state/runtime", () => ({
+vi.mock("@456code/client-runtime/state/runtime", () => ({
   runAtomCommand: async (
     _registry: unknown,
     command: unknown,

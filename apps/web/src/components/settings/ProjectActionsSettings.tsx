@@ -1,15 +1,15 @@
-import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import { thrownErrorMessage } from "@456code/client-runtime/errors";
 
 import { useScopedSettingsWriteAllowed } from "./useScopedSettings";
 import { scopedSettingsTargetMember } from "./scopedSettings";
-import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
-import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { T3ProjectFileScript } from "@t3tools/contracts/t3ProjectFile";
+import { AuthSettingsWriteScope } from "@456code/contracts/auth";
+import { EnvironmentId } from "@456code/contracts/baseSchemas";
+import type { T3ProjectFileScript } from "@456code/contracts/t3ProjectFile";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
-import { DEFAULT_RESOLVED_KEYBINDINGS } from "@t3tools/shared/keybindings";
+} from "@456code/client-runtime/state/runtime";
+import { DEFAULT_RESOLVED_KEYBINDINGS } from "@456code/shared/keybindings";
 import { ChevronDownIcon, PlusIcon } from "lucide-react";
 import { useMessages, T, useGT } from "gt-react";
 import { useState } from "react";

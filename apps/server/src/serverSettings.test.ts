@@ -1,22 +1,22 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { ProjectId } from "@t3tools/contracts/baseSchemas";
-import type { SimlockDeviceHostConfig } from "@t3tools/contracts/device";
-import type { ManagedPolicyDocument } from "@t3tools/contracts/managedPolicy";
-import { ModelSelection } from "@t3tools/contracts/modelSelection";
-import { ProjectScript } from "@t3tools/contracts/project";
-import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import { SecretProviderId } from "@t3tools/contracts/secretReference";
+import { ProjectId } from "@456code/contracts/baseSchemas";
+import type { SimlockDeviceHostConfig } from "@456code/contracts/device";
+import type { ManagedPolicyDocument } from "@456code/contracts/managedPolicy";
+import { ModelSelection } from "@456code/contracts/modelSelection";
+import { ProjectScript } from "@456code/contracts/project";
+import { ProviderDriverKind, ProviderInstanceId } from "@456code/contracts/providerInstance";
+import { SecretProviderId } from "@456code/contracts/secretReference";
 import {
   DEFAULT_SERVER_SETTINGS,
   ServerSettings,
   ServerSettingsPatch,
   UsageLimitSourceConfig,
-} from "@t3tools/contracts/settings";
-import type { SettingsSecretValue } from "@t3tools/contracts/settingsSecretValue";
-import { UsageLimitSourceId } from "@t3tools/contracts/usageLimitSourceId";
-import { mcpServerStartsEagerly } from "@t3tools/shared/agentTools";
-import { createModelSelection } from "@t3tools/shared/model";
+} from "@456code/contracts/settings";
+import type { SettingsSecretValue } from "@456code/contracts/settingsSecretValue";
+import { UsageLimitSourceId } from "@456code/contracts/usageLimitSourceId";
+import { mcpServerStartsEagerly } from "@456code/shared/agentTools";
+import { createModelSelection } from "@456code/shared/model";
 import { assert, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -34,8 +34,8 @@ import * as ServerSecretStore from "./auth/ServerSecretStore.ts";
 import { sourceControlHostSecretName } from "./sourceControl/sourceControlHostSecrets.ts";
 import * as ServerConfig from "./config.ts";
 import * as SqlitePersistence from "./persistence/Sqlite.ts";
-import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
-import { redactConfiguredUrl } from "@t3tools/shared/httpObservability";
+import { writeFileStringAtomically } from "@456code/shared/atomicWrite";
+import { redactConfiguredUrl } from "@456code/shared/httpObservability";
 import * as ServerSettingsModule from "./serverSettings.ts";
 import { SECRET_REDACTED } from "./settingsSecrets.ts";
 import * as ManagedPolicy from "./policy/ManagedPolicy.ts";

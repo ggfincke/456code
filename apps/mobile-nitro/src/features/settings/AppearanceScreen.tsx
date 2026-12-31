@@ -1,11 +1,11 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { ToolCallVisibility } from "@t3tools/contracts/settings";
+import type { ToolCallVisibility } from "@456code/contracts/settings";
 import {
   getMobileThemePreviewColors,
   MOBILE_THEME_OPTIONS,
   type MobileThemeAppearance,
-} from "@t3tools/shared/mobileTheme";
-import { mixThemePreviewBase } from "@t3tools/shared/themePreview";
+} from "@456code/shared/mobileTheme";
+import { mixThemePreviewBase } from "@456code/shared/themePreview";
 import { msg, type Msg } from "gt-i18n";
 import { useEffect, useState } from "react";
 import { Platform } from "nitro-ui-core";

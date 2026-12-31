@@ -1,6 +1,6 @@
-import { createReviewEnvironmentAtoms } from "@t3tools/client-runtime/state/review";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { ReviewDiffPreviewSource } from "@t3tools/contracts/review";
+import { createReviewEnvironmentAtoms } from "@456code/client-runtime/state/review";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
+import type { ReviewDiffPreviewSource } from "@456code/contracts/review";
 import * as Effect from "effect/Effect";
 import * as Atom from "effect/reactivity/Atom";
 

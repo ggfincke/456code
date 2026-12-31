@@ -9,7 +9,7 @@ import * as Layer from "effect/Layer";
 import * as Result from "effect/Result";
 import * as Exit from "effect/Exit";
 import * as PlatformError from "effect/PlatformError";
-import { DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS } from "@t3tools/contracts/speech";
+import { DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS } from "@456code/contracts/speech";
 import * as ServerSettings from "../serverSettings.ts";
 import * as SpeechCleanupTagger from "./cleanup/CleanupTagger.ts";
 import * as SpeechModelStore from "./SpeechModelStore.ts";
@@ -474,7 +474,7 @@ it.effect("honors exact aliases and phrase boundaries in batch and streamed text
         { term: "C#", aliases: [] },
         { term: "React", aliases: ["瑞安特"] },
         { term: "Kubernetes", aliases: [] },
-        { term: "T3 Code", aliases: [] },
+        { term: "456code", aliases: [] },
         { term: "VSCode", aliases: [] },
         { term: "iOS", aliases: [] },
         { term: "resume", aliases: [] },
@@ -491,7 +491,7 @@ it.effect("honors exact aliases and phrase boundaries in batch and streamed text
       "a test with AI and AI. Bob, Roberts. O'Reilly and the publisher. (GitHub), git (hub). " +
       "GitHub's API, GitHub’s API, git’s hub, McDonald’s menu, King’s Cross. vitamin c and plan c. " +
       "我用GitHub和React，部署到Kubernetes上。Bob用GitHub。GitHubで管理する。" +
-      "Open T3 Code and VSCode. I use iOS, not VSCODE or VSCODE's. _github_ _git hub_ GitHub." +
+      "Open 456code and VSCode. I use iOS, not VSCODE or VSCODE's. _github_ _git hub_ GitHub." +
       accentedText;
     native.transcribe.mockResolvedValueOnce({ text: spoken });
     native.finish.mockResolvedValueOnce(spoken);

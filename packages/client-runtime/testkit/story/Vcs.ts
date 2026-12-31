@@ -1,4 +1,4 @@
-import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { EnvironmentId, ProjectId, ThreadId } from "@456code/contracts/baseSchemas";
 import {
   GitActionProgressEvent,
   GitCommandError,
@@ -20,8 +20,8 @@ import {
   type VcsStatusResult,
   type VcsStatusStreamEvent as VcsStatusStreamEventType,
   type VcsStatusSubscriptionInput as VcsStatusSubscriptionInputType,
-} from "@t3tools/contracts/git";
-import { WS_METHODS } from "@t3tools/contracts/rpc";
+} from "@456code/contracts/git";
+import { WS_METHODS } from "@456code/contracts/rpc";
 import { expect } from "@effect/vitest";
 import * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";

@@ -4,10 +4,10 @@ import {
   connectReachabilityHelpUrl,
   formatConnectReachable,
   type EnvironmentConnectReachability,
-} from "@t3tools/contracts/environmentHttp";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import { SpawnExecutableResolution } from "@t3tools/shared/shell";
-import { readTailscaleExitNode, type TailscaleExitNode } from "@t3tools/tailscale";
+} from "@456code/contracts/environmentHttp";
+import * as HostProcess from "@456code/shared/HostProcess";
+import { SpawnExecutableResolution } from "@456code/shared/shell";
+import { readTailscaleExitNode, type TailscaleExitNode } from "@456code/tailscale";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -110,21 +110,21 @@ export function classifyReachability(
     fix: string,
     hint: string | null = null,
   ): Unreachable => ({ status: "unreachable", checkedAt, cause, reason, hint, fix });
-  const restart = "Restart T3 Code. If it stays, run `t3 connect` again.";
+  const restart = "Restart 456code. If it stays, run `t3 connect` again.";
 
   if (!facts.managedTunnelConfigured) {
     // A running server reads the link `t3 connect` stores only at startup.
     return fail(
       "not_linked",
       "The server has not set up a T3 Connect tunnel.",
-      "Run `t3 connect`, then restart T3 Code so it applies the link.",
+      "Run `t3 connect`, then restart 456code so it applies the link.",
     );
   }
   if (connector === null) {
     return fail(
       "connector_not_running",
       "The tunnel client (cloudflared) is not running.",
-      "Restart T3 Code. If it stays down, check the server log for relay client errors.",
+      "Restart 456code. If it stays down, check the server log for relay client errors.",
     );
   }
   const status = endpoint?.kind === "status" ? endpoint.status : null;
@@ -164,14 +164,14 @@ export function classifyReachability(
     return fail(
       "origin_unreachable",
       "The tunnel is up, but it cannot reach the T3 server on this machine.",
-      "Restart T3 Code so the tunnel uses the port the server listens on.",
+      "Restart 456code so the tunnel uses the port the server listens on.",
     );
   }
   if (facts.connectorStalled) {
     return fail(
       "connector_not_ready",
       `cloudflared can reach Cloudflare's tunnel port (${TUNNEL_EDGE_PORT}), but has not connected for over 3 minutes.`,
-      "Check relay-client.ndjson in T3 Code's logs folder. If it shows no error, check any antivirus or proxy that inspects TLS.",
+      "Check relay-client.ndjson in 456code's logs folder. If it shows no error, check any antivirus or proxy that inspects TLS.",
       "Cloudflare may be rejecting the tunnel, or this machine may be stuck verifying Cloudflare's certificate.",
     );
   }
@@ -196,7 +196,7 @@ export function classifyReachability(
     return fail(
       "dns_failed",
       "The T3 Connect address no longer points to this machine's tunnel (Cloudflare error 1016). T3 Connect may have removed this environment.",
-      "Link this environment again. Turn T3 Connect off and on in Settings > Sharing & access, or run `t3 connect link` and then restart T3 Code.",
+      "Link this environment again. Turn T3 Connect off and on in Settings > Sharing & access, or run `t3 connect link` and then restart 456code.",
     );
   }
   if (status !== null) {
@@ -222,7 +222,7 @@ export function classifyReachability(
       return fail(
         "dns_failed",
         "The T3 Connect address is missing from public DNS.",
-        "Wait. T3 Code asks T3 Connect to publish it again after 5 minutes, and it can take 30 more to appear. If it stays, turn T3 Connect off and on in Settings.",
+        "Wait. 456code asks T3 Connect to publish it again after 5 minutes, and it can take 30 more to appear. If it stays, turn T3 Connect off and on in Settings.",
       );
     }
     return fail(

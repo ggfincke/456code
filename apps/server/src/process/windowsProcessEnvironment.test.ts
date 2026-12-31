@@ -2,7 +2,7 @@
 import * as NodeChildProcess from "node:child_process";
 
 import { assert, it } from "@effect/vitest";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as HostProcess from "@456code/shared/HostProcess";
 import * as Effect from "effect/Effect";
 
 import * as WindowsProcessEnvironment from "./windowsProcessEnvironment.ts";

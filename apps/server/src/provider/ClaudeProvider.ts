@@ -1,12 +1,12 @@
-import { resolveProviderProbeTimeoutMs } from "@t3tools/provider-core/server/snapshotProbe";
-import type { ModelCapabilities } from "@t3tools/contracts/model";
-import type { ServerProviderResetCredits } from "@t3tools/contracts/providerUsageLimits";
+import { resolveProviderProbeTimeoutMs } from "@456code/provider-core/server/snapshotProbe";
+import type { ModelCapabilities } from "@456code/contracts/model";
+import type { ServerProviderResetCredits } from "@456code/contracts/providerUsageLimits";
 import type {
   ServerProvider,
   ServerProviderModel,
   ServerProviderSlashCommand,
-} from "@t3tools/contracts/server";
-import type { ClaudeSettings } from "@t3tools/contracts/settings";
+} from "@456code/contracts/server";
+import type { ClaudeSettings } from "@456code/contracts/settings";
 import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -22,13 +22,13 @@ import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
-import { createModelCapabilities } from "@t3tools/shared/model";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import { parseCliArgs } from "@t3tools/shared/cliArgs";
-import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
+import { createModelCapabilities } from "@456code/shared/model";
+import * as HostProcess from "@456code/shared/HostProcess";
+import { parseCliArgs } from "@456code/shared/cliArgs";
+import { expandHomePath } from "@456code/provider-core/server/pathExpansion";
 import * as LaunchedChild from "../process/launchedChild.ts";
 import * as SpawnWorker from "../process/SpawnWorker.ts";
-import { resolveSpawnCommand } from "@t3tools/shared/shell";
+import { resolveSpawnCommand } from "@456code/shared/shell";
 import type {
   ModelInfo as ClaudeModelInfo,
   Options as ClaudeQueryOptions,
@@ -49,7 +49,7 @@ import {
   providerProbeEnvironment,
   spawnAndCollect,
   type ServerProviderDraft,
-} from "@t3tools/provider-core/server/snapshotProbe";
+} from "@456code/provider-core/server/snapshotProbe";
 import { resolveClaudeSdkExecutablePath } from "./Drivers/ClaudeExecutable.ts";
 import {
   claudeSignedOutMessage,
@@ -64,8 +64,8 @@ import {
   readClaudeSettingsEnv,
   SkillOverrides,
 } from "./Drivers/ClaudeSkills.ts";
-import type { ProviderWorkspaceSnapshot } from "@t3tools/provider-core/server/driver";
-import { makeUnavailableUsageLimits } from "@t3tools/provider-core/server/usageLimits";
+import type { ProviderWorkspaceSnapshot } from "@456code/provider-core/server/driver";
+import { makeUnavailableUsageLimits } from "@456code/provider-core/server/usageLimits";
 import {
   type ClaudeScopedLimitNames,
   claudeUsageResponseToLimits,
@@ -860,7 +860,7 @@ export const checkClaudeProviderStatus = Effect.fn("checkClaudeProviderStatus")(
         version: null,
         status: "warning",
         auth: { status: "unknown" },
-        message: "Claude is disabled in T3 Code settings.",
+        message: "Claude is disabled in 456code settings.",
       },
     });
   }
@@ -1133,7 +1133,7 @@ export const makePendingClaudeProvider = Effect.fn("ClaudeProvider.makePendingCl
           version: null,
           status: "warning",
           auth: { status: "unknown" },
-          message: "Claude is disabled in T3 Code settings.",
+          message: "Claude is disabled in 456code settings.",
         },
       });
     }

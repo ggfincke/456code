@@ -1,6 +1,6 @@
-import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
-import type { ServerProvider } from "@t3tools/contracts/server";
-import { ClaudeSettings } from "@t3tools/contracts/settings";
+import { ProviderDriverKind } from "@456code/contracts/providerInstance";
+import type { ServerProvider } from "@456code/contracts/server";
+import { ClaudeSettings } from "@456code/contracts/settings";
 import * as Cache from "effect/Cache";
 import type * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
@@ -16,16 +16,16 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as HttpClient from "effect/http/HttpClient";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
-import { makeUnavailableUsageLimits } from "@t3tools/provider-core/server/usageLimits";
+import { makeUnavailableUsageLimits } from "@456code/provider-core/server/usageLimits";
 
 import { makeClaudeTextGeneration } from "../../textGeneration/ClaudeTextGeneration.ts";
-import * as ProviderLatestVersions from "@t3tools/provider-core/server/ProviderLatestVersions";
-import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
+import * as ProviderLatestVersions from "@456code/provider-core/server/ProviderLatestVersions";
+import * as ProviderHost from "@456code/provider-core/server/ProviderHost";
 import * as ServerConfig from "../../config.ts";
-import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
-import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
-import { makeLazyProviderAdapter } from "@t3tools/provider-core/server/lazyAdapter";
-import { turnScopedSelectionTransition } from "@t3tools/provider-core/server/selectionTransition";
+import { expandHomePath } from "@456code/provider-core/server/pathExpansion";
+import * as ProviderEventLoggers from "@456code/provider-core/server/ProviderEventLoggers";
+import { makeLazyProviderAdapter } from "@456code/provider-core/server/lazyAdapter";
+import { turnScopedSelectionTransition } from "@456code/provider-core/server/selectionTransition";
 import {
   ClaudeAgentSdkQueryRunnerError,
   ClaudeProviderCapabilities,
@@ -43,8 +43,8 @@ import {
   probeClaudeWorkspaceSnapshot,
   type ClaudeCapabilitiesProbe,
 } from "../ClaudeProvider.ts";
-import { makeManagedServerProvider } from "@t3tools/provider-core/server/managedProvider";
-import * as ModelCatalog from "@t3tools/provider-core/server/ModelCatalog";
+import { makeManagedServerProvider } from "@456code/provider-core/server/managedProvider";
+import * as ModelCatalog from "@456code/provider-core/server/ModelCatalog";
 import {
   resolveClaudeModelCatalog,
   scopeClaudeUpgradeMessageToChannel,
@@ -57,14 +57,14 @@ import {
   defaultProviderContinuationIdentity,
   type ProviderDriver,
   type ProviderInstance,
-} from "@t3tools/provider-core/server/driver";
-import { withInstanceIdentity } from "@t3tools/provider-core/server/instanceIdentity";
-import { enrichProviderSnapshotWithVersionAdvisory } from "@t3tools/provider-core/server/maintenanceResolver";
+} from "@456code/provider-core/server/driver";
+import { withInstanceIdentity } from "@456code/provider-core/server/instanceIdentity";
+import { enrichProviderSnapshotWithVersionAdvisory } from "@456code/provider-core/server/maintenanceResolver";
 import {
   haveProviderSnapshotSettingsChanged,
   makeProviderSnapshotSettingsSource,
   type ProviderSnapshotSettings,
-} from "@t3tools/provider-core/server/snapshotSettings";
+} from "@456code/provider-core/server/snapshotSettings";
 import {
   makeClaudeCapabilitiesCacheKey,
   makeClaudeContinuationGroupKey,
@@ -73,7 +73,7 @@ import {
   resolveClaudeHomePath,
 } from "./ClaudeHome.ts";
 import { makeClaudeAuth } from "../ClaudeAuth.ts";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as HostProcess from "@456code/shared/HostProcess";
 import { makeClaudeMaintenanceResolution } from "./ClaudeMaintenance.ts";
 const decodeClaudeSettings = Schema.decodeSync(ClaudeSettings);
 

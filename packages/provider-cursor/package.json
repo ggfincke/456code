@@ -1,5 +1,5 @@
 {
-  "name": "@t3tools/provider-cursor",
+  "name": "@456code/provider-cursor",
   "private": true,
   "type": "module",
   "exports": {
@@ -16,18 +16,18 @@
     "./server/CursorSdk": "./src/server/CursorSdk.ts"
   },
   "dependencies": {
+    "@456code/contracts": "workspace:*",
+    "@456code/provider-core": "workspace:*",
+    "@456code/shared": "workspace:*",
     "@cursor/sdk": "1.7.0",
-    "@t3tools/contracts": "workspace:*",
-    "@t3tools/provider-core": "workspace:*",
-    "@t3tools/shared": "workspace:*",
     "effect": "catalog:",
     "jsonc-parser": "catalog:",
     "yaml": "catalog:"
   },
   "devDependencies": {
+    "@456code/provider-testing": "workspace:*",
     "@effect/platform-node": "catalog:",
     "@effect/vitest": "catalog:",
-    "@t3tools/provider-testing": "workspace:*",
     "@types/node": "catalog:",
     "vite-plus": "catalog:"
   }

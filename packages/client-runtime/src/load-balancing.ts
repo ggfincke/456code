@@ -1,4 +1,4 @@
-import type { HostResourcesSnapshot } from "@t3tools/contracts/resourceTelemetry";
+import type { HostResourcesSnapshot } from "@456code/contracts/resourceTelemetry";
 
 /** Callers supply only connected machines hosting the project and selected provider. */
 export function chooseLoadBalancedEnvironment(

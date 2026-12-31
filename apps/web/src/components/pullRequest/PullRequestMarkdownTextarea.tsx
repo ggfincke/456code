@@ -1,9 +1,9 @@
-import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { EnvironmentId, ProjectId } from "@456code/contracts/baseSchemas";
 import type {
   PullRequestDetailView,
   PullRequestRef,
   PullRequestReferenceCandidate,
-} from "@t3tools/contracts/pullRequest";
+} from "@456code/contracts/pullRequest";
 import {
   debouncedPullRequestCompletionSearch,
   detectPullRequestComposerTrigger,
@@ -13,7 +13,7 @@ import {
   type PullRequestCompletion,
   type PullRequestCompletionSupport,
   type PullRequestComposerTrigger,
-} from "@t3tools/shared/pullRequestComposerTrigger";
+} from "@456code/shared/pullRequestComposerTrigger";
 import { msg, useMessages } from "gt-react";
 import { CircleCheckIcon, CircleDotIcon } from "lucide-react";
 import { useId, useState, type Ref } from "react";

@@ -9,18 +9,18 @@ import type {
   Todo as OpenCodeTodo,
   ToolPart,
 } from "@opencode-ai/sdk/v2";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import * as KeyedLock from "@t3tools/shared/KeyedLock";
-import { getModelSelectionStringOptionValue, trimMessageText } from "@t3tools/shared/model";
-import { causeErrorTag } from "@t3tools/shared/observability";
-import { mcpServerVariableRecord } from "@t3tools/contracts/agentTools";
+import * as HostProcess from "@456code/shared/HostProcess";
+import * as KeyedLock from "@456code/shared/KeyedLock";
+import { getModelSelectionStringOptionValue, trimMessageText } from "@456code/shared/model";
+import { causeErrorTag } from "@456code/shared/observability";
+import { mcpServerVariableRecord } from "@456code/contracts/agentTools";
 import type {
   PlanId,
   ProviderSessionId,
   RuntimeRequestId,
   ThreadId,
-} from "@t3tools/contracts/baseSchemas";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+} from "@456code/contracts/baseSchemas";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
 import type {
   OrchestrationV2AppThread,
   OrchestrationV2ConversationMessage,
@@ -35,16 +35,16 @@ import type {
   OrchestrationV2RuntimeRequest,
   OrchestrationV2Subagent,
   OrchestrationV2TurnItem,
-} from "@t3tools/contracts/orchestrationV2";
+} from "@456code/contracts/orchestrationV2";
 import {
   defaultInstanceIdForDriver,
   ProviderDriverKind,
   type ProviderInstanceId,
-} from "@t3tools/contracts/providerInstance";
-import type { ProviderRequestKind } from "@t3tools/contracts/providerPolicy";
-import { ProviderSetupError } from "@t3tools/contracts/providerSetup";
-import type { AgentFeedbackMode } from "@t3tools/contracts/settings";
-import { settingsSecretLiteral } from "@t3tools/contracts/settingsSecretValue";
+} from "@456code/contracts/providerInstance";
+import type { ProviderRequestKind } from "@456code/contracts/providerPolicy";
+import { ProviderSetupError } from "@456code/contracts/providerSetup";
+import type { AgentFeedbackMode } from "@456code/contracts/settings";
+import { settingsSecretLiteral } from "@456code/contracts/settingsSecretValue";
 import type { OpenCodeSettings } from "../settings.ts";
 import * as Cause from "effect/Cause";
 import * as Digest from "effect/crypto/Digest";
@@ -64,39 +64,39 @@ import * as Semaphore from "effect/Semaphore";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 
-import { brokenVersionDetail } from "@t3tools/provider-core/server/compatibility";
-import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
-import { mcpToolPresentation } from "@t3tools/provider-core/server/mcpToolPresentation";
-import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
-import * as McpProviderSession from "@t3tools/provider-core/server/mcpSession";
-import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
+import { brokenVersionDetail } from "@456code/provider-core/server/compatibility";
+import * as ProviderHost from "@456code/provider-core/server/ProviderHost";
+import { mcpToolPresentation } from "@456code/provider-core/server/mcpToolPresentation";
+import * as McpProviderSessions from "@456code/provider-core/server/McpProviderSessions";
+import * as McpProviderSession from "@456code/provider-core/server/mcpSession";
+import * as ProviderEventLoggers from "@456code/provider-core/server/ProviderEventLoggers";
 import {
   structuralProtocolMethod,
   summarizeNativeProtocolPayload,
-} from "@t3tools/provider-core/server/nativeProtocolLogging";
-import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
-import { t3OrchestrationSystemPrompt } from "@t3tools/provider-core/server/orchestrationInstructions";
-import { buildRuntimeInstructions } from "@t3tools/provider-core/server/runtimeInstructions";
+} from "@456code/provider-core/server/nativeProtocolLogging";
+import { mergeProviderInstanceEnvironment } from "@456code/provider-core/server/instanceEnvironment";
+import { t3OrchestrationSystemPrompt } from "@456code/provider-core/server/orchestrationInstructions";
+import { buildRuntimeInstructions } from "@456code/provider-core/server/runtimeInstructions";
 import * as OpenCodeRuntime from "./OpenCodeRuntime.ts";
 import { readableProviderErrorMessage } from "./providerErrorMessage.ts";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
-import * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
+import * as IdAllocator from "@456code/provider-core/server/IdAllocator";
+import * as ProviderContinuationRequests from "@456code/provider-core/server/ProviderContinuationRequests";
 import {
   makeProviderFailure,
   makeProviderRetryTurnItem,
-} from "@t3tools/provider-core/server/failure";
-import { turnScopedSelectionTransition } from "@t3tools/provider-core/server/selectionTransition";
-import { providerMessageTextWithAttachmentPaths } from "@t3tools/provider-core/server/attachmentPrompt";
-import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+} from "@456code/provider-core/server/failure";
+import { turnScopedSelectionTransition } from "@456code/provider-core/server/selectionTransition";
+import { providerMessageTextWithAttachmentPaths } from "@456code/provider-core/server/attachmentPrompt";
+import * as ProviderAdapter from "@456code/provider-core/server/ProviderAdapter";
 import {
   ProviderAdapterDriverCreateError,
   type ProviderAdapterDriver,
   type ProviderAdapterDriverCreateInput,
-} from "@t3tools/provider-core/server/adapterDriver";
+} from "@456code/provider-core/server/adapterDriver";
 import {
   makeSubagentChildThread,
   subagentThreadTitle,
-} from "@t3tools/provider-core/server/subagentProjection";
+} from "@456code/provider-core/server/subagentProjection";
 import {
   appNotesText,
   recordAppNotes,

@@ -1,12 +1,12 @@
 import { describe, expect, it } from "@effect/vitest";
-import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
-import type { ServerConfig } from "@t3tools/contracts/server";
+import { EnvironmentId, ProjectId } from "@456code/contracts/baseSchemas";
+import type { ServerConfig } from "@456code/contracts/server";
 import {
   DEFAULT_SERVER_SETTINGS,
   MAX_SIDEBAR_AUTO_SETTLE_AFTER_DAYS,
   MIN_SIDEBAR_AUTO_SETTLE_AFTER_DAYS,
   type ServerSettings,
-} from "@t3tools/contracts/settings";
+} from "@456code/contracts/settings";
 
 import {
   clampAutoSettleDays,

@@ -1,12 +1,12 @@
 import { useAtomValue } from "@effect/atom-react";
-import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
+import { errorDisplayMessage } from "@456code/client-runtime/errors";
 import {
   isAtomCommandInterrupted,
   runAtomCommand,
   atomCommandFailureMessage,
-} from "@t3tools/client-runtime/state/runtime";
-import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
-import type { HomeWidget } from "@t3tools/contracts/homeWidget";
+} from "@456code/client-runtime/state/runtime";
+import { AuthOrchestrationOperateScope } from "@456code/contracts/auth";
+import type { HomeWidget } from "@456code/contracts/homeWidget";
 import * as Cause from "effect/Cause";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { msg } from "gt-i18n";
@@ -34,7 +34,7 @@ export function HomeWidgetsScreen() {
       <Note>
         {m(
           msg(
-            "Ask an agent for a widget, such as “a widget with my open PRs”. Then add the T3 Code widget to your Home Screen and pick it.",
+            "Ask an agent for a widget, such as “a widget with my open PRs”. Then add the 456code widget to your Home Screen and pick it.",
           ),
         )}
       </Note>

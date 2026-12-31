@@ -1,5 +1,5 @@
-import type { VoiceInputState } from "@t3tools/client-runtime/voice-input";
-import { speechModelDownloadPercent } from "@t3tools/shared/speech";
+import type { VoiceInputState } from "@456code/client-runtime/voice-input";
+import { speechModelDownloadPercent } from "@456code/shared/speech";
 import { mSource, msg, useGT, useMessages } from "gt-react";
 import { MicIcon, XIcon } from "lucide-react";
 import { useEffect, useEffectEvent, type PointerEvent } from "react";

@@ -1,4 +1,4 @@
-import "@t3tools/client-runtime/highlighting-extensions";
+import "@456code/client-runtime/highlighting-extensions";
 import {
   getSharedHighlighter,
   type DiffsHighlighter,

@@ -1,5 +1,5 @@
-import { BearerConnectionTarget, SshConnectionTarget } from "@t3tools/client-runtime/connection";
-import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { BearerConnectionTarget, SshConnectionTarget } from "@456code/client-runtime/connection";
+import { EnvironmentId } from "@456code/contracts/baseSchemas";
 import { describe, expect, it } from "vite-plus/test";
 
 import { canFallbackLocalFileToPath, folderDropTarget } from "./folderDrop";

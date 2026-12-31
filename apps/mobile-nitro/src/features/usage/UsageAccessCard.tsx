@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
-import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
-import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
+import { errorDisplayMessage } from "@456code/client-runtime/errors";
+import { runAtomCommand } from "@456code/client-runtime/state/runtime";
 import {
   saveUsageAccess,
   type UsageAccessAgent,
@@ -8,7 +8,7 @@ import {
   usageAccessAgents,
   type UsageAccessPrompt,
   usageAccessReadsLabel,
-} from "@t3tools/client-runtime/state/usage-access";
+} from "@456code/client-runtime/state/usage-access";
 import { msg } from "gt-i18n";
 import { Text, View } from "nitro-ui-renderer";
 import { useState } from "react";
@@ -73,7 +73,7 @@ export function UsageAccessCard({ prompts }: { readonly prompts: readonly UsageA
           {m(msg("Show agent usage?"))}
         </Text>
         <Text fontSize={16} color={theme.muted} textAlign="center" numberOfLines={0}>
-          {m(msg("Pick the agents whose usage T3 Code may read."))}
+          {m(msg("Pick the agents whose usage 456code may read."))}
         </Text>
       </View>
       <GroupedSection separated footer={m(msg("You can change this in Settings → Providers."))}>

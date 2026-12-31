@@ -1,12 +1,12 @@
 import {
   PROVIDER_SEND_TURN_MAX_FILE_BYTES,
   PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
-} from "@t3tools/contracts/chatAttachment";
-import { ANTIGRAVITY_DEFAULT_MODEL } from "@t3tools/contracts/model";
-import type { ProviderSendTurnInput } from "@t3tools/contracts/provider";
-import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
-import type { AntigravityAuthMethod } from "@t3tools/contracts/settings";
-import { directoryCandidateNames } from "@t3tools/shared/directoryEntries";
+} from "@456code/contracts/chatAttachment";
+import { ANTIGRAVITY_DEFAULT_MODEL } from "@456code/contracts/model";
+import type { ProviderSendTurnInput } from "@456code/contracts/provider";
+import type { RuntimeMode } from "@456code/contracts/providerPolicy";
+import type { AntigravityAuthMethod } from "@456code/contracts/settings";
+import { directoryCandidateNames } from "@456code/shared/directoryEntries";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -30,14 +30,14 @@ import {
   makeAntigravityStderrHandler,
   makeAntigravityStdoutTransform,
 } from "../antigravityAuthSupport.ts";
-import * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
+import * as AcpSessionRuntime from "@456code/provider-acp/server/AcpSessionRuntime";
 import {
   acpPermissionDisposition,
   unknownRecord,
   type AcpRuntimePolicy,
-} from "@t3tools/provider-acp/server/clientPolicy";
-import { imageMimeTypeFromBytes } from "@t3tools/shared/image";
-import { T3_MCP_TOOL_NAMES } from "@t3tools/shared/t3McpToolPresentation";
+} from "@456code/provider-acp/server/clientPolicy";
+import { imageMimeTypeFromBytes } from "@456code/shared/image";
+import { T3_MCP_TOOL_NAMES } from "@456code/shared/t3McpToolPresentation";
 import packageJson from "../../../package.json" with { type: "json" };
 import { TOOL_CALL, TOOL_SEARCH } from "../../mcp/McpToolExposure.ts";
 import { ANTIGRAVITY_PLUGIN_MANIFEST_PATHS } from "../Drivers/AntigravitySkills.ts";
@@ -174,7 +174,7 @@ export const makeAntigravityAcpRuntime = Effect.fn("makeAntigravityAcpRuntime")(
       cancelBehavior: "wait-for-prompt",
       // agy 1.5.22 advertises no mcpCapabilities but accepts the user's HTTP MCP servers.
       acceptsUnadvertisedHttpMcp: true,
-      clientInfo: { name: "t3-code", title: "T3 Code", version: packageJson.version },
+      clientInfo: { name: "t3-code", title: "456code", version: packageJson.version },
       sessionMeta: (initializeResult) =>
         antigravitySessionMeta(
           initializeResult,

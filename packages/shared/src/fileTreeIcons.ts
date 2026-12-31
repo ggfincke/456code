@@ -1,6 +1,6 @@
 import { VIDEO_FILE_EXTENSIONS } from "./video.ts";
 
-// T3 Code's file-tree icons on top of Pierre's built-in set: its own sprite of document, test
+// 456code's file-tree icons on top of Pierre's built-in set: its own sprite of document, test
 // and language icons, and the file names and extensions that use them. Shaped as
 // @pierre/trees' FileTreeIcons; each app passes it to createFileTreeIconResolver.
 

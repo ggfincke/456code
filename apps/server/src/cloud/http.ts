@@ -2,18 +2,18 @@ import {
   AuthRelayReadScope,
   AuthRelayConfigureScope,
   AuthRelayWriteScope,
-} from "@t3tools/contracts/auth";
+} from "@456code/contracts/auth";
 import {
   EnvironmentHttpBadRequestError,
   EnvironmentHttpConflictError,
   EnvironmentHttpForbiddenError,
   EnvironmentHttpInternalServerError,
   EnvironmentHttpUnauthorizedError,
-} from "@t3tools/contracts/environmentConnectHttp";
+} from "@456code/contracts/environmentConnectHttp";
 import {
   EnvironmentCloudEndpointUnavailableError,
   EnvironmentHttpApi,
-} from "@t3tools/contracts/environmentHttp";
+} from "@456code/contracts/environmentHttp";
 import * as Effect from "effect/Effect";
 import * as HttpEffect from "effect/http/HttpEffect";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";

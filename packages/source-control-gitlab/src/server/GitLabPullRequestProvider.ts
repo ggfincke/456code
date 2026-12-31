@@ -1,13 +1,13 @@
-import { removeAgentCredits } from "@t3tools/source-control-core/server/mergeMessage";
+import { removeAgentCredits } from "@456code/source-control-core/server/mergeMessage";
 import type {
   PullRequestActor,
   PullRequestCapabilities,
   PullRequestReaction,
   PullRequestThreadComment,
   PullRequestViewerPermissions,
-} from "@t3tools/contracts/pullRequest";
-import { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
-import { VcsProcessExitError } from "@t3tools/contracts/vcs";
+} from "@456code/contracts/pullRequest";
+import { SourceControlProviderKind } from "@456code/contracts/sourceControl";
+import { VcsProcessExitError } from "@456code/contracts/vcs";
 import * as Cache from "effect/Cache";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -22,7 +22,7 @@ import {
   type ProviderChangeRequestActivity,
   type ProviderChangeRequestDetail,
   type PullRequestProviderApi,
-} from "@t3tools/source-control-core/server/PullRequestProvider";
+} from "@456code/source-control-core/server/PullRequestProvider";
 import { definition } from "../shared/definition.ts";
 
 const CAPABILITIES: PullRequestCapabilities = {

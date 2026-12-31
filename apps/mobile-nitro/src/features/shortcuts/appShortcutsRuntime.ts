@@ -1,4 +1,4 @@
-import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { EnvironmentId, ThreadId } from "@456code/contracts/baseSchemas";
 import * as Schema from "effect/Schema";
 import * as Atom from "effect/reactivity/Atom";
 

@@ -5,9 +5,9 @@ import {
   type PreviewStreamDownload,
   type PreviewStreamFileChooser,
   type PreviewStreamInput,
-} from "@t3tools/client-runtime/preview/server-browser-stream";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { PreviewStreamHostSetup } from "@t3tools/contracts/preview";
+} from "@456code/client-runtime/preview/server-browser-stream";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
+import type { PreviewStreamHostSetup } from "@456code/contracts/preview";
 import { msg } from "gt-i18n";
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from "react";
 import { Text, View } from "nitro-ui-renderer";

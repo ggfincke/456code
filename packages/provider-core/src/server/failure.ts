@@ -1,4 +1,4 @@
-import { graphemePrefix } from "@t3tools/shared/graphemes";
+import { graphemePrefix } from "@456code/shared/graphemes";
 
 import type {
   NodeId,
@@ -7,7 +7,7 @@ import type {
   RunId,
   ThreadId,
   TurnItemId,
-} from "@t3tools/contracts/baseSchemas";
+} from "@456code/contracts/baseSchemas";
 import {
   GoogleAccountVerificationUrl,
   ORCHESTRATION_V2_BACKGROUND_WORK_RUNNING_CODE,
@@ -15,8 +15,8 @@ import {
   type OrchestrationV2ProviderFailureClass,
   type OrchestrationV2ProviderRetry,
   type OrchestrationV2TurnItem,
-} from "@t3tools/contracts/orchestrationV2";
-import type { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+} from "@456code/contracts/orchestrationV2";
+import type { ProviderDriverKind } from "@456code/contracts/providerInstance";
 import * as DateTime from "effect/DateTime";
 import * as Cause from "effect/Cause";
 import * as Option from "effect/Option";
@@ -85,7 +85,7 @@ const PERMISSION_DENIED_OUTPUT = /\bEPERM\b|Operation not permitted/u;
  */
 export function providerProcessExitGuidance(output: unknown, reason?: string): string {
   return typeof output === "string" && PERMISSION_DENIED_OUTPUT.test(output)
-    ? "It was denied access to a file or folder (EPERM). On macOS, allow T3 Code under System Settings > Privacy & Security > Files and Folders, or move the project out of Desktop, Documents, or Downloads, then retry the turn."
+    ? "It was denied access to a file or folder (EPERM). On macOS, allow 456code under System Settings > Privacy & Security > Files and Folders, or move the project out of Desktop, Documents, or Downloads, then retry the turn."
     : (reason ?? "Check the server logs for the provider's output, then retry the turn.");
 }
 

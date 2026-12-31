@@ -1,7 +1,7 @@
 import type * as EffectAcpSchema from "effect-acp/compat";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
 import type { FxSettings } from "../settings.ts";
-import { getModelSelectionStringOptionValue } from "@t3tools/shared/model";
+import { getModelSelectionStringOptionValue } from "@456code/shared/model";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -10,13 +10,13 @@ import type * as Scope from "effect/Scope";
 import type * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as EffectAcpErrors from "effect-acp/errors";
 
-import * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
-import { collectSessionConfigOptionValues } from "@t3tools/provider-acp/server/runtimeModel";
+import * as AcpSessionRuntime from "@456code/provider-acp/server/AcpSessionRuntime";
+import { collectSessionConfigOptionValues } from "@456code/provider-acp/server/runtimeModel";
 import {
   acpPermissionDisposition,
   type AcpPermissionDisposition,
-} from "@t3tools/provider-acp/server/clientPolicy";
-import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+} from "@456code/provider-acp/server/clientPolicy";
+import type * as ProviderAdapter from "@456code/provider-core/server/ProviderAdapter";
 
 import {
   FX_DEFAULT_EFFORT,

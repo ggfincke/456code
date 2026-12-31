@@ -1,9 +1,9 @@
 import { assert, describe, it } from "@effect/vitest";
-import { ChatAttachmentId, ChatFileAttachment } from "@t3tools/contracts/chatAttachment";
-import type { OrchestrationV2ThreadProjection } from "@t3tools/contracts/orchestrationV2";
-import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { ChatAttachmentId, ChatFileAttachment } from "@456code/contracts/chatAttachment";
+import type { OrchestrationV2ThreadProjection } from "@456code/contracts/orchestrationV2";
+import { ProviderInstanceId } from "@456code/contracts/providerInstance";
 import { Provider, Story, Thread } from "../testkit/story/Story.ts";
-import * as Quiescence from "@t3tools/shared/Quiescence";
+import * as Quiescence from "@456code/shared/Quiescence";
 import * as Effect from "effect/Effect";
 import { CodexAppServerRequestError } from "effect-codex-app-server/errors";
 import { vi } from "vite-plus/test";

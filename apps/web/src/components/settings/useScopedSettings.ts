@@ -1,12 +1,12 @@
-import { AuthSettingsWriteScope, EnvironmentAuthorizationError } from "@t3tools/contracts/auth";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { AuthSettingsWriteScope, EnvironmentAuthorizationError } from "@456code/contracts/auth";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
 import {
   requiredScopesForServerSettingsPatch,
   DEFAULT_SERVER_SETTINGS,
   type ProjectScopedServerSettingKey,
   type ServerSettings,
   type UnifiedSettings,
-} from "@t3tools/contracts/settings";
+} from "@456code/contracts/settings";
 import { useEnvironmentsWithScope } from "../../state/session";
 import { readEnvironmentScope } from "../../state/session";
 import * as Cause from "effect/Cause";

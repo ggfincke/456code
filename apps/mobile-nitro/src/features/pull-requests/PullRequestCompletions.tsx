@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
-import type { PullRequestFilterOptions } from "@t3tools/contracts/pullRequest";
+import type { EnvironmentId, ProjectId } from "@456code/contracts/baseSchemas";
+import type { PullRequestFilterOptions } from "@456code/contracts/pullRequest";
 import {
   debouncedPullRequestCompletionSearch,
   detectPullRequestComposerTrigger,
@@ -9,7 +9,7 @@ import {
   pullRequestCompletions,
   type PullRequestCompletion,
   type PullRequestCompletionSupport,
-} from "@t3tools/shared/pullRequestComposerTrigger";
+} from "@456code/shared/pullRequestComposerTrigger";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import { msg } from "gt-i18n";

@@ -9,10 +9,10 @@ import {
   AuthTerminalOperateScope,
   type AuthEnvironmentScope,
   type AuthMcpClientAccess,
-} from "@t3tools/contracts/auth";
-import { ThreadId } from "@t3tools/contracts/baseSchemas";
-import type { ExecutionEnvironmentDescriptor } from "@t3tools/contracts/environment";
-import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+} from "@456code/contracts/auth";
+import { ThreadId } from "@456code/contracts/baseSchemas";
+import type { ExecutionEnvironmentDescriptor } from "@456code/contracts/environment";
+import { ProviderInstanceId } from "@456code/contracts/providerInstance";
 import { expect, it } from "@effect/vitest";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";

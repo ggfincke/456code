@@ -12,16 +12,16 @@ import {
   VARIABLE_REFERENCE_HINT,
   type McpServerDraft,
   type McpVariableDraft,
-} from "@t3tools/client-runtime/mcp-server-form";
+} from "@456code/client-runtime/mcp-server-form";
 import {
   environmentFormFixedNote,
   environmentFormProblem,
   settleFormSave,
   startFormSave,
   toggleFormEnvironment,
-} from "@t3tools/client-runtime/environment-form";
-import { sameServerDraft } from "@t3tools/client-runtime/tools-matrix";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+} from "@456code/client-runtime/environment-form";
+import { sameServerDraft } from "@456code/client-runtime/tools-matrix";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
 import { msg } from "gt-i18n";
 import { useNavigation, useRoute } from "nitro-ui-navigation";
 import type { StackNavigationProp } from "nitro-ui-navigation";
@@ -149,7 +149,7 @@ function McpServerForm({ editor }: { readonly editor: Editor }) {
               ? m(msg("Add an MCP server"))
               : mode.kind === "edit"
                 ? m(msg`Edit ${{ server: mode.name }}`)
-                : m(msg`Add ${{ server: mode.name }} to T3 Code`),
+                : m(msg`Add ${{ server: mode.name }} to 456code`),
         }}
         confirm={{
           label: mode.kind === "edit" ? m(msg("Save")) : m(msg("Add server")),
@@ -160,7 +160,7 @@ function McpServerForm({ editor }: { readonly editor: Editor }) {
       />
       <SettingsPage lazy scrollTo={scrollTo}>
         {mode.kind === "add" ? (
-          <GroupedSection key="kind" title={m(msg("How T3 Code reaches it"))} separated>
+          <GroupedSection key="kind" title={m(msg("How 456code reaches it"))} separated>
             <ChoiceRow
               title={m(msg("Command"))}
               selected={!http}
@@ -185,7 +185,7 @@ function McpServerForm({ editor }: { readonly editor: Editor }) {
           }
           footer={[
             mode.kind === "import"
-              ? m(msg("Every agent gets it from T3 Code. The agent's own config stays as it is."))
+              ? m(msg("Every agent gets it from 456code. The agent's own config stays as it is."))
               : several
                 ? m(msg("Every agent on the environments you choose gets it."))
                 : m(
@@ -203,7 +203,7 @@ function McpServerForm({ editor }: { readonly editor: Editor }) {
             ...(mode.kind === "import" && mode.server.dropped.length > 0
               ? [
                   m(
-                    msg`T3 Code doesn't keep these settings: ${{ settings: mode.server.dropped.join(", ") }}.`,
+                    msg`456code doesn't keep these settings: ${{ settings: mode.server.dropped.join(", ") }}.`,
                   ),
                 ]
               : []),
@@ -329,7 +329,7 @@ function McpServerForm({ editor }: { readonly editor: Editor }) {
                 ? [
                     m(
                       msg(
-                        "Use a client you registered with the server, for servers such as Google's that don't let T3 Code register one.",
+                        "Use a client you registered with the server, for servers such as Google's that don't let 456code register one.",
                       ),
                     ),
                     m(
@@ -340,7 +340,7 @@ function McpServerForm({ editor }: { readonly editor: Editor }) {
                   ].join("\n")
                 : m(
                     msg(
-                      "T3 Code registers a client itself when the server signs in with OAuth and allows it.",
+                      "456code registers a client itself when the server signs in with OAuth and allows it.",
                     ),
                   )
             }

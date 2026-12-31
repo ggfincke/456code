@@ -1,5 +1,5 @@
-import { scopedIdleCompaction } from "@t3tools/client-runtime/provider-advanced";
-import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import { scopedIdleCompaction } from "@456code/client-runtime/provider-advanced";
+import { thrownErrorMessage } from "@456code/client-runtime/errors";
 
 import { useAtomValue } from "@effect/atom-react";
 import { NotificationSettings } from "./NotificationSettings";
@@ -15,8 +15,8 @@ import { CheckIcon } from "lucide-react";
 import { msg, T, useGT, useMessages, plural, part, type Msg } from "gt-react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useRef, useState } from "react";
-import type { DesktopUpdateChannel } from "@t3tools/contracts/ipc";
-import { ProviderDriverKind, type ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { DesktopUpdateChannel } from "@456code/contracts/ipc";
+import { ProviderDriverKind, type ProviderInstanceId } from "@456code/contracts/providerInstance";
 import {
   AgentFeedbackMode,
   IDLE_COMPACTION_MODES,
@@ -32,14 +32,14 @@ import {
   type DiffLayout,
   type ResponseStreamingMode,
   type QuitConfirmationMode,
-} from "@t3tools/contracts/settings";
+} from "@456code/contracts/settings";
 import {
   managedUpdatesDenial,
   managedUpdatesMessage,
-} from "@t3tools/client-runtime/contract-labels";
-import { desktopDownloadPage, desktopUpdateChannelOf } from "@t3tools/shared/cliRelease";
-import { createModelSelection, pickModelSelection } from "@t3tools/shared/model";
-import { resolvePastedPath } from "@t3tools/shared/path";
+} from "@456code/client-runtime/contract-labels";
+import { desktopDownloadPage, desktopUpdateChannelOf } from "@456code/shared/cliRelease";
+import { createModelSelection, pickModelSelection } from "@456code/shared/model";
+import { resolvePastedPath } from "@456code/shared/path";
 import * as Equal from "effect/Equal";
 import * as Schema from "effect/Schema";
 import { APP_VERSION, HOSTED_APP_CHANNEL, HOSTED_APP_CHANNEL_LABEL } from "../../branding";
@@ -130,7 +130,7 @@ import {
   SettingsSection,
 } from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";
-import { nativeLanguageName, SYSTEM_LANGUAGE } from "@t3tools/client-runtime/locales";
+import { nativeLanguageName, SYSTEM_LANGUAGE } from "@456code/client-runtime/locales";
 import { SUPPORTED_LOCALES } from "../../i18n/locales";
 import { BackgroundActivitySettingsRow } from "./BackgroundActivitySettings";
 import { AdvancedSettings } from "./AdvancedSettings";
@@ -2584,10 +2584,10 @@ const AGENT_FEEDBACK_MODE_LABELS: Record<AgentFeedbackMode, string> = {
 const AGENT_FEEDBACK_MODE_DESCRIPTIONS: Record<AgentFeedbackMode, string> = {
   off: msg("Agents send no feedback to the T3 team."),
   "on-request": msg(
-    "When you ask, agents show you a short report about T3 Code and send it to the T3 team if you approve.",
+    "When you ask, agents show you a short report about 456code and send it to the T3 team if you approve.",
   ),
   auto: msg(
-    "Agents also report T3 Code problems they hit on their own, such as a T3 tool that failed.",
+    "Agents also report 456code problems they hit on their own, such as a T3 tool that failed.",
   ),
 };
 
@@ -2854,7 +2854,7 @@ export function AboutSettingsPanel() {
           {...setting("privacy-policy")}
           description={
             telemetryOff === undefined
-              ? gt`How we handle your data, including the pseudonymous product usage data T3 Code collects.`
+              ? gt`How we handle your data, including the pseudonymous product usage data 456code collects.`
               : gt`How we handle your data. ${{ telemetryOff }}`
           }
           control={
@@ -2869,7 +2869,7 @@ export function AboutSettingsPanel() {
         />
         <SettingsRow
           {...setting("open-source-licenses")}
-          description={gt`Notices for dependencies, assets, and optional tools used by T3 Code.`}
+          description={gt`Notices for dependencies, assets, and optional tools used by 456code.`}
           control={
             <Button
               render={<Link to="/settings/open-source-licenses" />}

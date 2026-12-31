@@ -10,13 +10,13 @@ import {
   RunAttemptId,
   RunId,
   ThreadId,
-} from "@t3tools/contracts/baseSchemas";
-import { ANTIGRAVITY_DEFAULT_MODEL } from "@t3tools/contracts/model";
-import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import type { ProviderInstallState } from "@t3tools/contracts/providerSetup";
-import type { ServerProvider } from "@t3tools/contracts/server";
-import type { AntigravitySettings } from "@t3tools/contracts/settings";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+} from "@456code/contracts/baseSchemas";
+import { ANTIGRAVITY_DEFAULT_MODEL } from "@456code/contracts/model";
+import { ProviderDriverKind, ProviderInstanceId } from "@456code/contracts/providerInstance";
+import type { ProviderInstallState } from "@456code/contracts/providerSetup";
+import type { ServerProvider } from "@456code/contracts/server";
+import type { AntigravitySettings } from "@456code/contracts/settings";
+import * as HostProcess from "@456code/shared/HostProcess";
 import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
@@ -45,13 +45,13 @@ import {
   resolveProviderStatusCachePath,
   writeProviderStatusCache,
 } from "../providerStatusCache.ts";
-import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
-import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
-import * as ModelCatalog from "@t3tools/provider-core/server/ModelCatalog";
+import * as ProviderEventLoggers from "@456code/provider-core/server/ProviderEventLoggers";
+import * as McpProviderSessions from "@456code/provider-core/server/McpProviderSessions";
+import * as ModelCatalog from "@456code/provider-core/server/ModelCatalog";
 import * as ModelManifest from "../ModelManifest.ts";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
-import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
-import { knownProviderFailureMessage } from "@t3tools/provider-core/server/failure";
+import * as IdAllocator from "@456code/provider-core/server/IdAllocator";
+import * as ProviderAdapter from "@456code/provider-core/server/ProviderAdapter";
+import { knownProviderFailureMessage } from "@456code/provider-core/server/failure";
 import { resolveProviderCompatibility } from "../providerCompatibility.ts";
 import { AntigravityDriver } from "./AntigravityDriver.ts";
 import * as ProviderHostLive from "../ProviderHostLive.ts";
@@ -777,7 +777,7 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
               yield* session.ensureThread({ threadId, modelSelection, runtimePolicy });
             }),
           ).pipe(Effect.flip);
-          const message = `Antigravity ${agentVersion} does not work with this T3 Code release. Update the Antigravity executable at ${old.executablePath} to >=1.5.22 <2, then retry.`;
+          const message = `Antigravity ${agentVersion} does not work with this 456code release. Update the Antigravity executable at ${old.executablePath} to >=1.5.22 <2, then retry.`;
           expect(knownProviderFailureMessage(error)).toBe(message);
           expect((yield* h.refresh().pipe(Effect.flip)).detail).toBe(message);
           const methods = (yield* h.readRequests).map((request) => request.method);

@@ -2,33 +2,33 @@ import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import {
   collectComposerModelMentions,
   composerModelMentionsToPlainText,
-} from "@t3tools/client-runtime/composer-model-mentions";
-import { queuedRunEditBlockedReason } from "@t3tools/client-runtime/queued-run-edit";
-import { atomCommandFailureMessage } from "@t3tools/client-runtime/state/runtime";
-import { queuedRunMoves } from "@t3tools/client-runtime/state/thread-workflows";
+} from "@456code/client-runtime/composer-model-mentions";
+import { queuedRunEditBlockedReason } from "@456code/client-runtime/queued-run-edit";
+import { atomCommandFailureMessage } from "@456code/client-runtime/state/runtime";
+import { queuedRunMoves } from "@456code/client-runtime/state/thread-workflows";
 import {
   resolveUserMessagePresentation,
   withoutVoiceReferences,
-} from "@t3tools/client-runtime/user-message";
-import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+} from "@456code/client-runtime/user-message";
+import { AuthOrchestrationOperateScope } from "@456code/contracts/auth";
 import type {
   EnvironmentId,
   RunId,
   ScheduledTaskId,
   ThreadId,
-} from "@t3tools/contracts/baseSchemas";
-import { assistantCitationsToPlainText } from "@t3tools/shared/assistantCitations";
+} from "@456code/contracts/baseSchemas";
+import { assistantCitationsToPlainText } from "@456code/shared/assistantCitations";
 import {
   isAttachmentOnlyBootstrapPrompt,
   replaceComposerContextReferences,
   stripAttachmentOnlyBootstrapPrompt,
-} from "@t3tools/shared/composerContextReferences";
+} from "@456code/shared/composerContextReferences";
 import {
   collectComposerInlineTokens,
   composerFileLinksToPlainText,
   restoreTrailingTokenSpace,
-} from "@t3tools/shared/composerInlineTokens";
-import { markdownMathRanges } from "@t3tools/shared/markdownMath";
+} from "@456code/shared/composerInlineTokens";
+import { markdownMathRanges } from "@456code/shared/markdownMath";
 import { T3UIKit } from "app-t3uikit";
 import * as Atom from "effect/reactivity/Atom";
 import { msg, plural, part } from "gt-i18n";
@@ -294,7 +294,7 @@ function ThreadQueue(props: { readonly target: QueueTarget }) {
                     />
                   ) : attribution === "t3code" ? (
                     <Text fontSize={11} fontWeight="medium" color={theme.muted}>
-                      {m(msg("Sent by T3 Code"))}
+                      {m(msg("Sent by 456code"))}
                     </Text>
                   ) : null}
                   <Text

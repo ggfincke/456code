@@ -1,9 +1,9 @@
-import type { PreparedConnection } from "@t3tools/client-runtime/connection";
+import type { PreparedConnection } from "@456code/client-runtime/connection";
 import {
   finishOpenRouterSignIn,
   getOpenRouterSignInStatus,
   startOpenRouterSignIn,
-} from "@t3tools/client-runtime/voice-input";
+} from "@456code/client-runtime/voice-input";
 import { useGT } from "gt-react-native";
 import { useEffect, useState } from "react";
 import { AppState, TextInput, View } from "react-native";

@@ -141,7 +141,7 @@ jobs:
       - name: Setup Vite+
         uses: ./.github/actions/setup-ci-deps
         with:
-          install-args: --filter=@t3tools/mobile...
+          install-args: --filter=@456code/mobile...
 
       - name: Expose pnpm
         run: |
@@ -176,7 +176,7 @@ jobs:
             # Re-sync node_modules to the base commit's lockfile before
             # fingerprinting — a dep-changing PR must not fingerprint the base
             # against head's installed packages.
-            pnpm install --filter=@t3tools/mobile... --prefer-offline
+            pnpm install --filter=@456code/mobile... --prefer-offline
           else
             echo "Install inputs unchanged; reusing node_modules for the base fingerprint."
           fi

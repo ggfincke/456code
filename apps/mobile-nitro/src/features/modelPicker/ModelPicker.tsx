@@ -2,31 +2,31 @@ import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import {
   withRememberedModelOptions,
   withStoredModelOptions,
-} from "@t3tools/client-runtime/model-option-memory";
-import { rankModelPickerSearch } from "@t3tools/client-runtime/model-search";
+} from "@456code/client-runtime/model-option-memory";
+import { rankModelPickerSearch } from "@456code/client-runtime/model-search";
 import {
   isReasoningSelect,
   selectableProviderOptionChoices,
-} from "@t3tools/client-runtime/model-traits";
-import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
-import { resolveUnstartedThreadModelSelection } from "@t3tools/client-runtime/state/unstarted-thread-model";
-import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import { managedRuntimeModeDenial } from "@t3tools/contracts/managedPolicy";
-import type { ProviderOptionDescriptor } from "@t3tools/contracts/model";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
-import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
-import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
+} from "@456code/client-runtime/model-traits";
+import { runAtomCommand } from "@456code/client-runtime/state/runtime";
+import { resolveUnstartedThreadModelSelection } from "@456code/client-runtime/state/unstarted-thread-model";
+import type { EnvironmentId, ProjectId, ThreadId } from "@456code/contracts/baseSchemas";
+import { managedRuntimeModeDenial } from "@456code/contracts/managedPolicy";
+import type { ProviderOptionDescriptor } from "@456code/contracts/model";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
+import type { RuntimeMode } from "@456code/contracts/providerPolicy";
+import { DEFAULT_SERVER_SETTINGS } from "@456code/contracts/settings";
 import {
   getProviderOptionCurrentLabel,
   getProviderOptionCurrentValue,
   normalizeSelectionOptions,
-} from "@t3tools/shared/model";
-import { themeColorWithAlpha } from "@t3tools/shared/mobileTheme";
+} from "@456code/shared/model";
+import { themeColorWithAlpha } from "@456code/shared/mobileTheme";
 import {
   modelFavoriteChanges,
   resolveModelFavoriteSlug,
   resolveModelPreferences,
-} from "@t3tools/shared/serverSettings";
+} from "@456code/shared/serverSettings";
 import { T3UIKit } from "app-t3uikit";
 import * as Atom from "effect/reactivity/Atom";
 import { msg } from "gt-i18n";

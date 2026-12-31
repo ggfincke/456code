@@ -1,5 +1,5 @@
-import { hostRequestCode } from "@t3tools/shared/hostRequest";
-import * as RelayClient from "@t3tools/shared/relayClient";
+import { hostRequestCode } from "@456code/shared/hostRequest";
+import * as RelayClient from "@456code/shared/relayClient";
 import * as Console from "effect/Console";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -87,7 +87,7 @@ const ensureBackgroundServer = Effect.fn("cli.connect.request_service")(function
       readPersistedServerRuntimeState(serverRuntimeStatePath).pipe(
         Effect.map((record) =>
           Option.isSome(record) && isServerOwnershipHeld(serverRuntimeStatePath)
-            ? "T3 Code is running here. Keep it running so it can link after approval."
+            ? "456code is running here. Keep it running so it can link after approval."
             : `Start \`${serveCommand}\` to finish linking.`,
         ),
         Effect.map((nextStep) => `Background service not ready: ${error.message} ${nextStep}`),

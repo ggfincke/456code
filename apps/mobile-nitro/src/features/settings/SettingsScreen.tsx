@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { languageSearchTerms } from "@t3tools/client-runtime/locales";
+import { languageSearchTerms } from "@456code/client-runtime/locales";
 import { msg, type Msg } from "gt-i18n";
 import { useMemo, useState } from "react";
 import { useNavigation } from "nitro-ui-navigation";
@@ -689,7 +689,7 @@ export function SettingsScreen() {
   const page = (
     <View layout={{ flex: 1 }}>
       <NavigationBar
-        title={showsBrandHeader ? { text: "T3 Code", brand: true } : { text: m(msg("Settings")) }}
+        title={showsBrandHeader ? { text: "456code", brand: true } : { text: m(msg("Settings")) }}
         railCompose
         search={{ placeholder: m(msg("Search settings")), onChange: setQuery }}
         {...(environmentMenu.filters === null ? {} : { filters: environmentMenu.filters })}

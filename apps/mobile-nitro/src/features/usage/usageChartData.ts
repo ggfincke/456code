@@ -1,5 +1,5 @@
-import type { UsageProviderKind } from "@t3tools/contracts/usage";
-import type { DailyTotals } from "@t3tools/shared/usageMerge";
+import type { UsageProviderKind } from "@456code/contracts/usage";
+import type { DailyTotals } from "@456code/shared/usageMerge";
 
 import { PROVIDER_ORDER } from "./usageProviders.ts";
 

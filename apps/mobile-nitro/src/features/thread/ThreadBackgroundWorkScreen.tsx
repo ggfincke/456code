@@ -1,38 +1,38 @@
 import { useAtomValue } from "@effect/atom-react";
-import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
+import { errorDisplayMessage } from "@456code/client-runtime/errors";
 import type {
   EnvironmentThreadShell,
   ThreadStructureTurnItem,
-} from "@t3tools/client-runtime/state/models";
+} from "@456code/client-runtime/state/models";
 import {
   isAtomCommandInterrupted,
   runAtomCommand,
   squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
-import { subagentCardDetail } from "@t3tools/client-runtime/state/subagent-display";
+} from "@456code/client-runtime/state/runtime";
+import { subagentCardDetail } from "@456code/client-runtime/state/subagent-display";
 import {
   BACKGROUND_WORK_STOP_RETRY_AFTER_MS,
   type PendingBackgroundWorkItem,
   presentPendingBackgroundWork,
   splitPendingBackgroundWork,
-} from "@t3tools/client-runtime/state/thread-execution";
+} from "@456code/client-runtime/state/thread-execution";
 import {
   type SubagentThreadTarget,
   subagentThreadTarget,
-} from "@t3tools/client-runtime/state/thread-subagents";
-import { pullRequestAuthorPriority } from "@t3tools/client-runtime/thread-pull-requests";
-import { commandDisplayText } from "@t3tools/client-runtime/work-log/command-label";
-import type { EnvironmentId, ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import { isOrchestrationV2WorkActive } from "@t3tools/contracts/orchestrationV2";
-import type { ThreadPullRequestLink } from "@t3tools/contracts/threadPullRequest";
+} from "@456code/client-runtime/state/thread-subagents";
+import { pullRequestAuthorPriority } from "@456code/client-runtime/thread-pull-requests";
+import { commandDisplayText } from "@456code/client-runtime/work-log/command-label";
+import type { EnvironmentId, ThreadId, TurnItemId } from "@456code/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@456code/contracts/environment";
+import { isOrchestrationV2WorkActive } from "@456code/contracts/orchestrationV2";
+import type { ThreadPullRequestLink } from "@456code/contracts/threadPullRequest";
 import {
   isPullRequestWatchTask,
   type PendingBackgroundWorkTask,
   pullRequestWatchTaskId,
-} from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
-import { formatDuration, formatLiveDuration } from "@t3tools/shared/orchestrationTimingCopy";
-import { terminalOutputPlainText } from "@t3tools/shared/terminalOutput";
+} from "@456code/shared/orchestrationV2PendingBackgroundWork";
+import { formatDuration, formatLiveDuration } from "@456code/shared/orchestrationTimingCopy";
+import { terminalOutputPlainText } from "@456code/shared/terminalOutput";
 import * as DateTime from "effect/DateTime";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { msg, part, plural } from "gt-i18n";

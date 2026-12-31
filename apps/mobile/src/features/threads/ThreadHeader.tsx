@@ -2,15 +2,15 @@ import { useGT, useMessages } from "gt-react-native";
 import { useAtomValue } from "@effect/atom-react";
 import { useState } from "react";
 import { View } from "react-native";
-import { atomCommandFailureMessage } from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
+import { atomCommandFailureMessage } from "@456code/client-runtime/state/runtime";
+import type { EnvironmentThreadShell } from "@456code/client-runtime/state/shell";
 import {
   threadTitleSnoozes,
   threadTitleActions,
   threadTitleDeadline,
-} from "@t3tools/client-runtime/state/thread-list";
-import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
-import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+} from "@456code/client-runtime/state/thread-list";
+import { AuthOrchestrationOperateScope } from "@456code/contracts/auth";
+import { EnvironmentId } from "@456code/contracts/baseSchemas";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 
 import * as Dialog from "../../components/ui/Dialog";

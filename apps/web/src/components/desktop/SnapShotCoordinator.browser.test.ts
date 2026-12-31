@@ -1,11 +1,11 @@
-import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { scopeProjectRef, scopeThreadRef } from "@456code/client-runtime/environment";
+import { EnvironmentId, ProjectId, ThreadId } from "@456code/contracts/baseSchemas";
 import type {
   DesktopBridge,
   DesktopSnapShotEvent,
   DesktopSnapShotId,
-} from "@t3tools/contracts/ipc";
-import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
+} from "@456code/contracts/ipc";
+import { DEFAULT_CLIENT_SETTINGS } from "@456code/contracts/settings";
 import { createElement } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
 

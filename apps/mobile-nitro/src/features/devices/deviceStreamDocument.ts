@@ -1,6 +1,6 @@
-import type { DeviceHubAccess } from "@t3tools/client-runtime/device/hub-access";
-import { isMarked } from "@t3tools/client-runtime/errors";
-import type { DevicePlatform } from "@t3tools/contracts/device";
+import type { DeviceHubAccess } from "@456code/client-runtime/device/hub-access";
+import { isMarked } from "@456code/client-runtime/errors";
+import type { DevicePlatform } from "@456code/contracts/device";
 
 export interface DeviceStreamConfiguration {
   readonly access: DeviceHubAccess;

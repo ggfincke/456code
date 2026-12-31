@@ -5,7 +5,7 @@ import {
   EMPTY_SPEECH_SYNTHESIS_CATALOG,
   SpeechSynthesisError,
   type SpeechSynthesisRequest,
-} from "@t3tools/contracts/readAloud";
+} from "@456code/contracts/readAloud";
 import type * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";

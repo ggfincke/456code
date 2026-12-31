@@ -22,7 +22,7 @@ import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import * as NodeUtil from "node:util";
-import { type ProjectId, type ThreadId, trimAsciiWhitespace } from "@t3tools/contracts/baseSchemas";
+import { type ProjectId, type ThreadId, trimAsciiWhitespace } from "@456code/contracts/baseSchemas";
 import {
   GitActionProgressEvent,
   GitActionProgressPhase,
@@ -44,33 +44,33 @@ import {
   type VcsCreateWorktreeInput,
   type VcsCreateWorktreeResult,
   type GitManagerFailureReason,
-} from "@t3tools/contracts/git";
-import { PROVIDER_DISPLAY_NAMES } from "@t3tools/contracts/model";
-import { ModelSelection } from "@t3tools/contracts/modelSelection";
-import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+} from "@456code/contracts/git";
+import { PROVIDER_DISPLAY_NAMES } from "@456code/contracts/model";
+import { ModelSelection } from "@456code/contracts/modelSelection";
+import { ProviderDriverKind } from "@456code/contracts/providerInstance";
 import type {
   PullRequestDetail,
   PullRequestDiffResult,
   PullRequestRef,
-} from "@t3tools/contracts/pullRequest";
-import type { SourceControlWritingStyleSettings } from "@t3tools/contracts/settings";
-import { SourceControlProviderError, type ChangeRequest } from "@t3tools/contracts/sourceControl";
-import type { ThreadPullRequestKey } from "@t3tools/contracts/threadPullRequest";
+} from "@456code/contracts/pullRequest";
+import type { SourceControlWritingStyleSettings } from "@456code/contracts/settings";
+import { SourceControlProviderError, type ChangeRequest } from "@456code/contracts/sourceControl";
+import type { ThreadPullRequestKey } from "@456code/contracts/threadPullRequest";
 import {
   hasProjectSettingsOverrides,
   resolveProjectSettings,
-} from "@t3tools/shared/projectSettings";
+} from "@456code/shared/projectSettings";
 import {
   mergeGitStatusParts,
   resolveAutoFeatureBranchName,
   sanitizeBranchFragment,
   sanitizeFeatureBranchName,
-} from "@t3tools/shared/git";
-import { isSshRemoteUrl } from "@t3tools/shared/sourceControl";
+} from "@456code/shared/git";
+import { isSshRemoteUrl } from "@456code/shared/sourceControl";
 import {
   type ChangeRequestTerminology,
   UNKNOWN_SOURCE_CONTROL_CLIENT,
-} from "@t3tools/source-control-core/shared/definition";
+} from "@456code/source-control-core/shared/definition";
 import {
   normalizeThreadPullRequestKey,
   threadPullRequestKeyOf,
@@ -82,7 +82,7 @@ import {
   renderHistory,
   limitCommandOutput,
   selectHistory,
-} from "@t3tools/provider-core/server/handoffBudget";
+} from "@456code/provider-core/server/handoffBudget";
 import * as TextGeneration from "../textGeneration/TextGeneration.ts";
 import {
   conventionalCommitsTextGenerationPolicy,
@@ -92,18 +92,18 @@ import {
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
 import * as ProjectSetupScriptRunner from "../project/ProjectSetupScriptRunner.ts";
-import type { ProviderChangeRequestActivity } from "@t3tools/source-control-core/server/PullRequestProvider";
+import type { ProviderChangeRequestActivity } from "@456code/source-control-core/server/PullRequestProvider";
 import * as PullRequestService from "../pullRequest/PullRequestService.ts";
 import { createdPullRequestKey } from "./linkCreatedPullRequest.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import { extractBranchNameFromRemoteRef } from "./remoteRefs.ts";
 import { detachStackFrame } from "./detachStackFrame.ts";
 import * as ServerSettings from "../serverSettings.ts";
-import { graphemePrefix } from "@t3tools/shared/graphemes";
+import { graphemePrefix } from "@456code/shared/graphemes";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import { isAliasOfUpstreamHead, isNonRepositoryGitStderr } from "../vcs/GitVcsDriverCore.ts";
-import * as SourceControlProvider from "@t3tools/source-control-core/server/SourceControlProvider";
-import * as SourceControlRateLimit from "@t3tools/source-control-core/server/SourceControlRateLimit";
+import * as SourceControlProvider from "@456code/source-control-core/server/SourceControlProvider";
+import * as SourceControlRateLimit from "@456code/source-control-core/server/SourceControlRateLimit";
 import * as SourceControlProviderRegistry from "../sourceControl/SourceControlProviderRegistry.ts";
 import type { WithLocalChanges } from "../workspace/workspaceLease.ts";
 

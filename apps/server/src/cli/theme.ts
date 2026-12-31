@@ -8,10 +8,10 @@ import {
   EnvironmentThemeFile,
   EnvironmentThemeId,
   environmentThemeFileHasColors,
-} from "@t3tools/contracts/server";
-import { fromJsonStringPretty, fromLenientJson } from "@t3tools/shared/schemaJson";
-import { themeCssLoadsRemoteFiles } from "@t3tools/shared/themeCss";
-import { BUILT_IN_THEME_IDS, UNPUBLISHABLE_THEME_IDS } from "@t3tools/shared/themePalettes";
+} from "@456code/contracts/server";
+import { fromJsonStringPretty, fromLenientJson } from "@456code/shared/schemaJson";
+import { themeCssLoadsRemoteFiles } from "@456code/shared/themeCss";
+import { BUILT_IN_THEME_IDS, UNPUBLISHABLE_THEME_IDS } from "@456code/shared/themePalettes";
 import * as Config from "effect/Config";
 import * as Console from "effect/Console";
 import * as DateTime from "effect/DateTime";
@@ -25,9 +25,9 @@ import * as Command from "effect/cli/Command";
 import * as Flag from "effect/cli/Flag";
 import { lock } from "proper-lockfile";
 
-import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
-import { resolveSymlinkTarget } from "@t3tools/shared/symlink";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import { writeFileStringAtomically } from "@456code/shared/atomicWrite";
+import { resolveSymlinkTarget } from "@456code/shared/symlink";
+import * as HostProcess from "@456code/shared/HostProcess";
 import * as ServerConfig from "../config.ts";
 import {
   acquireThemePublishLock,
@@ -101,7 +101,7 @@ export class ThemeFileInvalidError extends Schema.TaggedError<ThemeFileInvalidEr
   { filePath: Schema.String, cause: Schema.Defect() },
 ) {
   override get message(): string {
-    return `${this.filePath} is not a valid theme file. Use a theme exported from T3 Code, or a seeded file with name, appearance, canvas, and accent.`;
+    return `${this.filePath} is not a valid theme file. Use a theme exported from 456code, or a seeded file with name, appearance, canvas, and accent.`;
   }
 }
 

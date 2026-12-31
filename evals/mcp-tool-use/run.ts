@@ -13,29 +13,29 @@ import * as NodeZlib from "node:zlib";
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as PlatformNodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import * as SecretRequest from "@t3tools/contracts/secretRequest";
-import { ComposerContextRecord } from "@t3tools/contracts/composerContext";
-import { DeviceOperationError, DeviceSummary } from "@t3tools/contracts/device";
+import { EnvironmentId, ThreadId } from "@456code/contracts/baseSchemas";
+import * as SecretRequest from "@456code/contracts/secretRequest";
+import { ComposerContextRecord } from "@456code/contracts/composerContext";
+import { DeviceOperationError, DeviceSummary } from "@456code/contracts/device";
 import {
   OrchestrationV2AppThreadLineage,
   OrchestrationV2CreationSource,
   OrchestrationV2UserInputQuestion,
-} from "@t3tools/contracts/orchestrationV2";
+} from "@456code/contracts/orchestrationV2";
 import {
   OrchestratorMcpTaskRole,
   orchestratorMcpQuestionBlocksSend,
   orchestratorMcpReadOnlySubagentSend,
   orchestratorMcpThreadReadOnly,
   ORCHESTRATOR_MCP_RUNNING_TASK_NEXT,
-} from "@t3tools/contracts/orchestratorMcp";
+} from "@456code/contracts/orchestratorMcp";
 import {
   PreviewAutomationError,
   PreviewAutomationUnavailableError,
-} from "@t3tools/contracts/previewAutomation";
-import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import { PullRequestOperationError, PullRequestState } from "@t3tools/contracts/pullRequest";
-import { AgentFeedbackMode, DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
+} from "@456code/contracts/previewAutomation";
+import { ProviderInstanceId } from "@456code/contracts/providerInstance";
+import { PullRequestOperationError, PullRequestState } from "@456code/contracts/pullRequest";
+import { AgentFeedbackMode, DEFAULT_SERVER_SETTINGS } from "@456code/contracts/settings";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as Config from "effect/Config";
@@ -59,17 +59,17 @@ import { remoteQuestionNotice } from "../../apps/server/src/peer/remoteQuestion.
 import { taskPrompt } from "../../apps/server/src/mcp/delegatedTaskModes.ts";
 import * as McpInvocationContext from "../../apps/server/src/mcp/McpInvocationContext.ts";
 import { advertisedJsonSchema } from "../../apps/server/src/mcp/advertisedJsonSchema.ts";
-import { projectComposerContextForProvider } from "@t3tools/shared/composerContextReferences";
+import { projectComposerContextForProvider } from "@456code/shared/composerContextReferences";
 import {
   DEFAULT_STORED_SIDEBAR_ROW_LAYOUT,
   SIDEBAR_ROW_LAYOUT_GUIDE,
   sidebarRowLayoutProblem,
   type StoredSidebarRowLayout,
-} from "@t3tools/shared/sidebarRowLayout";
-import { THEME_GUIDE } from "@t3tools/shared/themeCss";
-import { formatThreadLink } from "@t3tools/shared/threadLinks";
+} from "@456code/shared/sidebarRowLayout";
+import { THEME_GUIDE } from "@456code/shared/themeCss";
+import { formatThreadLink } from "@456code/shared/threadLinks";
 import { buildCodexAdditionalContext } from "../../apps/server/src/provider/CodexDeveloperInstructions.ts";
-import { PULL_REQUEST_LINKING_INSTRUCTIONS } from "@t3tools/provider-core/server/runtimeInstructions";
+import { PULL_REQUEST_LINKING_INSTRUCTIONS } from "@456code/provider-core/server/runtimeInstructions";
 import { makeSideChatContext } from "../../apps/server/src/orchestration-v2/ContextHandoffService.ts";
 import {
   scheduledResponseContext,
@@ -85,7 +85,7 @@ import {
   FeedbackNotRequestedError,
   resolveFeedbackSubject,
 } from "../../apps/server/src/feedback/FeedbackReport.ts";
-import { scrubFeedback } from "@t3tools/shared/telemetryScrub";
+import { scrubFeedback } from "@456code/shared/telemetryScrub";
 import { EnvironmentToolkit } from "../../apps/server/src/mcp/toolkits/environment/tools.ts";
 import { HtmlToolkit } from "../../apps/server/src/mcp/toolkits/html/tools.ts";
 import { IssuesToolkit } from "../../apps/server/src/mcp/toolkits/issues/tools.ts";

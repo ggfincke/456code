@@ -1,6 +1,6 @@
-import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { ExecutionEnvironmentDescriptor } from "@t3tools/contracts/environment";
-import type { ServerConfigStreamEvent } from "@t3tools/contracts/server";
+import { EnvironmentId } from "@456code/contracts/baseSchemas";
+import type { ExecutionEnvironmentDescriptor } from "@456code/contracts/environment";
+import type { ServerConfigStreamEvent } from "@456code/contracts/server";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";

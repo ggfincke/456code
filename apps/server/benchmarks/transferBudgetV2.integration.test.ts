@@ -5,12 +5,12 @@ import { assert, it } from "@effect/vitest";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import * as NodeHttpPlatform from "@effect/platform-node/NodeHttpPlatform";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { AuthOrchestrationReadScope } from "@t3tools/contracts/auth";
-import { AuthSessionId, EnvironmentId, type ThreadId } from "@t3tools/contracts/baseSchemas";
+import { AuthOrchestrationReadScope } from "@456code/contracts/auth";
+import { AuthSessionId, EnvironmentId, type ThreadId } from "@456code/contracts/baseSchemas";
 import {
   ORCHESTRATION_PROTOCOL_HEADER,
   ORCHESTRATION_PROTOCOL_VERSION,
-} from "@t3tools/contracts/environment";
+} from "@456code/contracts/environment";
 import {
   EnvironmentHttpApi,
   EnvironmentAuthenticatedAuth,
@@ -18,7 +18,7 @@ import {
   type EnvironmentOrchestrationShellSnapshotQuery,
   type EnvironmentOrchestrationThreadBoundedSnapshotQuery,
   type EnvironmentOrchestrationThreadHistoryQuery,
-} from "@t3tools/contracts/environmentHttp";
+} from "@456code/contracts/environmentHttp";
 import {
   ORCHESTRATION_V2_WS_METHODS,
   OrchestrationV2RpcSchemas,
@@ -33,8 +33,8 @@ import {
   type OrchestrationV2SubscribeThreadInput,
   type OrchestrationV2ThreadStreamItem,
   type OrchestrationV2ShellStreamItem,
-} from "@t3tools/contracts/orchestrationV2";
-import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+} from "@456code/contracts/orchestrationV2";
+import { ProviderDriverKind } from "@456code/contracts/providerInstance";
 import * as Context from "effect/Context";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
@@ -54,7 +54,7 @@ import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as RpcServer from "effect/rpc/RpcServer";
 import * as RpcSerialization from "effect/rpc/RpcSerialization";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
+import * as IdAllocator from "@456code/provider-core/server/IdAllocator";
 import * as ServerConfig from "../src/config.ts";
 import * as ServerEnvironment from "../src/environment/ServerEnvironment.ts";
 import * as ServerSettings from "../src/serverSettings.ts";

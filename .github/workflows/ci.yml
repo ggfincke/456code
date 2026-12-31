@@ -108,7 +108,7 @@ jobs:
           key: electron-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('node_modules/.pnpm/electron@*/node_modules/electron/package.json') }}
 
       - name: Ensure Electron runtime is installed
-        run: vp run --filter @t3tools/desktop ensure:electron
+        run: vp run --filter @456code/desktop ensure:electron
 
       # Only main saves this and Chromium. A pull request's copy is readable by its own
       # reruns alone, saves them a 2s download, and evicts caches every branch reads.
@@ -134,10 +134,10 @@ jobs:
           }
 
           start "Check generated GitHub GraphQL operations" \
-            vp run --filter @t3tools/source-control-github generate --check
+            vp run --filter @456code/source-control-github generate --check
           start "Check generated Expo GraphQL operations" vp run --filter t3 generate --check
           start "Check generated Linear GraphQL operations" \
-            vp run --filter @t3tools/issue-tracker-linear generate --check
+            vp run --filter @456code/issue-tracker-linear generate --check
           start "Check generated HTML preview assets" vp run html-render:generate --check
           start "Check i18n catalogs" vp run i18n:check
           # Files/dependencies are repo-wide; export checks cover clean workspaces only.
@@ -227,7 +227,7 @@ jobs:
         uses: ./.github/actions/setup-ci-deps
         with:
           task-cache-read-token: ${{ secrets.T3_TASK_CACHE_READ_TOKEN }}
-          install-args: --filter=@t3tools/desktop... --filter=@t3tools/web... --filter=t3... --filter=@t3tools/scripts --filter=@t3tools/monorepo
+          install-args: --filter=@456code/desktop... --filter=@456code/web... --filter=t3... --filter=@456code/scripts --filter=@456code/monorepo
           # Lint saves the full store, and this install restores that one.
           save-pnpm-store: false
 
@@ -241,7 +241,7 @@ jobs:
 
       - name: Ensure Electron runtime is installed
         id: electron
-        run: vp run --filter @t3tools/desktop ensure:electron
+        run: vp run --filter @456code/desktop ensure:electron
 
       - name: Finish installing browser secret helper build libraries
         id: apt
@@ -391,14 +391,14 @@ jobs:
       - uses: ./.github/actions/setup-apt-mirrors
         if: >-
           needs.changes.outputs.test_packages == '' ||
-          contains(needs.changes.outputs.test_packages, '@t3tools/desktop')
+          contains(needs.changes.outputs.test_packages, '@456code/desktop')
 
       # The desktop tests compile the browser secret helper. The install runs in
       # the background while Vite+ installs; the step before the tests waits for it.
       - name: Start installing browser secret helper build libraries
         if: >-
           needs.changes.outputs.test_packages == '' ||
-          contains(needs.changes.outputs.test_packages, '@t3tools/desktop')
+          contains(needs.changes.outputs.test_packages, '@456code/desktop')
         run: |
           # Fetch only the indexes these main and universe packages need. The full set is ~42 MB,
           # which a slow mirror can stretch past the wait below.
@@ -428,7 +428,7 @@ jobs:
       - name: Restore Electron download
         if: >-
           needs.changes.outputs.test_packages == '' ||
-          contains(needs.changes.outputs.test_packages, '@t3tools/desktop')
+          contains(needs.changes.outputs.test_packages, '@456code/desktop')
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/electron
@@ -437,8 +437,8 @@ jobs:
       - name: Ensure Electron runtime is installed
         if: >-
           needs.changes.outputs.test_packages == '' ||
-          contains(needs.changes.outputs.test_packages, '@t3tools/desktop')
-        run: vp run --filter @t3tools/desktop ensure:electron
+          contains(needs.changes.outputs.test_packages, '@456code/desktop')
+        run: vp run --filter @456code/desktop ensure:electron
 
       - name: Test preview artifact validation
         run: python3 -B .github/scripts/stage-preview-bundle.test.py
@@ -449,7 +449,7 @@ jobs:
       - name: Finish installing browser secret helper build libraries
         if: >-
           needs.changes.outputs.test_packages == '' ||
-          contains(needs.changes.outputs.test_packages, '@t3tools/desktop')
+          contains(needs.changes.outputs.test_packages, '@456code/desktop')
         timeout-minutes: 5
         run: |
           # Give up before the step timeout so a stuck install still prints its log.
@@ -470,7 +470,7 @@ jobs:
           TEST_PACKAGES: ${{ needs.changes.outputs.test_packages }}
         run: |
           set -o pipefail
-          filters=(--filter '!t3' --filter '!@t3tools/monorepo' --filter '!@t3tools/web')
+          filters=(--filter '!t3' --filter '!@456code/monorepo' --filter '!@456code/web')
           if [[ -n "$TEST_PACKAGES" ]]; then
             filters=()
             for package in $TEST_PACKAGES; do filters+=(--filter "$package"); done
@@ -488,14 +488,14 @@ jobs:
           mode: save
           suite: packages
 
-      # `@t3tools/client-runtime#test` is remotely cached, so run the wire benchmark
+      # `@456code/client-runtime#test` is remotely cached, so run the wire benchmark
       # uncached whenever client-runtime is in scope so `Check` always gets its artifact.
       # It also runs after a failed suite: a budget regression must still publish its numbers.
       - name: Measure client wire benchmark
         if: >-
           !cancelled() &&
           (needs.changes.outputs.test_packages == '' ||
-          contains(needs.changes.outputs.test_packages, '@t3tools/client-runtime'))
+          contains(needs.changes.outputs.test_packages, '@456code/client-runtime'))
         working-directory: packages/client-runtime
         env:
           T3CODE_CLIENT_WIRE_BENCHMARK_REPORT_PATH: ${{ runner.temp }}/t3code-client-wire-benchmark.md
@@ -602,7 +602,7 @@ jobs:
           suite: web-${{ matrix.shard }}
 
       - name: Test
-        run: vp run --filter @t3tools/web test --shard ${{ matrix.shard }}/${{ strategy.job-total }}
+        run: vp run --filter @456code/web test --shard ${{ matrix.shard }}/${{ strategy.job-total }}
 
       - name: Save fork test results
         uses: ./.github/actions/fork-test-results
@@ -679,12 +679,12 @@ jobs:
         uses: ./.github/actions/setup-ci-deps
         with:
           task-cache-read-token: ${{ secrets.T3_TASK_CACHE_READ_TOKEN }}
-          install-args: --filter=t3... --filter=@t3tools/monorepo --filter=@t3tools/scripts --filter=!@t3tools/web
+          install-args: --filter=t3... --filter=@456code/monorepo --filter=@456code/scripts --filter=!@456code/web
           save-pnpm-store: ${{ matrix.shard == 1 }}
 
       # No Electron setup here: `t3` (apps/server) has no Electron dependency
       # and none of its tests touch the runtime. Only the non-server `test`
-      # job, which covers @t3tools/desktop, needs the download.
+      # job, which covers @456code/desktop, needs the download.
       # Cache the pinned browser and skip apt unless shared libraries are missing.
       - name: Resolve Playwright version
         id: playwright_version
@@ -932,7 +932,7 @@ jobs:
       - name: Setup Vite+
         uses: ./.github/actions/setup-ci-deps
         with:
-          install-args: --filter=@t3tools/scripts...
+          install-args: --filter=@456code/scripts...
           # The uncached install finishes while brew runs, so a save adds ~9s for nothing.
           save-pnpm-store: false
 
@@ -1027,7 +1027,7 @@ jobs:
           CLIENT_RAN: >-
             ${{ needs.test.result == 'success' &&
             needs.changes.outputs.test != 'false' &&
-            (needs.changes.outputs.test_packages == '' || contains(needs.changes.outputs.test_packages, '@t3tools/client-runtime')) }}
+            (needs.changes.outputs.test_packages == '' || contains(needs.changes.outputs.test_packages, '@456code/client-runtime')) }}
         run: |
           required=()
           if [ "$SERVER_RAN" != "false" ]; then required+=(thread-transfer-results wire-transfer-benchmark-results); fi

@@ -1,8 +1,8 @@
-import { MACHINE_SYMBOLS } from "@t3tools/client-runtime/machine-symbols";
+import { MACHINE_SYMBOLS } from "@456code/client-runtime/machine-symbols";
 import { useAtomValue } from "@effect/atom-react";
-import { readRefExists } from "@t3tools/client-runtime/state/vcs";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import { resolveEnvironmentMachineKind } from "@t3tools/contracts/server";
+import { readRefExists } from "@456code/client-runtime/state/vcs";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
+import { resolveEnvironmentMachineKind } from "@456code/contracts/server";
 import { msg } from "gt-i18n";
 import { useState } from "react";
 import { useNavigation } from "nitro-ui-navigation";

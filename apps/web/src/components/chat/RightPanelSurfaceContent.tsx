@@ -1,16 +1,16 @@
 import { useGT } from "gt-react";
-import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
-import type { EditorId } from "@t3tools/contracts/editor";
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import type { PreviewAnnotationPayload } from "@t3tools/contracts/ipc";
-import type { IssueTrackerKind } from "@t3tools/contracts/issue";
-import type { ResolvedKeybindingsConfig } from "@t3tools/contracts/keybindings";
-import type { ProjectScript } from "@t3tools/contracts/project";
+import type { EnvironmentId, ProjectId } from "@456code/contracts/baseSchemas";
+import type { EditorId } from "@456code/contracts/editor";
+import type { ScopedThreadRef } from "@456code/contracts/environment";
+import type { PreviewAnnotationPayload } from "@456code/contracts/ipc";
+import type { IssueTrackerKind } from "@456code/contracts/issue";
+import type { ResolvedKeybindingsConfig } from "@456code/contracts/keybindings";
+import type { ProjectScript } from "@456code/contracts/project";
 import type {
   ThreadLinkedPullRequest,
   ThreadPullRequestLink,
-} from "@t3tools/contracts/threadPullRequest";
-import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+} from "@456code/contracts/threadPullRequest";
+import { scopedThreadKey } from "@456code/client-runtime/environment";
 import { lazy, Suspense, useState } from "react";
 import { LinkedThreadPane } from "./LinkedThreadPane";
 import SideThreadPane from "./SideThreadPane";
@@ -295,7 +295,7 @@ function SelectedSurface(props: RightPanelSurfaceContentProps) {
         return (
           <PullRequestsUnavailableState
             title={gt`Pull requests unavailable`}
-            error={gt`Update this environment's T3 Code server to browse pull requests.`}
+            error={gt`Update this environment's 456code server to browse pull requests.`}
           />
         );
       }
@@ -358,7 +358,7 @@ function SelectedSurface(props: RightPanelSurfaceContentProps) {
           <PullRequestsUnavailableState
             icon={<IssueGlyph.issue />}
             title={gt`Issues unavailable`}
-            error={gt`Update this environment's T3 Code server to browse issues.`}
+            error={gt`Update this environment's 456code server to browse issues.`}
           />
         );
       }

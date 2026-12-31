@@ -1,29 +1,29 @@
-import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
-import { scopedThreadKey } from "@t3tools/client-runtime/environment";
-import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import { currentThreadGroup } from "@t3tools/client-runtime/state/thread-groups";
-import { asLaunchingThread } from "@t3tools/client-runtime/state/thread-inbox";
-import { provideAtomRuntime, runAtomCommand } from "@t3tools/client-runtime/state/runtime";
+import { errorDisplayMessage } from "@456code/client-runtime/errors";
+import { scopedThreadKey } from "@456code/client-runtime/environment";
+import type { EnvironmentThreadShell } from "@456code/client-runtime/state/shell";
+import { currentThreadGroup } from "@456code/client-runtime/state/thread-groups";
+import { asLaunchingThread } from "@456code/client-runtime/state/thread-inbox";
+import { provideAtomRuntime, runAtomCommand } from "@456code/client-runtime/state/runtime";
 import {
   pendingThreadCreationShell,
   resolveThreadOutboxDeliveryAction,
   shouldRetryThreadOutboxDelivery,
   threadOutboxRetryDelayMs,
-} from "@t3tools/client-runtime/state/thread-outbox";
-import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+} from "@456code/client-runtime/state/thread-outbox";
+import { AuthOrchestrationOperateScope } from "@456code/contracts/auth";
 import {
   CommandId,
   EnvironmentId,
   MessageId,
   ProjectId,
   ThreadId,
-} from "@t3tools/contracts/baseSchemas";
-import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
-import { OrchestrationMessageContext } from "@t3tools/contracts/composerContext";
-import { ModelSelection } from "@t3tools/contracts/modelSelection";
-import { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
-import { ProviderInteractionMode, RuntimeMode } from "@t3tools/contracts/providerPolicy";
-import { restoreAttachmentOnlyBootstrapPrompt } from "@t3tools/shared/composerContextReferences";
+} from "@456code/contracts/baseSchemas";
+import type { ChatAttachment } from "@456code/contracts/chatAttachment";
+import { OrchestrationMessageContext } from "@456code/contracts/composerContext";
+import { ModelSelection } from "@456code/contracts/modelSelection";
+import { ThreadGroup } from "@456code/contracts/orchestrationV2";
+import { ProviderInteractionMode, RuntimeMode } from "@456code/contracts/providerPolicy";
+import { restoreAttachmentOnlyBootstrapPrompt } from "@456code/shared/composerContextReferences";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";

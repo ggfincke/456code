@@ -1,11 +1,11 @@
-import { TokenStore } from "@t3tools/client-runtime/authorization";
+import { TokenStore } from "@456code/client-runtime/authorization";
 import {
   ConnectionTransientError,
   CredentialStore,
   makePullRequestRoutingPermissions,
   ProfileStore,
   PullRequestRoutingPermissions,
-} from "@t3tools/client-runtime/connection";
+} from "@456code/client-runtime/connection";
 import {
   ConnectionCatalogDocument,
   EMPTY_CONNECTION_CATALOG_DOCUMENT,
@@ -21,8 +21,8 @@ import {
   setConnectionPinnedInCatalog,
   setLastConnectedRouteInCatalog,
   setRoutesInCatalog,
-} from "@t3tools/client-runtime/platform";
-import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+} from "@456code/client-runtime/platform";
+import { EnvironmentId } from "@456code/contracts/baseSchemas";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -123,7 +123,7 @@ const targetError = (operation: TargetOperation) => (error: ConnectionTransientE
 export class OutboxPairings extends Context.Service<
   OutboxPairings,
   Effect.Effect<ReadonlyMap<EnvironmentId, string | null>, ConnectionTransientError>
->()("@t3tools/mobile-nitro/connection/storage/OutboxPairings") {}
+>()("@456code/mobile-nitro/connection/storage/OutboxPairings") {}
 
 export const layer = Layer.effectContext(
   Effect.gen(function* () {

@@ -9,8 +9,8 @@ import type {
   SourceControlProviderAuth,
   SourceControlProviderDiscoveryItem,
   VcsDiscoveryItem,
-} from "@t3tools/contracts/sourceControl";
-import type { VcsDriverKind } from "@t3tools/contracts/vcs";
+} from "@456code/contracts/sourceControl";
+import type { VcsDriverKind } from "@456code/contracts/vcs";
 import { useSettingsScope } from "./SettingsScopeContext";
 import { ProjectDefaultsSettings } from "./ProjectDefaultsSettings";
 import { useLiveRefresh } from "../../hooks/useLiveRefresh";
@@ -51,9 +51,9 @@ import {
 } from "./settingsLayout";
 import { useSearchableSetting, sourceControlHostSettingsSearchId } from "./settingsSearch";
 import { PullRequestGlyph } from "~/components/pullRequest/pullRequestIcons";
-import { sourceControlInstallHintText } from "@t3tools/client-runtime/contract-labels";
-import { isSourceControlProviderOffered } from "@t3tools/client-runtime/operations/projects";
-import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
+import { sourceControlInstallHintText } from "@456code/client-runtime/contract-labels";
+import { isSourceControlProviderOffered } from "@456code/client-runtime/operations/projects";
+import { sourceControlClients } from "@456code/client-runtime/source-control-clients";
 import { sourceControlIcon } from "~/sourceControlPresentation";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 

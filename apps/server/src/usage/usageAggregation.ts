@@ -7,10 +7,10 @@ import type {
   UsageModelSelector,
   UsageResolution,
   UsageTokenTotals,
-} from "@t3tools/contracts/usage";
+} from "@456code/contracts/usage";
 
-import { EMPTY_TOTALS, type UsageRecord } from "@t3tools/provider-core/server/usage";
-import { formatUsageDay } from "@t3tools/shared/usageFormat";
+import { EMPTY_TOTALS, type UsageRecord } from "@456code/provider-core/server/usage";
+import { formatUsageDay } from "@456code/shared/usageFormat";
 import { lookupRate, priceUsageWithCacheSavings, type RateTable } from "./usagePricing.ts";
 
 function makeDayFormatter(timeZone: string): (timestampMs: number) => string | null {
@@ -127,7 +127,7 @@ export interface AggregateOptions {
   readonly resolution?: UsageResolution;
   readonly sinceTimeMs?: number;
   readonly untilTimeMs?: number;
-  /** Sessions T3 Code ran, by the provider's own id. Claude's subagents carry their parent's. */
+  /** Sessions 456code ran, by the provider's own id. Claude's subagents carry their parent's. */
   readonly t3Sessions?: ReadonlySet<string>;
 }
 
@@ -471,7 +471,7 @@ interface Contribution {
   record: UsageRecord;
   /** Null when the first copy fell outside the window. */
   readonly bucket: MutableBucket | null;
-  /** A fork copies records under its own session, so any copy T3 Code ran counts for all. */
+  /** A fork copies records under its own session, so any copy 456code ran counts for all. */
   ranByT3: boolean;
 }
 
@@ -535,7 +535,7 @@ export class UsageAggregator {
     return true;
   }
 
-  /** Another session has this same record. It adds no usage, but T3 Code may have run that one. */
+  /** Another session has this same record. It adds no usage, but 456code may have run that one. */
   addCopy(dedupeKey: string, sessionId: string): void {
     const held = this.#seen.get(dedupeKey);
     if (held !== undefined) held.ranByT3 ||= this.#ranByT3(sessionId);

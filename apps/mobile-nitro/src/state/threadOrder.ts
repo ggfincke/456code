@@ -1,4 +1,4 @@
-import { createPendingThreadOrderHold } from "@t3tools/client-runtime/state/thread-order-hold";
+import { createPendingThreadOrderHold } from "@456code/client-runtime/state/thread-order-hold";
 import * as Atom from "effect/reactivity/Atom";
 
 import { appAtomRegistry } from "./registry.ts";

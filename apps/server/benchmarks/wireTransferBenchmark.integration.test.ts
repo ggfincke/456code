@@ -4,7 +4,7 @@ import * as NodeHttpPlatform from "@effect/platform-node/NodeHttpPlatform";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
-import { AuthOrchestrationReadScope } from "@t3tools/contracts/auth";
+import { AuthOrchestrationReadScope } from "@456code/contracts/auth";
 import {
   AuthSessionId,
   CheckpointId,
@@ -21,12 +21,12 @@ import {
   ThreadId,
   TurnItemId,
   type IsoDateTime,
-} from "@t3tools/contracts/baseSchemas";
+} from "@456code/contracts/baseSchemas";
 import {
   ORCHESTRATION_PROTOCOL_HEADER,
   ORCHESTRATION_PROTOCOL_QUERY_PARAM,
   ORCHESTRATION_PROTOCOL_VERSION,
-} from "@t3tools/contracts/environment";
+} from "@456code/contracts/environment";
 import {
   EnvironmentAuthenticatedAuth,
   EnvironmentAuthenticatedPrincipal,
@@ -34,13 +34,13 @@ import {
   type EnvironmentOrchestrationShellSnapshotQuery,
   type EnvironmentOrchestrationThreadBoundedSnapshotQuery,
   type EnvironmentOrchestrationThreadHistoryQuery,
-} from "@t3tools/contracts/environmentHttp";
+} from "@456code/contracts/environmentHttp";
 import type {
   VcsStatusLocalResult,
   VcsStatusRemoteResult,
   VcsStatusStreamEvent,
-} from "@t3tools/contracts/git";
-import type { ModelCapabilities } from "@t3tools/contracts/model";
+} from "@456code/contracts/git";
+import type { ModelCapabilities } from "@456code/contracts/model";
 import {
   ORCHESTRATION_V2_WS_METHODS,
   OrchestrationV2ShellHttpSnapshot,
@@ -52,32 +52,32 @@ import {
   type OrchestrationV2SubscribeShellInput,
   type OrchestrationV2SubscribeThreadInput,
   type OrchestrationV2ThreadStreamItem,
-} from "@t3tools/contracts/orchestrationV2";
-import type { ProjectEntry } from "@t3tools/contracts/project";
-import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import { PullRequestDiffResult, type PullRequestDiffInput } from "@t3tools/contracts/pullRequest";
+} from "@456code/contracts/orchestrationV2";
+import type { ProjectEntry } from "@456code/contracts/project";
+import { ProviderDriverKind, ProviderInstanceId } from "@456code/contracts/providerInstance";
+import { PullRequestDiffResult, type PullRequestDiffInput } from "@456code/contracts/pullRequest";
 import type {
   ResourceMonitorProcessSample,
   ResourceMonitorSnapshotEvent,
-} from "@t3tools/contracts/resourceTelemetry";
-import type { ReviewDiffPreviewResult } from "@t3tools/contracts/review";
-import { WS_METHODS, type WsSubscribeServerConfigRpc } from "@t3tools/contracts/rpc";
+} from "@456code/contracts/resourceTelemetry";
+import type { ReviewDiffPreviewResult } from "@456code/contracts/review";
+import { WS_METHODS, type WsSubscribeServerConfigRpc } from "@456code/contracts/rpc";
 import {
   expandCompactServerConfig,
   serverConfigSnapshotDigest,
   type ServerConfig as ServerConfigType,
   type ServerConfigStreamEvent,
   type ServerProvider,
-} from "@t3tools/contracts/server";
-import { SERVER_SETTINGS_DEFAULTS_DIGEST } from "@t3tools/contracts/settings";
-import { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
-import type { TerminalAttachStreamEvent } from "@t3tools/contracts/terminal";
+} from "@456code/contracts/server";
+import { SERVER_SETTINGS_DEFAULTS_DIGEST } from "@456code/contracts/settings";
+import { SourceControlProviderKind } from "@456code/contracts/sourceControl";
+import type { TerminalAttachStreamEvent } from "@456code/contracts/terminal";
 import {
   KEYBINDINGS_DEFAULTS_DIGEST,
   mergeWithDefaultKeybindings,
-} from "@t3tools/shared/keybindings";
-import * as PtyAdapter from "@t3tools/shared/PtyAdapter";
-import { SpawnExecutableResolution } from "@t3tools/shared/shell";
+} from "@456code/shared/keybindings";
+import * as PtyAdapter from "@456code/shared/PtyAdapter";
+import { SpawnExecutableResolution } from "@456code/shared/shell";
 import * as Clock from "effect/Clock";
 import * as Config from "effect/Config";
 import * as Context from "effect/Context";

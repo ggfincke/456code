@@ -10,18 +10,18 @@ import {
   issueProjectChoiceKey,
   issueProjectChoices,
   type IssueProjectFilter,
-} from "@t3tools/client-runtime/issue-list";
-import { issueKeyIncludesScope } from "@t3tools/client-runtime/issue-presentation";
-import type { MergedIssueList } from "@t3tools/client-runtime/state/issues";
-import { issueTrackerDetailText } from "@t3tools/client-runtime/state/issue-trackers";
-import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+} from "@456code/client-runtime/issue-list";
+import { issueKeyIncludesScope } from "@456code/client-runtime/issue-presentation";
+import type { MergedIssueList } from "@456code/client-runtime/state/issues";
+import { issueTrackerDetailText } from "@456code/client-runtime/state/issue-trackers";
+import { runAtomCommand } from "@456code/client-runtime/state/runtime";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
 import type {
   IssueInvolvement,
   IssueListInput,
   IssueListSort,
   IssueListState,
-} from "@t3tools/contracts/issue";
+} from "@456code/contracts/issue";
 import { msg, type Msg } from "gt-i18n";
 import {
   createContext,
@@ -258,7 +258,7 @@ function issueListModel(input: {
               ? {
                   icon: "git.issue",
                   title: m(msg("Issues unavailable")),
-                  detail: m(msg("Update the environment's T3 Code server to browse issues.")),
+                  detail: m(msg("Update the environment's 456code server to browse issues.")),
                 }
               : {
                   icon: "git.issue",

@@ -1,11 +1,11 @@
-import type { AssistantCitation } from "@t3tools/contracts/assistantCitations";
-import { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import { serializeAssistantCitation } from "@t3tools/shared/assistantCitations";
+import type { AssistantCitation } from "@456code/contracts/assistantCitations";
+import { EnvironmentId, MessageId, ThreadId } from "@456code/contracts/baseSchemas";
+import { serializeAssistantCitation } from "@456code/shared/assistantCitations";
 import {
   DEFAULT_RESOLVED_KEYBINDINGS,
   compileResolvedKeybindingsConfig,
   mergeWithDefaultKeybindings,
-} from "@t3tools/shared/keybindings";
+} from "@456code/shared/keybindings";
 import { describe, expect, it } from "vite-plus/test";
 
 import {

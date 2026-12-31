@@ -1,23 +1,23 @@
-import type { AuthMcpClientAccess } from "@t3tools/contracts/auth";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { AuthMcpClientAccess } from "@456code/contracts/auth";
+import type { EnvironmentId, ThreadId } from "@456code/contracts/baseSchemas";
 import type {
   OrchestrationV2LinkedSender,
   OrchestrationV2ThreadReference,
-} from "@t3tools/contracts/orchestrationV2";
-import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
+} from "@456code/contracts/orchestrationV2";
+import { OrchestratorMcpFailure } from "@456code/contracts/orchestratorMcp";
 import {
   McpCapabilityUnavailableError,
   PreviewAutomationUnavailableError,
-} from "@t3tools/contracts/previewAutomation";
-import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import type { ProviderInteractionMode, RuntimeMode } from "@t3tools/contracts/providerPolicy";
-import type { AgentFeedbackMode } from "@t3tools/contracts/settings";
+} from "@456code/contracts/previewAutomation";
+import type { ProviderInstanceId } from "@456code/contracts/providerInstance";
+import type { ProviderInteractionMode, RuntimeMode } from "@456code/contracts/providerPolicy";
+import type { AgentFeedbackMode } from "@456code/contracts/settings";
 import * as Context from "effect/Context";
 import type * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
-import type { McpToolExposureMode } from "@t3tools/provider-core/server/mcpSession";
-import { formatThreadLink, hostedThreadLink } from "@t3tools/shared/threadLinks";
+import type { McpToolExposureMode } from "@456code/provider-core/server/mcpSession";
+import { formatThreadLink, hostedThreadLink } from "@456code/shared/threadLinks";
 
 const ALL_MCP_CAPABILITIES = [
   "preview",
@@ -43,7 +43,7 @@ export interface McpClientCaller {
   readonly label: string;
   readonly access: AuthMcpClientAccess;
   /**
-   * Another T3 Code environment's peer link. What it starts here carries its
+   * Another 456code environment's peer link. What it starts here carries its
    * session as `linkOrigin`, and it changes only that work (`linkOrigin.ts`).
    */
   readonly linked?: boolean | undefined;
@@ -194,7 +194,7 @@ export const callerThread = (
   scope.thread === undefined ? scope.client?.senderThread : { threadId: scope.thread.threadId };
 
 /**
- * T3 Code renders `t3-thread://` links as thread chips. Other MCP clients cannot open them, so
+ * 456code renders `t3-thread://` links as thread chips. Other MCP clients cannot open them, so
  * they get the hosted link Copy thread copies, which opens the thread in either app or a browser.
  * A known `title` labels the chip for clients that cannot load this environment's threads.
  */
@@ -349,7 +349,7 @@ export const requireThreadMcpCapability = <const C extends "preview" | "device">
 const threadCallerRequired = (operation: string) =>
   new OrchestratorMcpFailure({
     code: "thread_credential_required",
-    message: `${operation} acts as the calling T3 thread, so it needs an agent running inside T3 Code. This MCP client signed in from outside a thread.`,
+    message: `${operation} acts as the calling T3 thread, so it needs an agent running inside 456code. This MCP client signed in from outside a thread.`,
   });
 
 export type McpThreadInvocationScope = McpInvocationScope & { readonly thread: McpThreadCaller };

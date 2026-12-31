@@ -1,5 +1,5 @@
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { HomeWidget } from "@t3tools/contracts/homeWidget";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
+import type { HomeWidget } from "@456code/contracts/homeWidget";
 import { msg } from "gt-i18n";
 import { Platform } from "nitro-ui-core";
 
@@ -23,10 +23,10 @@ export function addHomeWidgetToHomeScreen(
     m(msg("Add to Home Screen")),
     Platform.OS === "android"
       ? m(
-          msg`Touch and hold an empty spot on your Home Screen, tap Widgets, and add Custom Widget from T3 Code. Then choose “${{ title }}”.`,
+          msg`Touch and hold an empty spot on your Home Screen, tap Widgets, and add Custom Widget from 456code. Then choose “${{ title }}”.`,
         )
       : m(
-          msg`Touch and hold an empty spot on your Home Screen, tap Edit, then Add Widget. Search for T3 Code and add Custom Widget. Then touch and hold it, tap Edit Widget, and choose “${{ title }}”.`,
+          msg`Touch and hold an empty spot on your Home Screen, tap Edit, then Add Widget. Search for 456code and add Custom Widget. Then touch and hold it, tap Edit Widget, and choose “${{ title }}”.`,
         ),
     [{ title: m(msg("OK")), style: "cancel" }],
   );

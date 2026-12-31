@@ -1,4 +1,4 @@
-import { epubPreviewUrl } from "@t3tools/shared/filePreview";
+import { epubPreviewUrl } from "@456code/shared/filePreview";
 import { msg } from "gt-i18n";
 import { useState } from "react";
 import { Text, View } from "nitro-ui-renderer";

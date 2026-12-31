@@ -2,11 +2,11 @@ import {
   isAtomCommandInterrupted,
   runAtomCommand,
   squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
-import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
-import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+} from "@456code/client-runtime/state/runtime";
+import { errorDisplayMessage } from "@456code/client-runtime/errors";
+import { AuthOrchestrationOperateScope } from "@456code/contracts/auth";
+import type { EnvironmentId, ThreadId } from "@456code/contracts/baseSchemas";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
 
 import { scopedThreadKey } from "../lib/scopedEntities";
 import * as Dialog from "../components/ui/Dialog";

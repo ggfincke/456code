@@ -5,13 +5,13 @@ import {
   projectToolApprovals,
   revokeToolApprovalWrites,
   supportsSharedSettingsSync,
-} from "@t3tools/client-runtime/state/shared-settings";
-import { runAtomCommand, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { ThreadEnvMode, WorktreeSubmodules } from "@t3tools/contracts/environment";
-import { isManagedSettingPath } from "@t3tools/contracts/managedPolicy";
-import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
+} from "@456code/client-runtime/state/shared-settings";
+import { runAtomCommand, squashAtomCommandFailure } from "@456code/client-runtime/state/runtime";
+import { AuthSettingsWriteScope } from "@456code/contracts/auth";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
+import type { ThreadEnvMode, WorktreeSubmodules } from "@456code/contracts/environment";
+import { isManagedSettingPath } from "@456code/contracts/managedPolicy";
+import type { RuntimeMode } from "@456code/contracts/providerPolicy";
 import {
   type AgentFeedbackMode,
   type ProjectScopedServerSettingKey,
@@ -24,7 +24,7 @@ import {
   MAX_SIDEBAR_AUTO_SETTLE_AFTER_DAYS,
   MIN_SIDEBAR_AUTO_SETTLE_AFTER_DAYS,
   PROJECT_SCOPED_SERVER_SETTING_KEYS,
-} from "@t3tools/contracts/settings";
+} from "@456code/contracts/settings";
 import { msg, part, plural, type Msg } from "gt-i18n";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useNavigation, useRoute } from "nitro-ui-navigation";
@@ -1065,7 +1065,7 @@ const AGENT_FEEDBACK_CHOICES: ReadonlyArray<{
   {
     mode: "auto",
     title: msg("Automatic"),
-    description: msg("Agents also report T3 Code problems they hit on their own."),
+    description: msg("Agents also report 456code problems they hit on their own."),
   },
 ];
 

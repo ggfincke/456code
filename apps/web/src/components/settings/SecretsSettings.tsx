@@ -1,6 +1,6 @@
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { SecretProviderId } from "@t3tools/contracts/secretReference";
-import type { SecretProviderConfig } from "@t3tools/contracts/settings";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
+import type { SecretProviderId } from "@456code/contracts/secretReference";
+import type { SecretProviderConfig } from "@456code/contracts/settings";
 import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { T, useGT, useMessages, Var } from "gt-react";
@@ -25,7 +25,7 @@ import { secretProviderUses } from "./SecretsSettings.logic";
 import {
   classifyProviderEnvironmentAccess,
   resolveRemoteOperateAccess,
-} from "@t3tools/client-runtime/provider-instance-settings";
+} from "@456code/client-runtime/provider-instance-settings";
 import { useSettingsScope } from "./SettingsScopeContext";
 import { RedactedSensitiveText } from "./RedactedSensitiveText";
 import { useSearchableSetting } from "./settingsSearch";
@@ -54,7 +54,7 @@ export function SecretsSettingsPanel() {
         <SettingsSection {...setting("secret-providers")}>
           <p className="px-4 py-3 text-sm text-muted-foreground">
             <T>
-              Update T3 Code on <Var>{environment.label}</Var> to manage its secret providers.
+              Update 456code on <Var>{environment.label}</Var> to manage its secret providers.
             </T>
           </p>
         </SettingsSection>

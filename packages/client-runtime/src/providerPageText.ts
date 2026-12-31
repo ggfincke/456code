@@ -1,4 +1,4 @@
-import type { ServerProvider } from "@t3tools/contracts/server";
+import type { ServerProvider } from "@456code/contracts/server";
 import { type M, mSource, msg } from "gt-i18n";
 
 import {
@@ -47,7 +47,7 @@ export function providerPageStatus(
   const summary = getProviderInstanceSummary(provider, enabled, resolve);
   const text = summary.account ?? summary.headline;
   const dot = providerStatusTone(provider, enabled);
-  // The Account section offers the sign-in, and the install where T3 Code can do it.
+  // The Account section offers the sign-in, and the install where 456code can do it.
   if (
     state.kind !== "failed" ||
     provider === undefined ||

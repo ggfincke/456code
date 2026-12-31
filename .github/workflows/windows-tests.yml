@@ -49,7 +49,7 @@ jobs:
         run: |
           if [[ "$PACKAGE" =~ ^(apps|packages|infra)/[[:lower:][:digit:]-]+$ &&
             ! "$PACKAGE" =~ ^packages/(provider-pi|ssh)$ ]]; then
-            echo "args=--filter={./$PACKAGE}... --filter=@t3tools/shared... --filter=@t3tools/monorepo" >> "$GITHUB_OUTPUT"
+            echo "args=--filter={./$PACKAGE}... --filter=@456code/shared... --filter=@456code/monorepo" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Setup Vite+ and install
@@ -59,7 +59,7 @@ jobs:
 
       - name: Ensure Electron runtime is installed
         if: inputs.package == '' || inputs.package == 'apps/desktop'
-        run: vp run --filter "@t3tools/desktop" ensure:electron
+        run: vp run --filter "@456code/desktop" ensure:electron
 
       # `vp run ... test -- <files>` does not forward positional args to vitest,
       # so file-scoped runs call `vp test run` inside the package instead.
@@ -69,7 +69,7 @@ jobs:
           $package = '${{ inputs.package }}'
           $files = '${{ inputs.files }}'
           if ($package -eq '') {
-            vp run --parallel --concurrency-limit 4 --filter '!t3' --filter '!@t3tools/monorepo' test
+            vp run --parallel --concurrency-limit 4 --filter '!t3' --filter '!@456code/monorepo' test
           } elseif ($files -eq '') {
             vp run --filter "./$package" test
           } else {

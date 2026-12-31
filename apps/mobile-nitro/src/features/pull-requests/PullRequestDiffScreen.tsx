@@ -2,9 +2,9 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   pullRequestReviewKey,
   reviewDraftReplacement,
-} from "@t3tools/client-runtime/pull-request-review-drafts";
-import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
-import { isTestChangedFile } from "@t3tools/shared/changedFileKind";
+} from "@456code/client-runtime/pull-request-review-drafts";
+import { runAtomCommand } from "@456code/client-runtime/state/runtime";
+import { isTestChangedFile } from "@456code/shared/changedFileKind";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { msg } from "gt-i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -36,7 +36,7 @@ import {
   withoutTestFiles,
 } from "./pullRequestDiff.ts";
 import { PullRequestFilesScreen } from "./PullRequestFilesScreen.tsx";
-import { guideFocusedRows } from "@t3tools/client-runtime/review-guide-tour";
+import { guideFocusedRows } from "@456code/client-runtime/review-guide-tour";
 import { annotatePullRequestDiff, reviewPosition } from "./pullRequestDiffComments.ts";
 import { usePullRequestPermissions } from "./pullRequestPermissions.ts";
 

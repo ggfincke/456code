@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { formatAssistantCitationHref } from "@t3tools/shared/assistantCitations";
+import { formatAssistantCitationHref } from "@456code/shared/assistantCitations";
 
 import { userMessageMarkdown, withoutAssistantCitations } from "./userMessageText.ts";
 

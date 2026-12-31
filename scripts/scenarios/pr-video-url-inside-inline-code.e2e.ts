@@ -1,7 +1,7 @@
 /// <reference lib="dom" />
-import { ProjectSnapshot } from "@t3tools/contracts/project";
-import type { PullRequestDetail } from "@t3tools/contracts/pullRequest";
-import { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
+import { ProjectSnapshot } from "@456code/contracts/project";
+import type { PullRequestDetail } from "@456code/contracts/pullRequest";
+import { SourceControlProviderKind } from "@456code/contracts/sourceControl";
 import { expect } from "e2e";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";

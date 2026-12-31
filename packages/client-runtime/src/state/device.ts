@@ -1,5 +1,5 @@
-import type { DeviceToolVersions } from "@t3tools/contracts/device";
-import { WS_METHODS } from "@t3tools/contracts/rpc";
+import type { DeviceToolVersions } from "@456code/contracts/device";
+import { WS_METHODS } from "@456code/contracts/rpc";
 import * as Atom from "effect/reactivity/Atom";
 
 import type { EnvironmentRegistry } from "../connection/registry.ts";

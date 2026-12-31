@@ -1,4 +1,4 @@
-import type { ScheduledTaskWebhookFilter } from "@t3tools/contracts/scheduledTask";
+import type { ScheduledTaskWebhookFilter } from "@456code/contracts/scheduledTask";
 
 import {
   hasWebhookWildcard,

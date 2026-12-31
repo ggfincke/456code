@@ -1,11 +1,11 @@
 import {
   getPromptControlledTraits,
   getTraitSelectChange,
-} from "@t3tools/client-runtime/model-traits";
-import type { ManagedPolicySummary } from "@t3tools/contracts/managedPolicy";
-import type { ProviderOptionDescriptor } from "@t3tools/contracts/model";
-import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
+} from "@456code/client-runtime/model-traits";
+import type { ManagedPolicySummary } from "@456code/contracts/managedPolicy";
+import type { ProviderOptionDescriptor } from "@456code/contracts/model";
+import { ProviderInstanceId } from "@456code/contracts/providerInstance";
+import type { RuntimeMode } from "@456code/contracts/providerPolicy";
 import { describe, expect, it } from "vite-plus/test";
 
 import {

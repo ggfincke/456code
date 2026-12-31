@@ -1,17 +1,17 @@
-import { AuthRelayReadScope, AuthRelayWriteScope } from "@t3tools/contracts/auth";
+import { AuthRelayReadScope, AuthRelayWriteScope } from "@456code/contracts/auth";
 import {
   type EnvironmentConnectReachability,
   EnvironmentHttpApi,
   formatConnectReachable,
-} from "@t3tools/contracts/environmentHttp";
+} from "@456code/contracts/environmentHttp";
 import type {
   RelayClientInstallProgressEvent,
   RelayClientInstallProgressStage,
-} from "@t3tools/contracts/relayClient";
-import { RelayOkResponse } from "@t3tools/contracts/relay";
-import { isLocalLoopbackHost } from "@t3tools/shared/hostClassification";
-import * as RelayClient from "@t3tools/shared/relayClient";
-import { withRelayClientTracing } from "@t3tools/shared/relayTracing";
+} from "@456code/contracts/relayClient";
+import { RelayOkResponse } from "@456code/contracts/relay";
+import { isLocalLoopbackHost } from "@456code/shared/hostClassification";
+import * as RelayClient from "@456code/shared/relayClient";
+import { withRelayClientTracing } from "@456code/shared/relayTracing";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Config from "effect/Config";
@@ -677,7 +677,7 @@ const connectLinkCommand = Command.make("link", {
             ? "publish agent activity (no managed tunnel)"
             : "make this machine reachable";
           const next = Option.isSome(running)
-            ? `A T3 Code server is already running. Restart it to ${purpose}: run \`${yield* resolveHostCliHint("service restart", flags.baseDir)}\` for the background service, or stop the server and start it again.`
+            ? `A 456code server is already running. Restart it to ${purpose}: run \`${yield* resolveHostCliHint("service restart", flags.baseDir)}\` for the background service, or stop the server and start it again.`
             : flags.publishOnly
               ? `Start T3 to ${purpose}.`
               : `Start the server with \`${yield* resolveHostCliHint("serve", flags.baseDir)}\` to ${purpose}.`;
@@ -715,7 +715,7 @@ const mcpUrlCommand = Command.make("url", {
       if (Option.isNone(running)) {
         return yield* new CliError.UserError({
           cause: "server-not-running",
-          userMessage: `No running T3 Code server uses ${config.baseDir}. Start T3 Code, then retry.`,
+          userMessage: `No running 456code server uses ${config.baseDir}. Start 456code, then retry.`,
         });
       }
       const { origin, connectTunnel } = running.value;
@@ -731,7 +731,7 @@ const mcpUrlCommand = Command.make("url", {
           (cause) =>
             new CliError.UserError({
               cause,
-              userMessage: "Could not reach the running T3 Code server.",
+              userMessage: "Could not reach the running 456code server.",
             }),
         ),
       );

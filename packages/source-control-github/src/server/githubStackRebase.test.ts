@@ -5,8 +5,8 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 
-import * as SourceControlHost from "@t3tools/source-control-core/server/SourceControlHost";
-import * as TestSourceControlHost from "@t3tools/source-control-testing/TestSourceControlHost";
+import * as SourceControlHost from "@456code/source-control-core/server/SourceControlHost";
+import * as TestSourceControlHost from "@456code/source-control-testing/TestSourceControlHost";
 
 import * as GitHubAppAccess from "./GitHubAppAccess.ts";
 import { cascadeRebaseStack } from "./githubStackRebase.ts";
@@ -97,7 +97,7 @@ it.layer(layer)("cascadeRebaseStack", (it) => {
       const repo = yield* setup;
       const fs = yield* FileSystem.FileSystem;
       const home = yield* fs.makeTempDirectoryScoped({ prefix: "t3-cascade-signing-" });
-      // A signing program that always fails, like gpg with no key for T3 Code's identity.
+      // A signing program that always fails, like gpg with no key for 456code's identity.
       yield* fs.writeFileString(
         `${home}/gitconfig`,
         "[commit]\n\tgpgsign = true\n[gpg]\n\tprogram = false\n",

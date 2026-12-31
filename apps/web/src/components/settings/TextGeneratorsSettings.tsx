@@ -6,20 +6,20 @@ import {
   textGeneratorDisplayName,
   textGeneratorKeyNote,
   textGeneratorKeyProblem,
-} from "@t3tools/client-runtime/text-generators";
-import { secretForUrl } from "@t3tools/client-runtime/secret-request";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import type { SecretReference } from "@t3tools/contracts/secretReference";
-import type { ServerProvider } from "@t3tools/contracts/server";
+} from "@456code/client-runtime/text-generators";
+import { secretForUrl } from "@456code/client-runtime/secret-request";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
+import type { ProviderInstanceId } from "@456code/contracts/providerInstance";
+import type { SecretReference } from "@456code/contracts/secretReference";
+import type { ServerProvider } from "@456code/contracts/server";
 import {
   TextGeneratorConfig,
   type TextGeneratorModel,
   type TextGeneratorUpdate,
-} from "@t3tools/contracts/settings";
-import { isSecretReference } from "@t3tools/contracts/settingsSecretValue";
-import { pickModelSelection } from "@t3tools/shared/model";
-import { foldSearchText } from "@t3tools/shared/path";
+} from "@456code/contracts/settings";
+import { isSecretReference } from "@456code/contracts/settingsSecretValue";
+import { pickModelSelection } from "@456code/shared/model";
+import { foldSearchText } from "@456code/shared/path";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { formatEnvironmentQueryError } from "~/state/query";
 import * as Option from "effect/Option";

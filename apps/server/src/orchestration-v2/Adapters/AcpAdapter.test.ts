@@ -3,26 +3,26 @@ import * as NodeHttp from "node:http";
 import * as NodePath from "node:path";
 
 import { assert, describe, it } from "@effect/vitest";
-import { McpServerName } from "@t3tools/contracts/agentTools";
+import { McpServerName } from "@456code/contracts/agentTools";
 import {
   CheckpointId,
   EnvironmentId,
   ProviderSessionId,
   ThreadId,
-} from "@t3tools/contracts/baseSchemas";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+} from "@456code/contracts/baseSchemas";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
 import type {
   OrchestrationV2ProviderThread,
   OrchestrationV2TurnItem,
   OrchestrationV2UserInputQuestion,
-} from "@t3tools/contracts/orchestrationV2";
-import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import type { ProviderUserInputAnswers, RuntimeMode } from "@t3tools/contracts/providerPolicy";
+} from "@456code/contracts/orchestrationV2";
+import { ProviderDriverKind, ProviderInstanceId } from "@456code/contracts/providerInstance";
+import type { ProviderUserInputAnswers, RuntimeMode } from "@456code/contracts/providerPolicy";
 import {
   ACP_EMPTY_OPTION_VALUE,
   ACP_LITERAL_EMPTY_OPTION_VALUE,
-} from "@t3tools/provider-acp/server/sessionConfig";
-import type * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
+} from "@456code/provider-acp/server/sessionConfig";
+import type * as AcpSessionRuntime from "@456code/provider-acp/server/AcpSessionRuntime";
 import {
   AcpProviderCapabilities,
   type AcpAdapterExtensionContext,
@@ -33,7 +33,7 @@ import {
   acpScopedNativeId,
   acpToolCallDiffPatch,
   makeAcpAdapter,
-} from "@t3tools/provider-acp/server/adapter";
+} from "@456code/provider-acp/server/adapter";
 import {
   acpRequestError,
   acpTransportError,
@@ -42,7 +42,7 @@ import {
   type FakeAcpRuntimeAttachment,
   type FakeAcpRuntimeController,
   type FakeAcpRuntimeOptions,
-} from "@t3tools/provider-acp/testing";
+} from "@456code/provider-acp/testing";
 import {
   acpRegistryPromptFailure,
   extractCopilotSubagentUpdate,
@@ -51,17 +51,17 @@ import {
   normalizeDevinSessionUpdate,
   normalizeDevinToolCall,
   registerMistralVibeAcpExtensions,
-} from "@t3tools/provider-acp-registry/testing";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
-import { t3AcpPromptWithInstructions } from "@t3tools/provider-core/server/orchestrationInstructions";
-import { buildRuntimeInstructions } from "@t3tools/provider-core/server/runtimeInstructions";
-import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
-import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
-import type * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
-import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
-import * as AdapterHarness from "@t3tools/provider-testing/adapterHarness";
-import { resolveSelfInvocation } from "@t3tools/shared/nodeRuntime";
-import { SpawnExecutableResolution } from "@t3tools/shared/shell";
+} from "@456code/provider-acp-registry/testing";
+import * as IdAllocator from "@456code/provider-core/server/IdAllocator";
+import { t3AcpPromptWithInstructions } from "@456code/provider-core/server/orchestrationInstructions";
+import { buildRuntimeInstructions } from "@456code/provider-core/server/runtimeInstructions";
+import * as McpProviderSessions from "@456code/provider-core/server/McpProviderSessions";
+import * as ProviderAdapter from "@456code/provider-core/server/ProviderAdapter";
+import type * as ProviderContinuationRequests from "@456code/provider-core/server/ProviderContinuationRequests";
+import * as ProviderHost from "@456code/provider-core/server/ProviderHost";
+import * as AdapterHarness from "@456code/provider-testing/adapterHarness";
+import { resolveSelfInvocation } from "@456code/shared/nodeRuntime";
+import { SpawnExecutableResolution } from "@456code/shared/shell";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
@@ -728,7 +728,7 @@ describe("AcpAdapter", () => {
       assert.equal(t2.terminal.status, "completed");
       assert.deepEqual(promptRuntimes, [1, 2], "the next turn runs on a fresh runtime");
       assert.include(promptTexts[1] ?? "", "<runtime_info>");
-      assert.include(promptTexts[1] ?? "", "T3 Code interaction mode: Default");
+      assert.include(promptTexts[1] ?? "", "456code interaction mode: Default");
       assert.equal(watchedSessions.length, 2);
       assert.equal(watchedSessions[0], watchedSessions[1]);
 
@@ -1044,9 +1044,9 @@ describe("AcpAdapter", () => {
 
         const firstDef = yield* runTurn("/src/app.ts crashes on startup.");
         assert.equal(firstDef.textBlockCount, 2);
-        assert.include(firstDef.prompt, "T3 Code interaction mode: Default");
-        assert.notInclude(firstDef.prompt, "## T3 Code browser");
-        assert.include(firstDef.prompt, "T3 Code orchestration");
+        assert.include(firstDef.prompt, "456code interaction mode: Default");
+        assert.notInclude(firstDef.prompt, "## 456code browser");
+        assert.include(firstDef.prompt, "456code orchestration");
         assert.include(firstDef.prompt, "<runtime_info>");
         assert.equal(firstDef.configWriteCount, 0);
 
@@ -1057,7 +1057,7 @@ describe("AcpAdapter", () => {
         const firstPlan = yield* runTurn("Plan this change.", {
           runtimePolicy: { interactionMode: "plan" },
         });
-        assert.include(firstPlan.prompt, "T3 Code interaction mode: Plan");
+        assert.include(firstPlan.prompt, "456code interaction mode: Plan");
         assert.deepEqual(firstPlan.modeSets, [planModeId]);
         assert.include(
           (yield* runTurn("Continue planning.", { runtimePolicy: { interactionMode: "plan" } }))
@@ -1068,7 +1068,7 @@ describe("AcpAdapter", () => {
         const restored = yield* runTurn("Implement the change.", {
           runtimePolicy: { interactionMode: "default" },
         });
-        assert.include(restored.prompt, "T3 Code interaction mode: Default");
+        assert.include(restored.prompt, "456code interaction mode: Default");
         assert.deepEqual(restored.modeSets, [buildModeId]);
 
         const switched = yield* runTurn("Switch models.", {
@@ -1084,9 +1084,9 @@ describe("AcpAdapter", () => {
     request: string,
   ) => {
     const text = blocks[0]?.text ?? "";
-    assert.include(text, "T3 Code interaction mode: Default");
-    assert.include(text, "## T3 Code browser");
-    assert.include(text, "T3 Code orchestration");
+    assert.include(text, "456code interaction mode: Default");
+    assert.include(text, "## 456code browser");
+    assert.include(text, "456code orchestration");
     assert.include(text, `<user_request>\n${request}\n</user_request>`);
     assert.include(blocks[1]?.text ?? "", "<runtime_info>");
   };
@@ -2588,7 +2588,7 @@ describe("AcpAdapter", () => {
             ),
           Array.from({ length: noticed }, () => ({
             message:
-              "MCP servers skipped: linear, sentry\n\nThis agent does not accept MCP servers that connect over HTTP, so T3 Code left them out of this session. Local command servers and signed-in servers routed through the MCP gateway still work.",
+              "MCP servers skipped: linear, sentry\n\nThis agent does not accept MCP servers that connect over HTTP, so 456code left them out of this session. Local command servers and signed-in servers routed through the MCP gateway still work.",
             level: "warning" as const,
           })),
         );
@@ -2811,9 +2811,9 @@ describe("AcpAdapter", () => {
                 rawInput: { variant: "WebFetch", url: "https://t3.codes" },
                 rawOutput: {
                   type: "WebFetch",
-                  Content: { url: "https://t3.codes", content: "T3 Code page" },
+                  Content: { url: "https://t3.codes", content: "456code page" },
                 },
-                content: [{ type: "content", content: { type: "text", text: "T3 Code page" } }],
+                content: [{ type: "content", content: { type: "text", text: "456code page" } }],
               }),
               u.done("antigravity-shell", {
                 title: "run_command",
@@ -3015,7 +3015,7 @@ describe("AcpAdapter", () => {
         (c) => c.type === "web_search" && c.nativeItemRef?.nativeId?.endsWith("grok-web-fetch"),
       );
       assert.deepEqual(fetchItem?.type === "web_search" ? fetchItem.results : null, [
-        { url: "https://t3.codes", snippet: "T3 Code page" },
+        { url: "https://t3.codes", snippet: "456code page" },
       ]);
       assert.equal(fetchItem?.title, "Fetch: https://t3.codes");
 

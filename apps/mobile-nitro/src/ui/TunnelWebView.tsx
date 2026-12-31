@@ -3,7 +3,7 @@ import {
   type TunnelLoadError,
   type TunnelNavigation,
 } from "app-t3uikit";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
 import { type Ref, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { registerView, type SharedViewProps, viewPropsSetters } from "nitro-ui-renderer";
 
@@ -56,7 +56,7 @@ export interface TunnelLoadFailure {
   readonly debug: string;
   /**
    * Whether the environment itself was out of reach (`environment`), answered that nothing
-   * listens on the port (`port`), or runs a T3 Code server without the tunnel (`outdated`).
+   * listens on the port (`port`), or runs a 456code server without the tunnel (`outdated`).
    */
   readonly cause: TunnelFailureCause | undefined;
 }

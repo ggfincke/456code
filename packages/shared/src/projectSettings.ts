@@ -4,10 +4,10 @@ import type {
   McpServerConfig,
   McpServerProjectOverrides,
   McpServers,
-} from "@t3tools/contracts/agentTools";
-import type { ProjectId } from "@t3tools/contracts/baseSchemas";
-import type { ThreadEnvMode } from "@t3tools/contracts/environment";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+} from "@456code/contracts/agentTools";
+import type { ProjectId } from "@456code/contracts/baseSchemas";
+import type { ThreadEnvMode } from "@456code/contracts/environment";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
 import {
   PROJECT_SCOPED_SERVER_SETTING_KEYS,
   resolveProjectProviderInstanceEnabled,
@@ -16,13 +16,13 @@ import {
   type ProjectSettingsOverrides,
   type ServerSettings,
   type WorktreeCleanupRules,
-} from "@t3tools/contracts/settings";
+} from "@456code/contracts/settings";
 import {
   PROJECT_FILE_BACKED_SETTINGS,
   type ProjectFileBackedSettingKey,
   type ResolvedServerSettings,
   type T3ProjectFile,
-} from "@t3tools/contracts/t3ProjectFile";
+} from "@456code/contracts/t3ProjectFile";
 import { readCustomModelEntries } from "./model.ts";
 import { isWindowsAbsolutePath, normalizeProjectPathForComparison } from "./path.ts";
 import { fallbackTextGenerationModelSelection } from "./serverSettings.ts";

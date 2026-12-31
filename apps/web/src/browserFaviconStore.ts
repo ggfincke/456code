@@ -3,9 +3,9 @@ import {
   scopedProjectKey,
   scopedThreadKey,
   scopeProjectRef,
-} from "@t3tools/client-runtime/environment";
-import type { ScopedProjectRef, ScopedThreadRef } from "@t3tools/contracts/environment";
-import type { DesktopPreviewFavicon } from "@t3tools/contracts/ipc";
+} from "@456code/client-runtime/environment";
+import type { ScopedProjectRef, ScopedThreadRef } from "@456code/contracts/environment";
+import type { DesktopPreviewFavicon } from "@456code/contracts/ipc";
 import * as Option from "effect/Option";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";

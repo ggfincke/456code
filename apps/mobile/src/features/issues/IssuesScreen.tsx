@@ -11,17 +11,17 @@ import {
   createIssuePageRereader,
   type EnvironmentIssueEntry,
   type HeldIssuePage,
-} from "@t3tools/client-runtime/issue-list";
-import { issueTrackerDetailText } from "@t3tools/client-runtime/state/issue-trackers";
-import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+} from "@456code/client-runtime/issue-list";
+import { issueTrackerDetailText } from "@456code/client-runtime/state/issue-trackers";
+import { squashAtomCommandFailure } from "@456code/client-runtime/state/runtime";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
 import type {
   IssueInvolvement,
   IssueListCursors,
   IssueListInput,
   IssueListSort,
   IssueListState,
-} from "@t3tools/contracts/issue";
+} from "@456code/contracts/issue";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import { msg, useGT, useMessages, type Msg } from "gt-react-native";
@@ -637,7 +637,7 @@ export function IssuesScreen(
                         : capable.length > 0
                           ? gt`Reconnect to load issues.`
                           : environments.length > 0
-                            ? gt`Update the environment's T3 Code server to browse issues.`
+                            ? gt`Update the environment's 456code server to browse issues.`
                             : gt`Add an environment in Settings to browse its issues.`)
                 }
                 variant="plain"

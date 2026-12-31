@@ -5,15 +5,15 @@ import {
   type SpeechSynthesisCatalog,
   type SpeechSynthesisModelInstall,
   type SpeechSynthesisRequest,
-} from "@t3tools/contracts/readAloud";
+} from "@456code/contracts/readAloud";
 import {
   AUDIO_CPP_ESPEAK_DATA,
   AUDIO_CPP_VERSION,
   audioCppRuntime,
   type AudioCppRuntime,
-} from "@t3tools/audio-cpp";
-import { cliArchiveTarCommand } from "@t3tools/shared/cliRelease";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+} from "@456code/audio-cpp";
+import { cliArchiveTarCommand } from "@456code/shared/cliRelease";
+import * as HostProcess from "@456code/shared/HostProcess";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";

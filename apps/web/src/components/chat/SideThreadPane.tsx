@@ -1,23 +1,23 @@
 import { useAtomValue } from "@effect/atom-react";
-import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { sideThreadKindOf } from "@t3tools/client-runtime/side-thread";
-import { formatSubagentDisplayTitle } from "@t3tools/client-runtime/state/subagent-display";
-import { selectLatestSubagentsByChildThread } from "@t3tools/client-runtime/state/thread-relationships";
+import { scopedThreadKey, scopeThreadRef } from "@456code/client-runtime/environment";
+import { thrownErrorMessage } from "@456code/client-runtime/errors";
+import { sideThreadKindOf } from "@456code/client-runtime/side-thread";
+import { formatSubagentDisplayTitle } from "@456code/client-runtime/state/subagent-display";
+import { selectLatestSubagentsByChildThread } from "@456code/client-runtime/state/thread-relationships";
 import {
   normalizeSubagentStatus,
   reconcileProjectedSubagentWithShell,
-} from "@t3tools/client-runtime/state/thread-subagents";
+} from "@456code/client-runtime/state/thread-subagents";
 import {
   isAtomCommandInterrupted,
   settlePromise,
   squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
-import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import { isOrchestrationV2WorkActive } from "@t3tools/contracts/orchestrationV2";
-import { threadContextRecord } from "@t3tools/shared/composerContextReferences";
-import { deriveSubagentElapsedMs } from "@t3tools/shared/orchestrationTiming";
+} from "@456code/client-runtime/state/runtime";
+import { AuthOrchestrationOperateScope } from "@456code/contracts/auth";
+import type { ScopedThreadRef } from "@456code/contracts/environment";
+import { isOrchestrationV2WorkActive } from "@456code/contracts/orchestrationV2";
+import { threadContextRecord } from "@456code/shared/composerContextReferences";
+import { deriveSubagentElapsedMs } from "@456code/shared/orchestrationTiming";
 import { T, useGT, useMessages } from "gt-react";
 import { ArrowLeftIcon, ArrowUpRightIcon, SquareIcon, Trash2Icon, XIcon } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";

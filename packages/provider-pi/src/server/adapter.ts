@@ -1,20 +1,20 @@
-import { imageMimeTypeFromBytes } from "@t3tools/shared/image";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import { imageMimeTypeFromBytes } from "@456code/shared/image";
+import * as HostProcess from "@456code/shared/HostProcess";
 import * as NodeUtil from "node:util";
 import {
   trackAgentProcess,
   AgentScope,
   createScopeStopper,
   exitSignalFromCause,
-} from "@t3tools/shared/AgentScope";
-import { getModelSelectionStringOptionValue } from "@t3tools/shared/model";
-import { commandDescription } from "@t3tools/shared/toolActivity";
-import { readToolOutputImage } from "@t3tools/shared/toolOutput";
-import { viewedImagePreviewPath } from "@t3tools/shared/mediaPreview";
+} from "@456code/shared/AgentScope";
+import { getModelSelectionStringOptionValue } from "@456code/shared/model";
+import { commandDescription } from "@456code/shared/toolActivity";
+import { readToolOutputImage } from "@456code/shared/toolOutput";
+import { viewedImagePreviewPath } from "@456code/shared/mediaPreview";
 import * as Predicate from "effect/Predicate";
-import type { MessageId } from "@t3tools/contracts/baseSchemas";
-import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { MessageId } from "@456code/contracts/baseSchemas";
+import type { ChatAttachment } from "@456code/contracts/chatAttachment";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
 import type {
   OrchestrationV2ExecutionNode,
   OrchestrationV2ProviderFailure,
@@ -28,10 +28,10 @@ import type {
   OrchestrationV2TurnItem,
   OrchestrationV2UserInputQuestion,
   OrchestrationV2ProviderTurnTokenUsage,
-} from "@t3tools/contracts/orchestrationV2";
-import { ProviderDriverKind, type ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import type { ProviderApprovalDecision } from "@t3tools/contracts/providerPolicy";
-import type { TurnTokenUsage } from "@t3tools/contracts/providerRuntime";
+} from "@456code/contracts/orchestrationV2";
+import { ProviderDriverKind, type ProviderInstanceId } from "@456code/contracts/providerInstance";
+import type { ProviderApprovalDecision } from "@456code/contracts/providerPolicy";
+import type { TurnTokenUsage } from "@456code/contracts/providerRuntime";
 import type { PiSettings } from "../settings.ts";
 import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
@@ -50,36 +50,36 @@ import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
-import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
+import * as ProviderHost from "@456code/provider-core/server/ProviderHost";
 import {
   canSuggestPrompt,
   makeLatestPromptSampler,
   offerablePromptSuggestion,
   promptSuggestionSource,
   PROMPT_SUGGESTION_INSTRUCTION,
-} from "@t3tools/provider-core/server/promptSuggestion";
-import { providerMessageTextWithAttachmentPaths } from "@t3tools/provider-core/server/attachmentPrompt";
+} from "@456code/provider-core/server/promptSuggestion";
+import { providerMessageTextWithAttachmentPaths } from "@456code/provider-core/server/attachmentPrompt";
 import {
   extractStreamedToolField,
   mcpToolPresentation,
   STREAMED_TOOL_JSON_SCAN_LIMIT,
-} from "@t3tools/provider-core/server/mcpToolPresentation";
-import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
+} from "@456code/provider-core/server/mcpToolPresentation";
+import * as McpProviderSessions from "@456code/provider-core/server/McpProviderSessions";
 import { parsePiCompactCommand, type PiCompactCommand } from "./commands.ts";
-import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
-import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
-import * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
+import { mergeProviderInstanceEnvironment } from "@456code/provider-core/server/instanceEnvironment";
+import * as IdAllocator from "@456code/provider-core/server/IdAllocator";
+import * as ProviderAdapter from "@456code/provider-core/server/ProviderAdapter";
+import * as ProviderContinuationRequests from "@456code/provider-core/server/ProviderContinuationRequests";
 import {
   ProviderAdapterDriverCreateError,
   type ProviderAdapterDriver,
   type ProviderAdapterDriverCreateInput,
-} from "@t3tools/provider-core/server/adapterDriver";
+} from "@456code/provider-core/server/adapterDriver";
 import {
   makeProviderFailure,
   makeProviderRetryTurnItem,
-} from "@t3tools/provider-core/server/failure";
-import { turnScopedSelectionTransition } from "@t3tools/provider-core/server/selectionTransition";
+} from "@456code/provider-core/server/failure";
+import { turnScopedSelectionTransition } from "@456code/provider-core/server/selectionTransition";
 import {
   findReportedPiModel,
   makePiRpcConnection,
@@ -3373,7 +3373,7 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
             const disposition = recordString(result, "disposition");
             if (disposition !== undefined && disposition !== "handled") {
               return yield* protocolError(
-                "T3 Code's Pi extension did not take the prepared compaction",
+                "456code's Pi extension did not take the prepared compaction",
               );
             }
             if (payload === undefined) preparedMayBeInstalled = false;
@@ -4178,7 +4178,7 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
           // Pi before 0.99 acknowledges a handled extension command without a disposition.
           const disposition = recordString(result, "disposition");
           if (disposition !== undefined && disposition !== "handled") {
-            return yield* protocolError("T3 Code's Pi extension did not apply the service tier");
+            return yield* protocolError("456code's Pi extension did not apply the service tier");
           }
           serviceTierMayBeSet = serviceTier !== null;
         }

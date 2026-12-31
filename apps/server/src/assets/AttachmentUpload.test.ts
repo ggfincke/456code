@@ -7,7 +7,7 @@ import { describe, expect, it } from "@effect/vitest";
 import {
   ChatAttachmentId,
   PROVIDER_SEND_TURN_MAX_FILE_BYTES,
-} from "@t3tools/contracts/chatAttachment";
+} from "@456code/contracts/chatAttachment";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";

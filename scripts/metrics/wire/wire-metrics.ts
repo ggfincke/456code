@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-// Runs and compares T3 Code's bidirectional server wire transfer benchmark and client wire
+// Runs and compares 456code's bidirectional server wire transfer benchmark and client wire
 // efficiency suite. See docs/internals/16_performance-regressions.md.
 
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { fromJsonStringPretty } from "@t3tools/shared/schemaJson";
+import { fromJsonStringPretty } from "@456code/shared/schemaJson";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -257,7 +257,7 @@ const summaryCommand = Command.make(
 
 const wireMetricsCommand = Command.make("wire-metrics").pipe(
   Command.withDescription(
-    `Measure and compare T3 Code wire bytes (RX + TX) and client wire efficiency.
+    `Measure and compare 456code wire bytes (RX + TX) and client wire efficiency.
 
 Examples:
   vp run report:wire run --out /tmp/wire-before.json

@@ -5,9 +5,9 @@ import {
   ATTACHMENT_UPLOAD_URL_TTL_MS,
   AttachmentUploadSigningKeyError,
   type AttachmentCreateUploadUrlInput,
-} from "@t3tools/contracts/assets";
-import { PROVIDER_SEND_TURN_MAX_FILE_BYTES } from "@t3tools/contracts/chatAttachment";
-import { isSvgAttachment } from "@t3tools/shared/image";
+} from "@456code/contracts/assets";
+import { PROVIDER_SEND_TURN_MAX_FILE_BYTES } from "@456code/contracts/chatAttachment";
+import { isSvgAttachment } from "@456code/shared/image";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";

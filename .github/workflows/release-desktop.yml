@@ -308,7 +308,7 @@ jobs:
       - name: Setup dependencies
         uses: ./.github/actions/setup-ci-deps
         with:
-          install-args: --filter=@t3tools/desktop... --filter=t3... --filter=@t3tools/scripts...
+          install-args: --filter=@456code/desktop... --filter=t3... --filter=@456code/scripts...
           # On the Macs a save takes about 34s and a later hit wins back about 8s.
           save-pnpm-store: ${{ inputs.platform != 'mac' }}
         env:
@@ -1041,7 +1041,7 @@ jobs:
           function Get-Signer($path) {
             try { [Security.Cryptography.X509Certificates.X509Certificate]::CreateFromSignedFile($path).Subject } catch { 'none' }
           }
-          $publisher = Get-Signer (Get-ChildItem -LiteralPath $app -Filter 'T3 Code*.exe').FullName
+          $publisher = Get-Signer (Get-ChildItem -LiteralPath $app -Filter '456code*.exe').FullName
           $bad = @($files | ForEach-Object {
             $signature = Get-AuthenticodeSignature -LiteralPath $_.FullName
             $signer = Get-Signer $_.FullName

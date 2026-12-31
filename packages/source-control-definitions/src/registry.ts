@@ -1,15 +1,15 @@
-import * as AzureDevOps from "@t3tools/source-control-azure-devops/shared/definition";
-import * as Bitbucket from "@t3tools/source-control-bitbucket/shared/definition";
-import * as BitbucketDataCenter from "@t3tools/source-control-bitbucket-data-center/shared/definition";
-import { makeSourceControlDefinitionRegistry } from "@t3tools/source-control-core/shared/definition";
-import * as CursorOrigin from "@t3tools/source-control-cursor-origin/shared/definition";
-import * as Forgejo from "@t3tools/source-control-forgejo/shared/definition";
-import * as GitCafe from "@t3tools/source-control-gitcafe/shared/definition";
-import * as GitHub from "@t3tools/source-control-github/shared/definition";
-import * as GitLab from "@t3tools/source-control-gitlab/shared/definition";
-import * as TanStackSource from "@t3tools/source-control-tanstack-source/shared/definition";
+import * as AzureDevOps from "@456code/source-control-azure-devops/shared/definition";
+import * as Bitbucket from "@456code/source-control-bitbucket/shared/definition";
+import * as BitbucketDataCenter from "@456code/source-control-bitbucket-data-center/shared/definition";
+import { makeSourceControlDefinitionRegistry } from "@456code/source-control-core/shared/definition";
+import * as CursorOrigin from "@456code/source-control-cursor-origin/shared/definition";
+import * as Forgejo from "@456code/source-control-forgejo/shared/definition";
+import * as GitCafe from "@456code/source-control-gitcafe/shared/definition";
+import * as GitHub from "@456code/source-control-github/shared/definition";
+import * as GitLab from "@456code/source-control-gitlab/shared/definition";
+import * as TanStackSource from "@456code/source-control-tanstack-source/shared/definition";
 
-export { canonicalizePullRequestUrl as canonicalizeGitCafePullRequestUrl } from "@t3tools/source-control-gitcafe/shared/definition";
+export { canonicalizePullRequestUrl as canonicalizeGitCafePullRequestUrl } from "@456code/source-control-gitcafe/shared/definition";
 
 /**
  * GitHub comes first as the client default for unknown hosts. GitCafe, TanStack Source and Origin

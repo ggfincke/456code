@@ -1,6 +1,6 @@
-import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import { DEFAULT_READ_ALOUD_SETTINGS } from "@t3tools/contracts/readAloud";
-import { readAloudText } from "@t3tools/shared/read-aloud";
+import { EnvironmentId, ThreadId } from "@456code/contracts/baseSchemas";
+import { DEFAULT_READ_ALOUD_SETTINGS } from "@456code/contracts/readAloud";
+import { readAloudText } from "@456code/shared/read-aloud";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { type ReactElement } from "react";
 import { createPortal } from "react-dom";
@@ -12,7 +12,7 @@ import "../index.css";
 
 import { filesystemEnvironment } from "../state/filesystem";
 import { hostRightPanel, useRightPanelStore } from "../rightPanelStore";
-import { setMarkdownTaskChecked } from "@t3tools/shared/markdownTaskEdits";
+import { setMarkdownTaskChecked } from "@456code/shared/markdownTaskEdits";
 import { HostImageUrlContext } from "./chat/hostImageUrl";
 import { markdownTree } from "../markdown/wordsHast";
 
@@ -23,7 +23,7 @@ const { workspaceSearch, filesystemMetadata } = vi.hoisted(() => ({
 const parsedSources = vi.hoisted(() => [] as string[]);
 const resolvedFaviconUrls = vi.hoisted(() => new Set<string>());
 const nativeFileDrag = vi.hoisted(() => ({ enabled: false }));
-vi.mock(import("@t3tools/shared/favicon"), async (original) => {
+vi.mock(import("@456code/shared/favicon"), async (original) => {
   const actual = await original();
   return {
     ...actual,
@@ -57,7 +57,7 @@ vi.mock(import("../markdown/wordsHast"), async (original) => {
 });
 
 const modelMentionScans = vi.hoisted(() => ({ count: 0 }));
-vi.mock(import("@t3tools/client-runtime/composer-model-mentions"), async (original) => {
+vi.mock(import("@456code/client-runtime/composer-model-mentions"), async (original) => {
   const actual = await original();
   return {
     ...actual,
@@ -115,7 +115,7 @@ vi.mock(import("../state/server"), async (original) => {
   };
 });
 vi.mock(import("../state/session"), async (original) => {
-  const { AuthStandardClientScopes } = await import("@t3tools/contracts/auth");
+  const { AuthStandardClientScopes } = await import("@456code/contracts/auth");
   const granted = new Set<string>(AuthStandardClientScopes);
   const hasScope = (environmentId: unknown, scope: string) =>
     environmentId !== null && granted.has(scope);
@@ -215,7 +215,7 @@ const readAloudMath = vi.hoisted(() => ({
   words: undefined as ((tex: string) => string | undefined) | undefined,
 }));
 vi.mock(import("../speech/readAloud"), async () => {
-  const { createReadAloudController } = await import("@t3tools/client-runtime/read-aloud");
+  const { createReadAloudController } = await import("@456code/client-runtime/read-aloud");
   return {
     warmReadAloud: () => {},
     readAloudController: createReadAloudController(
@@ -249,7 +249,7 @@ import {
   serializeTableElementForChat,
   serializeTableElementToCsv,
   serializeTableElementToHtml,
-} from "@t3tools/shared/markdownClipboard";
+} from "@456code/shared/markdownClipboard";
 import { readAloudController } from "../speech/readAloud";
 import {
   jumpReadAloudOnClick,

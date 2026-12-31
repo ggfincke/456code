@@ -1,4 +1,4 @@
-import { EDITORS, EditorId, REMOTE_CAPABLE_EDITOR_IDS } from "@t3tools/contracts/editor";
+import { EDITORS, EditorId, REMOTE_CAPABLE_EDITOR_IDS } from "@456code/contracts/editor";
 import {
   ContextMenuItemSchema,
   ContextMenuSource,
@@ -12,12 +12,12 @@ import {
   SystemSettingsPaneSchema,
   type DesktopEnvironmentBootstrap,
   type PickedThemeFile,
-} from "@t3tools/contracts/ipc";
-import { DatabaseMigrationProgress } from "@t3tools/contracts/server";
-import { PROJECT_FAVICON_EXTENSIONS } from "@t3tools/shared/projectFavicon";
-import { resolveEditorCommand } from "@t3tools/shared/editor";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import { isRelayTracingEnabled } from "@t3tools/shared/otelEnvironment";
+} from "@456code/contracts/ipc";
+import { DatabaseMigrationProgress } from "@456code/contracts/server";
+import { PROJECT_FAVICON_EXTENSIONS } from "@456code/shared/projectFavicon";
+import { resolveEditorCommand } from "@456code/shared/editor";
+import * as HostProcess from "@456code/shared/HostProcess";
+import { isRelayTracingEnabled } from "@456code/shared/otelEnvironment";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Effect from "effect/Effect";

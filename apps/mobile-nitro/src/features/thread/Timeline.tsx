@@ -1,33 +1,33 @@
 import { useAtomValue } from "@effect/atom-react";
-import { toServerClock } from "@t3tools/client-runtime/clock";
-import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
+import { toServerClock } from "@456code/client-runtime/clock";
+import { errorDisplayMessage } from "@456code/client-runtime/errors";
 import {
   isAtomCommandInterrupted,
   runAtomCommand,
   squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
-import { voiceMessageDuration } from "@t3tools/shared/speech";
-import { formatMessageTimestamp } from "@t3tools/shared/messageTimestamp";
-import { commandNotificationLabel } from "@t3tools/shared/toolActivity";
-import { notificationChildThreadId } from "@t3tools/client-runtime/state/thread-execution";
+} from "@456code/client-runtime/state/runtime";
+import { voiceMessageDuration } from "@456code/shared/speech";
+import { formatMessageTimestamp } from "@456code/shared/messageTimestamp";
+import { commandNotificationLabel } from "@456code/shared/toolActivity";
+import { notificationChildThreadId } from "@456code/client-runtime/state/thread-execution";
 import {
   type SubagentThreadTarget,
   subagentThreadTarget,
-} from "@t3tools/client-runtime/state/thread-subagents";
+} from "@456code/client-runtime/state/thread-subagents";
 import {
   resolveUserMessageFileCards,
   resolveUserMessageDelivery,
   resolveUserMessagePresentation,
   splitUserMessageFileQuotes,
   withoutVoiceReferences,
-} from "@t3tools/client-runtime/user-message";
+} from "@456code/client-runtime/user-message";
 import {
   isJsonToolText,
   threadReadTarget,
   toolCallLines,
   turnItemDetailRevision,
   turnItemOutputText,
-} from "@t3tools/client-runtime/work-log/item-detail";
+} from "@456code/client-runtime/work-log/item-detail";
 import {
   formatItemFullDetail,
   formatLiveThoughtPreview,
@@ -37,34 +37,34 @@ import {
   type ThreadFeedEntry,
   type WorkRowCopyRequest,
   workEntryRowLabel,
-} from "@t3tools/client-runtime/work-log/thread-feed";
+} from "@456code/client-runtime/work-log/thread-feed";
 import {
   getQuestionAnswerHistory,
   userInputRequestQuestions,
-} from "@t3tools/client-runtime/work-log/user-input";
+} from "@456code/client-runtime/work-log/user-input";
 import {
   resolveWorkEntryToolPresentation,
   type ToolGroupSummaryKind,
   toolGroupAction,
-} from "@t3tools/client-runtime/work-log/presentation";
-import type { AssistantCitation } from "@t3tools/contracts/assistantCitations";
-import { type EnvironmentId, type RunId, MessageId } from "@t3tools/contracts/baseSchemas";
-import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
-import type { ReviewCommentContextRecord } from "@t3tools/contracts/composerContext";
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import type { ThreadGuestMessage } from "@t3tools/contracts/guestShare";
-import type { OrchestrationV2ProjectedTurnItem } from "@t3tools/contracts/orchestrationV2";
-import { isThreadMoveMessage } from "@t3tools/contracts/orchestratorMcp";
+} from "@456code/client-runtime/work-log/presentation";
+import type { AssistantCitation } from "@456code/contracts/assistantCitations";
+import { type EnvironmentId, type RunId, MessageId } from "@456code/contracts/baseSchemas";
+import type { ChatAttachment } from "@456code/contracts/chatAttachment";
+import type { ReviewCommentContextRecord } from "@456code/contracts/composerContext";
+import type { ScopedThreadRef } from "@456code/contracts/environment";
+import type { ThreadGuestMessage } from "@456code/contracts/guestShare";
+import type { OrchestrationV2ProjectedTurnItem } from "@456code/contracts/orchestrationV2";
+import { isThreadMoveMessage } from "@456code/contracts/orchestratorMcp";
 import {
   assistantCitationLabel,
   assistantCitationsToPlainText,
   collectAssistantCitations,
-} from "@t3tools/shared/assistantCitations";
-import { replaceComposerContextReferences } from "@t3tools/shared/composerContextReferences";
-import { blankCodexQuestionFences } from "@t3tools/shared/codexQuestionBlocks";
-import { formatWholeSecondsDuration } from "@t3tools/shared/orchestrationTimingCopy";
-import { proposedPlanTitle, stripDisplayedPlanMarkdown } from "@t3tools/shared/proposedPlanText";
-import { hostedThreadLink } from "@t3tools/shared/threadLinks";
+} from "@456code/shared/assistantCitations";
+import { replaceComposerContextReferences } from "@456code/shared/composerContextReferences";
+import { blankCodexQuestionFences } from "@456code/shared/codexQuestionBlocks";
+import { formatWholeSecondsDuration } from "@456code/shared/orchestrationTimingCopy";
+import { proposedPlanTitle, stripDisplayedPlanMarkdown } from "@456code/shared/proposedPlanText";
+import { hostedThreadLink } from "@456code/shared/threadLinks";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import { msg, plural, part } from "gt-i18n";
@@ -869,7 +869,7 @@ const UserMessage = memo(function UserMessage(props: {
             color={theme.muted}
             layout={USER_ATTRIBUTION_LAYOUT}
           >
-            {m(msg("Sent by T3 Code"))}
+            {m(msg("Sent by 456code"))}
           </Text>
         ) : presentation.attribution === "guest" ? (
           <GuestMessageName name={presentation.guestName ?? m(msg("Guest"))} />

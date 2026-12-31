@@ -8,15 +8,15 @@ import {
   ThreadId,
   type ProviderTurnId,
   type RuntimeRequestId,
-} from "@t3tools/contracts/baseSchemas";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
-import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import type { ProviderApprovalDecision, RuntimeMode } from "@t3tools/contracts/providerPolicy";
-import { AcpScript, makeAcpContractDriver } from "@t3tools/provider-acp/testing";
-import * as AdapterContract from "@t3tools/provider-testing/adapterContract";
-import * as AdapterHarness from "@t3tools/provider-testing/adapterHarness";
-import { resolveSelfInvocation } from "@t3tools/shared/nodeRuntime";
-import { htmlRenderFromToolItem } from "@t3tools/shared/toolOutput";
+} from "@456code/contracts/baseSchemas";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
+import { ProviderInstanceId } from "@456code/contracts/providerInstance";
+import type { ProviderApprovalDecision, RuntimeMode } from "@456code/contracts/providerPolicy";
+import { AcpScript, makeAcpContractDriver } from "@456code/provider-acp/testing";
+import * as AdapterContract from "@456code/provider-testing/adapterContract";
+import * as AdapterHarness from "@456code/provider-testing/adapterHarness";
+import { resolveSelfInvocation } from "@456code/shared/nodeRuntime";
+import { htmlRenderFromToolItem } from "@456code/shared/toolOutput";
 import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
@@ -32,8 +32,8 @@ import * as TestClock from "effect/testing/TestClock";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import type * as EffectAcpSchema from "effect-acp/compat";
 
-import type * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
-import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
+import type * as AcpSessionRuntime from "@456code/provider-acp/server/AcpSessionRuntime";
+import * as McpProviderSessions from "@456code/provider-core/server/McpProviderSessions";
 import {
   ProviderAdapterTurnStartError,
   type ProviderAdapterError,
@@ -41,7 +41,7 @@ import {
   type ProviderAdapterTurnInput,
   ProviderCompactionUnsupportedError,
   ProviderAdapterRuntimePolicy,
-} from "@t3tools/provider-core/server/ProviderAdapter";
+} from "@456code/provider-core/server/ProviderAdapter";
 import {
   decodeAcpReplayTranscript,
   makeAcpReplayCompletenessAssertion,
@@ -50,16 +50,16 @@ import {
 import {
   makeProviderReplayGate,
   type ProviderReplayGate,
-} from "@t3tools/provider-testing/replayGate";
-import { readProviderReplayTranscript } from "@t3tools/provider-testing/replayTranscript";
-import { KiroSettings } from "@t3tools/provider-kiro/settings";
+} from "@456code/provider-testing/replayGate";
+import { readProviderReplayTranscript } from "@456code/provider-testing/replayTranscript";
+import { KiroSettings } from "@456code/provider-kiro/settings";
 import {
   KIRO_PROVIDER,
   kiroApprovalOptions,
   kiroAutopilotValue,
   kiroPermissionDisposition,
   makeKiroAdapter,
-} from "@t3tools/provider-kiro/testing";
+} from "@456code/provider-kiro/testing";
 
 const testLayer = AdapterHarness.testLayer();
 

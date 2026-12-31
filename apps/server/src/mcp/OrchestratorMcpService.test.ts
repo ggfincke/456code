@@ -16,10 +16,10 @@ import {
   RunId,
   RuntimeRequestId,
   ThreadId,
-} from "@t3tools/contracts/baseSchemas";
-import type { ExecutionEnvironmentDescriptor } from "@t3tools/contracts/environment";
-import { GitCommandError } from "@t3tools/contracts/git";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+} from "@456code/contracts/baseSchemas";
+import type { ExecutionEnvironmentDescriptor } from "@456code/contracts/environment";
+import { GitCommandError } from "@456code/contracts/git";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
 import {
   isLiveSubagentShell,
   type OrchestrationV2ContextTransfer,
@@ -33,19 +33,19 @@ import {
   type OrchestrationV2ServerCommand,
   type OrchestrationV2StoredEvent,
   type OrchestrationV2ThreadProjection,
-} from "@t3tools/contracts/orchestrationV2";
+} from "@456code/contracts/orchestrationV2";
 import {
   ORCHESTRATOR_MCP_RUNNING_TASK_NEXT,
   OrchestratorMcpTarget,
   type OrchestratorMcpCapabilitiesResult,
   type OrchestratorMcpThreadListResult,
-} from "@t3tools/contracts/orchestratorMcp";
-import type { Project } from "@t3tools/contracts/project";
-import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import type { ScheduledTask, ScheduledTaskUpsertInput } from "@t3tools/contracts/scheduledTask";
-import type { ServerProvider } from "@t3tools/contracts/server";
-import * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
-import { checkpointWorkspace } from "@t3tools/provider-testing/replayWorkspace";
+} from "@456code/contracts/orchestratorMcp";
+import type { Project } from "@456code/contracts/project";
+import { ProviderDriverKind, ProviderInstanceId } from "@456code/contracts/providerInstance";
+import type { ScheduledTask, ScheduledTaskUpsertInput } from "@456code/contracts/scheduledTask";
+import type { ServerProvider } from "@456code/contracts/server";
+import * as ProviderContinuationRequests from "@456code/provider-core/server/ProviderContinuationRequests";
+import { checkpointWorkspace } from "@456code/provider-testing/replayWorkspace";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
@@ -102,7 +102,7 @@ import type { McpInvocationScope } from "./McpInvocationContext.ts";
 import { idleThreadProjection, liveThreadShell } from "./McpToolAccess.testkit.ts";
 import * as OrchestratorMcpService from "./OrchestratorMcpService.ts";
 import { resolveRuntimeMode, taskPrompt } from "./delegatedTaskModes.ts";
-import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import type * as ProviderAdapter from "@456code/provider-core/server/ProviderAdapter";
 
 const decodeTarget = Schema.decodeUnknownEffect(OrchestratorMcpTarget);
 
@@ -1638,7 +1638,7 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
     version: input.enabled === false ? null : "test",
     status: input.enabled === false ? "disabled" : "ready",
     auth: { status: input.enabled === false ? "unknown" : "authenticated" },
-    ...(input.enabled === false ? { message: "Provider is disabled in T3 Code settings." } : {}),
+    ...(input.enabled === false ? { message: "Provider is disabled in 456code settings." } : {}),
     checkedAt: "2026-09-13T00:00:00.000Z",
     models:
       input.model === undefined

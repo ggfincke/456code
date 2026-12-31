@@ -36,7 +36,7 @@ const MANAGED_ENDPOINT_SWEEP_LIST_TIMEOUT = "25 seconds";
 // queue what was listed: a slow sweep queues less instead of nothing.
 const MANAGED_ENDPOINT_SWEEP_LIST_BUDGET_MS = 25_000;
 const MANAGED_ENDPOINT_LEGACY_AGE_BUCKET_DAYS = [7, 30, 90] as const;
-// Hosts without recovery (T3 Code 0.0.42 and older) cannot replace deleted tunnels; allow a longer
+// Hosts without recovery (456code 0.0.42 and older) cannot replace deleted tunnels; allow a longer
 // absence. Clients then tell people to update that host.
 const MANAGED_ENDPOINT_LEGACY_GRACE_PERIOD_DAYS = 2;
 

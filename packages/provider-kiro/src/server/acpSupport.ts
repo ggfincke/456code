@@ -1,5 +1,5 @@
 import type * as EffectAcpSchema from "effect-acp/compat";
-import type { ProviderApprovalOption, RuntimeMode } from "@t3tools/contracts/providerPolicy";
+import type { ProviderApprovalOption, RuntimeMode } from "@456code/contracts/providerPolicy";
 import type { KiroSettings } from "../settings.ts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -12,13 +12,13 @@ import {
   unknownRecord,
   type AcpPermissionDisposition,
   type AcpRuntimePolicy,
-} from "@t3tools/provider-acp/server/clientPolicy";
-import type { AcpApprovalPresentation } from "@t3tools/provider-acp/server/adapter";
+} from "@456code/provider-acp/server/clientPolicy";
+import type { AcpApprovalPresentation } from "@456code/provider-acp/server/adapter";
 import {
   extractPermissionFilePaths,
   type AcpPermissionRequest,
-} from "@t3tools/provider-acp/server/runtimeModel";
-import * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
+} from "@456code/provider-acp/server/runtimeModel";
+import * as AcpSessionRuntime from "@456code/provider-acp/server/AcpSessionRuntime";
 
 /**
  * Kiro's default engine is a v2 server this driver does not speak, so V3 is

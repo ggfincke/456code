@@ -1,14 +1,14 @@
 import { useAtomValue } from "@effect/atom-react";
-import { AVAILABLE_CONNECTION_STATE } from "@t3tools/client-runtime/connection";
-import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import { AVAILABLE_CONNECTION_STATE } from "@456code/client-runtime/connection";
+import { thrownErrorMessage } from "@456code/client-runtime/errors";
 import {
   ServerUpdateTerminalError,
   nudgeReconnectDuringUpdateRestart,
   serverUpdateStateAtom,
   splitMoreInfoLink,
-} from "@t3tools/client-runtime/state/server";
-import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { ServerConfig } from "@t3tools/contracts/server";
+} from "@456code/client-runtime/state/server";
+import { EnvironmentId } from "@456code/contracts/baseSchemas";
+import type { ServerConfig } from "@456code/contracts/server";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -477,7 +477,7 @@ export function startDesktopUpdateLaunchNotice(m: M = mSource): () => void {
           type: "error",
           title: m(msg("Update did not apply")),
           description: m(
-            msg`T3 Code is still on ${{ current: APP_VERSION }}. Install ${{ version: notAppliedVersion }} again from the update button.`,
+            msg`456code is still on ${{ current: APP_VERSION }}. Install ${{ version: notAppliedVersion }} again from the update button.`,
           ),
         }),
       );

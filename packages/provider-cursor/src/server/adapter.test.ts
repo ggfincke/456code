@@ -13,22 +13,22 @@ import {
   RunAttemptId,
   RunId,
   ThreadId,
-} from "@t3tools/contracts/baseSchemas";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+} from "@456code/contracts/baseSchemas";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
 import {
   type OrchestrationV2ProviderTurn,
   OrchestrationV2TurnItem,
-} from "@t3tools/contracts/orchestrationV2";
-import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
-import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
-import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
-import { makeProviderFailure } from "@t3tools/provider-core/server/failure";
-import type * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
-import { spawnAndCollect } from "@t3tools/provider-core/server/snapshotProbe";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import { symlinksSupported } from "@t3tools/shared/testing/symlinks";
-import { toolOutputImages } from "@t3tools/shared/toolOutput";
+} from "@456code/contracts/orchestrationV2";
+import { ProviderInstanceId } from "@456code/contracts/providerInstance";
+import type { RuntimeMode } from "@456code/contracts/providerPolicy";
+import * as McpProviderSessions from "@456code/provider-core/server/McpProviderSessions";
+import * as ProviderAdapter from "@456code/provider-core/server/ProviderAdapter";
+import { makeProviderFailure } from "@456code/provider-core/server/failure";
+import type * as ProviderContinuationRequests from "@456code/provider-core/server/ProviderContinuationRequests";
+import { spawnAndCollect } from "@456code/provider-core/server/snapshotProbe";
+import * as HostProcess from "@456code/shared/HostProcess";
+import { symlinksSupported } from "@456code/shared/testing/symlinks";
+import { toolOutputImages } from "@456code/shared/toolOutput";
 import * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -744,9 +744,9 @@ describe("CursorAdapter", () => {
         notices = harness.turnItems(turn).filter((item) => item.type === "system_notice").length;
         const sent = sentMessages.at(-1)!;
         return [
-          sent.includes("## T3 Code orchestration"),
-          sent.includes("## T3 Code devices"),
-          sent.includes("## T3 Code browser"),
+          sent.includes("## 456code orchestration"),
+          sent.includes("## 456code devices"),
+          sent.includes("## 456code browser"),
           sent.includes("<runtime_info>"),
         ] as const;
       });

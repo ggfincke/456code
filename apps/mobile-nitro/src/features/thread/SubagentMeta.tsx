@@ -1,24 +1,24 @@
 import { useAtomValue } from "@effect/atom-react";
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { scopeThreadRef } from "@456code/client-runtime/environment";
 import {
   normalizeProviderAccentColor,
   resolveProviderInstanceDisplayName,
   shouldShowInstanceBadge,
-} from "@t3tools/client-runtime/state/provider-instance-display";
-import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import { resolveSubagentMetadata } from "@t3tools/client-runtime/state/subagent-display";
-import { isActiveSubagentStatus } from "@t3tools/client-runtime/state/subagentRuntime";
-import { formatSubagentEffort } from "@t3tools/client-runtime/state/thread-execution";
-import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
-import type { OrchestrationProjectShell } from "@t3tools/contracts/orchestrationProject";
+} from "@456code/client-runtime/state/provider-instance-display";
+import type { EnvironmentThreadShell } from "@456code/client-runtime/state/shell";
+import { resolveSubagentMetadata } from "@456code/client-runtime/state/subagent-display";
+import { isActiveSubagentStatus } from "@456code/client-runtime/state/subagentRuntime";
+import { formatSubagentEffort } from "@456code/client-runtime/state/thread-execution";
+import type { EnvironmentId, ProjectId } from "@456code/contracts/baseSchemas";
+import type { OrchestrationProjectShell } from "@456code/contracts/orchestrationProject";
 import type {
   OrchestrationV2Subagent,
   OrchestrationV2ThreadShell,
-} from "@t3tools/contracts/orchestrationV2";
-import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import type { ServerConfig } from "@t3tools/contracts/server";
-import { deriveSubagentElapsedMs } from "@t3tools/shared/orchestrationTiming";
-import { formatDuration, formatLiveDuration } from "@t3tools/shared/orchestrationTimingCopy";
+} from "@456code/contracts/orchestrationV2";
+import type { ProviderInstanceId } from "@456code/contracts/providerInstance";
+import type { ServerConfig } from "@456code/contracts/server";
+import { deriveSubagentElapsedMs } from "@456code/shared/orchestrationTiming";
+import { formatDuration, formatLiveDuration } from "@456code/shared/orchestrationTimingCopy";
 import * as Atom from "effect/reactivity/Atom";
 import { msg } from "gt-i18n";
 import { type ComponentProps, useMemo } from "react";

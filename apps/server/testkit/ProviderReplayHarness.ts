@@ -1,11 +1,11 @@
-import * as OtelEnvironment from "@t3tools/shared/otelEnvironment";
-import { DEFAULT_SIGNAL_EXPORT } from "@t3tools/shared/observability";
+import * as OtelEnvironment from "@456code/shared/otelEnvironment";
+import { DEFAULT_SIGNAL_EXPORT } from "@456code/shared/observability";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import type { ManagedPolicyDocument } from "@t3tools/contracts/managedPolicy";
-import type { ProviderReplayTranscript } from "@t3tools/contracts/orchestrationV2";
-import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import type { ResponseStreamingMode } from "@t3tools/contracts/settings";
+import type { ManagedPolicyDocument } from "@456code/contracts/managedPolicy";
+import type { ProviderReplayTranscript } from "@456code/contracts/orchestrationV2";
+import type { ProviderDriverKind, ProviderInstanceId } from "@456code/contracts/providerInstance";
+import type { ResponseStreamingMode } from "@456code/contracts/settings";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
@@ -17,10 +17,10 @@ import type * as SqlClient from "effect/sql/SqlClient";
 import type * as Migrator from "effect/sql/Migrator";
 import type * as SqlError from "effect/sql/SqlError";
 
-import { checkpointWorkspace } from "@t3tools/provider-testing/replayWorkspace";
-import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
-import * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
-import * as TestSourceControlHost from "@t3tools/source-control-testing/TestSourceControlHost";
+import { checkpointWorkspace } from "@456code/provider-testing/replayWorkspace";
+import * as McpProviderSessions from "@456code/provider-core/server/McpProviderSessions";
+import * as ProviderContinuationRequests from "@456code/provider-core/server/ProviderContinuationRequests";
+import * as TestSourceControlHost from "@456code/source-control-testing/TestSourceControlHost";
 import * as CheckpointStore from "../src/checkpointing/CheckpointStore.ts";
 import * as ServerConfig from "../src/config.ts";
 import * as McpSessionRegistryTestkit from "../src/mcp/McpSessionRegistry.testkit.ts";
@@ -62,7 +62,7 @@ import {
 import {
   makeProviderReplayGate,
   type ProviderReplayGate,
-} from "@t3tools/provider-testing/replayGate";
+} from "@456code/provider-testing/replayGate";
 
 export function makeReplayServerConfig(
   scenario: string,

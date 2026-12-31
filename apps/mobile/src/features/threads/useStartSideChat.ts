@@ -1,13 +1,13 @@
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
-import type { StartThreadTurnInput } from "@t3tools/client-runtime/operations";
+import { scopeThreadRef } from "@456code/client-runtime/environment";
+import { errorDisplayMessage } from "@456code/client-runtime/errors";
+import type { StartThreadTurnInput } from "@456code/client-runtime/operations";
 import {
   isAtomCommandInterrupted,
   isAtomCommandOutcomeUnknown,
   squashAtomCommandFailure,
   type AtomCommandResult,
-} from "@t3tools/client-runtime/state/runtime";
-import { threadRuntimeIsActive } from "@t3tools/client-runtime/state/models";
+} from "@456code/client-runtime/state/runtime";
+import { threadRuntimeIsActive } from "@456code/client-runtime/state/models";
 import {
   FORGET_SIDE_CHAT_ATTEMPT,
   FORGET_SIDE_CHAT_WARNING,
@@ -15,11 +15,11 @@ import {
   makeUnconfirmedSideChatForks,
   sideChatHasStarted,
   sideChatTurnKey,
-} from "@t3tools/client-runtime/unconfirmed-side-chat-fork";
-import { CommandId, MessageId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
-import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
+} from "@456code/client-runtime/unconfirmed-side-chat-fork";
+import { CommandId, MessageId, ThreadId } from "@456code/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@456code/contracts/environment";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
+import type { RuntimeMode } from "@456code/contracts/providerPolicy";
 import * as SecureStore from "expo-secure-store";
 import { useMessages, msg, useGT } from "gt-react-native";
 
@@ -101,7 +101,7 @@ export function useStartSideChat() {
         threadTitle: title,
         projectTitle:
           appAtomRegistry.get(environmentServerConfigsAtom).get(source.environmentId)?.environment
-            .label ?? "T3 Code",
+            .label ?? "456code",
       });
 
     if (reused?.messageId !== undefined) {

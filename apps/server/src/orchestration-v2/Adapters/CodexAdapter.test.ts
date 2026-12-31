@@ -2,7 +2,7 @@ import * as Path from "effect/Path";
 import * as CodexSampleUsage from "../../usage/CodexSampleUsage.ts";
 import { ServerConfig } from "../../config.ts";
 import * as ServerSettings from "../../serverSettings.ts";
-import { historyResponseItems } from "@t3tools/provider-core/server/handoffBudget";
+import { historyResponseItems } from "@456code/provider-core/server/handoffBudget";
 import { recordCodexSteers } from "./CodexSteerReceipts.ts";
 import {
   makeProviderTextDeltaCoalescer,
@@ -21,18 +21,18 @@ import {
   ScheduledTaskId,
   ThreadId,
   TurnItemId,
-} from "@t3tools/contracts/baseSchemas";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+} from "@456code/contracts/baseSchemas";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
 import type {
   OrchestrationV2ProviderThread,
   OrchestrationV2ProviderTurn,
   OrchestrationV2RuntimeRequest,
-} from "@t3tools/contracts/orchestrationV2";
-import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import type { ProviderApprovalDecision } from "@t3tools/contracts/providerPolicy";
-import { ProviderSetupError } from "@t3tools/contracts/providerSetup";
-import type { ServerProviderModel } from "@t3tools/contracts/server";
-import { CodexSettings, ServerSettingsError } from "@t3tools/contracts/settings";
+} from "@456code/contracts/orchestrationV2";
+import { ProviderInstanceId } from "@456code/contracts/providerInstance";
+import type { ProviderApprovalDecision } from "@456code/contracts/providerPolicy";
+import { ProviderSetupError } from "@456code/contracts/providerSetup";
+import type { ServerProviderModel } from "@456code/contracts/server";
+import { CodexSettings, ServerSettingsError } from "@456code/contracts/settings";
 import { assert, describe, it } from "@effect/vitest";
 import * as CodexError from "effect-codex-app-server/errors";
 import * as CodexSchema from "effect-codex-app-server/schema";
@@ -53,14 +53,14 @@ import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
-import * as AdapterHarness from "@t3tools/provider-testing/adapterHarness";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
-import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
-import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
-import type * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
-import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
-import { PROMPT_SUGGESTION_INSTRUCTION } from "@t3tools/provider-core/server/promptSuggestion";
-import { MCP_APP_OUTPUT_KEY, readMcpAppReference } from "@t3tools/shared/mcpApp";
+import * as AdapterHarness from "@456code/provider-testing/adapterHarness";
+import * as IdAllocator from "@456code/provider-core/server/IdAllocator";
+import * as McpProviderSessions from "@456code/provider-core/server/McpProviderSessions";
+import * as ProviderAdapter from "@456code/provider-core/server/ProviderAdapter";
+import type * as ProviderContinuationRequests from "@456code/provider-core/server/ProviderContinuationRequests";
+import * as ProviderEventLoggers from "@456code/provider-core/server/ProviderEventLoggers";
+import { PROMPT_SUGGESTION_INSTRUCTION } from "@456code/provider-core/server/promptSuggestion";
+import { MCP_APP_OUTPUT_KEY, readMcpAppReference } from "@456code/shared/mcpApp";
 
 import { resolveAttachmentPath, resolveAttachmentPathById } from "../../attachmentStore.ts";
 import * as PortScanner from "../../preview/PortScanner.ts";
@@ -335,7 +335,7 @@ describe("CodexAdapter runtime policy", () => {
       });
       assert.deepEqual((yield* build("approval-required")).sandboxPolicy, { type: "readOnly" });
       assert.deepEqual((yield* build("full-access")).sandboxPolicy, { type: "dangerFullAccess" });
-      // The folder list reaches the model without T3 Code's MCP tools.
+      // The folder list reaches the model without 456code's MCP tools.
       assert.deepEqual(Object.keys(autoAcceptEdits.additionalContext ?? {}), ["t3_code_workspace"]);
       assert.include(
         autoAcceptEdits.additionalContext?.["t3_code_workspace"]?.value,
@@ -875,7 +875,7 @@ describe("CodexAdapter session lifecycle & initialize", () => {
         scenario: "broken-version",
         ensureThread: false,
         client: {
-          userAgent: "T3 Code/0.144.3 (Mac OS 15.5.0; x86_64) unknown (T3 Code; 0.1.5)",
+          userAgent: "456code/0.144.3 (Mac OS 15.5.0; x86_64) unknown (456code; 0.1.5)",
         },
         compatibility: (version) =>
           Effect.succeed(
@@ -891,7 +891,7 @@ describe("CodexAdapter session lifecycle & initialize", () => {
       assert.instanceOf(failure.cause, ProviderSetupError);
       assert.equal(
         failure.cause.message,
-        "Codex 0.144.3 does not work with this T3 Code release. Update Codex to >=0.159.0, then retry.",
+        "Codex 0.144.3 does not work with this 456code release. Update Codex to >=0.159.0, then retry.",
       );
     }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
   );
@@ -1044,7 +1044,7 @@ describe("CodexAdapter model, approvals, MCP & steering", () => {
       expectedOwn: false,
     },
   ])(
-    "shows approval from $serverName (asked=$asked, mode=$runtimeMode) as T3 Code's own: $expectedOwn",
+    "shows approval from $serverName (asked=$asked, mode=$runtimeMode) as 456code's own: $expectedOwn",
     ({ serverName, asked, runtimeMode, decision, expectedOwn }) =>
       Effect.gen(function* () {
         const message = "Push tools and run this repository's hook file .husky/pre-push?";
@@ -1071,7 +1071,7 @@ describe("CodexAdapter model, approvals, MCP & steering", () => {
         const ownAsked = asked
           ? yield* sessions.recordApprovalRequest(harness.defaultThreadId, { message, pushHooks })
           : undefined;
-        // Another call's request answered while this one waits leaves this one T3 Code's own.
+        // Another call's request answered while this one waits leaves this one 456code's own.
         const unrelated = yield* sessions.recordApprovalRequest(harness.defaultThreadId, {
           message: "Push docs and run this repository's hook file .husky/pre-push?",
         });
@@ -2627,8 +2627,8 @@ describe("CodexAdapter model, approvals, MCP & steering", () => {
 
 describe("CodexAdapter compaction, hooks, audio, effort & thread resume", () => {
   it.effect.each([
-    { userAgent: "T3 Code/0.156.1", restores: true },
-    { userAgent: "T3 Code/0.171.0", restores: false },
+    { userAgent: "456code/0.156.1", restores: true },
+    { userAgent: "456code/0.171.0", restores: false },
   ])(
     "handles T3 context restoration after compaction on $userAgent (restores=$restores)",
     ({ userAgent, restores }) =>
@@ -2800,7 +2800,7 @@ describe("CodexAdapter compaction, hooks, audio, effort & thread resume", () => 
                 const mk = (id: string) => ({
                   type: itemType,
                   id,
-                  ...(itemType === "webSearch" ? { query: "T3 Code", action: null } : {}),
+                  ...(itemType === "webSearch" ? { query: "456code", action: null } : {}),
                 });
                 yield* controller.emitItem({
                   phase: "started",
@@ -3386,7 +3386,7 @@ describe("CodexAdapter compaction, hooks, audio, effort & thread resume", () => 
         const older = yield* openCodexHarness({
           scenario: "codex-bg-compaction-flag-older",
           backgroundCompaction: Effect.succeed(true),
-          client: { userAgent: "T3 Code/0.163.0-alpha.1" },
+          client: { userAgent: "456code/0.163.0-alpha.1" },
         });
         const olderStart = older.controller.requests().find((r) => r.method === "thread/start")
           ?.params as {
@@ -6088,7 +6088,7 @@ describe("CodexAdapter background commands, Stop containment & MCP apps", () => 
       const item = harness.turnItems().findLast((entry) => entry.type === "dynamic_tool");
       assert.equal(item?.status, "failed");
       assert.deepEqual(item?.output, {
-        error: "The turn ended before T3 Code could deliver the audio.",
+        error: "The turn ended before 456code could deliver the audio.",
       });
       assert.isEmpty(harness.eventsOf("message.updated"));
       assert.isFalse(yield* hasPendingBackgroundWork);
@@ -6146,7 +6146,7 @@ describe("CodexAdapter background commands, Stop containment & MCP apps", () => 
         .flatMap((item) =>
           item.type === "dynamic_tool" && item.status === "failed" ? [item.output] : [],
         );
-      const notice = { error: "T3 Code could not save the generated audio." };
+      const notice = { error: "456code could not save the generated audio." };
       assert.deepEqual(failures, [[{ type: "text", text: "Quota exceeded" }], notice, notice]);
       assert.isEmpty(harness.eventsOf("message.updated"));
     }).pipe(

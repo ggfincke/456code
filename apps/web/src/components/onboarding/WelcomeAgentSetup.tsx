@@ -1,25 +1,25 @@
 import { textDirection } from "~/textDirection";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import type { ProviderAuthState, ProviderInstallState } from "@t3tools/contracts/providerSetup";
-import type { ServerProvider } from "@t3tools/contracts/server";
-import type { ServerSettings } from "@t3tools/contracts/settings";
-import { resolveProviderInstanceDisplayName as agentName } from "@t3tools/client-runtime/state/provider-instance-display";
-import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
+import type { ProviderInstanceId } from "@456code/contracts/providerInstance";
+import type { ProviderAuthState, ProviderInstallState } from "@456code/contracts/providerSetup";
+import type { ServerProvider } from "@456code/contracts/server";
+import type { ServerSettings } from "@456code/contracts/settings";
+import { resolveProviderInstanceDisplayName as agentName } from "@456code/client-runtime/state/provider-instance-display";
+import { thrownErrorMessage } from "@456code/client-runtime/errors";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
   type AtomCommandResult,
-} from "@t3tools/client-runtime/state/runtime";
-import { plaintextStorageQuestion } from "@t3tools/client-runtime/provider-sign-in";
-import { vendorInstallerNote } from "@t3tools/client-runtime/provider-install";
-import { vendorCliInstallCommand } from "@t3tools/shared/vendorCliInstall";
+} from "@456code/client-runtime/state/runtime";
+import { plaintextStorageQuestion } from "@456code/client-runtime/provider-sign-in";
+import { vendorInstallerNote } from "@456code/client-runtime/provider-install";
+import { vendorCliInstallCommand } from "@456code/shared/vendorCliInstall";
 import type * as Atom from "effect/reactivity/Atom";
 import { type M, msg, T, useGT, useMessages } from "gt-react";
 import { CheckIcon, CopyIcon } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
-import { isWebUrl } from "@t3tools/shared/url";
+import { isWebUrl } from "@456code/shared/url";
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
 import { ensureLocalApi } from "../../localApi";
 import { cn } from "../../lib/utils";

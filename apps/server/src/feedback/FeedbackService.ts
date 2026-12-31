@@ -1,6 +1,6 @@
 import * as NodeOS from "node:os";
 
-import type { ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ThreadId } from "@456code/contracts/baseSchemas";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -33,7 +33,7 @@ import {
   FEEDBACK_TRACE_ITEM_TYPES,
   feedbackTraceWindow,
 } from "./FeedbackTrace.ts";
-import { scrubFeedback } from "@t3tools/shared/telemetryScrub";
+import { scrubFeedback } from "@456code/shared/telemetryScrub";
 
 /** A requested report needs a thread with an active turn to show the user its card. */
 export class FeedbackApprovalError extends Schema.TaggedError<FeedbackApprovalError>()(

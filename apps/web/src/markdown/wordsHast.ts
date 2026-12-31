@@ -7,33 +7,33 @@ import {
 import wordsWasm from "@pierre/words/wasm";
 import { decodeHTML, decodeHTMLAttribute } from "entities";
 import { find, html as htmlSchema, svg as svgSchema } from "property-information";
-import { resolveCodexArtifactTemplate } from "@t3tools/shared/codexArtifactTemplates";
-import { resolveCodexFileCitationLink } from "@t3tools/shared/codexFileCitations";
-import { blankCodexQuestionFences } from "@t3tools/shared/codexQuestionBlocks";
-import type { ReferenceAutolink } from "@t3tools/client-runtime/source-control-clients";
-import { expandGithubEmojiAliases } from "@t3tools/client-runtime/pull-request-markdown";
-import { resolveChangeRequestMediaUrl } from "@t3tools/client-runtime/pull-request-references";
-import { expandIndentedCodeTabs } from "@t3tools/shared/markdownListIndentation";
-import { ascendingRangeLookup, type MarkdownRange } from "@t3tools/shared/markdownRanges";
-import { taskListMarkerOffset } from "@t3tools/shared/markdownTaskEdits";
+import { resolveCodexArtifactTemplate } from "@456code/shared/codexArtifactTemplates";
+import { resolveCodexFileCitationLink } from "@456code/shared/codexFileCitations";
+import { blankCodexQuestionFences } from "@456code/shared/codexQuestionBlocks";
+import type { ReferenceAutolink } from "@456code/client-runtime/source-control-clients";
+import { expandGithubEmojiAliases } from "@456code/client-runtime/pull-request-markdown";
+import { resolveChangeRequestMediaUrl } from "@456code/client-runtime/pull-request-references";
+import { expandIndentedCodeTabs } from "@456code/shared/markdownListIndentation";
+import { ascendingRangeLookup, type MarkdownRange } from "@456code/shared/markdownRanges";
+import { taskListMarkerOffset } from "@456code/shared/markdownTaskEdits";
 import {
   GITHUB_ALERT_MARKER,
   GITHUB_ALERT_MARKER_PREFIX,
-} from "@t3tools/shared/markdownGithubAlerts";
-import { parseUrl } from "@t3tools/shared/url";
-import { isWindowsDrivePath } from "@t3tools/shared/path";
-import { absoluteFilePathMatches, literalFileLinkLabel } from "@t3tools/shared/markdownLinks";
+} from "@456code/shared/markdownGithubAlerts";
+import { parseUrl } from "@456code/shared/url";
+import { isWindowsDrivePath } from "@456code/shared/path";
+import { absoluteFilePathMatches, literalFileLinkLabel } from "@456code/shared/markdownLinks";
 import {
   rehypeNormalizeLocalFileLinks,
   rehypePreserveImageSourceMeta,
   sanitizeChatHast,
-} from "@t3tools/shared/markdownHast";
+} from "@456code/shared/markdownHast";
 
 import { rehypeChipPunctuation } from "../components/chat/markdownChipPunctuation";
 import { createHeadingIds, rehypeHeadingIds } from "../components/chat/markdownFragments";
 import { rehypeTextDirection } from "../components/chat/markdownTextDirection";
-import { setBareLinkMeasure } from "@t3tools/shared/markdownClipboard";
-import { THREAD_FIND_BLOCK_TAGS } from "@t3tools/shared/threadFindBlockTags";
+import { setBareLinkMeasure } from "@456code/shared/markdownClipboard";
+import { THREAD_FIND_BLOCK_TAGS } from "@456code/shared/threadFindBlockTags";
 import { CLOSES_PARAGRAPH, hastSize, type HtmlBlock, htmlBlocks, TAG, VOID } from "./htmlBlocks";
 
 /** What a kind of message adds to chat Markdown. Pass a stable object: renderers cache by it. */

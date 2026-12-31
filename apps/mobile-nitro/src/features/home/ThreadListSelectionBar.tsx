@@ -1,9 +1,9 @@
 import {
   resolveThreadListSnoozeMenuSelection,
   resolveThreadListSnoozePresets,
-} from "@t3tools/client-runtime/state/thread-list";
-import type { BulkThreadActionsPlan } from "@t3tools/client-runtime/state/thread-selection";
-import type { SnoozePresetSetting } from "@t3tools/contracts/settings";
+} from "@456code/client-runtime/state/thread-list";
+import type { BulkThreadActionsPlan } from "@456code/client-runtime/state/thread-selection";
+import type { SnoozePresetSetting } from "@456code/contracts/settings";
 import { msg, part, plural } from "gt-i18n";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { Application, Text, View } from "nitro-ui-renderer";

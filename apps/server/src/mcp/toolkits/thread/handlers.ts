@@ -1,23 +1,23 @@
-import { graphemePrefixByCodePoints } from "@t3tools/shared/graphemes";
+import { graphemePrefixByCodePoints } from "@456code/shared/graphemes";
 
 import {
   type CommandId,
   type RuntimeRequestId,
   type RunId,
   ThreadId,
-} from "@t3tools/contracts/baseSchemas";
+} from "@456code/contracts/baseSchemas";
 import type {
   OrchestrationV2ThreadProjection,
   OrchestrationV2Command,
-} from "@t3tools/contracts/orchestrationV2";
-import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
-import type { ProviderUserInputAnswers } from "@t3tools/contracts/providerPolicy";
-import { INDEFINITE_SNOOZE_UNTIL } from "@t3tools/contracts/settings";
+} from "@456code/contracts/orchestrationV2";
+import { OrchestratorMcpFailure } from "@456code/contracts/orchestratorMcp";
+import type { ProviderUserInputAnswers } from "@456code/contracts/providerPolicy";
+import { INDEFINITE_SNOOZE_UNTIL } from "@456code/contracts/settings";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { modelSelectionCommandType } from "@t3tools/shared/model";
-import { topOfPinnedRunOrderKey } from "@t3tools/shared/pinOrderKey";
+import { modelSelectionCommandType } from "@456code/shared/model";
+import { topOfPinnedRunOrderKey } from "@456code/shared/pinOrderKey";
 
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";

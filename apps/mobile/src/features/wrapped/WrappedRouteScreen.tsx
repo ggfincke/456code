@@ -1,16 +1,16 @@
 import { useAtomValue } from "@effect/atom-react";
 import { useNavigation } from "@react-navigation/native";
-import { managedRelaySessionAtom } from "@t3tools/client-runtime/relay";
+import { managedRelaySessionAtom } from "@456code/client-runtime/relay";
 import {
   connectableWrappedEnvironments,
   deduplicateWrappedEnvironments,
   WRAPPED_START as START,
   type WrappedMachineStatus,
   wrappedWebDocument,
-} from "@t3tools/client-runtime/state/wrapped";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { RelayClientEnvironmentRecord } from "@t3tools/contracts/relay";
-import { WRAPPED_MIN_PROMPTS, type WrappedReport } from "@t3tools/shared/wrappedReport";
+} from "@456code/client-runtime/state/wrapped";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
+import type { RelayClientEnvironmentRecord } from "@456code/contracts/relay";
+import { WRAPPED_MIN_PROMPTS, type WrappedReport } from "@456code/shared/wrappedReport";
 import * as FileSystem from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
 import { T, useGT, useLocale } from "gt-react-native";
@@ -261,7 +261,7 @@ export function WrappedRouteScreen() {
     ready: null,
     loading: gt`reading…`,
     offline: gt`offline`,
-    outdated: gt`update T3 Code there`,
+    outdated: gt`update 456code there`,
     denied: gt`no access to its history`,
     failed: gt`could not be read`,
   };
@@ -338,7 +338,7 @@ export function WrappedRouteScreen() {
           paddingHorizontal: 24,
         }}
       >
-        {isTooFew ? <T>Not enough prompts.</T> : <T>Your year in T3 Code.</T>}
+        {isTooFew ? <T>Not enough prompts.</T> : <T>Your year in 456code.</T>}
       </Text>
 
       <Animated.View entering={FadeIn.duration(650).easing(EASE)}>

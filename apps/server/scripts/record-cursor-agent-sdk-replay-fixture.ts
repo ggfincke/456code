@@ -12,13 +12,13 @@ import * as Schema from "effect/Schema";
 import * as Struct from "effect/Struct";
 import * as Command from "effect/cli/Command";
 import * as Flag from "effect/cli/Flag";
-import * as CursorSdk from "@t3tools/provider-cursor/server/CursorSdk";
+import * as CursorSdk from "@456code/provider-cursor/server/CursorSdk";
 
 import {
   recordCursorAgentSdkReplayTranscript,
   type CursorAgentSdkReplayTranscript,
 } from "../src/orchestration-v2/Adapters/CursorAdapter.testkit.ts";
-import { checkpointWorkspace } from "@t3tools/provider-testing/replayWorkspace";
+import { checkpointWorkspace } from "@456code/provider-testing/replayWorkspace";
 import {
   CURSOR_MODEL_SELECTION,
   MESSAGE_STEERING_INITIAL_PROMPT,

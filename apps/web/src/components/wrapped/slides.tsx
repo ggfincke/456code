@@ -1,8 +1,8 @@
 /* oxlint-disable shadcn/no-unknown-classes -- The chapters own their palette */
 
-import type { WrappedFamily } from "@t3tools/contracts/wrapped";
-import type { WrappedMachine } from "@t3tools/shared/wrappedMachines";
-import { startedCurve, type WrappedReport, type WrappedTrend } from "@t3tools/shared/wrappedReport";
+import type { WrappedFamily } from "@456code/contracts/wrapped";
+import type { WrappedMachine } from "@456code/shared/wrappedMachines";
+import { startedCurve, type WrappedReport, type WrappedTrend } from "@456code/shared/wrappedReport";
 import { Num, part, Plural, plural, T, useGT, useLocale, Var } from "gt-react";
 import {
   type CSSProperties,
@@ -204,9 +204,9 @@ export const ENDING: SlideLook = {
 };
 
 /**
- * What the machines slide can say: how much of all spend was in T3 Code, or the least it was when
+ * What the machines slide can say: how much of all spend was in 456code, or the least it was when
  * other tools could not be counted everywhere. Without them it is the person's place among others,
- * else which machine spent the most, as the spend slide has already told T3 Code's total.
+ * else which machine spent the most, as the spend slide has already told 456code's total.
  */
 function machinesStory({
   machines,
@@ -1560,7 +1560,7 @@ export function SpendSlide({ report, vp }: SlideProps) {
           <Key>
             <Count to={Math.round(spend.totalUsd)} fmt={(n) => format.dollars(n, locale)} />
           </Key>{" "}
-          worth of agents in T3 Code.
+          worth of agents in 456code.
         </T>
       }
       line={
@@ -1873,7 +1873,7 @@ export function MachinesSlide({ report, vp }: SlideProps) {
             <Key>
               <Var>{format.percent(share, locale)}</Var>
             </Key>{" "}
-            was in T3 Code.
+            was in 456code.
           </T>
         ) : story === "atLeast" ? (
           <T>
@@ -1889,7 +1889,7 @@ export function MachinesSlide({ report, vp }: SlideProps) {
             <Key>
               <Var>{format.beatPercent(spend.topPercent!, locale)}</Var>
             </Key>{" "}
-            of people in T3 Code.
+            of people in 456code.
           </T>
         ) : (
           <T>
@@ -1907,7 +1907,7 @@ export function MachinesSlide({ report, vp }: SlideProps) {
             <b>
               <Var>{format.dollars(list[0]!.usd, locale)}</Var>
             </b>{" "}
-            of your <Var>{format.dollars(machines.usd, locale)}</Var> in T3 Code.
+            of your <Var>{format.dollars(machines.usd, locale)}</Var> in 456code.
           </T>
         ) : (
           <T>
@@ -1915,7 +1915,7 @@ export function MachinesSlide({ report, vp }: SlideProps) {
             <b>
               <Var>{format.dollars(spend.recentUsd, locale)}</Var>
             </b>{" "}
-            in T3 Code in the last 30 days.
+            in 456code in the last 30 days.
           </T>
         )
       }
@@ -2003,10 +2003,10 @@ export function MachinesSlide({ report, vp }: SlideProps) {
                   <div style={{ color: "var(--hg-accent)" }}>
                     {machine.countsOtherTools ? (
                       <T>
-                        <Var>{format.percent(machine.t3Usd / machine.usd, locale)}</Var> in T3 Code
+                        <Var>{format.percent(machine.t3Usd / machine.usd, locale)}</Var> in 456code
                       </T>
                     ) : (
-                      <T>T3 Code only</T>
+                      <T>456code only</T>
                     )}
                   </div>
                 )}
@@ -2023,7 +2023,7 @@ export function MachinesSlide({ report, vp }: SlideProps) {
           {spend.topPercent === undefined ? null : (
             <>
               {" "}
-              <T>The ranking only compares what people spent in T3 Code.</T>
+              <T>The ranking only compares what people spent in 456code.</T>
             </>
           )}
         </Label>
@@ -2949,7 +2949,7 @@ export function RankingSlide({ report, vp }: SlideProps) {
       </svg>
       <div style={{ display: "flex", justifyContent: "space-between", marginTop: 12, gap: 16 }}>
         <Label vp={vp}>
-          <T>Everyone in T3 Code</T>
+          <T>Everyone in 456code</T>
         </Label>
         <ComparedDays report={report} vp={vp} />
       </div>

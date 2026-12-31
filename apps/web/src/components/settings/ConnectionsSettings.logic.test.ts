@@ -1,4 +1,4 @@
-import type { DesktopUpdateState } from "@t3tools/contracts/ipc";
+import type { DesktopUpdateState } from "@456code/contracts/ipc";
 import { describe, expect, it } from "vite-plus/test";
 import {
   isServerNetworkAccessible,

@@ -1,12 +1,12 @@
-import { resolveEnvironmentMachineKind } from "@t3tools/contracts/server";
+import { resolveEnvironmentMachineKind } from "@456code/contracts/server";
 import { EnvironmentMachineSymbol } from "../../components/EnvironmentMachineSymbol";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import * as Option from "effect/Option";
 import * as Speech from "expo-speech";
 import { plural, part, T, useGT } from "gt-react-native";
 import { ScrollView, TextInput, View } from "react-native";
-import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { AuthSettingsWriteScope } from "@456code/contracts/auth";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
 import {
   CloudSpeechSynthesisProvider,
   READ_ALOUD_LABELS,
@@ -15,8 +15,8 @@ import {
   WORD_TIMING_MODEL_ID,
   type ReadAloudSettings,
   type SpeechSynthesisCatalog,
-} from "@t3tools/contracts/readAloud";
-import { CLOUD_SPEECH_PROVIDER_NAMES, type CloudSpeechKeys } from "@t3tools/contracts/speech";
+} from "@456code/contracts/readAloud";
+import { CLOUD_SPEECH_PROVIDER_NAMES, type CloudSpeechKeys } from "@456code/contracts/speech";
 import {
   cancelSpeechSynthesisModelDownload,
   downloadSpeechSynthesisModel,
@@ -26,7 +26,7 @@ import {
   removeSpeechSynthesisModel,
   setCloudSpeechKey,
   speechModelDownloadErrorDetail,
-} from "@t3tools/client-runtime/voice-input";
+} from "@456code/client-runtime/voice-input";
 import { useFormattingLocale } from "../../i18n/formattingLocale";
 import { saveMobilePreferences } from "../../state/preferences";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -338,7 +338,7 @@ export function ReadAloudSection() {
                   ? readAloudController.stop()
                   : void readAloudController.start(
                       "preview",
-                      gt`This is T3 Code. Your agent’s response is ready to read aloud.`,
+                      gt`This is 456code. Your agent’s response is ready to read aloud.`,
                       settings,
                     )
               }

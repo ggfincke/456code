@@ -1,4 +1,4 @@
-import type { CheckpointRef } from "@t3tools/contracts/baseSchemas";
+import type { CheckpointRef } from "@456code/contracts/baseSchemas";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

@@ -6,18 +6,18 @@ import {
   type McpServerTransport,
   mcpServerTransportSummary,
   suggestMcpServerName,
-} from "@t3tools/contracts/agentTools";
+} from "@456code/contracts/agentTools";
 import {
   type AuthSessionState,
   AuthSettingsWriteScope,
   sessionGrantsScope,
-} from "@t3tools/contracts/auth";
-import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
-import { type ManagedPolicySummary, isManagedSettingPath } from "@t3tools/contracts/managedPolicy";
-import type { McpGatewayServer, McpGatewayServers } from "@t3tools/contracts/provider";
-import { resolveEnvironmentMachineKind } from "@t3tools/contracts/server";
-import type { ServerSettings } from "@t3tools/contracts/settings";
-import { isAgentMcpServerOff, isT3McpServer } from "@t3tools/shared/agentTools";
+} from "@456code/contracts/auth";
+import type { EnvironmentId, ProjectId } from "@456code/contracts/baseSchemas";
+import { type ManagedPolicySummary, isManagedSettingPath } from "@456code/contracts/managedPolicy";
+import type { McpGatewayServer, McpGatewayServers } from "@456code/contracts/provider";
+import { resolveEnvironmentMachineKind } from "@456code/contracts/server";
+import type { ServerSettings } from "@456code/contracts/settings";
+import { isAgentMcpServerOff, isT3McpServer } from "@456code/shared/agentTools";
 import * as Cause from "effect/Cause";
 import * as Schema from "effect/Schema";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -884,7 +884,7 @@ export function toolActionLabel(
     case "recheck":
       return msg("Check again");
     case "add":
-      return msg({ context: "verb, adds an agent's MCP server to T3 Code" })`Add`;
+      return msg({ context: "verb, adds an agent's MCP server to 456code" })`Add`;
     case "add-copy":
       return msg("Add the agents' own copy");
     case "turn-on":
@@ -1054,10 +1054,10 @@ export function toolRemovalCopy(
             environments: labels(cells.map((cell) => cell.environment)),
           }}`,
         ]
-      : [msg("Agents stop getting it from T3 Code.")]),
+      : [msg("Agents stop getting it from 456code.")]),
     ...(kept.length > 0 ? [msg`It stays on: ${{ environments: labels(kept) }}`] : []),
     ...(cells.some((cell) => cell.config?.transport.type === "http")
-      ? [msg("T3 Code signs out unless another configuration uses this sign-in.")]
+      ? [msg("456code signs out unless another configuration uses this sign-in.")]
       : []),
   ];
 }
@@ -1313,7 +1313,7 @@ export const toolAgentWhere = ({ environments }: ToolAgent): string | Msg =>
 
 /** What the agents section explains: turning a copy off only where the page offers it. */
 export const toolAgentsCopy = (row: ToolRow, projectSelected: boolean): ReadonlyArray<string> => [
-  msg("These are in the agents' own configs, which T3 Code never changes."),
+  msg("These are in the agents' own configs, which 456code never changes."),
   ...(row.cells.some(
     (cell) =>
       cell.config === undefined &&

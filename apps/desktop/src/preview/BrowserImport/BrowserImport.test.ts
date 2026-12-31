@@ -5,8 +5,8 @@ import { assert, describe, it } from "@effect/vitest";
 import {
   BrowserImportSource,
   DesktopPreviewImportCookiesInputSchema,
-} from "@t3tools/contracts/browserImport";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+} from "@456code/contracts/browserImport";
+import * as HostProcess from "@456code/shared/HostProcess";
 import type { Session } from "electron";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -18,12 +18,12 @@ import * as Kdf from "effect/crypto/Kdf";
 import { vi } from "vite-plus/test";
 
 import * as BrowserSession from "../BrowserSession.ts";
-import { readManagedPolicyFile } from "@t3tools/shared/managedPolicyFile";
+import { readManagedPolicyFile } from "@456code/shared/managedPolicyFile";
 import * as DesktopManagedPolicy from "../../app/DesktopManagedPolicy.ts";
 import * as BrowserImport from "./BrowserImport.ts";
 import { LinuxBrowserSecretPath } from "./LinuxBrowserSecret.ts";
 import { BROWSER_IMPORT_SOURCES, sourcePathContext } from "./Sources.ts";
-import { symlinksSupported } from "@t3tools/shared/testing/symlinks";
+import { symlinksSupported } from "@456code/shared/testing/symlinks";
 
 const helium = BROWSER_IMPORT_SOURCES.find((source) => source.id === "helium")!;
 const encodeImportSource = Schema.encodeSync(BrowserImportSource);
@@ -75,7 +75,7 @@ const withImporter = Effect.fnUntraced(function* () {
         Layer.provide(DesktopManagedPolicy.layerTest()),
         Layer.provide(layerEnvironment),
         Layer.provide(Layer.succeed(HostProcess.Platform, "darwin")),
-        Layer.provide(Layer.succeed(HostProcess.ExecutablePath, "/Applications/T3 Code.app")),
+        Layer.provide(Layer.succeed(HostProcess.ExecutablePath, "/Applications/456code.app")),
         Layer.provide(NodeServices.layer),
       ),
     ),

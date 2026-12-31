@@ -2,7 +2,7 @@ import {
   KeybindingRule,
   KeybindingsConfig,
   KeybindingsConfigError,
-} from "@t3tools/contracts/keybindings";
+} from "@456code/contracts/keybindings";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import { assertFailure } from "@effect/vitest/utils";
@@ -14,7 +14,7 @@ import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as ServerConfig from "./config.ts";
 import * as Keybindings from "./keybindings.ts";
-import * as SharedKeybindings from "@t3tools/shared/keybindings";
+import * as SharedKeybindings from "@456code/shared/keybindings";
 
 const KeybindingsConfigJson = Schema.fromJsonString(KeybindingsConfig);
 const encodeKeybindingsConfigJson = Schema.encodeEffect(KeybindingsConfigJson);

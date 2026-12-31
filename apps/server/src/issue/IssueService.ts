@@ -10,7 +10,7 @@ import * as Exit from "effect/Exit";
 import * as Hash from "effect/Hash";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import type { ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { ProjectId } from "@456code/contracts/baseSchemas";
 import {
   IssueOperationError,
   IssueTrackerKind,
@@ -41,10 +41,10 @@ import {
   type IssueTrackerSummary,
   type IssueTrackerProjectBinding,
   type IssueUpdateInput,
-} from "@t3tools/contracts/issue";
-import type { OrchestrationProjectShell } from "@t3tools/contracts/orchestrationProject";
-import { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
-import * as SourceControlRateLimit from "@t3tools/source-control-core/server/SourceControlRateLimit";
+} from "@456code/contracts/issue";
+import type { OrchestrationProjectShell } from "@456code/contracts/orchestrationProject";
+import { SourceControlProviderKind } from "@456code/contracts/sourceControl";
+import * as SourceControlRateLimit from "@456code/source-control-core/server/SourceControlRateLimit";
 import {
   IssueTrackerError,
   isStandaloneIssueTracker,
@@ -53,9 +53,9 @@ import {
   type StandaloneIssueTrackerApi,
   type TrackerIssueDetail,
   type TrackerIssueLink,
-} from "@t3tools/source-control-core/server/IssueTracker";
-import { asIssueTrackerAccount } from "@t3tools/source-control-core/server/IssueTrackerHost";
-import { parseUrl } from "@t3tools/shared/url";
+} from "@456code/source-control-core/server/IssueTracker";
+import { asIssueTrackerAccount } from "@456code/source-control-core/server/IssueTrackerHost";
+import { parseUrl } from "@456code/shared/url";
 
 import * as IssueTrackerBindings from "../persistence/IssueTrackerBindings.ts";
 import {
@@ -1046,7 +1046,7 @@ const make = Effect.gen(function* () {
         if (found === null) {
           return yield* new IssueOperationError({
             operation: "resolveUrl",
-            detail: `No project in T3 Code is on ${link.host}. Add any ${link.host} project to read its issues.`,
+            detail: `No project in 456code is on ${link.host}. Add any ${link.host} project to read its issues.`,
           });
         }
         return found.resolved;

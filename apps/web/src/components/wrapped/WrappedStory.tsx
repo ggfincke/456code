@@ -1,6 +1,6 @@
 /* oxlint-disable shadcn/no-unknown-classes -- the story's own stylesheet is in styles.ts */
 
-import type { WrappedReport } from "@t3tools/shared/wrappedReport";
+import type { WrappedReport } from "@456code/shared/wrappedReport";
 import { part, plural, T, useGT, useLocale } from "gt-react";
 import { ChevronLeftIcon, ChevronRightIcon, PauseIcon, PlayIcon, RotateCwIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";

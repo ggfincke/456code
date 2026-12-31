@@ -1,4 +1,4 @@
-import type { AuthConnectDevice } from "@t3tools/contracts/auth";
+import type { AuthConnectDevice } from "@456code/contracts/auth";
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -28,7 +28,7 @@ describe("mergeUnseenConnectDevices", () => {
   it("counts one key once across hosts and skips hosts with nothing new", () => {
     const phone = (ipAddress: string): AuthConnectDevice => ({
       ...device("phone", 2_000),
-      client: { deviceType: "mobile", label: "T3 Code Mobile", ipAddress },
+      client: { deviceType: "mobile", label: "456code Mobile", ipAddress },
     });
     const merged = mergeUnseenConnectDevices([
       { label: "BeeBox", unseen: [phone("172.56.46.52")] },
@@ -38,7 +38,7 @@ describe("mergeUnseenConnectDevices", () => {
 
     expect(merged.hosts.map((host) => host.label)).toEqual(["BeeBox", "WoodRig"]);
     expect(merged.devices).toEqual([
-      { proofKeyThumbprint: "phone", client: { deviceType: "mobile", label: "T3 Code Mobile" } },
+      { proofKeyThumbprint: "phone", client: { deviceType: "mobile", label: "456code Mobile" } },
       { proofKeyThumbprint: "laptop" },
     ]);
   });

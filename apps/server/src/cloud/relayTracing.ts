@@ -1,12 +1,12 @@
-import type { ManagedPolicySummary } from "@t3tools/contracts/managedPolicy";
-import type { TelemetryTier } from "@t3tools/contracts/settings";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import type { ManagedPolicySummary } from "@456code/contracts/managedPolicy";
+import type { TelemetryTier } from "@456code/contracts/settings";
+import * as HostProcess from "@456code/shared/HostProcess";
 import {
   nodeProcessRuntimeAttributes,
   processServiceInstanceId,
-} from "@t3tools/shared/observability";
-import { isRelayTracingEnabled } from "@t3tools/shared/otelEnvironment";
-import * as RelayTracing from "@t3tools/shared/relayTracing";
+} from "@456code/shared/observability";
+import { isRelayTracingEnabled } from "@456code/shared/otelEnvironment";
+import * as RelayTracing from "@456code/shared/relayTracing";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";

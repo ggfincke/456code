@@ -1,11 +1,11 @@
-import { sameThreadGroup, type ThreadGroup } from "@t3tools/contracts/orchestrationV2";
+import { sameThreadGroup, type ThreadGroup } from "@456code/contracts/orchestrationV2";
 import {
   ProjectMonogramText,
   type ProjectIconColor,
   type ProjectIconOverride,
-} from "@t3tools/contracts/project";
-import { PROJECT_ICON_COLORS } from "@t3tools/shared/mobileTheme";
-import { countProjectMonogramGraphemes, projectMonogram } from "@t3tools/shared/projectMonogram";
+} from "@456code/contracts/project";
+import { PROJECT_ICON_COLORS } from "@456code/shared/mobileTheme";
+import { countProjectMonogramGraphemes, projectMonogram } from "@456code/shared/projectMonogram";
 import * as Schema from "effect/Schema";
 import emojiRegex from "emoji-regex";
 import { msg } from "gt-i18n";

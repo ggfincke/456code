@@ -1,4 +1,4 @@
-import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
+import { errorDisplayMessage } from "@456code/client-runtime/errors";
 import {
   saveUsageAccess,
   type UsageAccessAgent,
@@ -6,7 +6,7 @@ import {
   usageAccessAgents,
   type UsageAccessPrompt,
   usageAccessReadsLabel,
-} from "@t3tools/client-runtime/state/usage-access";
+} from "@456code/client-runtime/state/usage-access";
 import { useAtomValue } from "@effect/atom-react";
 import { useGT, useMessages } from "gt-react-native";
 import { useState } from "react";
@@ -75,7 +75,7 @@ export function UsageAccessCard({ prompts }: { readonly prompts: readonly UsageA
       <EmptyState
         variant="plain"
         title={gt`Show agent usage?`}
-        detail={gt`Pick the agents whose usage T3 Code may read.`}
+        detail={gt`Pick the agents whose usage 456code may read.`}
       />
       <View className="gap-5">
         <SettingsSection separated footer={gt`You can change this in Settings → Providers.`}>

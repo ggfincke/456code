@@ -8,7 +8,7 @@ import {
   type FeedbackRequestItem,
   feedbackTraceLines,
   feedbackTraceSummary,
-} from "@t3tools/client-runtime/feedback-request";
+} from "@456code/client-runtime/feedback-request";
 import {
   secretRequestAnswerInput,
   secretRequestDisplay,
@@ -22,31 +22,31 @@ import {
   type SecretRequestItem,
   type SecretRequestReply,
   type SecretRequestSource,
-} from "@t3tools/client-runtime/secret-request";
+} from "@456code/client-runtime/secret-request";
 import {
   isAtomCommandInterrupted,
   runAtomCommand,
   squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
-import { hasFeatureFlag } from "@t3tools/client-runtime/state/server";
+} from "@456code/client-runtime/state/runtime";
+import { hasFeatureFlag } from "@456code/client-runtime/state/server";
 import {
   isFeedbackRequestActivityGroup,
   isHandoffRequestActivityGroup,
   isLinkRequestActivityGroup,
   isSecretRequestActivityGroup,
   type ThreadFeedEntry,
-} from "@t3tools/client-runtime/work-log/thread-feed";
-import type { AgentFeedbackPreview } from "@t3tools/contracts/agentFeedback";
-import { AuthProvidersManageScope } from "@t3tools/contracts/auth";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { OrchestrationV2ProjectedTurnItem } from "@t3tools/contracts/orchestrationV2";
-import type { SecretProviderId } from "@t3tools/contracts/secretReference";
-import type { ServerSettings } from "@t3tools/contracts/settings";
+} from "@456code/client-runtime/work-log/thread-feed";
+import type { AgentFeedbackPreview } from "@456code/contracts/agentFeedback";
+import { AuthProvidersManageScope } from "@456code/contracts/auth";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
+import type { OrchestrationV2ProjectedTurnItem } from "@456code/contracts/orchestrationV2";
+import type { SecretProviderId } from "@456code/contracts/secretReference";
+import type { ServerSettings } from "@456code/contracts/settings";
 import {
   POP_DIRECTIONAL_ISOLATE,
   textDirectionIsolate,
   withTextDirectionMark,
-} from "@t3tools/shared/textDirection";
+} from "@456code/shared/textDirection";
 import { msg } from "gt-i18n";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Text, View } from "nitro-ui-renderer";

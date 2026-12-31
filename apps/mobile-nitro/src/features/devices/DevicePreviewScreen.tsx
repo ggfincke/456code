@@ -3,9 +3,9 @@ import {
   deviceToolUpdateOwnership,
   deviceToolUpdatePolicy,
   deviceToolVersionLabels,
-} from "@t3tools/client-runtime/state/device";
-import { atomCommandFailureMessage, runAtomCommand } from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+} from "@456code/client-runtime/state/device";
+import { atomCommandFailureMessage, runAtomCommand } from "@456code/client-runtime/state/runtime";
+import type { EnvironmentId, ThreadId } from "@456code/contracts/baseSchemas";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { msg } from "gt-i18n";
 import { useEffect, useRef, useState, type RefObject } from "react";

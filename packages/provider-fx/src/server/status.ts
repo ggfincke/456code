@@ -2,10 +2,10 @@ import type {
   ServerProviderAuth,
   ServerProviderModel,
   ServerProviderSubProvider,
-} from "@t3tools/contracts/server";
+} from "@456code/contracts/server";
 import type { FxSettings } from "../settings.ts";
-import { createModelCapabilities } from "@t3tools/shared/model";
-import { resolveSpawnCommand } from "@t3tools/shared/shell";
+import { createModelCapabilities } from "@456code/shared/model";
+import { resolveSpawnCommand } from "@456code/shared/shell";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -39,7 +39,7 @@ import {
   providerProbeEnvironment,
   resolveProviderProbeTimeoutMs,
   spawnAndCollect,
-} from "@t3tools/provider-core/server/snapshotProbe";
+} from "@456code/provider-core/server/snapshotProbe";
 
 const fxPresentation = (fullAccess: boolean) => ({
   displayName: "fx",
@@ -159,7 +159,7 @@ export const buildInitialFxProviderSnapshot = (
       auth: { status: "unknown" },
       message: settings.enabled
         ? "Checking fx CLI availability..."
-        : "fx is disabled in T3 Code settings.",
+        : "fx is disabled in 456code settings.",
     }),
   );
 
@@ -369,7 +369,7 @@ export const checkFxProviderStatus = Effect.fn("checkFxProviderStatus")(function
       version: null,
       status: "warning",
       auth: { status: "unknown" },
-      message: "fx is disabled in T3 Code settings.",
+      message: "fx is disabled in 456code settings.",
     });
   }
 

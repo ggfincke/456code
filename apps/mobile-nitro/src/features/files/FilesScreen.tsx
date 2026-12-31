@@ -1,10 +1,10 @@
-import { projectEntryPath, projectPanelPath } from "@t3tools/client-runtime/project-entry-path";
+import { projectEntryPath, projectPanelPath } from "@456code/client-runtime/project-entry-path";
 import { msg } from "gt-i18n";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import type { ProjectEntry, ProjectListEntriesResult } from "@t3tools/contracts/project";
-import { executeAtomQuery } from "@t3tools/client-runtime/state/runtime";
-import { fileBasename } from "@t3tools/shared/path";
+import type { EnvironmentId, ThreadId } from "@456code/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@456code/contracts/environment";
+import type { ProjectEntry, ProjectListEntriesResult } from "@456code/contracts/project";
+import { executeAtomQuery } from "@456code/client-runtime/state/runtime";
+import { fileBasename } from "@456code/shared/path";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Platform } from "nitro-ui-core";

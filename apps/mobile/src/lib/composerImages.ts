@@ -1,9 +1,9 @@
 import {
   clampFileAttachmentUploadBytes,
   fileAttachmentTooLargeMessage,
-} from "@t3tools/client-runtime/state/attachments";
-import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+} from "@456code/client-runtime/state/attachments";
+import { errorDisplayMessage } from "@456code/client-runtime/errors";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
 import {
   isProviderSendTurnSupportedImageMimeType,
   PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
@@ -11,8 +11,8 @@ import {
   PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
   type PastedTextAttachmentSource,
   type UploadChatImageAttachment,
-} from "@t3tools/contracts/chatAttachment";
-import type { AttachmentUploadStatus } from "@t3tools/client-runtime/state/attachment-uploads";
+} from "@456code/contracts/chatAttachment";
+import type { AttachmentUploadStatus } from "@456code/client-runtime/state/attachment-uploads";
 import * as Schema from "effect/Schema";
 import type { ImagePickerResult } from "expo-image-picker";
 import type { DocumentPickerResult } from "expo-document-picker";
@@ -24,9 +24,9 @@ import {
   resolveOwnedComposerAttachmentFileUri,
   isDocumentPickerCacheFile,
 } from "./composerAttachmentFiles";
-import { imageMimeType, imageMimeTypeFromBytes } from "@t3tools/shared/image";
-import { voiceMessageDuration } from "@t3tools/shared/speech";
-import { videoMimeType } from "@t3tools/shared/video";
+import { imageMimeType, imageMimeTypeFromBytes } from "@456code/shared/image";
+import { voiceMessageDuration } from "@456code/shared/speech";
+import { videoMimeType } from "@456code/shared/video";
 import {
   fitComposerImage,
   fitComposerImageFile,

@@ -2,7 +2,7 @@ import type {
   ServerProvider,
   ServerProviderCompatibilityAdvisory,
   ServerProviderVersionAdvisory,
-} from "@t3tools/contracts/server";
+} from "@456code/contracts/server";
 import { type M, mSource, msg } from "gt-i18n";
 
 import { getProviderVersionLabel } from "./providerStatus.ts";
@@ -16,10 +16,10 @@ const COMPATIBILITY_TITLES = {
 export interface ProviderVersionAdvisory {
   readonly title: string;
   readonly detail: string | null;
-  /** Updates it by hand, where T3 Code knows the command. */
+  /** Updates it by hand, where 456code knows the command. */
   readonly updateCommand: string | null;
   readonly emphasis: "normal" | "strong";
-  /** The version T3 Code recommends when the latest isn't the one to install. */
+  /** The version 456code recommends when the latest isn't the one to install. */
   readonly targetVersion: string | null;
 }
 
@@ -113,7 +113,7 @@ export function isProviderUpdateActive(provider: Pick<ServerProvider, "updateSta
   return provider.updateState?.status === "queued" || provider.updateState?.status === "running";
 }
 
-/** Whether T3 Code can move the provider to its latest version itself. */
+/** Whether 456code can move the provider to its latest version itself. */
 export const canUpdateProvider = (provider: ServerProvider): boolean =>
   provider.enabled &&
   provider.compatibilityAdvisory?.latestVersionStatus !== "broken" &&
@@ -131,7 +131,7 @@ export interface ProviderVersionState {
   readonly problem: string | null;
   /** Said after an update that a running server has not picked up. */
   readonly restartNotice: string | null;
-  /** Null when T3 Code can't change this install itself; the command may still be known. */
+  /** Null when 456code can't change this install itself; the command may still be known. */
   readonly run: { readonly label: string; readonly targetVersion?: string } | null;
 }
 

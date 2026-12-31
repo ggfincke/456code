@@ -1,7 +1,7 @@
 import { MspError, type ProcessExit, type SendUserTurnOptions } from "@muse-code/sdk";
-import type { NodeId, PlanId, RuntimeRequestId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import { MUSE_DEFAULT_MODEL } from "@t3tools/contracts/model";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { NodeId, PlanId, RuntimeRequestId, ThreadId } from "@456code/contracts/baseSchemas";
+import { MUSE_DEFAULT_MODEL } from "@456code/contracts/model";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
 import type {
   OrchestrationV2AppThread,
   OrchestrationV2ConversationMessage,
@@ -15,14 +15,14 @@ import type {
   OrchestrationV2TurnItemStatus,
   OrchestrationV2TurnItem,
   OrchestrationV2PlanStep,
-} from "@t3tools/contracts/orchestrationV2";
-import { ProviderDriverKind, type ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import type { ProviderApprovalDecision } from "@t3tools/contracts/providerPolicy";
-import type { ServerProviderModel } from "@t3tools/contracts/server";
+} from "@456code/contracts/orchestrationV2";
+import { ProviderDriverKind, type ProviderInstanceId } from "@456code/contracts/providerInstance";
+import type { ProviderApprovalDecision } from "@456code/contracts/providerPolicy";
+import type { ServerProviderModel } from "@456code/contracts/server";
 import type { MuseSettings } from "../settings.ts";
-import { imageMimeTypeFromBytes } from "@t3tools/shared/image";
-import { trackAgentProcess, AgentScope, createScopeStopper } from "@t3tools/shared/AgentScope";
-import { getModelSelectionStringOptionValue } from "@t3tools/shared/model";
+import { imageMimeTypeFromBytes } from "@456code/shared/image";
+import { trackAgentProcess, AgentScope, createScopeStopper } from "@456code/shared/AgentScope";
+import { getModelSelectionStringOptionValue } from "@456code/shared/model";
 import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
@@ -34,11 +34,11 @@ import * as Semaphore from "effect/Semaphore";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 
-import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
-import * as McpProviderSession from "@t3tools/provider-core/server/mcpSession";
-import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
-import { T3_CODE_BROWSER_TOOL_INSTRUCTIONS } from "@t3tools/provider-core/server/orchestrationInstructions";
-import { buildRuntimeInstructions } from "@t3tools/provider-core/server/runtimeInstructions";
+import * as ProviderHost from "@456code/provider-core/server/ProviderHost";
+import * as McpProviderSession from "@456code/provider-core/server/mcpSession";
+import * as McpProviderSessions from "@456code/provider-core/server/McpProviderSessions";
+import { T3_CODE_BROWSER_TOOL_INSTRUCTIONS } from "@456code/provider-core/server/orchestrationInstructions";
+import { buildRuntimeInstructions } from "@456code/provider-core/server/runtimeInstructions";
 import { museModelCapabilities, resolveMuseReasoningEffort } from "./modelCatalog.ts";
 import {
   MuseApproval,
@@ -74,29 +74,29 @@ import {
   type createMuseSdkHost,
   type MuseSdkHost,
 } from "./sdk.ts";
-import type * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
-import type { ManagedServerProvider } from "@t3tools/provider-core/server/snapshot";
+import type * as ProviderEventLoggers from "@456code/provider-core/server/ProviderEventLoggers";
+import type { ManagedServerProvider } from "@456code/provider-core/server/snapshot";
 import {
   providerMessageTextWithAttachmentPaths,
   isProviderNativeImageAttachment,
-} from "@t3tools/provider-core/server/attachmentPrompt";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
-import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+} from "@456code/provider-core/server/attachmentPrompt";
+import * as IdAllocator from "@456code/provider-core/server/IdAllocator";
+import * as ProviderAdapter from "@456code/provider-core/server/ProviderAdapter";
 import {
   backgroundWorkNotification,
   type BackgroundWorkReport,
-} from "@t3tools/provider-core/server/notification";
-import type * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
+} from "@456code/provider-core/server/notification";
+import type * as ProviderContinuationRequests from "@456code/provider-core/server/ProviderContinuationRequests";
 import {
   makeProviderFailure,
   makeProviderRetryTurnItem,
-} from "@t3tools/provider-core/server/failure";
+} from "@456code/provider-core/server/failure";
 import {
   makeSubagentChildThread,
   makeSubagentConversationArtifacts,
   subagentThreadTitle,
-} from "@t3tools/provider-core/server/subagentProjection";
-import { turnScopedSelectionTransition } from "@t3tools/provider-core/server/selectionTransition";
+} from "@456code/provider-core/server/subagentProjection";
+import { turnScopedSelectionTransition } from "@456code/provider-core/server/selectionTransition";
 import { isMuseCommand, museItemStatus, museToolPresentation } from "./itemPresentation.ts";
 
 const MUSE_PROVIDER = ProviderDriverKind.make("muse");
@@ -2464,7 +2464,7 @@ export const makeMuseAdapter = Effect.fn("makeMuseAdapter")(function* (
               driver: MUSE_PROVIDER,
               providerThreadId: args.providerThread.id,
               checkpointId: args.target.checkpointId,
-              cause: "Muse Code does not support conversation rollback in T3 Code.",
+              cause: "Muse Code does not support conversation rollback in 456code.",
             }),
           ),
         forkThread: (args) =>
@@ -2472,7 +2472,7 @@ export const makeMuseAdapter = Effect.fn("makeMuseAdapter")(function* (
             new ProviderAdapter.ProviderAdapterForkThreadError({
               driver: MUSE_PROVIDER,
               providerThreadId: args.sourceProviderThread.id,
-              cause: "Muse Code does not support native forks in T3 Code.",
+              cause: "Muse Code does not support native forks in 456code.",
             }),
           ),
       };

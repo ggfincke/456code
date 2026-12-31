@@ -15,7 +15,7 @@ import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as HostProcess from "@456code/shared/HostProcess";
 
 import * as ServerConfig from "../config.ts";
 import { UNTRUSTED_CERTIFICATE_CODES } from "../httpClientErrors.ts";
@@ -140,7 +140,7 @@ export class SpeechModelStore extends Context.Service<
     ) => Effect.Effect<ReadonlyArray<ModelFile>, PlatformError.PlatformError>;
     /** The outside file a linked model points at. */
     readonly linkedFrom: (model: ModelFile) => Effect.Effect<string | undefined>;
-    /** Removes T3 Code's file or link; a linked file itself is left in place. */
+    /** Removes 456code's file or link; a linked file itself is left in place. */
     readonly remove: (model: ModelFile) => Effect.Effect<void, PlatformError.PlatformError>;
   }
 >()("t3/speech/SpeechModelStore") {}
@@ -337,7 +337,7 @@ const make = Effect.gen(function* () {
         for (const model of models) {
           if (model.size !== size || linked.has(model)) continue;
           const finalPath = modelPath(model);
-          // Pointing at T3 Code's own model folder must not replace a file with a link to itself.
+          // Pointing at 456code's own model folder must not replace a file with a link to itself.
           if ((yield* realPath(file)) === (yield* realPath(finalPath))) continue;
           if (yield* verifiedPath(model, finalPath)) continue;
           const hashed = yield* expectedFile(model, file);

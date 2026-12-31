@@ -1,8 +1,8 @@
 import { useAtomValue } from "@effect/atom-react";
-import { storeReviewUrl } from "@t3tools/client-runtime/app-store";
-import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import { formatBytes } from "@t3tools/shared/formatBytes";
+import { storeReviewUrl } from "@456code/client-runtime/app-store";
+import { runAtomCommand } from "@456code/client-runtime/state/runtime";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
+import { formatBytes } from "@456code/shared/formatBytes";
 import { msg } from "gt-i18n";
 import { useEffect, useState } from "react";
 import { Platform } from "nitro-ui-core";
@@ -48,10 +48,10 @@ export function AboutScreen() {
         footer={
           isAndroid
             ? m(
-                msg`${{ product: "T3 Code" }} for Android, built on NitroUI. It shares ${{ package: "@t3tools/client-runtime" }} with the other clients.`,
+                msg`${{ product: "456code" }} for Android, built on NitroUI. It shares ${{ package: "@456code/client-runtime" }} with the other clients.`,
               )
             : m(
-                msg`${{ product: "T3 Code" }} for iOS, built on NitroUI. It shares ${{ package: "@t3tools/client-runtime" }} with the other clients.`,
+                msg`${{ product: "456code" }} for iOS, built on NitroUI. It shares ${{ package: "@456code/client-runtime" }} with the other clients.`,
               )
         }
       >
@@ -70,7 +70,7 @@ export function AboutScreen() {
         )}
         <GroupedRow
           icon="star.fill"
-          title={m(msg("Rate T3 Code"))}
+          title={m(msg("Rate 456code"))}
           chevron
           onPress={() => openUrl(storeReviewUrl(storePlatform))}
         />
@@ -121,7 +121,7 @@ export function AboutScreen() {
               detail={
                 presentation.serverConfig === null
                   ? m(msg("Not connected"))
-                  : `T3 Code ${presentation.serverConfig.environment.serverVersion}`
+                  : `456code ${presentation.serverConfig.environment.serverVersion}`
               }
             />
           ))}

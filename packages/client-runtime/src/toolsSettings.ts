@@ -5,15 +5,15 @@ import {
   type McpServerConfig,
   type McpServerProjectOverride,
   type McpServerTransport,
-} from "@t3tools/contracts/agentTools";
-import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
-import { isManagedSettingPath, type ManagedPolicySummary } from "@t3tools/contracts/managedPolicy";
-import type { McpGatewayServer, McpGatewaySignOutInput } from "@t3tools/contracts/provider";
-import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import type { McpStartupFailure, ServerProvider } from "@t3tools/contracts/server";
-import type { ServerSettings, ServerSettingsPatch } from "@t3tools/contracts/settings";
-import { isAgentMcpServerOff, isT3McpServer } from "@t3tools/shared/agentTools";
-import { fileDisplayName } from "@t3tools/shared/path";
+} from "@456code/contracts/agentTools";
+import type { EnvironmentId, ProjectId } from "@456code/contracts/baseSchemas";
+import { isManagedSettingPath, type ManagedPolicySummary } from "@456code/contracts/managedPolicy";
+import type { McpGatewayServer, McpGatewaySignOutInput } from "@456code/contracts/provider";
+import type { ProviderInstanceId } from "@456code/contracts/providerInstance";
+import type { McpStartupFailure, ServerProvider } from "@456code/contracts/server";
+import type { ServerSettings, ServerSettingsPatch } from "@456code/contracts/settings";
+import { isAgentMcpServerOff, isT3McpServer } from "@456code/shared/agentTools";
+import { fileDisplayName } from "@456code/shared/path";
 import * as Atom from "effect/reactivity/Atom";
 import { msg, type Msg } from "gt-i18n";
 
@@ -215,12 +215,12 @@ export async function removeMcpServer(
 export function removeMcpServerCopy(source: McpServerSource): string {
   if (source === "agent") {
     return msg(
-      "Agents in T3 Code will stop loading this server. The original config stays in place. You can turn it back on under Found in your agents.",
+      "Agents in 456code will stop loading this server. The original config stays in place. You can turn it back on under Found in your agents.",
     );
   }
   return source.transport.type === "http"
-    ? msg("T3 Code signs out unless another configuration uses this sign-in.")
-    : msg("Agents stop getting it from T3 Code.");
+    ? msg("456code signs out unless another configuration uses this sign-in.")
+    : msg("Agents stop getting it from 456code.");
 }
 
 /**
@@ -551,18 +551,18 @@ export function mcpServerNoteCopy(
     case "signed-in-turned-off":
       return {
         label: msg({ context: "MCP server status" })`Turned off`,
-        detail: msg("Turned off in settings. T3 Code still holds its sign-in."),
+        detail: msg("Turned off in settings. 456code still holds its sign-in."),
       };
     case "signed-in-local":
       return {
         label: msg({ context: "MCP server runs locally as a command" })`Local`,
-        detail: msg("Runs on this machine. T3 Code still holds its sign-in."),
+        detail: msg("Runs on this machine. 456code still holds its sign-in."),
       };
     case "signed-in-insecure":
       return {
         label: msg({ context: "MCP server uses unencrypted HTTP" })`Plain HTTP`,
         detail: msg(
-          "Plain HTTP to another machine; T3 Code won't send it a sign-in. T3 Code still holds its sign-in.",
+          "Plain HTTP to another machine; 456code won't send it a sign-in. 456code still holds its sign-in.",
         ),
       };
     case "unreachable":
@@ -570,7 +570,7 @@ export function mcpServerNoteCopy(
         return {
           label: msg({ context: "MCP server status" })`Untrusted certificate`,
           detail: msg(
-            "T3 Code couldn't verify the MCP server's TLS certificate when checking for sign-in. If you use a private CA, set NODE_EXTRA_CA_CERTS to its PEM file and restart the T3 Code server.",
+            "456code couldn't verify the MCP server's TLS certificate when checking for sign-in. If you use a private CA, set NODE_EXTRA_CA_CERTS to its PEM file and restart the 456code server.",
           ),
         };
       }
@@ -600,7 +600,7 @@ export function mcpServerNoteCopy(
     case "insecure":
       return {
         label: msg({ context: "MCP server uses unencrypted HTTP" })`Plain HTTP`,
-        detail: msg("Plain HTTP to another machine; T3 Code won't send it a sign-in."),
+        detail: msg("Plain HTTP to another machine; 456code won't send it a sign-in."),
       };
     case "turned-off":
       return {

@@ -1,31 +1,31 @@
-import { TextGenerationError } from "@t3tools/contracts/git";
-import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import { TextGenerationError } from "@456code/contracts/git";
+import { ProviderDriverKind } from "@456code/contracts/providerInstance";
 import { KiroSettings } from "../settings.ts";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as HostProcess from "@456code/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
-import type * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
+import type * as ProviderHost from "@456code/provider-core/server/ProviderHost";
 import {
   defaultProviderContinuationIdentity,
   type ProviderDriver,
   type ProviderInstance,
-} from "@t3tools/provider-core/server/driver";
-import { ProviderDriverError } from "@t3tools/provider-core/server/errors";
-import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
-import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
-import { withInstanceIdentity } from "@t3tools/provider-core/server/instanceIdentity";
-import { makeManualOnlyProviderMaintenanceCapabilities } from "@t3tools/provider-core/server/maintenanceResolver";
-import { makeManagedServerProvider } from "@t3tools/provider-core/server/managedProvider";
+} from "@456code/provider-core/server/driver";
+import { ProviderDriverError } from "@456code/provider-core/server/errors";
+import { mergeProviderInstanceEnvironment } from "@456code/provider-core/server/instanceEnvironment";
+import { expandHomePath } from "@456code/provider-core/server/pathExpansion";
+import { withInstanceIdentity } from "@456code/provider-core/server/instanceIdentity";
+import { makeManualOnlyProviderMaintenanceCapabilities } from "@456code/provider-core/server/maintenanceResolver";
+import { makeManagedServerProvider } from "@456code/provider-core/server/managedProvider";
 import {
   haveProviderSnapshotSettingsChanged,
   makeProviderSnapshotSettingsSource,
   type ProviderSnapshotSettings,
-} from "@t3tools/provider-core/server/snapshotSettings";
-import type { ProviderTextGeneration } from "@t3tools/provider-core/server/textGeneration";
-import { makeLazyProviderAdapter } from "@t3tools/provider-core/server/lazyAdapter";
-import { acpSelectionTransition } from "@t3tools/provider-core/server/selectionTransition";
+} from "@456code/provider-core/server/snapshotSettings";
+import type { ProviderTextGeneration } from "@456code/provider-core/server/textGeneration";
+import { makeLazyProviderAdapter } from "@456code/provider-core/server/lazyAdapter";
+import { acpSelectionTransition } from "@456code/provider-core/server/selectionTransition";
 import type { KiroAdapterDriverEnv } from "./adapter.ts";
 import { KiroProviderCapabilities } from "./constants.ts";
 import {

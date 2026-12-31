@@ -1,7 +1,7 @@
-import type { ProviderMentionSkill } from "@t3tools/client-runtime/providerSkills";
+import type { ProviderMentionSkill } from "@456code/client-runtime/providerSkills";
 import type { ToolCallDiffTarget } from "../../diffPanelStore";
-import type { SideThreadOpenIntent } from "@t3tools/client-runtime/side-thread";
-import type { ThreadRunSummary } from "@t3tools/client-runtime/state/models";
+import type { SideThreadOpenIntent } from "@456code/client-runtime/side-thread";
+import type { ThreadRunSummary } from "@456code/client-runtime/state/models";
 import {
   type RuntimeRequestId,
   type EnvironmentId,
@@ -10,26 +10,26 @@ import {
   type RunId,
   type TurnItemId,
   ThreadId,
-} from "@t3tools/contracts/baseSchemas";
-import type { AssistantCitation } from "@t3tools/contracts/assistantCitations";
-import type { ResponseContextRecord } from "@t3tools/contracts/composerContext";
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
-import type { ProviderApprovalDecision } from "@t3tools/contracts/providerPolicy";
-import type { WorktreeSetupSnapshot } from "@t3tools/contracts/worktreeSetup";
+} from "@456code/contracts/baseSchemas";
+import type { AssistantCitation } from "@456code/contracts/assistantCitations";
+import type { ResponseContextRecord } from "@456code/contracts/composerContext";
+import type { ScopedThreadRef } from "@456code/contracts/environment";
+import type { OrchestrationV2TurnItem } from "@456code/contracts/orchestrationV2";
+import type { ProviderApprovalDecision } from "@456code/contracts/providerPolicy";
+import type { WorktreeSetupSnapshot } from "@456code/contracts/worktreeSetup";
 import type * as AsyncResult from "effect/reactivity/AsyncResult";
 import type * as Atom from "effect/reactivity/Atom";
-import type { CommandOutputView } from "@t3tools/client-runtime/state/command-output";
-import type { WorkflowOpening } from "@t3tools/client-runtime/state/subagentRuntime";
+import type { CommandOutputView } from "@456code/client-runtime/state/command-output";
+import type { WorkflowOpening } from "@456code/client-runtime/state/subagentRuntime";
 import { createContext, type MouseEvent, type ReactNode } from "react";
 import { type LegendListRef } from "@legendapp/list/react";
-import type { CodexArtifactTemplate } from "@t3tools/shared/codexArtifactTemplates";
+import type { CodexArtifactTemplate } from "@456code/shared/codexArtifactTemplates";
 import type { PendingApproval } from "../../session-logic";
 import { type ChatFileAttachment } from "../../types";
 import { type ExpandedImageItem, ExpandedImagePreview } from "./ExpandedImagePreview";
 import { type AssistantCitationTarget } from "./AssistantCitationSource";
 import { type MessagesTimelineRow, type WorkGroupScrollAnchor } from "./MessagesTimeline.logic";
-import { type TimestampFormat } from "@t3tools/contracts/settings";
+import { type TimestampFormat } from "@456code/contracts/settings";
 import type { TurnItemDetailSource } from "../../state/queries";
 import { type HandoffTimelineRun } from "./V2LifecycleRow";
 

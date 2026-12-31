@@ -1,7 +1,7 @@
-import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { RelayClientInstallProgressEvent } from "@t3tools/contracts/relayClient";
-import { WS_METHODS } from "@t3tools/contracts/rpc";
-import type { ServerConfig, ServerLifecycleStreamEvent } from "@t3tools/contracts/server";
+import { EnvironmentId } from "@456code/contracts/baseSchemas";
+import type { RelayClientInstallProgressEvent } from "@456code/contracts/relayClient";
+import { WS_METHODS } from "@456code/contracts/rpc";
+import type { ServerConfig, ServerLifecycleStreamEvent } from "@456code/contracts/server";
 import { describe, expect, it } from "@effect/vitest";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";

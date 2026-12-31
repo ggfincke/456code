@@ -1,5 +1,5 @@
 {
-  "name": "@t3tools/source-control-bitbucket",
+  "name": "@456code/source-control-bitbucket",
   "private": true,
   "type": "module",
   "exports": {
@@ -11,16 +11,16 @@
     "test": "vp test run --config ../../vite.config.ts --dir ."
   },
   "dependencies": {
-    "@t3tools/contracts": "workspace:*",
-    "@t3tools/provider-core": "workspace:*",
-    "@t3tools/shared": "workspace:*",
-    "@t3tools/source-control-core": "workspace:*",
+    "@456code/contracts": "workspace:*",
+    "@456code/provider-core": "workspace:*",
+    "@456code/shared": "workspace:*",
+    "@456code/source-control-core": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {
+    "@456code/source-control-testing": "workspace:*",
     "@effect/platform-node": "catalog:",
     "@effect/vitest": "catalog:",
-    "@t3tools/source-control-testing": "workspace:*",
     "@types/node": "catalog:",
     "vite-plus": "catalog:"
   }

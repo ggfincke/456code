@@ -1,8 +1,8 @@
 import { describe, expect, it } from "@effect/vitest";
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- Effect's Crypto has no generateKeyPairSync.
 import * as NodeCrypto from "node:crypto";
-import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import { RELAY_CLOUD_MINT_KEYS_PATH } from "@t3tools/contracts/relay";
+import { EnvironmentId } from "@456code/contracts/baseSchemas";
+import { RELAY_CLOUD_MINT_KEYS_PATH } from "@456code/contracts/relay";
 import {
   RELAY_HEALTH_REQUEST_TYP,
   type RelayMintKey,
@@ -10,7 +10,7 @@ import {
   relayMintKeyFromPem,
   signRelayJwt,
   signRelayKeyManifest,
-} from "@t3tools/shared/relayJwt";
+} from "@456code/shared/relayJwt";
 import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
 import * as Digest from "effect/crypto/Digest";

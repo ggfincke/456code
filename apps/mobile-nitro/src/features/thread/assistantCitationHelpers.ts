@@ -1,9 +1,9 @@
-import { ASSISTANT_CITATION_MAX_TEXT_LENGTH } from "@t3tools/contracts/assistantCitations";
-import { PROVIDER_SEND_TURN_MAX_INPUT_CHARS } from "@t3tools/contracts/chatAttachment";
+import { ASSISTANT_CITATION_MAX_TEXT_LENGTH } from "@456code/contracts/assistantCitations";
+import { PROVIDER_SEND_TURN_MAX_INPUT_CHARS } from "@456code/contracts/chatAttachment";
 import {
   expandAssistantCitationsForProvider,
   splitsSurrogatePair,
-} from "@t3tools/shared/assistantCitations";
+} from "@456code/shared/assistantCitations";
 
 export function assistantCitationDraftWithinLimit(text: string): boolean {
   return (

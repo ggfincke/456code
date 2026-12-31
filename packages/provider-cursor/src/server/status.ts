@@ -1,9 +1,9 @@
-import { resolveProviderProbeTimeoutMs } from "@t3tools/provider-core/server/snapshotProbe";
+import { resolveProviderProbeTimeoutMs } from "@456code/provider-core/server/snapshotProbe";
 import type { SDKModel, SDKUser } from "@cursor/sdk";
-import type { ModelCapabilities, ProviderOptionDescriptor } from "@t3tools/contracts/model";
-import type { ServerProviderAuth, ServerProviderModel } from "@t3tools/contracts/server";
+import type { ModelCapabilities, ProviderOptionDescriptor } from "@456code/contracts/model";
+import type { ServerProviderAuth, ServerProviderModel } from "@456code/contracts/server";
 import type { CursorSettings } from "../settings.ts";
-import { createModelCapabilities } from "@t3tools/shared/model";
+import { createModelCapabilities } from "@456code/shared/model";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -17,7 +17,7 @@ import {
   COMPACT_SLASH_COMMAND,
   providerModelsFromSettings,
   type ServerProviderDraft,
-} from "@t3tools/provider-core/server/snapshotProbe";
+} from "@456code/provider-core/server/snapshotProbe";
 import * as CursorSdkCatalog from "./CursorSdkCatalog.ts";
 import packageJson from "../../package.json" with { type: "json" };
 
@@ -50,7 +50,7 @@ export const buildInitialCursorProviderSnapshot = Effect.fn(
         version: null,
         status: "warning",
         auth: { status: "unknown" },
-        message: "Grok Build is disabled in T3 Code settings.",
+        message: "Grok Build is disabled in 456code settings.",
       },
     });
   }
@@ -219,7 +219,7 @@ export const checkCursorProviderStatus = Effect.fn("checkCursorProviderStatus")(
         version: null,
         status: "warning",
         auth: { status: "unknown" },
-        message: "Grok Build is disabled in T3 Code settings.",
+        message: "Grok Build is disabled in 456code settings.",
       },
     });
   }
@@ -270,8 +270,8 @@ export const checkCursorProviderStatus = Effect.fn("checkCursorProviderStatus")(
     } else if (failure.planRequired) {
       message =
         authenticationType === "browser"
-          ? "Grok Build needs a paid plan to run in T3 Code. Upgrade this account or sign in with a different one."
-          : "Grok Build needs a paid plan to run in T3 Code. Upgrade the account that owns CURSOR_API_KEY or use a key from a paid account.";
+          ? "Grok Build needs a paid plan to run in 456code. Upgrade this account or sign in with a different one."
+          : "Grok Build needs a paid plan to run in 456code. Upgrade the account that owns CURSOR_API_KEY or use a key from a paid account.";
     }
     return buildServerProvider({
       presentation: CURSOR_PRESENTATION,

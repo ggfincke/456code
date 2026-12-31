@@ -1,9 +1,9 @@
-import type { AssistantCitation } from "@t3tools/contracts/assistantCitations";
-import { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { AssistantCitation } from "@456code/contracts/assistantCitations";
+import { EnvironmentId, MessageId, ThreadId } from "@456code/contracts/baseSchemas";
 import {
   serializeAssistantCitation,
   withAssistantCitationComment,
-} from "@t3tools/shared/assistantCitations";
+} from "@456code/shared/assistantCitations";
 import { createRef, useState, type ReactNode } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
 import * as Effect from "effect/Effect";
@@ -72,7 +72,7 @@ vi.mock(import("../../state/presentation"), async (importOriginal) => {
 vi.mock(import("../../speech/runEnvironmentSpeech"), () => ({
   runEnvironmentSpeech: Effect.runPromise as never,
 }));
-vi.mock(import("@t3tools/client-runtime/voice-input"), async (importOriginal) => ({
+vi.mock(import("@456code/client-runtime/voice-input"), async (importOriginal) => ({
   ...(await importOriginal()),
   getEnvironmentSpeechStatus: (() =>
     Effect.succeed({

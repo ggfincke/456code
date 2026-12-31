@@ -1,5 +1,5 @@
-import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
-import { defineProviderClient } from "@t3tools/provider-core/client";
+import { ProviderDriverKind } from "@456code/contracts/providerInstance";
+import { defineProviderClient } from "@456code/provider-core/client";
 
 import { AcpRegistrySettings } from "./settings.ts";
 

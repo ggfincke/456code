@@ -6,12 +6,12 @@ import {
   placeInGroups,
   rowMoves,
   type RowPlace,
-} from "@t3tools/client-runtime/grouped-row-drag";
+} from "@456code/client-runtime/grouped-row-drag";
 import {
   describeModelCapabilities,
   type ListedModel,
   type listProviderModels,
-} from "@t3tools/client-runtime/provider-models";
+} from "@456code/client-runtime/provider-models";
 import * as Haptics from "expo-haptics";
 import { useGT, useMessages } from "gt-react-native";
 import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";

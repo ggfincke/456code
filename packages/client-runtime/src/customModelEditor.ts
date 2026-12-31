@@ -1,14 +1,14 @@
-import type { ModelCapabilities, ProviderOptionDescriptor } from "@t3tools/contracts/model";
-import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
-import type { ProviderInstanceConfig } from "@t3tools/contracts/providerInstance";
-import type { ServerProviderModel } from "@t3tools/contracts/server";
+import type { ModelCapabilities, ProviderOptionDescriptor } from "@456code/contracts/model";
+import { ProviderDriverKind } from "@456code/contracts/providerInstance";
+import type { ProviderInstanceConfig } from "@456code/contracts/providerInstance";
+import type { ServerProviderModel } from "@456code/contracts/server";
 import {
   type CustomModelDefinition,
   createModelCapabilities,
   normalizeCustomModelSlug,
   readCustomModelEntries,
   toCustomModelSetting,
-} from "@t3tools/shared/model";
+} from "@456code/shared/model";
 import { mSource, msg, type M, type Msg } from "gt-i18n";
 
 export interface EditorChoice {
@@ -318,7 +318,7 @@ export const customModelPlaceholder = (driver: ProviderDriverKind | null): strin
 /** Antigravity's models come from its own account only. */
 export const supportsCustomModels = (driver: string | null): boolean => driver !== "antigravity";
 
-/** The options T3 Code knows how to pass to a driver, labelled in the UI language. */
+/** The options 456code knows how to pass to a driver, labelled in the UI language. */
 export const optionPresets = (
   driver: ProviderDriverKind | null,
   resolve: M,

@@ -54,14 +54,14 @@ const RESTRICTED_IMPORT_PATHS = [
       "Use LegendList from @legendapp/list/react-native, with renderScrollComponent={NativeScrollView} in a screen. Pass whatever renderItem reads through extraData: rows only re-render when their item or extraData changes.",
   },
   {
-    name: "@t3tools/client-runtime",
+    name: "@456code/client-runtime",
     message:
-      "Import from an explicit @t3tools/client-runtime/* subpath. The package has no root export.",
+      "Import from an explicit @456code/client-runtime/* subpath. The package has no root export.",
   },
   {
-    name: "@t3tools/contracts",
+    name: "@456code/contracts",
     message:
-      "Import from an explicit @t3tools/contracts/* subpath. The package has no root export: a barrel loads every schema.",
+      "Import from an explicit @456code/contracts/* subpath. The package has no root export: a barrel loads every schema.",
   },
   {
     name: "@pierre/diffs/react",
@@ -735,16 +735,16 @@ export default defineConfig({
                     "expo",
                     "expo-*",
                     "lucide-react",
-                    "@t3tools/client-runtime",
-                    "@t3tools/client-runtime/*",
+                    "@456code/client-runtime",
+                    "@456code/client-runtime/*",
                     "../client/*",
                     "../server/*",
                     "../../client/*",
                     "../../server/*",
                     "../../../client/*",
                     "../../../server/*",
-                    "@t3tools/source-control-*/client/*",
-                    "@t3tools/source-control-*/server/*",
+                    "@456code/source-control-*/client/*",
+                    "@456code/source-control-*/server/*",
                   ],
                   message:
                     "Shared forge definitions load on the server and every client; keep UI and server code out.",
@@ -764,7 +764,7 @@ export default defineConfig({
               patterns: [
                 {
                   group: [
-                    "@t3tools/source-control-*/client/*",
+                    "@456code/source-control-*/client/*",
                     "../client/*",
                     "../../client/*",
                     "../../../client/*",
@@ -773,9 +773,9 @@ export default defineConfig({
                     "A forge's client entry is UI-only; the server reads its `shared/definition`.",
                 },
                 {
-                  group: ["@t3tools/shared/*Copy"],
+                  group: ["@456code/shared/*Copy"],
                   message:
-                    "The server stays English without gt-i18n; import the non-Copy sibling from @t3tools/shared.",
+                    "The server stays English without gt-i18n; import the non-Copy sibling from @456code/shared.",
                 },
               ],
             },
@@ -900,7 +900,7 @@ export default defineConfig({
           "react/jsx-no-constructed-context-values": "off",
           "react/memo-dependencies": "error",
           "react/preserve-manual-memoization": "error",
-          // Render-time clock reads use @t3tools/client-runtime/clock or state seeded with the
+          // Render-time clock reads use @456code/client-runtime/clock or state seeded with the
           // time; any other read carries a suppression that says why. oxlint also flags time reads
           // inside event handlers (oxc#27309); those suppressions cite it.
           "react/purity": "error",

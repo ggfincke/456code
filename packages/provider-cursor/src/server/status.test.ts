@@ -6,8 +6,8 @@ import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
 import type { CursorSettings } from "../settings.ts";
 import { CursorSettings as CursorSettingsSchema } from "../settings.ts";
-import { createModelCapabilities } from "@t3tools/shared/model";
-import { COMPACT_SLASH_COMMAND } from "@t3tools/provider-core/server/snapshotProbe";
+import { createModelCapabilities } from "@456code/shared/model";
+import { COMPACT_SLASH_COMMAND } from "@456code/provider-core/server/snapshotProbe";
 
 import { buildCursorCapabilitiesFromSdkModel, checkCursorProviderStatus } from "./status.ts";
 import * as CursorSdkCatalog from "./CursorSdkCatalog.ts";
@@ -226,7 +226,7 @@ describe("checkCursorProviderStatus", () => {
         status: "error",
         auth: { status: "unknown" },
         message:
-          "Grok Build needs a paid plan to run in T3 Code. Upgrade the account that owns CURSOR_API_KEY or use a key from a paid account.",
+          "Grok Build needs a paid plan to run in 456code. Upgrade the account that owns CURSOR_API_KEY or use a key from a paid account.",
       },
     },
     {

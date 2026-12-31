@@ -1,12 +1,12 @@
 // oxlint-disable effecttsgo/node-builtin-import -- Effect has no incremental digest.
-import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
-import type { ProviderInstallState } from "@t3tools/contracts/providerSetup";
-import type { ServerProviderCompatibilityAdvisory } from "@t3tools/contracts/server";
-import { stripAppImageRuntimeEnv } from "@t3tools/shared/appImageRuntimeEnv";
-import { cliArchiveTarCommand, parseChecksums } from "@t3tools/shared/cliRelease";
-import { compareSemverVersions } from "@t3tools/shared/semver";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import { resolveCommandPath, resolveSpawnCommand } from "@t3tools/shared/shell";
+import { ProviderDriverKind } from "@456code/contracts/providerInstance";
+import type { ProviderInstallState } from "@456code/contracts/providerSetup";
+import type { ServerProviderCompatibilityAdvisory } from "@456code/contracts/server";
+import { stripAppImageRuntimeEnv } from "@456code/shared/appImageRuntimeEnv";
+import { cliArchiveTarCommand, parseChecksums } from "@456code/shared/cliRelease";
+import { compareSemverVersions } from "@456code/shared/semver";
+import * as HostProcess from "@456code/shared/HostProcess";
+import { resolveCommandPath, resolveSpawnCommand } from "@456code/shared/shell";
 import * as Clock from "effect/Clock";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
@@ -392,7 +392,7 @@ export const makeCodexInstallation = Effect.fn("makeCodexInstallation")(function
       return executable;
     },
     Effect.mapError(
-      wrapFailure("resolve", "Codex is not installed in T3 Code. Install it to continue."),
+      wrapFailure("resolve", "Codex is not installed in 456code. Install it to continue."),
     ),
   );
   const acquire = Effect.fn("CodexInstallation.acquire")(function* () {

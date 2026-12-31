@@ -5,11 +5,11 @@ import {
   ProjectId,
   RunId,
   ThreadId,
-} from "@t3tools/contracts/baseSchemas";
-import type { OrchestrationProjectShell } from "@t3tools/contracts/orchestrationProject";
-import type { OrchestrationV2ServerCommand as OrchestrationCommand } from "@t3tools/contracts/orchestrationV2";
-import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
+} from "@456code/contracts/baseSchemas";
+import type { OrchestrationProjectShell } from "@456code/contracts/orchestrationProject";
+import type { OrchestrationV2ServerCommand as OrchestrationCommand } from "@456code/contracts/orchestrationV2";
+import { ProviderInstanceId } from "@456code/contracts/providerInstance";
+import type { RuntimeMode } from "@456code/contracts/providerPolicy";
 import {
   PullRequestOperationError,
   type PullRequestActionInput,
@@ -21,12 +21,12 @@ import {
   type PullRequestSubmitReviewInput,
   type PullRequestSummary,
   type PullRequestThreadComment,
-} from "@t3tools/contracts/pullRequest";
-import type { PullRequestReviewGuideResult } from "@t3tools/contracts/pullRequestReviewGuide";
-import { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
-import type { ThreadPullRequestLink } from "@t3tools/contracts/threadPullRequest";
+} from "@456code/contracts/pullRequest";
+import type { PullRequestReviewGuideResult } from "@456code/contracts/pullRequestReviewGuide";
+import { SourceControlProviderKind } from "@456code/contracts/sourceControl";
+import type { ThreadPullRequestLink } from "@456code/contracts/threadPullRequest";
 import { describe, expect, it } from "@effect/vitest";
-import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
+import * as McpProviderSessions from "@456code/provider-core/server/McpProviderSessions";
 import * as Effect from "effect/Effect";
 import * as Base64Url from "effect/encoding/Base64Url";
 import * as FileSystem from "effect/FileSystem";
@@ -1872,7 +1872,7 @@ it.layer(layerBaseSupport)("pull requests toolkit", (it) => {
 
       describe("in a thread whose adapter shows the request to the person", () => {
         const UNCONFIRMED =
-          "T3 Code has no approval from the person for this repository's push hooks. Nothing was pushed and no PR was opened. Call again to ask.";
+          "456code has no approval from the person for this repository's push hooks. Nothing was pushed and no PR was opened. Call again to ask.";
         const QUESTION =
           "Push tools and run this repository's hook file .husky/pre-push (contents digest-1)?";
         /** The thread's requests, kept for an adapter that passes on what the person answered. */

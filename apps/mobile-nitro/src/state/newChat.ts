@@ -1,31 +1,31 @@
-import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
-import { managedRuntimeModeDenial } from "@t3tools/client-runtime/contract-labels";
-import { rememberModelOptions } from "@t3tools/client-runtime/model-option-memory";
-import { deriveThreadTitleSeed } from "@t3tools/client-runtime/operations";
+import type { EnvironmentProject } from "@456code/client-runtime/state/shell";
+import { managedRuntimeModeDenial } from "@456code/client-runtime/contract-labels";
+import { rememberModelOptions } from "@456code/client-runtime/model-option-memory";
+import { deriveThreadTitleSeed } from "@456code/client-runtime/operations";
 import {
   CommandId,
   EnvironmentId,
   MessageId,
   ProjectId,
   ThreadId,
-} from "@t3tools/contracts/baseSchemas";
-import type { OrchestrationMessageContext } from "@t3tools/contracts/composerContext";
-import type { ScopedProjectRef, ScopedThreadRef } from "@t3tools/contracts/environment";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
-import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
+} from "@456code/contracts/baseSchemas";
+import type { OrchestrationMessageContext } from "@456code/contracts/composerContext";
+import type { ScopedProjectRef, ScopedThreadRef } from "@456code/contracts/environment";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
+import type { ThreadGroup } from "@456code/contracts/orchestrationV2";
 import {
   DEFAULT_PROVIDER_INTERACTION_MODE,
   type RuntimeMode,
-} from "@t3tools/contracts/providerPolicy";
-import type { ServerConfig } from "@t3tools/contracts/server";
-import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
+} from "@456code/contracts/providerPolicy";
+import type { ServerConfig } from "@456code/contracts/server";
+import { DEFAULT_SERVER_SETTINGS } from "@456code/contracts/settings";
 import {
   modelSelectionsEqual,
   normalizeSelectionOptions,
   trimMessageText,
-} from "@t3tools/shared/model";
-import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
-import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
+} from "@456code/shared/model";
+import { resolveProjectSettings } from "@456code/shared/projectSettings";
+import { resolveNewThreadModelSelection } from "@456code/shared/usageLimits";
 import * as Atom from "effect/reactivity/Atom";
 import { msg } from "gt-i18n";
 
@@ -47,7 +47,7 @@ import {
   forgetNewChatTarget,
   waitForComposerDraftsLoaded,
 } from "./composerDrafts.ts";
-import { isScratchProject } from "@t3tools/client-runtime/state/projects";
+import { isScratchProject } from "@456code/client-runtime/state/projects";
 import { readNewChatSeed } from "./newThreadProject.ts";
 import { readPreferences, savePreferences } from "./preferences.ts";
 import { appAtomRegistry } from "./registry.ts";

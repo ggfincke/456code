@@ -61,7 +61,7 @@ export function ListSearchToolbar(props: {
   }, [searching, closeSearch, navigation, isTabActive, section]);
   return (
     <AppBar
-      title="T3 Code"
+      title="456code"
       titleContent={
         <WorkspaceConnectionTitle
           grow

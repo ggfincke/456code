@@ -2,10 +2,10 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   resolveViewedImageAsset,
   type ViewedImage as ViewedImageEntry,
-} from "@t3tools/client-runtime/work-log/presentation";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import { fileBasename } from "@t3tools/shared/path";
+} from "@456code/client-runtime/work-log/presentation";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@456code/contracts/environment";
+import { fileBasename } from "@456code/shared/path";
 import { msg } from "gt-i18n";
 import { type StackNavigationProp, useNavigation } from "nitro-ui-navigation";
 import { Image, Text, View } from "nitro-ui-renderer";

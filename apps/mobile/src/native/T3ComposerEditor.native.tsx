@@ -1,8 +1,8 @@
-import { PASTED_TEXT_ATTACHMENT_THRESHOLD_BYTES } from "@t3tools/client-runtime/text-paste";
-import { PROVIDER_SEND_TURN_MAX_INPUT_CHARS } from "@t3tools/contracts/chatAttachment";
-import { collectComposerInlineTokens } from "@t3tools/shared/composerInlineTokens";
-import { markdownMathRanges } from "@t3tools/shared/markdownMath";
-import { fileDisplayName } from "@t3tools/shared/path";
+import { PASTED_TEXT_ATTACHMENT_THRESHOLD_BYTES } from "@456code/client-runtime/text-paste";
+import { PROVIDER_SEND_TURN_MAX_INPUT_CHARS } from "@456code/contracts/chatAttachment";
+import { collectComposerInlineTokens } from "@456code/shared/composerInlineTokens";
+import { markdownMathRanges } from "@456code/shared/markdownMath";
+import { fileDisplayName } from "@456code/shared/path";
 import { composerContextEditorTokens, composerSkillLabels } from "../lib/composerContext";
 import { DEFAULT_COMPOSER_ENTER_BEHAVIOR } from "../lib/composerEnterBehavior";
 import { useComposerModelTokens } from "./useComposerModelTokens";

@@ -3,22 +3,22 @@ import {
   resolveProviderInstanceDisplayName,
   resolveProviderInstanceInitials,
   shouldShowInstanceBadge,
-} from "@t3tools/client-runtime/state/provider-instance-display";
+} from "@456code/client-runtime/state/provider-instance-display";
 import { msg, type M, mSource } from "gt-react-native";
 
-import type { ProjectId } from "@t3tools/contracts/baseSchemas";
-import { isManagedDriverAllowed } from "@t3tools/contracts/managedPolicy";
-import type { ModelCapabilities } from "@t3tools/contracts/model";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
-import { isProviderDriverKind } from "@t3tools/contracts/providerInstance";
-import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
-import type { ServerConfig as T3ServerConfig } from "@t3tools/contracts/server";
-import { resolveReportedProviderEnabled } from "@t3tools/contracts/settings";
-import { normalizeSelectionOptions } from "@t3tools/shared/model";
-import { withStoredModelOptions } from "@t3tools/client-runtime/model-option-memory";
-import { resolveModelShortName } from "@t3tools/client-runtime/provider-clients";
-import { resolveProvidersForCwd } from "@t3tools/client-runtime/providerSkills";
-import { resolveUnstartedThreadModelSelection } from "@t3tools/client-runtime/state/unstarted-thread-model";
+import type { ProjectId } from "@456code/contracts/baseSchemas";
+import { isManagedDriverAllowed } from "@456code/contracts/managedPolicy";
+import type { ModelCapabilities } from "@456code/contracts/model";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
+import { isProviderDriverKind } from "@456code/contracts/providerInstance";
+import type { RuntimeMode } from "@456code/contracts/providerPolicy";
+import type { ServerConfig as T3ServerConfig } from "@456code/contracts/server";
+import { resolveReportedProviderEnabled } from "@456code/contracts/settings";
+import { normalizeSelectionOptions } from "@456code/shared/model";
+import { withStoredModelOptions } from "@456code/client-runtime/model-option-memory";
+import { resolveModelShortName } from "@456code/client-runtime/provider-clients";
+import { resolveProvidersForCwd } from "@456code/client-runtime/providerSkills";
+import { resolveUnstartedThreadModelSelection } from "@456code/client-runtime/state/unstarted-thread-model";
 
 /** The contracts `disallowedProviderMessage` English, as translatable sentences. */
 function disallowedProviderText(m: M, organization: string | undefined, label: string): string {

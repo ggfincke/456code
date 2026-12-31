@@ -1,10 +1,10 @@
-import { CommandId, MessageId, type RunId, type ThreadId } from "@t3tools/contracts/baseSchemas";
-import { IDLE_COMPACTION_TEXT } from "@t3tools/contracts/orchestrationV2";
-import { type ScheduledTask, scheduledTaskThreadMode } from "@t3tools/contracts/scheduledTask";
+import { CommandId, MessageId, type RunId, type ThreadId } from "@456code/contracts/baseSchemas";
+import { IDLE_COMPACTION_TEXT } from "@456code/contracts/orchestrationV2";
+import { type ScheduledTask, scheduledTaskThreadMode } from "@456code/contracts/scheduledTask";
 import {
   resolveIdleCompaction,
   resolveProjectProviderInstanceEnabled,
-} from "@t3tools/contracts/settings";
+} from "@456code/contracts/settings";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";

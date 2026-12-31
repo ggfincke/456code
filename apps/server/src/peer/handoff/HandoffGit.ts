@@ -1,11 +1,11 @@
-import type { WorktreeSubmodules } from "@t3tools/contracts/environment";
-import { MAX_HANDOFF_SUBAGENT_BRANCHES } from "@t3tools/contracts/orchestratorMcp";
-import { T3_PROJECT_FILE_NAME } from "@t3tools/contracts/t3ProjectFile";
-import { VcsProcessTimeoutError } from "@t3tools/contracts/vcs";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import * as KeyedLock from "@t3tools/shared/KeyedLock";
-import { resolveProjectFileBackedSetting } from "@t3tools/shared/projectSettings";
-import { parseT3ProjectFile } from "@t3tools/shared/t3ProjectFile";
+import type { WorktreeSubmodules } from "@456code/contracts/environment";
+import { MAX_HANDOFF_SUBAGENT_BRANCHES } from "@456code/contracts/orchestratorMcp";
+import { T3_PROJECT_FILE_NAME } from "@456code/contracts/t3ProjectFile";
+import { VcsProcessTimeoutError } from "@456code/contracts/vcs";
+import * as HostProcess from "@456code/shared/HostProcess";
+import * as KeyedLock from "@456code/shared/KeyedLock";
+import { resolveProjectFileBackedSetting } from "@456code/shared/projectSettings";
+import { parseT3ProjectFile } from "@456code/shared/t3ProjectFile";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -204,9 +204,9 @@ export class HandoffGit extends Context.Service<
 >()("t3/peer/handoff/HandoffGit") {}
 
 const IDENTITY = {
-  GIT_AUTHOR_NAME: "T3 Code",
+  GIT_AUTHOR_NAME: "456code",
   GIT_AUTHOR_EMAIL: "t3code@users.noreply.github.com",
-  GIT_COMMITTER_NAME: "T3 Code",
+  GIT_COMMITTER_NAME: "456code",
   GIT_COMMITTER_EMAIL: "t3code@users.noreply.github.com",
 };
 
@@ -1290,7 +1290,7 @@ const make = Effect.gen(function* () {
       const staged =
         indexTree === tipTree || (input.extra && indexTree === tree)
           ? null
-          : yield* commitTree(indexTree, tip, "T3 Code handoff index");
+          : yield* commitTree(indexTree, tip, "456code handoff index");
       const uncommitted = tree !== tipTree || staged !== null;
       const snapshot =
         input.extra && !uncommitted
@@ -1408,7 +1408,7 @@ const make = Effect.gen(function* () {
       topLevel,
       tip,
       indexPath,
-      message: `T3 Code handoff ${input.handoffId}`,
+      message: `456code handoff ${input.handoffId}`,
       env: packNoHooksEnv,
     });
     // `origin` first: the peer most likely has it. The branch's own remote covers a clone without one.
@@ -1473,7 +1473,7 @@ const make = Effect.gen(function* () {
             tree,
             ...[...parents].flatMap((id) => ["-p", id]),
             "-m",
-            `T3 Code handoff branches ${input.handoffId}`,
+            `456code handoff branches ${input.handoffId}`,
           ],
           { env: { ...packNoHooksEnv, ...IDENTITY } },
         );

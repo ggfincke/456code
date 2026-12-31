@@ -1,7 +1,7 @@
-import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import { thrownErrorMessage } from "@456code/client-runtime/errors";
 import { DownloadIcon, PlusIcon } from "lucide-react";
 import type { ChangeEvent, DragEvent, UIEvent } from "react";
-import { settlePromise } from "@t3tools/client-runtime/state/runtime";
+import { settlePromise } from "@456code/client-runtime/state/runtime";
 import { useEffect, useRef, useState } from "react";
 import { formatBytes } from "../../lib/formatBytes";
 import { cn } from "../../lib/utils";
@@ -22,8 +22,8 @@ import {
   parseThemeImport,
   resolveThemeLabelCollisions,
   truncateThemeName,
-} from "@t3tools/shared/vscodeThemeImport";
-import { isReservedThemeId } from "@t3tools/shared/themeFile";
+} from "@456code/shared/vscodeThemeImport";
+import { isReservedThemeId } from "@456code/shared/themeFile";
 import { Alert } from "../ui/alert";
 import { Button } from "../ui/button";
 import { Dialog, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from "../ui/dialog";
@@ -568,7 +568,7 @@ function ThemeImportBody({
                   <T>Theme file</T>
                 </p>
                 <p dir="ltr" className="truncate text-xs text-muted-foreground">
-                  {fileName ?? gt`Drop T3 Code or VS Code .json files`}
+                  {fileName ?? gt`Drop 456code or VS Code .json files`}
                 </p>
               </div>
               {chooseButton()}

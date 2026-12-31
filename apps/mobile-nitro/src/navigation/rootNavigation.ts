@@ -5,8 +5,8 @@ import {
   ThreadId,
   TurnItemId,
   type ScheduledTaskId,
-} from "@t3tools/contracts/baseSchemas";
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+} from "@456code/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@456code/contracts/environment";
 import * as Atom from "effect/reactivity/Atom";
 import { msg } from "gt-i18n";
 import type { ComponentRef } from "react";

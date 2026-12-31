@@ -14,9 +14,9 @@ import {
   type PreviewStreamSelectMenu,
   type PreviewStreamViewport,
   previewStreamHostSetupMessage,
-} from "@t3tools/client-runtime/preview/server-browser-stream";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { PreviewStreamHostSetup, PreviewViewportSetting } from "@t3tools/contracts/preview";
+} from "@456code/client-runtime/preview/server-browser-stream";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
+import type { PreviewStreamHostSetup, PreviewViewportSetting } from "@456code/contracts/preview";
 import {
   type ClipboardEvent,
   type FormEvent,
@@ -39,7 +39,7 @@ import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Menu, MenuPopup, MenuRadioGroup, MenuRadioItem } from "~/components/ui/menu";
 import { toastManager } from "~/components/ui/toast";
-import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import { thrownErrorMessage } from "@456code/client-runtime/errors";
 import { writeTextToClipboard } from "~/hooks/useCopyToClipboard";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { cn } from "~/lib/utils";

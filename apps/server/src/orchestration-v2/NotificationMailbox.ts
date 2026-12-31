@@ -1,13 +1,13 @@
-import type { MessageId } from "@t3tools/contracts/baseSchemas";
+import type { MessageId } from "@456code/contracts/baseSchemas";
 import {
   latestProviderTurnForAttempt,
   withMessageSenderNote,
   type OrchestrationV2ConversationMessage,
   type OrchestrationV2ThreadProjection,
   type OrchestrationV2TurnItem,
-} from "@t3tools/contracts/orchestrationV2";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
-import type { ProviderAdapterSessionRuntime } from "@t3tools/provider-core/server/ProviderAdapter";
+} from "@456code/contracts/orchestrationV2";
+import * as IdAllocator from "@456code/provider-core/server/IdAllocator";
+import type { ProviderAdapterSessionRuntime } from "@456code/provider-core/server/ProviderAdapter";
 
 export function delegatedCompletionText(taskIds: ReadonlyArray<string>): string {
   return taskIds.length === 1

@@ -1,5 +1,5 @@
 // oxlint-disable effecttsgo/global-date -- Clients call this from React handlers and store snapshots, outside an Effect runtime.
-import type { MessageId } from "@t3tools/contracts/baseSchemas";
+import type { MessageId } from "@456code/contracts/baseSchemas";
 
 import {
   messageFoldRunId,

@@ -1,29 +1,29 @@
-import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import { thrownErrorMessage } from "@456code/client-runtime/errors";
 import {
   canImportAcpSession,
   canSignOutOfAcpAgent,
   createAcpSessionList,
   EMPTY_ACP_SESSION_LIST,
   needsAcpSessionImport,
-} from "@t3tools/client-runtime/acp-sessions";
+} from "@456code/client-runtime/acp-sessions";
 import type {
   AcpRegistryConfigurableProvider,
   AcpRegistrySession,
-} from "@t3tools/contracts/acpRegistry";
+} from "@456code/contracts/acpRegistry";
 import {
   AuthOrchestrationOperateScope,
   AuthProvidersManageScope,
   AuthOrchestrationReadScope,
-} from "@t3tools/contracts/auth";
-import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
-import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import type { ServerProvider } from "@t3tools/contracts/server";
+} from "@456code/contracts/auth";
+import type { EnvironmentId, ProjectId } from "@456code/contracts/baseSchemas";
+import type { ProviderInstanceId } from "@456code/contracts/providerInstance";
+import type { ServerProvider } from "@456code/contracts/server";
 import { useEnvironmentScope, readEnvironmentScope } from "~/state/session";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
   type AtomCommandResult,
-} from "@t3tools/client-runtime/state/runtime";
+} from "@456code/client-runtime/state/runtime";
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { type M, msg, T, useGT, useMessages } from "gt-react";
 

@@ -1,6 +1,6 @@
-import type { ServerProvider } from "@t3tools/contracts/server";
-import { EVERYONE } from "@t3tools/shared/wrappedEveryone";
-import { WRAPPED_VENDOR_NAMES, wrappedModelName } from "@t3tools/shared/wrappedReport";
+import type { ServerProvider } from "@456code/contracts/server";
+import { EVERYONE } from "@456code/shared/wrappedEveryone";
+import { WRAPPED_VENDOR_NAMES, wrappedModelName } from "@456code/shared/wrappedReport";
 
 import { BUNDLED_MODEL_MANIFEST } from "../provider/ModelManifest.ts";
 import { listsVendorModels, modelIdCandidates } from "../telemetry/ProviderDimensions.ts";

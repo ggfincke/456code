@@ -10,30 +10,30 @@ import {
   speechModelDownloadErrorDetail,
   VoiceTranscriptionError,
   voiceInputBlocksSubmission,
-} from "@t3tools/client-runtime/voice-input";
+} from "@456code/client-runtime/voice-input";
 import type {
   EnvironmentPresentation as BaseEnvironmentPresentation,
   PreparedConnection,
-} from "@t3tools/client-runtime/connection";
-import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
-import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+} from "@456code/client-runtime/connection";
+import { AuthOrchestrationOperateScope } from "@456code/contracts/auth";
+import type { EnvironmentId, ProjectId } from "@456code/contracts/baseSchemas";
 import {
   CLOUD_SPEECH_LABELS,
   type EnvironmentSpeechModel,
   type EnvironmentSpeechStatus,
   type SpeechBenchmarkTier,
-} from "@t3tools/contracts/speech";
-import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
-import { chooseSetupSpeechModel, encodeSpeechWav } from "@t3tools/shared/speech";
+} from "@456code/contracts/speech";
+import { resolveProjectSettings } from "@456code/shared/projectSettings";
+import { chooseSetupSpeechModel, encodeSpeechWav } from "@456code/shared/speech";
 import { useNavigate } from "@tanstack/react-router";
 import * as Option from "effect/Option";
 import * as Atom from "effect/reactivity/Atom";
-import { translatableMessage } from "@t3tools/client-runtime/errors";
+import { translatableMessage } from "@456code/client-runtime/errors";
 import {
   type AttachmentAddition,
   beginAttachmentAddition,
   endAttachmentAddition,
-} from "@t3tools/client-runtime/state/attachments";
+} from "@456code/client-runtime/state/attachments";
 import { useMessages, msg, useGT } from "gt-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 

@@ -1,5 +1,5 @@
-import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import { shouldRetryThreadOutboxDelivery } from "@t3tools/client-runtime/state/thread-outbox";
+import { EnvironmentId } from "@456code/contracts/baseSchemas";
+import { shouldRetryThreadOutboxDelivery } from "@456code/client-runtime/state/thread-outbox";
 import * as Option from "effect/Option";
 import { describe, expect, it } from "@effect/vitest";
 import { beforeEach, vi } from "vite-plus/test";
@@ -37,7 +37,7 @@ const mocks = vi.hoisted(() => ({
     ),
 }));
 
-vi.mock("@t3tools/client-runtime/state/runtime", async () => {
+vi.mock("@456code/client-runtime/state/runtime", async () => {
   const Effect = await import("effect/Effect");
   return {
     createEnvironmentRpcCommand: () => Symbol("rpc-command"),

@@ -2,7 +2,7 @@ import {
   createHourlyCheck,
   fetchAppStoreUpdate,
   storePageUrl,
-} from "@t3tools/client-runtime/app-store";
+} from "@456code/client-runtime/app-store";
 import * as Atom from "effect/reactivity/Atom";
 import { requireNativeModule } from "expo";
 import * as Application from "expo-application";

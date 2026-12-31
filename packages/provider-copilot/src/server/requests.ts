@@ -1,11 +1,11 @@
-import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
+import type { OrchestrationV2TurnItem } from "@456code/contracts/orchestrationV2";
 import type {
   ProviderApprovalDecision,
   ProviderInteractionMode,
   ProviderRequestKind,
   ProviderUserInputAnswers,
   RuntimeMode,
-} from "@t3tools/contracts/providerPolicy";
+} from "@456code/contracts/providerPolicy";
 
 import type {
   CopilotPermissionInvocation,

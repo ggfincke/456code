@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { managedCapabilityDenial } from "@t3tools/client-runtime/contract-labels";
+import { managedCapabilityDenial } from "@456code/client-runtime/contract-labels";
 import {
   DEFAULT_WEBHOOK_PROMPT,
   emptyWebhookFilterDraft,
@@ -10,46 +10,46 @@ import {
   webhookFilterDraftsChanged,
   type WebhookFilterDraft,
   cannotInheritWebhookSettings,
-} from "@t3tools/client-runtime/scheduled-task-webhook";
-import { nextLocalHour } from "@t3tools/client-runtime/scheduled-task-time-zone";
-import { weekdayShortLabel } from "@t3tools/client-runtime/weekday-label";
-import { scheduledTaskDefaultModel } from "@t3tools/client-runtime/scheduled-task-model";
+} from "@456code/client-runtime/scheduled-task-webhook";
+import { nextLocalHour } from "@456code/client-runtime/scheduled-task-time-zone";
+import { weekdayShortLabel } from "@456code/client-runtime/weekday-label";
+import { scheduledTaskDefaultModel } from "@456code/client-runtime/scheduled-task-model";
 import {
   SCHEDULED_TASK_TEMPLATES,
   type ScheduledTaskTemplate,
-} from "@t3tools/client-runtime/scheduled-task-templates";
-import { scheduledTaskWorktreeBaseRef } from "@t3tools/client-runtime/scheduled-task-worktree";
+} from "@456code/client-runtime/scheduled-task-templates";
+import { scheduledTaskWorktreeBaseRef } from "@456code/client-runtime/scheduled-task-worktree";
 import {
   SCHEDULED_TASK_SEND_MODE_COPY,
   SCHEDULED_TASK_SEND_MODES,
-} from "@t3tools/client-runtime/scheduled-task-send-mode";
-import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
+} from "@456code/client-runtime/scheduled-task-send-mode";
+import type { EnvironmentProject } from "@456code/client-runtime/state/shell";
 import {
   isAtomCommandInterrupted,
   runAtomCommand,
   atomCommandFailureMessage,
   type AtomCommandResult,
-} from "@t3tools/client-runtime/state/runtime";
-import { webhookAddress } from "@t3tools/client-runtime/webhook-address";
-import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
-import { ProjectId, trimAsciiWhitespace, type EnvironmentId } from "@t3tools/contracts/baseSchemas";
+} from "@456code/client-runtime/state/runtime";
+import { webhookAddress } from "@456code/client-runtime/webhook-address";
+import { AuthOrchestrationOperateScope } from "@456code/contracts/auth";
+import { ProjectId, trimAsciiWhitespace, type EnvironmentId } from "@456code/contracts/baseSchemas";
 import {
   clampManagedRuntimeMode,
   managedRuntimeModeDenial,
-} from "@t3tools/contracts/managedPolicy";
-import { DEFAULT_PROVIDER_INTERACTION_MODE } from "@t3tools/contracts/providerPolicy";
+} from "@456code/contracts/managedPolicy";
+import { DEFAULT_PROVIDER_INTERACTION_MODE } from "@456code/contracts/providerPolicy";
 import {
   MAX_WEBHOOK_DELIVERY_AGE_MINUTES,
   MAX_WEBHOOK_FILTERS,
   type ScheduledTask,
   type ScheduledTaskThreadMode,
   type ScheduledTaskUpsertInput,
-} from "@t3tools/contracts/scheduledTask";
+} from "@456code/contracts/scheduledTask";
 import {
   resolveProjectProviderInstanceEnabled,
   resolveReportedProviderEnabled,
-} from "@t3tools/contracts/settings";
-import { resolvePastedPath } from "@t3tools/shared/path";
+} from "@456code/contracts/settings";
+import { resolvePastedPath } from "@456code/shared/path";
 import * as Cause from "effect/Cause";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { msg } from "gt-i18n";
@@ -663,7 +663,7 @@ function ScheduledTaskEditor(props: {
       void showAlert(
         m(msg("Once is not available here")),
         m(
-          msg`This environment runs an older ${{ product: "T3 Code" }}. Update it to schedule a one-time task, or pick another schedule.`,
+          msg`This environment runs an older ${{ product: "456code" }}. Update it to schedule a one-time task, or pick another schedule.`,
         ),
       );
       return;

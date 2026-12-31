@@ -8,7 +8,7 @@ import { createUuidV7Mint } from "@muse-code/sdk";
 import type {
   ProviderReplayEntry,
   ProviderReplayTranscript,
-} from "@t3tools/contracts/orchestrationV2";
+} from "@456code/contracts/orchestrationV2";
 import * as Console from "effect/Console";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -27,14 +27,14 @@ import {
   museRecordLabel,
   MuseOrchestratorReplayHarness,
 } from "../src/orchestration-v2/Adapters/MuseAdapter.testkit.ts";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
+import * as IdAllocator from "@456code/provider-core/server/IdAllocator";
 import {
   makeMuseEnvironment,
   museLaunch,
   museServeArgs,
   museWorkspaceRoot,
   parseMuseVersion,
-} from "@t3tools/provider-muse/testing";
+} from "@456code/provider-muse/testing";
 import { provideDeterministicTestRuntime } from "../testkit/DeterministicRuntime.ts";
 import { ORCHESTRATOR_REPLAY_FIXTURES } from "../testkit/fixtures/index.ts";
 import { materializeFixtureInput } from "../testkit/fixtures/shared.ts";
@@ -45,7 +45,7 @@ import {
 import {
   checkpointWorkspace,
   makeCheckpointWorkspace,
-} from "@t3tools/provider-testing/replayWorkspace";
+} from "@456code/provider-testing/replayWorkspace";
 
 const CLOCK_TICK = Duration.millis(20);
 

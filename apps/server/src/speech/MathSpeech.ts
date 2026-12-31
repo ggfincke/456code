@@ -1,6 +1,6 @@
 import * as NodeModule from "node:module";
-import type { SpeechMathRequest } from "@t3tools/contracts/readAloud";
-import { speakTex } from "@t3tools/shared/read-aloud";
+import type { SpeechMathRequest } from "@456code/contracts/readAloud";
+import { speakTex } from "@456code/shared/read-aloud";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

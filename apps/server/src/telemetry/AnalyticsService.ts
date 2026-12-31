@@ -1,20 +1,20 @@
 // T3 ingest retains events and deduplicates retries by UUID.
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import { resolveTelemetryStatus } from "@t3tools/shared/otelEnvironment";
-import { hashTelemetryId } from "@t3tools/shared/telemetryId";
-import { scrubErrorTag, scrubModelId } from "@t3tools/shared/telemetryScrub";
-import type { ClientOs } from "@t3tools/contracts/baseSchemas";
+import * as HostProcess from "@456code/shared/HostProcess";
+import { resolveTelemetryStatus } from "@456code/shared/otelEnvironment";
+import { hashTelemetryId } from "@456code/shared/telemetryId";
+import { scrubErrorTag, scrubModelId } from "@456code/shared/telemetryScrub";
+import type { ClientOs } from "@456code/contracts/baseSchemas";
 import {
   sendingTelemetryTier,
   TelemetryLockedError,
   type ServerSetTelemetryTierInput,
   type ServerTelemetryStatus,
-} from "@t3tools/contracts/server";
+} from "@456code/contracts/server";
 import {
   isTelemetryTierBelow,
   type ServerSettingsError,
   type TelemetryTier,
-} from "@t3tools/contracts/settings";
+} from "@456code/contracts/settings";
 import * as Clock from "effect/Clock";
 import * as Config from "effect/Config";
 import * as Context from "effect/Context";

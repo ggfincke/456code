@@ -1,10 +1,10 @@
 import { parsePatchFiles } from "@pierre/diffs/utils/parsePatchFiles";
 import type { ChangeTypes, FileDiffMetadata } from "@pierre/diffs/types";
-import { createReviewMetadataCache } from "@t3tools/client-runtime/review-diff-reuse";
-import type { ThreadCheckpointSummary } from "@t3tools/client-runtime/state/thread-checkpoints";
-import { turnChanges, turnHasChanges } from "@t3tools/client-runtime/state/thread-repositories";
-import type { ReviewDiffPreviewSource } from "@t3tools/contracts/review";
-import { quoteGitPatchPath } from "@t3tools/shared/gitPatchPath";
+import { createReviewMetadataCache } from "@456code/client-runtime/review-diff-reuse";
+import type { ThreadCheckpointSummary } from "@456code/client-runtime/state/thread-checkpoints";
+import { turnChanges, turnHasChanges } from "@456code/client-runtime/state/thread-repositories";
+import type { ReviewDiffPreviewSource } from "@456code/contracts/review";
+import { quoteGitPatchPath } from "@456code/shared/gitPatchPath";
 import * as Arr from "effect/Array";
 import * as Function from "effect/Function";
 import * as Order from "effect/Order";

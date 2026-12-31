@@ -2,11 +2,11 @@ import {
   HTML_RENDER_CITE_HEIGHT,
   htmlRenderCitation,
   htmlRenderCiteTop,
-} from "@t3tools/client-runtime/html-render-citation";
+} from "@456code/client-runtime/html-render-citation";
 import { insertComposerCitation, useComposerQuoteLocked } from "./Composer.tsx";
-import { ASSISTANT_CITATION_MAX_TEXT_LENGTH } from "@t3tools/contracts/assistantCitations";
-import type { AssetResource } from "@t3tools/contracts/assets";
-import type { EnvironmentId, ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
+import { ASSISTANT_CITATION_MAX_TEXT_LENGTH } from "@456code/contracts/assistantCitations";
+import type { AssetResource } from "@456code/contracts/assets";
+import type { EnvironmentId, ThreadId, TurnItemId } from "@456code/contracts/baseSchemas";
 import {
   HTML_RENDER_NATIVE_SELECTION_SCRIPT,
   readHtmlRenderSelection,
@@ -16,8 +16,8 @@ import {
   htmlRenderThemeMessage,
   type HtmlRenderReference,
   type HtmlRenderTheme,
-} from "@t3tools/shared/htmlRender";
-import { themeColorWithAlpha } from "@t3tools/shared/mobileTheme";
+} from "@456code/shared/htmlRender";
+import { themeColorWithAlpha } from "@456code/shared/mobileTheme";
 import { msg } from "gt-i18n";
 import { useEffect, useRef, useState } from "react";
 import { type StackNavigationProp, useNavigation, useRoute } from "nitro-ui-navigation";

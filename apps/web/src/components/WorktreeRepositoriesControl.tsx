@@ -2,10 +2,10 @@ import { Menu as MenuPrimitive } from "@base-ui/react/menu";
 import {
   resolveWorktreeRepositorySelection,
   type WorktreeRepositoryChoice,
-} from "@t3tools/client-runtime/state/thread-repositories";
-import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
-import { trimAsciiWhitespace } from "@t3tools/contracts/baseSchemas";
-import { foldSearchText } from "@t3tools/shared/path";
+} from "@456code/client-runtime/state/thread-repositories";
+import type { EnvironmentProject } from "@456code/client-runtime/state/shell";
+import { trimAsciiWhitespace } from "@456code/contracts/baseSchemas";
+import { foldSearchText } from "@456code/shared/path";
 import { FolderGitIcon } from "lucide-react";
 import { T, useGT, useMessages } from "gt-react";
 import { Fragment, memo, useEffect, useEffectEvent, useState } from "react";

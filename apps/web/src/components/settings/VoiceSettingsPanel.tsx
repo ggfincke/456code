@@ -1,6 +1,6 @@
-import { speechLanguageLabel } from "@t3tools/client-runtime/speech-model-search";
+import { speechLanguageLabel } from "@456code/client-runtime/speech-model-search";
 import { ReadAloudSettingsSection } from "./ReadAloudSettingsSection";
-import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import { thrownErrorMessage } from "@456code/client-runtime/errors";
 
 import {
   cancelEnvironmentSpeechModelDownload,
@@ -15,11 +15,11 @@ import {
   unloadEnvironmentSpeechModel,
   updateEnvironmentSpeechAcceleration,
   updateEnvironmentSpeechModelUnloadTimeout,
-} from "@t3tools/client-runtime/voice-input";
-import type { PreparedConnection } from "@t3tools/client-runtime/connection";
-import { AuthFilesystemReadScope, AuthSettingsWriteScope } from "@t3tools/contracts/auth";
-import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
-import type { VoiceShortcutMode } from "@t3tools/contracts/settings";
+} from "@456code/client-runtime/voice-input";
+import type { PreparedConnection } from "@456code/client-runtime/connection";
+import { AuthFilesystemReadScope, AuthSettingsWriteScope } from "@456code/contracts/auth";
+import type { EnvironmentId, ProjectId } from "@456code/contracts/baseSchemas";
+import type { VoiceShortcutMode } from "@456code/contracts/settings";
 import {
   CLOUD_SPEECH_LABELS,
   CloudSpeechProvider,
@@ -31,17 +31,17 @@ import {
   type SpeechBenchmarkTier,
   type SpeechCustomWords,
   type SpeechModelUnloadTimeout,
-} from "@t3tools/contracts/speech";
+} from "@456code/contracts/speech";
 import * as Option from "effect/Option";
-import { createModelSelection, pickModelSelection } from "@t3tools/shared/model";
-import { resolveSpeechPostProcessingModelSelection } from "@t3tools/shared/serverSettings";
+import { createModelSelection, pickModelSelection } from "@456code/shared/model";
+import { resolveSpeechPostProcessingModelSelection } from "@456code/shared/serverSettings";
 import {
   cloudSpeechLanguages,
   chooseSetupSpeechModel,
   recommendSpeechModels,
   speechModelDownloadPercent,
   type SpeechRecommendationRole,
-} from "@t3tools/shared/speech";
+} from "@456code/shared/speech";
 import {
   AudioLinesIcon,
   CheckIcon,

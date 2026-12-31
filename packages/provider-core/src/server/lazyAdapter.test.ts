@@ -1,8 +1,8 @@
 import { assert, it } from "@effect/vitest";
-import { ProviderSessionId, ProviderThreadId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import { TextGenerationError } from "@t3tools/contracts/git";
-import type { OrchestrationV2ProviderCapabilities } from "@t3tools/contracts/orchestrationV2";
-import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { ProviderSessionId, ProviderThreadId, ThreadId } from "@456code/contracts/baseSchemas";
+import { TextGenerationError } from "@456code/contracts/git";
+import type { OrchestrationV2ProviderCapabilities } from "@456code/contracts/orchestrationV2";
+import { ProviderDriverKind, ProviderInstanceId } from "@456code/contracts/providerInstance";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -20,7 +20,7 @@ import { turnScopedSelectionTransition } from "./selectionTransition.ts";
 import type { ProviderTextGeneration } from "./textGeneration.ts";
 
 class TestDependency extends Context.Service<TestDependency, { readonly label: string }>()(
-  "@t3tools/provider-core/server/lazyAdapter.test/TestDependency",
+  "@456code/provider-core/server/lazyAdapter.test/TestDependency",
 ) {}
 
 const DRIVER = ProviderDriverKind.make("codex");

@@ -1,5 +1,5 @@
-import { TextGenerationError } from "@t3tools/contracts/git";
-import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { TextGenerationError } from "@456code/contracts/git";
+import type { ProviderInstanceId } from "@456code/contracts/providerInstance";
 import {
   type ListTextGeneratorModelsInput,
   type ListTextGeneratorModelsResult,
@@ -7,9 +7,9 @@ import {
   type TextGeneratorModel,
   TextGeneratorError,
   textGeneratorForSelection,
-} from "@t3tools/contracts/settings";
-import * as TextGenerationOperations from "@t3tools/provider-core/server/textGenerationOperations";
-import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
+} from "@456code/contracts/settings";
+import * as TextGenerationOperations from "@456code/provider-core/server/textGenerationOperations";
+import * as SecretResolver from "@456code/secret-provider-core/server/SecretResolver";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";

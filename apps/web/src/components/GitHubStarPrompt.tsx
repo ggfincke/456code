@@ -1,5 +1,5 @@
-import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { AuthSettingsWriteScope } from "@456code/contracts/auth";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
 import {
   asksAfterPrompts,
   GITHUB_STAR_PROMPT_DISMISSED_KEY,
@@ -11,8 +11,8 @@ import {
   isWaitingForServerSettings,
   starPromptServersToStamp,
   type StarPromptServer,
-} from "@t3tools/client-runtime/github-star-prompt";
-import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
+} from "@456code/client-runtime/github-star-prompt";
+import { runAtomCommand } from "@456code/client-runtime/state/runtime";
 import * as Equal from "effect/Equal";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -173,7 +173,7 @@ function showStarPrompt(environmentId: EnvironmentId, m: M) {
       toastManager.update(id, {
         type: "success",
         title: m(msg("Thanks for the star!")),
-        description: m(msg("It really helps T3 Code grow.")),
+        description: m(msg("It really helps 456code grow.")),
         timeout: 5_000,
         actionProps: undefined,
         data: {},
@@ -189,7 +189,7 @@ function showStarPrompt(environmentId: EnvironmentId, m: M) {
     });
   };
   const id = toastManager.add({
-    title: m(msg("Enjoying T3 Code?")),
+    title: m(msg("Enjoying 456code?")),
     description: m(msg("Give us a star on GitHub to let us know!")),
     timeout: 0,
     onClose: () => {

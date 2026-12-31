@@ -6,14 +6,14 @@ import {
   type AcpRegistryImportSessionResult,
   type AcpRegistryListSessionsInput,
   type AcpRegistryListSessionsResult,
-} from "@t3tools/contracts/acpRegistry";
-import { CommandId, ThreadId, type ProjectId } from "@t3tools/contracts/baseSchemas";
-import type { Project } from "@t3tools/contracts/project";
-import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import * as AcpRegistryRuntimeCoordinator from "@t3tools/provider-acp-registry/server/AcpRegistryRuntimeCoordinator";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
-import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
-import type { ProviderInstance } from "@t3tools/provider-core/server/driver";
+} from "@456code/contracts/acpRegistry";
+import { CommandId, ThreadId, type ProjectId } from "@456code/contracts/baseSchemas";
+import type { Project } from "@456code/contracts/project";
+import type { ProviderDriverKind, ProviderInstanceId } from "@456code/contracts/providerInstance";
+import * as AcpRegistryRuntimeCoordinator from "@456code/provider-acp-registry/server/AcpRegistryRuntimeCoordinator";
+import * as IdAllocator from "@456code/provider-core/server/IdAllocator";
+import * as NodeSqliteClient from "@456code/shared/nodeSqliteClient";
+import type { ProviderInstance } from "@456code/provider-core/server/driver";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";

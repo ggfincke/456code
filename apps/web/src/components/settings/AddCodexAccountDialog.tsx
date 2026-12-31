@@ -1,15 +1,15 @@
-import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { newChatGptAccount, newChatGptAccountId } from "@t3tools/client-runtime/new-provider";
-import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import { AuthProvidersManageScope } from "@t3tools/contracts/auth";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import type { ServerProvider } from "@t3tools/contracts/server";
+import { thrownErrorMessage } from "@456code/client-runtime/errors";
+import { newChatGptAccount, newChatGptAccountId } from "@456code/client-runtime/new-provider";
+import { squashAtomCommandFailure } from "@456code/client-runtime/state/runtime";
+import { AuthProvidersManageScope } from "@456code/contracts/auth";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
+import type { ProviderInstanceId } from "@456code/contracts/providerInstance";
+import type { ServerProvider } from "@456code/contracts/server";
 import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
 import { useAtomValue } from "@effect/atom-react";
 import { T, useGT, useMessages } from "gt-react";
 import { useRef, useState, type ReactNode } from "react";
-import { usesChatGptSharing } from "@t3tools/shared/usageLimits";
+import { usesChatGptSharing } from "@456code/shared/usageLimits";
 
 import { usePersistEnvironmentProviderInstanceMutation } from "../../hooks/useSettings";
 import { randomUUID } from "../../lib/utils";
@@ -108,7 +108,7 @@ export function AddCodexAccountDialog({
       <WizardPopup size="wide">
         <WizardHeader
           title={instanceId ? displayName : gt`Add ChatGPT account`}
-          description={gt`T3 Code installs its own copy of Codex, then signs in with your browser.`}
+          description={gt`456code installs its own copy of Codex, then signs in with your browser.`}
         />
         <WizardPanel>
           {instanceId ? (

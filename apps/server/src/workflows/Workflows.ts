@@ -7,7 +7,7 @@ import {
   type WorkflowRunsUpdate,
   WorkflowQuestion,
   applyWorkflowRunsUpdate,
-} from "@t3tools/contracts/workflow";
+} from "@456code/contracts/workflow";
 import * as Context from "effect/Context";
 import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";

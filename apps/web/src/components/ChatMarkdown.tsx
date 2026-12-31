@@ -1,10 +1,10 @@
-import { projectPanelPath } from "@t3tools/client-runtime/project-entry-path";
-import type { ProviderMentionSkill } from "@t3tools/client-runtime/providerSkills";
-import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import { projectPanelPath } from "@456code/client-runtime/project-entry-path";
+import type { ProviderMentionSkill } from "@456code/client-runtime/providerSkills";
+import { thrownErrorMessage } from "@456code/client-runtime/errors";
 import { msg, T, useGT, useMessages } from "gt-react";
-import { resolvePathLinkTarget } from "@t3tools/shared/fileLinks";
+import { resolvePathLinkTarget } from "@456code/shared/fileLinks";
 import { clientHostEnvironmentAtom } from "../state/clientHostEnvironment";
-import { buildFileLinkParentSuffixByPath, fileLinkLabel } from "@t3tools/shared/fileLinks";
+import { buildFileLinkParentSuffixByPath, fileLinkLabel } from "@456code/shared/fileLinks";
 import {
   isMarkdownFileLinkLabel,
   shouldRenderMarkdownImageAsFileLink,
@@ -16,31 +16,31 @@ import {
   parseMarkdownSandboxFileLink,
   markdownImageSizeKey,
   safeDecodeURIComponent,
-} from "@t3tools/shared/markdownLinks";
-import { maskMarkdownFrontmatter } from "@t3tools/shared/markdownFrontmatter";
-import { isHostPath, isWindowsDrivePath, resolveWorkspaceFilePath } from "@t3tools/shared/path";
+} from "@456code/shared/markdownLinks";
+import { maskMarkdownFrontmatter } from "@456code/shared/markdownFrontmatter";
+import { isHostPath, isWindowsDrivePath, resolveWorkspaceFilePath } from "@456code/shared/path";
 import { usePullRequestLinking } from "~/hooks/usePullRequestLinking";
 import {
   SOURCE_CONTROL_MEDIA_ASSET,
   AssetWorkspaceAssetNotFoundError,
-} from "@t3tools/contracts/assets";
+} from "@456code/contracts/assets";
 import {
   AuthFilesystemReadScope,
   AuthOrchestrationOperateScope,
   AuthPreviewOperateScope,
-} from "@t3tools/contracts/auth";
-import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
-import type { EditorId } from "@t3tools/contracts/editor";
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import type { OrchestrationV2MessageMediaSizes } from "@t3tools/contracts/orchestrationV2";
-import type { ServerConfig } from "@t3tools/contracts/server";
-import type { ThreadPullRequestKey } from "@t3tools/contracts/threadPullRequest";
-import { chatMarkdownImageSource } from "@t3tools/shared/markdownHast";
+} from "@456code/contracts/auth";
+import type { EnvironmentId, ProjectId } from "@456code/contracts/baseSchemas";
+import type { EditorId } from "@456code/contracts/editor";
+import type { ScopedThreadRef } from "@456code/contracts/environment";
+import type { OrchestrationV2MessageMediaSizes } from "@456code/contracts/orchestrationV2";
+import type { ServerConfig } from "@456code/contracts/server";
+import type { ThreadPullRequestKey } from "@456code/contracts/threadPullRequest";
+import { chatMarkdownImageSource } from "@456code/shared/markdownHast";
 import { useAtomValue } from "@effect/atom-react";
 import {
   COMPOSER_CONTEXT_CLIPBOARD_MIME,
   encodeComposerContextClipboardHtml,
-} from "@t3tools/shared/composerContextClipboard";
+} from "@456code/shared/composerContextClipboard";
 import {
   Code2Icon,
   EyeIcon,
@@ -62,19 +62,19 @@ import {
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
-import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+} from "@456code/client-runtime/state/runtime";
+import { scopedThreadKey } from "@456code/client-runtime/environment";
 import type {
   CodexArtifactTemplate,
   CodexArtifactTemplateKind,
-} from "@t3tools/shared/codexArtifactTemplates";
-import { codexArtifactTemplatePresentationLabel } from "@t3tools/shared/codexArtifactTemplatesCopy";
+} from "@456code/shared/codexArtifactTemplates";
+import { codexArtifactTemplatePresentationLabel } from "@456code/shared/codexArtifactTemplatesCopy";
 import {
   classifyMarkdownImageSource,
   markdownImageSourceFragment,
-} from "@t3tools/client-runtime/markdown-images";
-import { mediaUrlReference } from "@t3tools/client-runtime/media-reference";
-import { mediaKindFromPath, mediaMimeTypeFromExtension } from "@t3tools/shared/mediaPreview";
+} from "@456code/client-runtime/markdown-images";
+import { mediaUrlReference } from "@456code/client-runtime/media-reference";
+import { mediaKindFromPath, mediaMimeTypeFromExtension } from "@456code/shared/mediaPreview";
 import { InlineAudioPreview } from "./files/InlineAudioPreview";
 import { HostImageUrlContext } from "./chat/hostImageUrl";
 import * as Cause from "effect/Cause";
@@ -95,14 +95,14 @@ import React, {
   useState,
   type ReactNode,
 } from "react";
-import { parseAssistantCitationHref } from "@t3tools/shared/assistantCitations";
-import { parseComposerContextHref } from "@t3tools/shared/composerContextReferences";
-import { parseThreadLinkHref } from "@t3tools/shared/threadLinks";
-import { parseWorkflowRunHref } from "@t3tools/shared/workflowRunLinks";
+import { parseAssistantCitationHref } from "@456code/shared/assistantCitations";
+import { parseComposerContextHref } from "@456code/shared/composerContextReferences";
+import { parseThreadLinkHref } from "@456code/shared/threadLinks";
+import { parseWorkflowRunHref } from "@456code/shared/workflowRunLinks";
 import { Link } from "@tanstack/react-router";
 import { AssistantCitationEmbed } from "./chat/AssistantCitationChip";
 import { MarkdownThreadLink, threadLinkOrigins } from "./chat/MarkdownThreadLink";
-import { artifactTemplateFromHastProperties } from "@t3tools/shared/codexArtifactTemplates";
+import { artifactTemplateFromHastProperties } from "@456code/shared/codexArtifactTemplates";
 import {
   decodeMarkdownLinkEscapes,
   renderCodexInlineDirectivesAsMarkdown,
@@ -141,7 +141,7 @@ import { useDiffThemeName } from "../lib/diffRendering";
 import { RenderErrorBoundary } from "./RenderErrorBoundary";
 import { useRenderedAppearance } from "../hooks/useTheme";
 import { useClientSettings } from "../hooks/useSettings";
-import { chatMarkdownClipboardPayload } from "@t3tools/shared/markdownClipboard";
+import { chatMarkdownClipboardPayload } from "@456code/shared/markdownClipboard";
 import {
   isLocalEditorFileHref,
   normalizeMarkdownLinkHrefKey,
@@ -163,7 +163,7 @@ import { resolveRemoteOpenState, useRemoteOpenResolution } from "../remoteOpen";
 import { rightPanelHostRef, startPanelOpen, useRightPanelStore } from "../rightPanelStore";
 import { FileLinkOpenerContext } from "./files/fileLinkOpener";
 import { useDiffPanelStore } from "../diffPanelStore";
-import { findLatestTurnChangingFile } from "@t3tools/client-runtime/state/thread-checkpoints";
+import { findLatestTurnChangingFile } from "@456code/client-runtime/state/thread-checkpoints";
 import { useOpenIssueLink } from "../lib/openIssueLink";
 import {
   preloadIssueDetailPanel,
@@ -194,13 +194,13 @@ import {
   pickWorkspaceLinkMatch,
   WORKSPACE_BASENAME_LOOKUP_LIMIT,
   workspaceLinkLookupQuery,
-} from "@t3tools/client-runtime/workspace-basename-lookup";
-import { resolvePullRequestPreviewTarget } from "@t3tools/client-runtime/change-request-links";
+} from "@456code/client-runtime/workspace-basename-lookup";
+import { resolvePullRequestPreviewTarget } from "@456code/client-runtime/change-request-links";
 import {
   mayContainStandaloneIssueLink,
   resolveIssueLinkTarget,
-} from "@t3tools/client-runtime/issue-links";
-import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
+} from "@456code/client-runtime/issue-links";
+import { sourceControlClients } from "@456code/client-runtime/source-control-clients";
 import {
   pullRequestLinkPanelTarget,
   startDeferredChangeRequestLinkOpen,
@@ -232,12 +232,12 @@ import {
   withProperties,
 } from "./chat/markdownIslands";
 import type { Element as HastElement, Root as HastRoot } from "hast";
-import { matchInlineSkills } from "@t3tools/shared/inlineSkills";
-import { collectComposerModelMentions } from "@t3tools/client-runtime/composer-model-mentions";
+import { matchInlineSkills } from "@456code/shared/inlineSkills";
+import { collectComposerModelMentions } from "@456code/client-runtime/composer-model-mentions";
 import {
   splitMarkdownStreamBlocks,
   type MarkdownStreamBlocks,
-} from "@t3tools/shared/markdownStreamBlocks";
+} from "@456code/shared/markdownStreamBlocks";
 import { MarkdownMermaidCodeBlock } from "./chat/MarkdownMermaidCodeBlock";
 import { MarkdownTable } from "./chat/MarkdownTable";
 import { MarkdownDetails } from "./chat/MarkdownDetails";

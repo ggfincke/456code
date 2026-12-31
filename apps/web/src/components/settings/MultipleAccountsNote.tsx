@@ -2,9 +2,9 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   hasSignedInAccount,
   MULTIPLE_ACCOUNTS_FAQ_URL,
-} from "@t3tools/client-runtime/new-provider";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+} from "@456code/client-runtime/new-provider";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
+import type { ProviderDriverKind } from "@456code/contracts/providerInstance";
 import { T, Var } from "gt-react";
 import { ExternalLinkIcon, InfoIcon } from "lucide-react";
 
@@ -32,7 +32,7 @@ export function MultipleAccountsNote({
         <p>
           <T>
             We do not recommend managing multiple{" "}
-            <Var>{providerClients.get(driver)?.label ?? driver}</Var> accounts in T3 Code.{" "}
+            <Var>{providerClients.get(driver)?.label ?? driver}</Var> accounts in 456code.{" "}
             <InlineButton
               render={<a href={MULTIPLE_ACCOUNTS_FAQ_URL} target="_blank" rel="noreferrer" />}
             >

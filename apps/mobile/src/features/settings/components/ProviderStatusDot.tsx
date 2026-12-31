@@ -1,4 +1,4 @@
-import type { ProviderNote } from "@t3tools/client-runtime/providers-matrix";
+import type { ProviderNote } from "@456code/client-runtime/providers-matrix";
 import { View } from "react-native";
 
 import { ConnectionStatusDot } from "../../connection/ConnectionStatusDot";

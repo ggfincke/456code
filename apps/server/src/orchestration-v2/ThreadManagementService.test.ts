@@ -14,23 +14,23 @@ import {
   RunId,
   ThreadId,
   TurnItemId,
-} from "@t3tools/contracts/baseSchemas";
+} from "@456code/contracts/baseSchemas";
 import type {
   OrchestrationV2Command,
   OrchestrationV2Run,
   OrchestrationV2TurnItem,
-} from "@t3tools/contracts/orchestrationV2";
-import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
-import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
-import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
-import * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
-import * as OpenCodeRuntime from "@t3tools/provider-opencode/server/OpenCodeRuntime";
-import * as OpenCode2Adapter from "@t3tools/provider-opencode/server/v2/adapter";
-import * as OpenCode2Client from "@t3tools/provider-opencode/server/v2/OpenCode2Client";
-import * as OpenCode2Server from "@t3tools/provider-opencode/server/v2/OpenCode2Server";
-import * as TestProviderHost from "@t3tools/provider-testing/TestProviderHost";
-import { AgentScope } from "@t3tools/shared/AgentScope";
+} from "@456code/contracts/orchestrationV2";
+import { ProviderDriverKind, ProviderInstanceId } from "@456code/contracts/providerInstance";
+import * as IdAllocator from "@456code/provider-core/server/IdAllocator";
+import * as McpProviderSessions from "@456code/provider-core/server/McpProviderSessions";
+import * as ProviderAdapter from "@456code/provider-core/server/ProviderAdapter";
+import * as ProviderContinuationRequests from "@456code/provider-core/server/ProviderContinuationRequests";
+import * as OpenCodeRuntime from "@456code/provider-opencode/server/OpenCodeRuntime";
+import * as OpenCode2Adapter from "@456code/provider-opencode/server/v2/adapter";
+import * as OpenCode2Client from "@456code/provider-opencode/server/v2/OpenCode2Client";
+import * as OpenCode2Server from "@456code/provider-opencode/server/v2/OpenCode2Server";
+import * as TestProviderHost from "@456code/provider-testing/TestProviderHost";
+import { AgentScope } from "@456code/shared/AgentScope";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";

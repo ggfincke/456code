@@ -1,8 +1,8 @@
 // Full-only health events: a server update's result, a server or desktop window that died, and a
 // summary of slow operations. None is sent per request: each one is a single event or a count.
 
-import { sendingTelemetryTier, type ServerSelfUpdateOutcome } from "@t3tools/contracts/server";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import { sendingTelemetryTier, type ServerSelfUpdateOutcome } from "@456code/contracts/server";
+import * as HostProcess from "@456code/shared/HostProcess";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";

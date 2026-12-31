@@ -1,4 +1,4 @@
-import type { HostPowerSnapshot } from "@t3tools/contracts/background";
+import type { HostPowerSnapshot } from "@456code/contracts/background";
 import type {
   DesktopHostTelemetrySnapshot,
   ResourceMonitorSnapshotEvent,
@@ -6,7 +6,7 @@ import type {
   ResourceTelemetryHistoryInput,
   ResourceTelemetryRetryResult,
   ResourceTelemetrySnapshot,
-} from "@t3tools/contracts/resourceTelemetry";
+} from "@456code/contracts/resourceTelemetry";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";

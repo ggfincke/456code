@@ -2,7 +2,7 @@ import {
   type ArgumentRow,
   editArgumentRow,
   newArgumentRow,
-} from "@t3tools/client-runtime/argument-rows";
+} from "@456code/client-runtime/argument-rows";
 import { useGT } from "gt-react-native";
 import { useState } from "react";
 

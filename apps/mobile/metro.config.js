@@ -32,9 +32,9 @@ config.resolver = {
   ],
   extraNodeModules: {
     ...config.resolver?.extraNodeModules,
-    "@t3tools/mobile-third-party-licenses": generatedLicenseModuleRoot,
-    "@t3tools/mobile-device-stream": generatedDeviceStreamRoot,
-    "@t3tools/mobile-preview-stream": generatedPreviewStreamRoot,
+    "@456code/mobile-third-party-licenses": generatedLicenseModuleRoot,
+    "@456code/mobile-device-stream": generatedDeviceStreamRoot,
+    "@456code/mobile-preview-stream": generatedPreviewStreamRoot,
   },
 };
 

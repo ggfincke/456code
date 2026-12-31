@@ -4,12 +4,12 @@ import {
   defaultInstanceIdForDriver,
   ProviderInstanceId,
   type ProviderInstanceConfig,
-} from "@t3tools/contracts/providerInstance";
+} from "@456code/contracts/providerInstance";
 import {
   providerInstanceConfigEnabledFlag,
   resolveProviderInstanceEnabled,
   type ServerSettings as ServerSettingsValue,
-} from "@t3tools/contracts/settings";
+} from "@456code/contracts/settings";
 import {
   type UsageAccessRequest,
   type UsageProviderKind,
@@ -19,9 +19,9 @@ import {
   USAGE_CONTRACT_VERSION,
   UsageSummary,
   UsageReadError,
-} from "@t3tools/contracts/usage";
-import { readOnly } from "@t3tools/shared/nodeSqliteClient";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+} from "@456code/contracts/usage";
+import { readOnly } from "@456code/shared/nodeSqliteClient";
+import * as HostProcess from "@456code/shared/HostProcess";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
@@ -41,19 +41,19 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as SqlClient from "effect/sql/SqlClient";
 
-import { ATOMIC_WRITE_TEMP_PREFIX, writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
-import { formatMalformedUsageWarning } from "@t3tools/shared/usageFormat";
+import { ATOMIC_WRITE_TEMP_PREFIX, writeFileStringAtomically } from "@456code/shared/atomicWrite";
+import { formatMalformedUsageWarning } from "@456code/shared/usageFormat";
 import * as ServerConfig from "../config.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { BUILT_IN_USAGE_DRIVERS, type BuiltInUsageReadersEnv } from "../provider/builtInDrivers.ts";
-import type { ProviderDriver } from "@t3tools/provider-core/server/driver";
-import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
-import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
+import type { ProviderDriver } from "@456code/provider-core/server/driver";
+import { mergeProviderInstanceEnvironment } from "@456code/provider-core/server/instanceEnvironment";
+import { expandHomePath } from "@456code/provider-core/server/pathExpansion";
 import type {
   ProviderUsageInstance,
   TranscriptUsageFormat,
   UsageRecord,
-} from "@t3tools/provider-core/server/usage";
+} from "@456code/provider-core/server/usage";
 import { grokUsageFormat } from "./grokTranscriptUsage.ts";
 import {
   canonicalModelFilter,
@@ -71,7 +71,7 @@ import {
   type RateTable,
   sameRateTable,
 } from "./usagePricing.ts";
-import { piLaunchSessionDir } from "@t3tools/provider-pi/server/usage";
+import { piLaunchSessionDir } from "@456code/provider-pi/server/usage";
 import {
   DESKTOP_HOST_SCOPE_ENV,
   hashCacheDiscriminator,
@@ -362,8 +362,8 @@ export const make = Effect.gen(function* () {
   const hostEnvironment = yield* HostProcess.Environment;
   const hostPlatform = yield* HostProcess.Platform;
 
-  // Without them usage still adds up, only not how much of it T3 Code ran. An imported session ran
-  // elsewhere until T3 Code resumes it, and then a run attempt names it.
+  // Without them usage still adds up, only not how much of it 456code ran. An imported session ran
+  // elsewhere until 456code resumes it, and then a run attempt names it.
   const readT3Sessions = sql<{ readonly sessionId: string }>`
     SELECT json_extract(payload_json, '$.nativeThreadRef.nativeId') AS "sessionId"
     FROM orchestration_v2_projection_provider_threads
@@ -385,7 +385,7 @@ export const make = Effect.gen(function* () {
     readOnly,
     Effect.map((rows): ReadonlySet<string> => new Set(rows.map(({ sessionId }) => sessionId))),
     Effect.catchCause((cause) =>
-      Effect.logWarning("Could not read which sessions T3 Code ran", cause).pipe(
+      Effect.logWarning("Could not read which sessions 456code ran", cause).pipe(
         Effect.as<ReadonlySet<string>>(new Set()),
       ),
     ),

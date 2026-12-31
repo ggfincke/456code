@@ -1,11 +1,11 @@
-import { resolveFilesystemReadAccess } from "@t3tools/client-runtime/state/filesystem";
-import { isScratchProject } from "@t3tools/client-runtime/state/projects";
-import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
-import type { ProjectReadFileResult } from "@t3tools/contracts/project";
-import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
-import { T3_PROJECT_FILE_NAME } from "@t3tools/contracts/t3ProjectFile";
-import { resolveNewThreadEnvMode, resolveProjectSettings } from "@t3tools/shared/projectSettings";
-import { parseT3ProjectFile } from "@t3tools/shared/t3ProjectFile";
+import { resolveFilesystemReadAccess } from "@456code/client-runtime/state/filesystem";
+import { isScratchProject } from "@456code/client-runtime/state/projects";
+import type { EnvironmentProject } from "@456code/client-runtime/state/shell";
+import type { ProjectReadFileResult } from "@456code/contracts/project";
+import { DEFAULT_SERVER_SETTINGS } from "@456code/contracts/settings";
+import { T3_PROJECT_FILE_NAME } from "@456code/contracts/t3ProjectFile";
+import { resolveNewThreadEnvMode, resolveProjectSettings } from "@456code/shared/projectSettings";
+import { parseT3ProjectFile } from "@456code/shared/t3ProjectFile";
 
 import { useMessages } from "gt-react-native";
 

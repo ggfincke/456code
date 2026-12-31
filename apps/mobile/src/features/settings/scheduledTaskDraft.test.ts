@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
-import { ProjectId, ScheduledTaskId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import type { ScheduledTask } from "@t3tools/contracts/scheduledTask";
+import { ProjectId, ScheduledTaskId, ThreadId } from "@456code/contracts/baseSchemas";
+import { ProviderInstanceId } from "@456code/contracts/providerInstance";
+import type { ScheduledTask } from "@456code/contracts/scheduledTask";
 import {
   changeDraftProject,
   editDraft,

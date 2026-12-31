@@ -2,7 +2,7 @@ import { type M, msg } from "gt-react-native";
 import {
   clampFileAttachmentUploadBytes,
   fileAttachmentTooLargeMessage,
-} from "@t3tools/client-runtime/state/attachments";
+} from "@456code/client-runtime/state/attachments";
 import {
   CommandId,
   EnvironmentId,
@@ -11,38 +11,38 @@ import {
   ProjectId,
   ThreadId,
   type ProjectId as ProjectIdType,
-} from "@t3tools/contracts/baseSchemas";
-import { OrchestrationMessageContext } from "@t3tools/contracts/composerContext";
+} from "@456code/contracts/baseSchemas";
+import { OrchestrationMessageContext } from "@456code/contracts/composerContext";
 import {
   ModelSelection,
   type ModelSelection as ModelSelectionType,
-} from "@t3tools/contracts/modelSelection";
-import { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
+} from "@456code/contracts/modelSelection";
+import { ThreadGroup } from "@456code/contracts/orchestrationV2";
 import {
   DEFAULT_PROVIDER_INTERACTION_MODE,
   ProviderInteractionMode,
   RuntimeMode,
   type ProviderInteractionMode as ProviderInteractionModeType,
   type RuntimeMode as RuntimeModeType,
-} from "@t3tools/contracts/providerPolicy";
-import type { ServerProvider, ServerProviderModel } from "@t3tools/contracts/server";
+} from "@456code/contracts/providerPolicy";
+import type { ServerProvider, ServerProviderModel } from "@456code/contracts/server";
 import {
   shouldRetryThreadOutboxDelivery,
   type ThreadOutboxDeliveryAction,
-} from "@t3tools/client-runtime/state/thread-outbox";
+} from "@456code/client-runtime/state/thread-outbox";
 import * as Schema from "effect/Schema";
-import { normalizeQueuedCodexEffort } from "@t3tools/shared/model";
+import { normalizeQueuedCodexEffort } from "@456code/shared/model";
 
 export {
   resolveThreadOutboxDeliveryAction,
   shouldRetryThreadOutboxDelivery,
   threadOutboxRetryDelayMs,
   type ThreadOutboxDeliveryAction,
-} from "@t3tools/client-runtime/state/thread-outbox";
+} from "@456code/client-runtime/state/thread-outbox";
 
 import { DraftComposerAttachmentSchema } from "../lib/composer-image-schema";
 import { withImplicitFastModeSelection } from "../lib/providerOptions";
-import type { ComposerDispatchMode } from "@t3tools/client-runtime/state/composer-dispatch";
+import type { ComposerDispatchMode } from "@456code/client-runtime/state/composer-dispatch";
 import type { DraftComposerAttachment } from "../lib/composerImages";
 import { scopedThreadKey } from "../lib/scopedEntities";
 

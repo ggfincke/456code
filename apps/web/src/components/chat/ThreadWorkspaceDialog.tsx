@@ -1,10 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
-import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
-import { scopeProjectRef } from "@t3tools/client-runtime/environment";
-import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import type { ProjectId } from "@t3tools/contracts/baseSchemas";
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import { foldSearchText } from "@t3tools/shared/path";
+import { errorDisplayMessage } from "@456code/client-runtime/errors";
+import { scopeProjectRef } from "@456code/client-runtime/environment";
+import { squashAtomCommandFailure } from "@456code/client-runtime/state/runtime";
+import type { ProjectId } from "@456code/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@456code/contracts/environment";
+import { foldSearchText } from "@456code/shared/path";
 import { useMessages, T, useGT } from "gt-react";
 import { FolderXIcon, MessageSquareDashedIcon, SearchIcon } from "lucide-react";
 import { useRef, useState } from "react";

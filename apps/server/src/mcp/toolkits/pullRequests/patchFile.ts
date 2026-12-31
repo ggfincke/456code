@@ -1,6 +1,6 @@
-import type { PullRequestOmittedFileStat } from "@t3tools/contracts/pullRequest";
-import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
-import { parseDiffFilePaths } from "@t3tools/source-control-core/server/diffFileRevisions";
+import type { PullRequestOmittedFileStat } from "@456code/contracts/pullRequest";
+import { writeFileStringAtomically } from "@456code/shared/atomicWrite";
+import { parseDiffFilePaths } from "@456code/source-control-core/server/diffFileRevisions";
 import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";

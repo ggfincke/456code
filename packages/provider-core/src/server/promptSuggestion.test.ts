@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
-import { MessageId } from "@t3tools/contracts/baseSchemas";
-import { ATTACHMENT_ONLY_BOOTSTRAP_PROMPT } from "@t3tools/shared/composerContextReferences";
+import { MessageId } from "@456code/contracts/baseSchemas";
+import { ATTACHMENT_ONLY_BOOTSTRAP_PROMPT } from "@456code/shared/composerContextReferences";
 
 import { repeatsAttachmentPrompt } from "./promptSuggestion.ts";
 

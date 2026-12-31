@@ -1,16 +1,16 @@
-import type { ApplicationProjectEvent } from "@t3tools/contracts/applicationEvent";
-import { IsoDateTime, ProjectId } from "@t3tools/contracts/baseSchemas";
-import { ThreadEnvMode } from "@t3tools/contracts/environment";
-import { ModelSelection } from "@t3tools/contracts/modelSelection";
-import type { OrchestrationProjectShell } from "@t3tools/contracts/orchestrationProject";
+import type { ApplicationProjectEvent } from "@456code/contracts/applicationEvent";
+import { IsoDateTime, ProjectId } from "@456code/contracts/baseSchemas";
+import { ThreadEnvMode } from "@456code/contracts/environment";
+import { ModelSelection } from "@456code/contracts/modelSelection";
+import type { OrchestrationProjectShell } from "@456code/contracts/orchestrationProject";
 import {
   StoredProjectIcon,
   ProjectScript,
   ProjectTrackedFolders,
-} from "@t3tools/contracts/project";
+} from "@456code/contracts/project";
 import * as Context from "effect/Context";
-import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
-import { isWindowsAbsolutePath, normalizeProjectPathForComparison } from "@t3tools/shared/path";
+import * as NodeSqliteClient from "@456code/shared/nodeSqliteClient";
+import { isWindowsAbsolutePath, normalizeProjectPathForComparison } from "@456code/shared/path";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";

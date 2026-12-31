@@ -4,8 +4,8 @@ import {
   GuestShareId,
   ThreadId,
   TurnItemId,
-} from "@t3tools/contracts/baseSchemas";
-import { type ChatAttachment, ChatAttachmentId } from "@t3tools/contracts/chatAttachment";
+} from "@456code/contracts/baseSchemas";
+import { type ChatAttachment, ChatAttachmentId } from "@456code/contracts/chatAttachment";
 import {
   GUEST_SHARE_TTL_MS,
   GuestShareCreateError,
@@ -13,8 +13,8 @@ import {
   type GuestShareCreateResult,
   type GuestRedeemRequest,
   type GuestSubmitRequest,
-} from "@t3tools/contracts/guestShare";
-import type { GuestStreamEvent } from "@t3tools/contracts/guestStream";
+} from "@456code/contracts/guestShare";
+import type { GuestStreamEvent } from "@456code/contracts/guestStream";
 import type {
   OrchestrationV2AppThread,
   OrchestrationV2CommandOutputFrame,
@@ -23,8 +23,8 @@ import type {
   OrchestrationV2ThreadHistoryPage,
   OrchestrationV2ThreadStreamItem,
   OrchestrationV2TurnItem,
-} from "@t3tools/contracts/orchestrationV2";
-import { htmlRenderFromToolItem } from "@t3tools/shared/toolOutput";
+} from "@456code/contracts/orchestrationV2";
+import { htmlRenderFromToolItem } from "@456code/shared/toolOutput";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
@@ -892,7 +892,7 @@ const make = Effect.gen(function* () {
     const sent = [...(sentImageReplies.get(share.id)?.replies.values() ?? [])];
     if (sent.length === 0) return yield* unavailable;
     const { chatMarkdownImageSources } = yield* Effect.promise(
-      () => import("@t3tools/shared/markdownPipeline"),
+      () => import("@456code/shared/markdownPipeline"),
     );
     // Each sent reply is parsed once, on the first request that needs it.
     if (

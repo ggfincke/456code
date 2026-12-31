@@ -5,10 +5,10 @@ import {
   type SpeechSynthesisRequest,
   type SpeechSynthesisCatalog,
   type SpeechSynthesisWord,
-} from "@t3tools/contracts/readAloud";
-import type { SecretReference } from "@t3tools/contracts/secretReference";
-import type { ServerSettingsError } from "@t3tools/contracts/settings";
-import { SettingsSecretValue, isSecretReference } from "@t3tools/contracts/settingsSecretValue";
+} from "@456code/contracts/readAloud";
+import type { SecretReference } from "@456code/contracts/secretReference";
+import type { ServerSettingsError } from "@456code/contracts/settings";
+import { SettingsSecretValue, isSecretReference } from "@456code/contracts/settingsSecretValue";
 import {
   CloudSpeechApiKey,
   CloudSpeechError,
@@ -19,14 +19,14 @@ import {
   type CloudSpeechProvider,
   type SpeechAudioEncoding,
   type SpeechTranscriptionOptions,
-} from "@t3tools/contracts/speech";
-import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
-import { splitReadAloudSpans } from "@t3tools/shared/read-aloud";
+} from "@456code/contracts/speech";
+import * as SecretResolver from "@456code/secret-provider-core/server/SecretResolver";
+import { splitReadAloudSpans } from "@456code/shared/read-aloud";
 import {
   cloudSpeechLanguages,
   effectiveSpeechLanguage,
   encodeSpeechWav,
-} from "@t3tools/shared/speech";
+} from "@456code/shared/speech";
 import * as Context from "effect/Context";
 import * as ByteSize from "effect/ByteSize";
 import * as Effect from "effect/Effect";

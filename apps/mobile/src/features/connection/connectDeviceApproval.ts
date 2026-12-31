@@ -1,4 +1,4 @@
-import type { AuthClientMetadata, AuthPairingLink } from "@t3tools/contracts/auth";
+import type { AuthClientMetadata, AuthPairingLink } from "@456code/contracts/auth";
 import { type M, mSource, msg } from "gt-react-native";
 
 export interface ConnectDeviceApprovalPrompt {

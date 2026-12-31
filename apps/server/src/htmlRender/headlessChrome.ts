@@ -1,6 +1,6 @@
-import { graphemePrefix } from "@t3tools/shared/graphemes";
-import { HTML_RENDER_COLUMN_WIDTH } from "@t3tools/shared/htmlRender";
-import type { ThemeAppearance } from "@t3tools/shared/themePalettes";
+import { graphemePrefix } from "@456code/shared/graphemes";
+import { HTML_RENDER_COLUMN_WIDTH } from "@456code/shared/htmlRender";
+import type { ThemeAppearance } from "@456code/shared/themePalettes";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";

@@ -1,7 +1,7 @@
 // Relay tokens are verified with the environment's current mint key set: the key pinned at link
 // time (generation 0), then the keys of the newest relay key manifest it has followed. Each
 // manifest is signed by a key of the set it replaces, and keys it omits are retired.
-import { RELAY_CLOUD_MINT_KEYS_PATH } from "@t3tools/contracts/relay";
+import { RELAY_CLOUD_MINT_KEYS_PATH } from "@456code/contracts/relay";
 import {
   importRelayMintKey,
   MAX_RELAY_MINT_KEYS,
@@ -11,7 +11,7 @@ import {
   supportedRelayMintKeyAlgorithms,
   verifyRelayJwt,
   verifyRelayKeyManifest,
-} from "@t3tools/shared/relayJwt";
+} from "@456code/shared/relayJwt";
 import * as Context from "effect/Context";
 import * as Digest from "effect/crypto/Digest";
 import * as Signature from "effect/crypto/Signature";

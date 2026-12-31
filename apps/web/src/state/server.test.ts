@@ -3,16 +3,16 @@ import {
   PrimaryConnectionTarget,
   RelayConnectionTarget,
   type EnvironmentConnectionPhase,
-} from "@t3tools/client-runtime/connection";
-import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { KeybindingRule } from "@t3tools/contracts/keybindings";
-import type { ServerConfig } from "@t3tools/contracts/server";
+} from "@456code/client-runtime/connection";
+import { EnvironmentId } from "@456code/contracts/baseSchemas";
+import type { KeybindingRule } from "@456code/contracts/keybindings";
+import type { ServerConfig } from "@456code/contracts/server";
 import {
   DEFAULT_KEYBINDINGS,
   DEFAULT_RESOLVED_KEYBINDINGS,
   compileResolvedKeybindingsConfig,
   extractKeybindingOverrides,
-} from "@t3tools/shared/keybindings";
+} from "@456code/shared/keybindings";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";

@@ -1,12 +1,12 @@
 import { useAtomValue } from "@effect/atom-react";
-import { environmentTurnedOff } from "@t3tools/client-runtime/state/connections";
-import { threadAwaitsAdoption } from "@t3tools/client-runtime/state/peerLinks";
+import { environmentTurnedOff } from "@456code/client-runtime/state/connections";
+import { threadAwaitsAdoption } from "@456code/client-runtime/state/peerLinks";
 import {
   isAtomCommandInterrupted,
   runAtomCommand,
   squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
+} from "@456code/client-runtime/state/runtime";
+import type { EnvironmentThreadShell } from "@456code/client-runtime/state/shell";
 import { msg } from "gt-i18n";
 import { useEffect, useRef, useState } from "react";
 import { type StackNavigationProp, useNavigation } from "nitro-ui-navigation";

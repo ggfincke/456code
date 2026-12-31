@@ -1,4 +1,4 @@
-import type { AuthEnvironmentScope } from "@t3tools/contracts/auth";
+import type { AuthEnvironmentScope } from "@456code/contracts/auth";
 import {
   AuthSessionId,
   CheckpointId,
@@ -12,17 +12,17 @@ import {
   RunId,
   ThreadId,
   TurnItemId,
-} from "@t3tools/contracts/baseSchemas";
-import { PROVIDER_SEND_TURN_MAX_FILE_BYTES } from "@t3tools/contracts/chatAttachment";
+} from "@456code/contracts/baseSchemas";
+import { PROVIDER_SEND_TURN_MAX_FILE_BYTES } from "@456code/contracts/chatAttachment";
 import {
   ORCHESTRATION_PROTOCOL_HEADER,
   ORCHESTRATION_PROTOCOL_VERSION_TEXT,
-} from "@t3tools/contracts/environment";
+} from "@456code/contracts/environment";
 import {
   EnvironmentAuthenticatedAuth,
   EnvironmentAuthenticatedPrincipal,
   EnvironmentHttpApi,
-} from "@t3tools/contracts/environmentHttp";
+} from "@456code/contracts/environmentHttp";
 import {
   OrchestrationV2AppThread,
   OrchestrationV2ConversationMessage,
@@ -35,12 +35,12 @@ import {
   OrchestrationV2ThreadHistoryPage,
   OrchestrationV2TurnItem,
   OrchestrationV2ThreadTranscript,
-} from "@t3tools/contracts/orchestrationV2";
-import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+} from "@456code/contracts/orchestrationV2";
+import { ProviderDriverKind, ProviderInstanceId } from "@456code/contracts/providerInstance";
 import { expect, it } from "@effect/vitest";
-import { boundedSnapshotProjection } from "@t3tools/shared/orchestrationV2BoundedSnapshot";
-import { restoreHistoryPageBodies } from "@t3tools/shared/orchestrationV2DedupedBodies";
-import { threadTranscriptHeader } from "@t3tools/shared/threadTranscript";
+import { boundedSnapshotProjection } from "@456code/shared/orchestrationV2BoundedSnapshot";
+import { restoreHistoryPageBodies } from "@456code/shared/orchestrationV2DedupedBodies";
+import { threadTranscriptHeader } from "@456code/shared/threadTranscript";
 import * as Effect from "effect/Effect";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";

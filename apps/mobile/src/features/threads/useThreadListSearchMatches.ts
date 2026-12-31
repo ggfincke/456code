@@ -7,14 +7,14 @@ import {
   threadSearchSubject,
   type EnvironmentThreadSearchMatch,
   type ShownOrder,
-} from "@t3tools/client-runtime/state/thread-search";
+} from "@456code/client-runtime/state/thread-search";
 import type {
   EnvironmentProject,
   EnvironmentThreadShell,
-} from "@t3tools/client-runtime/state/shell";
-import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
-import { canLeadThreadList } from "@t3tools/client-runtime/state/thread-list";
-import { foldSearchQuery, rankMessageMatches } from "@t3tools/shared/paletteSearch";
+} from "@456code/client-runtime/state/shell";
+import type { EnvironmentId, ProjectId } from "@456code/contracts/baseSchemas";
+import { canLeadThreadList } from "@456code/client-runtime/state/thread-list";
+import { foldSearchQuery, rankMessageMatches } from "@456code/shared/paletteSearch";
 import { useMemo, useState } from "react";
 
 import { scopedProjectKey } from "../../lib/scopedEntities";

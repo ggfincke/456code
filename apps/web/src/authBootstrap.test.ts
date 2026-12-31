@@ -2,9 +2,9 @@ import type {
   AuthBrowserSessionResult,
   AuthCreatePairingCredentialInput,
   AuthSessionState,
-} from "@t3tools/contracts/auth";
-import { EnvironmentAuthInvalidError } from "@t3tools/contracts/environmentHttp";
-import type { DesktopBridge } from "@t3tools/contracts/ipc";
+} from "@456code/contracts/auth";
+import { EnvironmentAuthInvalidError } from "@456code/contracts/environmentHttp";
+import type { DesktopBridge } from "@456code/contracts/ipc";
 import { createBrowserHistory } from "@tanstack/react-router";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -73,7 +73,7 @@ function installTestBrowser(url: string) {
   };
 
   vi.stubGlobal("window", testWindow);
-  vi.stubGlobal("document", { title: "T3 Code" });
+  vi.stubGlobal("document", { title: "456code" });
 
   return testWindow;
 }

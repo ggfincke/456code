@@ -1,4 +1,4 @@
-import { durationClock, secondTick } from "@t3tools/client-runtime/clock";
+import { durationClock, secondTick } from "@456code/client-runtime/clock";
 import { useMemo, useSyncExternalStore } from "react";
 
 import { useAppForeground } from "./screenState.ts";

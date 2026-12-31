@@ -5,7 +5,7 @@
  *
  * @module orchestration-v2/ThreadIssueService
  */
-import { CommandId, type ThreadId } from "@t3tools/contracts/baseSchemas";
+import { CommandId, type ThreadId } from "@456code/contracts/baseSchemas";
 import {
   threadIssueKeysEqual,
   type IssueLinkedThreadsResult,
@@ -13,7 +13,7 @@ import {
   type IssueRef,
   type ThreadIssueKey,
   type ThreadIssueLinkSource,
-} from "@t3tools/contracts/issue";
+} from "@456code/contracts/issue";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";

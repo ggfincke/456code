@@ -1,5 +1,5 @@
-import { ProjectSnapshot } from "@t3tools/contracts/project";
-import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { ProjectSnapshot } from "@456code/contracts/project";
+import { ProviderInstanceId } from "@456code/contracts/providerInstance";
 import { expect } from "e2e";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";

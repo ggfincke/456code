@@ -10,9 +10,9 @@ import {
   otherClientsScope,
   otherClientsTargets,
   permissionsSummary,
-} from "@t3tools/client-runtime/access-matrix";
-import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+} from "@456code/client-runtime/access-matrix";
+import { errorDisplayMessage } from "@456code/client-runtime/errors";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
 import { useGT, useMessages } from "gt-react-native";
 import { type ReactNode, useEffectEvent, useLayoutEffect, useState } from "react";
 import { Pressable } from "react-native";

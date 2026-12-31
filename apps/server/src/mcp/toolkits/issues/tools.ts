@@ -1,4 +1,4 @@
-import { ProjectId, ThreadId, TrimmedNonEmptyString } from "@t3tools/contracts/baseSchemas";
+import { ProjectId, ThreadId, TrimmedNonEmptyString } from "@456code/contracts/baseSchemas";
 import {
   IssueCapabilities,
   IssueCommentAudience,
@@ -8,9 +8,9 @@ import {
   IssueTrackerKind,
   IssueUnavailableError,
   ThreadIssueLinkSource,
-} from "@t3tools/contracts/issue";
-import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
-import { McpCapabilityUnavailableError } from "@t3tools/contracts/previewAutomation";
+} from "@456code/contracts/issue";
+import { OrchestratorMcpFailure } from "@456code/contracts/orchestratorMcp";
+import { McpCapabilityUnavailableError } from "@456code/contracts/previewAutomation";
 import * as Schema from "effect/Schema";
 import * as Tool from "effect/ai/Tool";
 import * as Toolkit from "effect/ai/Toolkit";
@@ -348,7 +348,7 @@ const SetIssueStateTool = Tool.make("set_issue_state", {
 
 const LinkIssueTool = Tool.make("link_issue", {
   description:
-    "Link an issue to a thread so T3 Code shows it beside the thread. Link every issue you work on or file.",
+    "Link an issue to a thread so 456code shows it beside the thread. Link every issue you work on or file.",
   parameters: Schema.Struct({ ...IssueTargetInput.fields, ...ThreadTargetInput.fields }),
   success: LinkIssueResult,
   failure: IssueToolError,

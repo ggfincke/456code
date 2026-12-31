@@ -1,13 +1,13 @@
 import { useAtomValue } from "@effect/atom-react";
-import { ConnectionTransientError } from "@t3tools/client-runtime/connection";
-import { decodeUndeclaredUtf8Html } from "@t3tools/client-runtime/file-preview";
-import { IMAGE_ATTACHMENT_MAX_EDGE } from "@t3tools/client-runtime/image-attachment-size";
+import { ConnectionTransientError } from "@456code/client-runtime/connection";
+import { decodeUndeclaredUtf8Html } from "@456code/client-runtime/file-preview";
+import { IMAGE_ATTACHMENT_MAX_EDGE } from "@456code/client-runtime/image-attachment-size";
 import {
   ATTACHMENT_UPLOADS_PER_ENVIRONMENT,
   attachmentUploadError,
   type AttachmentUploadStatus,
   createAttachmentUploadRegistry,
-} from "@t3tools/client-runtime/state/attachment-uploads";
+} from "@456code/client-runtime/state/attachment-uploads";
 import {
   type AttachmentAddition,
   beginAttachmentAddition,
@@ -19,20 +19,20 @@ import {
   insertInAddedOrder,
   runAttachmentUploadCycle,
   verifyPersistedAttachmentUpload,
-} from "@t3tools/client-runtime/state/attachments";
-import { resolveAssetUrl } from "@t3tools/client-runtime/state/assets";
-import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
-import { nextPastedTextFileName } from "@t3tools/client-runtime/text-paste";
-import { VoiceTranscriptionError } from "@t3tools/client-runtime/voice-input";
-import { filePreviewKind } from "@t3tools/shared/filePreview";
+} from "@456code/client-runtime/state/attachments";
+import { resolveAssetUrl } from "@456code/client-runtime/state/assets";
+import { runAtomCommand } from "@456code/client-runtime/state/runtime";
+import { nextPastedTextFileName } from "@456code/client-runtime/text-paste";
+import { VoiceTranscriptionError } from "@456code/client-runtime/voice-input";
+import { filePreviewKind } from "@456code/shared/filePreview";
 import {
   encodeSpeechWav,
   m4aRecordingName,
   type SelectableAudioModel,
   voiceMessageDuration,
-} from "@t3tools/shared/speech";
-import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+} from "@456code/shared/speech";
+import { AuthOrchestrationOperateScope } from "@456code/contracts/auth";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
 import {
   type ChatFileAttachment,
   type ChatImageAttachment,
@@ -41,8 +41,8 @@ import {
   PROVIDER_SEND_TURN_MAX_FILE_BYTES,
   PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
   PROVIDER_SEND_TURN_SUPPORTED_IMAGE_MIME_TYPES,
-} from "@t3tools/contracts/chatAttachment";
-import type { ServerConfig } from "@t3tools/contracts/server";
+} from "@456code/contracts/chatAttachment";
+import type { ServerConfig } from "@456code/contracts/server";
 import { T3UIKit, type PickedAttachment } from "app-t3uikit";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";

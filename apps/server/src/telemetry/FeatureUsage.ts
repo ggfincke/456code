@@ -1,5 +1,5 @@
-import type { OrchestrationV2Command } from "@t3tools/contracts/orchestrationV2";
-import { WS_METHODS } from "@t3tools/contracts/rpc";
+import type { OrchestrationV2Command } from "@456code/contracts/orchestrationV2";
+import { WS_METHODS } from "@456code/contracts/rpc";
 
 export interface FeatureUsage {
   readonly feature: string;

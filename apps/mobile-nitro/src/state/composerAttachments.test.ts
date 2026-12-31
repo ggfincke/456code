@@ -1,16 +1,16 @@
-import type { EditQueuedRunInput } from "@t3tools/client-runtime/operations";
-import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import type { EditQueuedRunInput } from "@456code/client-runtime/operations";
+import { AuthOrchestrationOperateScope } from "@456code/contracts/auth";
 import {
   MessageId,
   RunId,
   EnvironmentId,
   ProjectId,
   ThreadId,
-} from "@t3tools/contracts/baseSchemas";
-import { ChatAttachmentId } from "@t3tools/contracts/chatAttachment";
-import { ComposerContextId } from "@t3tools/contracts/composerContext";
-import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import { formatComposerContextReference } from "@t3tools/shared/composerContextReferences";
+} from "@456code/contracts/baseSchemas";
+import { ChatAttachmentId } from "@456code/contracts/chatAttachment";
+import { ComposerContextId } from "@456code/contracts/composerContext";
+import { ProviderInstanceId } from "@456code/contracts/providerInstance";
+import { formatComposerContextReference } from "@456code/shared/composerContextReferences";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Atom from "effect/reactivity/Atom";
@@ -91,8 +91,8 @@ vi.mock("./server.ts", () => ({
   serverEnvironment: { configValueAtom: (id: string) => configAtoms.get(id) },
   sessionHasScope: () => true,
 }));
-vi.mock("@t3tools/client-runtime/state/attachments", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@t3tools/client-runtime/state/attachments")>()),
+vi.mock("@456code/client-runtime/state/attachments", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@456code/client-runtime/state/attachments")>()),
   createAttachmentEnvironmentAtoms: () => ({}),
   runAttachmentUploadCycle,
   verifyPersistedAttachmentUpload: () => Effect.succeed({ status: "verified" }),

@@ -1,5 +1,5 @@
 {
-  "name": "@t3tools/source-control-gitcafe",
+  "name": "@456code/source-control-gitcafe",
   "private": true,
   "type": "module",
   "exports": {
@@ -10,15 +10,15 @@
     "test": "vp test run --config ../../vite.config.ts --dir ."
   },
   "dependencies": {
-    "@t3tools/contracts": "workspace:*",
-    "@t3tools/provider-core": "workspace:*",
-    "@t3tools/shared": "workspace:*",
-    "@t3tools/source-control-core": "workspace:*",
+    "@456code/contracts": "workspace:*",
+    "@456code/provider-core": "workspace:*",
+    "@456code/shared": "workspace:*",
+    "@456code/source-control-core": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {
+    "@456code/source-control-testing": "workspace:*",
     "@effect/vitest": "catalog:",
-    "@t3tools/source-control-testing": "workspace:*",
     "@types/node": "catalog:",
     "vite-plus": "catalog:"
   }

@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { HomeWidget } from "@t3tools/contracts/homeWidget";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
+import type { HomeWidget } from "@456code/contracts/homeWidget";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { msg } from "gt-i18n";
 import { Text, View } from "nitro-ui-renderer";

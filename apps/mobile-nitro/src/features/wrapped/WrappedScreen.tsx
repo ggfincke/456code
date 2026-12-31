@@ -1,15 +1,15 @@
 import { useAtomValue } from "@effect/atom-react";
-import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
+import { runAtomCommand } from "@456code/client-runtime/state/runtime";
 import {
   connectableWrappedEnvironments,
   deduplicateWrappedEnvironments,
   T3_WORDMARK_PATH,
   WRAPPED_START as START,
   type WrappedMachineStatus,
-} from "@t3tools/client-runtime/state/wrapped";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { RelayClientEnvironmentRecord } from "@t3tools/contracts/relay";
-import { WRAPPED_MIN_PROMPTS, type WrappedReport } from "@t3tools/shared/wrappedReport";
+} from "@456code/client-runtime/state/wrapped";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
+import type { RelayClientEnvironmentRecord } from "@456code/contracts/relay";
+import { WRAPPED_MIN_PROMPTS, type WrappedReport } from "@456code/shared/wrappedReport";
 import { msg } from "gt-i18n";
 import { Platform } from "nitro-ui-core";
 import { useEffect, useState } from "react";
@@ -163,7 +163,7 @@ export function WrappedScreen() {
     ready: null,
     loading: m(msg("reading…")),
     offline: m(msg("offline")),
-    outdated: m(msg("update T3 Code there")),
+    outdated: m(msg("update 456code there")),
     denied: m(msg("no access to its history")),
     failed: m(msg("could not be read")),
   };
@@ -228,7 +228,7 @@ export function WrappedScreen() {
               }}
             >
               <Text fontSize={46} fontWeight="bold" color={START.ink} layout={{ maxWidth: 300 }}>
-                {isTooFew ? m(msg("Not enough prompts.")) : m(msg("Your year in T3 Code."))}
+                {isTooFew ? m(msg("Not enough prompts.")) : m(msg("Your year in 456code."))}
               </Text>
               <View layout={{ height: 18 }} />
               <T3Reflection />

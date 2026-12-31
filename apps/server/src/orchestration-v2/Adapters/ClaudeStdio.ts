@@ -6,10 +6,10 @@ import {
   type McpServerConfig,
   type Settings,
 } from "@anthropic-ai/claude-agent-sdk";
-import { mcpServerVariableRecord } from "@t3tools/contracts/agentTools";
-import type { McpProviderSessionConfig } from "@t3tools/provider-core/server/mcpSession";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import { resolveSpawnCommand } from "@t3tools/shared/shell";
+import { mcpServerVariableRecord } from "@456code/contracts/agentTools";
+import type { McpProviderSessionConfig } from "@456code/provider-core/server/mcpSession";
+import * as HostProcess from "@456code/shared/HostProcess";
+import { resolveSpawnCommand } from "@456code/shared/shell";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";

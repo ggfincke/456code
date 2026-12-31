@@ -13,7 +13,7 @@ jobs:
     env:
       VERSION: t3-2026.12.19
     steps:
-      # Sign only the builds reviewed for T3 Code. Never accept a ref, URL or digest at dispatch.
+      # Sign only the builds reviewed for 456code. Never accept a ref, URL or digest at dispatch.
       - name: Verify both Windows archives and stage the DLLs
         shell: pwsh
         run: |

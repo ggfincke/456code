@@ -3,7 +3,7 @@ import {
   getReviewUnifiedLineNumber,
   getSelectedReviewCommentLines,
   isFileReviewSectionId,
-} from "@t3tools/shared/reviewCommentFormat";
+} from "@456code/shared/reviewCommentFormat";
 import { msg, plural, part } from "gt-i18n";
 import { useState } from "react";
 import { Platform } from "nitro-ui-core";

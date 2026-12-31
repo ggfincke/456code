@@ -3,16 +3,16 @@ import {
   type WorkEntryIconName,
   toolGroupSummaryIconName,
   workEntryIconName,
-} from "@t3tools/client-runtime/work-log/entry-icon";
+} from "@456code/client-runtime/work-log/entry-icon";
 import { WorkLogButton, WorkLogList, WorkLogRow } from "./WorkLog";
-import type { ToolActivityIcon } from "@t3tools/contracts/providerRuntime";
-import type { WorktreeSetupSnapshot } from "@t3tools/contracts/worktreeSetup";
+import type { ToolActivityIcon } from "@456code/contracts/providerRuntime";
+import type { WorktreeSetupSnapshot } from "@456code/contracts/worktreeSetup";
 import {
   liveThoughtLine,
   resolveViewedImageAsset,
   workEntriesViewedImagePaths,
-} from "@t3tools/client-runtime/work-log/presentation";
-import { resolveWorkGroupScrollAnchor } from "@t3tools/client-runtime/work-log/scroll-anchor";
+} from "@456code/client-runtime/work-log/presentation";
+import { resolveWorkGroupScrollAnchor } from "@456code/client-runtime/work-log/scroll-anchor";
 import { useAssetUrls } from "~/assets/assetUrls";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { observeResize } from "~/lib/observeResize";
@@ -40,7 +40,7 @@ import { Spinner } from "../ui/spinner";
 import { WorktreeSetupCard } from "./WorktreeSetupCard";
 import { cn } from "~/lib/utils";
 import { textDirection, type TextDirection } from "~/textDirection";
-import { type TimestampFormat } from "@t3tools/contracts/settings";
+import { type TimestampFormat } from "@456code/contracts/settings";
 import {
   TimelineRowCtx,
   TimelineRowActivityCtx,

@@ -61,7 +61,7 @@ const storyCatalogKeys = Effect.fn("storyCatalogKeys")(function* (webDir: string
 const providerLogos: Plugin = {
   name: "provider-logos",
   setup({ onLoad, onResolve }) {
-    onResolve({ filter: /^@t3tools\/client-runtime\/provider-clients$/ }, ({ path }) => ({
+    onResolve({ filter: /^@456code\/client-runtime\/provider-clients$/ }, ({ path }) => ({
       path,
       namespace: "provider-logos",
     }));

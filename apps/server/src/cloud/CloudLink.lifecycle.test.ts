@@ -18,10 +18,10 @@ import {
   RELAY_MANAGED_TUNNEL_RECOVERY_TYP,
   signRelayJwt,
   verifyRelayJwt,
-} from "@t3tools/shared/relayJwt";
+} from "@456code/shared/relayJwt";
 import * as NetAddress from "effect/net/NetAddress";
 
-import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { EnvironmentId } from "@456code/contracts/baseSchemas";
 import * as EnvironmentKeys from "./environmentKeys.ts";
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
@@ -42,7 +42,7 @@ import {
   RelayManagedEndpointRecoveryProofPayload,
   RelayManagedEndpointRecoveryRegistrationRequest,
   RelayManagedEndpointRecoveryRequest,
-} from "@t3tools/contracts/relay";
+} from "@456code/contracts/relay";
 import {
   CLOUD_ENDPOINT_CONFIRMED_ORIGIN,
   CLOUD_ENDPOINT_RUNTIME_CONFIG,

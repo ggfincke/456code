@@ -1,4 +1,4 @@
-import type { CheckpointRef, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { CheckpointRef, ThreadId } from "@456code/contracts/baseSchemas";
 import {
   CHECKPOINT_DIFF_TRUNCATED_MARKER,
   OrchestrationGetTurnDiffResult,
@@ -7,7 +7,7 @@ import {
   type OrchestrationGetTurnDiffInput,
   type OrchestrationGetTurnDiffResult as OrchestrationGetTurnDiffResultType,
   type ThreadTurnRepositoryDiff,
-} from "@t3tools/contracts/checkpointDiff";
+} from "@456code/contracts/checkpointDiff";
 import * as Context from "effect/Context";
 import * as Digest from "effect/crypto/Digest";
 import * as Effect from "effect/Effect";

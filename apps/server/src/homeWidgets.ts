@@ -1,4 +1,4 @@
-import { HomeWidgetId, type ThreadId } from "@t3tools/contracts/baseSchemas";
+import { HomeWidgetId, type ThreadId } from "@456code/contracts/baseSchemas";
 import {
   HomeWidget,
   HomeWidgetContent,
@@ -7,8 +7,8 @@ import {
   type HomeWidgetApplyEditsResult,
   type HomeWidgetElement,
   type HomeWidgetListResult,
-} from "@t3tools/contracts/homeWidget";
-import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
+} from "@456code/contracts/homeWidget";
+import * as NodeSqliteClient from "@456code/shared/nodeSqliteClient";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";

@@ -1,6 +1,6 @@
-import type { ThreadId } from "@t3tools/contracts/baseSchemas";
-import { mcpServerVariableRecord } from "@t3tools/contracts/agentTools";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { ThreadId } from "@456code/contracts/baseSchemas";
+import { mcpServerVariableRecord } from "@456code/contracts/agentTools";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
 import {
   type OrchestrationV2ConversationMessage,
   type OrchestrationV2ProviderFailure,
@@ -10,27 +10,27 @@ import {
   type OrchestrationV2ProviderTurn,
   type OrchestrationV2RuntimeRequest,
   type OrchestrationV2TurnItem,
-} from "@t3tools/contracts/orchestrationV2";
-import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import { parseElicitationForm } from "@t3tools/provider-acp/server/elicitationForm";
-import { providerMessageTextWithAttachmentPaths } from "@t3tools/provider-core/server/attachmentPrompt";
+} from "@456code/contracts/orchestrationV2";
+import type { ProviderInstanceId } from "@456code/contracts/providerInstance";
+import { parseElicitationForm } from "@456code/provider-acp/server/elicitationForm";
+import { providerMessageTextWithAttachmentPaths } from "@456code/provider-core/server/attachmentPrompt";
 import {
   makeProviderFailure,
   makeProviderRetryTurnItem,
-} from "@t3tools/provider-core/server/failure";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
-import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
-import * as McpProviderSession from "@t3tools/provider-core/server/mcpSession";
-import { t3OrchestrationSystemPrompt } from "@t3tools/provider-core/server/orchestrationInstructions";
-import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
-import * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
-import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
-import { randomUuidV4 } from "@t3tools/provider-core/server/randomUuid";
-import { buildRuntimeInstructions } from "@t3tools/provider-core/server/runtimeInstructions";
-import type { ManagedServerProvider } from "@t3tools/provider-core/server/snapshot";
-import { turnScopedSelectionTransition } from "@t3tools/provider-core/server/selectionTransition";
-import { AgentScope } from "@t3tools/shared/AgentScope";
-import { SKILL_MENTION_PATTERN } from "@t3tools/shared/composerInlineTokens";
+} from "@456code/provider-core/server/failure";
+import * as IdAllocator from "@456code/provider-core/server/IdAllocator";
+import * as McpProviderSessions from "@456code/provider-core/server/McpProviderSessions";
+import * as McpProviderSession from "@456code/provider-core/server/mcpSession";
+import { t3OrchestrationSystemPrompt } from "@456code/provider-core/server/orchestrationInstructions";
+import * as ProviderAdapter from "@456code/provider-core/server/ProviderAdapter";
+import * as ProviderContinuationRequests from "@456code/provider-core/server/ProviderContinuationRequests";
+import * as ProviderHost from "@456code/provider-core/server/ProviderHost";
+import { randomUuidV4 } from "@456code/provider-core/server/randomUuid";
+import { buildRuntimeInstructions } from "@456code/provider-core/server/runtimeInstructions";
+import type { ManagedServerProvider } from "@456code/provider-core/server/snapshot";
+import { turnScopedSelectionTransition } from "@456code/provider-core/server/selectionTransition";
+import { AgentScope } from "@456code/shared/AgentScope";
+import { SKILL_MENTION_PATTERN } from "@456code/shared/composerInlineTokens";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -130,7 +130,7 @@ const CONSENT_OPTIONS = [
 
 // Copilot ends this with "update the plan based on this feedback and try again".
 const PLAN_REVIEW_FEEDBACK =
-  "The plan was submitted and the user will review it in T3 Code. It needs no changes now, so do not update or submit it again. Do not start on it. End your turn without calling more tools.";
+  "The plan was submitted and the user will review it in 456code. It needs no changes now, so do not update or submit it again. Do not start on it. End your turn without calling more tools.";
 
 type RequestItem =
   | Pick<
@@ -2072,7 +2072,7 @@ export const makeCopilotAdapter = Effect.fn("makeCopilotAdapter")(function* (
             onElicitationRequest: async (
               request: CopilotElicitation,
             ): Promise<CopilotElicitationResult> => {
-              // T3 Code's own tools ask for approval this way, and only the user can give it.
+              // 456code's own tools ask for approval this way, and only the user can give it.
               const own = await runPromise(
                 mcpSessions.findApprovalRequest(state.appThreadId, request.message),
               );

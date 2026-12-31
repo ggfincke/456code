@@ -1,5 +1,5 @@
-import type { AgentSessionProjectCandidate } from "@t3tools/contracts/agentSessions";
-import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { AgentSessionProjectCandidate } from "@456code/contracts/agentSessions";
+import { EnvironmentId, ProjectId } from "@456code/contracts/baseSchemas";
 import { describe, expect, it } from "vite-plus/test";
 
 import {

@@ -8,8 +8,8 @@ import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { AGENT_OOM_SCORE_ADJ } from "@t3tools/shared/AgentScope";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import { AGENT_OOM_SCORE_ADJ } from "@456code/shared/AgentScope";
+import * as HostProcess from "@456code/shared/HostProcess";
 import { assert, it, describe } from "@effect/vitest";
 import { afterAll, vi } from "vite-plus/test";
 import * as Cause from "effect/Cause";
@@ -39,14 +39,14 @@ import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as CommandLine from "effect/process/CommandLine";
 
-import type { WorktreeSubmodules } from "@t3tools/contracts/environment";
-import { GitCommandError, VcsRef, VcsListRefsResult } from "@t3tools/contracts/git";
+import type { WorktreeSubmodules } from "@456code/contracts/environment";
+import { GitCommandError, VcsRef, VcsListRefsResult } from "@456code/contracts/git";
 import {
   ReviewDiffPreviewInput,
   type ReviewDiffFileContentsInput,
   type ReviewDiffPreviewResult,
-} from "@t3tools/contracts/review";
-import { symlinksSupported } from "@t3tools/shared/testing/symlinks";
+} from "@456code/contracts/review";
+import { symlinksSupported } from "@456code/shared/testing/symlinks";
 import * as ServerConfig from "../config.ts";
 import {
   defaultCheckoutWorkers,

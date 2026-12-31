@@ -1,12 +1,12 @@
 import { useAtomValue } from "@effect/atom-react";
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { scopeThreadRef } from "@456code/client-runtime/environment";
 import {
   EMPTY_V2_ITEM_SUPPORT,
   resolveV2ItemSupport,
   v2ItemSupportEqual,
   type V2ItemSupport,
-} from "@t3tools/client-runtime/state/item-support";
-import type { EnvironmentId, ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
+} from "@456code/client-runtime/state/item-support";
+import type { EnvironmentId, ThreadId, TurnItemId } from "@456code/contracts/baseSchemas";
 import * as Atom from "effect/reactivity/Atom";
 
 import { environmentThreadDetails } from "./threads";

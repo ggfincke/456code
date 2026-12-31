@@ -8,24 +8,24 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import type * as DateTime from "effect/DateTime";
 
-import { GitRefName, TrimmedNonEmptyString } from "@t3tools/contracts/baseSchemas";
-import type { SourceControlRepositoryVisibility } from "@t3tools/contracts/sourceControl";
+import { GitRefName, TrimmedNonEmptyString } from "@456code/contracts/baseSchemas";
+import type { SourceControlRepositoryVisibility } from "@456code/contracts/sourceControl";
 import {
   VcsProcessExitError,
   type VcsError,
   type VcsProcessExitFailureKind,
-} from "@t3tools/contracts/vcs";
+} from "@456code/contracts/vcs";
 
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import { parseGitRemoteHost } from "@t3tools/source-control-core/shared/definition";
-import * as SourceControlHost from "@t3tools/source-control-core/server/SourceControlHost";
+import * as HostProcess from "@456code/shared/HostProcess";
+import { parseGitRemoteHost } from "@456code/source-control-core/shared/definition";
+import * as SourceControlHost from "@456code/source-control-core/server/SourceControlHost";
 import {
   decodeGitLabMergeRequestJson,
   decodeGitLabMergeRequestListJson,
   type NormalizedGitLabMergeRequestRecord,
   withSourceProjectPath,
 } from "./gitLabMergeRequests.ts";
-import * as SourceControlProvider from "@t3tools/source-control-core/server/SourceControlProvider";
+import * as SourceControlProvider from "@456code/source-control-core/server/SourceControlProvider";
 
 const DEFAULT_TIMEOUT_MS = 30_000;
 const RESOURCE_NOT_FOUND = "GitLab project or resource not found.";
@@ -367,7 +367,7 @@ export class GitLabCli extends Context.Service<
       readonly force?: boolean;
     }) => Effect.Effect<void, GitLabCliError>;
   }
->()("@t3tools/source-control-gitlab/server/GitLabCli") {}
+>()("@456code/source-control-gitlab/server/GitLabCli") {}
 
 // The create-MR endpoint has no draft attribute; GitLab reads the draft marker from the title.
 // Same markers and case rule as glab's `EnsureTitlePrefix`.

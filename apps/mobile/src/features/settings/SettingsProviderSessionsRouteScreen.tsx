@@ -4,12 +4,12 @@ import {
   canImportAcpSession,
   createAcpSessionList,
   needsAcpSessionImport,
-} from "@t3tools/client-runtime/acp-sessions";
-import type { AcpRegistrySession } from "@t3tools/contracts/acpRegistry";
-import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
-import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import type { ServerProvider } from "@t3tools/contracts/server";
+} from "@456code/client-runtime/acp-sessions";
+import type { AcpRegistrySession } from "@456code/contracts/acpRegistry";
+import { AuthOrchestrationOperateScope } from "@456code/contracts/auth";
+import type { EnvironmentId, ProjectId, ThreadId } from "@456code/contracts/baseSchemas";
+import type { ProviderInstanceId } from "@456code/contracts/providerInstance";
+import type { ServerProvider } from "@456code/contracts/server";
 import { useAtomValue } from "@effect/atom-react";
 import type { StaticScreenProps } from "@react-navigation/native";
 import { useGT, useMessages } from "gt-react-native";

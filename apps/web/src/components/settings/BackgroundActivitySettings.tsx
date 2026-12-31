@@ -1,4 +1,4 @@
-import { backgroundActivityOverrideSettings } from "@t3tools/client-runtime/provider-advanced";
+import { backgroundActivityOverrideSettings } from "@456code/client-runtime/provider-advanced";
 import { useScopedSettingsWriteAllowed } from "./useScopedSettings";
 import { SettingsIcon } from "lucide-react";
 import { msg, plural, T, useGT, useMessages, type Msg } from "gt-react";
@@ -6,8 +6,8 @@ import { useRef, useState } from "react";
 import {
   type BackgroundActivityProfile,
   DEFAULT_UNIFIED_SETTINGS,
-} from "@t3tools/contracts/settings";
-import { resolveServerBackgroundActivitySettings } from "@t3tools/shared/backgroundActivitySettings";
+} from "@456code/contracts/settings";
+import { resolveServerBackgroundActivitySettings } from "@456code/shared/backgroundActivitySettings";
 import * as Duration from "effect/Duration";
 import * as Equal from "effect/Equal";
 import {

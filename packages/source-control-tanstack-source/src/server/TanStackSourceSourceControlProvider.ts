@@ -1,20 +1,20 @@
-import { requireSettingsSecretLiteral } from "@t3tools/contracts/settingsSecretValue";
+import { requireSettingsSecretLiteral } from "@456code/contracts/settingsSecretValue";
 import {
   SourceControlProviderError,
   type ChangeRequest,
   type SourceControlProviderAuth,
   type SourceControlProviderDiscoveryItem,
-} from "@t3tools/contracts/sourceControl";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+} from "@456code/contracts/sourceControl";
+import * as HostProcess from "@456code/shared/HostProcess";
 import {
   isExecutableOnPath,
   isMissingExecutable,
   providerAuth,
   type SourceControlManagedCliDiscoverySpec,
-} from "@t3tools/source-control-core/server/discovery";
-import * as SourceControlHost from "@t3tools/source-control-core/server/SourceControlHost";
-import * as SourceControlProvider from "@t3tools/source-control-core/server/SourceControlProvider";
-import { readSourceControlHostSettings } from "@t3tools/source-control-core/shared/definition";
+} from "@456code/source-control-core/server/discovery";
+import * as SourceControlHost from "@456code/source-control-core/server/SourceControlHost";
+import * as SourceControlProvider from "@456code/source-control-core/server/SourceControlProvider";
+import { readSourceControlHostSettings } from "@456code/source-control-core/shared/definition";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";

@@ -6,9 +6,9 @@ import {
   chatGptSignOutWarning,
   savedChatGptAccounts,
   signInChoices,
-} from "@t3tools/client-runtime/chatgpt-accounts";
-import { canSignOutOfAcpAgent } from "@t3tools/client-runtime/acp-sessions";
-import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
+} from "@456code/client-runtime/chatgpt-accounts";
+import { canSignOutOfAcpAgent } from "@456code/client-runtime/acp-sessions";
+import { errorDisplayMessage } from "@456code/client-runtime/errors";
 import {
   isDiscoveringSignInMethods,
   isProviderSignedIn,
@@ -21,33 +21,33 @@ import {
   providerSignOutNote,
   providerUsesCredentials,
   signsInOutsideApp,
-} from "@t3tools/client-runtime/provider-sign-in";
-import { newProviderEnvironments, newProviderOptions } from "@t3tools/client-runtime/new-provider";
+} from "@456code/client-runtime/provider-sign-in";
+import { newProviderEnvironments, newProviderOptions } from "@456code/client-runtime/new-provider";
 import {
   type ProviderAccountRow,
   providerCellKey,
   providerRowNote,
   providerRowVersion,
   providersReadOnlyNote,
-} from "@t3tools/client-runtime/providers-matrix";
+} from "@456code/client-runtime/providers-matrix";
 import {
   isAtomCommandInterrupted,
   runAtomCommand,
   squashAtomCommandFailure,
   type AtomCommandResult,
-} from "@t3tools/client-runtime/state/runtime";
-import type { AcpRegistryUrlAuthAction } from "@t3tools/contracts/acpRegistry";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+} from "@456code/client-runtime/state/runtime";
+import type { AcpRegistryUrlAuthAction } from "@456code/contracts/acpRegistry";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
 import {
   providerInstallStep,
   providerNeedsInstall,
-} from "@t3tools/client-runtime/provider-install";
+} from "@456code/client-runtime/provider-install";
 import type {
   ProviderAuthMethod,
   ProviderAuthResponse,
   ProviderInstallState,
-} from "@t3tools/contracts/providerSetup";
-import type { ServerProvider } from "@t3tools/contracts/server";
+} from "@456code/contracts/providerSetup";
+import type { ServerProvider } from "@456code/contracts/server";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import { msg } from "gt-i18n";

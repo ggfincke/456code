@@ -1,5 +1,5 @@
 {
-  "name": "@t3tools/evals",
+  "name": "@456code/evals",
   "private": true,
   "type": "module",
   "scripts": {
@@ -16,10 +16,10 @@
     "workflow-authoring": "node --env-file-if-exists=../.env workflow-authoring/run.ts"
   },
   "dependencies": {
+    "@456code/contracts": "workspace:*",
+    "@456code/provider-core": "workspace:*",
+    "@456code/shared": "workspace:*",
     "@effect/platform-node": "catalog:",
-    "@t3tools/contracts": "workspace:*",
-    "@t3tools/provider-core": "workspace:*",
-    "@t3tools/shared": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {

@@ -1,9 +1,9 @@
 import {
   formatProviderSubagentStatus,
   type ProviderSubagentStatus,
-} from "@t3tools/client-runtime/state/thread-execution";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import { isOrchestrationV2WorkActive } from "@t3tools/contracts/orchestrationV2";
+} from "@456code/client-runtime/state/thread-execution";
+import type { EnvironmentId, ThreadId } from "@456code/contracts/baseSchemas";
+import { isOrchestrationV2WorkActive } from "@456code/contracts/orchestrationV2";
 import { useGT, useMessages } from "gt-react-native";
 import { useState } from "react";
 import { View } from "react-native";

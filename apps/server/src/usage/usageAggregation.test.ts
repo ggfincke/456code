@@ -7,7 +7,7 @@ import {
   UsageAggregator,
 } from "./usageAggregation.ts";
 import type { RateTable } from "./usagePricing.ts";
-import type { UsageRecord } from "@t3tools/provider-core/server/usage";
+import type { UsageRecord } from "@456code/provider-core/server/usage";
 
 const rates: RateTable = new Map([
   [
@@ -250,7 +250,7 @@ describe("makeUsageDayFormatter", () => {
   });
 });
 
-it("counts a forked session's shared usage once, as T3 Code's when it ran either fork", () => {
+it("counts a forked session's shared usage once, as 456code's when it ran either fork", () => {
   const aggregator = new UsageAggregator({
     timeZone: "UTC",
     sinceDay: "2026-08-01",

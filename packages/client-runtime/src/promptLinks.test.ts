@@ -1,6 +1,6 @@
-import type { RepositoryIdentity } from "@t3tools/contracts/environment";
-import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import type { ThreadPullRequestLink } from "@t3tools/contracts/threadPullRequest";
+import type { RepositoryIdentity } from "@456code/contracts/environment";
+import { ProviderDriverKind, ProviderInstanceId } from "@456code/contracts/providerInstance";
+import type { ThreadPullRequestLink } from "@456code/contracts/threadPullRequest";
 import { describe, expect, it } from "vite-plus/test";
 
 import {

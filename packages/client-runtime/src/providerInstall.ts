@@ -1,5 +1,5 @@
-import type { ProviderInstallState } from "@t3tools/contracts/providerSetup";
-import type { ServerProvider } from "@t3tools/contracts/server";
+import type { ProviderInstallState } from "@456code/contracts/providerSetup";
+import type { ServerProvider } from "@456code/contracts/server";
 import { type M, mSource, msg, type Msg } from "gt-i18n";
 
 import { providerClients } from "./providerClients.ts";
@@ -46,7 +46,7 @@ const downloadPercent = ({
     ? Math.min(100, Math.round((downloadedBytes / totalBytes) * 100))
     : null;
 
-/** Whether signing in waits for the provider's program, which T3 Code can install there. */
+/** Whether signing in waits for the provider's program, which 456code can install there. */
 export const providerNeedsInstall = (
   provider: Pick<ServerProvider, "enabled" | "installed" | "setup">,
 ): boolean => provider.enabled && !provider.installed && provider.setup?.canInstall === true;
@@ -58,8 +58,8 @@ const VENDORS: Readonly<Record<string, string>> = {
 };
 
 /**
- * Said before an install that runs the vendor's own script, which works outside T3 Code's folder.
- * Null where T3 Code downloads a copy of its own: Codex for a ChatGPT account, and an Antigravity
+ * Said before an install that runs the vendor's own script, which works outside 456code's folder.
+ * Null where 456code downloads a copy of its own: Codex for a ChatGPT account, and an Antigravity
  * runtime that is already there or goes next to an installed CLI.
  */
 export function vendorInstallerNote(
@@ -69,7 +69,7 @@ export function vendorInstallerNote(
   const vendor = VENDORS[provider.driver];
   return vendor === undefined ||
     provider.installed ||
-    // Only a Codex that T3 Code manages names its folders.
+    // Only a Codex that 456code manages names its folders.
     provider.runtimePaths !== undefined ||
     installation?.canRemove === true
     ? null
@@ -148,12 +148,12 @@ export interface ProviderRuntimeState {
   /** What the environment says about the last attempt. */
   readonly message: string | null;
   readonly failed: boolean;
-  /** Null when T3 Code can't install or replace it. `isUpdate` moves it to a newer version. */
+  /** Null when 456code can't install or replace it. `isUpdate` moves it to a newer version. */
   readonly install: { readonly label: string; readonly isUpdate: boolean } | null;
   readonly canRemove: boolean;
 }
 
-/** Where a provider runs a program T3 Code can install, such as Antigravity's own runtime. */
+/** Where a provider runs a program 456code can install, such as Antigravity's own runtime. */
 export function providerRuntimeState(
   provider: ServerProvider,
   installation: ProviderInstallState | null,
@@ -165,9 +165,9 @@ export function providerRuntimeState(
   }: {
     readonly name: string;
     readonly enabled: boolean;
-    /** The instance names its own program, which T3 Code leaves alone. */
+    /** The instance names its own program, which 456code leaves alone. */
     readonly customBinary: boolean;
-    /** T3 Code can download a runtime of its own, next to a CLI on PATH. */
+    /** 456code can download a runtime of its own, next to a CLI on PATH. */
     readonly managedRuntime: boolean;
   },
   format: Intl.NumberFormat,
@@ -238,7 +238,7 @@ export function providerRuntimeState(
   };
 }
 
-/** Whether the Codex that T3 Code downloaded for ChatGPT accounts is behind the one it offers. */
+/** Whether the Codex that 456code downloaded for ChatGPT accounts is behind the one it offers. */
 export const managedCodexUpdateAvailable = (installation: ProviderInstallState | null): boolean =>
   installation?.installedVersion != null &&
   installation.source !== "local" &&
@@ -267,7 +267,7 @@ export function managedCodexStatus(
   }
   const version = installation?.installedVersion;
   if (version == null) {
-    return installation?.message ?? resolve(msg("T3 Code downloads and manages Codex for you."));
+    return installation?.message ?? resolve(msg("456code downloads and manages Codex for you."));
   }
   return resolve(
     installation?.source === "local"
@@ -276,7 +276,7 @@ export function managedCodexStatus(
   );
 }
 
-/** Whether a provider's page has anything to say about a program T3 Code downloads for it. */
+/** Whether a provider's page has anything to say about a program 456code downloads for it. */
 export const hasManagedProgram = (
   provider: Pick<ServerProvider, "driver" | "setup"> | undefined,
   config: unknown,
@@ -366,7 +366,7 @@ export function providerProgram(
       : installerNote !== null && !signInInstalls
         ? [resolve(installerNote)]
         : !runtime.installed && provider.setup?.canInstall !== true
-          ? [resolve(msg("T3 Code can't install it here."))]
+          ? [resolve(msg("456code can't install it here."))]
           : [],
     action:
       runtime.install === null || signInInstalls || (runtime.install.isUpdate && updateOffered)

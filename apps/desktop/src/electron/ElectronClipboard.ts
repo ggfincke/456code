@@ -1,4 +1,4 @@
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as HostProcess from "@456code/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -19,7 +19,7 @@ class ClipboardUnfocusedError extends Schema.TaggedError<ClipboardUnfocusedError
   {},
 ) {
   override get message(): string {
-    return "T3 Code lost focus before the image was copied. Copy it again.";
+    return "456code lost focus before the image was copied. Copy it again.";
   }
 }
 
@@ -77,7 +77,7 @@ const releaseDroppedWrite = Effect.fn("ElectronClipboard.releaseDroppedWrite")(f
 
 /**
  * Wayland compositors silently drop a clipboard write from an app without the keyboard focus, and
- * wlroots ones also drop it from XWayland. Chromium still believes it owns the clipboard, so T3 Code
+ * wlroots ones also drop it from XWayland. Chromium still believes it owns the clipboard, so 456code
  * then pastes the dropped copy over anything copied later in another app.
  */
 const writeFocused = Effect.fn("ElectronClipboard.writeFocused")(function* (

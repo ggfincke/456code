@@ -1,10 +1,10 @@
-import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
-import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
+import { sourceControlClients } from "@456code/client-runtime/source-control-clients";
+import { runAtomCommand } from "@456code/client-runtime/state/runtime";
 import type {
   PullRequestAction,
   PullRequestDetail,
   PullRequestUpdateMethod,
-} from "@t3tools/contracts/pullRequest";
+} from "@456code/contracts/pullRequest";
 import { msg, select } from "gt-i18n";
 import { useCallback, useMemo, useRef, useState } from "react";
 
@@ -14,7 +14,7 @@ import { appAtomRegistry } from "../../state/registry.ts";
 import { confirmAction, showAlert } from "../../ui/uikit.ts";
 import { pullRequestTarget, type PullRequestParams } from "./pullRequestDiff.ts";
 import type { PullRequestPermissions } from "./pullRequestPermissions.ts";
-import { canPerformPullRequestAction } from "@t3tools/client-runtime/pull-request-actions";
+import { canPerformPullRequestAction } from "@456code/client-runtime/pull-request-actions";
 import { changeRequestTermKind } from "./pullRequestPresentation.ts";
 
 export { changeRequestTermKind };

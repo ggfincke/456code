@@ -3,7 +3,7 @@
 
 import * as NodeChildProcess from "node:child_process";
 
-import type { SnapShotModifier } from "@t3tools/contracts/settings";
+import type { SnapShotModifier } from "@456code/contracts/settings";
 
 export function startGlobalShiftShortcutProcess(
   workerPath: string,

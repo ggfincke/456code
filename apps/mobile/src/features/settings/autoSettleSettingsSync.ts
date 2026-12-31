@@ -1,5 +1,5 @@
-import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
-import type { ServerSettings } from "@t3tools/contracts/settings";
+import type { EnvironmentId, ProjectId } from "@456code/contracts/baseSchemas";
+import type { ServerSettings } from "@456code/contracts/settings";
 
 export type AutoSettleSettings = Pick<
   ServerSettings,

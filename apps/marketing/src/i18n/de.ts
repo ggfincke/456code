@@ -2,15 +2,15 @@ import type { Messages } from "./en";
 
 export const de: Messages = {
   layout: {
-    defaultTitle: "T3 Code",
-    defaultDescription: "T3 Code. Die beste Art, deine Agenten zu steuern.",
+    defaultTitle: "456code",
+    defaultDescription: "456code. Die beste Art, deine Agenten zu steuern.",
     socialImageAlt:
-      "T3 Code: Die beste Art, deine Agenten zu steuern. Claude Code, Codex, OpenCode, Grok Build, Muse Code, Antigravity",
-    homeLabel: "Startseite von T3 Code",
+      "456code: Die beste Art, deine Agenten zu steuern. Claude Code, Codex, OpenCode, Grok Build, Muse Code, Antigravity",
+    homeLabel: "Startseite von 456code",
     docs: "Doku",
     webApp: "Web-App",
     download: "Download",
-    starsLabel: "T3 Code auf GitHub einen Stern geben, {stars} Sterne",
+    starsLabel: "456code auf GitHub einen Stern geben, {stars} Sterne",
     githubStars: "{stars} GitHub-Sterne",
     language: "Sprache",
     mitLicensed: "MIT-lizenziert",
@@ -21,10 +21,10 @@ export const de: Messages = {
     security: "Sicherheit",
   },
   home: {
-    title: "T3 Code | Die beste Art, deine Agenten zu steuern",
-    description: "T3 Code. Die beste Art, deine Agenten zu steuern.",
+    title: "456code | Die beste Art, deine Agenten zu steuern",
+    description: "456code. Die beste Art, deine Agenten zu steuern.",
     heroTitle: ["Die beste Art,", "deine Agenten", "zu steuern."],
-    heroSub: "Gemacht für deine Rechner, deine Agenten und {subs}. T3 Code funktioniert mit allem.",
+    heroSub: "Gemacht für deine Rechner, deine Agenten und {subs}. 456code funktioniert mit allem.",
     heroSubs: "deine Abos",
     downloadForMac: "Für macOS herunterladen",
     downloadForWindows: "Für Windows herunterladen",
@@ -36,12 +36,12 @@ export const de: Messages = {
     appOfTheYear: "App des Jahres",
     sourceLink: "Klau unseren Code (legal)",
     screenshotAlt:
-      "T3 Code führt Subagenten von Claude, Codex, Muse und Gemini in einem Thread aus",
+      "456code führt Subagenten von Claude, Codex, Muse und Gemini in einem Thread aus",
     endorsementsTitle: "Toleriert von über {users} Devs",
     harnessTitle: ["Eigenes Abo", "mitbringen."],
     googleSignIn: "Google-Anmeldung",
     browserSignIn: "Anmeldung im Browser",
-    phoneAlt: "T3 Code auf einem Handy mit Agenten-Threads von drei Rechnern",
+    phoneAlt: "456code auf einem Handy mit Agenten-Threads von drei Rechnern",
     phonesTitle: ["Unsere App gewinnt Preise,", "ihre laden noch"],
     phoneCaptions: {
       threads: "Alle Agenten, alle Rechner, ein Posteingang.",
@@ -75,11 +75,11 @@ export const de: Messages = {
     ctaTitle: ["Deine Agenten verdienen", "Besseres als ein Terminal."],
   },
   download: {
-    title: "T3 Code für macOS, Windows und Linux herunterladen | T3 Code",
+    title: "456code für macOS, Windows und Linux herunterladen | 456code",
     description:
-      "Lade die offizielle Desktop-App von T3 Code für macOS, Windows oder Linux herunter, oder hol dir die Apps für iOS und Android. t3.codes ist die einzige offizielle Download-Seite.",
+      "Lade die offizielle Desktop-App von 456code für macOS, Windows oder Linux herunter, oder hol dir die Apps für iOS und Android. t3.codes ist die einzige offizielle Download-Seite.",
     breadcrumb: "Download",
-    heading: "T3 Code herunterladen",
+    heading: "456code herunterladen",
     channelLabel: "Release-Kanal",
     stable: "Stable",
     nightly: "Nightly",

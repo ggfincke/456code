@@ -1,6 +1,6 @@
-import { EnvironmentId, ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
-import type { ServerConfig } from "@t3tools/contracts/server";
-import type { RelayEnvironmentStatusResponse } from "@t3tools/contracts/relay";
+import { EnvironmentId, ThreadId, TurnItemId } from "@456code/contracts/baseSchemas";
+import type { ServerConfig } from "@456code/contracts/server";
+import type { RelayEnvironmentStatusResponse } from "@456code/contracts/relay";
 import * as Option from "effect/Option";
 import { describe, expect, it } from "vite-plus/test";
 

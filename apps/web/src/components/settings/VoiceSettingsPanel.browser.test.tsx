@@ -3,11 +3,11 @@ import {
   PrimaryConnectionTarget,
   RelayConnectionTarget,
   type PreparedConnection,
-} from "@t3tools/client-runtime/connection";
-import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { EnvironmentSpeechModel, EnvironmentSpeechStatus } from "@t3tools/contracts/speech";
+} from "@456code/client-runtime/connection";
+import { EnvironmentId } from "@456code/contracts/baseSchemas";
+import type { EnvironmentSpeechModel, EnvironmentSpeechStatus } from "@456code/contracts/speech";
 import { useState } from "react";
-import type { VoiceInputState } from "@t3tools/client-runtime/voice-input";
+import type { VoiceInputState } from "@456code/client-runtime/voice-input";
 import { expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
 import { render } from "../../../test/render";
@@ -35,9 +35,9 @@ vi.mock(import("./SettingsScopeContext"), { spy: true });
 vi.mock("../../connection/runtime", async () => {
   const [{ ManagedRelay }, rpc, { RemoteEnvironmentAuthorization }, { Atom }, Effect, Layer] =
     await Promise.all([
-      import("@t3tools/client-runtime/relay"),
-      import("@t3tools/client-runtime/rpc"),
-      import("@t3tools/client-runtime/authorization"),
+      import("@456code/client-runtime/relay"),
+      import("@456code/client-runtime/rpc"),
+      import("@456code/client-runtime/authorization"),
       import("effect/reactivity"),
       import("effect/Effect"),
       import("effect/Layer"),

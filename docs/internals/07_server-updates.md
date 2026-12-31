@@ -22,7 +22,7 @@ after a timeout, since they have already run the migrations that are too slow. A
 the way out. Only the server's own request runs the preflight with the launcher's context and no
 agent thread id. A local update clears the context, but older CLIs pass on what their shell
 inherited. T3 terminals and most agents set the thread id, which covers those; an agent shell that
-does not can still be refused, so the message says to use a terminal outside T3 Code.
+does not can still be refused, so the message says to use a terminal outside 456code.
 
 Installations use exact versions and stage/preflight before publishing an immutable runtime so
 restarts never depend on npm cache eviction or a moving tag.

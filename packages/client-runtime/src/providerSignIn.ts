@@ -1,5 +1,5 @@
-import type { ProviderAuthState } from "@t3tools/contracts/providerSetup";
-import type { ServerProvider } from "@t3tools/contracts/server";
+import type { ProviderAuthState } from "@456code/contracts/providerSetup";
+import type { ServerProvider } from "@456code/contracts/server";
 import { type M, mSource, type Msg, msg } from "gt-i18n";
 
 import { getProviderClient } from "./providerClients.ts";
@@ -41,7 +41,7 @@ export const isDiscoveringSignInMethods = (
   !isProviderSignInActive(auth) &&
   !isProviderSignedIn(provider, auth);
 
-/** Whether T3 Code has no way to sign this provider in, so that takes the provider's own tools. */
+/** Whether 456code has no way to sign this provider in, so that takes the provider's own tools. */
 export const signsInOutsideApp = (
   provider: Pick<ServerProvider, "driver" | "auth" | "setup">,
   auth: Pick<ProviderAuthState, "phase" | "methods"> | null,
@@ -53,7 +53,7 @@ export const signsInOutsideApp = (
 
 /**
  * Whether a provider's page has anything to say or do about its account. Not for an agent that
- * works and that T3 Code can't sign in, such as a local one without accounts.
+ * works and that 456code can't sign in, such as a local one without accounts.
  */
 export const providerAccountHasContent = (
   provider: ServerProvider,
@@ -98,13 +98,13 @@ export function providerAccountStatus(
   if (signsInOutsideApp(provider, auth)) {
     return resolve(
       provider.auth.status === "unauthenticated"
-        ? msg`Sign in to ${{ provider: name }} outside T3 Code.`
-        : msg`If ${{ provider: name }} needs an account, sign in outside T3 Code.`,
+        ? msg`Sign in to ${{ provider: name }} outside 456code.`
+        : msg`If ${{ provider: name }} needs an account, sign in outside 456code.`,
     );
   }
   if (!provider.installed) return resolve(msg`Install ${{ provider: program }} to sign in.`);
   if (provider.auth.status === "unknown") {
-    return resolve(msg("T3 Code can't tell whether you're signed in."));
+    return resolve(msg("456code can't tell whether you're signed in."));
   }
   if (providerUsesCredentials(provider)) return resolve(msg("Not connected."));
   return resolve(
@@ -114,7 +114,7 @@ export function providerAccountStatus(
   );
 }
 
-/** What signing out reaches beyond T3 Code, for a login the provider shares with its own CLI. */
+/** What signing out reaches beyond 456code, for a login the provider shares with its own CLI. */
 export const providerSignOutNote = (
   provider: Pick<ServerProvider, "driver">,
   environment: string,
@@ -124,7 +124,7 @@ export const providerSignOutNote = (
     : null;
 
 /**
- * Why an account the provider borrows from another program can't be signed out. T3 Code ignores
+ * Why an account the provider borrows from another program can't be signed out. 456code ignores
  * inherited GitHub tokens and an instance's own token can't sign in here, so a login that isn't
  * Copilot's to remove is the GitHub CLI's.
  */

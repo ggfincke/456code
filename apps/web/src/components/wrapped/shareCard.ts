@@ -1,4 +1,4 @@
-import type { WrappedReport } from "@t3tools/shared/wrappedReport";
+import type { WrappedReport } from "@456code/shared/wrappedReport";
 
 import { FAMILIES, familyColor, familyLogo, familyName, shownFamilies } from "./families";
 import {

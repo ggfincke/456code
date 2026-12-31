@@ -1,24 +1,24 @@
 import {
   composerSearchQuery,
   settleComposerSearch,
-} from "@t3tools/client-runtime/composer-editor/trigger-continuation";
-import { MACHINE_SYMBOLS } from "@t3tools/client-runtime/machine-symbols";
+} from "@456code/client-runtime/composer-editor/trigger-continuation";
+import { MACHINE_SYMBOLS } from "@456code/client-runtime/machine-symbols";
 import { useAtomValue } from "@effect/atom-react";
-import { appThreadOpens } from "@t3tools/client-runtime/state/thread-search";
+import { appThreadOpens } from "@456code/client-runtime/state/thread-search";
 import {
   type ComposerEnvironmentCandidate,
   matchComposerEnvironmentItems,
   matchComposerProjectItems,
   matchComposerThreadItems,
-} from "@t3tools/client-runtime/composerThreadItems";
-import { offersLinkedEnvironments } from "@t3tools/client-runtime/link-request";
-import { projectPanelPath } from "@t3tools/client-runtime/project-entry-path";
-import { pullRequestComposerContext } from "@t3tools/client-runtime/pull-request-agent-tasks";
-import { threadPullRequestKeyOf } from "@t3tools/client-runtime/thread-pull-requests";
+} from "@456code/client-runtime/composerThreadItems";
+import { offersLinkedEnvironments } from "@456code/client-runtime/link-request";
+import { projectPanelPath } from "@456code/client-runtime/project-entry-path";
+import { pullRequestComposerContext } from "@456code/client-runtime/pull-request-agent-tasks";
+import { threadPullRequestKeyOf } from "@456code/client-runtime/thread-pull-requests";
 import {
   formatComposerModelMention,
   rankComposerModelMentions,
-} from "@t3tools/client-runtime/composer-model-mentions";
+} from "@456code/client-runtime/composer-model-mentions";
 import {
   dedupeProviderSkillsByName,
   dedupeSlashMenuItems,
@@ -31,47 +31,47 @@ import {
   resolveProviderSkillSourceKind,
   resolveProviderSkillsForCwd,
   resolveProviderSlashCommandsForCwd,
-} from "@t3tools/client-runtime/providerSkills";
-import { AuthFilesystemReadScope } from "@t3tools/contracts/auth";
-import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+} from "@456code/client-runtime/providerSkills";
+import { AuthFilesystemReadScope } from "@456code/contracts/auth";
+import type { EnvironmentId, ProjectId } from "@456code/contracts/baseSchemas";
 import type {
   ComposerContextRecord,
   PullRequestContextMetadata,
-} from "@t3tools/contracts/composerContext";
-import type { EnvironmentMachineKind, ScopedThreadRef } from "@t3tools/contracts/environment";
-import type { ProjectSearchEntriesResult } from "@t3tools/contracts/project";
-import type { PullRequestListResult } from "@t3tools/contracts/pullRequest";
+} from "@456code/contracts/composerContext";
+import type { EnvironmentMachineKind, ScopedThreadRef } from "@456code/contracts/environment";
+import type { ProjectSearchEntriesResult } from "@456code/contracts/project";
+import type { PullRequestListResult } from "@456code/contracts/pullRequest";
 import {
   resolveEnvironmentMachineKind,
   type ServerProvider,
   type ServerProviderSkill,
   type ServerProviderSlashCommand,
-} from "@t3tools/contracts/server";
-import type { ThreadPullRequestLink } from "@t3tools/contracts/threadPullRequest";
+} from "@456code/contracts/server";
+import type { ThreadPullRequestLink } from "@456code/contracts/threadPullRequest";
 import {
   composerPullRequestsFromLinks,
   filterComposerPullRequestMatches,
   withLinkedComposerPullRequestsFirst,
-} from "@t3tools/shared/composerPullRequestMatches";
+} from "@456code/shared/composerPullRequestMatches";
 import {
   formatComposerContextReference,
   threadContextRecord,
-} from "@t3tools/shared/composerContextReferences";
+} from "@456code/shared/composerContextReferences";
 import {
   type ComposerTrigger,
   type ComposerTriggerKind,
   serializeComposerFileLink,
-} from "@t3tools/shared/composerTrigger";
-import { sanitizeComposerContextLabel } from "@t3tools/shared/composerContextReferences";
-import { formatProviderSkillDisplayName } from "@t3tools/shared/inlineSkills";
-import { foldSearchText } from "@t3tools/shared/path";
-import { foldPullRequestCompletionSearch } from "@t3tools/shared/pullRequestComposerTrigger";
+} from "@456code/shared/composerTrigger";
+import { sanitizeComposerContextLabel } from "@456code/shared/composerContextReferences";
+import { formatProviderSkillDisplayName } from "@456code/shared/inlineSkills";
+import { foldSearchText } from "@456code/shared/path";
+import { foldPullRequestCompletionSearch } from "@456code/shared/pullRequestComposerTrigger";
 import {
   insertRankedSearchResult,
   normalizeSearchQuery,
   scoreQueryMatch,
-} from "@t3tools/shared/searchRanking";
-import { USAGE_LIMITS_COMMAND } from "@t3tools/shared/usageLimits";
+} from "@456code/shared/searchRanking";
+import { USAGE_LIMITS_COMMAND } from "@456code/shared/usageLimits";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import { msg } from "gt-i18n";
@@ -323,7 +323,7 @@ function slashItems(input: {
     }
   };
   // Like /model, /wrapped and /secret work anywhere in a message.
-  local("wrapped", resolve(msg("Open your T3 Code Wrapped 2026")));
+  local("wrapped", resolve(msg("Open your 456code Wrapped 2026")));
   if (input.offersSecret) local("secret", resolve(msg("Add a key or password, kept out of chat")));
   // Providers expand commands only at the start of a message, and T3's own run only there too.
   if (input.atPromptStart && input.local.sideChatUnavailableReason === null) {

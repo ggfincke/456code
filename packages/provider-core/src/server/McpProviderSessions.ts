@@ -1,12 +1,12 @@
 // oxlint-disable effecttsgo/node-builtin-import -- Pure synchronous hashing keeps page matching bounded without a runtime dependency.
 import * as NodeCrypto from "node:crypto";
-import type { ThreadId } from "@t3tools/contracts/baseSchemas";
-import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import type { ProviderApprovalPushHooks } from "@t3tools/contracts/providerPolicy";
-import type { McpStartupFailure } from "@t3tools/contracts/server";
-import type { HtmlRenderReference } from "@t3tools/shared/htmlRender";
-import { stableStringify } from "@t3tools/shared/relaySigning";
-import { resolveT3McpToolId } from "@t3tools/shared/t3McpToolPresentation";
+import type { ThreadId } from "@456code/contracts/baseSchemas";
+import type { ProviderInstanceId } from "@456code/contracts/providerInstance";
+import type { ProviderApprovalPushHooks } from "@456code/contracts/providerPolicy";
+import type { McpStartupFailure } from "@456code/contracts/server";
+import type { HtmlRenderReference } from "@456code/shared/htmlRender";
+import { stableStringify } from "@456code/shared/relaySigning";
+import { resolveT3McpToolId } from "@456code/shared/t3McpToolPresentation";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -185,7 +185,7 @@ export class McpProviderSessions extends Context.Service<
       id: string,
     ) => Effect.Effect<KeptApprovalRequest | undefined>;
   }
->()("@t3tools/provider-core/server/McpProviderSessions") {}
+>()("@456code/provider-core/server/McpProviderSessions") {}
 
 interface PageInput {
   readonly html?: unknown;

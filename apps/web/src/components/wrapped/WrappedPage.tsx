@@ -3,16 +3,16 @@
 import {
   RelayConnectionRegistration,
   RelayConnectionTarget,
-} from "@t3tools/client-runtime/connection";
-import { type EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import type { RelayClientEnvironmentRecord } from "@t3tools/contracts/relay";
-import { usageAccessPromptKey } from "@t3tools/client-runtime/state/usage-access";
+} from "@456code/client-runtime/connection";
+import { type EnvironmentId, ThreadId } from "@456code/contracts/baseSchemas";
+import type { RelayClientEnvironmentRecord } from "@456code/contracts/relay";
+import { usageAccessPromptKey } from "@456code/client-runtime/state/usage-access";
 import {
   connectableWrappedEnvironments,
   deduplicateWrappedEnvironments,
   type EnvironmentWrappedStatus,
-} from "@t3tools/client-runtime/state/wrapped";
-import { WRAPPED_MIN_PROMPTS, type WrappedReport } from "@t3tools/shared/wrappedReport";
+} from "@456code/client-runtime/state/wrapped";
+import { WRAPPED_MIN_PROMPTS, type WrappedReport } from "@456code/shared/wrappedReport";
 import { useNavigate } from "@tanstack/react-router";
 import { T, useGT } from "gt-react";
 import { type ReactNode, useEffect, useEffectEvent, useState } from "react";
@@ -119,7 +119,7 @@ function Machine({ env }: { readonly env: EnvironmentWrappedStatus }) {
     ready: null,
     loading: gt`reading…`,
     offline: gt`offline`,
-    outdated: gt`update T3 Code there`,
+    outdated: gt`update 456code there`,
     denied: gt`no access to its history`,
     failed: gt`could not be read`,
   }[env.status];
@@ -265,7 +265,7 @@ function StartPage({
   return (
     <>
       <StartSlide
-        title={isTooFew ? <T>Not enough prompts.</T> : <T>Your year in T3 Code.</T>}
+        title={isTooFew ? <T>Not enough prompts.</T> : <T>Your year in 456code.</T>}
         machines={
           <>
             {machines.map((env) => (

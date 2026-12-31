@@ -1,22 +1,22 @@
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
-import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
-import { writeAgentMcpServerOff } from "@t3tools/client-runtime/state/server";
+import { errorDisplayMessage } from "@456code/client-runtime/errors";
+import { writeAgentMcpServerOff } from "@456code/client-runtime/state/server";
 import {
   type AtomCommandResult,
   isAtomCommandInterrupted,
   runAtomCommand,
   squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
-import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
+} from "@456code/client-runtime/state/runtime";
+import { AuthSettingsWriteScope } from "@456code/contracts/auth";
 import type {
   EnvironmentId,
   ProjectId,
   ProviderThreadId,
   ThreadId,
-} from "@t3tools/contracts/baseSchemas";
-import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
-import type { ServerSettings } from "@t3tools/contracts/settings";
-import { isAgentMcpServerOff, isT3McpServer } from "@t3tools/shared/agentTools";
+} from "@456code/contracts/baseSchemas";
+import type { OrchestrationV2TurnItem } from "@456code/contracts/orchestrationV2";
+import type { ServerSettings } from "@456code/contracts/settings";
+import { isAgentMcpServerOff, isT3McpServer } from "@456code/shared/agentTools";
 import { T3UIKit } from "app-t3uikit";
 import * as DateTime from "effect/DateTime";
 import { msg } from "gt-i18n";

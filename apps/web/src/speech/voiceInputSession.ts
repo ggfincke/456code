@@ -8,11 +8,11 @@ import {
   type VoiceRecordingHandler,
   type VoiceInputFailure,
   type VoiceInputState,
-} from "@t3tools/client-runtime/voice-input";
-import type { PreparedConnection } from "@t3tools/client-runtime/connection";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import { EnvironmentInternalError } from "@t3tools/contracts/environmentHttp";
-import { type ClientSettings, DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
+} from "@456code/client-runtime/voice-input";
+import type { PreparedConnection } from "@456code/client-runtime/connection";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
+import { EnvironmentInternalError } from "@456code/contracts/environmentHttp";
+import { type ClientSettings, DEFAULT_CLIENT_SETTINGS } from "@456code/contracts/settings";
 import type {
   CloudSpeechModelId,
   CloudSpeechProvider,
@@ -21,8 +21,8 @@ import type {
   SpeechPostProcessingOptions,
   SpeechStreamText,
   SpeechTranscriptionOptions,
-} from "@t3tools/contracts/speech";
-import { resolveSpeechVocabulary } from "@t3tools/shared/speech";
+} from "@456code/contracts/speech";
+import { resolveSpeechVocabulary } from "@456code/shared/speech";
 import * as Schema from "effect/Schema";
 import { useEffect, useSyncExternalStore } from "react";
 
@@ -40,7 +40,7 @@ import {
   useRawAudioChoice,
 } from "./voiceConsent";
 import { getMessages, msg, useMessages } from "gt-react";
-import { translatableError } from "@t3tools/client-runtime/errors";
+import { translatableError } from "@456code/client-runtime/errors";
 
 const isEnvironmentInternalError = Schema.is(EnvironmentInternalError);
 

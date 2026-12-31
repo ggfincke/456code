@@ -1,8 +1,8 @@
-import type { RunId } from "@t3tools/contracts/baseSchemas";
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import type { ThreadLinkedPullRequest } from "@t3tools/contracts/threadPullRequest";
-import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { sideThreadComposer, sideThreadKindOf } from "@t3tools/client-runtime/side-thread";
+import type { RunId } from "@456code/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@456code/contracts/environment";
+import type { ThreadLinkedPullRequest } from "@456code/contracts/threadPullRequest";
+import { scopedThreadKey, scopeThreadRef } from "@456code/client-runtime/environment";
+import { sideThreadComposer, sideThreadKindOf } from "@456code/client-runtime/side-thread";
 import { useEffect, useRef } from "react";
 import { useDiffPanelStore } from "../diffPanelStore";
 import {
