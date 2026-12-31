@@ -64,11 +64,32 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
   const gt = useGT();
   const ownerDocument = useOwnerWindow().document;
   const closeFromPanelByPointer = useRef(false);
+  const rememberPanelFocus = (closing: boolean) => {
+    // the press moves focus onto the button, so read where it was first.
+    closeFromPanelByPointer.current =
+      closing && ownerDocument.activeElement?.closest('[data-workspace-area="panel"]') != null;
+  };
+  const toggleFromHeader = (event: Event, toggle: () => void) => {
+    // a pop-out's click belongs to its own window, so instanceof MouseEvent would miss it.
+    const isPointerClick =
+      "detail" in event && typeof event.detail === "number" && event.detail > 0;
+    const shouldFocusChat = isPointerClick && closeFromPanelByPointer.current;
+    closeFromPanelByPointer.current = false;
+    toggle();
+    if (shouldFocusChat) requestWorkspaceContentFocus(ownerDocument);
+  };
   const threadPanelToggle = (
     <Toggle
       className="relative shrink-0 [-webkit-app-region:no-drag]"
       pressed={threadPanelOpen}
-      onPressedChange={threadPanelPresentation === "popover" ? undefined : onToggleThreadPanel}
+      onPointerDown={() =>
+        rememberPanelFocus(threadPanelPresentation === "inline" && threadPanelOpen)
+      }
+      onPressedChange={
+        threadPanelPresentation === "popover"
+          ? undefined
+          : (_pressed, { event }) => toggleFromHeader(event, onToggleThreadPanel)
+      }
       aria-label={gt`Toggle thread details panel`}
       variant="ghost"
       size="sm"
@@ -142,21 +163,8 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
           <Toggle
             className="shrink-0 [-webkit-app-region:no-drag]"
             pressed={rightPanelOpen}
-            onPointerDown={() => {
-              // The press moves focus onto this button, so read where it was first.
-              closeFromPanelByPointer.current =
-                rightPanelOpen &&
-                ownerDocument.activeElement?.closest('[data-workspace-area="panel"]') != null;
-            }}
-            onPressedChange={(_pressed, { event }) => {
-              // Not `instanceof MouseEvent`: a click in a thread pop-out is that window's event.
-              const isPointerClick =
-                "detail" in event && typeof event.detail === "number" && event.detail > 0;
-              const shouldFocusChat = isPointerClick && closeFromPanelByPointer.current;
-              closeFromPanelByPointer.current = false;
-              onToggleRightPanel();
-              if (shouldFocusChat) requestWorkspaceContentFocus(ownerDocument);
-            }}
+            onPointerDown={() => rememberPanelFocus(rightPanelOpen)}
+            onPressedChange={(_pressed, { event }) => toggleFromHeader(event, onToggleRightPanel)}
             aria-label={gt`Toggle right panel`}
             data-right-panel-toggle
             variant="ghost"

@@ -103,7 +103,9 @@ describe("closePreviewSession", () => {
     const browserTabs = () =>
       useRightPanelStore
         .getState()
-        .byThreadKey[scopedThreadKey(threadRef)]?.surfaces.map((surface) => surface.id);
+        .byThreadKey[scopedThreadKey(threadRef)]?.surfaces.flatMap((surface) =>
+          surface.kind === "preview" ? [surface.id] : [],
+        );
     try {
       applyPreviewServerSnapshot(threadRef, serverTab("tab-1"));
       applyPreviewServerSnapshot(threadRef, serverTab("tab-2"));

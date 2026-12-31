@@ -150,8 +150,8 @@ On mobile, **Thread settings** lists each provider's remaining limits and reset 
 its name. A remaining-percentage indicator also appears above the input when the current model's
 tightest reported allowance reaches 25% or less; tap it to open Thread settings. An absent
 indicator can mean the provider has no readable limits; it does not confirm unlimited usage.
-To keep them in view on web and desktop, turn on **Usage limits** in **Settings → Appearance → Thread details**, or right-click the thread details card.
-The bottom of the thread details card then shows how much is left in each limit window of the
+To keep them in view on web and desktop, turn on **Usage limits** in **Settings → Appearance → Thread details**, or right-click inside **Details**.
+The bottom of Details then shows how much is left in each limit window of the
 current provider account. Some windows, such as a weekly Opus limit, count only one model. Hover a
 row to see when it resets and your pace. Turn on **Context window** to also show the thread's
 context use against the model's limit. A tick on the bar marks where the provider compacts
@@ -224,8 +224,8 @@ Set `kind` to `session`, `weekly`, `monthly`, or `other`. Use a percentage from 
 omit `resetsAt` when the reset time is unknown. Your quota server handles the upstream provider
 credentials and APIs. Set the optional `providerInstanceId` to the exact instance ID configured for that environment
 in **Settings → Models & agents → Accounts & models**. The account’s quota windows then appear in the
-thread details usage card on web and desktop when that instance is selected. Accounts without
-a binding still appear in **Usage → Limits**.
+usage rows in Details on web and desktop when that instance is selected. Accounts without a
+binding still appear in **Usage → Limits**.
 
 ## Subscription usage widget
 

@@ -43,6 +43,7 @@ import { holdProjectCloneToasts, silenceProjectCloneToasts } from "../state/proj
 import { projectEnvironment } from "../state/projects";
 import { useDebouncedValue } from "../state/queries";
 import { useEnvironmentQuery } from "../state/query";
+import { carryDetailsPanel } from "../fincke/details-placement";
 import { EnvironmentMachineIcon } from "./EnvironmentMachineIcon";
 import { Button } from "./ui/button";
 import { Checkbox } from "./ui/checkbox";
@@ -216,6 +217,7 @@ function AddProjectToMachineDialog({ request }: { request: AddProjectToMachineRe
       draft.projectId === request.projectRef.projectId &&
       pastedSecretReferenceFiles(drafts.getComposerDraft(draftId)?.prompt ?? "").length === 0
     ) {
+      carryDetailsPanel(draft, targetRef.environmentId);
       drafts.setDraftThreadContext(draftId, {
         projectRef: targetRef,
         environmentSelection: "manual",

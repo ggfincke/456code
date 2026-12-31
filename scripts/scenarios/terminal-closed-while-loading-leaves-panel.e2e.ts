@@ -56,11 +56,11 @@ test(
     });
 
     await t3.open(thread);
-    const togglePanel = screen.getByRole("button", "Toggle right panel");
-    await togglePanel.waitFor();
+    const addSurface = screen.getByRole("button", "Add panel surface");
+    await addSurface.waitFor();
     holdRenderer = true;
-    await togglePanel.tap();
-    await screen.getByRole("button", /^Terminal/).tap();
+    await addSurface.tap();
+    await screen.getByRole("menuitem", /^Terminal/).tap();
     const tab = screen.getByRole("button", "Close Terminal 1", { exact: true });
     await tab.waitFor();
     await expect

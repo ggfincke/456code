@@ -8,6 +8,7 @@ import type { EnvironmentProject } from "@456code/client-runtime/state/shell";
 import { formatFilePathForClipboard } from "@456code/client-runtime/media-actions";
 import { resolveWorkspaceFilePath } from "@456code/shared/path";
 import { useStableCallback } from "../../hooks/useStableCallback";
+import type { DetailsPlacement } from "../../fincke/details-placement";
 import { writeTextToClipboard } from "../../hooks/useCopyToClipboard";
 import type { DeviceServiceState } from "@456code/contracts/device";
 import type { ScopedThreadRef } from "@456code/contracts/environment";
@@ -23,10 +24,8 @@ import {
   squashAtomCommandFailure,
 } from "@456code/client-runtime/state/runtime";
 import { useDiffPanelStore } from "../../diffPanelStore";
-import { type ThreadPanelPresentation } from "../../rightPanelLayout";
 import {
   selectSelectedRightPanelSurface,
-  selectThreadPanelOpen,
   selectThreadRightPanelState,
   type FileTabMode,
   type RightPanelSurface,
@@ -55,7 +54,7 @@ interface RightPanelActionsInput {
   readonly activeRightPanelSurface: RightPanelSurface | null;
   readonly serverSettings: ServerSettings | null;
   readonly pullRequestPanelTarget: ReturnType<typeof threadPullRequestPanelTarget> | null;
-  readonly threadPanelPresentation: ThreadPanelPresentation;
+  readonly placement: DetailsPlacement;
   readonly isServerThread: boolean;
   /** A side chat pane; the main view already answers preview bus actions. */
   readonly embedded: boolean;
@@ -97,7 +96,7 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
     activeRightPanelSurface,
     serverSettings,
     pullRequestPanelTarget,
-    threadPanelPresentation,
+    placement,
     isServerThread,
     embedded,
     diffAvailable,
@@ -283,34 +282,39 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
       closePreviewPanel();
       return;
     }
-    useRightPanelStore.getState().toggleVisibility(activeThreadRef, view !== window);
+    useRightPanelStore.getState().toggleVisibility(activeThreadRef, {
+      conversations: view !== window,
+      details: placement === "popup",
+    });
     dockFloatingPreviewInPanel(activeThreadRef);
     focusActivePanelTerminal(activeThreadRef);
   };
   const toggleRightPanelStable = useStableCallback(toggleRightPanel);
+  const addDetailsSurface = () => {
+    if (activeThreadRef && placement === "tab")
+      useRightPanelStore.getState().open(activeThreadRef, "details");
+  };
+  const addDetailsSurfaceStable = useStableCallback(addDetailsSurface);
   const toggleThreadPanel = () => {
-    if (!activeThreadRef) return;
+    if (!activeThreadRef || embedded) return;
     const store = useRightPanelStore.getState();
-    if (threadPanelPresentation === "inline") {
-      const open = selectThreadPanelOpen(
-        store.threadPanelVisibilityByThreadKey,
-        activeThreadRef,
-        "inline",
-      );
-      if (!open) requestWorkspaceFocus({ area: "details" }, view.document);
-      else if (view.document.activeElement?.closest('[data-workspace-area="details"]'))
-        requestWorkspaceContentFocus(view.document);
+    if (placement === "popup") {
+      store.toggleThreadPanel(activeThreadRef, "popover");
+      return;
     }
-    store.toggleThreadPanel(activeThreadRef, threadPanelPresentation);
+    if (activeRightPanelSurface?.kind !== "details") return addDetailsSurface();
+    const focused = view.document.activeElement?.closest('[data-workspace-area="panel"]');
+    store.close(activeThreadRef);
+    if (focused) requestWorkspaceContentFocus(view.document);
   };
   const toggleThreadPanelStable = useStableCallback(toggleThreadPanel);
   const toggleRightPanelMaximized = () => {
     if (!activeThreadRef) return;
     if (!rightPanelOpen) {
-      // A closed panel opens straight into maximized.
+      // this open is synchronous. pending requests belong to desktop links awaiting a browser.
       requestWorkspaceFocus({ area: "panel" }, view.document);
-      useRightPanelStore.getState().requestMaximize(activeThreadRef);
       toggleRightPanel();
+      if (canMaximizeRightPanel) useRightPanelStore.getState().setMaximized(activeThreadRef, true);
       return;
     }
     if (!canMaximizeRightPanel) return;
@@ -376,6 +380,7 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
   return {
     shortcuts,
     activateRightPanelSurfaceStable,
+    addDetailsSurfaceStable,
     addDeviceSurfaceStable,
     addDiffSurfaceStable,
     addFilesSurfaceStable,

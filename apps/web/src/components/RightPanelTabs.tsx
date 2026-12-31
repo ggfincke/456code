@@ -54,6 +54,7 @@ import {
   Globe2,
   MessagesSquare,
   Plus,
+  SquareMenuIcon,
   TerminalSquare,
   Volume2Icon,
   VolumeOffIcon,
@@ -180,6 +181,8 @@ export interface RightPanelTabsProps {
   onAddTerminal: () => void;
   onAddDiff: () => void;
   onAddMap?: (() => void) | undefined;
+  /** Absent where Details is not a tab. */
+  onAddDetails?: (() => void) | undefined;
   onAddFiles: () => void;
   onAddPullRequest: () => void;
   onAddPullRequests: () => void;
@@ -325,7 +328,10 @@ export function surfaceShortcutActionForKey<
   if (event.metaKey || event.ctrlKey || event.altKey) return null;
   const key = surfaceShortcutKey(event);
   return (
-    actions.find((action) => action.available && action.shortcut.toLowerCase() === key) ?? null
+    actions.find(
+      (action) =>
+        action.available && action.shortcut !== "" && action.shortcut.toLowerCase() === key,
+    ) ?? null
   );
 }
 
@@ -358,10 +364,10 @@ function SurfaceMenuItem(props: {
       onFocus={props.available ? props.onPreload : undefined}
       onClick={props.onClick}
       disabled={!props.available}
-      aria-keyshortcuts={props.shortcut}
+      aria-keyshortcuts={props.shortcut || undefined}
     >
       {props.children}
-      <MenuShortcut>{props.shortcut}</MenuShortcut>
+      {props.shortcut ? <MenuShortcut>{props.shortcut}</MenuShortcut> : null}
     </MenuItem>
   );
   if (props.available || !props.disabledReason) return item;
@@ -370,6 +376,7 @@ function SurfaceMenuItem(props: {
 
 function RightPanelEmptyState(props: {
   open: boolean;
+  onAddDetails?: (() => void) | undefined;
   onAddMap?: (() => void) | undefined;
   onAddBrowser: () => void;
   onAddBrowserInProfile: (profileId: string) => void;
@@ -400,6 +407,18 @@ function RightPanelEmptyState(props: {
   const [highlight, setHighlight] = useState(-1);
 
   const actions = [
+    ...(props.onAddDetails
+      ? [
+          {
+            label: msg("Details"),
+            icon: SquareMenuIcon,
+            shortcut: "",
+            available: true,
+            disabledReason: "",
+            onClick: props.onAddDetails,
+          },
+        ]
+      : []),
     ...(props.onAddMap
       ? [
           {
@@ -530,18 +549,25 @@ function RightPanelEmptyState(props: {
   const handleKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
     if (availableActions.length === 0) return;
-    if (event.key === "ArrowDown" || event.key === "ArrowRight") {
+    const { target } = event;
+    // Keys in the profile menu bubble here through React from its portal.
+    if (!isElementOfAnyWindow(target) || !event.currentTarget.contains(target)) return;
+    const rows = Array.from(
+      event.currentTarget.querySelectorAll<HTMLElement>("[data-surface-launcher-row]"),
+    );
+    const focused = rows.findIndex((row) => row.contains(target));
+    const from = focused === -1 ? highlightIndex : focused;
+    const last = rows.length - 1;
+    let next = -1;
+    if (event.key === "ArrowDown" || event.key === "ArrowRight")
+      next = from === last ? 0 : from + 1;
+    if (event.key === "ArrowUp" || event.key === "ArrowLeft") next = from <= 0 ? last : from - 1;
+    if (event.key === "Home") next = 0;
+    if (event.key === "End") next = last;
+    if (next !== -1) {
       event.preventDefault();
-      setHighlight((highlightIndex + 1) % availableActions.length);
-      return;
-    }
-    if (event.key === "ArrowUp" || event.key === "ArrowLeft") {
-      event.preventDefault();
-      setHighlight(
-        highlightIndex === -1
-          ? availableActions.length - 1
-          : (highlightIndex - 1 + availableActions.length) % availableActions.length,
-      );
+      setHighlight(-1);
+      rows[next]?.querySelector("button")?.focus();
       return;
     }
     if (event.key === "Enter") {
@@ -590,6 +616,7 @@ function RightPanelEmptyState(props: {
               <div
                 key={action.label}
                 className="group relative"
+                data-surface-launcher-row
                 onMouseEnter={() => setHighlight(availableActions.indexOf(action))}
                 onMouseLeave={() =>
                   setHighlight((current) =>
@@ -603,7 +630,7 @@ function RightPanelEmptyState(props: {
                   onFocus={"onPreload" in action ? action.onPreload : undefined}
                   onClick={action.onClick}
                   className={cn(
-                    "flex h-8 w-full cursor-pointer items-center gap-2.5 rounded-(--control-radius) px-2.5 text-left text-sm transition-colors group-hover:bg-accent/60",
+                    "flex h-8 w-full cursor-pointer items-center gap-2.5 rounded-(--control-radius) px-2.5 text-left text-sm transition-colors group-hover:bg-accent/60 focus:bg-accent/60",
                     isHighlighted(action) &&
                       "bg-accent/60 forced-colors:outline-2 forced-colors:outline-solid forced-colors:-outline-offset-2",
                   )}
@@ -617,7 +644,7 @@ function RightPanelEmptyState(props: {
                   >
                     {messages(action.label)}
                   </span>
-                  <Kbd>{action.shortcut}</Kbd>
+                  {action.shortcut ? <Kbd>{action.shortcut}</Kbd> : null}
                 </button>
                 {action.label === "Browser" && props.browserProfiles.length > 1 ? (
                   <Menu>
@@ -680,6 +707,8 @@ function surfaceTitle(
   resolve: MessageResolver = mSource,
 ): string {
   switch (surface.kind) {
+    case "details":
+      return resolve(msg("Details"));
     case "cartographer-map":
       return resolve(msg("Repository Map"));
     case "cartographer-impact":
@@ -777,6 +806,8 @@ function SurfaceIcon({
   switch (surface.kind) {
     case "preview":
       return <PreviewFavicon capturedUrl={previewCapturedUrl} url={previewUrl} />;
+    case "details":
+      return <SquareMenuIcon className="size-3 shrink-0" />;
     case "cartographer-map":
     case "cartographer-impact":
       return <Network className="size-3 shrink-0" />;
@@ -1155,7 +1186,11 @@ function RightPanelTab(
   const tabActivityState = sideChatState ?? subagentsTabState;
   const content = (
     <>
-      <PanelTabCloseButton label={gt`Close ${{ title }}`} onClick={() => onClose(surface)}>
+      <PanelTabCloseButton
+        active={props.active}
+        label={gt`Close ${{ title }}`}
+        onClick={() => onClose(surface)}
+      >
         <SurfaceIcon
           surface={surface}
           previewUrl={props.previewUrl}
@@ -1389,6 +1424,18 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
   };
 
   const addSurfaceActions = [
+    ...(props.onAddDetails
+      ? [
+          {
+            label: msg("Details"),
+            icon: SquareMenuIcon,
+            shortcut: "",
+            available: true,
+            disabledReason: "",
+            onClick: props.onAddDetails,
+          },
+        ]
+      : []),
     ...(props.onAddMap
       ? [
           {
@@ -2026,6 +2073,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
             browserProfiles={browserProfiles}
             onAddTerminal={props.onAddTerminal}
             onAddDiff={props.onAddDiff}
+            onAddDetails={props.onAddDetails}
             onAddMap={props.onAddMap}
             onAddFiles={props.onAddFiles}
             onAddPullRequest={props.onAddPullRequest}

@@ -18,15 +18,17 @@ const lastReadOf = (lastRead: LastRead, registry: AtomRegistry.AtomRegistry) => 
   return byQuery;
 };
 
-// The registry keys serializable atoms' nodes by their key, not the atom.
-const hasNode = (registry: AtomRegistry.AtomRegistry, atom: Atom.Atom<unknown>) =>
-  registry.getNodes().has(Atom.isSerializable(atom) ? atom[Atom.SerializableTypeId].key : atom);
-
-// A query's own node can go with its last reader while the atom it takes its value from
-// (an environment query's cache, on an idle TTL) still holds the value.
-const isCached = (registry: AtomRegistry.AtomRegistry, query: Atom.Atom<unknown>) =>
-  hasNode(registry, query) ||
-  (query.initialValueTarget !== undefined && hasNode(registry, query.initialValueTarget));
+// A query's own node can go with its last reader while the innermost atom it takes its value
+// from (an environment query's cache, on an idle TTL) still holds the value. An invalidated one
+// fetches on its next read by itself.
+const cachedNode = (registry: AtomRegistry.AtomRegistry, query: Atom.Atom<unknown>) => {
+  let atom = query;
+  while (atom.initialValueTarget !== undefined) atom = atom.initialValueTarget;
+  // The registry keys serializable atoms' nodes by their key, not the atom.
+  const key = Atom.isSerializable(atom) ? atom[Atom.SerializableTypeId].key : atom;
+  const node = registry.getNodes().get(key);
+  return node?.currentState() === "valid" ? node : undefined;
+};
 
 const isWaiting = (value: unknown) => AsyncResult.isAsyncResult(value) && value.waiting;
 
@@ -44,7 +46,7 @@ const makeRevisionedFamily = (query: Atom.Atom<unknown>) =>
         if (Option.isNone(get.self())) {
           const revisions = lastReadOf(readRevisions, get.registry);
           // Nothing cached: the read below fetches fresh, which a refresh would only restart.
-          const cached = isCached(get.registry, query);
+          const cached = cachedNode(get.registry, query);
           if (revision === undefined) {
             if (!cached && startedUnder !== undefined) revisions.set(query, startedUnder);
             return get(query);
@@ -60,15 +62,16 @@ const makeRevisionedFamily = (query: Atom.Atom<unknown>) =>
           if (detail !== undefined) details.set(query, detail);
           // A first read before its status loads: the status that arrives may be newer.
           else if (!details.has(query)) details.set(query, null);
+          // Before the read, which can itself start the fetch.
+          const wasWaiting = cached !== undefined && isWaiting(cached.value());
           const value = get(query);
           // Deferred: this builds while React renders, and a refresh would synchronously
           // re-render the query's other readers, which React rejects.
           if (stale && cached) {
             const registry = get.registry;
-            const wasWaiting = isWaiting(value);
             queueMicrotask(() => {
               // No node, as after the registry is disposed: nothing cached to refetch.
-              if (!isCached(registry, query)) return;
+              if (!cachedNode(registry, query)) return;
               // A fetch that began since, as another reader's refresh, reads the same workspace.
               if (!wasWaiting && isWaiting(registry.get(query))) return;
               registry.refresh(query);

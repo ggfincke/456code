@@ -1,3 +1,5 @@
+// apps/web/src/components/chat/ThreadWorkspaceReaders.tsx
+// scopes workspace updates to the components that read them
 import type { ComponentProps, ReactNode } from "react";
 
 import {
@@ -9,7 +11,7 @@ import {
 import { FilePreviewDialogHost } from "../files/FilePreviewDialog";
 import { WorkspaceMutationIdContext } from "./ChatMarkdownMedia";
 import { RightPanelSurfaceContent } from "./RightPanelSurfaceContent";
-import { ThreadDetailsPanel } from "./ThreadDetailsPanel";
+import { ThreadDetailsPanel, ThreadDetailsTab } from "./ThreadDetailsPanel";
 
 // Each finished tool changes the workspace mutation id. These read it themselves, so the change
 // renders the reader and not the chat view around it.
@@ -50,6 +52,15 @@ export function ThreadDetailsPanelHost(
   return (
     <ThreadDetailsPanel {...rest} workspaceMutationId={useThreadWorkspaceRevision(workspace)} />
   );
+}
+
+export function ThreadDetailsTabHost(
+  props: Omit<ComponentProps<typeof ThreadDetailsTab>, "workspaceMutationId"> & {
+    readonly workspace: ThreadWorkspace;
+  },
+) {
+  const { workspace, ...rest } = props;
+  return <ThreadDetailsTab {...rest} workspaceMutationId={useThreadWorkspaceRevision(workspace)} />;
 }
 
 export function ThreadFilePreviewDialogHost(

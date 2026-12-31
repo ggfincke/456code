@@ -97,7 +97,12 @@ describe("rightPanelStore", () => {
 
   it("keeps the panels another browser tab saved, closed or removed after this tab loaded", async () => {
     const localStorage = createMemoryStorage();
-    vi.stubGlobal("window", { localStorage });
+    vi.stubGlobal("window", {
+      localStorage,
+      document: { fullscreenElement: null, querySelector: () => null },
+      innerWidth: 390,
+      matchMedia: () => ({ matches: true }),
+    });
     const openTab = async () => {
       vi.resetModules();
       return (await import("./rightPanelStore")).useRightPanelStore;
@@ -252,7 +257,8 @@ describe("rightPanelStore", () => {
       ["device:nucbox:emulator-5580"],
     ]);
     store.openDevice(refA, target, true);
-    expect(deviceIds(refA)).toEqual(["device:nucbox:emulator-5580"]);
+    // Nothing is left of the user's own tabs, so the device joins the default Details.
+    expect(deviceIds(refA)).toEqual(["details", "device:nucbox:emulator-5580"]);
   });
 
   const completedDiff = { kind: "diff", turnId: RunId.make("turn-1") } as const;

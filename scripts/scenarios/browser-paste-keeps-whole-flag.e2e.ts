@@ -32,8 +32,8 @@ test(
       const thread = await t3.thread({ project, title: "Paste check", messages: ["first"] });
       await t3.open(thread);
 
-      await screen.getByRole("button", "Toggle right panel").tap();
-      await screen.getByRole("button", "Browser B").tap();
+      await screen.getByRole("button", "Add panel surface").tap();
+      await screen.getByRole("menuitem", /^Browser/).tap();
       await screen
         .getByRole("textbox", "Search or enter URL")
         .fill(`http://127.0.0.1:${address.port}/`);

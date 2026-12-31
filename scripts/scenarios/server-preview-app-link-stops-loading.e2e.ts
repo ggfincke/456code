@@ -29,8 +29,8 @@ test(
       const thread = await t3.thread({ project, title: "Note check", messages: ["first"] });
       await t3.open(thread);
 
-      await screen.getByRole("button", "Toggle right panel").tap();
-      await screen.getByRole("button", "Browser B").tap();
+      await screen.getByRole("button", "Add panel surface").tap();
+      await screen.getByRole("menuitem", /^Browser/).tap();
       const addressBar = screen.getByRole("textbox", "Search or enter URL");
       await addressBar.fill(url);
       await browser.keyboard.press("Enter");

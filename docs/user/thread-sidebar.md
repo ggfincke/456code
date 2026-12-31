@@ -379,15 +379,20 @@ Expand a tool call in the conversation to see its full command and output.
 Summaries shorten shell wrappers and can still describe the latest call after it
 finishes; the call's own result shows its status.
 
-On web and desktop, the thread details card lists the local servers that the
-thread's terminals or its Claude agent started, with their ports. Not every one
-serves a web page. A server the agent started stays listed after the agent's
-turn ends.
+On web and desktop, **Details** is a tab on the right side with the thread's
+machine, branch, git actions, servers, and more. A thread opens with it showing
+until you close it, and each thread remembers that. Bring it back from the
+panel's **+** menu or with `mod+shift+b`. When the window is too narrow for the
+right side to fit beside the chat, Details opens as a pop-up instead.
+
+Details lists the local servers that the thread's terminals or its Claude agent
+started, with their ports. Not every one serves a web page. A server the agent
+started stays listed after the agent's turn ends.
 Select a server to open it in the browser panel. **Stop** ends the server's job
 and keeps the agent, the terminal, and 456code running. Stop needs terminal
 access to the environment and is not available on Windows.
 
-To choose what the thread details card shows, right-click the card or open
+To choose what Details shows, right-click inside it or open
 **Settings → Appearance → Thread details**. Hidden rows keep their keyboard
 shortcuts, such as Open in editor and project scripts. **Reset to default** brings
 back the standard rows.

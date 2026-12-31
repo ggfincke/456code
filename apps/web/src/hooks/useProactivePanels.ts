@@ -169,7 +169,8 @@ export function useProactivePanels(input: {
         previousSubagentsKey,
         nextSubagentsKey: proactiveSubagentsKey,
         activeSubagentsKey: proactiveActiveSubagentsKey,
-        panelIsOpen: openSurface !== null,
+        // Details takes over from a closed tab, so in front it counts as no tab at all.
+        panelIsOpen: openSurface !== null && openSurface.kind !== "details",
         observedUserActionRevision: userActionRevision,
         currentUserActionRevision: panels.getUserActionRevision(threadRef),
       });

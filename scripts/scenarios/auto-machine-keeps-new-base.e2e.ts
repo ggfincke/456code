@@ -63,6 +63,8 @@ test(
       );
 
       await t3.open();
+      // Beside Details in a smaller window, the workspace control is a menu.
+      await browser.setViewport({ width: 1440, height: 900 });
       await screen
         .getByRole("combobox", /^Branch: (From )?main/)
         .first()

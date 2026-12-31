@@ -218,21 +218,16 @@ vi.mock(import("~/state/vcs"), async (importOriginal) => {
 import { render } from "../../../test/render";
 import { DraftId, useComposerDraftStore } from "../../composerDraftStore";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
-import { useRightPanelStore } from "../../rightPanelStore";
+import { DraftBranchSync } from "../../fincke/DraftBranchSync";
 import { GitActionsControl } from "../GitActionsControl";
-import { PopoverCreateHandle } from "../ui/popover";
 import { toastManager } from "../ui/toast";
-import { ChatCanvasContext } from "./ChatCanvasContext";
-import { resolveChatCanvasLayout } from "./chatCanvasLayout";
-import { ThreadDetailsPanel } from "./ThreadDetailsPanel";
+import { ThreadDetailsTab } from "./ThreadDetailsPanel";
 import { ThreadDetailsContext } from "./ThreadDetailsUsage";
 
 const threadRef: ScopedThreadRef = {
   environmentId: EnvironmentId.make("environment"),
   threadId: ThreadId.make("thread"),
 };
-const container = { width: 1200, height: 800 };
-const placement = { x: 908, y: 0, right: 12, width: 280, height: 400 } as const;
 
 function setup(input: {
   workspaceRoot: string;
@@ -302,15 +297,9 @@ function setup(input: {
       )
     : null;
   state.commitHook = Promise.withResolvers();
-  useRightPanelStore.setState({ threadPanelVisibilityByThreadKey: {} });
-  const anchor = document.createElement("div");
-  document.body.append(anchor);
   return {
-    anchor: { current: anchor },
-    handle: PopoverCreateHandle(),
     [Symbol.dispose]: () => {
       if (input.draftId) useComposerDraftStore.getState().clearDraftThread(input.draftId);
-      anchor.remove();
     },
   };
 }
@@ -323,8 +312,7 @@ const machines = (["This Mac", "Server"] as const).map((label, index) => ({
   machine: "server" as const,
 }));
 
-function Panel({
-  fixture,
+function Details({
   draftId,
   draftEnvMode,
   worktreePath,
@@ -334,7 +322,6 @@ function Panel({
   onMachines = false,
   withScripts = false,
 }: {
-  fixture: ReturnType<typeof setup>;
   draftId?: DraftId;
   /** Renders an unsent draft in this mode instead of a started thread. */
   draftEnvMode?: "local" | "worktree";
@@ -349,62 +336,51 @@ function Panel({
   const scriptResult = async () => ({ ok: true }) as never;
   return (
     <RegistryContext.Provider value={appAtomRegistry}>
-      <ChatCanvasContext
-        value={{
-          container,
-          lane: { padding: 48, minChatWidth: 640 },
-          layout: resolveChatCanvasLayout({ container, preview: null }),
-          previewKey: null,
-          measureDetailsCard: noop,
-          detailsCardTopInset: 0,
-          preferredDetailsCard: placement,
-          detailsCardPlacement: placement,
-        }}
-      >
-        <ThreadDetailsPanel
-          anchor={fixture.anchor}
-          handle={fixture.handle}
-          environmentId={threadRef.environmentId}
-          threadId={threadRef.threadId}
-          projectId={ProjectId.make("project")}
-          {...(draftId ? { draftId } : {})}
-          composerDraftTarget={draftId ?? threadRef}
-          worktreePath={
-            worktreePath !== undefined
-              ? worktreePath
-              : draftEnvMode === undefined
-                ? state.folder
-                : null
-          }
-          isServerThread={draftEnvMode === undefined}
-          activeProjectName={state.workspaceRoot === SCRATCH_ROOT ? "No project" : "plain"}
-          activeProjectScripts={withScripts ? [] : undefined}
-          preferredScriptId={null}
-          keybindings={[]}
-          availableEditors={[]}
-          showOpenInPicker={false}
-          openInShortcutEnabled={false}
-          gitCwd={state.folder}
-          workspaceMutationId={null}
-          isGitRepo={isGitRepo}
-          offersWorkspaceModes={offersWorkspaceModes}
-          forceNewWorktree={forceNewWorktree}
-          envLocked={draftEnvMode === undefined}
-          availableEnvironments={onMachines ? machines : []}
-          {...(onMachines ? { onEnvironmentChange: noop } : {})}
-          onEnvModeChange={noop}
-          envMode={draftEnvMode ?? "local"}
-          startFromOrigin={false}
-          onStartFromOriginChange={noop}
-          onComposerFocusRequest={noop}
-          onRunProjectScript={noop}
-          onAddProjectScript={scriptResult}
-          onUpdateProjectScript={scriptResult}
-          onDeleteProjectScript={scriptResult}
-          usage={{ providerInstanceId: null, providers: [] } as never}
-          taskList={null}
-        />
-      </ChatCanvasContext>
+      {/* the chat mounts this beside a draft's details, & it must not undo a picked branch */}
+      {draftId ? (
+        <DraftBranchSync gitCwd={state.folder} threadRef={threadRef} draftId={draftId} />
+      ) : null}
+      <ThreadDetailsTab
+        environmentId={threadRef.environmentId}
+        threadId={threadRef.threadId}
+        projectId={ProjectId.make("project")}
+        {...(draftId ? { draftId } : {})}
+        composerDraftTarget={draftId ?? threadRef}
+        worktreePath={
+          worktreePath !== undefined
+            ? worktreePath
+            : draftEnvMode === undefined
+              ? state.folder
+              : null
+        }
+        isServerThread={draftEnvMode === undefined}
+        activeProjectName={state.workspaceRoot === SCRATCH_ROOT ? "No project" : "plain"}
+        activeProjectScripts={withScripts ? [] : undefined}
+        preferredScriptId={null}
+        keybindings={[]}
+        availableEditors={[]}
+        showOpenInPicker={false}
+        openInShortcutEnabled={false}
+        gitCwd={state.folder}
+        workspaceMutationId={null}
+        isGitRepo={isGitRepo}
+        offersWorkspaceModes={offersWorkspaceModes}
+        forceNewWorktree={forceNewWorktree}
+        envLocked={draftEnvMode === undefined}
+        availableEnvironments={onMachines ? machines : []}
+        {...(onMachines ? { onEnvironmentChange: noop } : {})}
+        onEnvModeChange={noop}
+        envMode={draftEnvMode ?? "local"}
+        startFromOrigin={false}
+        onStartFromOriginChange={noop}
+        onComposerFocusRequest={noop}
+        onRunProjectScript={noop}
+        onAddProjectScript={scriptResult}
+        onUpdateProjectScript={scriptResult}
+        onDeleteProjectScript={scriptResult}
+        usage={{ providerInstanceId: null, providers: [] } as never}
+        taskList={null}
+      />
     </RegistryContext.Provider>
   );
 }
@@ -412,7 +388,7 @@ function Panel({
 it("updates the draft base branch instead of checking out a previous worktree when forceNewWorktree is set", async () => {
   const worktreePath = "/work/repo/.t3/worktrees/prev";
   const draftId = DraftId.make("multi-model-draft");
-  using fixture = setup({
+  using _fixture = setup({
     workspaceRoot: "/work/repo",
     folder: worktreePath,
     hasServerThread: false,
@@ -438,8 +414,7 @@ it("updates the draft base branch instead of checking out a previous worktree wh
   });
 
   await using _screen = await render(
-    <Panel
-      fixture={fixture}
+    <Details
       draftId={draftId}
       draftEnvMode="worktree"
       worktreePath={worktreePath}
@@ -463,7 +438,7 @@ it("updates the draft base branch instead of checking out a previous worktree wh
 });
 
 it("names the Changes row's line counts in words for screen readers", async () => {
-  using fixture = setup({
+  using _fixture = setup({
     workspaceRoot: "/work/repo",
     folder: "/work/repo",
     repo: {
@@ -473,7 +448,7 @@ it("names the Changes row's line counts in words for screen readers", async () =
     workingTree: { insertions: 84, deletions: 2 },
   });
 
-  await using _screen = await render(<Panel fixture={fixture} isGitRepo />);
+  await using _screen = await render(<Details isGitRepo />);
 
   const changes = page.getByRole("button", { name: /^Changes/ });
   await expect.element(changes).toHaveAccessibleName(/84 additions, 2 deletions/);
@@ -530,7 +505,7 @@ it("keeps the message and left-out files of a commit that fails after you left t
 });
 
 it("lists a linked issue when the project root is not a repository", async () => {
-  using fixture = setup({
+  using _fixture = setup({
     workspaceRoot: "/work/plain",
     folder: "/work/plain",
     issues: [
@@ -549,7 +524,7 @@ it("lists a linked issue when the project root is not a repository", async () =>
     ],
   });
 
-  await using _screen = await render(<Panel fixture={fixture} />);
+  await using _screen = await render(<Details />);
 
   await expect
     .element(page.getByRole("link", { name: "Issue PROJ-7: Linked from a plain folder" }))

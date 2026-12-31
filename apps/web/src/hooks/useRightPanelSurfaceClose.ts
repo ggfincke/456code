@@ -30,6 +30,7 @@ import { threadEnvironment } from "../state/threads";
 import { useAtomCommand } from "../state/use-atom-command";
 import { useTerminalUiStateStore } from "../terminalUiStateStore";
 import { useStableCallback } from "./useStableCallback";
+import { readRightPanelLayout } from "./useRightPanelSheetLayout";
 
 /**
  * Closing releases preview and terminal sessions, and deletes a side chat that never ran.
@@ -116,12 +117,16 @@ export function useRightPanelSurfaceClose(input: {
       () => undefined,
     );
   };
+  const canCloseHere = (surface: RightPanelSurface) =>
+    surface.kind !== "details" || readRightPanelLayout(view) === "beside";
   const finishClose = (toClose: readonly RightPanelSurface[]) => {
     if (!threadRef) return;
     const store = useRightPanelStore.getState();
     const { activeSurfaceId, surfaces } = selectThreadRightPanelState(store.byThreadKey, threadRef);
     const openIds = new Set(surfaces.map((surface) => surface.id));
-    const closingSurfaces = toClose.filter((surface) => openIds.has(surface.id));
+    const closingSurfaces = toClose.filter(
+      (surface) => openIds.has(surface.id) && canCloseHere(surface),
+    );
     if (closingSurfaces.length === 0) return;
     // Close the tabs before releasing sessions, which can prune the tabs during reconciliation.
     store.closeSurfaces(
@@ -146,8 +151,9 @@ export function useRightPanelSurfaceClose(input: {
   };
   const labelFor = (terminalId: string) =>
     terminalLabelsById.get(terminalId) ?? getTerminalLabel(terminalId, m);
-  const closeSurfaces = (toClose: readonly RightPanelSurface[]) => {
+  const closeSurfaces = (requested: readonly RightPanelSurface[]) => {
     if (!threadRef) return;
+    const toClose = requested.filter(canCloseHere);
     closeAfterAgentBrowserConfirmation(toClose, () => {
       const labels = readEnvironmentScope(threadRef.environmentId, AuthTerminalOperateScope)
         ? toClose.flatMap((surface) =>

@@ -3,6 +3,7 @@ import type { EnvironmentId, ProjectId } from "@456code/contracts/baseSchemas";
 import type { OpenPreviewMutation } from "./browser/openFileInPreview";
 import type { ClosedView, ClosedViewEntry } from "./closedViewStore";
 import { openPreviewSession } from "./components/preview/openPreviewSession";
+import { openThreadDetails } from "./fincke/details-placement";
 import {
   openPanelInPlace,
   rightPanelHostRef,
@@ -11,6 +12,7 @@ import {
   type ThreadRightPanelState,
   useRightPanelStore,
 } from "./rightPanelStore";
+import { threadPopoutWindow } from "./threadPopoutStore";
 
 export interface ReopenOwnerState {
   environmentKnown: boolean;
@@ -20,6 +22,8 @@ export interface ReopenOwnerState {
   sideChatExists: boolean;
   shellLive: boolean;
   panel: ThreadRightPanelState;
+  /** A narrow window shows Details as a pop-up instead of a tab in `panel`. */
+  detailsPopupOpen?: boolean;
 }
 
 export function planNextReopen(
@@ -40,7 +44,8 @@ export function planNextReopen(
     }
     const alreadyOpen =
       entry.kind === "panel-tab"
-        ? owner.panel.isOpen && owner.panel.surfaces.some((s) => s.id === entry.surface.id)
+        ? (entry.surface.kind === "details" && owner.detailsPopupOpen === true) ||
+          (owner.panel.isOpen && owner.panel.surfaces.some((s) => s.id === entry.surface.id))
         : owner.panel.surfaces.some(
             (s) => s.kind === "preview" && s.resourceId === entry.snapshot.tabId,
           );
@@ -128,10 +133,15 @@ function reopenPanelTab(
   const surface = view.surface;
   if (
     !workspaceAvailable &&
-    (surface.kind === "files" || (surface.kind === "file" && !surface.attachment))
+    (surface.kind === "details" ||
+      surface.kind === "files" ||
+      (surface.kind === "file" && !surface.attachment))
   )
     return false;
   switch (surface.kind) {
+    case "details":
+      openThreadDetails(ref, threadPopoutWindow(ref) ?? window);
+      break;
     case "preview":
       if (surface.resourceId !== null) return false;
       panels.openBrowser(ref, null);

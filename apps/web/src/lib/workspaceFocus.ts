@@ -1,6 +1,7 @@
 import type { AnyRouter } from "@tanstack/react-router";
 import { parseScopedThreadKey } from "@456code/client-runtime/environment";
 import { dismissContextMenu } from "../contextMenuFallback";
+import { readRightPanelLayout } from "../hooks/useRightPanelSheetLayout";
 import { useRightPanelStore } from "../rightPanelStore";
 import { threadPopoutWindow } from "../threadPopoutStore";
 import {
@@ -518,6 +519,9 @@ export function startWorkspaceFocus(router: AnyRouter): () => void {
         // The panel of a thread in its own window is in that window.
         const threadRef = parseScopedThreadKey(threadKey);
         const view = threadRef ? threadPopoutWindow(threadRef) : undefined;
+        // A window without room for the Details tab shows no panel to focus.
+        if (next.activeSurfaceId === "details" && readRightPanelLayout(view ?? window) !== "beside")
+          continue;
         requestWorkspaceFocus({ area: "panel" }, view?.document);
       }
     }

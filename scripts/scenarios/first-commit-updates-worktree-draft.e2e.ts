@@ -57,6 +57,8 @@ test(
     });
 
     await t3.open();
+    // Beside Details in a smaller window, the workspace control is a menu.
+    await browser.setViewport({ width: 1440, height: 900 });
     await browser.locator('html[data-worktree-folders-read="true"]').waitFor();
     const workspace = screen.getByRole("combobox", "Workspace", { exact: true });
     await workspace.waitFor();

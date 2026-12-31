@@ -1470,7 +1470,6 @@ function TerminalSessionViewport({
           onQueryChange={changeFindQuery}
           onStep={stepFind}
           onClose={closeFind}
-          // Over the drawer's split, new and close buttons, which share this corner.
           className="top-2 right-2"
         />
       ) : null}
@@ -1511,10 +1510,11 @@ interface ThreadTerminalDrawerProps {
   terminalLaunchLocationsById?: ReadonlyMap<string, TerminalLaunchLocation>;
 }
 
-function FloatingTerminalToolbar({ children }: { children: ReactNode }) {
+function TerminalToolbarRow({ children }: { children: ReactNode }) {
   return (
-    <div className="pointer-events-none absolute right-2 top-2 z-20">
-      <div className="pointer-events-auto inline-flex items-center overflow-hidden rounded-md border border-border/80 bg-background shadow-xs">
+    <div className="flex h-7 shrink-0 items-center justify-end px-2">
+      {/* Paints over the resize handle, an earlier sibling at z-20, so its buttons keep their presses. */}
+      <div className="relative z-20 inline-flex items-center overflow-hidden rounded-md">
         {children}
       </div>
     </div>
@@ -1729,6 +1729,7 @@ function TerminalSidebarGroup({
             >
               {canOperateTerminal ? (
                 <PanelTabCloseButton
+                  active={isActive}
                   label={closeTerminalLabel}
                   onClick={() => onCloseTerminal(terminalId)}
                   tooltip={closeTerminalLabel}
@@ -2119,9 +2120,7 @@ export default function ThreadTerminalDrawer({
         style={isPanel ? undefined : { height: `var(${DRAG_HEIGHT_PROPERTY}, ${drawerHeight}px)` }}
       >
         {resizeHandle}
-        {hideTerminalButton && (
-          <FloatingTerminalToolbar>{hideTerminalButton}</FloatingTerminalToolbar>
-        )}
+        {hideTerminalButton && <TerminalToolbarRow>{hideTerminalButton}</TerminalToolbarRow>}
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-4 py-6 text-center text-sm text-muted-foreground">
           <p>
             <T>No terminal sessions for this thread yet.</T>
@@ -2151,7 +2150,7 @@ export default function ThreadTerminalDrawer({
       {resizeHandle}
 
       {!hasTerminalSidebar && (
-        <FloatingTerminalToolbar>
+        <TerminalToolbarRow>
           <TerminalActionButton
             disabled={!canOperateTerminal}
             className={`p-1 text-foreground/90 transition-colors ${
@@ -2197,7 +2196,7 @@ export default function ThreadTerminalDrawer({
           </TerminalActionButton>
           {hideTerminalButton && <div className="h-4 w-px bg-border/80" />}
           {hideTerminalButton}
-        </FloatingTerminalToolbar>
+        </TerminalToolbarRow>
       )}
 
       <div className="min-h-0 w-full flex-1">

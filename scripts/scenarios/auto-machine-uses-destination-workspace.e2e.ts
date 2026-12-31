@@ -29,6 +29,8 @@ test(
       );
 
       await t3.open();
+      // Beside Details in a smaller window, the workspace control is a menu.
+      await browser.setViewport({ width: 1440, height: 900 });
       const workspace = screen.getByRole("combobox", "Workspace", { exact: true });
       await workspace.getByText("Current checkout").waitFor({ timeout: 60_000 });
       await screen.getByRole("textbox").fill("Plan the next change");
