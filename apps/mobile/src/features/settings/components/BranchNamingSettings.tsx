@@ -113,7 +113,7 @@ export function BranchNamingSettings(props: {
             placeholder={
               props.instructions === null
                 ? gt`Mixed. Enter instructions for all selected targets.`
-                : gt`Use ${{ prefix: "julius/" }} followed by the issue ID and a short description.`
+                : gt`Use ${{ prefix: "feat/" }} followed by the issue ID and a short description.`
             }
             editable={!props.disabled.instructions}
             multiline
