@@ -6,9 +6,11 @@ import type {
 } from "@456code/contracts/orchestrationV2";
 import type { ProviderDriverKind, ProviderInstanceId } from "@456code/contracts/providerInstance";
 import type { ServerProvider } from "@456code/contracts/server";
+import type { PendingSubagentRequest } from "@456code/client-runtime/state/models";
 import {
   resolveSubagentMetadata,
   subagentCardPreview,
+  subagentRequestLabel,
 } from "@456code/client-runtime/state/subagent-display";
 import { formatSelectedEffort } from "@456code/client-runtime/state/thread-execution";
 import { resolveSelectableModel } from "@456code/shared/model";
@@ -24,11 +26,38 @@ import {
   GitBranchIcon,
   TerminalIcon,
 } from "lucide-react";
+import { CircleHelpFilledIcon, ShieldAlertFilledIcon } from "../Icons";
 import { ThreadHoverCard } from "../ThreadHoverCard";
 import { MiddleTruncate } from "../ui/middle-truncate";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
 import { cn } from "~/lib/utils";
 import { deriveProviderInstanceEntries, shouldShowInstanceBadge } from "../../providerInstances";
+
+const REQUEST_ICONS = {
+  approval: ShieldAlertFilledIcon,
+  user_input: CircleHelpFilledIcon,
+} as const;
+
+export function ChildRequestIcon(props: {
+  readonly request: PendingSubagentRequest;
+  readonly className?: string | undefined;
+}) {
+  const Icon = REQUEST_ICONS[props.request];
+  return (
+    <Icon aria-hidden className={cn("size-3 shrink-0 text-warning-foreground", props.className)} />
+  );
+}
+
+/** Stands in for a child's status while it waits for the user. */
+export function ChildRequestStatus(props: { readonly request: PendingSubagentRequest }) {
+  const m = useMessages();
+  return (
+    <span className="inline-flex shrink-0 items-center gap-1 font-medium text-warning-foreground">
+      <ChildRequestIcon request={props.request} />
+      {subagentRequestLabel(props.request, m)}
+    </span>
+  );
+}
 
 export function SubagentTooltipContent(props: {
   title: string;
@@ -47,6 +76,8 @@ export function SubagentTooltipContent(props: {
   parentProject?: Pick<OrchestrationProjectShell, "workspaceRoot"> | undefined;
   childProject?: Pick<OrchestrationProjectShell, "id" | "title" | "workspaceRoot"> | undefined;
   status: OrchestrationV2TurnItemStatus;
+  /** What the agent waits for the user to answer. It shows instead of the status. */
+  request?: PendingSubagentRequest | null | undefined;
   result?: string | null | undefined;
   progress?: string | null | undefined;
 }) {
@@ -169,37 +200,41 @@ export function SubagentTooltipContent(props: {
         </span>
       </div>
       <div className="flex min-w-0 items-center justify-between gap-4">
-        <span
-          className={cn(
-            "inline-flex items-center gap-1 rounded-sm font-medium capitalize",
-            working
-              ? "text-info"
-              : failed
-                ? "text-error"
-                : props.status === "completed"
-                  ? "text-success"
-                  : "text-muted-foreground",
-          )}
-        >
-          <StatusIcon aria-hidden className="size-3 shrink-0" />
-          {props.status === "idle"
-            ? gt({ context: "subagent status" })`idle`
-            : props.status === "pending"
-              ? gt({ context: "subagent status" })`pending`
-              : props.status === "running"
-                ? gt({ context: "subagent status" })`running`
-                : props.status === "waiting"
-                  ? gt({ context: "subagent status" })`waiting`
+        {props.request ? (
+          <ChildRequestStatus request={props.request} />
+        ) : (
+          <span
+            className={cn(
+              "inline-flex items-center gap-1 rounded-sm font-medium capitalize",
+              working
+                ? "text-info"
+                : failed
+                  ? "text-error"
                   : props.status === "completed"
-                    ? gt({ context: "subagent status" })`completed`
-                    : props.status === "failed"
-                      ? gt({ context: "subagent status" })`failed`
-                      : props.status === "cancelled"
-                        ? gt({ context: "subagent status" })`cancelled`
-                        : props.status === "interrupted"
-                          ? gt({ context: "subagent status" })`interrupted`
-                          : (props.status as string).replaceAll("_", " ")}
-        </span>
+                    ? "text-success"
+                    : "text-muted-foreground",
+            )}
+          >
+            <StatusIcon aria-hidden className="size-3 shrink-0" />
+            {props.status === "idle"
+              ? gt({ context: "subagent status" })`idle`
+              : props.status === "pending"
+                ? gt({ context: "subagent status" })`pending`
+                : props.status === "running"
+                  ? gt({ context: "subagent status" })`running`
+                  : props.status === "waiting"
+                    ? gt({ context: "subagent status" })`waiting`
+                    : props.status === "completed"
+                      ? gt({ context: "subagent status" })`completed`
+                      : props.status === "failed"
+                        ? gt({ context: "subagent status" })`failed`
+                        : props.status === "cancelled"
+                          ? gt({ context: "subagent status" })`cancelled`
+                          : props.status === "interrupted"
+                            ? gt({ context: "subagent status" })`interrupted`
+                            : (props.status as string).replaceAll("_", " ")}
+          </span>
+        )}
         {props.elapsed}
       </div>
       {metadata.map(({ label, value }, index) => {

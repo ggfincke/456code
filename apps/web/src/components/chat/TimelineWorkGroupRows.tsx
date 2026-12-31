@@ -7,6 +7,7 @@ import {
 import { WorkLogButton, WorkLogList, WorkLogRow } from "./WorkLog";
 import type { ToolActivityIcon } from "@456code/contracts/providerRuntime";
 import type { WorktreeSetupSnapshot } from "@456code/contracts/worktreeSetup";
+import type { WaitingFor } from "@456code/client-runtime/state/approval-actions";
 import {
   liveThoughtLine,
   resolveViewedImageAsset,
@@ -404,7 +405,7 @@ export function WorkDisclosure({
 
 export function WorkingTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "working" }> }) {
   const { onToggleWorkGroup } = use(TimelineRowCtx);
-  const { isCompacting, isPreparingWorktree, backgroundWorktreeSetup } =
+  const { isCompacting, isPreparingWorktree, backgroundWorktreeSetup, waitingFor } =
     use(TimelineRowActivityCtx);
   const compacting = row.compacting === true || isCompacting;
   const shimmer = isPreparingWorktree || compacting;
@@ -412,6 +413,8 @@ export function WorkingTimelineRow({ row }: { row: Extract<TimelineRow, { kind: 
     <T>Setting up worktree…</T>
   ) : compacting ? (
     <CompactingLabel createdAt={row.createdAt} />
+  ) : waitingFor !== null ? (
+    <WaitingLabel waitingFor={waitingFor} createdAt={row.createdAt} />
   ) : row.createdAt ? (
     <T>
       Working for <WorkingTimer createdAt={row.createdAt} />
@@ -486,6 +489,31 @@ function BackgroundWorktreeSetupChip({ snapshot }: { snapshot: WorktreeSetupSnap
         />
       </PopoverPopup>
     </Popover>
+  );
+}
+
+function WaitingLabel({
+  waitingFor,
+  createdAt,
+}: {
+  waitingFor: WaitingFor;
+  createdAt: string | null;
+}) {
+  if (waitingFor === "approval") {
+    return createdAt ? (
+      <T>
+        Waiting for approval · <WorkingTimer createdAt={createdAt} /> elapsed
+      </T>
+    ) : (
+      <T>Waiting for approval</T>
+    );
+  }
+  return createdAt ? (
+    <T>
+      Waiting for your answer · <WorkingTimer createdAt={createdAt} /> elapsed
+    </T>
+  ) : (
+    <T>Waiting for your answer</T>
   );
 }
 
@@ -703,7 +731,9 @@ export function LiveWorkEntryTimelineRow({
     ctx.activeThreadEnvironmentId,
     ctx.threadRef !== null,
   );
-  const label = liveWorkEntryLabel(row.entry, ctx.workspaceRoot, row.active, m, ctx.windowsHost);
+  const label = row.awaitingApproval
+    ? gt`Awaiting approval`
+    : liveWorkEntryLabel(row.entry, ctx.workspaceRoot, row.active, m, ctx.windowsHost);
   const threadLabel = threadReadLabel(label, row.entry, threadTarget, m);
 
   const item = row.entry.projectedItem?.item;

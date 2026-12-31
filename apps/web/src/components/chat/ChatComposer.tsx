@@ -18,7 +18,7 @@ import {
   runtimeModeDenial,
 } from "./runtimeModeConfig";
 import { isLocalEnvironmentDisabled } from "../../localEnvironment";
-import { usePrimaryEnvironmentId } from "../../state/environments";
+import { useEnvironmentLabel, usePrimaryEnvironmentId } from "../../state/environments";
 import { useRightPanelStore } from "~/rightPanelStore";
 import {
   importPastedComposerText,
@@ -140,6 +140,7 @@ import {
   isPathSuggestionCurrent,
   extendReplacementRangeForTrailingSpace,
   replaceTextRange,
+  parseStandaloneComposerSlashCommand,
 } from "../../composer-logic";
 import { DEFAULT_COMPOSER_PLACEHOLDER } from "../../composerPlaceholder";
 import {
@@ -279,10 +280,24 @@ import {
   ComposerQueuedAttachmentRow,
   ComposerRestingImagePreviews,
 } from "./ComposerAttachmentStrip";
-import { CollapsedComposerStopAction, type ComposerStopHandle } from "./ComposerPrimaryActions";
+import {
+  ApprovalSendContext,
+  CollapsedComposerStopAction,
+  type ComposerStopHandle,
+} from "./ComposerPrimaryActions";
 import { ComposerFooterPrimaryActions } from "./ComposerFooterControls";
-import { FinckeApprovalCard } from "../../fincke/FinckeApprovalCard";
-import { useFinckeOcean } from "../../fincke/useFinckeOcean";
+import { type ApprovalBlock, ApprovalDock } from "../../fincke/ApprovalDock";
+import { AwaitingUserContext } from "../../fincke/StopRing";
+import {
+  type ApprovalSendEffect,
+  approvalSendEffect,
+  approvalSendLine,
+  approvalSendState,
+  type WaitingFor,
+} from "@456code/client-runtime/state/approval-actions";
+import { nextShownApproval, resolveSendDispatch, type ShownApproval } from "./composerSend.logic";
+import { parseConsultationCommand } from "@456code/client-runtime/consultation";
+import { parseFastModeCommand } from "@456code/client-runtime/fast-mode";
 import { ComposerPendingUserInputPanel } from "./ComposerPendingUserInputPanel";
 import { ComposerPlanFollowUpBanner } from "./ComposerPlanFollowUpBanner";
 import { resolveComposerMenuActiveItemId } from "./composerMenuHighlight";
@@ -532,6 +547,8 @@ export interface ChatComposerHandle {
     interactionMode: ProviderInteractionMode;
     interactionModeEnabled: boolean;
     shownPendingApprovalIds: ReadonlyArray<RuntimeRequestId>;
+    /** The one request on the card, which feedback answers. */
+    shownApprovalId: RuntimeRequestId | null;
   };
   validateProviderInput: (providerInput: string) => boolean;
   setMultipleModelSelections: (selections: ReadonlyArray<ModelSelection>) => void;
@@ -572,6 +589,9 @@ export interface ChatComposerProps {
   sendDisabledReason: string | null;
   isPreparingWorktree: boolean;
   canSteer: boolean;
+  sendQueuesBehindSetup: boolean;
+  /** What the running turn has stopped for. */
+  waitingFor: WaitingFor | null;
   bannerItems: readonly ComposerBannerStackItem[];
   /** The Scroll to end button is showing just above the composer, where the level pill floats. */
   scrollToEndShown?: boolean;
@@ -595,7 +615,11 @@ export interface ChatComposerProps {
     readonly connection: EnvironmentConnectionPresentation;
   } | null;
 
-  activePendingApproval: PendingApproval | null;
+  /** What went wrong with the last answer to each request. */
+  approvalErrors: ReadonlyMap<RuntimeRequestId, string>;
+  /** False while the thread is still catching up, so a request may be over already. */
+  threadIsCurrent: boolean;
+  threadFolder: string | null;
   onRespondToApproval: (
     requestId: RuntimeRequestId,
     decision: ProviderApprovalDecision,
@@ -764,7 +788,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     isPreparingWorktree,
     canSteer: canSteerUnlessCompacting,
     environmentUnavailable,
-    activePendingApproval: incomingPendingApproval,
+    sendQueuesBehindSetup,
+    waitingFor,
+    approvalErrors,
+    threadIsCurrent,
+    threadFolder,
     onRespondToApproval,
     pendingApprovals,
     onHeldRequestIdsChange,
@@ -833,7 +861,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     canMoveEditingQueuedMessageToStash,
     onMoveEditingQueuedMessageToStash,
   } = props;
-  const finckeOcean = useFinckeOcean();
   const {
     activePendingProgress: incomingPendingProgress,
     activePendingDraftAnswers,
@@ -861,10 +888,15 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   useLayoutEffect(() => {
     onHeldRequestIdsChange(heldRequestIds);
   }, [heldRequestIds, onHeldRequestIdsChange]);
-  const activePendingApproval =
-    incomingPendingApproval && !heldRequestIds.has(incomingPendingApproval.requestId)
-      ? incomingPendingApproval
-      : null;
+  const shownApprovals = pendingApprovals.filter(
+    (approval) => !heldRequestIds.has(approval.requestId),
+  );
+  const [storedShownApproval, setShownApproval] = useState<ShownApproval | null>(null);
+  const routeThreadKey = scopedThreadKey(routeThreadRef);
+  const shownApprovalEntry = nextShownApproval(storedShownApproval, routeThreadKey, shownApprovals);
+  if (shownApprovalEntry !== storedShownApproval) setShownApproval(shownApprovalEntry);
+  const shownApproval = shownApprovalEntry ? shownApprovals[shownApprovalEntry.index]! : null;
+  const hostLabel = useEnvironmentLabel(environmentId);
   const holdingUserInput = incomingPendingUserInputs[0]
     ? heldRequestIds.has(incomingPendingUserInputs[0].requestId)
     : false;
@@ -1643,22 +1675,24 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     activeComposerMenuItemRef.current = activeComposerMenuItem;
   });
 
-  const isComposerApprovalState = activePendingApproval !== null;
+  const isComposerApprovalState = shownApproval !== null;
   // A send declines the approvals shown here to redirect the agent, so it steers the waiting
   // turn instead of queueing behind it. Approvals the typing guard holds stay unseen and pending.
   const followUpBehavior =
     selectedProvider === "coral"
       ? "queue"
-      : pendingApprovals.some((approval) => !heldRequestIds.has(approval.requestId))
+      : isComposerApprovalState
         ? "steer"
         : settings.followUpBehavior;
   const composerSuggestionsVisible = composerMenuOpen && !hiddenThread;
   const composerSuggestionListVisible = composerSuggestionsVisible && composerMenuItems.length > 0;
   const activePendingUserInput = pendingUserInputs[0] ?? null;
-  const showComposerTopDrawer =
-    (finckeOcean && activePendingApproval !== null) ||
-    pendingUserInputs.length > 0 ||
-    (!isComposerCollapsedMobile && showPlanFollowUpPrompt && activeProposedPlan !== null);
+  const showPlanBanner =
+    !isComposerApprovalState &&
+    pendingUserInputs.length === 0 &&
+    !isComposerCollapsedMobile &&
+    showPlanFollowUpPrompt &&
+    activeProposedPlan !== null;
   const showCollapsedMobilePromptRow = isComposerCollapsedMobile;
   const showComposerAttachAction =
     fileStagingLimit !== null &&
@@ -1714,13 +1748,20 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     projectSelectionRequired ||
     environmentUnavailable !== null ||
     (!hasMessageToSend && !showResumeAction);
-  const collapsedComposerPrimaryActionLabel = composerSendHeld
-    ? gt`Sending when ready`
-    : showResumeAction
-      ? gt`Resume thread`
-      : props.resumeCompactionTokens !== null && !props.keepFullHistory
-        ? gt`Open composer to compact and send`
-        : gt`Send message`;
+  const readCollapsedPrimaryActionLabel = () =>
+    composerSendHeld
+      ? gt`Sending when ready`
+      : showResumeAction
+        ? gt`Resume thread`
+        : props.resumeCompactionTokens !== null && !props.keepFullHistory
+          ? gt`Open composer to compact and send`
+          : sendState === "decline"
+            ? gt`Decline and send`
+            : sendState === "blocked"
+              ? gt`Remove attachments to send this as feedback`
+              : sendState === "feedback"
+                ? gt`Decline with feedback`
+                : gt`Send message`;
 
   const setPrompt = (nextPrompt: string) => {
     setComposerDraftPrompt(composerDraftTarget, nextPrompt);
@@ -2823,7 +2864,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope) ||
       compactDisabled ||
       noProviderAvailable ||
-      activePendingApproval !== null ||
+      isComposerApprovalState ||
       pendingUserInputs.length > 0 ||
       phase === "running" ||
       isSendBusy ||
@@ -3130,6 +3171,115 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       !composerDraftHasNonPromptContent(composerDraft),
     freshSession: props.onFreshSession !== undefined,
   });
+  // An open question's attachments belong to its answer, so only the draft's own count.
+  const messageHoldsMoreThanText =
+    composerDraft.images.length + composerDraft.files.length > 0 ||
+    messageHasPreparingImages ||
+    composerSendState.sendableTerminalContexts.length > 0 ||
+    composerPreviewAnnotations.length > 0 ||
+    composerReviewComments.length > 0 ||
+    composerThreadContexts.length > 0 ||
+    composerEnvironmentContexts.length > 0 ||
+    replyTo !== null ||
+    showFanOutChip;
+  // Sending these runs a command here, saves a queued message or starts the plan, and none of
+  // that answers a waiting request.
+  const sendLeavesRequestsAlone = () => {
+    if (isEditingQueuedMessage || draftRunsLocally) return true;
+    if (!messageHoldsMoreThanText && multipleModelSelections === null) {
+      const fastModeCommand = parseFastModeCommand(composerSendState.trimmedPrompt);
+      if (
+        fastModeCommand !== null &&
+        !noProviderAvailable &&
+        pendingUserInputs.length === 0 &&
+        getComposerFastModeChange({
+          provider: selectedProvider,
+          model: selectedModel,
+          models: selectedProviderModels,
+          modelOptions: composerModelOptions?.[selectedInstanceId],
+          planModeEnabled: settings.planModeEnabled,
+          command: fastModeCommand,
+        })
+      ) {
+        return true;
+      }
+      if (
+        planModeUiEnabled &&
+        parseStandaloneComposerSlashCommand(composerSendState.trimmedPrompt) !== null
+      ) {
+        return true;
+      }
+    }
+    return (
+      planModeUiEnabled &&
+      showPlanFollowUpPrompt &&
+      activeProposedPlan !== null &&
+      composerDraft.images.length + composerDraft.files.length === 0 &&
+      (!showFanOutChip || startsPlanFanOut(prompt, replyTo)) &&
+      parseConsultationCommand(prompt) === null
+    );
+  };
+  // Read by the card's line and the Send button; the send works it out from the same inputs.
+  const approvalEffect: ApprovalSendEffect =
+    !isComposerApprovalState || sendLeavesRequestsAlone()
+      ? { kind: "none" }
+      : approvalSendEffect({
+          approvals: pendingApprovals,
+          heldRequestIds,
+          shownRequestId: shownApproval.requestId,
+          queues: resolveSendDispatch({
+            dispatchMode: resolveComposerDispatchMode({
+              running: turnActive,
+              alternateModifier: false,
+              activeTurnDefault: followUpBehavior,
+              canSteer,
+            }),
+            phase,
+            provider: selectedProvider,
+            canSteer,
+            sendQueuesBehindSetup,
+            message: {
+              text: prompt,
+              attachments: [...composerDraft.images, ...composerDraft.files],
+            },
+          }).queues,
+          hasAttachments: messageHoldsMoreThanText || parseConsultationCommand(prompt) !== null,
+        });
+  const sendState = approvalSendState(approvalEffect);
+  const draftHoldsMessage = composerSendState.trimmedPrompt.length > 0 || messageHoldsMoreThanText;
+  const sendAnswersRequests =
+    approvalEffect.kind === "decline" || approvalEffect.kind === "feedback";
+  const approvalBlock: ApprovalBlock | null = !canOperateThread
+    ? { reason: gt`This connection can view this thread but can't answer requests.` }
+    : environmentUnavailable !== null
+      ? {
+          reason: gt`Not connected to ${{ host: environmentUnavailable.label }}. You can answer once it reconnects.`,
+        }
+      : threadIsCurrent
+        ? null
+        : { reason: gt`Checking whether this still needs an answer…`, brief: true };
+  // While requests can't be answered a send that would answer them is refused, so nothing is
+  // promised. A message still queues while the thread catches up.
+  const approvalLine =
+    approvalBlock === null || (approvalBlock.brief && approvalEffect.kind === "queue")
+      ? approvalSendLine(approvalEffect, draftHoldsMessage, m)
+      : null;
+  const canQueueInstead =
+    sendAnswersRequests &&
+    turnActive &&
+    draftHoldsMessage &&
+    !submissionBlocked &&
+    !composerSendHeld;
+  const queueInstead = () => {
+    submitComposerStable(undefined, "queue");
+  };
+  const showRequest = (requestId: RuntimeRequestId) => {
+    const index = shownApprovals.findIndex((approval) => approval.requestId === requestId);
+    if (index >= 0) setShownApproval({ scope: routeThreadKey, requestId, index });
+  };
+  const focusComposerAfterAnswer = () => {
+    if (!hasSoftwareKeyboard) composerEditorRef.current?.focusAtEnd();
+  };
   const coralQuietThread = useAtomValue(
     selectedProvider === "coral" &&
       routeKind === "server" &&
@@ -4439,6 +4589,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         shownPendingApprovalIds: pendingApprovals
           .map((approval) => approval.requestId)
           .filter((requestId) => !heldRequestIds.has(requestId)),
+        shownApprovalId: shownApproval?.requestId ?? null,
         prompt: promptRef.current,
         // An open question's attachments belong to its answer, not to this message.
         images: questionAttachmentTarget ? composerDraft.images : composerImagesRef.current,
@@ -4517,6 +4668,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       activePendingProgress,
       pendingApprovals,
       heldRequestIds,
+      shownApproval?.requestId,
       composerTerminalContexts,
       insertComposerDraftTerminalContext,
       setComposerDraftReplyTo,
@@ -4741,23 +4893,44 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       <ComposerBanner.Dock>
         <ComposerBanner.Column>
           <ComposerBannerStack items={shelfItems} />
-          {showComposerTopDrawer ? (
+          {shownApproval ? (
             <ComposerBanner.Attachment>
               <ComposerBanner.Root
                 data-chat-composer-top-drawer="true"
-                variant={activePendingApproval ? "warning" : "info"}
-                density={activePendingApproval ? "spacious" : "default"}
+                variant="warning"
+                density="spacious"
+                // Only the card's header is tinted.
+                className="[--chat-composer-attached-tint:transparent]"
               >
-                {activePendingApproval && finckeOcean ? (
-                  <FinckeApprovalCard
-                    environmentId={environmentId}
-                    approval={activePendingApproval}
-                    pendingCount={pendingApprovals.length}
-                    disabled={!canOperateThread}
-                    isResponding={respondingRequestIds.includes(activePendingApproval.requestId)}
-                    onRespondToApproval={onRespondToApproval}
-                  />
-                ) : pendingUserInputs.length > 0 ? (
+                <ApprovalDock
+                  environmentId={environmentId}
+                  approvals={shownApprovals}
+                  shownRequestId={shownApproval.requestId}
+                  besideQuestion={pendingUserInputs.length > 0}
+                  onShowRequest={showRequest}
+                  hostLabel={hostLabel}
+                  threadFolder={threadFolder}
+                  respondingRequestIds={respondingRequestIds}
+                  blocked={approvalBlock}
+                  error={approvalErrors.get(shownApproval.requestId) ?? null}
+                  sendLine={approvalLine}
+                  onQueueInstead={canQueueInstead ? queueInstead : null}
+                  onRespondToApproval={onRespondToApproval}
+                  onFocusComposer={focusComposerAfterAnswer}
+                />
+              </ComposerBanner.Root>
+            </ComposerBanner.Attachment>
+          ) : null}
+          {pendingUserInputs.length > 0 ? (
+            <ComposerBanner.Attachment>
+              <ComposerBanner.Root data-chat-composer-top-drawer="true" variant="info">
+                {/* Shares the window's height with an approval card, so both stay in view. */}
+                <div
+                  className={cn(
+                    shownApproval !== null &&
+                      "max-h-[max(6rem,calc((100dvh-22rem)*0.6))] overflow-y-auto overscroll-contain [scrollbar-width:thin]",
+                  )}
+                >
                   <ComposerPendingUserInputPanel
                     pendingUserInputs={pendingUserInputs}
                     cwd={gitCwd ?? undefined}
@@ -4778,12 +4951,17 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     onAdvance={onAdvanceActivePendingUserInput}
                     onDismiss={onDismissActivePendingUserInput}
                   />
-                ) : !isComposerCollapsedMobile && showPlanFollowUpPrompt && activeProposedPlan ? (
-                  <ComposerPlanFollowUpBanner
-                    key={activeProposedPlan.id}
-                    planTitle={proposedPlanTitle(activeProposedPlan.planMarkdown) ?? null}
-                  />
-                ) : null}
+                </div>
+              </ComposerBanner.Root>
+            </ComposerBanner.Attachment>
+          ) : null}
+          {showPlanBanner ? (
+            <ComposerBanner.Attachment>
+              <ComposerBanner.Root data-chat-composer-top-drawer="true" variant="info">
+                <ComposerPlanFollowUpBanner
+                  key={activeProposedPlan.id}
+                  planTitle={proposedPlanTitle(activeProposedPlan.planMarkdown) ?? null}
+                />
               </ComposerBanner.Root>
             </ComposerBanner.Attachment>
           ) : null}
@@ -4851,56 +5029,58 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                   )}
                 </button>
                 {collapsedComposerImagePreviews}
-                <CollapsedComposerStopAction
-                  key={`${environmentId}:${activeThreadId ?? "new"}`}
-                  canOperateThread={canOperateThread}
-                  canInterrupt={canInterrupt}
-                  stopShortcutLabel={stopShortcutLabel}
-                  runId={activeThread?.runtime?.activeRunId ?? null}
-                  hasSendableContent={hasMessageToSend}
-                  isEditingQueuedMessage={isEditingQueuedMessage}
-                  onInterrupt={handleInterruptPrimaryActionStable}
-                  stopRef={collapsedStopRef}
-                >
-                  <button
-                    type="button"
-                    data-chat-composer-transition-actions="true"
-                    className="flex size-8 shrink-0 items-center justify-center rounded-full bg-message-action text-message-action-foreground hover:bg-message-action-hover disabled:opacity-64"
-                    disabled={collapsedComposerPrimaryActionDisabled}
-                    aria-label={collapsedComposerPrimaryActionLabel}
-                    aria-busy={composerSendHeld || isSendBusy || undefined}
-                    onPointerDown={(event) => event.preventDefault()}
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      if (showResumeAction) onResume();
-                      else if (props.resumeCompactionTokens !== null && !props.keepFullHistory)
-                        expandMobileComposer();
-                      else submitComposer();
-                    }}
+                <AwaitingUserContext value={waitingFor !== null}>
+                  <CollapsedComposerStopAction
+                    key={`${environmentId}:${activeThreadId ?? "new"}`}
+                    canOperateThread={canOperateThread}
+                    canInterrupt={canInterrupt}
+                    stopShortcutLabel={stopShortcutLabel}
+                    runId={activeThread?.runtime?.activeRunId ?? null}
+                    hasSendableContent={hasMessageToSend}
+                    isEditingQueuedMessage={isEditingQueuedMessage}
+                    onInterrupt={handleInterruptPrimaryActionStable}
+                    stopRef={collapsedStopRef}
                   >
-                    {composerSendHeld || isSendBusy ? (
-                      <Spinner size="sm" aria-hidden="true" />
-                    ) : showResumeAction ? (
-                      <PlayIcon className="size-4 fill-current" aria-hidden="true" />
-                    ) : (
-                      <svg
-                        width="16"
-                        height="16"
-                        viewBox="0 0 16 16"
-                        fill="none"
-                        aria-hidden="true"
-                      >
-                        <path
-                          d="M8 3L8 13M8 3L4 7M8 3L12 7"
-                          stroke="currentColor"
-                          strokeWidth="2"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        />
-                      </svg>
-                    )}
-                  </button>
-                </CollapsedComposerStopAction>
+                    <button
+                      type="button"
+                      data-chat-composer-transition-actions="true"
+                      className="flex size-8 shrink-0 items-center justify-center rounded-full bg-message-action text-message-action-foreground hover:bg-message-action-hover disabled:opacity-64"
+                      disabled={collapsedComposerPrimaryActionDisabled}
+                      aria-label={readCollapsedPrimaryActionLabel()}
+                      aria-busy={composerSendHeld || isSendBusy || undefined}
+                      onPointerDown={(event) => event.preventDefault()}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        if (showResumeAction) onResume();
+                        else if (props.resumeCompactionTokens !== null && !props.keepFullHistory)
+                          expandMobileComposer();
+                        else submitComposer();
+                      }}
+                    >
+                      {composerSendHeld || isSendBusy ? (
+                        <Spinner size="sm" aria-hidden="true" />
+                      ) : showResumeAction ? (
+                        <PlayIcon className="size-4 fill-current" aria-hidden="true" />
+                      ) : (
+                        <svg
+                          width="16"
+                          height="16"
+                          viewBox="0 0 16 16"
+                          fill="none"
+                          aria-hidden="true"
+                        >
+                          <path
+                            d="M8 3L8 13M8 3L4 7M8 3L12 7"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          />
+                        </svg>
+                      )}
+                    </button>
+                  </CollapsedComposerStopAction>
+                </AwaitingUserContext>
               </div>
             ) : null}
 
@@ -5046,10 +5226,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       onCitationDraftSave={saveCitationDraftToPromptStable}
                       onPaste={onComposerPasteStable}
                       placeholder={
-                        isComposerApprovalState
-                          ? activePendingApproval?.supportsFeedback
-                            ? gt`Send feedback to decline this request`
-                            : gt`Send a message to decline and redirect the agent`
+                        sendAnswersRequests
+                          ? sendState === "blocked"
+                            ? m(DEFAULT_COMPOSER_PLACEHOLDER)
+                            : sendState === "feedback"
+                              ? gt`Send feedback to decline this request`
+                              : gt`Send a message to decline and redirect the agent`
                           : showPlanFollowUpPrompt && activeProposedPlan
                             ? gt`Add feedback to refine the plan, or leave this blank to implement it`
                             : projectSelectionRequired
@@ -5148,59 +5330,65 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                   >
                     {composerControls}
                   </div>
-                  <ComposerFooterPrimaryActions
-                    // Stop state belongs to one thread; the composer stays mounted across threads.
-                    key={`${environmentId}:${activeThreadId ?? "new"}`}
-                    canOperateThread={canOperateThread}
-                    isRunning={(phase === "running" || phase === "connecting") && !draftRunsLocally}
-                    canInterrupt={canInterrupt}
-                    runId={activeThread?.runtime?.activeRunId ?? null}
-                    followUpBehavior={followUpBehavior}
-                    canSteer={canSteer}
-                    alternateShortcutLabel={alternateSendShortcutLabel}
-                    showPlanFollowUpPrompt={
-                      pendingUserInputs.length === 0 && showPlanFollowUpPrompt
-                    }
-                    planFanOut={
-                      fanOutLineup === null
-                        ? null
-                        : {
-                            environmentId,
-                            projectId: activeProjectId,
-                            lineup: fanOutLineup,
-                            lead: selectedModelSelection,
-                          }
-                    }
-                    draftFansOutPlan={
-                      showPlanFollowUpPrompt &&
-                      fanOutLineup !== null &&
-                      startsPlanFanOut(prompt, composerDraft.replyTo)
-                    }
-                    promptHasText={promptHasText || composerDraft.replyTo !== null}
-                    stopShortcutLabel={stopShortcutLabel}
-                    isSendBusy={isSendBusy}
-                    isSendHeld={composerSendHeld}
-                    sendDisabledReason={sendDisabledReason}
-                    isEnvironmentUnavailable={
-                      environmentUnavailable !== null ||
-                      noProviderAvailable ||
-                      projectSelectionRequired
-                    }
-                    isPreparingWorktree={isPreparingWorktree}
-                    hasSendableContent={hasMessageToSend}
-                    canResume={showResumeAction}
-                    preserveComposerFocusOnPointerDown={isMobileViewport}
-                    isEditingQueuedMessage={isEditingQueuedMessage}
-                    onSubmitMessage={handleSubmitMessageStable}
-                    onResume={onResume}
-                    onInterrupt={handleInterruptPrimaryActionStable}
-                    onFanOutPlan={fanOutPlanStable}
-                    stopRef={footerStopRef}
-                    compactBeforeSendTokens={props.resumeCompactionTokens}
-                    hideCompactToggle={false}
-                    keepFullHistory={props.keepFullHistory}
-                    onToggleKeepFullHistory={props.onToggleKeepFullHistory}
-                  />
+                  <AwaitingUserContext value={waitingFor !== null}>
+                    <ApprovalSendContext value={sendState}>
+                      <ComposerFooterPrimaryActions
+                        // Stop state belongs to one thread; the composer stays mounted across threads.
+                        key={`${environmentId}:${activeThreadId ?? "new"}`}
+                        canOperateThread={canOperateThread}
+                        isRunning={
+                          (phase === "running" || phase === "connecting") && !draftRunsLocally
+                        }
+                        canInterrupt={canInterrupt}
+                        runId={activeThread?.runtime?.activeRunId ?? null}
+                        followUpBehavior={followUpBehavior}
+                        canSteer={canSteer}
+                        alternateShortcutLabel={alternateSendShortcutLabel}
+                        showPlanFollowUpPrompt={
+                          pendingUserInputs.length === 0 && showPlanFollowUpPrompt
+                        }
+                        planFanOut={
+                          fanOutLineup === null
+                            ? null
+                            : {
+                                environmentId,
+                                projectId: activeProjectId,
+                                lineup: fanOutLineup,
+                                lead: selectedModelSelection,
+                              }
+                        }
+                        draftFansOutPlan={
+                          showPlanFollowUpPrompt &&
+                          fanOutLineup !== null &&
+                          startsPlanFanOut(prompt, composerDraft.replyTo)
+                        }
+                        promptHasText={promptHasText || composerDraft.replyTo !== null}
+                        stopShortcutLabel={stopShortcutLabel}
+                        isSendBusy={isSendBusy}
+                        isSendHeld={composerSendHeld}
+                        sendDisabledReason={sendDisabledReason}
+                        isEnvironmentUnavailable={
+                          environmentUnavailable !== null ||
+                          noProviderAvailable ||
+                          projectSelectionRequired
+                        }
+                        isPreparingWorktree={isPreparingWorktree}
+                        hasSendableContent={hasMessageToSend}
+                        canResume={showResumeAction}
+                        preserveComposerFocusOnPointerDown={isMobileViewport}
+                        isEditingQueuedMessage={isEditingQueuedMessage}
+                        onSubmitMessage={handleSubmitMessageStable}
+                        onResume={onResume}
+                        onInterrupt={handleInterruptPrimaryActionStable}
+                        onFanOutPlan={fanOutPlanStable}
+                        stopRef={footerStopRef}
+                        compactBeforeSendTokens={props.resumeCompactionTokens}
+                        hideCompactToggle={false}
+                        keepFullHistory={props.keepFullHistory}
+                        onToggleKeepFullHistory={props.onToggleKeepFullHistory}
+                      />
+                    </ApprovalSendContext>
+                  </AwaitingUserContext>
                 </div>
               </div>
             )}

@@ -21,6 +21,7 @@ import type { WorktreeSetupSnapshot } from "@456code/contracts/worktreeSetup";
 import type * as AsyncResult from "effect/reactivity/AsyncResult";
 import type * as Atom from "effect/reactivity/Atom";
 import type { CommandOutputView } from "@456code/client-runtime/state/command-output";
+import type { WaitingFor } from "@456code/client-runtime/state/approval-actions";
 import type { WorkflowOpening } from "@456code/client-runtime/state/subagentRuntime";
 import { createContext, type MouseEvent, type ReactNode } from "react";
 import { type LegendListRef } from "@legendapp/list/react";
@@ -124,6 +125,8 @@ export interface TimelineRowActivityState {
   isCompacting: boolean;
   isRevertingCheckpoint: boolean;
   awaitingUser: boolean;
+  /** fork: what the active run has stopped for. `awaitingUser` also counts what doesn't stop it. */
+  waitingFor: WaitingFor | null;
   isPreparingWorktree: boolean;
   providerStartingLabel: string | null;
   providerStarting: NonNullable<ThreadRunSummary["providerStarting"]> | null;

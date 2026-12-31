@@ -760,8 +760,14 @@ function providerRequestKindFromPermissions(
   if (requests("read")) {
     return "file-read";
   }
-  return "command";
+  return "permission";
 }
+
+const CODEX_PERMISSIONS_APPROVAL_OPTIONS: ReadonlyArray<ProviderApprovalOption> = [
+  { decision: "decline", label: "Decline" },
+  { decision: "acceptForSession", label: "Approve for this session" },
+  { decision: "accept", label: "Approve for this turn" },
+];
 
 function permissionsResponseFromDecision(input: {
   readonly decision: ProviderApprovalDecision;
@@ -7632,6 +7638,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
               requestKind,
               prompt: codexPermissionsApprovalPrompt(payload.permissions) ?? null,
               reason: payload.reason,
+              options: CODEX_PERMISSIONS_APPROVAL_OPTIONS,
             });
             const decision = yield* Deferred.make<ProviderApprovalDecision, never>();
             yield* Ref.update(pendingRuntimeRequests, (current) => {

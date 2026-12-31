@@ -3,6 +3,7 @@ import { textDirection } from "~/textDirection";
 import { runStopReasonLabel } from "@456code/client-runtime/contract-labels";
 import { ThreadHoverCardPopup } from "../ThreadHoverCard";
 import { AgentElapsed } from "./AgentElapsed";
+import type { PendingSubagentRequest } from "@456code/client-runtime/state/models";
 import { projectedSubagentsToRuntime } from "@456code/client-runtime/state/subagentRuntime";
 import { use, type ReactNode } from "react";
 import { useThreadShell, useProject } from "../../state/entities";
@@ -11,7 +12,7 @@ import { SideThreadsOpenContext, useSideThreadTrigger } from "../../hooks/useSid
 import { useLinkedThreadOpener } from "../../state/linkedThreadView";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
 import { BACKGROUND_WORK_TOOLTIP } from "./threadDetailsPanelStyles";
-import { SubagentTooltipContent } from "./SubagentTooltipContent";
+import { ChildRequestIcon, SubagentTooltipContent } from "./SubagentTooltipContent";
 import { useAtomValue } from "@effect/atom-react";
 import * as Atom from "effect/reactivity/Atom";
 import { scopeThreadRef, scopeProjectRef } from "@456code/client-runtime/environment";
@@ -36,6 +37,7 @@ import {
 import {
   formatSubagentDisplayTitle,
   subagentCardDetail,
+  subagentRequestLabel,
 } from "@456code/client-runtime/state/subagent-display";
 import type { ThreadId, EnvironmentId, NodeId } from "@456code/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@456code/contracts/environment";
@@ -271,6 +273,7 @@ function SubagentAvatar({
   showBadge,
   anyInstanceBadge,
   status,
+  request,
   plain,
 }: {
   driver?: ProviderDriverKind | undefined;
@@ -280,6 +283,7 @@ function SubagentAvatar({
   showBadge: boolean;
   anyInstanceBadge: boolean;
   status?: OrchestrationV2TurnItem["status"] | undefined;
+  request?: PendingSubagentRequest | null | undefined;
   plain?: boolean | undefined;
 }) {
   return (
@@ -315,7 +319,7 @@ function SubagentAvatar({
           className={cn(
             "absolute -right-px size-2 rounded-full ring-2 ring-background",
             anyInstanceBadge ? "-top-px" : "-bottom-px",
-            subagentStatusVisual(status).dotClass,
+            request ? "bg-warning" : subagentStatusVisual(status).dotClass,
           )}
         />
       ) : null}
@@ -337,6 +341,8 @@ export function EnvironmentSubagentAvatar({
   /** A task in a linked environment runs a provider instance there; its driver here is only a label. */
   remote?: OrchestrationV2RemoteTaskChild | undefined;
   status?: OrchestrationV2TurnItem["status"] | undefined;
+  /** What the agent waits for the user to answer. The dot shows it instead of the status. */
+  request?: PendingSubagentRequest | null | undefined;
   plain?: boolean | undefined;
 }) {
   const providerEnvironmentId = remote?.environmentId ?? environmentId;
@@ -475,6 +481,7 @@ export function SubagentTurnItemLink({
   background?: {
     childThreadId: ThreadId | null | undefined;
     fallbackTitle: string;
+    request: PendingSubagentRequest | undefined;
     action: ReactNode;
     onOpen?: () => void;
   };
@@ -507,6 +514,8 @@ function SubagentTimelineLink(props: {
   readonly background?:
     | {
         readonly prompt: string;
+        /** What the child asks, since this row sits outside the timeline that knows. */
+        readonly request: PendingSubagentRequest | undefined;
         readonly action: ReactNode;
         readonly onOpen?: (() => void) | undefined;
       }
@@ -558,8 +567,11 @@ function SubagentTimelineLink(props: {
   const liveStatus = agent?.status ?? props.status;
   const status = props.event ? props.event.status : liveStatus;
   const requests = use(TimelineRowCtx)?.subagentRequests;
-  const request = !props.event && threadId ? requests?.get(threadId) : undefined;
-  const attention = request === "approval" ? gt`Needs approval` : request ? gt`Needs input` : null;
+  const childThreadId = threadId ?? remote?.threadId;
+  const request =
+    props.background?.request ??
+    (!props.event && childThreadId ? requests?.get(childThreadId) : undefined);
+  const attention = request ? subagentRequestLabel(request, m) : null;
   const statusLabel = props.event?.label ?? attention ?? m(subagentStatusVisual(liveStatus).label);
   const result = (agent?.result ?? props.result)?.trim();
   const progress = (agent?.progress ?? props.progress)?.trim();
@@ -581,6 +593,7 @@ function SubagentTimelineLink(props: {
       model={agent?.executedModel ?? agent?.model ?? null}
       modelSelection={agent?.modelSelection}
       status={liveStatus}
+      request={request}
       result={agent?.result ?? props.result}
       progress={agent?.progress ?? props.progress}
     />
@@ -632,6 +645,7 @@ function SubagentTimelineLink(props: {
             className={cn(
               "shrink-0 text-xs font-normal text-muted-foreground/70",
               failed && "text-destructive-foreground",
+              attention && "text-warning-foreground",
             )}
           >
             {open && action ? action : statusLabel}
@@ -707,7 +721,9 @@ function SubagentTimelineLink(props: {
         ) : (
           <>
             <AgentElapsed agent={timing} />
-            {failed ? (
+            {request ? (
+              <ChildRequestIcon request={request} className="size-3.5" />
+            ) : failed ? (
               <XIcon aria-hidden className="size-3.5 text-destructive" />
             ) : liveStatus === "completed" ? (
               <CheckIcon aria-hidden className="size-3.5 text-success" />
@@ -746,6 +762,7 @@ function SubagentTimelineTooltip(
   props: Parameters<typeof SubagentTimelineLink>[0] & {
     model: string | null;
     modelSelection: OrchestrationV2Subagent["modelSelection"];
+    request: PendingSubagentRequest | undefined;
     elapsed: ReactNode;
   },
 ) {
@@ -783,6 +800,7 @@ function SubagentTimelineTooltip(
       driver={props.remote === undefined ? props.driver : undefined}
       elapsed={props.elapsed}
       status={props.status}
+      request={props.request}
       result={props.result}
       progress={props.progress}
       parentThread={parent}

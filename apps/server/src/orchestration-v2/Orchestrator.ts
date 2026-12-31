@@ -13791,6 +13791,20 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           cause: "Changing project tool approvals requires permission to change settings.",
         });
       }
+      // The provider would refuse it, but the request would still be recorded as approved.
+      if (
+        (command.decision === "accept" ||
+          command.decision === "acceptForSession" ||
+          command.decision === "acceptAlways") &&
+        approvalTurnItem?.type === "approval_request" &&
+        approvalTurnItem.options?.some((option) => option.decision === command.decision) === false
+      ) {
+        return yield* new OrchestratorDispatchError({
+          commandId: command.commandId,
+          commandType: command.type,
+          cause: `This request does not offer "${command.decision}".`,
+        });
+      }
       // Adapters forward answer keys verbatim, so a key that names no question is lost silently.
       if (
         runtimeRequest.responseCapability.type === "live" &&

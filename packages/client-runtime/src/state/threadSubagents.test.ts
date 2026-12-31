@@ -266,6 +266,7 @@ describe("deriveThreadTurnSubagents", () => {
         id: keptId,
         status: "idle",
         activityRunStatus: null,
+        pendingRuntimeRequest: null,
         lineage: {
           rootThreadId: parentId,
           parentThreadId: parentId,
@@ -398,6 +399,7 @@ describe("deriveThreadSubagentsOverview", () => {
         id: keptId,
         status: "idle",
         activityRunStatus: null,
+        pendingRuntimeRequest: null,
         lineage: {
           rootThreadId: parentId,
           parentThreadId: parentId,
@@ -447,6 +449,7 @@ describe("deriveThreadSubagentsOverview", () => {
         id: oldChildId,
         status: "idle",
         activityRunStatus: null,
+        pendingRuntimeRequest: null,
         lineage: {
           rootThreadId: parentId,
           parentThreadId: parentId,
@@ -459,6 +462,7 @@ describe("deriveThreadSubagentsOverview", () => {
         id: liveGrandchildId,
         status: "running",
         activityRunStatus: "running",
+        pendingRuntimeRequest: null,
         lineage: {
           rootThreadId: parentId,
           parentThreadId: oldChildId,
@@ -530,6 +534,7 @@ describe("deriveThreadSubagentsOverview", () => {
         id: staleChildId,
         status: "idle",
         activityRunStatus: "completed",
+        pendingRuntimeRequest: null,
         lineage: {
           rootThreadId: parentId,
           parentThreadId: parentId,
@@ -542,6 +547,7 @@ describe("deriveThreadSubagentsOverview", () => {
         id: workflowDescendantId,
         status: "idle",
         activityRunStatus: "completed",
+        pendingRuntimeRequest: null,
         lineage: {
           rootThreadId: parentId,
           parentThreadId: workflowMemberId,

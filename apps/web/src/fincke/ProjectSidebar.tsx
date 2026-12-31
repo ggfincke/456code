@@ -859,7 +859,7 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
                 <span
                   className={cn(
                     "min-w-0 flex-1 truncate",
-                    isUnread &&
+                    (isUnread || threadStatus?.label === "Pending Approval") &&
                       !isActive &&
                       "text-sidebar-foreground [html[data-theme-id=fincke-ocean]_&]:text-white",
                     // new design: read titles sit at 75% and brighten on hover or focus;

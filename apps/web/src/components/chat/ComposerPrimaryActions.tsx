@@ -1,7 +1,9 @@
 // apps/web/src/components/chat/ComposerPrimaryActions.tsx
 // renders composer send actions
 import {
+  createContext,
   memo,
+  use,
   useEffect,
   useImperativeHandle,
   useState,
@@ -10,7 +12,7 @@ import {
   type ReactNode,
   type Ref,
 } from "react";
-import { useGT } from "gt-react";
+import { select, useGT } from "gt-react";
 import {
   CheckIcon,
   Minimize2Icon,
@@ -32,10 +34,14 @@ import { Spinner } from "../ui/spinner";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { SendArrowIcon } from "./SendArrowIcon";
+import type { ApprovalSendState } from "@456code/client-runtime/state/approval-actions";
 import {
   alternateComposerDispatchAction,
   resolveComposerDispatchMode,
 } from "@456code/client-runtime/state/composer-dispatch";
+
+/** What a plain send does to the requests on the approval card, so Send says the same. */
+export const ApprovalSendContext = createContext<ApprovalSendState>("none");
 
 interface ComposerPrimaryActionsProps {
   canOperateThread: boolean;
@@ -310,14 +316,17 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
       clear();
     };
   });
+  const approvalEffect = use(ApprovalSendContext);
   const isQueuing =
     !isEditingQueuedMessage &&
-    resolveComposerDispatchMode({
-      running: isRunning,
-      activeTurnDefault: followUpBehavior,
-      canSteer,
-      alternateModifier: pointer ?? keyboard,
-    }) === "queue";
+    (approvalEffect === "queue" ||
+      resolveComposerDispatchMode({
+        running: isRunning,
+        activeTurnDefault: followUpBehavior,
+        canSteer,
+        alternateModifier: pointer ?? keyboard,
+      }) === "queue");
+  const declines = approvalEffect === "decline" || approvalEffect === "feedback";
   const alternateAction = alternateComposerDispatchAction(followUpBehavior);
   const isSendDisabled = !canOperateThread || sendDisabledReason !== null;
   const stageBackdropVariant = getSidebarStageBackdropVariant(
@@ -396,9 +405,15 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
               ? gt`Compact and send`
               : isQueuing
                 ? gt`Queue message`
-                : isRunning
-                  ? gt`Steer message`
-                  : gt`Submit message`;
+                : approvalEffect === "blocked"
+                  ? gt`Remove attachments to send this as feedback`
+                  : approvalEffect === "feedback"
+                    ? gt`Decline with feedback`
+                    : approvalEffect === "decline"
+                      ? gt`Decline and send`
+                      : isRunning
+                        ? gt`Steer message`
+                        : gt`Submit message`;
   const submitStatus = isEnvironmentUnavailable
     ? gt`Environment disconnected`
     : isSendHeld
@@ -412,8 +427,9 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
               : gt`Submitting message`
             : null));
   const modifier = isMac ? "⌘" : "Ctrl";
-  const dispatchTooltip =
-    alternateAction === "queue"
+  const dispatchTooltip = declines
+    ? gt`Click to ${select({ approvalEffect }, { feedback: "decline with feedback", other: "decline and send" })}, ${{ modifier }}-click to queue`
+    : alternateAction === "queue"
       ? alternateShortcutLabel
         ? gt`Click to steer, ${{ modifier }}-click or ${{ shortcut: alternateShortcutLabel }} to queue`
         : gt`Click to steer, ${{ modifier }}-click to queue`
@@ -424,7 +440,11 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
     submitStatus ??
     (compactsBeforeSend
       ? gt`Summarize ${{ tokens: compactTokens }} tokens of history, then send`
-      : isRunning && !isEditingQueuedMessage && canSteer
+      : isRunning &&
+          !isEditingQueuedMessage &&
+          canSteer &&
+          approvalEffect !== "queue" &&
+          approvalEffect !== "blocked"
         ? dispatchTooltip
         : submitLabel);
 

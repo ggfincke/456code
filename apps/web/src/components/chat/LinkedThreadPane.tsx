@@ -1,4 +1,5 @@
 import { isLinkedThreadWorking, linkedThreadFailure } from "@456code/client-runtime/linked-thread";
+import type { WaitingFor } from "@456code/client-runtime/state/approval-actions";
 import type { ScopedThreadRef } from "@456code/contracts/environment";
 import { T, useGT, useMessages, Var } from "gt-react";
 import { EyeIcon, PlugIcon } from "lucide-react";
@@ -25,7 +26,8 @@ import {
 import { Spinner } from "../ui/spinner";
 import { toastManager } from "../ui/toast";
 import type { MessagesTimelineHistoryControls } from "./MessagesTimeline";
-import { ReadOnlyThreadTimeline } from "./ReadOnlyThreadTimeline";
+import { ReadOnlyThreadTimeline, readOnlyThreadWaitingFor } from "./ReadOnlyThreadTimeline";
+import { ChildRequestIcon } from "./SubagentTooltipContent";
 
 /**
  * Stands where a composer would: the thread takes no messages from here. `action` is the one way
@@ -37,6 +39,8 @@ function LinkedThreadComposer(props: {
   /** The environment that reads it. */
   readonly via: string;
   readonly working: boolean;
+  /** What the thread has stopped for. It shows instead of Working. */
+  readonly waitingFor: WaitingFor | null;
   readonly action?: ReactNode;
   readonly notice?: ComposerBannerStackItem | null;
 }) {
@@ -56,9 +60,19 @@ function LinkedThreadComposer(props: {
                 </span>
               </ReadOnlyComposerLead>
               <ReadOnlyComposerStatus role="status">
-                {props.working
-                  ? gt`On ${{ label }} via ${{ via }} · Working`
-                  : gt`On ${{ label }} via ${{ via }}`}
+                {props.waitingFor === null ? null : (
+                  <ChildRequestIcon
+                    request={props.waitingFor === "approval" ? "approval" : "user_input"}
+                    className="me-1 inline size-3.5 align-[-0.125em]"
+                  />
+                )}
+                {props.waitingFor === "approval"
+                  ? gt`On ${{ label }} via ${{ via }} · Waiting for approval`
+                  : props.waitingFor === "question"
+                    ? gt`On ${{ label }} via ${{ via }} · Waiting for your answer`
+                    : props.working
+                      ? gt`On ${{ label }} via ${{ via }} · Working`
+                      : gt`On ${{ label }} via ${{ via }}`}
               </ReadOnlyComposerStatus>
             </ReadOnlyComposerBar>
           </div>
@@ -176,6 +190,7 @@ export function LinkedThread(props: {
     </p>
   ));
   const working = projection !== null && isLinkedThreadWorking(projection);
+  const waitingFor = projection === null ? null : readOnlyThreadWaitingFor(projection);
   const historyControls: MessagesTimelineHistoryControls | undefined =
     view === null || view.thread.historyCursor === null
       ? undefined
@@ -221,6 +236,7 @@ export function LinkedThread(props: {
             label={label}
             via={via}
             working={false}
+            waitingFor={null}
             notice={connectNotice}
             action={connectAction}
           />
@@ -256,6 +272,7 @@ export function LinkedThread(props: {
                 label={label}
                 via={via}
                 working={working}
+                waitingFor={waitingFor}
                 notice={connectNotice}
                 action={connectAction}
               />

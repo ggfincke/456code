@@ -329,6 +329,7 @@ describe("pending v2 questions", () => {
         responseCapability: "message",
         responseMode: "message",
         dismissible: true,
+        runId: null,
         questions: [
           {
             id: "next",

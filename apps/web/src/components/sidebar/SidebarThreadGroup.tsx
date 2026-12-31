@@ -92,8 +92,9 @@ interface Outline {
 
 // Lower is more urgent. A status left out, like offline, leaves the heading its count.
 const HEADING_STATUS_RANK: Partial<Record<ThreadListStatus, number>> = {
-  input: 0,
-  approval: 1,
+  approval: 0,
+  input: 1,
+  action: 1,
   limited: 2,
   failed: 3,
   preparing: 4,
@@ -446,7 +447,13 @@ export function SidebarThreadGroup(props: {
                 icon={status.icon}
                 className={status.icon === "waiting" ? "text-info-foreground" : status.className}
               />
-              <span className="sr-only">{status.label}</span>
+              <span className="sr-only">
+                {status.icon === "approval"
+                  ? gt`Waiting for approval`
+                  : status.icon === "input"
+                    ? gt`Waiting for your answer`
+                    : status.label}
+              </span>
             </>
           ) : (
             <>

@@ -111,7 +111,7 @@ export function resolveThreadListRowStatus(thread: ThreadListRowStatusInput): Th
   return hasUnseenRunFailure(thread) ? status : "ready";
 }
 
-/** Whether a row steps back visually: it is busy, or it is read and has nothing new. */
+/** Whether a row steps back visually: it is busy, or it is read, has nothing new and asks nothing. */
 export function shouldRecedeThreadListRow(input: {
   readonly status: ThreadListStatus;
   readonly isUnread: boolean;
@@ -119,14 +119,17 @@ export function shouldRecedeThreadListRow(input: {
   readonly isActive: boolean;
   readonly isSelected: boolean;
 }): boolean {
-  if (input.isActive || input.isSelected || input.status === "input" || input.status === "action") {
+  if (
+    input.isActive ||
+    input.isSelected ||
+    input.status === "approval" ||
+    input.status === "input" ||
+    input.status === "action"
+  ) {
     return false;
   }
   if (input.status === "preparing" || input.status === "working" || input.status === "waiting") {
     return true;
   }
-  if (input.status === "ready" || input.status === "approval") {
-    return !input.isUnread && !input.isWoke;
-  }
-  return false;
+  return input.status === "ready" && !input.isUnread && !input.isWoke;
 }

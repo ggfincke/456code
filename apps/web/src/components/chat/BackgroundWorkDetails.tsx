@@ -254,7 +254,11 @@ function BackgroundWorkDetailsContent(
           {request.hasPendingApprovals ? <T>Open approval</T> : <T>Open question</T>}
         </span>
       ) : null;
-      return { ...row, action };
+      return {
+        ...row,
+        request: request && (request.hasPendingApprovals ? "approval" : "user_input"),
+        action,
+      } as const;
     })
     .sort((a, b) => Number(!!b.action) - Number(!!a.action));
   const other = sections.filter((row) => row.task.kind !== "subagent");
@@ -279,7 +283,7 @@ function BackgroundWorkDetailsContent(
               >
                 {gt`Subagents`}
               </h3>
-              {agents.map(({ task, agent, title, childThreadId, action }, index) => {
+              {agents.map(({ task, agent, title, childThreadId, request, action }, index) => {
                 const isLast =
                   index === agents.length - 1 && other.length === 0 && watches.length === 0;
                 const row = !agent ? (
@@ -296,6 +300,7 @@ function BackgroundWorkDetailsContent(
                     item={agent}
                     onOpenThread={props.onOpenThread}
                     background={{
+                      request,
                       action,
                       fallbackTitle: title,
                       childThreadId,

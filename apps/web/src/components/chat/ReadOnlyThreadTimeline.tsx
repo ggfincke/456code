@@ -1,10 +1,14 @@
 import type { LegendListRef } from "@legendapp/list/react";
+import { waitingForUser } from "@456code/client-runtime/state/approval-actions";
 import {
   deriveRunlessWorkStartedAt,
   deriveThreadActivityRun,
   deriveThreadStructureRuntime,
 } from "@456code/client-runtime/state/thread-execution";
-import { createQuestionHistoryProjector } from "@456code/client-runtime/state/thread-requests";
+import {
+  createQuestionHistoryProjector,
+  derivePendingThreadRequests,
+} from "@456code/client-runtime/state/thread-requests";
 import { EnvironmentId } from "@456code/contracts/baseSchemas";
 import type {
   OrchestrationV2ProjectedTurnItem,
@@ -37,6 +41,22 @@ const NO_ENVIRONMENT_ID = EnvironmentId.make("guest");
 const NO_TURN_DIFFS: ReadonlyArray<never> = [];
 const NO_OPTIMISTIC_MESSAGES: ReadonlyArray<never> = [];
 const ignore = () => {};
+
+/** What a thread read from its projection alone has stopped for, or null while it can go on. */
+export function readOnlyThreadWaitingFor(projection: OrchestrationV2ThreadProjection) {
+  const activeRunId = deriveThreadStructureRuntime(projection)?.activeRunId ?? null;
+  const waitingFor = waitingForUser(derivePendingThreadRequests(projection), activeRunId);
+  if (waitingFor !== null || activeRunId === null) return waitingFor;
+  // A private value the agent asks for is a card in the thread, not a runtime request.
+  const asksForSecret = projection.visibleTurnItems.some(
+    ({ item, visibility }) =>
+      visibility === "local" &&
+      item.type === "secret_request" &&
+      item.secretStatus === "pending" &&
+      item.runId === activeRunId,
+  );
+  return asksForSecret ? "question" : null;
+}
 
 /**
  * A thread's own timeline, built from its projection alone and read-only: every action that would
@@ -117,6 +137,7 @@ export function ReadOnlyThreadTimeline(props: {
             listRef={listRef}
             timelineEntries={entries}
             isWorking={isWorking}
+            waitingFor={readOnlyThreadWaitingFor(projection)}
             activeTurnStartedAt={workStartedAt}
             latestRun={activityRun}
             runningRunId={runningRunId}

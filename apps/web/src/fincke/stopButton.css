@@ -25,6 +25,10 @@ html:is([data-theme-id="fincke-ocean"], [data-theme-id="pink-ocean"])
     }
   }
 
+  & [data-fincke-stop-ring][data-awaiting-user] {
+    animation: none;
+  }
+
   & [data-fincke-stop-ring-track] {
     stroke: color-mix(in srgb, var(--app-theme-accent) 20%, transparent);
   }

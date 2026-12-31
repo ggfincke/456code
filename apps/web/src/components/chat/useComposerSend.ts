@@ -66,6 +66,10 @@ import type { UnifiedSettings } from "@456code/contracts/settings";
 
 import { wasBootstrapThreadDeleted, wasLaunchThreadIdTaken } from "@456code/client-runtime/errors";
 import {
+  approvalArrivedSince,
+  approvalSendEffect,
+} from "@456code/client-runtime/state/approval-actions";
+import {
   declinePendingApprovals,
   sendApprovalFeedback,
 } from "@456code/client-runtime/state/thread-requests";
@@ -147,6 +151,7 @@ import { useStableCallback } from "../../hooks/useStableCallback";
 import { environmentPresentations } from "../../state/presentation";
 import {
   approvalRedirectNotice,
+  resolveSendDispatch,
   composerDraftContentChanged,
   loadBalancingSendWarning,
   multipleModelSendBlock,
@@ -310,6 +315,8 @@ interface ComposerSendInput {
   readonly activeEnvironmentUnavailable: boolean;
   readonly isSendBusy: boolean;
   readonly sendQueuesBehindSetup: boolean;
+  /** False while the running turn takes no steering, so a message queues. */
+  readonly canSteer: boolean;
   readonly isDraftHeroState: boolean;
   readonly panelAnimationsActive: boolean;
   readonly panelAnimationDurationMs: number;
@@ -417,6 +424,7 @@ export function useComposerSend(input: ComposerSendInput) {
     activeEnvironmentUnavailable,
     isSendBusy,
     sendQueuesBehindSetup,
+    canSteer,
     isDraftHeroState,
     panelAnimationsActive,
     panelAnimationDurationMs,
@@ -520,6 +528,8 @@ export function useComposerSend(input: ComposerSendInput) {
   const { sendInFlight: sendInFlightRef } = draftSendState(routeThreadKey);
   const composerSendGenerationRef = useRef(0);
   const environmentUnavailableSendToastSlotRef = useRef(0);
+  // The consult picker sends in a second call, which has to keep a choice to queue.
+  const consultationDispatchModeRef = useRef<ComposerDispatchMode>("auto");
   // A send awaits uploads before it declines, so it reads the approvals pending by then.
   const pendingApprovalsRef = useRef(pendingApprovals);
   const respondingRequestIdsRef = useRef(respondingRequestIds);
@@ -558,6 +568,7 @@ export function useComposerSend(input: ComposerSendInput) {
     // What the user pressed send on; uploads below can take a while, and a redirect must not
     // decline approvals for a draft that changed meanwhile.
     let promptAtSend = promptRef.current;
+    const approvalsAtSend = pendingApprovalsRef.current;
     const isCurrentRouteThread = () => currentRouteThreadKeyRef.current === routeThreadKey;
     const fork =
       !queuedRunEdit.isEditing &&
@@ -738,7 +749,11 @@ export function useComposerSend(input: ComposerSendInput) {
         consultationParticipants ??
         composerRef.current?.resolveConsultation(consultationCommand) ??
         null;
-      if (consultationPicks === null) return;
+      if (consultationPicks === null) {
+        consultationDispatchModeRef.current = dispatchMode;
+        return;
+      }
+      if (consultationParticipants) dispatchMode = consultationDispatchModeRef.current;
     }
     const heldForImages = directAnnotation ? null : holdComposerSend(composerDraftTarget);
     if (heldForImages) {
@@ -945,10 +960,6 @@ export function useComposerSend(input: ComposerSendInput) {
       return;
     }
     const multipleModelSelections = sendCtx.multipleModelSelections;
-    const approvalFeedbackTarget = pendingApprovalsRef.current.find(
-      (approval) =>
-        approval.supportsFeedback && approval.requestId === sendCtx.shownPendingApprovalIds[0],
-    );
     const multipleModelBlock =
       multipleModelSelections === null
         ? null
@@ -1000,8 +1011,36 @@ export function useComposerSend(input: ComposerSendInput) {
       notifyDirectAnnotationAttached();
       return;
     }
-    // coral waits for the active run to finish, even when the send shortcut requests steer
-    if (ctxSelectedProvider === "coral" && phase === "running") dispatchMode = "queue";
+    const dispatch = resolveSendDispatch({
+      dispatchMode,
+      phase,
+      provider: ctxSelectedProvider,
+      canSteer,
+      sendQueuesBehindSetup,
+      message: { text: promptAtSend, attachments: [...sendContextImages, ...composerFiles] },
+    });
+    dispatchMode = dispatch.dispatchMode;
+    // Settled on what was on screen when Send was pressed: a request answered during an upload
+    // must not turn feedback for it into declining the others.
+    const { shownPendingApprovalIds, shownApprovalId } = sendCtx;
+    const readApprovalEffect = (hasAttachments: boolean) =>
+      approvalSendEffect({
+        approvals: approvalsAtSend,
+        heldRequestIds: new Set(
+          approvalsAtSend
+            .map((approval) => approval.requestId)
+            .filter((requestId) => !shownPendingApprovalIds.includes(requestId)),
+        ),
+        shownRequestId: shownApprovalId,
+        queues: dispatch.queues,
+        hasAttachments,
+      });
+    // The annotation is already in the draft. The browser panel can't show what sending it does
+    // to a waiting request, so it goes no further.
+    if (directAnnotation && ["decline", "feedback"].includes(readApprovalEffect(true).kind)) {
+      notifyDirectAnnotationAttached();
+      return;
+    }
     const { images: composerImages, previewAnnotations: composerPreviewAnnotations } =
       mergeDirectPreviewAnnotation({
         images: sendContextImages,
@@ -1549,6 +1588,18 @@ export function useComposerSend(input: ComposerSendInput) {
     const outgoingMessageContext = buildOutgoingMessageContext(
       composerAttachmentsSnapshot.map((attachment) => attachment.id),
     );
+    const approvalEffect = readApprovalEffect(
+      composerAttachmentsSnapshot.length > 0 || outgoingMessageContext !== undefined,
+    );
+    // After navigating away, the pending requests read here are another thread's.
+    const approvalArrived = () =>
+      !dispatch.queues &&
+      !shouldQueueBehindActiveRun &&
+      isCurrentRouteThread() &&
+      approvalArrivedSince(
+        pendingApprovalsRef.current,
+        approvalsAtSend.map((approval) => approval.requestId),
+      );
     const messageIdForSend = newMessageId();
     const messageCreatedAt = new Date().toISOString();
     const outgoingMessageText = formatOutgoingPrompt({
@@ -1678,7 +1729,7 @@ export function useComposerSend(input: ComposerSendInput) {
     if (
       turnUsesAttachmentUploads &&
       composerAttachmentsSnapshot.length > 0 &&
-      (sendCtx?.shownPendingApprovalIds.length ?? 0) > 0
+      approvalEffect.kind === "decline"
     ) {
       await refreshExpiredAttachmentUploads({
         environmentId,
@@ -1710,17 +1761,22 @@ export function useComposerSend(input: ComposerSendInput) {
         return;
       }
     }
-    // A message sent while approvals are pending redirects the agent. They are declined only
-    // here, after everything above has accepted the send, so local commands and rejected
-    // drafts leave them alone. After navigating away during an upload, the shown approvals
-    // are another thread's, so this send leaves them alone too.
+    // A message that redirects the agent declines what it is waiting for, and a queued one never
+    // does. Declining happens only here, after everything above has accepted the send, so local
+    // commands and rejected drafts leave requests alone. After navigating away during an upload,
+    // the pending requests are another thread's, so this send leaves them alone too.
     const approvalsToDecline =
-      currentRouteThreadKeyRef.current === routeThreadKey
+      approvalEffect.kind === "decline" && isCurrentRouteThread()
         ? pendingApprovalsRef.current.filter((approval) =>
-            sendCtx?.shownPendingApprovalIds.includes(approval.requestId),
+            approvalEffect.approvals.some((target) => target.requestId === approval.requestId),
           )
         : [];
-    if (approvalsToDecline.length > 0 || approvalFeedbackTarget !== undefined) {
+    const arrivedBeforeDecline = approvalArrived();
+    if (
+      approvalsToDecline.length > 0 ||
+      approvalEffect.kind === "feedback" ||
+      arrivedBeforeDecline
+    ) {
       // A draft edited since send, or a paste still landing in it, is no longer the message
       // the user sent.
       const attachmentIdsAtSend = composerAttachmentsSnapshot.map((attachment) => attachment.id);
@@ -1758,14 +1814,20 @@ export function useComposerSend(input: ComposerSendInput) {
         .getState()
         .getComposerDraft(composerDraftTarget);
       const changedBeforeDecline = draftChangedSinceSend();
-      const pendingIdsBeforeDecline = pendingApprovalsRef.current.map(
-        (approval) => approval.requestId,
-      );
-      const approvalResponding = approvalsToDecline.some((approval) =>
-        respondingRequestIdsRef.current.includes(approval.requestId),
-      );
-      if (approvalFeedbackTarget !== undefined) {
-        if (composerAttachmentsSnapshot.length > 0 || outgoingMessageContext !== undefined) {
+      const notifyNotSent = (title: string | null) => {
+        if (title === null) return;
+        toastManager.add({
+          type: "info",
+          title,
+          description: m(msg("Send again when it's ready.")),
+        });
+      };
+      const approvalResponding = (
+        approvalEffect.kind === "feedback" ? [approvalEffect.target] : approvalsToDecline
+      ).some((approval) => respondingRequestIdsRef.current.includes(approval.requestId));
+      if (approvalEffect.kind === "feedback") {
+        const { target } = approvalEffect;
+        if (approvalEffect.blocked) {
           setThreadError(
             threadIdForSend,
             fanOut
@@ -1778,13 +1840,32 @@ export function useComposerSend(input: ComposerSendInput) {
         if (
           changedBeforeDecline ||
           approvalResponding ||
-          currentRouteThreadKeyRef.current !== routeThreadKey
+          arrivedBeforeDecline ||
+          !isCurrentRouteThread()
         ) {
           sendInFlightRef.current = false;
+          notifyNotSent(
+            isCurrentRouteThread()
+              ? approvalRedirectNotice(
+                  {
+                    draftChanged: changedBeforeDecline,
+                    declined: false,
+                    approvalResponding,
+                    approvalArrived: arrivedBeforeDecline,
+                  },
+                  m,
+                )
+              : null,
+          );
+          return;
+        }
+        if (!pendingApprovalsRef.current.some((entry) => entry.requestId === target.requestId)) {
+          sendInFlightRef.current = false;
+          notifyNotSent(m(msg("This request was already answered, so your message wasn't sent.")));
           return;
         }
         const sent = await sendApprovalFeedback(
-          approvalFeedbackTarget,
+          target,
           messageTextForSend,
           onRespondToApprovalStable,
         ).catch(() => false);
@@ -1805,6 +1886,7 @@ export function useComposerSend(input: ComposerSendInput) {
       const declined =
         !changedBeforeDecline &&
         !approvalResponding &&
+        !arrivedBeforeDecline &&
         (await declinePendingApprovals(approvalsToDecline, onRespondToApprovalStable).catch(
           () => false,
         ));
@@ -1813,37 +1895,25 @@ export function useComposerSend(input: ComposerSendInput) {
         draftChangedSinceSend() ||
         useComposerDraftStore.getState().getComposerDraft(composerDraftTarget) !==
           draftBeforeDecline;
-      // An approval that arrived during the decline would block the redirect; keep the draft so
-      // the next send declines it too.
-      const approvalArrived = pendingApprovalsRef.current.some(
-        (approval) => !pendingIdsBeforeDecline.includes(approval.requestId),
-      );
+      // An approval that arrived since Send would block the redirect; keep the draft so the next
+      // send declines it too.
+      const arrived = arrivedBeforeDecline || approvalArrived();
       if (
         !declined ||
         draftChanged ||
-        approvalArrived ||
+        arrived ||
         currentRouteThreadKeyRef.current !== routeThreadKey
       ) {
         sendInFlightRef.current = false;
         setDockedDraftHeroThreadKey((currentThreadKey) =>
           currentThreadKey === activeThreadKey ? null : currentThreadKey,
         );
-        const notice = approvalRedirectNotice(
-          {
-            draftChanged,
-            declined,
-            approvalResponding,
-            approvalArrived,
-          },
-          m,
+        notifyNotSent(
+          approvalRedirectNotice(
+            { draftChanged, declined, approvalResponding, approvalArrived: arrived },
+            m,
+          ),
         );
-        if (notice !== null) {
-          toastManager.add({
-            type: "info",
-            title: notice,
-            description: m(msg("Send again when it's ready.")),
-          });
-        }
         return;
       }
     }
@@ -1979,6 +2049,10 @@ export function useComposerSend(input: ComposerSendInput) {
       const liveFileBlockReason = readLiveAttachmentCapabilities().fileBlockReason;
       if (liveFileBlockReason !== null) {
         throw new Error(liveFileBlockReason);
+      }
+      // The failure puts the draft back.
+      if (approvalArrived()) {
+        throw new Error(m(msg("Another approval arrived, so your message wasn't sent.")));
       }
       return turnAttachments;
     });

@@ -2,6 +2,7 @@ import {
   resolvePendingUserInputAnswer,
   type PendingUserInputDraftAnswer,
 } from "../state/pendingUserInput.ts";
+import { approvalGatesItem, type WaitingFor } from "../state/approvalActions.ts";
 import type {
   ThreadPendingApproval,
   ThreadPendingUserInput,
@@ -311,6 +312,8 @@ type ThreadFeedEntryContent =
       readonly deferredWorkItemIds?: ReadonlyArray<string>;
       /** Only live turns with agents can toggle their work. */
       readonly workingSince?: string;
+      /** Set while the live turn has stopped for the user. */
+      readonly waitingFor?: WaitingFor;
       readonly agents?: { readonly active: number; readonly total: number };
       readonly agentsOnly?: boolean;
       readonly id: string;
@@ -327,6 +330,8 @@ type ThreadFeedEntryContent =
       readonly label?: string;
       /** The label says the run waits on its foreground subagents, not a thought preview. */
       readonly waitingOnSubagents?: true;
+      /** The label says what the run needs from the user, so nothing is being thought about. */
+      readonly waitingFor?: WaitingFor;
       /** Shown instead of "Thinking" while the provider has not started a turn. */
       readonly providerStartingLabel?: string;
       /** The starting provider's driver, whose logo replaces the thinking icon. */
@@ -450,6 +455,8 @@ const presentedActivityGroupsCache = new WeakMap<
     readonly activeTail: boolean;
     readonly failedRun: boolean;
     readonly windowsHost: boolean;
+    readonly waitingFor: WaitingFor | null;
+    readonly waitingApprovals: ReadonlyArray<ThreadPendingApproval>;
     readonly locale: string | undefined;
     readonly rows: ReadonlyArray<ThreadFeedEntry>;
   }
@@ -2071,6 +2078,8 @@ function presentationRestart(
     previous.display.hasSubagents !== display.hasSubagents ||
     previous.display.environmentId !== display.environmentId ||
     previous.display.childThreadInputs !== display.childThreadInputs ||
+    previous.display.waitingFor !== display.waitingFor ||
+    previous.display.waitingApprovals !== display.waitingApprovals ||
     !setsEqual(previous.expandedRunIds, expandedRunIds) ||
     !setsEqual(previous.expandedWorkGroupIds, expandedWorkGroupIds)
   ) {
@@ -2326,7 +2335,18 @@ export interface ThreadFeedDisplay {
   readonly revealedMessageId: MessageId | null;
   /** Bare commands run in cmd or PowerShell, where `\` separates paths. */
   readonly windowsHost?: boolean;
+  /** What the active run has stopped for, from `waitingForUser`. */
+  readonly waitingFor?: WaitingFor | null;
+  /** The requests behind `waitingFor: "approval"`. Keep the array's identity between renders. */
+  readonly waitingApprovals?: ReadonlyArray<ThreadPendingApproval>;
 }
+
+const NO_APPROVALS: ReadonlyArray<ThreadPendingApproval> = [];
+
+const waitingLabel = (waitingFor: WaitingFor, resolve: M) =>
+  waitingFor === "approval"
+    ? resolve(msg("Waiting for approval"))
+    : resolve(msg("Waiting for your answer"));
 
 const DEFAULT_THREAD_FEED_DISPLAY: ThreadFeedDisplay = {
   toolCallVisibility: "showAll",
@@ -2440,6 +2460,8 @@ export function deriveThreadFeedPresentation(
   const retainedFeedIndices: number[] = [];
   const { toolCallVisibility, revealedMessageId } = display;
   const windowsHost = display.windowsHost ?? false;
+  const waitingFor = display.waitingFor ?? null;
+  const waitingApprovals = display.waitingApprovals ?? NO_APPROVALS;
   const isWorking = activeWorkStartedAt !== null && latestRun?.status !== "preparing";
   const activeRunId = unsettledRunId(latestRun);
   const failedRunIds = failedFeedRunIds(feed, latestRun);
@@ -2583,7 +2605,7 @@ export function deriveThreadFeedPresentation(
     activeWorkStartedAt !== null &&
     liveRunId !== null &&
     !compactionCommandRunIds.has(liveRunId)
-      ? liveRunFoldRow(liveRunId, activeWorkStartedAt, resolve)
+      ? liveRunFoldRow(liveRunId, activeWorkStartedAt, waitingFor, resolve)
       : null;
   const agentsByRun = new Map<RunId, ReturnType<typeof mobileAgentRows>>();
   const agentRunByEntry = new Map<string, RunId>();
@@ -2777,6 +2799,8 @@ export function deriveThreadFeedPresentation(
           visibleEntry.runId !== activeRunId &&
           failedRunIds.has(visibleEntry.runId),
         windowsHost,
+        waitingFor,
+        waitingApprovals,
         resolve,
         locale,
       );
@@ -2794,6 +2818,8 @@ export function deriveThreadFeedPresentation(
     activeWorkStartedAt !== null &&
     latestRun?.turnEnded !== true &&
     !replyIsStreaming &&
+    // The live fold already says what the turn waits for. Zen has no fold.
+    (waitingFor === null || liveFold === null) &&
     (activeRunId === null || !compactionCommandRunIds.has(activeRunId)) &&
     !result.some(
       (row) =>
@@ -2816,7 +2842,16 @@ export function deriveThreadFeedPresentation(
       lastContentRow.activities.filter(({ projectedItem }) =>
         isLiveSubagentTurnItem(projectedItem.item),
       ).length === waitingOn;
-    if (!waitAlreadyShown || providerStartingLabel !== undefined) {
+    if (waitingFor !== null) {
+      result.push({
+        type: "thinking",
+        id: LIVE_ACTIVITY_ROW_ID,
+        createdAt: activeWorkStartedAt,
+        runId: activeRunId,
+        label: waitingLabel(waitingFor, resolve),
+        waitingFor,
+      });
+    } else if (!waitAlreadyShown || providerStartingLabel !== undefined) {
       const zenPreview = waitingOn > 0 || !zen ? null : liveAnswerPreview(feed);
       result.push(
         thinkingRow(
@@ -2941,11 +2976,17 @@ function runningSubagentsAtRunTail(feed: ReadonlyArray<ThreadFeedEntry>, runId: 
 
 let cachedLiveRunFoldRow: Extract<ThreadFeedEntry, { readonly type: "run-fold" }> | null = null;
 
-function liveRunFoldRow(runId: RunId, startedAt: string, resolve: M) {
-  const label = resolve(msg("Working"));
+function liveRunFoldRow(
+  runId: RunId,
+  startedAt: string,
+  waitingFor: WaitingFor | null,
+  resolve: M,
+) {
+  const label = waitingFor === null ? resolve(msg("Working")) : waitingLabel(waitingFor, resolve);
   if (
     cachedLiveRunFoldRow?.runId !== runId ||
     cachedLiveRunFoldRow.workingSince !== startedAt ||
+    (cachedLiveRunFoldRow.waitingFor ?? null) !== waitingFor ||
     cachedLiveRunFoldRow.label !== label
   ) {
     cachedLiveRunFoldRow = {
@@ -2956,6 +2997,7 @@ function liveRunFoldRow(runId: RunId, startedAt: string, resolve: M) {
       label,
       expanded: false,
       workingSince: startedAt,
+      ...(waitingFor === null ? {} : { waitingFor }),
     };
   }
   return cachedLiveRunFoldRow;
@@ -3009,6 +3051,8 @@ function appendPresentedFeedEntry(
   activeTail: boolean,
   failedRun: boolean,
   windowsHost: boolean,
+  waitingFor: WaitingFor | null,
+  waitingApprovals: ReadonlyArray<ThreadPendingApproval>,
   resolve: M,
   locale: string | undefined,
 ): void {
@@ -3053,6 +3097,8 @@ function appendPresentedFeedEntry(
     cached.activeTail !== activeTail ||
     cached.failedRun !== failedRun ||
     cached.windowsHost !== windowsHost ||
+    cached.waitingFor !== waitingFor ||
+    cached.waitingApprovals !== waitingApprovals ||
     cached.locale !== locale ||
     cached.rows.some(
       (row) => row.type === "work-toggle" && expandedWorkGroupIds.has(row.groupId) !== row.expanded,
@@ -3068,10 +3114,22 @@ function appendPresentedFeedEntry(
       activeTail,
       failedRun,
       windowsHost,
+      waitingFor,
+      waitingApprovals,
       resolve,
       locale,
     );
-    cached = { activeRunId, isWorking, activeTail, failedRun, windowsHost, locale, rows };
+    cached = {
+      activeRunId,
+      isWorking,
+      activeTail,
+      failedRun,
+      windowsHost,
+      waitingFor,
+      waitingApprovals,
+      locale,
+      rows,
+    };
     presentedActivityGroupsCache.set(entry, cached);
   }
   for (const row of cached.rows) {
@@ -3088,6 +3146,8 @@ function appendActivityGroupRows(
   activeTail: boolean,
   failedRun: boolean,
   windowsHost: boolean,
+  waitingFor: WaitingFor | null,
+  waitingApprovals: ReadonlyArray<ThreadPendingApproval>,
   resolve: M,
   locale: string | undefined,
 ): void {
@@ -3127,6 +3187,8 @@ function appendActivityGroupRows(
       isWorking,
       activeTail && isTrailingRun,
       windowsHost,
+      waitingFor,
+      waitingApprovals,
       resolve,
       locale,
     );
@@ -3171,22 +3233,35 @@ function appendToolGroupRows(
   isWorking: boolean,
   activeTail: boolean,
   windowsHost: boolean,
+  waitingFor: WaitingFor | null,
+  waitingApprovals: ReadonlyArray<ThreadPendingApproval>,
   resolve: M,
   locale: string | undefined,
 ): void {
   const expanded = expandedWorkGroupIds.has(groupId);
-  const latestActiveActivity = latestRunningWork(activities, (activity) =>
-    isWorking && activity.lifecycleStatus === "inProgress" && activity.runId === activeRunId
-      ? activity.workEntry
-      : null,
-  );
+  const running = (activity: ThreadFeedActivity) =>
+    isWorking && activity.lifecycleStatus === "inProgress" && activity.runId === activeRunId;
+  const gatedActivity =
+    waitingFor === "approval"
+      ? activities.find(
+          (activity) =>
+            running(activity) &&
+            waitingApprovals.some((approval) =>
+              approvalGatesItem(approval, activity.projectedItem.item),
+            ),
+        )
+      : undefined;
+  const latestActiveActivity =
+    gatedActivity ??
+    latestRunningWork(activities, (activity) => (running(activity) ? activity.workEntry : null));
   const active = latestActiveActivity !== undefined;
   const live = activeTail || active;
   const latestActivity =
     latestActiveActivity ??
     activities.findLast((activity) => activity.projectedItem.item.type !== "notification") ??
     activities.at(-1)!;
-  const shimmer = activeTail && (active || latestActivity.status === "success");
+  const liveRow = activeTail && (active || latestActivity.status === "success");
+  const shimmer = liveRow && waitingFor === null;
   const singleActivity = activities.length === 1 ? latestActivity : null;
   const groupSummary = summarizeToolGroup(
     activities.map((activity) => activity.workEntry),
@@ -3220,7 +3295,9 @@ function appendToolGroupRows(
       ? latestActivity.lifecycleStatus === "inProgress"
         ? resolve(msg("Thinking"))
         : resolve(msg("Thought"))
-      : liveToolActivitySummary(latestActivity, live, windowsHost, resolve)
+      : waitingFor === "approval" && active
+        ? approvalWaitSummary(latestActivity, gatedActivity !== undefined, windowsHost, resolve)
+        : liveToolActivitySummary(latestActivity, live, windowsHost, resolve)
     : singleActivity !== null &&
         singleActivity.toolLike &&
         (toolGroupAction(singleActivity.workEntry) !== "edit" ||
@@ -3229,7 +3306,7 @@ function appendToolGroupRows(
       : singleActivity !== null && !singleActivity.toolLike
         ? singleActivity.workEntry.label
         : groupSummary.summary;
-  const id = shimmer ? LIVE_ACTIVITY_ROW_ID : `${live ? "work-live" : "work-toggle"}:${groupId}`;
+  const id = liveRow ? LIVE_ACTIVITY_ROW_ID : `${live ? "work-live" : "work-toggle"}:${groupId}`;
   // Lone calls replace the header and disclose directly; lone thoughts retain the header to show text on expansion.
   if (singleActivity !== null && singleActivity.workEntry.itemType !== "reasoning") {
     result.push({
@@ -3305,11 +3382,26 @@ function appendToolGroupRows(
       groupedToolDetail: true,
       live:
         isWorking &&
+        waitingFor === null &&
         activity.id === latestActivity.id &&
         activity.lifecycleStatus === "inProgress" &&
         activity.runId === activeRunId,
     })),
   });
+}
+
+/** Names a command only when an approval is known to hold that one up. */
+function approvalWaitSummary(
+  activity: ThreadFeedActivity,
+  gated: boolean,
+  windowsHost: boolean,
+  resolve: M,
+): string {
+  const command = gated ? activity.workEntry.command?.trim() : undefined;
+  const program = command ? commandProgramName(command, windowsHost) : null;
+  return program
+    ? resolve(msg`Awaiting approval to run ${{ program }}`)
+    : waitingLabel("approval", resolve);
 }
 
 function liveToolActivitySummary(

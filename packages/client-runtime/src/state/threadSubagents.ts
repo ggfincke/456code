@@ -3,6 +3,7 @@ import type { EnvironmentId, NodeId, ThreadId } from "@456code/contracts/baseSch
 import {
   canStopNativeSubagent,
   isOrchestrationV2WorkActive,
+  isProviderNativeSubagentThread,
   type OrchestrationV2Subagent,
   type OrchestrationV2ThreadProjection,
   type OrchestrationV2ThreadShell,
@@ -12,6 +13,8 @@ import { copySorted } from "@456code/shared/Array";
 
 import { resolveLinkedThreadOpen } from "../linkedThread.ts";
 import { sideThreadKindOf } from "../sideThread.ts";
+import { threadKey } from "./entities.ts";
+import type { EnvironmentThreadShell, PendingSubagentRequest } from "./models.ts";
 import {
   deriveWorkflowGroups,
   isActiveSubagentStatus,
@@ -20,6 +23,7 @@ import {
   type SubagentWorkflowGroup,
 } from "./subagentRuntime.ts";
 import { selectLatestSubagentsByChildThread } from "./threadRelationships.ts";
+import { subagentRequest } from "./threadShell.ts";
 import { resolveActiveThreadRun } from "./threadWorkflows.ts";
 import { mSource, msg, plural, part } from "gt-i18n";
 import type { M } from "gt-i18n";
@@ -308,6 +312,33 @@ export function isSubagentShellActive(
   return isOrchestrationV2WorkActive(shellSubagentStatus(shell));
 }
 
+/**
+ * What a child's own shell asks the user. Most provider-native agents ask on their parent, which
+ * says nothing about which agent asked, so one counts only when its own thread holds the request.
+ */
+export function childShellRequest(
+  shell: OrchestrationV2ThreadShell,
+): PendingSubagentRequest | null {
+  if (!isProviderNativeSubagentThread(shell)) return subagentRequest(shell);
+  const kind = shell.pendingRuntimeRequest?.kind;
+  if (kind === undefined || kind === "auth_refresh" || !isSubagentShellActive(shell)) return null;
+  return kind === "user_input" ? "user_input" : "approval";
+}
+
+/** What each asking child wants, by `threadKey`, so children on linked environments count too. */
+export function childRequestsByThread(
+  children: ReadonlyArray<
+    Pick<EnvironmentThreadShell, "environmentId" | "id" | "hasPendingApprovals">
+  >,
+): ReadonlyMap<string, PendingSubagentRequest> {
+  return new Map(
+    children.map((child) => [
+      threadKey({ environmentId: child.environmentId, threadId: child.id }),
+      child.hasPendingApprovals ? "approval" : "user_input",
+    ]),
+  );
+}
+
 function dateTimeMillis(value: DateTime.Utc | null | undefined): number {
   return value ? DateTime.toEpochMillis(value) : 0;
 }
@@ -441,6 +472,8 @@ export interface ThreadSubagentOverviewRow {
   readonly workflowGroup: SubagentWorkflowGroup | null;
   readonly stopTarget: OverviewSubagentStopTarget | null;
   readonly status: OrchestrationV2TurnItemStatus;
+  /** What the child waits for the user to answer, whatever its status says. */
+  readonly request: PendingSubagentRequest | null;
   readonly active: boolean;
   readonly subtreeActive: boolean;
   readonly childCount: number;
@@ -457,6 +490,8 @@ export interface ThreadSubagentsOverview {
     ReadonlyArray<ThreadSubagentOverviewRow>
   >;
   readonly statuses: ReadonlyArray<OrchestrationV2TurnItemStatus>;
+  /** Each counted child's request, in the order of `statuses`. */
+  readonly requests: ReadonlyArray<PendingSubagentRequest | null>;
   readonly totalCount: number;
   readonly liveCount: number;
   readonly settledCount: number;
@@ -642,6 +677,8 @@ export function deriveThreadSubagentsOverview(input: {
   readonly isThreadHidden?: ((threadId: ThreadId) => boolean) | undefined;
   /** True once a settled family read backs `shells`, so a missing child shell means it is gone. */
   readonly childShellsComplete?: boolean | undefined;
+  /** From `childRequestsByThread`. A child on a linked environment has no shell in `shells`. */
+  readonly childRequests?: ReadonlyMap<string, PendingSubagentRequest> | undefined;
   readonly resolve?: M;
 }): ThreadSubagentsOverview {
   const resolve = input.resolve ?? mSource;
@@ -846,6 +883,13 @@ export function deriveThreadSubagentsOverview(input: {
         : childShell !== null
           ? shellSubagentStatus(childShell)
           : "idle";
+    const remoteChild = projected?.remoteChild;
+    const request =
+      childShell !== null
+        ? childShellRequest(childShell)
+        : remoteChild !== undefined
+          ? (input.childRequests?.get(threadKey(remoteChild)) ?? null)
+          : null;
     const active = isOrchestrationV2WorkActive(status);
     const startedAt =
       reconciled !== null
@@ -906,6 +950,7 @@ export function deriveThreadSubagentsOverview(input: {
           active,
         }),
         status,
+        request,
         active,
         subtreeActive: active || childNodes.some((child) => child.row.subtreeActive),
         childCount: childNodes.length,
@@ -1174,6 +1219,7 @@ export function deriveThreadSubagentsOverview(input: {
   );
 
   const statuses: OrchestrationV2TurnItemStatus[] = [];
+  const requests: Array<PendingSubagentRequest | null> = [];
   let totalCount = 0;
   let liveCount = 0;
   let settledCount = 0;
@@ -1184,6 +1230,7 @@ export function deriveThreadSubagentsOverview(input: {
         : row.status;
     totalCount += 1;
     statuses.push(effectiveStatus);
+    requests.push(row.request);
     if (isActiveSubagentStatus(effectiveStatus)) liveCount += 1;
     else if (isTerminalSubagentStatus(effectiveStatus)) settledCount += 1;
   };
@@ -1196,6 +1243,7 @@ export function deriveThreadSubagentsOverview(input: {
     rows,
     workflowMemberDescendants,
     statuses,
+    requests,
     totalCount,
     liveCount,
     settledCount,

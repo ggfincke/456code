@@ -55,6 +55,9 @@ import { useFanOutModels } from "../../fincke/fanOutState";
 import { useQuietThreadStructure } from "../../state/use-thread-detail";
 import { resolveEffortSlider } from "./thread-settings-options";
 import { isForkComposerCommand } from "@456code/shared/composerTrigger";
+import type { ApprovalSendEffect } from "@456code/client-runtime/state/approval-actions";
+import type { RuntimeRequestId } from "@456code/contracts/baseSchemas";
+import type { PendingApproval } from "@456code/client-runtime/work-log/thread-feed";
 import { StackActions, useFocusEffect, useNavigation } from "@react-navigation/native";
 import { msg, T, useGT, useMessages } from "gt-react-native";
 import type { ComponentProps, ReactNode } from "react";
@@ -62,6 +65,7 @@ import {
   useCallback,
   useEffect,
   useEffectEvent,
+  useImperativeHandle,
   useMemo,
   useRef,
   useState,
@@ -156,6 +160,7 @@ import type { RemoteClientConnectionState } from "../../lib/connection";
 import { resolveProviderOptionDescriptors } from "../../lib/providerOptions";
 import { Menu } from "../../components/ui/Menu";
 import {
+  commandWaitsForTurn,
   composerRunsDraftLocally,
   FORK_UNAVAILABLE,
   type ActiveTurnComposerAction,
@@ -186,6 +191,17 @@ export const COMPOSER_COLLAPSED_CHROME = 60;
 export const THREAD_COMPOSER_BOTTOM_GUTTER = COMPOSER_BOTTOM_GUTTER;
 
 const NO_MACHINES: ReadonlyArray<ComposerEnvironmentCandidate> = [];
+
+/** The requests waiting when Send was pressed. A paste can hold the message back after that. */
+export interface ApprovalsAtSend {
+  readonly approvals: ReadonlyArray<PendingApproval>;
+  /** The one on the card, which feedback answers. */
+  readonly shownRequestId: RuntimeRequestId | null;
+}
+
+export interface ComposerSendHandle {
+  readonly queue: () => void;
+}
 
 export interface ThreadComposerProps {
   readonly isDraft?: boolean;
@@ -222,8 +238,11 @@ export interface ThreadComposerProps {
   readonly serverConfig: T3ServerConfig | null;
   readonly queueCount: number;
   readonly activeThreadBusy: boolean;
-  /** Sending declines a pending approval and redirects the agent, so `/side` is plain text. */
-  readonly redirectsApproval: boolean;
+  /** What a plain send does to the requests on the approval card. */
+  readonly approvalEffect: ApprovalSendEffect["kind"];
+  readonly approvalsAtSend: ApprovalsAtSend;
+  /** Lets the approval card queue the draft through the same checks as Send. */
+  readonly sendRef?: RefObject<ComposerSendHandle | null>;
   readonly canStopThread: boolean;
   readonly environmentId: EnvironmentId;
   readonly projectCwd: string | null;
@@ -252,6 +271,7 @@ export interface ThreadComposerProps {
   readonly onSendMessage: (
     followUp?: ActiveTurnComposerAction,
     stillSendable?: () => boolean,
+    approvalsAtSend?: ApprovalsAtSend,
   ) => Promise<MessageId | null>;
   readonly onShowUsageLimits: (report: UsageLimitsReport | null) => void;
   readonly canSwitchProvider: boolean;
@@ -311,8 +331,12 @@ function SendActionButton(props: {
       shouldOpenOnLongPress
       actions={actions.map((action) => ({
         id: action,
-        title: m(FOLLOW_UP_ACTION_LABEL[action]),
-        subtitle: m(FOLLOW_UP_ACTION_SUBTITLE[action]),
+        ...(action !== "queue" && presentation.answerLabel !== undefined
+          ? { title: presentation.answerLabel }
+          : {
+              title: m(FOLLOW_UP_ACTION_LABEL[action]),
+              subtitle: m(FOLLOW_UP_ACTION_SUBTITLE[action]),
+            }),
         state: action === presentation.action ? ("on" as const) : ("off" as const),
       }))}
       onPressAction={({ nativeEvent }) =>
@@ -460,9 +484,15 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
       : threadStructure?.projection.providerThreads.find(
           (thread) => thread.id === threadStructure.projection.thread.activeProviderThreadId,
         );
+  // The server gives these commands their own turn, so they wait and answer nothing.
+  const queuesOwnTurn =
+    props.approvalEffect !== "none" &&
+    commandWaitsForTurn({ text: draftMessage, attachments: draftAttachments });
+  const redirectsApproval =
+    !queuesOwnTurn && (props.approvalEffect === "decline" || props.approvalEffect === "feedback");
   // A new `$fan-out` waits for the approval; editing a queued one does not answer it.
   const fanOutConfig =
-    !(props.redirectsApproval && queuedEdit === null) &&
+    !(redirectsApproval && queuedEdit === null) &&
     canLeadFanOut(props.serverConfig, currentModelSelection, {
       lineage: props.selectedThread.lineage,
       projection: threadStructure?.projection,
@@ -525,13 +555,13 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
         ) ?? null
     );
   }, [currentModelSelection.instanceId, props.serverConfig, usageReportNow]);
-  const handlesFork = queuedEdit === null && !props.redirectsApproval;
+  const handlesFork = queuedEdit === null && !redirectsApproval;
   const draftRunsLocally = composerRunsDraftLocally({
     text: draftMessage,
     holdsOnlyText: draftAttachments.length === 0,
     // A redirect's text answers its approval, so `/side` there is that text.
-    crossCheck: !props.redirectsApproval,
-    sideChat: !props.redirectsApproval,
+    crossCheck: !redirectsApproval,
+    sideChat: !redirectsApproval,
     usageLimits: usageLimitsOffered,
     fork: handlesFork && draftContext === undefined,
     freshSession: props.onFreshSession !== undefined && draftContext === undefined,
@@ -540,11 +570,20 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     {
       editingQueuedMessage: queuedEdit !== null,
       running: props.activeThreadBusy && !draftRunsLocally,
-      canSteer: props.canSteerActiveTurn,
+      canSteer: props.canSteerActiveTurn && !queuesOwnTurn,
       followUpBehavior: props.followUpBehavior,
       deliveryDeferred:
         !draftRunsLocally &&
         (props.connectionState !== "connected" || props.queueCount > 0 || attachmentsUploading),
+      ...(redirectsApproval && !draftRunsLocally
+        ? {
+            approvalEffect:
+              props.approvalEffect === "feedback" &&
+              (draftAttachments.length > 0 || draftContext !== undefined)
+                ? ("blocked" as const)
+                : props.approvalEffect,
+          }
+        : {}),
     },
     messages,
   );
@@ -686,13 +725,15 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     () => compactEditor.rowHeight.get(),
     (height) => rowHeight?.set(height),
   );
+  // A send held for a paste keeps the requests that were on screen when it was pressed.
+  const deferredApprovals = useRef<ApprovalsAtSend | null>(null);
   const nativePasteSubmit = useSubmitAfterNativeImages({
     draftKey: composerDraftKey,
     readResetGeneration,
     blocked: isSubmissionLocked,
     onPasteImages: props.onNativePasteImages,
     onSubmit: (followUp) => {
-      if (canSend) void handleSend(followUp);
+      if (canSend) void handleSend(followUp, deferredApprovals.current ?? undefined);
     },
   });
 
@@ -795,10 +836,17 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     fastModeCommand && resolveFastModeCommand(providerOptionDescriptors, fastModeCommand);
   const changesFastMode = nextFastMode !== null;
   const turnsFastModeOn = nextFastMode === true;
-  const handleSend = async (followUp?: ActiveTurnComposerAction) => {
+  const handleSend = async (
+    followUp?: ActiveTurnComposerAction,
+    deferredFrom?: ApprovalsAtSend,
+  ) => {
+    const approvalsAtSend = deferredFrom ?? props.approvalsAtSend;
     if (isSubmissionLocked || sendBlockedReason !== null) return;
     // Native can accept a paste before the render that disables Send.
-    if (nativePasteSubmit.deferSend(followUp)) return;
+    if (nativePasteSubmit.deferSend(followUp)) {
+      deferredApprovals.current = approvalsAtSend;
+      return;
+    }
     if (usageLimitsOffered && isUsageLimitsCommand(draftMessage) && draftAttachments.length === 0) {
       if (openUsageLimits()) onChangeDraftMessage("");
       return;
@@ -813,10 +861,12 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     inFlightThreadIdsRef.current.add(threadKey);
     const stillOnSourcePage = watchShownPage();
     const flushed = await inputRef.current?.flushPendingInput();
+    const deferred = flushed && ownsActiveDraft() && nativePasteSubmit.deferSend(followUp);
+    if (deferred) deferredApprovals.current = approvalsAtSend;
     if (
       !flushed ||
       !ownsActiveDraft() ||
-      nativePasteSubmit.deferSend(followUp) ||
+      deferred ||
       appAtomRegistry.get(composerContextImportsAtom)[composerDraftKey]
     ) {
       inFlightThreadIdsRef.current.delete(threadKey);
@@ -862,7 +912,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
         )
       );
     };
-    const sent = await settlePromise(() => onSendMessage(followUp, stillSendable));
+    const sent = await settlePromise(() => onSendMessage(followUp, stillSendable, approvalsAtSend));
     inFlightThreadIdsRef.current.delete(threadKey);
     if (AsyncResult.isFailure(sent)) {
       console.error("[composer] send failed", squashAtomCommandFailure(sent));
@@ -880,6 +930,12 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
       });
     }
   };
+
+  useImperativeHandle(props.sendRef, () => ({
+    queue: () => {
+      if (canSend) void handleSend("queue");
+    },
+  }));
 
   const effortDescriptor = providerOptionDescriptors.find(
     (descriptor) => descriptor.type === "select" && isReasoningControl(descriptor),
@@ -1441,7 +1497,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                     accessibilityLabel={sendBlockedReason ?? sendLabel}
                     presentation={sendPresentation}
                     disabled={!canSend}
-                    onSend={handleSend}
+                    onSend={(followUp) => handleSend(followUp)}
                   />
                 )}
               </View>

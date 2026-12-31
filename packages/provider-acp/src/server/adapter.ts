@@ -2019,15 +2019,13 @@ function providerRequestKind(kind: string | "unknown"): ProviderRequestKind {
     case "execute":
       return "command";
     case "read":
-    case "search":
-    case "fetch":
       return "file-read";
     case "edit":
     case "delete":
     case "move":
       return "file-change";
     default:
-      return "command";
+      return "permission";
   }
 }
 
@@ -2076,17 +2074,38 @@ function isAcpPlanModeId(id: string): boolean {
   return name === "plan" || name === "architect";
 }
 
-function selectPermissionOptionId(
+const PERMISSION_OPTION_KINDS = {
+  accept: "allow_once",
+  acceptForSession: "allow_always",
+  decline: "reject_once",
+} as const;
+
+function selectPermissionOption(
   request: EffectAcpSchema.RequestPermissionRequest,
-  decision: Exclude<ProviderApprovalDecision, "cancel">,
-): string | undefined {
-  const optionIdOfKind = (kind: EffectAcpSchema.PermissionOption["kind"]) =>
-    request.options.find((option) => option.kind === kind)?.optionId;
-  if (decision === "acceptForSession") {
-    // Agents may offer only allow_once, and answering "cancelled" would stop the turn the user approved.
-    return optionIdOfKind("allow_always") ?? optionIdOfKind("allow_once");
-  }
-  return optionIdOfKind(decision === "accept" ? "allow_once" : "reject_once");
+  decision: keyof typeof PERMISSION_OPTION_KINDS,
+): EffectAcpSchema.PermissionOption | undefined {
+  return request.options.find((option) => option.kind === PERMISSION_OPTION_KINDS[decision]);
+}
+
+/** Decline is always offered: an agent with no reject_once option is answered `cancelled`. */
+function defaultApprovalOptions(
+  request: EffectAcpSchema.RequestPermissionRequest,
+): ReadonlyArray<ProviderApprovalOption> {
+  const always = selectPermissionOption(request, "acceptForSession");
+  return [
+    { decision: "decline", label: "Decline" },
+    ...(always === undefined
+      ? []
+      : [
+          {
+            decision: "acceptForSession" as const,
+            label: always.name.trim() || "Always allow this session",
+          },
+        ]),
+    ...(selectPermissionOption(request, "accept") === undefined
+      ? []
+      : [{ decision: "accept" as const, label: "Approve" }]),
+  ];
 }
 
 // Prefer allow-once; allow-always can persist beyond the session.
@@ -2094,9 +2113,8 @@ function selectAutoApprovedPermissionOption(
   request: EffectAcpSchema.RequestPermissionRequest,
 ): string | undefined {
   return (
-    selectPermissionOptionId(request, "accept") ??
-    selectPermissionOptionId(request, "acceptForSession")
-  );
+    selectPermissionOption(request, "accept") ?? selectPermissionOption(request, "acceptForSession")
+  )?.optionId;
 }
 
 const ACP_FENCE_OPEN_RE = /^[ ]{0,3}(`{3,}|~{3,})(.*)$/;
@@ -9160,6 +9178,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
         const beginApprovalRequest = Effect.fnUntraced(function* (
           context: ActiveAcpTurn,
           params: EffectAcpSchema.RequestPermissionRequest,
+          approvalOptions: ReadonlyArray<ProviderApprovalOption>,
           generation: number,
           transportRequestId: string,
         ) {
@@ -9170,7 +9189,6 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
               ? context.tools.get(params.toolCall.toolCallId)
               : undefined;
           const presentation = flavor.approvalPresentation?.(params, parsed, tracked);
-          const approvalOptions = flavor.approvalOptions?.(params);
           const nativeRequestId = params.toolCall.toolCallId;
           const requestId = yield* idAllocator.allocate.runtimeRequest({
             driver,
@@ -9246,7 +9264,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             requestId,
             requestKind,
             ...(prompt === undefined ? {} : { prompt }),
-            ...(approvalOptions === undefined ? {} : { options: approvalOptions }),
+            options: approvalOptions,
           };
           yield* Ref.update(pendingRuntimeRequests, (current) => {
             const updated = new Map(current);
@@ -9268,16 +9286,17 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             driver,
             node,
           });
+          // The item first: a request without one shows the client's default buttons.
+          yield* emitProviderEvent({
+            type: "turn_item.updated",
+            driver,
+            turnItem,
+          });
           yield* emitProviderEvent({
             type: "runtime_request.updated",
             driver,
             threadId: context.input.threadId,
             runtimeRequest,
-          });
-          yield* emitProviderEvent({
-            type: "turn_item.updated",
-            driver,
-            turnItem,
           });
           return {
             context,
@@ -10266,6 +10285,8 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                 flavor.answerablePermissionOptions === undefined
                   ? params
                   : { ...params, options: flavor.answerablePermissionOptions(params) };
+              const offeredOptions =
+                flavor.approvalOptions?.(params) ?? defaultApprovalOptions(answerableParams);
               const dispositionFor = (
                 policy: ProviderAdapter.ProviderAdapterRuntimePolicy,
                 request: EffectAcpSchema.RequestPermissionRequest,
@@ -10327,7 +10348,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                   }
                   if (disposition === "deny") {
                     ownTempFiles.refuseEdit(params.toolCall.toolCallId);
-                    const optionId = selectPermissionOptionId(answerableParams, "decline");
+                    const optionId = selectPermissionOption(answerableParams, "decline")?.optionId;
                     return {
                       _tag: "Immediate" as const,
                       response:
@@ -10345,6 +10366,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                     pending: yield* beginApprovalRequest(
                       approvalContext,
                       params,
+                      offeredOptions,
                       handlerGeneration,
                       transportRequestId,
                     ),
@@ -10392,16 +10414,14 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                   ).pipe(Effect.asVoid),
                 ),
               );
-              // A card that never offered "this session" (Kiro's, whose
-              // allow_always saves a workspace rule) cannot be answered with
-              // it by a stale client or a hand-made respond call.
-              const offeredOptions = flavor.approvalOptions?.(params);
+              // Older clients and hand-made calls can send an approval the card never offered.
               const decision =
-                answered === "acceptForSession" &&
-                offeredOptions !== undefined &&
-                !offeredOptions.some((option) => option.decision === "acceptForSession")
-                  ? "accept"
-                  : answered;
+                (answered === "accept" || answered === "acceptForSession") &&
+                offeredOptions.some((option) => option.decision === answered)
+                  ? answered
+                  : answered === "cancel"
+                    ? "cancel"
+                    : "decline";
               if (decision === "accept" || decision === "acceptForSession") {
                 clientPolicyGrants.recordApproval({
                   toolKind: parsedPermission.kind,
@@ -10415,7 +10435,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                 if (decision === "cancel") {
                   return { outcome: { outcome: "cancelled" } } as const;
                 }
-                const optionId = selectPermissionOptionId(answerableParams, decision);
+                const optionId = selectPermissionOption(answerableParams, decision)?.optionId;
                 return optionId === undefined
                   ? ({ outcome: { outcome: "cancelled" } } as const)
                   : ({ outcome: { outcome: "selected", optionId } } as const);

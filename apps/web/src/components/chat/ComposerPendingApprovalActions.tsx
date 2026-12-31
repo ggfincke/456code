@@ -1,19 +1,22 @@
+import {
+  type ApprovalChoice,
+  groupApprovalOptions,
+} from "@456code/client-runtime/state/approval-actions";
 import { AuthSettingsWriteScope } from "@456code/contracts/auth";
 import type { EnvironmentId, RuntimeRequestId } from "@456code/contracts/baseSchemas";
 import type {
   ProviderApprovalDecision,
   ProviderApprovalOption,
 } from "@456code/contracts/providerPolicy";
-import { PROJECT_APPROVAL_LABEL } from "@456code/client-runtime/state/thread-requests";
-import { msg, useGT, useMessages } from "gt-react";
-import { memo } from "react";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { useGT, useMessages } from "gt-react";
 import { EllipsisIcon, TriangleAlertIcon } from "lucide-react";
+import { memo, useRef, useState, type KeyboardEvent, type MouseEvent, type RefObject } from "react";
+import { useEnvironmentScope } from "../../state/session";
 import { Button } from "../ui/button";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
-import { composerFloatingLayerProps } from "./composerEventScope";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
-import type { Unresolved } from "~/i18n/messages";
-import { useEnvironmentScope } from "../../state/session";
+import { composerFloatingLayerProps } from "./composerEventScope";
 
 interface ComposerPendingApprovalActionsProps {
   environmentId: EnvironmentId;
@@ -22,27 +25,25 @@ interface ComposerPendingApprovalActionsProps {
   canRespond: boolean;
   disabled?: boolean;
   options?: ReadonlyArray<ProviderApprovalOption> | undefined;
+  /** The card, which takes the focus an answered button loses. Without it focus is left alone. */
+  focusAfterAnswer?: RefObject<HTMLElement | null>;
   onRespondToApproval: (
     requestId: RuntimeRequestId,
     decision: ProviderApprovalDecision,
   ) => Promise<unknown>;
 }
 
-export const DEFAULT_APPROVAL_OPTIONS = [
-  {
-    decision: "cancel",
-    label: msg({ context: "verb, response to an approval request" })`Cancel`,
-  },
-  {
-    decision: "decline",
-    label: msg({ context: "verb, response to an approval request" })`Decline`,
-  },
-  { decision: "acceptForSession", label: msg("Always allow this session") },
-  {
-    decision: "accept",
-    label: msg({ context: "verb, response to an approval request" })`Approve`,
-  },
-] satisfies ReadonlyArray<Unresolved<ProviderApprovalOption>>;
+// A double-click's second press can land on the next request's button and must not focus it.
+const ignoreSecondPress = (event: MouseEvent) => {
+  if (event.detail > 1) event.preventDefault();
+};
+
+// A held Enter clicks again on every repeat, which could answer the next request too.
+const ignoreHeldKey = (event: KeyboardEvent) => {
+  if (!event.repeat || (event.key !== "Enter" && event.key !== " ")) return;
+  event.preventDefault();
+  event.stopPropagation();
+};
 
 export const ComposerPendingApprovalActions = memo(function ComposerPendingApprovalActions({
   environmentId,
@@ -50,90 +51,99 @@ export const ComposerPendingApprovalActions = memo(function ComposerPendingAppro
   isResponding,
   canRespond,
   disabled = false,
-  options: providerOptions,
+  options,
+  focusAfterAnswer,
   onRespondToApproval,
 }: ComposerPendingApprovalActionsProps) {
   const gt = useGT();
   const m = useMessages();
-  const canRememberApproval = useEnvironmentScope(environmentId, AuthSettingsWriteScope);
-  // Provider options carry server-authored labels; only the built-in defaults are translated.
-  const options: ReadonlyArray<ProviderApprovalOption> =
-    providerOptions ??
-    DEFAULT_APPROVAL_OPTIONS.map((option) => ({ ...option, label: m(option.label) }));
-  const primaryOptions = options.filter(
-    (option) => option.decision === "decline" || option.decision === "accept",
-  );
-  const moreOptions = options.filter(
-    (option) =>
-      option.decision !== "decline" &&
-      option.decision !== "accept" &&
-      (option.scope !== "project" || canRememberApproval),
-  );
+  const canRemember = useEnvironmentScope(environmentId, AuthSettingsWriteScope);
+  const { decline, approve, more } = groupApprovalOptions(options, canRemember, m);
+  // Set before the first await, so a second event in the same frame can't send another answer.
+  const sentRequestId = useRef<RuntimeRequestId | null>(null);
+  const [answeredRequestId, setAnsweredRequestId] = useState<RuntimeRequestId | null>(null);
+  const off = disabled || isResponding || !canRespond || answeredRequestId === requestId;
+
+  const respond = async (decision: ProviderApprovalDecision, fromMenu: boolean) => {
+    if (off || sentRequestId.current === requestId) return;
+    sentRequestId.current = requestId;
+    const card = focusAfterAnswer?.current;
+    if (card && (fromMenu || card.contains(card.ownerDocument.activeElement))) {
+      card.focus({ preventScroll: true });
+    }
+    const result = await onRespondToApproval(requestId, decision);
+    if (AsyncResult.isAsyncResult(result) && AsyncResult.isSuccess(result)) {
+      setAnsweredRequestId(requestId);
+    } else if (sentRequestId.current === requestId) {
+      sentRequestId.current = null;
+    }
+  };
+  const answerProps = (choice: ApprovalChoice, fromMenu: boolean) => ({
+    disabled: off,
+    "aria-description": choice.warning,
+    onClick: (event: MouseEvent) => {
+      if (event.detail > 1) return;
+      void respond(choice.decision, fromMenu);
+    },
+  });
+  const answerButton = (choice: ApprovalChoice, variant: "default" | "outline") => {
+    const button = (
+      <Button
+        key={choice.decision}
+        {...answerProps(choice, false)}
+        onMouseDown={ignoreSecondPress}
+        onKeyDown={ignoreHeldKey}
+        size="sm-multiline"
+        variant={variant}
+      >
+        {choice.warning ? <TriangleAlertIcon className="size-3 shrink-0" /> : null}
+        <span className="min-w-0 wrap-anywhere">{choice.label}</span>
+      </Button>
+    );
+    return choice.warning ? (
+      <SharedTooltipTrigger key={choice.decision} render={button} label={choice.warning} />
+    ) : (
+      button
+    );
+  };
 
   return (
     <>
-      {primaryOptions.map((option) => {
-        const buttonProps = {
-          disabled: disabled || isResponding || !canRespond,
-          "aria-description": option.warning,
-          onClick: () => {
-            if (!disabled && !isResponding && canRespond) {
-              void onRespondToApproval(requestId, option.decision);
-            }
-          },
-        };
-        const content = (
-          <>
-            {option.warning ? <TriangleAlertIcon className="size-3 shrink-0" /> : null}
-            <span>{option.label}</span>
-          </>
-        );
-        const button = (
-          <Button
-            key={option.decision}
-            {...buttonProps}
-            size="sm-multiline"
-            variant={option.decision === "accept" ? "default" : "outline"}
-          >
-            {content}
-          </Button>
-        );
-        return option.warning ? (
-          <SharedTooltipTrigger key={option.decision} render={button} label={option.warning} />
-        ) : (
-          button
-        );
-      })}
-      {moreOptions.length > 0 ? (
+      {decline ? answerButton(decline, "outline") : null}
+      {approve ? answerButton(approve, "default") : null}
+      {more.length > 0 ? (
         <Menu>
           <MenuTrigger
-            disabled={disabled || isResponding || !canRespond}
+            disabled={off}
+            onKeyDown={ignoreHeldKey}
             render={
               <Button size="icon-sm" variant="outline" aria-label={gt`More approval options`} />
             }
           >
             <EllipsisIcon />
           </MenuTrigger>
-          <MenuPopup {...composerFloatingLayerProps} side="top" align="end" width="content">
-            {moreOptions.map((option) => {
+          <MenuPopup
+            {...composerFloatingLayerProps}
+            side="top"
+            align="end"
+            width="content"
+            onKeyDownCapture={ignoreHeldKey}
+            // After an answer the card already has the focus.
+            finalFocus={() => !(focusAfterAnswer && sentRequestId.current === requestId)}
+          >
+            {more.map((choice) => {
               const item = (
                 <MenuItem
-                  key={option.decision}
-                  disabled={disabled || isResponding || !canRespond}
-                  aria-description={option.warning}
-                  onClick={() => {
-                    if (!disabled && !isResponding && canRespond)
-                      void onRespondToApproval(requestId, option.decision);
-                  }}
+                  key={choice.decision}
+                  {...answerProps(choice, true)}
+                  className="pointer-coarse:min-h-11"
                 >
-                  {option.warning ? <TriangleAlertIcon className="size-3 text-warning" /> : null}
-                  <span className="min-w-0 whitespace-normal wrap-break-word">
-                    {option.scope === "project" ? m(PROJECT_APPROVAL_LABEL) : option.label}
-                  </span>
+                  {choice.warning ? <TriangleAlertIcon className="size-3 text-warning" /> : null}
+                  <span className="min-w-0 whitespace-normal wrap-break-word">{choice.label}</span>
                 </MenuItem>
               );
-              return option.warning ? (
-                <SharedTooltipTrigger key={option.decision} render={item} label={option.warning} />
+              return choice.warning ? (
+                <SharedTooltipTrigger key={choice.decision} render={item} label={choice.warning} />
               ) : (
                 item
               );

@@ -98,6 +98,21 @@ uses the other action, or `Cmd+Shift+Return`
 when Return inserts a new line. The button only offers
 Steer when the running agent supports it.
 
+### Send while an approval is waiting
+
+The approval card says what sending a message will do before you send it:
+
+- **Most agents**: Steering declines every request that is waiting.
+- **Claude and GitHub Copilot**: Steering declines the request on screen and gives the agent your
+  message as the reason. Other requests keep waiting. The message can only contain text, so remove
+  attachments first.
+- **Queued messages**: Every request keeps waiting, and the message sends after you answer and the
+  turn finishes. Choose **Queue it instead** on the card to queue a message you were about to steer.
+  Agents that can't be steered, such as Coral, always queue.
+
+If a new request arrives while your message is sending, the message goes back to the composer so you
+can look at the request first.
+
 ## Queue messages offline on mobile
 
 Mobile keeps local copies of draft attachments, so you can preview them and queue

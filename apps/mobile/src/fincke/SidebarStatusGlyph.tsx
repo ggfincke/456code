@@ -4,11 +4,12 @@
 import { View } from "react-native";
 import Svg, { Circle, Path } from "react-native-svg";
 
+import { SymbolView } from "../components/ui/AppSymbol";
 import type { MobileThemeVariables } from "../lib/mobileTheme";
 import type { ThreadListStatus } from "../features/threads/threadList";
 
 export type SidebarStatusTone = Exclude<ThreadListStatus, "ready"> | "done";
-type SidebarGlyphKind = "working" | "attention" | "failed" | "dot";
+type SidebarGlyphKind = "working" | "symbol" | "failed" | "dot";
 
 export interface SidebarStatus {
   readonly tone: SidebarStatusTone;
@@ -121,7 +122,7 @@ function glyphKind(tone: SidebarStatusTone): SidebarGlyphKind {
     case "approval":
     case "input":
     case "action":
-      return "attention";
+      return "symbol";
     case "limited":
     case "failed":
       return "failed";
@@ -133,13 +134,21 @@ function glyphKind(tone: SidebarStatusTone): SidebarGlyphKind {
   }
 }
 
+// the same symbols the full-width rows use
+const ATTENTION_SYMBOL = {
+  approval: "exclamationmark.shield.fill",
+  input: "questionmark.circle.fill",
+  action: "person.crop.circle.badge.exclamationmark.fill",
+} as const;
+
 // the working ring is a fixed arc on purpose: a spinning ring per running
 // thread would repaint the sidebar every frame
 export function SidebarStatusGlyph(props: {
   readonly status: SidebarStatus;
   readonly color: string;
 }) {
-  const kind = glyphKind(props.status.tone);
+  const { tone } = props.status;
+  const kind = glyphKind(tone);
   return (
     <View
       accessible
@@ -148,6 +157,13 @@ export function SidebarStatusGlyph(props: {
     >
       {kind === "dot" ? (
         <View className="size-1.5 rounded-full" style={{ backgroundColor: props.color }} />
+      ) : tone === "approval" || tone === "input" || tone === "action" ? (
+        <SymbolView
+          name={ATTENTION_SYMBOL[tone]}
+          size={13}
+          tintColor={props.color}
+          type="monochrome"
+        />
       ) : (
         <Svg width={13} height={13} viewBox="0 0 16 16" fill="none">
           {kind === "working" ? (
@@ -166,12 +182,6 @@ export function SidebarStatusGlyph(props: {
                 strokeWidth={2}
                 strokeLinecap="round"
               />
-            </>
-          ) : kind === "attention" ? (
-            <>
-              <Circle cx={8} cy={8} r={6} fill={props.color} fillOpacity={0.15} />
-              <Path d="M8 4.8v3.6" stroke={props.color} strokeWidth={1.8} strokeLinecap="round" />
-              <Circle cx={8} cy={11} r={1} fill={props.color} />
             </>
           ) : (
             <>

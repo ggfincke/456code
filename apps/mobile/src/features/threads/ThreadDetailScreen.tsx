@@ -6,7 +6,25 @@ import { FanOutApprovals } from "../../fincke/FanOutLaunchCard";
 import { ChildThreadApprovals } from "./ChildThreadApprovals";
 import { useFormattingLocale } from "../../i18n/formattingLocale";
 import { errorDisplayMessage } from "@456code/client-runtime/errors";
-import { FORK_UNAVAILABLE } from "@456code/client-runtime/state/composer-dispatch";
+import { parseFastModeCommand, resolveFastModeCommand } from "@456code/client-runtime/fast-mode";
+import { hasProviderUsageLimits, isUsageLimitsCommand } from "@456code/shared/usageLimits";
+import { buildModelOptions, serverConfigForCwd } from "../../lib/modelOptions";
+import { resolveProviderOptionDescriptors } from "../../lib/providerOptions";
+import { readThreadIsCurrent, useThreadIsCurrent } from "../../state/thread-freshness";
+import { useThreadSelection } from "../../state/use-thread-selection";
+import {
+  approvalArrivedSince,
+  approvalSendEffect,
+  approvalSendLine,
+  type ApprovalSendEffect,
+} from "@456code/client-runtime/state/approval-actions";
+import {
+  commandWaitsForTurn,
+  composerRunsDraftLocally,
+  FORK_UNAVAILABLE,
+} from "@456code/client-runtime/state/composer-dispatch";
+import { isCoralSelection } from "../../state/coral-send";
+import { sendQueuesBehindTurn } from "./composerSendPresentation";
 import { watchShownPage } from "./threadForkNavigation";
 import { useForkFromRun } from "./useForkFromRun";
 import { useOpenThreadInspector } from "./thread-inspector-navigation";
@@ -173,6 +191,8 @@ import {
   getComposerDraftSnapshot,
   setFreshSessionPending,
   insertComposerCitation,
+  useComposerDraft,
+  type ComposerDraft,
 } from "../../state/use-composer-drafts";
 import type { AttachPreviewFile } from "../../lib/mediaActionsSource";
 import type { ComposerMediaSource } from "../../lib/composerImages";
@@ -197,6 +217,7 @@ import {
 } from "@456code/client-runtime/thread-message-jump";
 import {
   clearThreadComposerError,
+  setThreadComposerError,
   threadComposerErrorsAtom,
 } from "../../state/thread-composer-error";
 import {
@@ -260,6 +281,8 @@ import { useComposerBottomInset } from "../../components/ComposerSurface";
 import {
   COMPOSER_COLLAPSED_CHROME,
   ThreadComposer,
+  type ApprovalsAtSend,
+  type ComposerSendHandle,
   type ThreadComposerProps,
 } from "./ThreadComposer";
 import { ComposerPopoverHost } from "./ComposerPopoverHost";
@@ -402,6 +425,41 @@ export interface ThreadDetailScreenProps {
 // iOS questions overlay the controls; Android questions stack with child approvals.
 const ComposerPanels = Platform.OS === "android" ? Animated.ScrollView : Animated.View;
 
+/** Reads the draft here, so typing re-renders the card and not the thread body. */
+function ComposerApprovalCard({
+  draftKey,
+  canSend,
+  effectOf,
+  runsInApp,
+  onQueueInstead,
+  ...card
+}: Omit<ComponentProps<typeof PendingApprovalCard>, "sendLine"> & {
+  readonly draftKey: string;
+  readonly canSend: boolean;
+  readonly effectOf: (message: ComposerDraft) => ApprovalSendEffect;
+  /** Whether the draft is a command the app runs itself, so nothing would be sent. */
+  readonly runsInApp: (message: ComposerDraft, queues: boolean) => boolean;
+}) {
+  const m = useMessages();
+  const draft = useComposerDraft(draftKey);
+  const { selectedThreadDetailRef } = useThreadSelection();
+  const current = useThreadIsCurrent(selectedThreadDetailRef);
+  const effect = effectOf(draft);
+  const queues = effect.kind === "queue";
+  // Out of date only a queued message is taken; a send that answers the request is refused.
+  const sendLine =
+    canSend && !runsInApp(draft, queues) && (current || queues)
+      ? approvalSendLine(effect, draft.text.trim().length > 0 || draft.attachments.length > 0, m)
+      : null;
+  return (
+    <PendingApprovalCard
+      {...card}
+      sendLine={sendLine}
+      onQueueInstead={runsInApp(draft, true) ? null : onQueueInstead}
+    />
+  );
+}
+
 // A child, so focus and app state changes do not re-render the thread body.
 // The native stack keeps covered screens mounted, so gate on focus too.
 function ThreadViewEffects(props: { readonly threadRef: ScopedThreadRef | null }) {
@@ -435,6 +493,14 @@ function ColumnWidth(props: { readonly width: number | null; readonly children: 
 const USAGE_LIMITS_PANEL_GAP = 12;
 const FEED_END_GAP = 12;
 const USAGE_LIMITS_PANEL_MIN_HEIGHT = 44;
+const QUESTION_BAR_HEIGHT = 44;
+const QUESTION_MIN_HEIGHT = 160;
+/** The gap between the two cards, and the one under the header. */
+const REQUEST_CARD_GAPS = 24;
+const APPROVAL_SEND_NOTICE = "approval-send";
+const NO_MESSAGE = { text: "", attachments: [] };
+// The phone has no typing guard: every waiting request is on the card.
+const NO_HELD_REQUESTS: ReadonlySet<string> = new Set();
 
 const USER_INPUT_TOGGLE_TIMING = {
   duration: USER_INPUT_TOGGLE_DURATION_MS,
@@ -1273,6 +1339,24 @@ function ThreadDetailBody(
     readonly collapsed: boolean;
   } | null>(null);
   const activeUserInputRequestId = props.activePendingUserInput?.requestId ?? null;
+  // Once the shown request is answered, the one that takes its place shows.
+  const approvals = props.activePendingApprovals;
+  const [shownRequest, setShownRequest] = useState<{
+    readonly requestId: RuntimeRequestId;
+    readonly index: number;
+  } | null>(null);
+  const keptIndex = approvals.findIndex((entry) => entry.requestId === shownRequest?.requestId);
+  const shownIndex =
+    keptIndex >= 0
+      ? keptIndex
+      : Math.max(0, Math.min(shownRequest?.index ?? 0, approvals.length - 1));
+  const shownApproval = approvals[shownIndex] ?? null;
+  if (
+    shownApproval !== null &&
+    (shownRequest?.requestId !== shownApproval.requestId || shownRequest.index !== shownIndex)
+  ) {
+    setShownRequest({ requestId: shownApproval.requestId, index: shownIndex });
+  }
   const questionInFlow = Platform.OS === "android" && activeUserInputRequestId !== null;
   const composerSlotHidden =
     activeUserInputRequestId !== null ||
@@ -1416,20 +1500,27 @@ function ThreadDetailBody(
         (questionInFlow && showFloatingStatus ? FLOATING_WORKING_CONTROL_COVERAGE : 0),
     }),
   );
+  const requestsShareRoom =
+    activeUserInputRequestId !== null && props.activePendingApprovals.length > 0;
+  const questionMaxHeight = useDerivedValue(() =>
+    requestsShareRoom
+      ? Math.min(
+          pendingUserInputMaxHeight.value,
+          Math.max(
+            QUESTION_MIN_HEIGHT,
+            (screenAreaHeight -
+              (keyboardStickyEnabled ? Math.max(0, -keyboardTranslation.value) : 0) -
+              navigationHeaderHeight -
+              composerBottomInset) /
+              2,
+          ),
+        )
+      : pendingUserInputMaxHeight.value,
+  );
   // A question pads itself clear of the bottom inset, below the card's own height limit.
   const questionBottomInset = activeUserInputRequestId !== null ? composerBottomInset : 0;
   const composerPanelsHeightStyle = useAnimatedStyle(() => ({
     maxHeight: pendingUserInputMaxHeight.value + questionBottomInset,
-    flexGrow: 0,
-  }));
-  // Questions overlay the composer on iOS; an approval sits above it, so it gives up its height.
-  const approvalHeightStyle = useAnimatedStyle(() => ({
-    maxHeight: derivePendingUserInputMaxHeight({
-      windowHeight: screenAreaHeight,
-      keyboardHeight: keyboardStickyEnabled ? -keyboardTranslation.value : 0,
-      navigationHeaderHeight,
-      composerOverlapHeight,
-    }),
     flexGrow: 0,
   }));
   // The usage panel stacks with the composer and any approval card, so it gets
@@ -1489,6 +1580,36 @@ function ThreadDetailBody(
   // The control already sits above every panel row, so it lifts only by how far the iOS card rises past the top of the panels.
   const userInputPanelsTop = useSharedValue(0);
   const userInputCardTop = useSharedValue(0);
+  // An open question card rises over what is above it, so a waiting approval makes room for it
+  // and takes what the question leaves. Without a question it gives up the composer's height.
+  const questionRise = useDerivedValue(() =>
+    requestsShareRoom ? userInputCardProgress.value * userInputCardCoverage.value : 0,
+  );
+  const approvalMaxHeight = useDerivedValue(() => {
+    const keyboardHeight = keyboardStickyEnabled ? Math.max(0, -keyboardTranslation.value) : 0;
+    return requestsShareRoom
+      ? Math.max(
+          0,
+          screenAreaHeight -
+            keyboardHeight -
+            navigationHeaderHeight -
+            composerBottomInset -
+            QUESTION_BAR_HEIGHT -
+            REQUEST_CARD_GAPS -
+            questionRise.value,
+        )
+      : derivePendingUserInputMaxHeight({
+          windowHeight: screenAreaHeight,
+          keyboardHeight,
+          navigationHeaderHeight,
+          composerOverlapHeight,
+        });
+  });
+  const approvalHeightStyle = useAnimatedStyle(() => ({
+    maxHeight: approvalMaxHeight.value,
+    marginBottom: questionRise.value,
+    flexGrow: 0,
+  }));
   const composerPopoverHeight = useSharedValue(0);
   const { freeze, scrollMessageToEnd } = useKeyboardScrollToEnd({ listRef });
   const reduceMotion = useReducedMotion();
@@ -1498,6 +1619,8 @@ function ThreadDetailBody(
     [floatingCoverageTarget],
   );
   const userInputCoverageApplies = Platform.OS === "ios" && activeUserInputRequestId !== null;
+  // Beside an approval the rise is already part of the measured overlay.
+  const userInputInsetApplies = userInputCoverageApplies && !requestsShareRoom;
   const questionStatusSpace = useAnimatedStyle(() => ({ height: floatingControlCoverage.value }));
   const combinedContentInsetEndAdjustment = useSharedValue(estimatedOverlayHeight);
   useAnimatedReaction(
@@ -1507,13 +1630,11 @@ function ThreadDetailBody(
         : contentInsetEndAdjustment.value +
           // The feed's last row keeps a gap above the composer; the status row grows from it.
           Math.max(FEED_END_GAP, floatingControlCoverage.value) +
-          (userInputCoverageApplies
-            ? userInputInsetProgress.value * userInputCardCoverage.value
-            : 0),
+          (userInputInsetApplies ? userInputInsetProgress.value * userInputCardCoverage.value : 0),
     (value) => {
       combinedContentInsetEndAdjustment.set(value);
     },
-    [questionInFlow, userInputCoverageApplies],
+    [questionInFlow, userInputInsetApplies],
   );
   const composerPopoverLift = useDerivedValue(() =>
     withTiming(
@@ -1628,9 +1749,82 @@ function ThreadDetailBody(
       : (appAtomRegistry.get(
           environmentThreadDetails.pendingRequestsAtom(props.selectedThreadDetailRef),
         )?.approvals ?? []);
+  const settingUp = [props.activityRun?.status, props.selectedThread.runtime?.status].some(
+    (status) => status === "preparing" || status === "starting",
+  );
+  const coral = isCoralSelection(props.serverConfig, props.selectedThread.modelSelection);
+  const sendQueues = (
+    action: ActiveTurnComposerAction,
+    message: Parameters<typeof commandWaitsForTurn>[0],
+  ) =>
+    (props.activeThreadBusy && commandWaitsForTurn(message)) ||
+    sendQueuesBehindTurn({
+      running: props.activeThreadBusy,
+      settingUp,
+      coral,
+      canSteer: props.canSteerActiveTurn,
+      action,
+    });
+  // A question hides the composer, so nothing can be sent.
+  const answersOnScreen = shownApproval !== null && props.activePendingUserInput === null;
+  // A plain send redirects the waiting turn instead of queueing behind it.
+  const followUpBehavior = answersOnScreen ? "steer" : props.followUpBehavior;
+  const approvalsNow: ApprovalsAtSend = {
+    approvals,
+    shownRequestId: shownApproval?.requestId ?? null,
+  };
+  const approvalEffectOf = (queues: boolean, hasAttachments: boolean, waiting = approvalsNow) =>
+    approvalSendEffect({
+      approvals: props.activePendingUserInput === null ? waiting.approvals : [],
+      heldRequestIds: NO_HELD_REQUESTS,
+      shownRequestId: waiting.shownRequestId,
+      queues,
+      hasAttachments,
+    });
+  const plainSendEffect = approvalEffectOf(sendQueues(followUpBehavior, NO_MESSAGE), false).kind;
+  const runsInApp = (message: ComposerDraft, queues: boolean) => {
+    const text = message.text.trim();
+    const holdsOnlyText = message.attachments.length === 0;
+    const selection = props.selectedThread.modelSelection;
+    const fastMode = holdsOnlyText ? parseFastModeCommand(text) : null;
+    if (fastMode !== null) {
+      const model = buildModelOptions(
+        serverConfigForCwd(props.serverConfig, props.threadCwd ?? props.projectWorkspaceRoot),
+        selection,
+        undefined,
+        props.selectedThread.projectId,
+      ).find(
+        (option) =>
+          option.selection.instanceId === selection.instanceId &&
+          option.selection.model === selection.model,
+      );
+      const descriptors = resolveProviderOptionDescriptors({
+        capabilities: model?.capabilities,
+        selections: selection.options,
+      });
+      if (resolveFastModeCommand(descriptors, fastMode) !== null) return true;
+    }
+    const providers = props.serverConfig?.providers ?? [];
+    const driver = providers.find((entry) => entry.instanceId === selection.instanceId)?.driver;
+    return composerRunsDraftLocally({
+      text,
+      holdsOnlyText,
+      // A message that answers a request is that answer, whatever command it reads like.
+      sideChat: queues,
+      crossCheck: queues,
+      freshSession: queues,
+      fork: queues,
+      usageLimits:
+        isUsageLimitsCommand(text) &&
+        driver !== undefined &&
+        hasProviderUsageLimits(driver, providers, props.serverConfig?.usageLimitSources ?? []),
+    });
+  };
+  const composerSendRef = useRef<ComposerSendHandle>(null);
   const handleSendMessage = async (
     followUp?: ActiveTurnComposerAction,
     stillSendable?: () => boolean,
+    approvalsAtSend = approvalsNow,
   ) => {
     const scope = threadScope.current.signal;
     const targetThreadKey = selectedThreadKey;
@@ -1646,44 +1840,98 @@ function ThreadDetailBody(
                 environmentThreadDetails.quietVisibleTurnItemsAtom(props.selectedThreadDetailRef),
               )
               .some(({ item }) => item.type === "user_message"));
+    const draft = getComposerDraftSnapshot(selectedThreadKey);
+    const queues = sendQueues(followUp ?? followUpBehavior, draft);
+    // Settled on what was on the card when Send was pressed: a request answered during a paste
+    // must not turn feedback for it into declining another.
+    const effect = approvalEffectOf(
+      queues,
+      draft.attachments.length > 0 || draft.context !== undefined,
+      approvalsAtSend,
+    );
+    const mayAnswer =
+      !props.draftMode && props.queuedRunEdit === null && props.activePendingUserInput === null;
+    const idsAtSend = approvalsAtSend.approvals.map((approval) => approval.requestId);
+    const approvalArrived = () =>
+      !queues && approvalArrivedSince(currentPendingApprovals(), idsAtSend);
+    const stillPending = (requestId: RuntimeRequestId) =>
+      currentPendingApprovals().some((approval) => approval.requestId === requestId);
+    const refuse = (message: string) => {
+      setThreadComposerError(selectedThreadKey, message, APPROVAL_SEND_NOTICE);
+      return false as const;
+    };
+    const arrivedNotice = gt`Another approval arrived, so your message wasn't sent. Send again when it's ready.`;
+    clearThreadComposerError(selectedThreadKey, APPROVAL_SEND_NOTICE);
+    if (mayAnswer && approvalArrived()) {
+      refuse(arrivedNotice);
+      return null;
+    }
     // Runs only once the send path has validated the draft and is about to deliver it, so an
     // empty submit or a queued-message edit leaves approvals alone.
-    const approvalsToDecline = props.activePendingApprovals;
-    const declineBeforeDispatch =
-      approvalsToDecline.length > 0 && props.activePendingUserInput === null
+    const answerBeforeDispatch =
+      mayAnswer && (effect.kind === "decline" || effect.kind === "feedback")
         ? async (text: string, hasAttachmentsOrContext: boolean) => {
-            if (scope.aborted || stillSendable?.() === false || props.respondingApprovalId !== null)
-              return false;
-            const feedbackTarget = approvalsToDecline[0];
-            if (feedbackTarget?.supportsFeedback) {
-              if (hasAttachmentsOrContext) {
-                Dialog.alert(
-                  gt`Approval feedback`,
-                  gt`Send approval feedback without attachments or added context.`,
-                );
-                return false;
-              }
-              return (await sendApprovalFeedback(feedbackTarget, text, props.onRespondToApproval))
-                ? ("responded" as const)
+            if (scope.aborted) return false;
+            if (stillSendable?.() === false) {
+              return refuse(gt`Your message changed, so it wasn't sent.`);
+            }
+            if (props.connectionStateLabel !== "connected") {
+              return refuse(
+                props.environmentLabel === null
+                  ? gt`Not connected to the agent's computer. Your message wasn't sent. Send it again once it reconnects.`
+                  : gt`Not connected to ${{ host: props.environmentLabel }}. Your message wasn't sent. Send it again once it reconnects.`,
+              );
+            }
+            // The card's buttons are off for the same reason.
+            if (
+              props.selectedThreadDetailRef === null ||
+              !readThreadIsCurrent(props.selectedThreadDetailRef)
+            ) {
+              return refuse(
+                gt`This thread isn't up to date yet, so your message wasn't sent. Send it again in a moment.`,
+              );
+            }
+            if (props.respondingApprovalId !== null) {
+              return refuse(
+                gt`An approval is already being answered, so your message wasn't sent. Send again when it's ready.`,
+              );
+            }
+            if (effect.kind === "feedback" && (effect.blocked || hasAttachmentsOrContext)) {
+              return refuse(gt`Send approval feedback without attachments or added context.`);
+            }
+            if (effect.kind === "feedback" && !stillPending(effect.target.requestId)) {
+              return refuse(gt`This request was already answered, so your message wasn't sent.`);
+            }
+            const answered =
+              effect.kind === "feedback"
+                ? await sendApprovalFeedback(effect.target, text, props.onRespondToApproval)
+                : await declinePendingApprovals(
+                    effect.approvals.filter((approval) => stillPending(approval.requestId)),
+                    props.onRespondToApproval,
+                  );
+            if (!answered) {
+              // The answer itself usually left the reason there.
+              return appAtomRegistry.get(threadComposerErrorsAtom)[selectedThreadKey] === undefined
+                ? refuse(gt`A waiting request couldn't be declined, so your message wasn't sent.`)
                 : false;
             }
-            return (
-              props.respondingApprovalId === null &&
-              (await declinePendingApprovals(approvalsToDecline, props.onRespondToApproval)) &&
-              !scope.aborted &&
-              // A draft edited or pasted into during the decline isn't what the user sent.
-              stillSendable?.() !== false &&
-              // An approval that arrived during the decline would block the redirect; the draft
-              // stays so the next send declines it too.
-              !currentPendingApprovals().some(
-                (approval) =>
-                  !approvalsToDecline.some((declined) => declined.requestId === approval.requestId),
-              )
-            );
+            if (effect.kind === "feedback") return "responded" as const;
+            if (scope.aborted) return false;
+            if (stillSendable?.() === false) {
+              return refuse(gt`Approval declined. Your message changed, so it wasn't sent.`);
+            }
+            // It would block the redirect. The draft stays, so the next send declines it too.
+            return approvalArrived() ? refuse(arrivedNotice) : true;
           }
         : undefined;
+    const sendAction =
+      answerBeforeDispatch !== undefined
+        ? undefined
+        : mayAnswer && effect.kind === "queue"
+          ? "queue"
+          : followUp;
     let dismissingKeyboard = false;
-    const messageId = await props.onSendMessage(followUp, declineBeforeDispatch, () => {
+    const messageId = await props.onSendMessage(sendAction, answerBeforeDispatch, () => {
       if (
         scope.aborted ||
         Platform.OS !== "ios" ||
@@ -2195,7 +2443,8 @@ function ThreadDetailBody(
                         policy={props.serverConfig?.managedPolicy}
                       />
                     ) : null}
-                    {composerError !== null ? (
+                    {/* A card fills the room above the keyboard, so it shows the error itself. */}
+                    {composerError !== null && shownApproval === null ? (
                       <Animated.View
                         className="shrink-0"
                         entering={FadeInDown.duration(180)}
@@ -2236,7 +2485,7 @@ function ThreadDetailBody(
                         />
                       </Animated.View>
                     ) : null}
-                    {props.activePendingApproval || props.activePendingUserInput ? (
+                    {shownApproval || props.activePendingUserInput ? (
                       <Animated.View
                         className="shrink-0 gap-3 px-4 pb-3"
                         style={
@@ -2252,19 +2501,61 @@ function ThreadDetailBody(
                         entering={FadeInDown.duration(220)}
                         exiting={FadeOut.duration(140)}
                       >
-                        {props.activePendingApproval ? (
+                        {shownApproval ? (
                           <Animated.ScrollView
-                            key={props.activePendingApproval.requestId}
+                            key={shownApproval.requestId}
                             style={approvalHeightStyle}
                             keyboardShouldPersistTaps="handled"
                             nestedScrollEnabled
                           >
-                            <PendingApprovalCard
+                            <ComposerApprovalCard
                               environmentId={props.environmentId}
                               canOperateThread={props.canOperateThread}
-                              approval={props.activePendingApproval}
+                              approval={shownApproval}
+                              hostLabel={props.environmentLabel}
+                              threadFolder={props.threadCwd ?? props.projectWorkspaceRoot}
+                              pager={
+                                approvals.length > 1
+                                  ? {
+                                      index: shownIndex,
+                                      count: approvals.length,
+                                      onShow: (index) => {
+                                        const next = approvals[index];
+                                        if (next)
+                                          setShownRequest({ requestId: next.requestId, index });
+                                      },
+                                    }
+                                  : undefined
+                              }
                               respondingApprovalId={props.respondingApprovalId}
                               onRespond={props.onRespondToApproval}
+                              maxHeight={approvalMaxHeight}
+                              error={
+                                composerError === null
+                                  ? null
+                                  : {
+                                      message: composerError,
+                                      onDismiss: () => clearThreadComposerError(selectedThreadKey),
+                                    }
+                              }
+                              draftKey={selectedThreadKey}
+                              canSend={
+                                !composerSlotHidden &&
+                                props.canOperateThread &&
+                                props.queuedRunEdit === null
+                              }
+                              effectOf={(message) =>
+                                approvalEffectOf(
+                                  sendQueues(followUpBehavior, message),
+                                  message.attachments.length > 0 || message.context !== undefined,
+                                )
+                              }
+                              runsInApp={runsInApp}
+                              onQueueInstead={
+                                props.activeThreadBusy
+                                  ? () => composerSendRef.current?.queue()
+                                  : null
+                              }
                             />
                           </Animated.ScrollView>
                         ) : null}
@@ -2276,7 +2567,7 @@ function ThreadDetailBody(
                             workspaceRoot={props.threadCwd}
                             canOperateThread={props.canOperateThread}
                             pendingUserInput={props.activePendingUserInput}
-                            maxHeight={pendingUserInputMaxHeight}
+                            maxHeight={questionMaxHeight}
                             collapsed={userInputCollapsed}
                             onToggleCollapsed={handleToggleUserInputCollapsed}
                             onStopThread={props.onStopThread}
@@ -2361,11 +2652,11 @@ function ThreadDetailBody(
                             : (props.promptSuggestion ?? null)
                         }
                         placeholder={
-                          props.activePendingApproval
-                            ? props.activePendingApproval.supportsFeedback
-                              ? gt`Send feedback to decline this request`
-                              : gt`Send a message to decline and redirect the agent`
-                            : gt`Ask anything`
+                          plainSendEffect === "feedback"
+                            ? gt`Send feedback to decline this request`
+                            : plainSendEffect === "decline"
+                              ? gt`Send a message to decline and redirect the agent`
+                              : gt`Ask anything`
                         }
                         contentMaxWidth={contentMaxWidth}
                         draftControls={props.draftMode?.controls(draftViewportHeight)}
@@ -2388,10 +2679,9 @@ function ThreadDetailBody(
                         serverConfig={props.serverConfig}
                         queueCount={props.selectedThreadQueueCount}
                         activeThreadBusy={props.activeThreadBusy}
-                        redirectsApproval={
-                          props.activePendingApprovals.length > 0 &&
-                          props.activePendingUserInput === null
-                        }
+                        approvalEffect={plainSendEffect}
+                        approvalsAtSend={approvalsNow}
+                        sendRef={composerSendRef}
                         canStopThread={props.canStopThread}
                         environmentId={props.environmentId}
                         projectCwd={props.threadCwd ?? props.projectWorkspaceRoot}
@@ -2408,13 +2698,11 @@ function ThreadDetailBody(
                         }
                         interactionLocked={props.draftMode?.interactionLocked}
                         draftKey={props.composerDraftKey ?? undefined}
-                        followUpBehavior={
-                          props.activePendingApprovals.length > 0 &&
-                          props.activePendingUserInput === null
-                            ? "steer"
-                            : props.followUpBehavior
+                        followUpBehavior={followUpBehavior}
+                        canSteerActiveTurn={
+                          props.canSteerActiveTurn &&
+                          !(plainSendEffect !== "none" && (settingUp || coral))
                         }
-                        canSteerActiveTurn={props.canSteerActiveTurn}
                         hidden={composerSlotHidden}
                         queuedEdit={
                           props.queuedRunEdit === null
