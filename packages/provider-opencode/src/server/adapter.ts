@@ -2557,6 +2557,11 @@ export const makeOpenCodeAdapter = Effect.fn("makeOpenCodeAdapter")(function* (
               permission.patterns.length === 0
                 ? permission.permission
                 : permission.patterns.join("\n"),
+            // OpenCode 1.x has no grant for one session: `always` covers the whole project.
+            options: [
+              { decision: "decline", label: "Decline" },
+              { decision: "accept", label: "Approve" },
+            ],
           };
         };
 

@@ -110,9 +110,11 @@ Text sessions support cancellation, model changes and native resume. The
 permission picker offers Supervised, Auto-accept edits and Full access, which
 Coral enforces itself. A mode change keeps the live session and reaches Coral
 before the next turn's prompt. Coral runs a thread set to Auto with Auto-accept
-edits, so commands can still prompt. In an approval prompt, "Always allow this session"
-allows that tool for the rest of the Coral session. Coral builds without these
-modes support only Supervised, and other modes fail with an update prompt.
+edits, so commands can still prompt. The approval card always has Decline and
+Approve. When Coral offers a lasting approval, it sits in the ••• menu under
+Coral's own label and allows that tool for the rest of the Coral session. Messages
+sent while an approval waits are queued and leave the request alone. Coral builds
+without these modes support only Supervised, and other modes fail with an update prompt.
 Attachments and client MCP servers are rejected; app-MCP access remains
 deferred. `exec --permission-profile none` exposes no tools, never starts MCP,
 and never saves a conversation.

@@ -7,11 +7,13 @@ import {
   type SideThreadOpenIntent,
 } from "@456code/client-runtime/side-thread";
 import { threadKey } from "@456code/client-runtime/state/entities";
+import type { PendingSubagentRequest } from "@456code/client-runtime/state/models";
 import {
   formatSubagentDisplayTitle,
   resolveSubagentMetadata,
   subagentCardDetail,
   subagentDetailPreview,
+  subagentRequestLabel,
   summarizeSubagentStatuses,
 } from "@456code/client-runtime/state/subagent-display";
 import {
@@ -21,10 +23,11 @@ import {
   type RuntimeSubagent,
 } from "@456code/client-runtime/state/subagentRuntime";
 import {
+  childRequestsByThread,
   deriveThreadSubagentsOverview,
   type ThreadSubagentOverviewRow,
 } from "@456code/client-runtime/state/thread-subagents";
-import { subagentRequest, threadFamilyRead } from "@456code/client-runtime/state/threads";
+import { threadFamilyRead } from "@456code/client-runtime/state/threads";
 import { AuthOrchestrationOperateScope } from "@456code/contracts/auth";
 import type { ThreadId } from "@456code/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@456code/contracts/environment";
@@ -57,6 +60,7 @@ import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { selectThreadRightPanelState, useRightPanelStore } from "~/rightPanelStore";
 import {
   readThreadShell,
+  useChildThreadInputs,
   useDescendantSubagentShells,
   useHiddenThreadKeys,
   useProjects,
@@ -87,7 +91,7 @@ import { Spinner } from "../ui/spinner";
 import { toastManager } from "../ui/toast";
 import { Tooltip, TooltipPopup, TooltipProvider, TooltipTrigger } from "../ui/tooltip";
 import { AgentElapsed, WorkflowMemberElapsed } from "./AgentElapsed";
-import { SubagentTooltipContent } from "./SubagentTooltipContent";
+import { ChildRequestStatus, SubagentTooltipContent } from "./SubagentTooltipContent";
 import { phaseElapsed } from "./ThreadLineageWorkflowRow";
 import { ThreadRelationshipIcon, threadRelationshipStatusLabel } from "./ThreadRelationshipIcon";
 import { EnvironmentSubagentAvatar } from "./V2LifecycleRow";
@@ -100,7 +104,7 @@ import {
 const ROW_CLASS =
   "group/subagent-row relative flex w-full items-center gap-2.5 rounded-md py-1.5 pr-1.5 text-left transition-colors hover:bg-accent/60";
 const HOVER_HIDE_CLASS =
-  "transition-opacity group-hover/subagent-row:opacity-0 group-has-[[data-subagent-action]:focus-visible]/subagent-row:opacity-0 pointer-coarse:opacity-0";
+  "transition-opacity group-hover/subagent-row:opacity-0 group-has-[[data-subagent-action]:focus-visible]/subagent-row:opacity-0";
 const TRIGGER_CLASS =
   "flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70";
 
@@ -201,33 +205,31 @@ function RowActionButton(props: {
 function SubagentRowTrailing(props: {
   readonly status: ThreadSubagentOverviewRow["status"];
   readonly active: boolean;
-  readonly attention?: string | null;
+  readonly request: PendingSubagentRequest | null;
   readonly timing: ReturnType<typeof toSubagentElapsedInput>;
 }) {
   const m = useMessages();
   const failed = props.status === "failed";
   const hasElapsed = deriveSubagentElapsedMs(props.timing, 0) !== null;
   const showLabel =
-    props.active || failed || props.status === "waiting" || Boolean(props.attention) || !hasElapsed;
+    props.active || failed || props.status === "waiting" || props.request !== null || !hasElapsed;
   return (
     <span
       className={cn(
         "flex items-center gap-1",
-        props.attention || props.active
-          ? "text-info"
-          : failed
-            ? "text-destructive"
-            : "text-muted-foreground",
+        props.active ? "text-info" : failed ? "text-destructive" : "text-muted-foreground",
       )}
     >
       {showLabel ? (
-        <span className={props.attention ? "font-medium" : undefined}>
-          {props.attention ?? threadRelationshipStatusLabel(props.status, m)}
-        </span>
+        props.request !== null ? (
+          <ChildRequestStatus request={props.request} />
+        ) : (
+          <span>{threadRelationshipStatusLabel(props.status, m)}</span>
+        )
       ) : null}
       {hasElapsed ? (
         <>
-          {props.active || failed || props.attention ? <span aria-hidden>·</span> : null}
+          {props.active || failed || props.request !== null ? <span aria-hidden>·</span> : null}
           <span className="text-muted-foreground">
             <AgentElapsed agent={props.timing} compact />
           </span>
@@ -245,6 +247,8 @@ function SubagentRowLayout(props: {
   readonly title: string;
   readonly titleBadge?: ReactNode;
   readonly trailing?: ReactNode;
+  /** Keeps `trailing` in view on touch, where the actions always show, because the row waits for the user. */
+  readonly asking?: boolean;
   readonly meta?: ReactNode;
   readonly updatedAt?: string | null;
   readonly tooltip?: ReactNode;
@@ -271,6 +275,7 @@ function SubagentRowLayout(props: {
               className={cn(
                 "ml-auto flex shrink-0 items-center gap-1 text-2xs tabular-nums",
                 hasActions && HOVER_HIDE_CLASS,
+                hasActions && (props.asking ? "pointer-coarse:me-16" : "pointer-coarse:opacity-0"),
               )}
             >
               {props.trailing}
@@ -285,6 +290,7 @@ function SubagentRowLayout(props: {
                 className={cn(
                   "ml-auto shrink-0 whitespace-nowrap tabular-nums",
                   hasActions && HOVER_HIDE_CLASS,
+                  hasActions && "pointer-coarse:opacity-0",
                 )}
               >
                 <RelativeTime timestamp={props.updatedAt} />
@@ -399,6 +405,7 @@ function RemoteSubagentRow(props: {
             driver={provider?.driver}
             remote={remoteChild}
             status={row.status}
+            request={row.request}
           />
         }
         title={title}
@@ -413,6 +420,7 @@ function RemoteSubagentRow(props: {
           <SubagentRowTrailing
             status={row.status}
             active={row.active}
+            request={row.request}
             timing={toSubagentElapsedInput(row)}
           />
         }
@@ -455,7 +463,16 @@ function SubagentRowItem(props: {
   const m = useMessages();
   const trigger = useSideThreadTrigger();
   const { row } = props;
-  const { subagent, rawSubagent, childShell, childThreadId, workflowGroup, status, active } = row;
+  const {
+    subagent,
+    rawSubagent,
+    childShell,
+    childThreadId,
+    workflowGroup,
+    status,
+    active,
+    request,
+  } = row;
   const depth = props.depthOverride ?? row.depth;
   const workflowExpanded =
     ctx.expandedWorkflows.get(row.key) ?? (workflowGroup !== null && row.subtreeActive);
@@ -503,13 +520,6 @@ function SubagentRowItem(props: {
       ? childShell.branch
       : null;
   const failed = status === "failed";
-  const attentionKind = childShell === null ? null : subagentRequest(childShell);
-  const attention =
-    attentionKind === "approval"
-      ? gt`Needs approval`
-      : attentionKind === "user_input"
-        ? gt`Needs input`
-        : null;
   const preview = formatCompactPreview(
     (subagent ? subagentDetailPreview(subagent) : null) ??
       (childShell?.latestVisibleMessage?.role === "assistant"
@@ -646,6 +656,7 @@ function SubagentRowItem(props: {
               providerInstanceId={providerInstanceId}
               driver={driver}
               status={status}
+              request={request}
             />
           ) : (
             <span className="flex size-6 shrink-0 items-center justify-center rounded-full border border-border/70 bg-muted">
@@ -674,10 +685,11 @@ function SubagentRowItem(props: {
           <SubagentRowTrailing
             status={shownStatus}
             active={active}
-            attention={attention}
+            request={request}
             timing={timing}
           />
         }
+        asking={request !== null}
         meta={
           modelLabel || branchLabel || preview ? (
             <>
@@ -717,6 +729,7 @@ function SubagentRowItem(props: {
                 driver={driver}
                 elapsed={hasElapsed ? <AgentElapsed agent={timing} /> : null}
                 status={shownStatus}
+                request={request}
                 result={subagent.result}
                 progress={subagent.progress}
                 parentThread={ctx.currentThread ?? undefined}
@@ -729,7 +742,9 @@ function SubagentRowItem(props: {
             <TooltipPopup side="left">
               <span className="block font-medium">{title}</span>
               <span className="block text-muted-foreground">
-                {attention ?? threadRelationshipStatusLabel(shownStatus, m)}
+                {request !== null
+                  ? subagentRequestLabel(request, m)
+                  : threadRelationshipStatusLabel(shownStatus, m)}
               </span>
             </TooltipPopup>
           )
@@ -860,6 +875,7 @@ function EnabledThreadSubagentsPanel({ threadRef }: { readonly threadRef: Scoped
   const projection = useQuietThreadProjection(threadRef)?.projection ?? null;
   const currentShell = useQuietThreadShell(threadRef);
   const descendantShells = useDescendantSubagentShells(threadRef);
+  const childThreadInputs = useChildThreadInputs(threadRef);
   const providersByEnvironment = useEnvironmentProvidersIgnoringCheckedAt();
   const hiddenKeys = useHiddenThreadKeys();
   const allProjects = useProjects();
@@ -891,6 +907,7 @@ function EnabledThreadSubagentsPanel({ threadRef }: { readonly threadRef: Scoped
     reopenedRemoteTaskIds: reopenedRemoteTasks,
     isThreadHidden: (targetId) => hiddenKeys.has(threadKey({ environmentId, threadId: targetId })),
     childShellsComplete: familyReadState === "settled",
+    childRequests: childRequestsByThread(childThreadInputs),
     resolve: m,
   });
 
@@ -1064,7 +1081,7 @@ function EnabledThreadSubagentsPanel({ threadRef }: { readonly threadRef: Scoped
 
           <footer className="flex items-center justify-between border-t border-border/60 px-2.5 py-1.5 text-2xs text-muted-foreground">
             <span className="min-w-0 truncate tabular-nums">
-              {summarizeSubagentStatuses(overview.statuses, m)}
+              {summarizeSubagentStatuses(overview.statuses, m, overview.requests)}
               {" · "}
               {gt`${plural(
                 { count: overview.totalCount },

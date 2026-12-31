@@ -3862,7 +3862,10 @@ describe("AcpAdapter", () => {
         yield* Fiber.join(permFiber);
         assert.deepEqual(
           [approvalEvt.turnItem.prompt, approvalEvt.turnItem.requestKind],
-          [expectedPrompt, "command"],
+          [
+            expectedPrompt,
+            "kind" in reqToolCall && reqToolCall.kind === "switch_mode" ? "permission" : "command",
+          ],
         );
         if (granted !== undefined) {
           const termExit = yield* acp

@@ -23,7 +23,12 @@ vi.mock("../../state/session", async (original) => ({
     scope !== AuthSettingsWriteScope || id === state.writableEnvironment,
 }));
 vi.mock("../../state/use-atom-command", () => ({ useAtomCommand: () => state.respond }));
-vi.mock("../../state/threads", () => ({
+vi.mock("../../state/environments", async (original) => ({
+  ...(await original<typeof import("../../state/environments")>()),
+  useEnvironmentConnected: () => true,
+}));
+vi.mock("../../state/threads", async (original) => ({
+  ...(await original<typeof import("../../state/threads")>()),
   childThreadApprovalsAtom: () => state.approvalsAtom,
   threadEnvironment: { respondToApproval: {} },
 }));

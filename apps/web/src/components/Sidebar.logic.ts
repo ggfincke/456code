@@ -1245,14 +1245,18 @@ export function shouldRecedeSidebarThread(input: {
   isActive: boolean;
   isSelected: boolean;
 }): boolean {
-  if (input.isActive || input.isSelected || input.status === "input") return false;
+  if (
+    input.isActive ||
+    input.isSelected ||
+    input.status === "approval" ||
+    input.status === "input"
+  ) {
+    return false;
+  }
   if (input.status === "preparing" || input.status === "working" || input.status === "waiting") {
     return true;
   }
-  if (input.status === "ready" || input.status === "approval") {
-    return !input.isUnread && !input.isWoke;
-  }
-  return false;
+  return input.status === "ready" && !input.isUnread && !input.isWoke;
 }
 
 type SidebarThreadStatusInput = Pick<
@@ -1818,6 +1822,7 @@ export async function archiveSelectedThreadEntries<
 const THREAD_STATUS_PRIORITY: Record<ThreadStatusPill["label"], number> = {
   "Pending Approval": 5,
   "Awaiting Input": 4,
+  "Needs you": 4,
   Failed: 3.5,
   Working: 3,
   Connecting: 3,

@@ -1,9 +1,16 @@
 import type { EnvironmentId } from "@456code/contracts/baseSchemas";
 import type { ThreadContextRecord } from "@456code/contracts/composerContext";
+import type { ProviderDriverKind } from "@456code/contracts/providerInstance";
+import {
+  type ComposerDispatchMode,
+  commandWaitsForTurn,
+} from "@456code/client-runtime/state/composer-dispatch";
 import { mSource, msg } from "gt-react";
 import type { MessageResolver } from "../../i18n/messages";
 import { collectInlineContextIds } from "@456code/client-runtime/composer-editor/inline-context-references";
 import type { ComposerThreadDraftState } from "../../composerDraftStore";
+import type { PendingApproval } from "../../session-logic";
+import type { SessionPhase } from "../../types";
 
 /** Compare user content, including edited image bytes, without treating upload metadata as an edit. */
 export function composerDraftContentChanged(
@@ -121,6 +128,56 @@ export function multipleModelSendBlock(input: {
   return null;
 }
 
+/**
+ * The mode a send really goes out with, and whether it waits for the turn. The approval card's
+ * line and the send both read this, so what the card says is what happens.
+ */
+export function resolveSendDispatch(input: {
+  readonly dispatchMode: ComposerDispatchMode;
+  readonly phase: SessionPhase;
+  readonly provider: ProviderDriverKind;
+  readonly canSteer: boolean;
+  readonly sendQueuesBehindSetup: boolean;
+  readonly message: Parameters<typeof commandWaitsForTurn>[0];
+}): { readonly dispatchMode: ComposerDispatchMode; readonly queues: boolean } {
+  const running = input.phase === "running" || input.phase === "connecting";
+  // Coral takes only queued follow-ups, even when the send shortcut asks to steer.
+  const mustQueue =
+    (input.provider === "coral" && input.phase === "running") ||
+    (running && !input.canSteer && input.dispatchMode === "auto");
+  const dispatchMode = mustQueue ? "queue" : input.dispatchMode;
+  return {
+    dispatchMode,
+    queues:
+      dispatchMode === "queue" ||
+      input.sendQueuesBehindSetup ||
+      (running && dispatchMode !== "restart" && commandWaitsForTurn(input.message)),
+  };
+}
+
+export interface ShownApproval {
+  /** The thread it was shown in. */
+  readonly scope: string;
+  readonly requestId: PendingApproval["requestId"];
+  readonly index: number;
+}
+
+/** Keeps the request on screen. Once it is answered, the one that takes its place shows. */
+export function nextShownApproval(
+  current: ShownApproval | null,
+  scope: string,
+  approvals: ReadonlyArray<PendingApproval>,
+): ShownApproval | null {
+  if (approvals.length === 0) return null;
+  const shown = current?.scope === scope ? current : null;
+  const found = approvals.findIndex((approval) => approval.requestId === shown?.requestId);
+  const index = found >= 0 ? found : Math.min(shown?.index ?? 0, approvals.length - 1);
+  const requestId = approvals[index]!.requestId;
+  return shown?.requestId === requestId && shown.index === index
+    ? shown
+    : { scope, requestId, index };
+}
+
 /** Why a message sent over pending approvals did not go out, or null to stop quietly. */
 export function approvalRedirectNotice(
   input: {
@@ -139,8 +196,11 @@ export function approvalRedirectNotice(
   if (input.approvalResponding) {
     return resolve(msg("An approval is already being answered, so your message wasn't sent."));
   }
-  if (input.declined && input.approvalArrived) {
+  if (input.approvalArrived) {
     return resolve(msg("Another approval arrived, so your message wasn't sent."));
   }
-  return null;
+  // The card explains a failure only for the request on screen.
+  return input.declined
+    ? null
+    : resolve(msg("A waiting request couldn't be declined, so your message wasn't sent."));
 }

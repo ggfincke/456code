@@ -66,7 +66,11 @@ import * as Atom from "effect/reactivity/Atom";
 import { environmentPresentations } from "../../state/presentation";
 import { useLinkedEnvironments } from "../../state/peerLinks";
 import { useTurnItemDetail } from "../../state/queries";
-import { workEntryDisplayLabel, workEntryReadOutput } from "./MessagesTimeline.logic";
+import {
+  liveWorkEntryLabel,
+  workEntryDisplayLabel,
+  workEntryReadOutput,
+} from "./MessagesTimeline.logic";
 import { cn } from "~/lib/utils";
 import { textDirection } from "~/textDirection";
 import type { MessageResolver } from "~/i18n/messages";
@@ -457,7 +461,9 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
       ? workEntry.toolLifecycleStatus === "inProgress"
         ? gt`Thinking`
         : gt`Thought`
-      : questionHeading || (displayLabel ?? workEntryDisplayLabel(workEntry, workspaceRoot, m));
+      : workEntry.awaitingApproval
+        ? liveWorkEntryLabel(workEntry, workspaceRoot, false, m, ctx.windowsHost)
+        : questionHeading || (displayLabel ?? workEntryDisplayLabel(workEntry, workspaceRoot, m));
   const thoughtPreview =
     isReasoning && !expanded ? sliceThoughtPreviewSource(workEntry.detail ?? previewText) : null;
   const item = workEntry.projectedItem?.item;

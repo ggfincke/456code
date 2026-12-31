@@ -96,6 +96,8 @@ export interface WorkLogEntry {
   readonly structuredPayload?: OrchestrationV2TurnItem;
   readonly sourceItemType?: OrchestrationV2TurnItem["type"];
   readonly projectedItem?: OrchestrationV2ProjectedTurnItem;
+  /** fork: a pending approval holds this tool, so it hasn't started. Only timeline rows set it. */
+  readonly awaitingApproval?: true;
 }
 
 export type PendingApproval = ThreadPendingApproval;

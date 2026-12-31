@@ -1,17 +1,32 @@
 // apps/web/src/fincke/SidebarStatusIcon.tsx
 // static status glyphs for the compact sidebar rows
+import { msg, useMessages } from "gt-react";
 import { UnplugIcon } from "lucide-react";
+import {
+  CircleHelpFilledIcon,
+  ShieldAlertFilledIcon,
+  UserAlertFilledIcon,
+} from "../components/Icons";
 import type { ThreadStatusPill } from "../components/Sidebar.logic";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../components/ui/tooltip";
 import { cn } from "../lib/utils";
 
 export type SidebarStatusKind =
   | "working"
-  | "attention"
+  | "approval"
+  | "question"
+  | "action"
   | "failed"
   | "unread"
   | "plan"
   | "connection";
+
+// spoken & tooltip names of the icons that wait on the user
+export const SIDEBAR_WAIT_LABELS = {
+  approval: msg("Waiting for approval"),
+  question: msg("Waiting for your answer"),
+  action: msg("Needs you"),
+};
 
 export function sidebarStatusKindForPill(label: ThreadStatusPill["label"]): SidebarStatusKind {
   switch (label) {
@@ -19,9 +34,15 @@ export function sidebarStatusKindForPill(label: ThreadStatusPill["label"]): Side
     case "Connecting":
     case "Waiting":
       return "working";
+    case "Reconnecting":
+    case "Offline":
+      return "connection";
     case "Pending Approval":
+      return "approval";
     case "Awaiting Input":
-      return "attention";
+      return "question";
+    case "Needs you":
+      return "action";
     case "Failed":
       return "failed";
     case "Plan Ready":
@@ -56,14 +77,12 @@ function StatusGlyph({ kind }: { kind: SidebarStatusKind }) {
           />
         </svg>
       );
-    case "attention":
-      return (
-        <svg viewBox="0 0 16 16" fill="none" aria-hidden className="size-[13px]">
-          <circle cx="8" cy="8" r="6" fill="currentColor" fillOpacity="0.15" />
-          <path d="M8 4.8v3.6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-          <circle cx="8" cy="11" r="1" fill="currentColor" />
-        </svg>
-      );
+    case "approval":
+      return <ShieldAlertFilledIcon aria-hidden className="size-3.5" />;
+    case "question":
+      return <CircleHelpFilledIcon aria-hidden className="size-3.5" />;
+    case "action":
+      return <UserAlertFilledIcon aria-hidden className="size-3.5" />;
     case "failed":
       return (
         <svg viewBox="0 0 16 16" fill="none" aria-hidden className="size-[13px]">
@@ -112,16 +131,19 @@ export function SidebarStatusIcon({
   label: string;
   colorClass: string;
 }) {
+  const m = useMessages();
+  const name =
+    kind === "approval" || kind === "question" || kind === "action"
+      ? m(SIDEBAR_WAIT_LABELS[kind])
+      : label;
   return (
     <Tooltip>
       <TooltipTrigger
-        render={
-          <span role="img" aria-label={label} className={cn(STATUS_SLOT_CLASS, colorClass)} />
-        }
+        render={<span role="img" aria-label={name} className={cn(STATUS_SLOT_CLASS, colorClass)} />}
       >
         <StatusGlyph kind={kind} />
       </TooltipTrigger>
-      <TooltipPopup side="top">{label}</TooltipPopup>
+      <TooltipPopup side="top">{name}</TooltipPopup>
     </Tooltip>
   );
 }

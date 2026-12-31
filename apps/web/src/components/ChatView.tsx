@@ -73,6 +73,7 @@ import {
   ThreadWorkspaceMutationIdProvider,
 } from "./chat/ThreadWorkspaceReaders";
 import {
+  childShellRequest,
   filterNonRolledBackSubagentShells,
   hasAnyThreadSubagents,
   partitionProjectionSubagents,
@@ -81,7 +82,7 @@ import {
   deriveProactiveSubagentsKey,
   hasActiveFamilySubagents,
 } from "./chat/threadSubagentsPanel.logic";
-import { subagentRequest } from "@456code/client-runtime/state/threads";
+import { waitingForUser } from "@456code/client-runtime/state/approval-actions";
 import { usePendingThreadRequests } from "./chat/usePendingThreadRequests";
 import { createWorktreeWhileTyping } from "@456code/client-runtime/state/vcs";
 import { isScratchProject } from "@456code/client-runtime/state/projects";
@@ -233,7 +234,6 @@ import { useThreadChatGitStatus, useWorkspaceVisit } from "../hooks/useWorkspace
 import { DEFAULT_INTERACTION_MODE, type ChatMessage } from "../types";
 import { isCommandPaletteOpen } from "../commandPaletteBus";
 import { useTheme } from "../hooks/useTheme";
-import { useFinckeOcean } from "../fincke/useFinckeOcean";
 import { copyActiveReference } from "../lib/copyThreadReference";
 import { subscribeSnapShotComposerFocus } from "../lib/desktopSnapShot";
 import { useMediaQuery } from "../hooks/useMediaQuery";
@@ -370,6 +370,7 @@ import {
   useThreadHistory,
   useDescendantSubagentShells,
   useSubagentChildShellsComplete,
+  useChildThreadInputs,
   useQuietThreadShell,
   useQuietThreadShellSelector,
   useReopenedRemoteTasks,
@@ -896,7 +897,6 @@ export default function ChatView(props: ChatViewProps) {
   );
   const citationHistory = useCitedHistory(citationRequest);
   const { resolvedTheme } = useTheme();
-  const finckeOcean = useFinckeOcean();
   const composerRuntimeMode = useComposerDraftStore(
     (store) => store.getComposerDraft(composerDraftTarget)?.runtimeMode ?? null,
   );
@@ -1710,6 +1710,7 @@ export default function ChatView(props: ChatViewProps) {
   });
   const {
     pendingApprovals,
+    approvalErrors,
     pendingUserInputs,
     activePendingApproval,
     activePendingUserInput,
@@ -2459,6 +2460,7 @@ export default function ChatView(props: ChatViewProps) {
   const subagentsOwnerRef = isServerThread && !embedded ? activeThreadRef : null;
   const rawChildSubagentShells = useDescendantSubagentShells(subagentsOwnerRef);
   const subagentChildShellsComplete = useSubagentChildShellsComplete(subagentsOwnerRef);
+  const childThreadInputs = useChildThreadInputs(subagentsOwnerRef);
   const childSubagentShells = filterNonRolledBackSubagentShells(
     rawChildSubagentShells,
     rolledBackOnlyChildThreadIds,
@@ -2485,7 +2487,7 @@ export default function ChatView(props: ChatViewProps) {
   // Built only from hook outputs that keep their identity, so the compiler reuses the map and
   // timeline rows skip a render each time this view does.
   let subagentRequests: ReadonlyMap<ThreadId, "approval" | "user_input"> | undefined;
-  if (rawChildSubagentShells.length > 0) {
+  if (rawChildSubagentShells.length > 0 || childThreadInputs.length > 0) {
     const runs = serverProjection?.runs;
     const subagents = serverProjection?.subagents;
     const rolledBack = partitionProjectionSubagents(
@@ -2493,8 +2495,13 @@ export default function ChatView(props: ChatViewProps) {
     ).rolledBackOnlyChildThreadIds;
     const next = new Map<ThreadId, "approval" | "user_input">();
     for (const shell of filterNonRolledBackSubagentShells(rawChildSubagentShells, rolledBack)) {
-      const request = subagentRequest(shell);
+      const request = childShellRequest(shell);
       if (request) next.set(shell.id, request);
+    }
+    // fork: children on other computers aren't in this computer's list of shells.
+    for (const child of childThreadInputs) {
+      if (child.environmentId === environmentId) continue;
+      next.set(child.id, child.hasPendingApprovals ? "approval" : "user_input");
     }
     if (next.size > 0) subagentRequests = next;
   }
@@ -2539,6 +2546,16 @@ export default function ChatView(props: ChatViewProps) {
       )
     : linkedThreadPullRequestKey;
   const activeRunningTurnId = activeRuntime?.activeRunId ?? null;
+  // A secret request has no runtime request; only the shell carries it.
+  const waitingFor =
+    waitingForUser(
+      { approvals: pendingApprovals, userInputs: pendingUserInputs },
+      activeRunningTurnId,
+    ) ??
+    (pendingUserInputs.length === 0 &&
+    activeThreadShell?.source?.pendingRuntimeRequest?.kind === "user_input"
+      ? "question"
+      : null);
   useProactivePanels({
     threadRef: isServerThread && !embedded ? activeThreadRef : null,
     enabled: settings.proactivePanelsEnabled && !shouldUsePlanSidebarSheet && !embedded,
@@ -3773,6 +3790,7 @@ export default function ChatView(props: ChatViewProps) {
     activeEnvironmentUnavailable,
     isSendBusy,
     sendQueuesBehindSetup,
+    canSteer,
     isDraftHeroState,
     panelAnimationsActive,
     panelAnimationDurationMs,
@@ -4016,6 +4034,11 @@ export default function ChatView(props: ChatViewProps) {
   );
   const scrollToEndSummary =
     [
+      waitingFor === null
+        ? null
+        : waitingFor === "approval"
+          ? gt`Approval waiting`
+          : gt`Question waiting`,
       childInputNow?.waitingLabel ?? null,
       queuedRunCount === 0
         ? null
@@ -4365,7 +4388,9 @@ export default function ChatView(props: ChatViewProps) {
               <ThreadWorkspaceMutationIdProvider workspace={threadWorkspace}>
                 <ThreadTimeline
                   turnNavigationRef={turnNavigationRef}
-                  pendingApprovals={finckeOcean ? [] : pendingApprovals}
+                  pendingApprovals={pendingApprovals}
+                  approvalsDocked
+                  waitingFor={waitingFor}
                   heldApprovalRequestIds={heldApprovalRequestIds}
                   respondingRequestIds={respondingRequestIds}
                   onRespondToApproval={onRespondToApprovalStable}
@@ -4629,6 +4654,8 @@ export default function ChatView(props: ChatViewProps) {
                                 }
                                 phase={phase}
                                 canSteer={canSteer}
+                                sendQueuesBehindSetup={sendQueuesBehindSetup}
+                                waitingFor={waitingFor}
                                 canInterrupt={canInterruptRunningThread}
                                 isSendBusy={
                                   (isSendBusy && !sendQueuesBehindSetup) ||
@@ -4689,7 +4716,9 @@ export default function ChatView(props: ChatViewProps) {
                                     : undefined
                                 }
                                 environmentUnavailable={activeEnvironmentUnavailableState}
-                                activePendingApproval={activePendingApproval}
+                                approvalErrors={approvalErrors}
+                                threadIsCurrent={threadStatus === "live"}
+                                threadFolder={activeWorkspaceRoot ?? null}
                                 onRespondToApproval={onRespondToApprovalStable}
                                 pendingApprovals={pendingApprovals}
                                 onHeldRequestIdsChange={onHeldRequestIdsChange}

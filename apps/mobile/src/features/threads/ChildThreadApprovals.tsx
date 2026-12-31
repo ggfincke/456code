@@ -8,30 +8,35 @@ import {
   childApprovalMode,
   type ChildThreadApproval,
 } from "@456code/client-runtime/state/thread-requests";
-import {
-  isAtomCommandInterrupted,
-  squashAtomCommandFailure,
-} from "@456code/client-runtime/state/runtime";
-import { T, useGT, useMessages, Var } from "gt-react-native";
+import { isRequestAlreadyAnswered } from "@456code/client-runtime/state/approval-actions";
+import { scopeProjectRef } from "@456code/client-runtime/environment";
+import { T, useMessages, Var } from "gt-react-native";
 import { useState } from "react";
 import { useEnvironmentScope } from "../../state/session";
 import { ScrollView, View } from "react-native";
 import Animated, { useAnimatedStyle, type DerivedValue } from "react-native-reanimated";
 import { AppText } from "../../components/ui/AppText";
 import { scopedThreadKey } from "../../lib/scopedEntities";
+import { useProject, useQuietThreadShell } from "../../state/entities";
+import { useEnvironmentPresentation } from "../../state/presentation";
 import { childThreadApprovalsAtom, threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import {
-  isAnsweredElsewhere,
+  approvalFailureMessage,
   showAnsweredElsewhere,
 } from "../../state/use-selected-thread-requests";
 import { PendingApprovalCard } from "./PendingApprovalCard";
 
 function ChildApproval({ entry, parentKey }: { entry: ChildThreadApproval; parentKey: string }) {
-  const gt = useGT();
   const m = useMessages();
   const mode = childApprovalMode(entry, m);
   const canRespond = useEnvironmentScope(entry.thread.environmentId, AuthOrchestrationOperateScope);
+  // The child can run on another computer and in another folder than its parent.
+  const { presentation } = useEnvironmentPresentation(entry.thread.environmentId);
+  const shell = useQuietThreadShell(entry.thread);
+  const project = useProject(
+    shell === null ? null : scopeProjectRef(shell.environmentId, shell.projectId),
+  );
   const respond = useAtomCommand(threadEnvironment.respondToApproval, { reportFailure: false });
   const [responding, setResponding] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -48,6 +53,8 @@ function ChildApproval({ entry, parentKey }: { entry: ChildThreadApproval; paren
         threadRef={entry.thread}
         canOperateThread={canRespond}
         approval={entry.approval}
+        hostLabel={presentation?.entry.target.label ?? null}
+        threadFolder={shell?.worktreePath ?? project?.workspaceRoot ?? null}
         respondingApprovalId={responding ? entry.approval.requestId : null}
         onRespond={async (requestId, decision) => {
           if (!canRespond || responding) return;
@@ -57,17 +64,12 @@ function ChildApproval({ entry, parentKey }: { entry: ChildThreadApproval; paren
             environmentId: entry.thread.environmentId,
             input: { threadId: entry.thread.threadId, requestId, decision },
           });
-          if (isAnsweredElsewhere(result, requestId)) {
+          if (isRequestAlreadyAnswered(result, requestId)) {
             // still responding, so the buttons stay off until the update removes this card.
             showAnsweredElsewhere(parentKey, requestId, m);
             return result;
           }
-          if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-            const failure = squashAtomCommandFailure(result);
-            setError(
-              failure instanceof Error ? failure.message : gt`Failed to submit approval decision.`,
-            );
-          }
+          setError(approvalFailureMessage(result, m));
           setResponding(false);
           return result;
         }}

@@ -1,6 +1,8 @@
+import { parseGoalCommand } from "@456code/contracts/orchestrationV2";
 import {
   isClearComposerCommand,
   isForkComposerCommand,
+  isMaintenanceSlashCommand,
   parseCrossCheckCommand,
   parseSideChatCommand,
 } from "@456code/shared/composerTrigger";
@@ -26,6 +28,17 @@ export function resolveComposerDispatchMode(input: {
   const defaultAction = input.activeTurnDefault ?? "steer";
   if (input.alternateModifier) return defaultAction === "queue" ? "steer" : "queue";
   return defaultAction;
+}
+
+/**
+ * The server queues `/compact`, `/logout` and a bare `/goal` even when a send asks to steer. Any
+ * other `/goal` is left out, because it can stop the turn.
+ */
+export function commandWaitsForTurn(message: {
+  readonly text: string;
+  readonly attachments: ReadonlyArray<unknown>;
+}): boolean {
+  return isMaintenanceSlashCommand(message) || parseGoalCommand(message)?.type === "show";
 }
 
 // Automatic compaction takes steers only where the provider says a steer leaves it running.

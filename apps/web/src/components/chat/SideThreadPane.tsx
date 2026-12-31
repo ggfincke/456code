@@ -5,6 +5,7 @@ import { sideThreadKindOf } from "@456code/client-runtime/side-thread";
 import { formatSubagentDisplayTitle } from "@456code/client-runtime/state/subagent-display";
 import { selectLatestSubagentsByChildThread } from "@456code/client-runtime/state/thread-relationships";
 import {
+  childShellRequest,
   normalizeSubagentStatus,
   reconcileProjectedSubagentWithShell,
 } from "@456code/client-runtime/state/thread-subagents";
@@ -57,6 +58,7 @@ import { toastManager } from "../ui/toast";
 import { AgentElapsed } from "./AgentElapsed";
 import { BackgroundThreadContext } from "./backgroundThread";
 import { ThreadRelationshipIcon, threadRelationshipStatusLabel } from "./ThreadRelationshipIcon";
+import { ChildRequestStatus } from "./SubagentTooltipContent";
 import { closeThreadFindIn } from "./threadFindStore";
 import {
   projectionToTimingSource,
@@ -292,6 +294,7 @@ export default function SideThreadPane(props: {
           )
         : null;
   const subagentRunning = subagentStatus !== null && isOrchestrationV2WorkActive(subagentStatus);
+  const subagentAsks = isSideChat || shell === null ? null : childShellRequest(shell.source);
   const subagentProviderInstanceId =
     thread?.modelSelection.instanceId ?? matchedSubagent?.providerInstanceId;
   const subagentProvider = providers?.find(
@@ -431,17 +434,21 @@ export default function SideThreadPane(props: {
             <>
               {subagentStatus !== null ? (
                 <span className="flex shrink-0 items-center gap-1 text-2xs tabular-nums text-muted-foreground">
-                  <span
-                    className={
-                      subagentRunning
-                        ? "text-info"
-                        : subagentStatus === "failed"
-                          ? "text-destructive"
-                          : undefined
-                    }
-                  >
-                    {threadRelationshipStatusLabel(subagentStatus, m)}
-                  </span>
+                  {subagentAsks !== null ? (
+                    <ChildRequestStatus request={subagentAsks} />
+                  ) : (
+                    <span
+                      className={
+                        subagentRunning
+                          ? "text-info"
+                          : subagentStatus === "failed"
+                            ? "text-destructive"
+                            : undefined
+                      }
+                    >
+                      {threadRelationshipStatusLabel(subagentStatus, m)}
+                    </span>
+                  )}
                   {showSubagentElapsed && subagentTiming !== null ? (
                     <>
                       <span aria-hidden>·</span>

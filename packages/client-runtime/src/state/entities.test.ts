@@ -396,6 +396,8 @@ describe("V2 client presentation", () => {
         createdAt: "2026-06-20T01:00:00.000Z",
         detail: "Allow command?",
         responseCapability: "not_resumable",
+        runId: null,
+        nativeItemRef: null,
       },
     ]);
     expect(derivePendingThreadRequests(projection).userInputs).toEqual([]);

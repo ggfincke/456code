@@ -1,6 +1,8 @@
 import { useMessages, msg } from "gt-react";
 import { thrownErrorMessage } from "@456code/client-runtime/errors";
 
+import { scopeThreadRef } from "@456code/client-runtime/environment";
+import { isRequestAlreadyAnswered } from "@456code/client-runtime/state/approval-actions";
 import type { ThreadStructure } from "@456code/client-runtime/state/shell";
 import { AuthOrchestrationOperateScope } from "@456code/contracts/auth";
 import type { EnvironmentId, RuntimeRequestId, ThreadId } from "@456code/contracts/baseSchemas";
@@ -15,7 +17,9 @@ import {
   userInputDraftKey,
 } from "@456code/client-runtime/state/thread-requests";
 import {
+  type AtomCommandResult,
   isAtomCommandInterrupted,
+  isAtomCommandOutcomeUnknown,
   squashAtomCommandFailure,
 } from "@456code/client-runtime/state/runtime";
 import { useRef, useState } from "react";
@@ -46,16 +50,56 @@ import {
   derivePendingUserInputs,
   type PendingUserInput,
 } from "../../session-logic";
+import { appAtomRegistry } from "../../rpc/atomRegistry";
+import { environmentPresentations } from "../../state/presentation";
 import { readEnvironmentScope } from "../../state/session";
-import { threadEnvironment } from "../../state/threads";
+import { environmentThreadDetails, threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
+import { toastManager } from "../ui/toast";
 import { notifyIfDraftWorkPending } from "./pendingDraftWork";
 
 const EMPTY_PENDING_USER_INPUT_ANSWERS: Record<string, PendingUserInputDraftAnswer> = {};
 const NO_PENDING_REQUESTS = { approvals: [], userInputs: [] } as const;
 const NO_PENDING_APPROVALS: ReturnType<typeof derivePendingApprovals> = [];
 const NO_PENDING_USER_INPUTS: ReturnType<typeof derivePendingUserInputs> = [];
+
+const NO_APPROVAL_ERRORS: ReadonlyMap<RuntimeRequestId, string> = new Map();
+const ALREADY_ANSWERED = msg("This request was already answered.");
+
+/** Connected and caught up, so a request shown as waiting really is. */
+function threadIsCurrent(environmentId: EnvironmentId, threadId: ThreadId) {
+  return (
+    appAtomRegistry.get(environmentPresentations.connectionPhaseAtom(environmentId)) ===
+      "connected" &&
+    appAtomRegistry.get(
+      environmentThreadDetails.statusAtom(scopeThreadRef(environmentId, threadId)),
+    ) === "live"
+  );
+}
+
+/** What to say about a decision that didn't go through, or null when there is nothing to say. */
+function approvalFailureMessage(
+  result: AtomCommandResult<unknown, unknown>,
+  requestId: RuntimeRequestId,
+  m: ReturnType<typeof useMessages>,
+): string | null {
+  if (result._tag === "Success") return null;
+  // A refusal can cross the socket as a defect, which also reads as an unknown outcome.
+  if (isRequestAlreadyAnswered(result, requestId)) return m(ALREADY_ANSWERED);
+  if (isAtomCommandOutcomeUnknown(result)) {
+    return m(
+      msg(
+        "Couldn't confirm your decision. If this request is still here once reconnected, answer it again.",
+      ),
+    );
+  }
+  if (isAtomCommandInterrupted(result)) return null;
+  return (
+    thrownErrorMessage(squashAtomCommandFailure(result), m) ??
+    m(msg("Failed to submit approval decision."))
+  );
+}
 
 interface PendingUserInputDraftScope {
   readonly environmentId: EnvironmentId;
@@ -250,6 +294,8 @@ export function usePendingThreadRequests(input: {
     reportFailure: false,
   });
   const userInputResponsesInFlight = useRef(new Set<string>());
+  const approvalResponsesInFlight = useRef(new Set<RuntimeRequestId>());
+  const [approvalErrors, setApprovalErrors] = useState(NO_APPROVAL_ERRORS);
   const [respondingRequestIds, setRespondingRequestIds] = useState<RuntimeRequestId[]>([]);
   const [respondingUserInputRequestIds, setRespondingUserInputRequestIds] = useState<
     RuntimeRequestId[]
@@ -290,6 +336,18 @@ export function usePendingThreadRequests(input: {
     : false;
   const activePendingApproval = pendingApprovals[0] ?? null;
 
+  const setApprovalError = (requestId: RuntimeRequestId, error: string | null) =>
+    setApprovalErrors((existing) => {
+      if ((existing.get(requestId) ?? null) === error) return existing;
+      const next = new Map(existing);
+      if (error === null) next.delete(requestId);
+      else next.set(requestId, error);
+      return next;
+    });
+  // An answer takes a round trip, so its result is read against the requests pending by then.
+  const isApprovalPending = useStableCallback((requestId: RuntimeRequestId) =>
+    pendingApprovals.some((approval) => approval.requestId === requestId),
+  );
   const onRespondToApproval = async (
     requestId: RuntimeRequestId,
     decision: ProviderApprovalDecision,
@@ -302,7 +360,16 @@ export function usePendingThreadRequests(input: {
       "live"
     )
       return;
-
+    if (approvalResponsesInFlight.current.has(requestId)) return;
+    if (!threadIsCurrent(environmentId, activeThreadId)) {
+      setApprovalError(
+        requestId,
+        m(msg("Your decision wasn't sent because this thread isn't up to date. Try again.")),
+      );
+      return;
+    }
+    approvalResponsesInFlight.current.add(requestId);
+    setApprovalError(requestId, null);
     setRespondingRequestIds((existing) =>
       existing.includes(requestId) ? existing : [...existing, requestId],
     );
@@ -315,14 +382,16 @@ export function usePendingThreadRequests(input: {
         ...(feedback === undefined ? {} : { feedback }),
       },
     });
-    if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-      const error = squashAtomCommandFailure(result);
-      setThreadError(
-        activeThreadId,
-        thrownErrorMessage(error, m) ?? m(msg("Failed to submit approval decision.")),
-      );
+    // An accepted answer stays locked until the thread drops the request, so it can't go out twice.
+    if (result._tag === "Failure") {
+      approvalResponsesInFlight.current.delete(requestId);
+      setRespondingRequestIds((existing) => existing.filter((id) => id !== requestId));
     }
-    setRespondingRequestIds((existing) => existing.filter((id) => id !== requestId));
+    const error = approvalFailureMessage(result, requestId, m);
+    if (isApprovalPending(requestId)) setApprovalError(requestId, error);
+    else if (isRequestAlreadyAnswered(result, requestId)) {
+      toastManager.add({ type: "info", title: m(ALREADY_ANSWERED) });
+    }
     return result;
   };
   const onRespondToApprovalStable = useStableCallback(onRespondToApproval);
@@ -557,6 +626,7 @@ export function usePendingThreadRequests(input: {
 
   return {
     pendingApprovals,
+    approvalErrors,
     pendingUserInputs,
     activePendingApproval,
     activePendingUserInput,

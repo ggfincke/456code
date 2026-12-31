@@ -5,6 +5,7 @@ import {
   turnItemFoldReplyEntry,
   type TurnFoldReplyEntry,
 } from "@456code/client-runtime/turn-fold-replies";
+import { approvalGatesItem, type WaitingFor } from "@456code/client-runtime/state/approval-actions";
 import {
   worktreeSetupAgentStarted,
   worktreeSetupSettledTurn,
@@ -60,6 +61,7 @@ import {
   workEntryIndicatesToolSuccess,
   workEntryIndicatesToolNeutralStatus,
   workLogEntryIsToolLike,
+  type PendingApproval,
   type TimelineEntry,
   type WorkLogEntry,
 } from "../../session-logic";
@@ -270,6 +272,13 @@ export function liveWorkEntryLabel(
   resolve: MessageResolver = mSource,
   windowsHost = false,
 ) {
+  if (entry.awaitingApproval) {
+    const heldCommand = entry.command?.trim();
+    const program = heldCommand ? commandProgramName(heldCommand, windowsHost) : null;
+    return program == null
+      ? resolve(msg("Awaiting approval"))
+      : resolve(msg`Awaiting approval to run ${{ program }}`);
+  }
   const status = liveActivityToolStatus(entry.toolLifecycleStatus, active);
   if (entry.itemType === "reasoning") {
     return (
@@ -620,6 +629,8 @@ type MessagesTimelineRowContent =
       expanded: boolean;
       active: boolean;
       thought?: WorkLogEntry;
+      /** fork: the run waits for an approval that names no tool, so the row can't name one either. */
+      awaitingApproval?: true;
     }
   | {
       kind: "working";
@@ -1750,10 +1761,11 @@ function withoutSubagentDelegationRows(entries: ReadonlyArray<TimelineEntry>) {
 
 const supersededReasoningEntries = new WeakMap<TimelineEntry, TimelineEntry>();
 
-function settleSupersededReasoning(entries: ReadonlyArray<TimelineEntry>) {
+function settleSupersededReasoning(entries: ReadonlyArray<TimelineEntry>, paused: boolean) {
   return entries.map((entry, index) => {
     if (
-      index === entries.length - 1 ||
+      // fork: a docked request leaves no entry after the thought it ended.
+      (index === entries.length - 1 && !paused) ||
       entry.kind !== "work" ||
       entry.entry.itemType !== "reasoning" ||
       entry.entry.toolLifecycleStatus !== "inProgress"
@@ -1766,6 +1778,49 @@ function settleSupersededReasoning(entries: ReadonlyArray<TimelineEntry>) {
       supersededReasoningEntries.set(entry, settled);
     }
     return settled;
+  });
+}
+
+const NO_GATED_ENTRIES: ReadonlySet<string> = new Set();
+
+/** The running tools a pending approval holds up. */
+export function approvalGatedEntryIds(
+  entries: ReadonlyArray<TimelineEntry>,
+  approvals: ReadonlyArray<PendingApproval>,
+): ReadonlySet<string> {
+  const matchable = approvals.filter((approval) => approval.nativeItemRef?.nativeId != null);
+  if (matchable.length === 0) return NO_GATED_ENTRIES;
+  const ids = new Set<string>();
+  for (const entry of entries) {
+    if (entry.kind !== "work" || entry.entry.toolLifecycleStatus !== "inProgress") continue;
+    const item = entry.entry.projectedItem?.item;
+    if (item && matchable.some((approval) => approvalGatesItem(approval, item))) ids.add(entry.id);
+  }
+  return ids;
+}
+
+const gatedEntries = new WeakMap<TimelineEntry, TimelineEntry>();
+
+/** Leaves out requests the composer shows, and marks the tools that wait for one. */
+function withApprovalState(
+  entries: ReadonlyArray<TimelineEntry>,
+  dockedApprovalRequestIds: ReadonlySet<RuntimeRequestId> | undefined,
+  gatedEntryIds: ReadonlySet<string> | undefined,
+): ReadonlyArray<TimelineEntry> {
+  if (!dockedApprovalRequestIds?.size && !gatedEntryIds?.size) return entries;
+  return entries.flatMap((entry) => {
+    if (entry.kind !== "work") return [entry];
+    const item = entry.entry.projectedItem?.item;
+    if (item?.type === "approval_request" && dockedApprovalRequestIds?.has(item.requestId)) {
+      return [];
+    }
+    if (!gatedEntryIds?.has(entry.id)) return [entry];
+    let gated = gatedEntries.get(entry);
+    if (!gated) {
+      gated = { ...entry, entry: { ...entry.entry, awaitingApproval: true } };
+      gatedEntries.set(entry, gated);
+    }
+    return [gated];
   });
 }
 
@@ -1855,6 +1910,7 @@ function timelineRowEntries(
     | "timelineEntries"
     | "toolCallVisibility"
     | "revealedMessageId"
+    | "waitingFor"
     | "isWorking"
     | "latestRun"
     | "runningRunId"
@@ -1898,7 +1954,7 @@ function timelineRowEntries(
         entry.entry.projectedItem?.item.deferredWork?.deferredTurn === true,
     );
   }
-  return withoutSubagentDelegationRows(settleSupersededReasoning(shown));
+  return withoutSubagentDelegationRows(settleSupersededReasoning(shown, input.waitingFor != null));
 }
 
 function deriveTimelineTurnFolds(
@@ -1945,6 +2001,12 @@ export function deriveMessagesTimelineRows(
     locale?: string;
     timelineEntries: ReadonlyArray<TimelineEntry>;
     pendingApprovalRequestIds?: ReadonlySet<RuntimeRequestId>;
+    /** fork: requests the composer shows, which get no row here. */
+    dockedApprovalRequestIds?: ReadonlySet<RuntimeRequestId>;
+    /** fork: from `approvalGatedEntryIds`. */
+    gatedEntryIds?: ReadonlySet<string>;
+    /** fork: what the active run has stopped for. */
+    waitingFor?: WaitingFor | null;
     latestRun?: TimelineLatestRun | null;
     runningRunId?: RunId | null;
     expandedRunIds?: ReadonlySet<RunId>;
@@ -1966,6 +2028,16 @@ export function deriveMessagesTimelineRows(
   },
   resolve: MessageResolver = mSource,
 ): MessagesTimelineRow[] {
+  input = {
+    ...input,
+    timelineEntries: withApprovalState(
+      input.timelineEntries,
+      input.dockedApprovalRequestIds,
+      input.gatedEntryIds,
+    ),
+  };
+  const waitingFor = input.waitingFor ?? null;
+  const pausedForUser = waitingFor !== null || Boolean(input.pendingApprovalRequestIds?.size);
   // A pending steer hasn't started a reply yet. Keep the current tools and live
   // thinking row together until the provider places the steer in the transcript.
   const unsettledRunId = deriveUnsettledRunId(input.latestRun ?? null, input.runningRunId ?? null);
@@ -2101,6 +2173,48 @@ export function deriveMessagesTimelineRows(
     entry.toolLifecycleStatus === "inProgress" &&
     (entry.runId == null ? runlessWorkActive : entry.runId === unsettledRunId);
 
+  // With no match, any tool that looks running may be the one the approval is for.
+  const unnamedApproval = waitingFor === "approval" && !input.gatedEntryIds?.size;
+  // Claude asks through a tool of its own that keeps running until the answer.
+  const questionNativeIds = new Set(
+    waitingFor === "question"
+      ? timelineEntries.flatMap((entry) => {
+          const item = entry.kind === "work" ? entry.entry.projectedItem?.item : undefined;
+          const nativeId = item?.type === "user_input_request" && item.nativeItemRef?.nativeId;
+          return nativeId ? [nativeId] : [];
+        })
+      : [],
+  );
+  const asksQuestion = ({ projectedItem }: WorkLogEntry) =>
+    projectedItem?.item.type === "dynamic_tool" &&
+    questionNativeIds.has(projectedItem.item.nativeItemRef?.nativeId ?? "");
+  const waitsForUser = (entry: WorkLogEntry) =>
+    entry.awaitingApproval === true ||
+    unnamedApproval ||
+    asksQuestion(entry) ||
+    (waitingFor !== null &&
+      (entry.itemType === "reasoning" || entry.itemType === "user_input_request"));
+  /** The tool a live row names: one that really runs, else one that waits for the user. */
+  const latestLiveWork = <T>(
+    items: ReadonlyArray<T>,
+    runningEntryOf: (item: T) => WorkLogEntry | null,
+  ): { item: T; active: boolean; awaitingApproval?: true } | undefined => {
+    const running = latestRunningWork(items, (item) => {
+      const entry = runningEntryOf(item);
+      return entry && !waitsForUser(entry) ? entry : null;
+    });
+    if (running !== undefined) return { item: running, active: true };
+    const waiting = latestRunningWork(items, (item) => {
+      const entry = runningEntryOf(item);
+      if (!entry || entry.itemType === "reasoning" || asksQuestion(entry)) return null;
+      // An open question is not what the approval holds up.
+      return waitingFor === "approval" && entry.itemType === "user_input_request" ? null : entry;
+    });
+    return waiting === undefined
+      ? undefined
+      : { item: waiting, active: false, ...(unnamedApproval ? { awaitingApproval: true } : {}) };
+  };
+
   const activeTurnHeaderIndex = input.isWorking
     ? lastResponseBoundaryIndex(timelineEntries) + 1
     : timelineEntries.length;
@@ -2122,10 +2236,11 @@ export function deriveMessagesTimelineRows(
       agentIds.push(entry.id);
       items.push(item);
       const isLive = isLiveSubagentTurnItem(item);
+      const requestThreadId = item.childThreadId ?? item.remoteChild?.threadId;
       if (
         item.status === "failed" ||
         item.status === "waiting" ||
-        (item.childThreadId && input.subagentRequests?.has(item.childThreadId))
+        (requestThreadId && input.subagentRequests?.has(requestThreadId))
       ) {
         collapsedEntryIds.delete(entry.id);
         collapsedSupersededEntryIds.delete(entry.id);
@@ -2225,15 +2340,18 @@ export function deriveMessagesTimelineRows(
   const latestVisibleToolEntry = visibleActiveToolEntries.findLast(
     (entry) => entry.entry.itemType !== "notification",
   );
-  const latestRunningToolEntry = latestRunningWork(visibleActiveToolEntries, ({ entry }) =>
+  const liveTool = latestLiveWork(visibleActiveToolEntries, ({ entry }) =>
     workEntryIsActiveTurnActivity(entry) ? entry : null,
   );
+  const latestRunningToolEntry = liveTool?.item;
   const latestToolKeepsActivityLive =
-    latestRunningToolEntry !== undefined ||
+    liveTool?.active ??
     (latestVisibleToolEntry !== undefined &&
       workEntryIndicatesToolSuccess(latestVisibleToolEntry.entry) &&
-      !input.pendingApprovalRequestIds?.size);
+      !pausedForUser);
+  // While the run waits, a failed group keeps its own row instead of moving under "Thinking".
   const latestToolFailed =
+    waitingFor === null &&
     latestRunningToolEntry === undefined &&
     latestVisibleToolEntry !== undefined &&
     latestVisibleToolEntry.entry.toolLifecycleStatus !== "declined" &&
@@ -2258,6 +2376,7 @@ export function deriveMessagesTimelineRows(
             groupId,
             expanded: input.expandedWorkGroupIds?.has(groupId) ?? false,
             active: latestToolKeepsActivityLive,
+            ...(liveTool?.awaitingApproval ? { awaitingApproval: true as const } : {}),
             ...(latestThoughtEntry ? { thought: latestThoughtEntry.entry } : {}),
           };
         })()
@@ -2613,23 +2732,24 @@ export function deriveMessagesTimelineRows(
         ),
       );
       if (visibleGroupedEntries.length > 0) {
-        const latestActiveToolEntry = latestRunningWork(visibleGroupedEntries, (entry) =>
+        const liveEntry = latestLiveWork(visibleGroupedEntries, (entry) =>
           workEntryIsInActiveRun(entry) ? entry : null,
         );
-        if (latestActiveToolEntry !== undefined) {
+        if (liveEntry !== undefined) {
           const groupId = workGroupId(timelineEntry.id);
           const expanded = input.expandedWorkGroupIds?.has(groupId) ?? false;
           nextRows.push({
             kind: "work-live",
             id: `work-live:${timelineEntry.id}`,
             createdAt: timelineEntry.createdAt,
-            entry: latestActiveToolEntry,
+            entry: liveEntry.item,
             groupedEntries: visibleGroupedEntries,
             groupId,
             expanded,
-            active: true,
+            active: liveEntry.active,
+            ...(liveEntry.awaitingApproval ? { awaitingApproval: true as const } : {}),
           });
-          hasActivityRow = true;
+          hasActivityRow ||= liveEntry.active;
           if (expanded) {
             nextRows.push(
               expandedWorkGroupRow(groupId, timelineEntry.createdAt, visibleGroupedEntries),
@@ -2935,7 +3055,7 @@ export function deriveMessagesTimelineRows(
     !setupOwnsWorkingSlot &&
     !hasActiveCompaction &&
     !compactionOnlyRunFinished &&
-    (latestToolFailed || (!hasActivityRow && !input.pendingApprovalRequestIds?.size))
+    (latestToolFailed || (!hasActivityRow && !pausedForUser))
   ) {
     const failedGroupAnchor = latestToolFailed ? activeWorkAnchor : undefined;
     if (failedGroupAnchor) {
@@ -3134,6 +3254,8 @@ function replaceStreamingMessageRows(
     expandedAttemptIds: previousExpandedAttempts,
     expandedWorkGroupIds: previousExpandedGroups,
     pendingApprovalRequestIds: previousPendingApprovalRequestIds,
+    dockedApprovalRequestIds: previousDockedApprovalRequestIds,
+    gatedEntryIds: previousGatedEntryIds,
     availableRevertTurnCounts: previousAvailableRevertTurnCounts,
     ...previousContext
   } = previous.input;
@@ -3145,6 +3267,8 @@ function replaceStreamingMessageRows(
     expandedAttemptIds,
     expandedWorkGroupIds,
     pendingApprovalRequestIds,
+    dockedApprovalRequestIds,
+    gatedEntryIds,
     availableRevertTurnCounts,
     ...context
   } = input;
@@ -3157,6 +3281,8 @@ function replaceStreamingMessageRows(
     !shallow(previousExpandedAttempts, expandedAttemptIds) ||
     !shallow(previousExpandedGroups, expandedWorkGroupIds) ||
     !shallow(previousPendingApprovalRequestIds, pendingApprovalRequestIds) ||
+    !shallow(previousDockedApprovalRequestIds, dockedApprovalRequestIds) ||
+    !shallow(previousGatedEntryIds, gatedEntryIds) ||
     !shallow(previousAvailableRevertTurnCounts, availableRevertTurnCounts) ||
     !sameCheckpointSummaries(previousCheckpoints, turnDiffSummaries)
   ) {
@@ -3462,6 +3588,7 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
         a.groupId === bw.groupId &&
         a.expanded === bw.expanded &&
         a.active === bw.active &&
+        a.awaitingApproval === bw.awaitingApproval &&
         Equal.equals(a.entry, bw.entry) &&
         sameWorkEntries(a.groupedEntries, bw.groupedEntries)
       );

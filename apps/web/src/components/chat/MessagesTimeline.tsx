@@ -108,6 +108,7 @@ import { useAssistantCitationTarget } from "./useAssistantCitationTarget";
 import { worktreeSetupAgentStarted } from "@456code/client-runtime/worktree-setup";
 import { resolveCitationPhase, type CitedHistory } from "./citationProcedure";
 import {
+  approvalGatedEntryIds,
   resolveTimelineIsAtEnd,
   resolveTimelineMinimapHasPersistentGutter,
   resolveTimelineMinimapCurrentIndex,
@@ -299,6 +300,9 @@ interface MessagesTimelineProps {
   isPreparingWorktree?: boolean;
   isCompacting?: boolean;
   awaitingUser?: "approval" | "input" | null;
+  /** fork: the composer shows the approval card, so the chat only says what is waiting. */
+  approvalsDocked?: boolean;
+  waitingFor?: TimelineRowActivityState["waitingFor"];
   /** Which request is waiting, so a second one of the same kind is announced too. */
   awaitingRequestId?: string | null;
   footer?: ReactNode;
@@ -442,6 +446,8 @@ const ConversationTimeline = memo(function ConversationTimeline({
   isPreparingWorktree = false,
   isCompacting = false,
   awaitingUser = null,
+  approvalsDocked = false,
+  waitingFor = null,
   awaitingRequestId = null,
   listRef,
   timelineEntries,
@@ -744,12 +750,21 @@ const ConversationTimeline = memo(function ConversationTimeline({
 
   const isVisiblePendingApproval = (approval: PendingApproval) =>
     !heldApprovalRequestIds?.has(approval.requestId);
+  // fork: a docked card leaves the chat no approvals of its own. The shared empty list also keeps
+  // the row context still when the requests are read again on a streamed update.
+  const inlineApprovals = approvalsDocked ? EMPTY_PENDING_APPROVALS : pendingApprovals;
   const pendingApprovalRequestIds = new Set(
-    pendingApprovals.filter(isVisiblePendingApproval).map((approval) => approval.requestId),
+    inlineApprovals.filter(isVisiblePendingApproval).map((approval) => approval.requestId),
+  );
+  const dockedApprovalRequestIds = new Set(
+    approvalsDocked ? pendingApprovals.map((approval) => approval.requestId) : [],
   );
   const rawRows = useIncrementalTimelineRows(`${listIdentityKey}\0${workspaceRoot ?? ""}`, {
     timelineEntries,
     pendingApprovalRequestIds,
+    dockedApprovalRequestIds,
+    gatedEntryIds: approvalGatedEntryIds(timelineEntries, pendingApprovals),
+    waitingFor,
     latestRun,
     runningRunId,
     expandedRunIds,
@@ -797,7 +812,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
       if (item?.type === "approval_request") matchedApprovalRequestIds.add(item.requestId);
     }
   }
-  const unmatchedPendingApprovals = pendingApprovals.filter(
+  const unmatchedPendingApprovals = inlineApprovals.filter(
     (approval) =>
       isVisiblePendingApproval(approval) && !matchedApprovalRequestIds.has(approval.requestId),
   );
@@ -1425,7 +1440,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   // Built from props after the last hook so the compiler can memoize the row context; a map
   // made before a hook would rebuild it, and re-render every row, on each streamed update.
   const pendingApprovalsByRequestId = new Map(
-    pendingApprovals
+    inlineApprovals
       .filter(isVisiblePendingApproval)
       .map((approval) => [approval.requestId, approval]),
   );
@@ -1499,6 +1514,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     isRevertingCheckpoint,
     backgroundWorktreeSetup,
     awaitingUser: awaitingUser !== null,
+    waitingFor,
     isPreparingWorktree,
     providerStartingLabel,
     providerStarting,

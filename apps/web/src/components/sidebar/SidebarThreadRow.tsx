@@ -1220,6 +1220,7 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
     "group/sidebar-row relative w-full cursor-pointer overflow-hidden rounded-md text-left outline-none select-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
     variantAction === "unsettle" &&
       !props.isActive &&
+      status !== "approval" &&
       "[&:not(:hover):not(:focus-within)_*:not(.live-activity-focus_*)]:text-secondary-label",
     props.isActive
       ? "bg-sidebar-row-active text-sidebar-foreground light:ring-1 light:ring-inset light:ring-sidebar-border/70 forced-colors:outline-2 forced-colors:outline-solid forced-colors:-outline-offset-2"
@@ -1301,7 +1302,7 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
                 "truncate",
                 shouldRecede
                   ? "text-secondary-label redesign:text-sidebar-foreground/75 redesign:group-hover/sidebar-row:text-sidebar-foreground redesign:group-focus-visible/sidebar-row:text-sidebar-foreground"
-                  : isUnread || isWoke || status === "input"
+                  : isUnread || isWoke || status === "input" || status === "approval"
                     ? "text-sidebar-foreground"
                     : status === "failed"
                       ? "text-sidebar-foreground/95"
@@ -1311,7 +1312,11 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
                 "truncate group-focus-within/sidebar-row:text-foreground group-hover/sidebar-row:text-foreground",
                 shouldRecede
                   ? "text-secondary-label"
-                  : props.isActive || isWoke || status === "input" || status === "action"
+                  : props.isActive ||
+                      isWoke ||
+                      status === "input" ||
+                      status === "approval" ||
+                      status === "action"
                     ? "text-foreground"
                     : isUnread
                       ? "text-muted-foreground"

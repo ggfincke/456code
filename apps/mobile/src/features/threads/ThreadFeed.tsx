@@ -108,6 +108,8 @@ import {
   resolveUserMessagePresentation,
   splitUserMessageFileQuotes,
 } from "@456code/client-runtime/user-message";
+import { waitingForUser, type WaitingFor } from "@456code/client-runtime/state/approval-actions";
+import type { PendingThreadRequests } from "@456code/client-runtime/state/thread-requests";
 import { canForkProjectedAssistantItem } from "@456code/client-runtime/state/thread-workflows";
 import type { WorkflowOpening } from "@456code/client-runtime/state/subagentRuntime";
 import type { ToolCallVisibility } from "@456code/contracts/settings";
@@ -2063,20 +2065,24 @@ function compactionLabel(
 function RunFoldWorking(props: {
   environmentId: EnvironmentId;
   startedAt: string;
+  waitingFor: WaitingFor | undefined;
   rowSizing: ReturnType<typeof deriveThreadWorkLogSizing>;
 }) {
   const nowMs = toServerClock(props.environmentId, useVisibleSecondClock(true));
   const gt = useGT();
   const messages = useMessages();
+  const duration = formatWholeSecondsDuration(nowMs - Date.parse(props.startedAt), messages);
   return (
     <Text
       key={props.rowSizing.textSizeKey}
       numberOfLines={1}
       className="shrink font-t3-medium text-sm tabular-nums text-foreground-muted"
     >
-      {gt`Working for ${{
-        duration: formatWholeSecondsDuration(nowMs - Date.parse(props.startedAt), messages),
-      }}`}
+      {props.waitingFor === "approval"
+        ? gt`Waiting for approval · ${{ duration }} elapsed`
+        : props.waitingFor === "question"
+          ? gt`Waiting for your answer · ${{ duration }} elapsed`
+          : gt`Working for ${{ duration }}`}
     </Text>
   );
 }
@@ -2144,6 +2150,7 @@ function RunFoldButton({
           <RunFoldWorking
             environmentId={environmentId}
             startedAt={entry.workingSince}
+            waitingFor={entry.waitingFor}
             rowSizing={rowSizing}
           />
         ) : (
@@ -2430,6 +2437,7 @@ function renderFeedEntry(
             <RunFoldWorking
               environmentId={props.environmentId}
               startedAt={entry.workingSince}
+              waitingFor={entry.waitingFor}
               rowSizing={props.workRowSizing}
             />
           </View>
@@ -2465,6 +2473,28 @@ function renderFeedEntry(
             onOpenDetails={props.onOpenSetupDetails}
           />
         ) : null}
+      </View>
+    );
+  }
+
+  if (entry.type === "thinking" && entry.waitingFor !== undefined) {
+    return (
+      <View
+        className="-mx-1 min-h-8 justify-center px-1.5"
+        style={{ minHeight: props.workRowSizing.estimatedRowHeight }}
+      >
+        {entry.createdAt === null ? (
+          <Text numberOfLines={1} className="text-sm text-foreground-muted">
+            {entry.label}
+          </Text>
+        ) : (
+          <RunFoldWorking
+            environmentId={props.environmentId}
+            startedAt={entry.createdAt}
+            waitingFor={entry.waitingFor}
+            rowSizing={props.workRowSizing}
+          />
+        )}
       </View>
     );
   }
@@ -3517,6 +3547,10 @@ function ThreadFeedPlaceholder(props: {
   );
 }
 
+const NO_PENDING_REQUESTS_ATOM = Atom.make<PendingThreadRequests | null>(null).pipe(
+  Atom.withLabel("mobile-thread-feed-pending-requests:empty"),
+);
+
 // A hook's return value is frozen to the compiler, so ThreadFeed's later
 // hooks can't drag this derivation into an uncached scope.
 function useThreadFeedPresentation(
@@ -3528,6 +3562,12 @@ function useThreadFeedPresentation(
   const [feedCache] = useState(createThreadFeedCache);
   const messages = useMessages();
   const locale = useLocale();
+  const requests = useAtomValue(
+    props.detailRef === null
+      ? NO_PENDING_REQUESTS_ATOM
+      : environmentThreadDetails.pendingRequestsAtom(props.detailRef),
+  );
+  const waitingFor = requests && waitingForUser(requests, props.latestRun?.runId ?? null);
   const presentation = appendPendingThreadMessages(
     deriveThreadFeedPresentation(
       props.feed,
@@ -3548,6 +3588,8 @@ function useThreadFeedPresentation(
         toolCallVisibility: props.toolCallVisibility ?? "showAll",
         revealedMessageId,
         windowsHost: props.windowsHost ?? false,
+        waitingFor,
+        ...(waitingFor === "approval" && requests ? { waitingApprovals: requests.approvals } : {}),
       },
       messages,
       locale,

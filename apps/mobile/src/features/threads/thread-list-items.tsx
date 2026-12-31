@@ -1587,6 +1587,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
     label: statusEntry.label === null ? null : m(statusEntry.label),
   };
   const recede = shouldFadeThreadRow({ status, selected });
+  const needsUser = status === "approval" || status === "input" || status === "action";
   const pendingSync = useAtomValue(
     threadEnvironment.pendingSyncAtom(thread.environmentId),
     (threads) => threads.has(thread.id),
@@ -2595,8 +2596,8 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
           : null
       }
       selected={selected}
-      recede={recede || variant === "slim"}
-      emphasized={showsUnread || showsWoke || status === "input"}
+      recede={!needsUser && (recede || variant === "slim")}
+      emphasized={showsUnread || showsWoke || needsUser}
       ocean={ocean}
       theme={theme}
       status={

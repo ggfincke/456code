@@ -1,5 +1,5 @@
 /* apps/web/src/fincke/threadPane.css */
-/* fincke ocean's thread pane: user bubbles, approval card, file colors, mode segments, send button */
+/* fincke ocean's thread pane: user bubbles, file colors, mode segments, send button */
 
 /* the user's own messages read as a selection-tinted bubble */
 html[data-theme-id="fincke-ocean"] [data-slot="user-message-bubble"] {
@@ -36,21 +36,6 @@ html[data-theme-id="fincke-ocean"] [data-response-card]:hover {
 html[data-theme-id="fincke-ocean"] [data-response-card] mark {
   background: color-mix(in srgb, var(--fincke-teal) 14%, transparent);
   color: var(--fincke-teal);
-}
-
-/* the approval drawer becomes a neutral card; FinckeApprovalCard owns its padding and tint */
-html[data-theme-id="fincke-ocean"]
-  [data-chat-composer-top-drawer]:has(> [data-slot="fincke-approval-card"]) {
-  --chat-composer-attached-outline: var(--border);
-  --chat-composer-attached-tint: transparent;
-  --composer-banner-padding-block: 0px;
-  padding-inline: 0;
-}
-
-html[data-theme-id="fincke-ocean"]
-  [data-chat-composer-top-drawer]:has(> [data-slot="fincke-approval-card"])::before {
-  border-radius: var(--radius) var(--radius) 0 0;
-  background: var(--sidebar);
 }
 
 /* file chips color the existing pierre icons by language.

@@ -31,8 +31,11 @@ import { useState } from "react";
 import { AuthOrchestrationOperateScope } from "@456code/contracts/auth";
 import type { EnvironmentId, RuntimeRequestId, ThreadId } from "@456code/contracts/baseSchemas";
 import type { ProviderApprovalDecision } from "@456code/contracts/providerPolicy";
+import { isRequestAlreadyAnswered } from "@456code/client-runtime/state/approval-actions";
 import {
   type AtomCommandResult,
+  isAtomCommandInterrupted,
+  isAtomCommandOutcomeUnknown,
   squashAtomCommandFailure,
 } from "@456code/client-runtime/state/runtime";
 import {
@@ -74,21 +77,28 @@ const userInputDraftsByRequestKeyAtom = Atom.make<
   Record<string, Record<string, PendingUserInputDraftAnswer>>
 >({}).pipe(Atom.keepAlive, Atom.withLabel("mobile:user-input-drafts"));
 
-/**
- * True when another device answered `requestId` first. The server refuses a closed request with
- * this text and no code (`dispatchRuntimeRequestRespond`), so only this function reads it.
- */
-export function isAnsweredElsewhere(
+/** What to say about a decision that didn't go through, or null when there is nothing to say. */
+export function approvalFailureMessage(
   result: AtomCommandResult<unknown, unknown>,
-  requestId: RuntimeRequestId,
-): boolean {
-  if (result._tag !== "Failure") return false;
+  resolve: M,
+): string | null {
+  if (result._tag !== "Failure") return null;
+  // An unknown outcome can look like an interrupt, so it is checked first.
+  if (isAtomCommandOutcomeUnknown(result)) {
+    return resolve(
+      msg(
+        "Couldn't confirm your decision. If this request is still here once reconnected, answer it again.",
+      ),
+    );
+  }
+  if (isAtomCommandInterrupted(result)) return null;
   const failure = squashAtomCommandFailure(result);
-  return (
-    failure instanceof Error && failure.message === `Runtime request ${requestId} is resolved.`
-  );
+  return failure instanceof Error
+    ? failure.message
+    : resolve(msg("Failed to submit approval decision."));
 }
 
+const APPROVAL_FAILED_NOTICE = "approval-failed";
 const ANSWERED_ELSEWHERE_NOTICE = "answered-elsewhere";
 const ANSWERED_ELSEWHERE_VISIBLE_MS = 6_000;
 
@@ -456,6 +466,8 @@ export function useSelectedThreadRequests() {
       return;
     }
 
+    const threadKey = scopedThreadKey(selectedThreadShell.environmentId, selectedThreadShell.id);
+    clearThreadComposerError(threadKey, APPROVAL_FAILED_NOTICE);
     setRespondingApprovalId(requestId);
     const result = await respondToApproval({
       environmentId: selectedThreadShell.environmentId,
@@ -466,15 +478,14 @@ export function useSelectedThreadRequests() {
         ...(feedback === undefined ? {} : { feedback }),
       },
     });
-    if (isAnsweredElsewhere(result, requestId)) {
+    // Checked first: a refusal can cross the socket as a defect, which reads as an unknown outcome.
+    if (isRequestAlreadyAnswered(result, requestId)) {
       // still responding, so the buttons stay off until the update removes the card.
-      showAnsweredElsewhere(
-        scopedThreadKey(selectedThreadShell.environmentId, selectedThreadShell.id),
-        requestId,
-        m,
-      );
+      showAnsweredElsewhere(threadKey, requestId, m);
       return result;
     }
+    const failure = approvalFailureMessage(result, m);
+    if (failure !== null) setThreadComposerError(threadKey, failure, APPROVAL_FAILED_NOTICE);
     setRespondingApprovalId((current) => (current === requestId ? null : current));
     return result;
   };
@@ -547,7 +558,7 @@ export function useSelectedThreadRequests() {
       },
     });
     setUserInputResponseInFlight(requestId, false);
-    const answeredElsewhere = isAnsweredElsewhere(result, requestId);
+    const answeredElsewhere = isRequestAlreadyAnswered(result, requestId);
     if (answeredElsewhere) {
       returnUnsentAnswersToThreadDraft(selectedThreadShell.environmentId, selectedThreadShell.id, [
         requestId,

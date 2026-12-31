@@ -9,6 +9,7 @@ import { formatModelSlugName, resolveSelectableModel } from "@456code/shared/mod
 import { fileDisplayName } from "@456code/shared/path";
 import { graphemeCutIndex, trimCutPrefix } from "@456code/shared/String";
 import { resolveModelShortName } from "../providerClients.ts";
+import type { PendingSubagentRequest } from "./models.ts";
 import { isTerminalSubagentStatus } from "./subagentRuntime.ts";
 import { mSource, msg, plural, part } from "gt-i18n";
 import type { M } from "gt-i18n";
@@ -45,30 +46,93 @@ export function subagentGroupSummary(
   };
 }
 
+/**
+ * What a child that waits for the user shows in place of its status. A sign-in only the user can
+ * finish arrives as `user_input` too, so the wording fits a wait with nothing to answer.
+ */
+export function subagentRequestLabel(
+  request: PendingSubagentRequest,
+  resolve: M = mSource,
+): string {
+  return request === "approval"
+    ? resolve(msg("Waiting for approval"))
+    : resolve(msg("Waiting for you"));
+}
+
 const SUBAGENT_STATUS_COUNTS = {
   working: ({ count }: { count: number }) => msg`${{ count }} working`,
+  running: ({ count }: { count: number }) => msg`${{ count }} running`,
+  approval: ({ count }: { count: number }) =>
+    msg`${plural(
+      { count },
+      {
+        one: part`${{ count }} needs approval`,
+        other: part`${{ count }} need approval`,
+      },
+    )}`,
+  user_input: ({ count }: { count: number }) =>
+    msg`${plural(
+      { count },
+      {
+        one: part`${{ count }} needs you`,
+        other: part`${{ count }} need you`,
+      },
+    )}`,
   done: ({ count }: { count: number }) => msg`${{ count }} done`,
   failed: ({ count }: { count: number }) => msg`${{ count }} failed`,
   stopped: ({ count }: { count: number }) => msg`${{ count }} stopped`,
   idle: ({ count }: { count: number }) => msg`${{ count }} idle`,
 };
 
+type SubagentCounts = Record<keyof typeof SUBAGENT_STATUS_COUNTS, number>;
+
+const noSubagentCounts = (): SubagentCounts => ({
+  working: 0,
+  running: 0,
+  approval: 0,
+  user_input: 0,
+  done: 0,
+  failed: 0,
+  stopped: 0,
+  idle: 0,
+});
+
+const joinSubagentCounts = (counts: SubagentCounts, resolve: M) =>
+  (Object.keys(counts) as Array<keyof SubagentCounts>)
+    .filter((key) => counts[key] > 0)
+    .map((key) => resolve(SUBAGENT_STATUS_COUNTS[key]({ count: counts[key] })))
+    .join(" · ");
+
 export function summarizeSubagentStatuses(
   statuses: ReadonlyArray<OrchestrationV2TurnItemStatus>,
   resolve: M = mSource,
+  /** What each child asks the user, in the order of `statuses`. An asking child is not working. */
+  requests: ReadonlyArray<PendingSubagentRequest | null> = [],
 ): string {
-  const counts = { working: 0, done: 0, failed: 0, stopped: 0, idle: 0 };
-  for (const status of statuses) {
-    if (status === "pending" || status === "running" || status === "waiting") counts.working += 1;
+  const counts = noSubagentCounts();
+  for (const [index, status] of statuses.entries()) {
+    const request = requests[index];
+    if (request) counts[request] += 1;
+    else if (status === "pending" || status === "running" || status === "waiting")
+      counts.working += 1;
     else if (status === "completed") counts.done += 1;
     else if (status === "failed") counts.failed += 1;
     else if (status === "idle") counts.idle += 1;
     else counts.stopped += 1;
   }
-  return (Object.keys(counts) as Array<keyof typeof counts>)
-    .filter((key) => counts[key] > 0)
-    .map((key) => resolve(SUBAGENT_STATUS_COUNTS[key]({ count: counts[key] })))
-    .join(" · ");
+  return joinSubagentCounts(counts, resolve);
+}
+
+/** A group's running children and the ones that wait for the user; empty when it has neither. */
+export function summarizeRunningChildren(
+  running: number,
+  requests: ReadonlyArray<PendingSubagentRequest | null>,
+  resolve: M = mSource,
+): string {
+  const counts = noSubagentCounts();
+  counts.running = running;
+  for (const request of requests) if (request) counts[request] += 1;
+  return joinSubagentCounts(counts, resolve);
 }
 
 export function formatSubagentDisplayTitle(title: string): string {

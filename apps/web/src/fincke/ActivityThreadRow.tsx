@@ -19,6 +19,7 @@ import {
   hasQueuedTurnStart,
   QUEUED_TURN_START_GRACE_MS,
 } from "@456code/client-runtime/state/thread-settled";
+import { waitsOnlyOnUserAction } from "@456code/client-runtime/state/thread-status";
 import { formatDiffCount } from "@456code/client-runtime/diff-count";
 import {
   resolveSettledThreadTimestamp,
@@ -144,7 +145,11 @@ import {
   type SidebarProviderEntry,
   type SidebarSweepAction,
 } from "../components/sidebar/SidebarThreadRow";
-import { SidebarStatusGlyph, type SidebarStatusKind } from "./SidebarStatusIcon";
+import {
+  SIDEBAR_WAIT_LABELS,
+  SidebarStatusGlyph,
+  type SidebarStatusKind,
+} from "./SidebarStatusIcon";
 
 // Subscribes to the minute tick itself, so only the label re-renders each
 // minute. The minute is passed as the clock so it is the formatter's input.
@@ -687,6 +692,7 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
     thread,
     variantAction,
   } = props;
+  const m = useMessages();
   const outline = props.variant === "outline";
   const slim = isSlimRow(props);
   const threadRef = scopeThreadRef(thread.environmentId, thread.id);
@@ -801,15 +807,16 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
           }
         : status === "approval"
           ? {
-              label: "Approval",
+              label: m(SIDEBAR_WAIT_LABELS.approval),
               icon: "approval" as const,
               className:
                 "text-warning-foreground [html[data-theme-id=fincke-ocean]_&]:text-(--fincke-yellow)",
             }
           : status === "input"
             ? {
-                label: "Input",
-                icon: "input" as const,
+                ...(waitsOnlyOnUserAction(thread)
+                  ? { label: m(SIDEBAR_WAIT_LABELS.action), icon: "action" as const }
+                  : { label: m(SIDEBAR_WAIT_LABELS.question), icon: "question" as const }),
                 className:
                   "text-indigo-600 dark:text-indigo-300 [html[data-theme-id=fincke-ocean]_&]:text-(--fincke-yellow)",
               }
@@ -855,6 +862,13 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
         }
       : runStatus;
   const isWokeStatus = topStatus?.icon === "woke";
+  const asksUser = status === "approval" || status === "input";
+  const statusGlyphKind: SidebarStatusKind =
+    topStatus === null || topStatus.icon === "woke" || topStatus.icon === "done"
+      ? "unread"
+      : topStatus.icon === "waiting"
+        ? "working"
+        : topStatus.icon;
 
   const branchMismatch = resolveLocalCheckoutBranchMismatch({
     effectiveEnvMode: thread.worktreePath === null ? "local" : "worktree",
@@ -1018,6 +1032,7 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
     "group/sidebar-row relative w-full cursor-pointer overflow-hidden rounded-md text-left outline-none select-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
     variantAction === "unsettle" &&
       !props.isActive &&
+      status !== "approval" &&
       "[&:not(:hover):not(:focus-within)_*:not(.live-activity-focus_*)]:text-secondary-label/70 redesign:[&:not(:hover):not(:focus-within)_*:not(.live-activity-focus_*)]:text-secondary-label",
     // fincke: the open thread gets an accent bar on every theme; under fincke ocean
     // the bar is teal over a faint wash instead of the row-active fill
@@ -1103,7 +1118,7 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
                   ? "text-(--fincke-sidebar-selected-text)"
                   : shouldRecede
                     ? "text-secondary-label redesign:text-sidebar-foreground/75 redesign:group-hover/sidebar-row:text-sidebar-foreground redesign:group-focus-visible/sidebar-row:text-sidebar-foreground"
-                    : isUnread || isWoke || status === "input"
+                    : isUnread || isWoke || asksUser
                       ? "text-sidebar-foreground [html[data-theme-id=fincke-ocean]_&]:text-white"
                       : status === "failed"
                         ? "text-sidebar-foreground/95"
@@ -1116,7 +1131,7 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
                   ? "text-secondary-label/70 redesign:text-secondary-label"
                   : props.isActive
                     ? "text-(--fincke-sidebar-selected-text)"
-                    : isWoke || status === "input"
+                    : isWoke || asksUser
                       ? "text-foreground"
                       : isUnread
                         ? "text-muted-foreground"
@@ -1326,8 +1341,16 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
                   className={cn(
                     "inline-flex justify-end tabular-nums text-secondary-label transition-opacity",
                     !isWoke && "group-any-hover/sidebar-row:opacity-0",
+                    asksUser && "items-center gap-1",
                   )}
                 >
+                  {asksUser && topStatus && !pendingSync ? (
+                    <SidebarStatusGlyph
+                      kind={statusGlyphKind}
+                      label={topStatus.label}
+                      colorClass={topStatus.className}
+                    />
+                  ) : null}
                   {pendingSync ? (
                     <span className="text-xs">
                       <PendingSyncLabel />
@@ -1430,16 +1453,6 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
   const diff = latestRunDiff(thread);
   // fincke: line one carries a glyph instead of the status label, so the
   // working duration (or the usual relative time) moves to line two
-  const statusGlyphKind: SidebarStatusKind =
-    topStatus?.icon === "connection"
-      ? "connection"
-      : topStatus?.icon === "working" || topStatus?.icon === "waiting"
-        ? "working"
-        : topStatus?.icon === "approval" || topStatus?.icon === "input"
-          ? "attention"
-          : topStatus?.icon === "failed"
-            ? "failed"
-            : "unread";
   const timeLabel =
     status === "preparing" || status === "working" ? (
       <WorkingDuration

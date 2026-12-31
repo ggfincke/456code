@@ -4,8 +4,9 @@ import type { ModelSelection } from "@456code/contracts/modelSelection";
 // packages/client-runtime/src/state/threadRequests.ts
 // projects pending questions and approvals for the thread and its children
 
-import type { RuntimeRequestId } from "@456code/contracts/baseSchemas";
+import type { RunId, RuntimeRequestId } from "@456code/contracts/baseSchemas";
 import type {
+  OrchestrationV2ProviderRef,
   OrchestrationV2ThreadProjection,
   OrchestrationV2RuntimeRequest,
   OrchestrationV2UserInputQuestion,
@@ -80,6 +81,10 @@ export interface ThreadPendingApproval {
   readonly options?: ReadonlyArray<ProviderApprovalOption>;
   readonly responseCapability: "live" | "not_resumable";
   readonly supportsFeedback?: boolean;
+  /** Null when the request belongs to no run. Unset until its item loads. */
+  readonly runId?: RunId | null;
+  /** The provider's id for the tool call that asked, where it gives one. */
+  readonly nativeItemRef?: OrchestrationV2ProviderRef | null;
 }
 
 export interface ApprovalTextPart {
@@ -360,6 +365,8 @@ export interface ThreadPendingUserInput {
   readonly responseCapability: OrchestrationV2RuntimeRequest["responseCapability"]["type"];
   readonly responseMode?: "message";
   readonly dismissible: boolean;
+  /** Null when the question belongs to no run. */
+  readonly runId?: RunId | null;
 }
 
 export function questionAnswerModel(
@@ -577,6 +584,7 @@ export function derivePendingThreadRequests(
           multiSelect: question.multiSelect ?? false,
         })),
         responseCapability,
+        runId: item.runId,
         dismissible: item.responseMode === "message" || responseCapability === "message",
         ...(item.responseMode === "message" || responseCapability === "message"
           ? { responseMode: "message" as const }
@@ -607,6 +615,7 @@ export function derivePendingThreadRequests(
       ...(request.responseCapability.type === "live" && request.responseCapability.supportsFeedback
         ? { supportsFeedback: true }
         : {}),
+      ...(item === undefined ? {} : { runId: item.runId, nativeItemRef: item.nativeItemRef }),
     });
   }
 
