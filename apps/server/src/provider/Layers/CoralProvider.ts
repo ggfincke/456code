@@ -19,7 +19,7 @@ import type { CoralSettings } from "@456code/contracts/settings";
 import * as HostProcess from "@456code/shared/HostProcess";
 import * as ProviderLatestVersions from "@456code/provider-core/server/ProviderLatestVersions";
 import { causeErrorTag } from "@456code/shared/observability";
-import { createModelCapabilities } from "@456code/shared/model";
+import { createModelCapabilities, formatModelSlugName } from "@456code/shared/model";
 import { resolveSpawnCommand } from "@456code/shared/shell";
 import { collectUint8StreamText } from "@456code/provider-core/server/collectStreamText";
 import * as ByteSize from "effect/ByteSize";
@@ -464,6 +464,14 @@ function coralModelMetadata(
   return Object.keys(coral).length > 0 ? coral : undefined;
 }
 
+// Google's names for these four drop the 4 that most of their ids keep
+function geminiModelName(id: string): string {
+  const element = /^gemini-(?:4-)?(carbon|helium|hydrogen|neon)$/.exec(id)?.[1];
+  return element
+    ? `Gemini ${element.charAt(0).toUpperCase()}${element.slice(1)}`
+    : formatModelSlugName(id);
+}
+
 // the vendor heading replaces the prefix in the name; the slug keeps it for coral
 function coralModel(
   slug: string,
@@ -475,9 +483,13 @@ function coralModel(
   },
 ): ServerProviderModel {
   const vendor = CORAL_VENDORS.find((candidate) => slug.startsWith(candidate.prefix));
+  const vendorName =
+    vendor && name.startsWith(vendor.prefix) ? name.slice(vendor.prefix.length) : name;
   return {
     slug,
-    name: vendor && name.startsWith(vendor.prefix) ? name.slice(vendor.prefix.length) : name,
+    // slug, not name: some callers pass a name that already lost its prefix
+    name:
+      vendor?.backend === "google" ? geminiModelName(slug.slice(vendor.prefix.length)) : vendorName,
     ...(vendor ? { subProvider: vendor.name } : {}),
     isCustom: false,
     ...(options?.isDefault === true ? { isDefault: true } : {}),
