@@ -7,12 +7,12 @@ import {
   RunId,
   ThreadId,
   type ProjectId,
-} from "@t3tools/contracts/baseSchemas";
+} from "@456code/contracts/baseSchemas";
 import {
   OrchestrationV2Checkpoint,
   OrchestrationV2CheckpointScope,
   type OrchestrationV2AppThread,
-} from "@t3tools/contracts/orchestrationV2";
+} from "@456code/contracts/orchestrationV2";
 import * as Cache from "effect/Cache";
 import type * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
@@ -25,7 +25,7 @@ import * as Base64Url from "effect/encoding/Base64Url";
 import * as Hex from "effect/encoding/Hex";
 import * as FiberMap from "effect/FiberMap";
 import * as FileSystem from "effect/FileSystem";
-import * as KeyedLock from "@t3tools/shared/KeyedLock";
+import * as KeyedLock from "@456code/shared/KeyedLock";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
@@ -35,7 +35,7 @@ import * as Semaphore from "effect/Semaphore";
 import { isGitImport, parseTurnDiffFilesFromNumstat } from "../checkpointing/Diffs.ts";
 import type { CheckpointStoreError } from "../checkpointing/Errors.ts";
 import * as CheckpointStore from "../checkpointing/CheckpointStore.ts";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
+import * as IdAllocator from "@456code/provider-core/server/IdAllocator";
 import { CHECKPOINT_REFS_PREFIX } from "../vcs/VcsDriver.ts";
 import { isWithinRoot } from "../workspace/KnownWorkspaces.ts";
 import * as WorkspaceFolders from "../workspace/WorkspaceFolders.ts";

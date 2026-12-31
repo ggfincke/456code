@@ -13,11 +13,11 @@ import {
   TurnItemId,
   ScheduledTaskId,
   ThreadId,
-} from "@t3tools/contracts/baseSchemas";
-import { ComposerContextId, type ResponseContextRecord } from "@t3tools/contracts/composerContext";
-import type { OrchestrationV2Subagent } from "@t3tools/contracts/orchestrationV2";
-import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
+} from "@456code/contracts/baseSchemas";
+import { ComposerContextId, type ResponseContextRecord } from "@456code/contracts/composerContext";
+import type { OrchestrationV2Subagent } from "@456code/contracts/orchestrationV2";
+import { ProviderDriverKind, ProviderInstanceId } from "@456code/contracts/providerInstance";
+import { DEFAULT_CLIENT_SETTINGS } from "@456code/contracts/settings";
 import { type LegendListRef } from "@legendapp/list/react";
 import {
   createRef,
@@ -62,7 +62,7 @@ import { TimelineRowCtx } from "./timelineRowContext";
 import { collectThreadFindRanges } from "./threadFindHighlights";
 import { __setClientSettingsForTests } from "../../hooks/useSettings";
 import { rememberTimelinePosition } from "./timelineScrollAnchoring";
-import { formatComposerContextReference } from "@t3tools/shared/composerContextReferences";
+import { formatComposerContextReference } from "@456code/shared/composerContextReferences";
 
 const environmentQuery = vi.hoisted(() => ({
   error: "Pull request not found" as string | null,
@@ -2530,7 +2530,7 @@ it("shows an approval's characters that a screen would not draw, and the beginni
   expect(cut!.textContent).not.toContain("Scroll to read");
 });
 
-it("shows T3 Code's push hooks approval as its own question and another server's as before", async () => {
+it("shows 456code's push hooks approval as its own question and another server's as before", async () => {
   setup();
   const fixture = makeStreamingTimelineFixture();
   const sentence =

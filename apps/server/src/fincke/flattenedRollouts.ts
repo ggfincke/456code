@@ -1,6 +1,6 @@
 // apps/server/src/fincke/flattenedRollouts.ts
 // recovers subagent usage from Codex rollouts whose migration flattened every timestamp
-import type { TranscriptUsageFormat, UsageRecord } from "@t3tools/provider-core/server/usage";
+import type { TranscriptUsageFormat, UsageRecord } from "@456code/provider-core/server/usage";
 
 import {
   codexUsageFormat,

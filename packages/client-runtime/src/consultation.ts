@@ -3,14 +3,14 @@
 import type {
   ConsultationContextRecord,
   OrchestrationMessageContext,
-} from "@t3tools/contracts/composerContext";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
-import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import type { ServerProviderModel } from "@t3tools/contracts/server";
+} from "@456code/contracts/composerContext";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
+import { ProviderInstanceId } from "@456code/contracts/providerInstance";
+import type { ServerProviderModel } from "@456code/contracts/server";
 import {
   formatComposerContextReference,
   toKindScopedComposerContextId,
-} from "@t3tools/shared/composerContextReferences";
+} from "@456code/shared/composerContextReferences";
 import {
   collectComposerModelMentions,
   formatComposerModelMention,

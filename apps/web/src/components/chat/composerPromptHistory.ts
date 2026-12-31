@@ -1,29 +1,29 @@
 import "../../composer-markdown-math";
-import { resolveUserMessagePresentation } from "@t3tools/client-runtime/user-message";
-import { formatComposerModelMention } from "@t3tools/client-runtime/composer-model-mentions";
+import { resolveUserMessagePresentation } from "@456code/client-runtime/user-message";
+import { formatComposerModelMention } from "@456code/client-runtime/composer-model-mentions";
 import {
   ConsultationContextRecord,
   EnvironmentContextRecord,
   FanOutContextRecord,
   ThreadContextRecord,
   type OrchestrationMessageContext,
-} from "@t3tools/contracts/composerContext";
-import type { FanOutLineup } from "@t3tools/contracts/fanOut";
+} from "@456code/contracts/composerContext";
+import type { FanOutLineup } from "@456code/contracts/fanOut";
 import {
   ATTACHMENT_ONLY_BOOTSTRAP_PROMPT,
   collectComposerContextReferences,
   replaceComposerContextReferences,
-} from "@t3tools/shared/composerContextReferences";
+} from "@456code/shared/composerContextReferences";
 import {
   indexOfStandaloneTerminalLabel,
   legacyReviewCommentSpans,
-} from "@t3tools/shared/composerContextLegacy";
-import { restoreTrailingTokenSpace } from "@t3tools/shared/composerInlineTokens";
-import { trimMessageText } from "@t3tools/shared/model";
+} from "@456code/shared/composerContextLegacy";
+import { restoreTrailingTokenSpace } from "@456code/shared/composerInlineTokens";
+import { trimMessageText } from "@456code/shared/model";
 
-import { PLAN_IMPLEMENTATION_PROMPT_PREFIX } from "@t3tools/shared/planImplementation";
+import { PLAN_IMPLEMENTATION_PROMPT_PREFIX } from "@456code/shared/planImplementation";
 import * as Schema from "effect/Schema";
-import { collectComposerPromptInlineTokens } from "@t3tools/client-runtime/composer-editor/mentions";
+import { collectComposerPromptInlineTokens } from "@456code/client-runtime/composer-editor/mentions";
 
 const CLAUDE_ULTRATHINK_PREFIX = "Ultrathink:\n";
 const LEGACY_CONTEXT_TAGS = ["terminal_context", "element_context", "preview_annotation"] as const;

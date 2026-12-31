@@ -7,12 +7,12 @@ import * as Redacted from "effect/Redacted";
 import * as TestClock from "effect/testing/TestClock";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
-import { SecretProviderId } from "@t3tools/contracts/secretReference";
-import { DEFAULT_SERVER_SETTINGS, SecretProviderKind } from "@t3tools/contracts/settings";
-import { VcsProcessTimeoutError } from "@t3tools/contracts/vcs";
-import type * as SourceControlHost from "@t3tools/source-control-core/server/SourceControlHost";
-import { applyServerSettingsPatch } from "@t3tools/shared/serverSettings";
-import * as TestSourceControlHost from "@t3tools/source-control-testing/TestSourceControlHost";
+import { SecretProviderId } from "@456code/contracts/secretReference";
+import { DEFAULT_SERVER_SETTINGS, SecretProviderKind } from "@456code/contracts/settings";
+import { VcsProcessTimeoutError } from "@456code/contracts/vcs";
+import type * as SourceControlHost from "@456code/source-control-core/server/SourceControlHost";
+import { applyServerSettingsPatch } from "@456code/shared/serverSettings";
+import * as TestSourceControlHost from "@456code/source-control-testing/TestSourceControlHost";
 import * as GitHubCredentials from "./GitHubCredentials.ts";
 
 const TOKEN_VARIABLES = [

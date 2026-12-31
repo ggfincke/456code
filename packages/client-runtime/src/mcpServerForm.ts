@@ -4,11 +4,11 @@ import {
   type McpServerConfig,
   type McpServerTransport,
   type McpServerVariable,
-} from "@t3tools/contracts/agentTools";
-import type { ProjectId } from "@t3tools/contracts/baseSchemas";
-import type { ServerSettings } from "@t3tools/contracts/settings";
-import { mcpServerStartsEagerly } from "@t3tools/shared/agentTools";
-import { isWebUrl } from "@t3tools/shared/url";
+} from "@456code/contracts/agentTools";
+import type { ProjectId } from "@456code/contracts/baseSchemas";
+import type { ServerSettings } from "@456code/contracts/settings";
+import { mcpServerStartsEagerly } from "@456code/shared/agentTools";
+import { isWebUrl } from "@456code/shared/url";
 import * as Schema from "effect/Schema";
 import { msg } from "gt-i18n";
 

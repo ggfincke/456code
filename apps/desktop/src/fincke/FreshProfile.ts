@@ -1,6 +1,6 @@
 // apps/desktop/src/fincke/FreshProfile.ts
 // seeds appearance only when no settings or conversation history exist
-import { EnvironmentThemeFile } from "@t3tools/contracts/server";
+import { EnvironmentThemeFile } from "@456code/contracts/server";
 import * as Schema from "effect/Schema";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";

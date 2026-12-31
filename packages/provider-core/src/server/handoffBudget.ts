@@ -1,5 +1,5 @@
-import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { ChatAttachment } from "@456code/contracts/chatAttachment";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
 import {
   type OrchestrationV2ThreadProjection,
   type OrchestrationV2ContextHandoff,
@@ -8,8 +8,8 @@ import {
   type OrchestrationV2TurnItem,
   isCompactionCommandMessage,
   withMessageSenderNote,
-} from "@t3tools/contracts/orchestrationV2";
-import type { ThreadTokenUsageSnapshot } from "@t3tools/contracts/providerRuntime";
+} from "@456code/contracts/orchestrationV2";
+import type { ThreadTokenUsageSnapshot } from "@456code/contracts/providerRuntime";
 
 import * as Config from "effect/Config";
 

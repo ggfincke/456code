@@ -1,13 +1,13 @@
 import { act, render } from "../../../test/render";
-import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
-import type { ResolvedKeybindingsConfig } from "@t3tools/contracts/keybindings";
-import type { ProjectScript } from "@t3tools/contracts/project";
+import { EnvironmentId, ProjectId } from "@456code/contracts/baseSchemas";
+import type { ResolvedKeybindingsConfig } from "@456code/contracts/keybindings";
+import type { ProjectScript } from "@456code/contracts/project";
 import {
   DEFAULT_SERVER_SETTINGS,
   type ServerSettings,
   type ServerSettingsPatch,
-} from "@t3tools/contracts/settings";
-import { applyServerSettingsPatch } from "@t3tools/shared/serverSettings";
+} from "@456code/contracts/settings";
+import { applyServerSettingsPatch } from "@456code/shared/serverSettings";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { describe, expect, it, vi } from "vite-plus/test";
 

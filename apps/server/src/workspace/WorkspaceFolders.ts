@@ -1,8 +1,8 @@
-import { graphemePrefix } from "@t3tools/shared/graphemes";
+import { graphemePrefix } from "@456code/shared/graphemes";
 
-import type { ProjectId } from "@t3tools/contracts/baseSchemas";
-import { PROJECT_TRACKED_FOLDERS_MAX, type ProjectTrackedFolder } from "@t3tools/contracts/project";
-import { T3_PROJECT_FILE_NAME } from "@t3tools/contracts/t3ProjectFile";
+import type { ProjectId } from "@456code/contracts/baseSchemas";
+import { PROJECT_TRACKED_FOLDERS_MAX, type ProjectTrackedFolder } from "@456code/contracts/project";
+import { T3_PROJECT_FILE_NAME } from "@456code/contracts/t3ProjectFile";
 import {
   type TaskFolder,
   type WorkspaceFolder,
@@ -11,15 +11,15 @@ import {
   type WorkspaceScanFoldersInput,
   type WorkspaceScanFoldersResult,
   WorkspaceFoldersError,
-} from "@t3tools/contracts/workspaceFolders";
-import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import { isWindowsAbsolutePath } from "@t3tools/shared/path";
-import { fromLenientJson } from "@t3tools/shared/schemaJson";
-import { parseT3ProjectFile } from "@t3tools/shared/t3ProjectFile";
+} from "@456code/contracts/workspaceFolders";
+import { expandHomePath } from "@456code/provider-core/server/pathExpansion";
+import * as HostProcess from "@456code/shared/HostProcess";
+import { isWindowsAbsolutePath } from "@456code/shared/path";
+import { fromLenientJson } from "@456code/shared/schemaJson";
+import { parseT3ProjectFile } from "@456code/shared/t3ProjectFile";
 import * as Cache from "effect/Cache";
 import * as Context from "effect/Context";
-import { directoryCandidateNames } from "@t3tools/shared/directoryEntries";
+import { directoryCandidateNames } from "@456code/shared/directoryEntries";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";

@@ -1,13 +1,13 @@
 import { Combobox as ComboboxPrimitive } from "@base-ui/react/combobox";
-import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
+import type { EnvironmentProject } from "@456code/client-runtime/state/shell";
 import type { DraftId } from "~/composerDraftStore";
 import { useComposerDraftStore } from "~/composerDraftStore";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { EnvironmentMachineKind, ScopedProjectRef } from "@t3tools/contracts/environment";
-import type { ResolvedKeybindingsConfig } from "@t3tools/contracts/keybindings";
-import { resolveEnvironmentMachineKind } from "@t3tools/contracts/server";
-import { scopedProjectKey, scopeProjectRef } from "@t3tools/client-runtime/environment";
-import { isScratchProject } from "@t3tools/client-runtime/state/projects";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
+import type { EnvironmentMachineKind, ScopedProjectRef } from "@456code/contracts/environment";
+import type { ResolvedKeybindingsConfig } from "@456code/contracts/keybindings";
+import { resolveEnvironmentMachineKind } from "@456code/contracts/server";
+import { scopedProjectKey, scopeProjectRef } from "@456code/client-runtime/environment";
+import { isScratchProject } from "@456code/client-runtime/state/projects";
 import { T, useGT, Var } from "gt-react";
 import { FolderPlusIcon, ListTreeIcon } from "lucide-react";
 import { useAtomValue } from "@effect/atom-react";
@@ -30,7 +30,7 @@ import {
   pickableProjectGroups,
   resolveProjectDisplayTitle,
   selectProjectGroupingSettings,
-} from "@t3tools/client-runtime/state/project-grouping";
+} from "@456code/client-runtime/state/project-grouping";
 import {
   buildSidebarProjectPickerEntries,
   projectGroupsSpanEnvironments,
@@ -60,7 +60,7 @@ import { DraftHeroProjectHeading } from "./DraftHeroProjectHeading";
 import {
   finckeProjectHeadline,
   finckeScratchHeadline,
-} from "@t3tools/shared/fincke-draft-headline";
+} from "@456code/shared/fincke-draft-headline";
 
 const ADD_PROJECT_VALUE = "add-project";
 

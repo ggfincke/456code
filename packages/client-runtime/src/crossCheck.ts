@@ -1,24 +1,24 @@
 // packages/client-runtime/src/crossCheck.ts
 // starts a cross-check: forks a thread, then sends the cross-check message on another model
-import type { EnvironmentId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { EnvironmentId, RunId, ThreadId } from "@456code/contracts/baseSchemas";
 import type {
   CrossCheckContextRecord,
   OrchestrationMessageContext,
-} from "@t3tools/contracts/composerContext";
-import type { ModelCapabilities, ProviderOptionSelection } from "@t3tools/contracts/model";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
-import type { OrchestrationV2Run } from "@t3tools/contracts/orchestrationV2";
-import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
+} from "@456code/contracts/composerContext";
+import type { ModelCapabilities, ProviderOptionSelection } from "@456code/contracts/model";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
+import type { OrchestrationV2Run } from "@456code/contracts/orchestrationV2";
+import type { ProviderInstanceId } from "@456code/contracts/providerInstance";
+import type { RuntimeMode } from "@456code/contracts/providerPolicy";
 import {
   formatComposerContextReference,
   sanitizeComposerContextLabel,
   toKindScopedComposerContextId,
-} from "@t3tools/shared/composerContextReferences";
+} from "@456code/shared/composerContextReferences";
 import {
   buildProviderOptionSelectionsFromDescriptors,
   getProviderOptionDescriptors,
-} from "@t3tools/shared/model";
+} from "@456code/shared/model";
 
 import {
   getDescriptorStringValue,

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vite-plus/test";
-import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
-import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
+import type { EnvironmentId, ProjectId } from "@456code/contracts/baseSchemas";
+import type { RuntimeMode } from "@456code/contracts/providerPolicy";
 
 const testState = vi.hoisted(() => {
   type ProjectFile = { readonly defaultThreadEnvMode?: "local" | "worktree" } | null;
@@ -176,13 +176,13 @@ vi.mock("@effect/atom-react", () => ({
       ? { newWorktreesStartFromOrigin: !testState.targetSettings.newWorktreesStartFromOrigin }
       : testServerConfigs(),
 }));
-vi.mock("@t3tools/client-runtime/environment", () => ({
+vi.mock("@456code/client-runtime/environment", () => ({
   scopedProjectKey: (ref: { environmentId: string; projectId: string }) =>
     `${ref.environmentId}:${ref.projectId}`,
   scopeProjectRef: (environmentId: string, projectId: string) => ({ environmentId, projectId }),
   scopeThreadRef: (environmentId: string, threadId: string) => ({ environmentId, threadId }),
 }));
-vi.mock("@t3tools/shared/projectSettings", () => ({
+vi.mock("@456code/shared/projectSettings", () => ({
   resolveProjectSettings: (
     settings: Record<string, unknown>,
     _projectId: unknown,
@@ -239,7 +239,7 @@ vi.mock("../lib/utils", () => ({
   newDraftId: () => "draft-delayed",
   newThreadId: () => "thread-delayed",
 }));
-vi.mock("@t3tools/client-runtime/state/project-grouping", () => ({
+vi.mock("@456code/client-runtime/state/project-grouping", () => ({
   deriveLogicalProjectKeyFromSettings: () => "remote-project",
   getProjectOrderKey: () => "remote-project",
   selectProjectGroupingSettings: () => ({}),

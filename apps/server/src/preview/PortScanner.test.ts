@@ -1,10 +1,10 @@
 import * as NodeNet from "node:net";
 
 import { it as effectIt } from "@effect/vitest";
-import { ThreadId } from "@t3tools/contracts/baseSchemas";
-import type { DiscoveredLocalServer } from "@t3tools/contracts/preview";
+import { ThreadId } from "@456code/contracts/baseSchemas";
+import type { DiscoveredLocalServer } from "@456code/contracts/preview";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as HostProcess from "@456code/shared/HostProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -964,7 +964,7 @@ effectIt.effect.each(
   "does not pin a session on a stdio MCP server Codex starts outside its group ($platform, $cli)",
   ({ platform, cli }) => {
     // `codex app-server` starts each stdio MCP server as the leader of a new process group, with
-    // the thread id T3 Code passes in its env. The server opens a loopback port for itself.
+    // the thread id 456code passes in its env. The server opens a loopback port for itself.
     const thread = ThreadId.make("thread-agent");
     const missing = FileSystem.makeNoop({});
     // From npm, `codex` is a Node launcher that runs the binary in its own group.
@@ -977,7 +977,7 @@ effectIt.effect.each(
       [4600, { parent: 4500, group: 4600, command: "node vite", marked: true }],
       // Default spawn options leave a dev server in the MCP server's group.
       [4700, { parent: 4500, group: 4500, command: "node server.js", marked: true }],
-      // T3 Code starts an MCP server itself where it relays the agent's calls.
+      // 456code starts an MCP server itself where it relays the agent's calls.
       [4800, { parent: process.pid, group: 4800, command: "node relayed mcp", marked: true }],
       [4900, { parent: 4800, group: 4800, command: "node server.js", marked: true }],
     ]);

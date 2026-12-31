@@ -6,13 +6,13 @@ import {
   PROJECT_APPROVAL_LABEL,
   PUSH_HOOKS_APPROVAL_LABEL,
   PUSH_HOOKS_APPROVAL_QUESTION,
-} from "@t3tools/client-runtime/state/thread-requests";
-import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
-import type { EnvironmentId, RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
+} from "@456code/client-runtime/state/thread-requests";
+import { AuthSettingsWriteScope } from "@456code/contracts/auth";
+import type { EnvironmentId, RuntimeRequestId } from "@456code/contracts/baseSchemas";
 import type {
   ProviderApprovalDecision,
   ProviderApprovalOption,
-} from "@t3tools/contracts/providerPolicy";
+} from "@456code/contracts/providerPolicy";
 import { useMessages } from "gt-react";
 import { CircleAlertIcon, EllipsisIcon, TriangleAlertIcon } from "lucide-react";
 import { memo, type ReactElement } from "react";

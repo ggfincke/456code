@@ -93,17 +93,17 @@ jobs:
           key: electron-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('node_modules/.pnpm/electron@*/node_modules/electron/package.json') }}
 
       - name: Ensure Electron runtime is installed
-        run: vp run --filter @t3tools/desktop ensure:electron
+        run: vp run --filter @456code/desktop ensure:electron
 
       # Files/dependencies are repo-wide; export checks cover clean workspaces only.
       - name: Check unused code
         run: vp run knip:check
 
       - name: Check generated GitHub GraphQL operations
-        run: vp run --filter @t3tools/source-control-github generate --check
+        run: vp run --filter @456code/source-control-github generate --check
 
       - name: Check generated Linear GraphQL operations
-        run: vp run --filter @t3tools/issue-tracker-linear generate --check
+        run: vp run --filter @456code/issue-tracker-linear generate --check
 
       - name: Check generated HTML preview assets
         run: vp run html-render:generate --check
@@ -160,7 +160,7 @@ jobs:
 
       - name: Ensure Electron runtime is installed
         id: electron
-        run: vp run --filter @t3tools/desktop ensure:electron
+        run: vp run --filter @456code/desktop ensure:electron
 
       - name: Finish installing browser secret helper build libraries
         id: apt
@@ -302,7 +302,7 @@ jobs:
           key: electron-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('node_modules/.pnpm/electron@*/node_modules/electron/package.json') }}
 
       - name: Ensure Electron runtime is installed
-        run: vp run --filter @t3tools/desktop ensure:electron
+        run: vp run --filter @456code/desktop ensure:electron
 
       - name: Finish installing browser secret helper build libraries
         timeout-minutes: 5
@@ -314,7 +314,7 @@ jobs:
           exit "$(cat "$RUNNER_TEMP/apt-status")"
 
       - name: Build Cartographer runtime for eval unit tests
-        run: vp run --filter @t3tools/cartographer-core build
+        run: vp run --filter @456code/cartographer-core build
 
       # `changes` lists the affected packages, or nothing when all of them are.
       - name: Test
@@ -324,7 +324,7 @@ jobs:
           T3CODE_CLIENT_WIRE_BENCHMARK_RESULT_PATH: ${{ runner.temp }}/client-wire-benchmark.json
         run: |
           set -o pipefail
-          filters=(--filter '!t3' --filter '!@t3tools/monorepo' --filter '!@t3tools/web')
+          filters=(--filter '!t3' --filter '!@456code/monorepo' --filter '!@456code/web')
           if [[ -n "$TEST_PACKAGES" ]]; then
             filters=()
             for package in $TEST_PACKAGES; do filters+=(--filter "$package"); done
@@ -413,7 +413,7 @@ jobs:
           fi
 
       - name: Test
-        run: vp run --filter @t3tools/web test --maxWorkers 2 --shard ${{ matrix.shard }}/${{ strategy.job-total }}
+        run: vp run --filter @456code/web test --maxWorkers 2 --shard ${{ matrix.shard }}/${{ strategy.job-total }}
 
   # apps/server sets `fileParallelism: false`, so its test files run strictly
   # one at a time. Sharding spreads them over separate runners instead of
@@ -453,7 +453,7 @@ jobs:
 
       # No Electron setup here: `t3` (apps/server) has no Electron dependency
       # and none of its tests touch the runtime. Only the non-server `test`
-      # job, which covers @t3tools/desktop, needs the download.
+      # job, which covers @456code/desktop, needs the download.
       # Cache the pinned browser and skip apt unless shared libraries are missing.
       - name: Resolve Playwright version
         id: playwright_version
@@ -593,7 +593,7 @@ jobs:
           cache: true
           run-install: |
             args:
-              - --filter=@t3tools/scripts...
+              - --filter=@456code/scripts...
 
       - name: Install mobile native static analysis tools
         run: brew bundle install --file apps/mobile/Brewfile

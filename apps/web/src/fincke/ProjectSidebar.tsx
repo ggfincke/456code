@@ -2,7 +2,7 @@
 // owned copy of the per-project sidebar tree w/ compact rows, from components/LegacySidebar.tsx
 import "./sidebarTokens.css";
 import { useSupportsMultiplePullRequests } from "~/hooks/useSupportsMultiplePullRequests";
-import { resolveThreadCurrentPullRequestLink } from "@t3tools/client-runtime/thread-pull-requests";
+import { resolveThreadCurrentPullRequestLink } from "@456code/client-runtime/thread-pull-requests";
 import { Spinner } from "~/components/ui/spinner";
 import {
   ArchiveIcon,
@@ -54,12 +54,12 @@ import {
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { restrictToFirstScrollableAncestor, restrictToVerticalAxis } from "@dnd-kit/modifiers";
 import { CSS } from "@dnd-kit/utilities";
-import { AuthOrchestrationOperateScope, AuthPreviewOperateScope } from "@t3tools/contracts/auth";
-import { type EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import type { ContextMenuItem } from "@t3tools/contracts/ipc";
-import type { ResolvedKeybindingsConfig } from "@t3tools/contracts/keybindings";
-import { resolveEnvironmentMachineKind } from "@t3tools/contracts/server";
+import { AuthOrchestrationOperateScope, AuthPreviewOperateScope } from "@456code/contracts/auth";
+import { type EnvironmentId, ProjectId, ThreadId } from "@456code/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@456code/contracts/environment";
+import type { ContextMenuItem } from "@456code/contracts/ipc";
+import type { ResolvedKeybindingsConfig } from "@456code/contracts/keybindings";
+import { resolveEnvironmentMachineKind } from "@456code/contracts/server";
 import {
   type SidebarProjectGroupingMode,
   MAX_SIDEBAR_THREAD_PREVIEW_COUNT,
@@ -67,21 +67,21 @@ import {
   type SidebarProjectSortOrder,
   type SidebarThreadPreviewCount,
   type SidebarThreadSortOrder,
-} from "@t3tools/contracts/settings";
+} from "@456code/contracts/settings";
 import {
   parseScopedThreadKey,
   scopedProjectKey,
   scopedThreadKey,
   scopeProjectRef,
   scopeThreadRef,
-} from "@t3tools/client-runtime/environment";
-import { safeErrorLogAttributes } from "@t3tools/client-runtime/errors";
+} from "@456code/client-runtime/environment";
+import { safeErrorLogAttributes } from "@456code/client-runtime/errors";
 import {
   isAtomCommandInterrupted,
   settlePromise,
   squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
-import { threadRuntimeCanArchive } from "@t3tools/client-runtime/state/models";
+} from "@456code/client-runtime/state/runtime";
+import { threadRuntimeCanArchive } from "@456code/client-runtime/state/models";
 import { useNavigate, useRouter } from "@tanstack/react-router";
 
 import { isDesktopLocalConnectionTarget, isWslConnectionTarget } from "../connection/desktopLocal";
@@ -233,7 +233,7 @@ import {
   useThreadJumpHintsVisible,
   ThreadStatusPill,
 } from "../components/Sidebar.logic";
-import { sortThreads } from "@t3tools/client-runtime/state/thread-sort";
+import { sortThreads } from "@456code/client-runtime/state/thread-sort";
 import { SidebarChromeFooter, SidebarChromeHeader } from "../components/sidebar/SidebarChrome";
 import { SidebarFolderDrop } from "../components/sidebar/SidebarFolderDrop";
 import { SidebarHeaderIconButton } from "../components/sidebar/SidebarThreadHeader";
@@ -247,7 +247,7 @@ import {
   deriveProjectGroupingOverrideKey,
   getProjectOrderKey,
   selectProjectGroupingSettings,
-} from "@t3tools/client-runtime/state/project-grouping";
+} from "@456code/client-runtime/state/project-grouping";
 import type { SidebarThreadSummary } from "../types";
 import {
   buildPhysicalToLogicalProjectKeyMap,

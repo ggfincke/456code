@@ -1,6 +1,6 @@
 // apps/web/src/fincke/EffortControlSetting.tsx
 // appearance row for choosing how the effort popover picks a level: segments or a slider
-import { DEFAULT_UNIFIED_SETTINGS, type EffortControl } from "@t3tools/contracts/settings";
+import { DEFAULT_UNIFIED_SETTINGS, type EffortControl } from "@456code/contracts/settings";
 
 import { SettingResetButton, SettingsRow } from "../components/settings/settingsLayout";
 import { useSearchableSetting } from "../components/settings/settingsSearch";

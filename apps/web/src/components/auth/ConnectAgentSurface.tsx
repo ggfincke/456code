@@ -5,11 +5,11 @@ import {
   AuthMcpClientAccess,
   AuthMcpAuthorizationRequest,
   parseMcpApprovalCode,
-} from "@t3tools/contracts/auth";
-import { isRuntimeModeAbove } from "@t3tools/contracts/providerPolicy";
-import { managedRuntimeModeCeilingMessage } from "@t3tools/client-runtime/contract-labels";
+} from "@456code/contracts/auth";
+import { isRuntimeModeAbove } from "@456code/contracts/providerPolicy";
+import { managedRuntimeModeCeilingMessage } from "@456code/client-runtime/contract-labels";
 import { Radio as RadioPrimitive } from "@base-ui/react/radio";
-import { isLoopbackHost } from "@t3tools/shared/preview";
+import { isLoopbackHost } from "@456code/shared/preview";
 import { EyeIcon, type LucideIcon } from "lucide-react";
 import type * as Context from "effect/Context";
 import * as Effect from "effect/Effect";

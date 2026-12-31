@@ -1,15 +1,15 @@
 // apps/mobile/src/features/threads/thread-settings-sheet-state.ts
 // guards native model and effort selection sessions
 
-import { rankModelPickerSearch } from "@t3tools/client-runtime/model-search";
+import { rankModelPickerSearch } from "@456code/client-runtime/model-search";
 import type { ModelOption, ProviderGroup } from "../../lib/modelOptions";
-import type { ProviderOptionChoice } from "@t3tools/contracts/model";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
-import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ProviderOptionChoice } from "@456code/contracts/model";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
+import type { ProviderInstanceId } from "@456code/contracts/providerInstance";
 import {
   buildExplicitProviderOptionSelectionsFromDescriptors,
   getProviderOptionDescriptors,
-} from "@t3tools/shared/model";
+} from "@456code/shared/model";
 
 export function createEffortSelectionSession(
   snapshot: {

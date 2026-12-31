@@ -1,7 +1,7 @@
 // apps/web/src/fincke/slashMenu.ts
 // sorts the / menu into commands, skills & plugins and trims descriptions to one sentence
 
-import { resolveProviderSkillSourceKind } from "@t3tools/client-runtime/providerSkills";
+import { resolveProviderSkillSourceKind } from "@456code/client-runtime/providerSkills";
 
 import type { ComposerCommandItem } from "../components/chat/ComposerCommandMenu";
 

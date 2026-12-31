@@ -1,11 +1,11 @@
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
 import {
   LINK_CLIENT_NAME_PREFIX,
   type OrchestrationV2LinkedSender,
-} from "@t3tools/contracts/orchestrationV2";
-import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
-import type { PeerLinkError } from "@t3tools/contracts/peerLink";
-import type { ProviderInteractionMode, RuntimeMode } from "@t3tools/contracts/providerPolicy";
+} from "@456code/contracts/orchestrationV2";
+import { OrchestratorMcpFailure } from "@456code/contracts/orchestratorMcp";
+import type { PeerLinkError } from "@456code/contracts/peerLink";
+import type { ProviderInteractionMode, RuntimeMode } from "@456code/contracts/providerPolicy";
 
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";

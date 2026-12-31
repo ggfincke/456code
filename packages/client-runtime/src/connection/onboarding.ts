@@ -1,7 +1,7 @@
 import { msg } from "gt-i18n";
 import { detailFromError, translatableDetail } from "../errors/translatable.ts";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import { resolveRemotePairingTarget } from "@t3tools/shared/remote";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
+import { resolveRemotePairingTarget } from "@456code/shared/remote";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -73,7 +73,7 @@ export class ConnectionOnboarding extends Context.Service<
       readonly environmentId: EnvironmentId;
     }) => Effect.Effect<boolean>;
   }
->()("@t3tools/client-runtime/connection/onboarding/ConnectionOnboarding") {}
+>()("@456code/client-runtime/connection/onboarding/ConnectionOnboarding") {}
 
 const resolvePairingTarget = Effect.fn("clientRuntime.connection.onboarding.resolvePairingTarget")(
   function* (input: PairingConnectionInput) {

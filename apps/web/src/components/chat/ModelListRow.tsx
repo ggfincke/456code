@@ -1,5 +1,5 @@
-import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import type { ServerProviderModelCoral } from "@t3tools/contracts/server";
+import type { ProviderDriverKind, ProviderInstanceId } from "@456code/contracts/providerInstance";
+import type { ServerProviderModelCoral } from "@456code/contracts/server";
 import { T, useGT } from "gt-react";
 import { memo, type ReactNode } from "react";
 import { CheckIcon, StarIcon } from "lucide-react";

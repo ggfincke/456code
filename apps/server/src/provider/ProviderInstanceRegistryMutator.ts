@@ -2,8 +2,8 @@
 import type {
   ProviderInstanceConfigMap,
   ProviderInstanceId,
-} from "@t3tools/contracts/providerInstance";
-import type { SecretReference } from "@t3tools/contracts/secretReference";
+} from "@456code/contracts/providerInstance";
+import type { SecretReference } from "@456code/contracts/secretReference";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 

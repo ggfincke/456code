@@ -3,21 +3,21 @@ import {
   AuthMcpRegistrationError,
   AuthMcpTokenError,
   MCP_PEER_LINK_SOFTWARE_ID,
-} from "@t3tools/contracts/auth";
-import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { ExecutionEnvironmentCapabilities } from "@t3tools/contracts/environment";
-import { EnvironmentHttpApi } from "@t3tools/contracts/environmentHttp";
-import { managedCapabilityDenial } from "@t3tools/contracts/managedPolicy";
-import { LINK_CLIENT_NAME_PREFIX } from "@t3tools/contracts/orchestrationV2";
+} from "@456code/contracts/auth";
+import { EnvironmentId } from "@456code/contracts/baseSchemas";
+import type { ExecutionEnvironmentCapabilities } from "@456code/contracts/environment";
+import { EnvironmentHttpApi } from "@456code/contracts/environmentHttp";
+import { managedCapabilityDenial } from "@456code/contracts/managedPolicy";
+import { LINK_CLIENT_NAME_PREFIX } from "@456code/contracts/orchestrationV2";
 import {
   type PeerLink,
   type PeerLinkCreateInput,
   PeerLinkError,
   type PeerLinkName,
   type PeerLinkSummary,
-} from "@t3tools/contracts/peerLink";
+} from "@456code/contracts/peerLink";
 
-import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
+import * as NodeSqliteClient from "@456code/shared/nodeSqliteClient";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
@@ -41,8 +41,8 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientError from "effect/http/HttpClientError";
 import * as HttpApi from "effect/http-api/HttpApi";
 import * as HttpApiClient from "effect/http-api/HttpApiClient";
-import { isLocalLoopbackHost, isTailnetHost } from "@t3tools/shared/hostClassification";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import { isLocalLoopbackHost, isTailnetHost } from "@456code/shared/hostClassification";
+import * as HostProcess from "@456code/shared/HostProcess";
 
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";

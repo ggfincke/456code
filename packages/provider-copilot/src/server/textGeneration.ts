@@ -1,7 +1,7 @@
-import { TextGenerationError } from "@t3tools/contracts/git";
-import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
-import * as TextGenerationOperations from "@t3tools/provider-core/server/textGenerationOperations";
-import { AgentScope } from "@t3tools/shared/AgentScope";
+import { TextGenerationError } from "@456code/contracts/git";
+import * as ProviderHost from "@456code/provider-core/server/ProviderHost";
+import * as TextGenerationOperations from "@456code/provider-core/server/textGenerationOperations";
+import { AgentScope } from "@456code/shared/AgentScope";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";

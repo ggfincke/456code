@@ -15,7 +15,7 @@ import {
   type McpServerDraft,
   type McpServerFormMode,
   type McpVariableDraft,
-} from "@t3tools/client-runtime/mcp-server-form";
+} from "@456code/client-runtime/mcp-server-form";
 import {
   environmentFormChoice,
   environmentFormFixedNote,
@@ -23,7 +23,7 @@ import {
   settleFormSave,
   startFormSave,
   toggleFormEnvironment,
-} from "@t3tools/client-runtime/environment-form";
+} from "@456code/client-runtime/environment-form";
 import {
   saveServerDraftTo,
   toolFormDraft,
@@ -31,8 +31,8 @@ import {
   toolNames,
   sameServerDraft,
   type ToolFormChoice,
-} from "@t3tools/client-runtime/tools-matrix";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+} from "@456code/client-runtime/tools-matrix";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
 import { useGT, useMessages } from "gt-react-native";
 import { useRef, useState } from "react";
 import { Keyboard, View } from "react-native";

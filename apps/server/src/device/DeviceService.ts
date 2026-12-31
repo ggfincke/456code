@@ -22,12 +22,12 @@ import {
   type DeviceHostSummary,
   LOCAL_DEVICE_HOST_ID,
   LOCAL_DEVICE_HOST_LABEL,
-} from "@t3tools/contracts/device";
-import { type ThreadId } from "@t3tools/contracts/baseSchemas";
-import { extractPng } from "@t3tools/shared/png";
-import { SshCommandError } from "@t3tools/ssh/errors";
+} from "@456code/contracts/device";
+import { type ThreadId } from "@456code/contracts/baseSchemas";
+import { extractPng } from "@456code/shared/png";
+import { SshCommandError } from "@456code/ssh/errors";
 import * as FileSystem from "effect/FileSystem";
-import { resolveNodeExecutable, nodeRuntimeUnavailableMessage } from "@t3tools/shared/nodeRuntime";
+import { resolveNodeExecutable, nodeRuntimeUnavailableMessage } from "@456code/shared/nodeRuntime";
 import * as Path from "effect/Path";
 import {
   DeviceToolchainInstallError,

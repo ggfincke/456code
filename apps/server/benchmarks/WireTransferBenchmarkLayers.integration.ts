@@ -1,16 +1,16 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
+import * as McpProviderSessions from "@456code/provider-core/server/McpProviderSessions";
 import {
   defaultProviderContinuationIdentity,
   type ProviderInstance,
-} from "@t3tools/provider-core/server/driver";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
-import { makeManualOnlyProviderMaintenanceCapabilities } from "@t3tools/provider-core/server/maintenanceResolver";
-import { fromRunner } from "@t3tools/provider-core/server/textGenerationOperations";
-import * as FeatureFlags from "@t3tools/shared/FeatureFlags";
-import * as SourceControlRateLimit from "@t3tools/source-control-core/server/SourceControlRateLimit";
-import { AuthEnvironmentScope } from "@t3tools/contracts/auth";
+} from "@456code/provider-core/server/driver";
+import * as IdAllocator from "@456code/provider-core/server/IdAllocator";
+import { makeManualOnlyProviderMaintenanceCapabilities } from "@456code/provider-core/server/maintenanceResolver";
+import { fromRunner } from "@456code/provider-core/server/textGenerationOperations";
+import * as FeatureFlags from "@456code/shared/FeatureFlags";
+import * as SourceControlRateLimit from "@456code/source-control-core/server/SourceControlRateLimit";
+import { AuthEnvironmentScope } from "@456code/contracts/auth";
 import {
   AuthSessionId,
   EventId,
@@ -18,19 +18,19 @@ import {
   RunId,
   TurnItemId,
   type EnvironmentId,
-} from "@t3tools/contracts/baseSchemas";
+} from "@456code/contracts/baseSchemas";
 import {
   CALM_HOST_PRESSURE,
   type ResourceMonitorSnapshotEvent,
-} from "@t3tools/contracts/resourceTelemetry";
-import { ORCHESTRATION_PROTOCOL_VERSION } from "@t3tools/contracts/environment";
-import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import { VcsProcessSpawnError } from "@t3tools/contracts/vcs";
-import { type ProjectEntry } from "@t3tools/contracts/project";
-import { type PullRequestDiffResult } from "@t3tools/contracts/pullRequest";
-import { type ReviewDiffPreviewResult } from "@t3tools/contracts/review";
-import { type ServerProvider } from "@t3tools/contracts/server";
-import { type VcsStatusLocalResult, type VcsStatusRemoteResult } from "@t3tools/contracts/git";
+} from "@456code/contracts/resourceTelemetry";
+import { ORCHESTRATION_PROTOCOL_VERSION } from "@456code/contracts/environment";
+import { ProviderDriverKind, ProviderInstanceId } from "@456code/contracts/providerInstance";
+import { VcsProcessSpawnError } from "@456code/contracts/vcs";
+import { type ProjectEntry } from "@456code/contracts/project";
+import { type PullRequestDiffResult } from "@456code/contracts/pullRequest";
+import { type ReviewDiffPreviewResult } from "@456code/contracts/review";
+import { type ServerProvider } from "@456code/contracts/server";
+import { type VcsStatusLocalResult, type VcsStatusRemoteResult } from "@456code/contracts/git";
 import * as Clock from "effect/Clock";
 import type * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";

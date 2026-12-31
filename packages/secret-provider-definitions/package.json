@@ -1,12 +1,12 @@
 {
-  "name": "@t3tools/secret-provider-definitions",
+  "name": "@456code/secret-provider-definitions",
   "private": true,
   "type": "module",
   "exports": {
     "./registry": "./src/registry.ts"
   },
   "dependencies": {
-    "@t3tools/secret-provider-core": "workspace:*",
-    "@t3tools/secret-provider-onepassword": "workspace:*"
+    "@456code/secret-provider-core": "workspace:*",
+    "@456code/secret-provider-onepassword": "workspace:*"
   }
 }

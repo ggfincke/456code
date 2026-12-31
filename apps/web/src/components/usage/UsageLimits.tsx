@@ -1,16 +1,16 @@
-import { AuthProvidersManageScope } from "@t3tools/contracts/auth";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { AuthProvidersManageScope } from "@456code/contracts/auth";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
 import {
   type ProviderConsumeResetCreditOutcome,
   ProviderConsumeResetCreditInput,
   ServerProviderResetCredits,
   ServerProviderUsageWindow,
-} from "@t3tools/contracts/providerUsageLimits";
-import { ServerProvider } from "@t3tools/contracts/server";
-import { UsageProviderKind } from "@t3tools/contracts/usage";
+} from "@456code/contracts/providerUsageLimits";
+import { ServerProvider } from "@456code/contracts/server";
+import { UsageProviderKind } from "@456code/contracts/usage";
 import { useAtomValue } from "@effect/atom-react";
-import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/provider-instance-display";
-import { resetCreditFailureText } from "@t3tools/client-runtime/state/usage";
+import { normalizeProviderAccentColor } from "@456code/client-runtime/state/provider-instance-display";
+import { resetCreditFailureText } from "@456code/client-runtime/state/usage";
 import {
   type LimitPace,
   paceOf,
@@ -18,7 +18,7 @@ import {
   remainingPercent,
   usageLimitDisplayPercent,
   type ResetCreditChoice,
-} from "@t3tools/shared/usageLimits";
+} from "@456code/shared/usageLimits";
 import { GaugeIcon, TrendingDownIcon, TrendingUpIcon } from "lucide-react";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { Fragment, useLayoutEffect, useState } from "react";
@@ -41,7 +41,7 @@ import {
 } from "../ui/alert-dialog";
 import { Button } from "../ui/button";
 import { UsageLimitsPooled } from "./UsageLimitsPooled";
-import { formatResetsIn, resetCreditChoices } from "@t3tools/shared/usageLimitsCopy";
+import { formatResetsIn, resetCreditChoices } from "@456code/shared/usageLimitsCopy";
 import { PROVIDER_PRESENTATION } from "./usageProviders";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 

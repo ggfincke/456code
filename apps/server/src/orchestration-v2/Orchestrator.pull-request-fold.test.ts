@@ -2,7 +2,7 @@ import { assert, it } from "@effect/vitest";
 import type {
   ThreadPullRequestLink,
   ThreadPullRequestWatch,
-} from "@t3tools/contracts/threadPullRequest";
+} from "@456code/contracts/threadPullRequest";
 
 import { foldDuplicatesInto } from "./Orchestrator.ts";
 

@@ -1,7 +1,7 @@
 // apps/mobile/src/connection/dpop.ts
 // keeps this install's DPoP key in the keychain & signs w/ native P-256
-import { DpopProof } from "@t3tools/client-runtime/authorization";
-import { DpopPublicJwk } from "@t3tools/shared/dpopCommon";
+import { DpopProof } from "@456code/client-runtime/authorization";
+import { DpopPublicJwk } from "@456code/shared/dpopCommon";
 import * as Effect from "effect/Effect";
 import * as Base64Url from "effect/encoding/Base64Url";
 import * as Result from "effect/Result";

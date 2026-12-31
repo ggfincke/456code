@@ -1,7 +1,7 @@
-import type { ProviderAuthResponse } from "@t3tools/contracts/providerSetup";
+import type { ProviderAuthResponse } from "@456code/contracts/providerSetup";
 import { useGT } from "gt-react";
 import { useEffect, useRef, useState } from "react";
-import { GhosttyTerminalSurface } from "@t3tools/terminal-ghostty/surface";
+import { GhosttyTerminalSurface } from "@456code/terminal-ghostty/surface";
 import { webGhosttyHost } from "../../terminal/ghostty/host";
 import { ensureLocalApi } from "../../localApi";
 import { useStableCallback } from "../../hooks/useStableCallback";

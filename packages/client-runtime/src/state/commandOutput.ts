@@ -1,9 +1,9 @@
-import type { OrchestrationV2CommandOutputFrame } from "@t3tools/contracts/orchestrationV2";
+import type { OrchestrationV2CommandOutputFrame } from "@456code/contracts/orchestrationV2";
 import {
   appendTerminalOutput,
   EMPTY_TERMINAL_OUTPUT,
   type TerminalOutputState,
-} from "@t3tools/shared/terminalOutput";
+} from "@456code/shared/terminalOutput";
 
 /** One command row's output as a client holds it. */
 export interface CommandOutputView {

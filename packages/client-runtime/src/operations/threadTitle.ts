@@ -1,10 +1,10 @@
 import { mSource, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
-import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
-import { assistantCitationsToPlainText } from "@t3tools/shared/assistantCitations";
-import { replaceComposerContextReferences } from "@t3tools/shared/composerContextReferences";
-import { composerFileLinksToPlainText } from "@t3tools/shared/composerInlineTokens";
-import { truncate } from "@t3tools/shared/String";
+import type { ChatAttachment } from "@456code/contracts/chatAttachment";
+import { assistantCitationsToPlainText } from "@456code/shared/assistantCitations";
+import { replaceComposerContextReferences } from "@456code/shared/composerContextReferences";
+import { composerFileLinksToPlainText } from "@456code/shared/composerInlineTokens";
+import { truncate } from "@456code/shared/String";
 
 import { collectComposerModelMentions } from "../composerModelMentions.ts";
 

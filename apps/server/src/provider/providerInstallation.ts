@@ -1,13 +1,13 @@
-import { AntigravitySettings, ClaudeSettings, CodexSettings } from "@t3tools/contracts/settings";
-import { ProviderDriverKind, type ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { AntigravitySettings, ClaudeSettings, CodexSettings } from "@456code/contracts/settings";
+import { ProviderDriverKind, type ProviderInstanceId } from "@456code/contracts/providerInstance";
 import {
   type ProviderInstallCancelInput,
   type ProviderInstallState,
   ProviderSetupError,
   type ProviderSetupInput,
-} from "@t3tools/contracts/providerSetup";
-import { resolveCommandPath } from "@t3tools/shared/shell";
-import type { VendorCliInstallDriver } from "@t3tools/shared/vendorCliInstall";
+} from "@456code/contracts/providerSetup";
+import { resolveCommandPath } from "@456code/shared/shell";
+import type { VendorCliInstallDriver } from "@456code/shared/vendorCliInstall";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -27,7 +27,7 @@ import * as VendorCliInstallation from "./VendorCliInstallation.ts";
 import {
   mergeProviderInstanceEnvironment,
   withVendorCliInstallPath,
-} from "@t3tools/provider-core/server/instanceEnvironment";
+} from "@456code/provider-core/server/instanceEnvironment";
 
 const ANTIGRAVITY = ProviderDriverKind.make("antigravity");
 const CODEX = ProviderDriverKind.make("codex");

@@ -12,7 +12,7 @@ import {
   type MessageLike,
 } from "dbus-next";
 import * as Schema from "effect/Schema";
-import type { SnapShotKeyChord } from "@t3tools/contracts/settings";
+import type { SnapShotKeyChord } from "@456code/contracts/settings";
 import { HYPRLAND_CAPTURE_ACTION, portalShortcutTrigger } from "./linuxCaptureSession.ts";
 import { DESKTOP_APP_NAME } from "../fincke/build.ts";
 export { portalShortcutTrigger } from "./linuxCaptureSession.ts";

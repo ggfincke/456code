@@ -7,12 +7,12 @@ import {
   type ProjectId,
   type RunId,
   type ThreadId,
-} from "@t3tools/contracts/baseSchemas";
-import { canonicalJsonDigest } from "@t3tools/contracts/canonicalDigest";
+} from "@456code/contracts/baseSchemas";
+import { canonicalJsonDigest } from "@456code/contracts/canonicalDigest";
 import type {
   OrchestrationV2RemoteTaskChild,
   OrchestrationV2Subagent,
-} from "@t3tools/contracts/orchestrationV2";
+} from "@456code/contracts/orchestrationV2";
 import {
   OrchestratorMcpCapabilitiesInput,
   OrchestratorMcpCapabilitiesResult,
@@ -23,8 +23,8 @@ import {
   type OrchestratorMcpThreadSendInput,
   type OrchestratorMcpThreadSendResult,
   type OrchestratorMcpThreadTimelineItem,
-} from "@t3tools/contracts/orchestratorMcp";
-import { type ProviderInstanceId, ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+} from "@456code/contracts/orchestratorMcp";
+import { type ProviderInstanceId, ProviderDriverKind } from "@456code/contracts/providerInstance";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -37,8 +37,8 @@ import * as Schedule from "effect/Schedule";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as Tool from "effect/ai/Tool";
-import { withExecutedModelNote } from "@t3tools/provider-core/server/subagentProjection";
-import * as KeyedLock from "@t3tools/shared/KeyedLock";
+import { withExecutedModelNote } from "@456code/provider-core/server/subagentProjection";
+import * as KeyedLock from "@456code/shared/KeyedLock";
 
 import type * as McpInvocationContext from "../mcp/McpInvocationContext.ts";
 import { ProjectToolkit } from "../mcp/toolkits/project/tools.ts";

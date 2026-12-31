@@ -12,7 +12,7 @@ import {
   type VcsError,
   type VcsRepositoryIdentity,
   VcsUnsupportedOperationError,
-} from "@t3tools/contracts/vcs";
+} from "@456code/contracts/vcs";
 import * as GitVcsDriver from "./GitVcsDriver.ts";
 import * as VcsProjectConfig from "./VcsProjectConfig.ts";
 import * as VcsDriver from "./VcsDriver.ts";

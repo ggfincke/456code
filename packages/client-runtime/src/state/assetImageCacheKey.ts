@@ -1,5 +1,5 @@
-import { SOURCE_CONTROL_MEDIA_ASSET, type AssetResource } from "@t3tools/contracts/assets";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { SOURCE_CONTROL_MEDIA_ASSET, type AssetResource } from "@456code/contracts/assets";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
 
 import { sourceControlClients } from "../sourceControlClients.ts";
 

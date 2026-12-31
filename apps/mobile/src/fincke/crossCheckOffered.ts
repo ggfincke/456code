@@ -1,8 +1,8 @@
 // apps/mobile/src/fincke/crossCheckOffered.ts
 // whether the selected thread can start a cross-check
-import { hasCrossCheckableRun } from "@t3tools/client-runtime/cross-check";
-import type { OrchestrationV2Run } from "@t3tools/contracts/orchestrationV2";
-import { orchestrationV2WorktreePending } from "@t3tools/shared/orchestrationV2ThreadError";
+import { hasCrossCheckableRun } from "@456code/client-runtime/cross-check";
+import type { OrchestrationV2Run } from "@456code/contracts/orchestrationV2";
+import { orchestrationV2WorktreePending } from "@456code/shared/orchestrationV2ThreadError";
 
 import type { useThreadSelection } from "../state/use-thread-selection";
 

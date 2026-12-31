@@ -1,4 +1,4 @@
-import type { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
+import type { SourceControlProviderKind } from "@456code/contracts/sourceControl";
 import type * as Digest from "effect/crypto/Digest";
 import * as Effect from "effect/Effect";
 import type * as FileSystem from "effect/FileSystem";
@@ -7,7 +7,7 @@ import type * as HttpClientError from "effect/http/HttpClientError";
 import type * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as Layer from "effect/Layer";
 import type * as Scope from "effect/Scope";
-import type * as FeatureFlags from "@t3tools/shared/FeatureFlags";
+import type * as FeatureFlags from "@456code/shared/FeatureFlags";
 
 import type { SourceControlDefinition } from "../shared/definition.ts";
 

@@ -13,7 +13,7 @@ import * as Scope from "effect/Scope";
 
 import type * as Electron from "electron";
 
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as HostProcess from "@456code/shared/HostProcess";
 
 import * as DesktopEnvironment from "./DesktopEnvironment.ts";
 import { stopChildProcessesBeforeExit, stopZygotesBeforeExit } from "./DesktopExitChildren.ts";
@@ -68,7 +68,7 @@ export class DesktopLifecycle extends Context.Service<
       isInstallActive: Effect.Effect<boolean>,
     ) => Effect.Effect<void, never, Scope.Scope | DesktopLifecycleRegistrationServices>;
   }
->()("@t3tools/desktop/app/DesktopLifecycle") {}
+>()("@456code/desktop/app/DesktopLifecycle") {}
 
 const { logInfo: logLifecycleInfo, logError: logLifecycleError } =
   makeComponentLogger("desktop-lifecycle");

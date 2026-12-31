@@ -1,6 +1,6 @@
-import { CommandId, type RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import { CommandId, type RunId, ThreadId } from "@456code/contracts/baseSchemas";
+import type { ChatAttachment } from "@456code/contracts/chatAttachment";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
 import {
   type OrchestrationV2Command,
   OrchestrationV2ProviderCapabilities,
@@ -9,12 +9,12 @@ import {
   type OrchestrationV2Run,
   OrchestrationV2ThreadProjection,
   parseGoalCommand,
-} from "@t3tools/contracts/orchestrationV2";
-import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+} from "@456code/contracts/orchestrationV2";
+import { ProviderInstanceId } from "@456code/contracts/providerInstance";
 
-import { isMaintenanceSlashCommand } from "@t3tools/shared/composerTrigger";
-import { modelSelectionsEqual } from "@t3tools/shared/model";
-import { latestExecutedRun } from "@t3tools/shared/orchestrationV2ThreadError";
+import { isMaintenanceSlashCommand } from "@456code/shared/composerTrigger";
+import { modelSelectionsEqual } from "@456code/shared/model";
+import { latestExecutedRun } from "@456code/shared/orchestrationV2ThreadError";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -83,7 +83,7 @@ export function isNativeMaintenanceCommand(message: {
   readonly text: string;
   readonly attachments: ReadonlyArray<ChatAttachment>;
   readonly context?:
-    | import("@t3tools/contracts/composerContext").OrchestrationMessageContext
+    | import("@456code/contracts/composerContext").OrchestrationMessageContext
     | undefined;
 }): boolean {
   return (

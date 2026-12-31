@@ -1,4 +1,4 @@
-import { WrappedHistory, WrappedReadError } from "@t3tools/contracts/wrapped";
+import { WrappedHistory, WrappedReadError } from "@456code/contracts/wrapped";
 import {
   errorI18nMessage,
   type MarkedText,
@@ -7,9 +7,9 @@ import {
   thrownErrorMessage,
   withI18nMessage,
 } from "../errors/translatable.ts";
-import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
-import type { DesktopUpdateChannel } from "@t3tools/contracts/ipc";
-import { WS_METHODS } from "@t3tools/contracts/rpc";
+import type { EnvironmentId, ProjectId } from "@456code/contracts/baseSchemas";
+import type { DesktopUpdateChannel } from "@456code/contracts/ipc";
+import { WS_METHODS } from "@456code/contracts/rpc";
 import {
   type ServerConfig,
   type ServerFeatureFlags,
@@ -17,23 +17,23 @@ import {
   ServerSelfUpdateError,
   type ServerSelfUpdateProgressEvent,
   type ServerSelfUpdateResult,
-} from "@t3tools/contracts/server";
+} from "@456code/contracts/server";
 import {
   SERVER_SETTINGS_DEFAULTS_DIGEST,
   resolveProviderInstanceEnabled,
   canReclaimDatabase,
   shouldRecommendDatabaseCompaction,
-} from "@t3tools/contracts/settings";
+} from "@456code/contracts/settings";
 import {
   USAGE_CONTRACT_VERSION,
   UsageSummary,
   type UsageSummaryInput,
-} from "@t3tools/contracts/usage";
+} from "@456code/contracts/usage";
 
 import {
   KEYBINDINGS_DEFAULTS_DIGEST,
   mergeWithDefaultKeybindings,
-} from "@t3tools/shared/keybindings";
+} from "@456code/shared/keybindings";
 import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";

@@ -1,13 +1,13 @@
-import { canWhenClauseMatch } from "@t3tools/client-runtime/keybinding-when";
-import type { KeybindingShortcut, KeybindingWhenNode } from "@t3tools/contracts/keybindings";
+import { canWhenClauseMatch } from "@456code/client-runtime/keybinding-when";
+import type { KeybindingShortcut, KeybindingWhenNode } from "@456code/contracts/keybindings";
 import {
   isModifierPairShortcut,
   snapShotModifierPairLabel,
   snapShotShortcutModifierPair,
   type SnapShotModifier,
   type SnapShotShortcut,
-} from "@t3tools/contracts/settings";
-import { parseKeybindingShortcut } from "@t3tools/shared/keybindings";
+} from "@456code/contracts/settings";
+import { parseKeybindingShortcut } from "@456code/shared/keybindings";
 
 import { formatShortcutKeyLabel, formatShortcutLabel, shortcutConflictKey } from "../keybindings";
 import { isMacPlatform, isWindowsPlatform } from "./utils";

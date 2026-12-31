@@ -1,7 +1,7 @@
 // HTTP routes relay bytes verbatim and add the upstream token on the last hop.
 // Claude command routes use the same session check before bridging JSON-RPC to stdio.
-import { mcpServerVariableRecord } from "@t3tools/contracts/agentTools";
-import { type ThreadId } from "@t3tools/contracts/baseSchemas";
+import { mcpServerVariableRecord } from "@456code/contracts/agentTools";
+import { type ThreadId } from "@456code/contracts/baseSchemas";
 import * as Schema from "effect/Schema";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

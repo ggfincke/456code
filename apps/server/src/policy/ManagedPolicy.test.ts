@@ -13,11 +13,11 @@ import {
   ManagedProviderInstance,
   ManagedProviderLimits,
   ManagedUpdatesPolicy,
-} from "@t3tools/contracts/managedPolicy";
-import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import { DEFAULT_SERVER_SETTINGS, ServerSettings } from "@t3tools/contracts/settings";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import { ManagedPolicyFileError } from "@t3tools/shared/managedPolicyFile";
+} from "@456code/contracts/managedPolicy";
+import { ProviderDriverKind, ProviderInstanceId } from "@456code/contracts/providerInstance";
+import { DEFAULT_SERVER_SETTINGS, ServerSettings } from "@456code/contracts/settings";
+import * as HostProcess from "@456code/shared/HostProcess";
+import { ManagedPolicyFileError } from "@456code/shared/managedPolicyFile";
 
 import { BUILT_IN_DRIVERS } from "../provider/builtInDrivers.ts";
 import * as ManagedPolicy from "./ManagedPolicy.ts";

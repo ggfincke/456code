@@ -1,4 +1,4 @@
-import type { DesktopBridge, DesktopCliCommandState } from "@t3tools/contracts/ipc";
+import type { DesktopBridge, DesktopCliCommandState } from "@456code/contracts/ipc";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Atom from "effect/reactivity/Atom";
@@ -6,7 +6,7 @@ import * as Atom from "effect/reactivity/Atom";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { msg } from "gt-react";
 
-import { markedTextEnglish, type MarkedText } from "@t3tools/client-runtime/errors";
+import { markedTextEnglish, type MarkedText } from "@456code/client-runtime/errors";
 
 type DesktopCliCommandBridge = DesktopBridge["cliCommand"];
 

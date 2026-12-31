@@ -5,7 +5,7 @@ import {
   ClientCapabilities,
   PlatformConnectionSource,
   Persistence,
-} from "@t3tools/client-runtime/platform";
+} from "@456code/client-runtime/platform";
 import {
   BearerConnectionCredential,
   BearerConnectionProfile,
@@ -19,15 +19,15 @@ import {
   PrimaryConnectionRegistration,
   PrimaryConnectionTarget,
   Wakeups,
-} from "@t3tools/client-runtime/connection";
-import { bootstrapRemoteBearerSession, DpopProof } from "@t3tools/client-runtime/authorization";
-import { fetchRemoteEnvironmentDescriptor } from "@t3tools/client-runtime/environment";
-import { clearIssueCommentDraftsEnvironment } from "@t3tools/client-runtime/state/issues";
-import { AuthStandardClientScopes } from "@t3tools/contracts/auth";
+} from "@456code/client-runtime/connection";
+import { bootstrapRemoteBearerSession, DpopProof } from "@456code/client-runtime/authorization";
+import { fetchRemoteEnvironmentDescriptor } from "@456code/client-runtime/environment";
+import { clearIssueCommentDraftsEnvironment } from "@456code/client-runtime/state/issues";
+import { AuthStandardClientScopes } from "@456code/contracts/auth";
 import {
   type DesktopEnvironmentBootstrap,
   PRIMARY_LOCAL_ENVIRONMENT_ID,
-} from "@t3tools/contracts/ipc";
+} from "@456code/contracts/ipc";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -57,7 +57,7 @@ import {
 import * as ConnectionStorage from "./storage";
 import { browserThreadTriageOutboxStore } from "./threadTriageOutboxStore";
 import { clientPresentationMetadata } from "./clientMetadata";
-import { translatableDetail } from "@t3tools/client-runtime/errors";
+import { translatableDetail } from "@456code/client-runtime/errors";
 
 function currentNetworkStatus(): "unknown" | "offline" | "online" {
   if (typeof navigator === "undefined") {

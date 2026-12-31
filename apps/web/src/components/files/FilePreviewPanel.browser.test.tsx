@@ -1,6 +1,6 @@
 import { DEFAULT_THEMES, preloadHighlighter } from "@pierre/diffs";
-import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import { ProjectReadFileError, type ProjectReadFileResult } from "@t3tools/contracts/project";
+import { EnvironmentId, ThreadId } from "@456code/contracts/baseSchemas";
+import { ProjectReadFileError, type ProjectReadFileResult } from "@456code/contracts/project";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { StrictMode, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -23,14 +23,14 @@ const state = vi.hoisted(() => ({
   assetUrlForRevision: null as
     | ((revision: string | null | undefined) => import("~/assets/assetUrls").AssetUrlState)
     | null,
-  assetResources: [] as Array<import("@t3tools/contracts/assets").AssetResource>,
+  assetResources: [] as Array<import("@456code/contracts/assets").AssetResource>,
   mintUrl: vi.fn<() => Promise<string | null>>(),
   browserAssetMints: 0,
   openedBrowserUrls: [] as string[],
   diffWorkersReady: true,
 }));
 
-vi.mock(import("@t3tools/client-runtime/state/runtime"), async (original) => ({
+vi.mock(import("@456code/client-runtime/state/runtime"), async (original) => ({
   ...(await original()),
   runAtomCommand: ((_registry: unknown, _command: unknown, request: unknown) =>
     state.writeFile(request)) as never,
@@ -76,7 +76,7 @@ vi.mock(import("~/assets/assetUrls"), async (original) => ({
   useAssetUrlRefresh: () => state.mintUrl,
   useAssetUrlState: (
     _environmentId: unknown,
-    resource: import("@t3tools/contracts/assets").AssetResource | null,
+    resource: import("@456code/contracts/assets").AssetResource | null,
     revision?: string | null,
   ) => {
     if (resource) state.assetResources.push(resource);

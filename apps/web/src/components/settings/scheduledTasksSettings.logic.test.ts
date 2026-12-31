@@ -1,14 +1,14 @@
-import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
-import type { ServerProvider, ServerProviderModel } from "@t3tools/contracts/server";
-import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import { DEFAULT_SERVER_SETTINGS } from "@456code/contracts/settings";
+import type { ServerProvider, ServerProviderModel } from "@456code/contracts/server";
+import { ProviderDriverKind } from "@456code/contracts/providerInstance";
 import {
   EnvironmentId,
   ProjectId,
   ScheduledTaskId,
   ThreadId,
-} from "@t3tools/contracts/baseSchemas";
-import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import type { ScheduledTask } from "@t3tools/contracts/scheduledTask";
+} from "@456code/contracts/baseSchemas";
+import { ProviderInstanceId } from "@456code/contracts/providerInstance";
+import type { ScheduledTask } from "@456code/contracts/scheduledTask";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { deriveProviderInstanceEntries } from "../../providerInstances";
@@ -36,7 +36,7 @@ function member(id: string, environmentId: EnvironmentId): SidebarProjectGroupMe
   return {
     id: ProjectId.make(id),
     environmentId,
-    title: "T3 Code",
+    title: "456code",
     workspaceRoot: `/repos/${id}`,
     physicalProjectKey: `${environmentId}:/repos/${id}`,
     environmentLabel:

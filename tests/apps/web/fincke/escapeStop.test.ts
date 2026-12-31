@@ -1,7 +1,7 @@
 // tests/apps/web/fincke/escapeStop.test.ts
 // protects esc stopping a running turn without stealing esc from open menus
 
-import { DEFAULT_RESOLVED_KEYBINDINGS } from "@t3tools/shared/keybindings";
+import { DEFAULT_RESOLVED_KEYBINDINGS } from "@456code/shared/keybindings";
 import { expect, it } from "vite-plus/test";
 import { escapeShouldStopTurn } from "../../../../apps/web/src/fincke/escapeStop";
 import { resolveChatShortcutCommand } from "../../../../apps/web/src/keybindings";

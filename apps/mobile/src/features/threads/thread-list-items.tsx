@@ -2,12 +2,12 @@
 // native project navigation and presentation
 
 import { ThreadJumpHintBadge } from "../keyboard/ThreadJumpHintBadge";
-import { formatModelSlugName } from "@t3tools/shared/model";
+import { formatModelSlugName } from "@456code/shared/model";
 import {
   threadGroupPinnable,
   type ThreadGroupDestination,
   type ThreadGroupRow,
-} from "@t3tools/client-runtime/state/thread-groups";
+} from "@456code/client-runtime/state/thread-groups";
 import { useAtomValue } from "@effect/atom-react";
 import * as Dialog from "../../components/ui/Dialog";
 import type { ThreadRowProviderInstance } from "./thread-provider-instance";
@@ -32,24 +32,24 @@ import type { ThreadMoveDestination } from "./threadOrder";
 import type {
   EnvironmentProject,
   EnvironmentThreadShell,
-} from "@t3tools/client-runtime/state/shell";
-import type { EnvironmentThreadSearchMatch } from "@t3tools/client-runtime/state/thread-search";
+} from "@456code/client-runtime/state/shell";
+import type { EnvironmentThreadSearchMatch } from "@456code/client-runtime/state/thread-search";
 import {
   formatWorkingDurationLabel,
   resolveThreadWorkingStartedAt,
   workingDurationShownMs,
-} from "@t3tools/client-runtime/state/models";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import { scopedProjectKey } from "@t3tools/client-runtime/environment";
+} from "@456code/client-runtime/state/models";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
+import { scopedProjectKey } from "@456code/client-runtime/environment";
 import type { BulkThreadListHandlers } from "./ThreadListSelectionBar";
-import type { EnvironmentMachineKind, ScopedProjectRef } from "@t3tools/contracts/environment";
-import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
-import type { SnoozePresetSetting } from "@t3tools/contracts/settings";
-import { toServerClock } from "@t3tools/client-runtime/clock";
+import type { EnvironmentMachineKind, ScopedProjectRef } from "@456code/contracts/environment";
+import type { ThreadGroup } from "@456code/contracts/orchestrationV2";
+import type { SnoozePresetSetting } from "@456code/contracts/settings";
+import { toServerClock } from "@456code/client-runtime/clock";
 
-import { canMarkThreadUnread } from "@t3tools/client-runtime/state/thread-selection";
-import { canSnooze, type SnoozePreset } from "@t3tools/client-runtime/state/thread-settled";
-import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
+import { canMarkThreadUnread } from "@456code/client-runtime/state/thread-selection";
+import { canSnooze, type SnoozePreset } from "@456code/client-runtime/state/thread-settled";
+import { threadChipCopyTarget } from "@456code/client-runtime/thread-reference";
 import type { MenuAction } from "@react-native-menu/menu";
 import { useNavigation } from "@react-navigation/native";
 import { msg, T, useGT, useMessages, plural, part, type Msg } from "gt-react-native";
@@ -71,14 +71,14 @@ import { Menu } from "../../components/ui/Menu";
 import { EnvironmentMachineSymbol } from "../../components/EnvironmentMachineSymbol";
 import { ThreadGroupIcon, ThreadGroupTint } from "./ThreadGroupEditSheet";
 import { ProjectFavicon } from "../../components/ProjectFavicon";
-import { groupIconFallbacks } from "@t3tools/client-runtime/state/project-grouping";
+import { groupIconFallbacks } from "@456code/client-runtime/state/project-grouping";
 import type {
   ProjectFolderDot,
   ThreadListGroupHeading,
   ThreadListProjectFolderListItem,
   ThreadListProjectFolderMoreListItem,
   ThreadListVariant,
-} from "@t3tools/client-runtime/state/thread-list";
+} from "@456code/client-runtime/state/thread-list";
 import type { HomeProjectScope } from "../home/homeThreadList";
 import {
   ProviderIcon,
@@ -123,9 +123,9 @@ import {
   resolveThreadListSwipeActions,
   resolveThreadSwipeButtons,
   type ThreadSwipePreferences,
-} from "@t3tools/client-runtime/state/thread-list";
+} from "@456code/client-runtime/state/thread-list";
 import { threadCanArchive } from "../home/threadArchive";
-import { threadCanStartHandoff } from "@t3tools/client-runtime/state/peerLinks";
+import { threadCanStartHandoff } from "@456code/client-runtime/state/peerLinks";
 import {
   THREAD_LIST_SETTLED_PAGE_COUNT,
   threadListShowMoreAccessibilityLabel,

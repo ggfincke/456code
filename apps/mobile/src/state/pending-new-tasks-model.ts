@@ -1,5 +1,5 @@
-import type { EnvironmentShellStatus } from "@t3tools/client-runtime/state/shell";
-import type { EnvironmentId, MessageId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { EnvironmentShellStatus } from "@456code/client-runtime/state/shell";
+import type { EnvironmentId, MessageId, ProjectId } from "@456code/contracts/baseSchemas";
 
 import { mSource } from "gt-react-native";
 import type { MessageResolver } from "../i18n/messages";

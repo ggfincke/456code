@@ -1,8 +1,8 @@
 import { act, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vite-plus/test";
-import { SOURCE_CONTROL_MEDIA_ASSET } from "@t3tools/contracts/assets";
-import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { SOURCE_CONTROL_MEDIA_ASSET } from "@456code/contracts/assets";
+import { EnvironmentId } from "@456code/contracts/baseSchemas";
 
 const harness = vi.hoisted(() => ({
   refreshAssetUrl:

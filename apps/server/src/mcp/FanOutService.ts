@@ -6,7 +6,7 @@ import {
   MessageId,
   type ProjectId,
   type ThreadId,
-} from "@t3tools/contracts/baseSchemas";
+} from "@456code/contracts/baseSchemas";
 import {
   type FanOutAction,
   FanOutError,
@@ -15,14 +15,14 @@ import {
   type FanOutRunView,
   type FanOutThreadState,
   type FanOutUpdateInput,
-} from "@t3tools/contracts/fanOut";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+} from "@456code/contracts/fanOut";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
 import {
   type OrchestrationV2ConversationMessage,
   type OrchestrationV2DomainEvent,
   type OrchestrationV2Run,
   RUN_STOPPED_BY_USER_REASON,
-} from "@t3tools/contracts/orchestrationV2";
+} from "@456code/contracts/orchestrationV2";
 import {
   type OrchestratorMcpDelegateTaskResult,
   OrchestratorMcpFailure,
@@ -30,16 +30,16 @@ import {
   type OrchestratorMcpFanOutLane,
   type OrchestratorMcpFanOutResult,
   type OrchestratorMcpFanOutUnit,
-} from "@t3tools/contracts/orchestratorMcp";
+} from "@456code/contracts/orchestratorMcp";
 import {
   FAN_OUT_GROWTH_LIMIT,
   FAN_OUT_LEVELS,
   nextFanOutModel,
   sameFanOutModel,
   workingFanOutModels,
-} from "@t3tools/shared/fanOut";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
-import { latestRootProviderFailure } from "@t3tools/shared/orchestrationV2ThreadError";
+} from "@456code/shared/fanOut";
+import * as IdAllocator from "@456code/provider-core/server/IdAllocator";
+import { latestRootProviderFailure } from "@456code/shared/orchestrationV2ThreadError";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";

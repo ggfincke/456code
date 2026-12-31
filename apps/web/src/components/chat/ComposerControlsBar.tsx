@@ -3,8 +3,8 @@ import type { PromptUltrathink } from "./TraitsPicker";
 import type { ProviderInstanceEntry } from "../../providerInstances";
 import { type AppModelOption } from "../../modelSelection";
 import { RegistryContext } from "@effect/atom-react";
-import { canonicalizeCoralModelSelection } from "@t3tools/shared/coralModelSettings";
-import { createModelSelection } from "@t3tools/shared/model";
+import { canonicalizeCoralModelSelection } from "@456code/shared/coralModelSettings";
+import { createModelSelection } from "@456code/shared/model";
 import { getLocale, useGT, useMessages } from "gt-react";
 import { CircleAlertIcon } from "lucide-react";
 import { useContext } from "react";
@@ -14,7 +14,7 @@ import { stackedThreadToast, toastManager } from "../ui/toast";
 import {
   formatCoralModelFitWarning,
   getCoralModelFitMismatch,
-} from "@t3tools/client-runtime/state/coral-model-fit";
+} from "@456code/client-runtime/state/coral-model-fit";
 import { CompactComposerControlsMenu } from "./CompactComposerControlsMenu";
 import { ComposerControl } from "./ComposerControl";
 import {
@@ -22,13 +22,13 @@ import {
   ComposerModelPicker,
   type RuntimeModeOption,
 } from "./ComposerFooterControls";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { ProviderOptionSelection } from "@t3tools/contracts/model";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
-import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import type { ProviderInteractionMode, RuntimeMode } from "@t3tools/contracts/providerPolicy";
-import type { ServerProvider } from "@t3tools/contracts/server";
-import type { EffortDisplay } from "@t3tools/contracts/settings";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
+import type { ProviderOptionSelection } from "@456code/contracts/model";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
+import type { ProviderDriverKind, ProviderInstanceId } from "@456code/contracts/providerInstance";
+import type { ProviderInteractionMode, RuntimeMode } from "@456code/contracts/providerPolicy";
+import type { ServerProvider } from "@456code/contracts/server";
+import type { EffortDisplay } from "@456code/contracts/settings";
 
 import { cn } from "~/lib/utils";
 import { resolveComposerTraitsInput } from "./composerProviderState";

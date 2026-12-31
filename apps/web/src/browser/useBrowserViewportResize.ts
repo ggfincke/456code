@@ -1,4 +1,4 @@
-import type { PreviewViewportSetting, PreviewViewportSize } from "@t3tools/contracts/preview";
+import type { PreviewViewportSetting, PreviewViewportSize } from "@456code/contracts/preview";
 import {
   useEffect,
   useLayoutEffect,

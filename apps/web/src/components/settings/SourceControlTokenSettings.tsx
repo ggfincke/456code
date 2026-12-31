@@ -1,9 +1,9 @@
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { SecretReference } from "@t3tools/contracts/secretReference";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
+import type { SecretReference } from "@456code/contracts/secretReference";
 import {
   isSecretReference,
   type SettingsSecretValue,
-} from "@t3tools/contracts/settingsSecretValue";
+} from "@456code/contracts/settingsSecretValue";
 import { T, useGT, Var } from "gt-react";
 import { ExternalLinkIcon } from "lucide-react";
 import { useState } from "react";
@@ -13,7 +13,7 @@ import {
   readHostCredentialSettings,
   type SourceControlDefinition,
   type SourceControlHostCredentials,
-} from "@t3tools/client-runtime/source-control-clients";
+} from "@456code/client-runtime/source-control-clients";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { Button, InlineButton } from "../ui/button";

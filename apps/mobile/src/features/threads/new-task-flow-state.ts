@@ -1,6 +1,6 @@
-import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
-import type { EnvironmentShellStatus } from "@t3tools/client-runtime/state/shell";
-import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { EnvironmentConnectionPhase } from "@456code/client-runtime/connection";
+import type { EnvironmentShellStatus } from "@456code/client-runtime/state/shell";
+import type { EnvironmentId, ProjectId } from "@456code/contracts/baseSchemas";
 import * as Atom from "effect/reactivity/Atom";
 
 import type { WorkspaceSelections } from "../../persistence/mobile-preferences";

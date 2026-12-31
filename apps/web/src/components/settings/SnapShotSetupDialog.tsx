@@ -1,7 +1,7 @@
 import { PermissionChecklist, PermissionContinueButton } from "../permissions/PermissionChecklist";
 import { usePermissionStatus } from "../permissions/usePermissionStatus";
-import type { DesktopSnapShotSetupAction, DesktopSnapShotState } from "@t3tools/contracts/ipc";
-import { isModifierPairShortcut } from "@t3tools/contracts/settings";
+import type { DesktopSnapShotSetupAction, DesktopSnapShotState } from "@456code/contracts/ipc";
+import { isModifierPairShortcut } from "@456code/contracts/settings";
 import { useState, type ReactNode } from "react";
 import { APP_BASE_NAME } from "~/branding";
 import { MacAccessibilityIcon, MacScreenRecordingIcon } from "../Icons";

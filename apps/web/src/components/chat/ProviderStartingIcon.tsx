@@ -1,7 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import { PROVIDER_DISPLAY_NAMES } from "@t3tools/contracts/model";
-import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
+import { PROVIDER_DISPLAY_NAMES } from "@456code/contracts/model";
+import type { ProviderDriverKind, ProviderInstanceId } from "@456code/contracts/providerInstance";
 import * as Option from "effect/Option";
 import * as Atom from "effect/reactivity/Atom";
 

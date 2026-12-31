@@ -1,11 +1,11 @@
-import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import { thrownErrorMessage } from "@456code/client-runtime/errors";
 
 import {
   isModifierPairShortcut,
   type SnapShotModifier,
   type SnapShotShortcut,
-} from "@t3tools/contracts/settings";
-import { parseKeybindingShortcut } from "@t3tools/shared/keybindings";
+} from "@456code/contracts/settings";
+import { parseKeybindingShortcut } from "@456code/shared/keybindings";
 import { useMessages, useGT } from "gt-react";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { getDesktopSnapShotBridge } from "../../lib/desktopSnapShot";

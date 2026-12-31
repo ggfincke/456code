@@ -2,22 +2,22 @@
 // coral thread details disclosure row, 4x24 quick read, and context/speed/history inspector
 import { Tabs } from "@base-ui/react/tabs";
 import { useAtomValue } from "@effect/atom-react";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import type { OrchestrationV2ProviderTurn } from "@t3tools/contracts/orchestrationV2";
-import { ProviderDriverKind, type ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import type { ServerProviderModelCoral } from "@t3tools/contracts/server";
-import { resolveProvidersForCwd } from "@t3tools/client-runtime/providerSkills";
+import type { EnvironmentId, ThreadId } from "@456code/contracts/baseSchemas";
+import type { OrchestrationV2ProviderTurn } from "@456code/contracts/orchestrationV2";
+import { ProviderDriverKind, type ProviderInstanceId } from "@456code/contracts/providerInstance";
+import type { ServerProviderModelCoral } from "@456code/contracts/server";
+import { resolveProvidersForCwd } from "@456code/client-runtime/providerSkills";
 import {
   formatContextWindowTokens,
   type ContextWindowSnapshot,
-} from "@t3tools/client-runtime/state/context-window";
+} from "@456code/client-runtime/state/context-window";
 import {
   COMPACTION_CAUSE_LABEL,
   COMPACTION_KIND_LABEL,
   COMPACTION_STATUS_LABEL,
   mergeCoralHistory,
   type CoralHistoryCompactionItem,
-} from "@t3tools/client-runtime/state/coral-session";
+} from "@456code/client-runtime/state/coral-session";
 import {
   coralServingRoute,
   deriveCoralLastReply,
@@ -39,9 +39,9 @@ import {
   type CoralProviderThreadLike,
   type CoralResolvedBudget,
   type CoralUsageTone,
-} from "@t3tools/client-runtime/state/coral-usage";
-import { formatDuration } from "@t3tools/shared/orchestrationTimingCopy";
-import { formatPercent } from "@t3tools/shared/usageFormat";
+} from "@456code/client-runtime/state/coral-usage";
+import { formatDuration } from "@456code/shared/orchestrationTimingCopy";
+import { formatPercent } from "@456code/shared/usageFormat";
 import { Link } from "@tanstack/react-router";
 import * as Schema from "effect/Schema";
 import { part, plural, useGT, useMessages } from "gt-react";

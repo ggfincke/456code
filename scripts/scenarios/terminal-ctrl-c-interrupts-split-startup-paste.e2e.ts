@@ -1,6 +1,6 @@
 /// <reference lib="dom" />
-import { ThreadId } from "@t3tools/contracts/baseSchemas";
-import { DEFAULT_TERMINAL_ID, TERMINAL_WRITE_MAX_LENGTH } from "@t3tools/contracts/terminal";
+import { ThreadId } from "@456code/contracts/baseSchemas";
+import { DEFAULT_TERMINAL_ID, TERMINAL_WRITE_MAX_LENGTH } from "@456code/contracts/terminal";
 import { expect } from "e2e";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";

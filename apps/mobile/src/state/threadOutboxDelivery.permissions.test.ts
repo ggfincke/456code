@@ -1,12 +1,12 @@
-import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import { AuthOrchestrationOperateScope } from "@456code/contracts/auth";
 import {
   CommandId,
   EnvironmentId,
   MessageId,
   ProjectId,
   ThreadId,
-} from "@t3tools/contracts/baseSchemas";
-import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+} from "@456code/contracts/baseSchemas";
+import { ProviderInstanceId } from "@456code/contracts/providerInstance";
 
 import * as Effect from "effect/Effect";
 import * as Cause from "effect/Cause";
@@ -19,7 +19,7 @@ import { threadOutboxRetryDelayMs, type QueuedThreadMessage } from "./thread-out
 
 const state = vi.hoisted(() => ({
   draftText: "Keep this draft separate",
-  draftPick: null as import("@t3tools/contracts/modelSelection").ModelSelection | null,
+  draftPick: null as import("@456code/contracts/modelSelection").ModelSelection | null,
   cleanups: [] as Array<() => void>,
   delivery: null as {
     readonly drain: () => void;

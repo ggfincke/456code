@@ -15,10 +15,10 @@ import * as TestClock from "effect/testing/TestClock";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import { beforeEach } from "vite-plus/test";
-import { settingsSecretLiteral } from "@t3tools/contracts/settingsSecretValue";
+import { settingsSecretLiteral } from "@456code/contracts/settingsSecretValue";
 
 import { OpenCodeSettings } from "../settings.ts";
-import type { ProviderCompatibilityLookup } from "@t3tools/provider-core/server/compatibility";
+import type { ProviderCompatibilityLookup } from "@456code/provider-core/server/compatibility";
 import * as OpenCodeRuntime from "./OpenCodeRuntime.ts";
 import * as OpenCodeServerOwner from "./OpenCodeServerOwner.ts";
 import {
@@ -35,7 +35,7 @@ import {
   OPENCODE_2_RESPONSES,
   replayOpenCodeServer,
 } from "./probeResponses.fixture.ts";
-import { DEFAULT_VARIANT_CHOICE_ID } from "@t3tools/shared/model";
+import { DEFAULT_VARIANT_CHOICE_ID } from "@456code/shared/model";
 const decodeOpenCodeSettings = Schema.decodeSync(OpenCodeSettings);
 
 const DEFAULT_VERSION_STDOUT = "opencode 1.14.19\n";

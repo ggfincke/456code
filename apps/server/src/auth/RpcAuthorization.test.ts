@@ -11,8 +11,8 @@ import {
   AuthTerminalReadScope,
   AuthTerminalOperateScope,
   mcpClientScopes,
-} from "@t3tools/contracts/auth";
-import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
+} from "@456code/contracts/auth";
+import { DEFAULT_SERVER_SETTINGS } from "@456code/contracts/settings";
 import {
   EnvironmentId,
   ProjectId,
@@ -21,12 +21,12 @@ import {
   CommandId,
   MessageId,
   RunId,
-} from "@t3tools/contracts/baseSchemas";
-import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import { IssueTrackerKind } from "@t3tools/contracts/issue";
-import { SecretProviderId } from "@t3tools/contracts/secretReference";
-import { ORCHESTRATION_V2_WS_METHODS } from "@t3tools/contracts/orchestrationV2";
-import { WS_METHODS, WsRpcGroup } from "@t3tools/contracts/rpc";
+} from "@456code/contracts/baseSchemas";
+import { ProviderDriverKind, ProviderInstanceId } from "@456code/contracts/providerInstance";
+import { IssueTrackerKind } from "@456code/contracts/issue";
+import { SecretProviderId } from "@456code/contracts/secretReference";
+import { ORCHESTRATION_V2_WS_METHODS } from "@456code/contracts/orchestrationV2";
+import { WS_METHODS, WsRpcGroup } from "@456code/contracts/rpc";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

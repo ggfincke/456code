@@ -1,4 +1,4 @@
-import { errorDisplayMessage, type MarkedText } from "@t3tools/client-runtime/errors";
+import { errorDisplayMessage, type MarkedText } from "@456code/client-runtime/errors";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
 import * as Dialog from "../../components/ui/Dialog";
@@ -35,39 +35,39 @@ import {
   sortAddProjectProviderSources,
   type OfferedSourceControlProviders,
   type AddProjectRemoteSource,
-} from "@t3tools/client-runtime/operations/projects";
+} from "@456code/client-runtime/operations/projects";
 import {
   connectionStatusText,
   type EnvironmentConnectionPhase,
-} from "@t3tools/client-runtime/connection";
+} from "@456code/client-runtime/connection";
 import {
   canPreloadBrowsePath,
   createBrowseNavigationCoordinator,
   filterFilesystemBrowseEntries,
   getFilesystemBrowsePath,
   resolveFilesystemReadAccess,
-} from "@t3tools/client-runtime/state/filesystem";
+} from "@456code/client-runtime/state/filesystem";
 import {
   appendBrowsePathSegment,
   inferProjectTitleFromPath,
   isExplicitRelativeProjectPath,
   isWindowsPlatform,
-} from "@t3tools/client-runtime/state/projects";
-import { resolvePastedPath } from "@t3tools/shared/path";
+} from "@456code/client-runtime/state/projects";
+import { resolvePastedPath } from "@456code/shared/path";
 import {
   AuthOrchestrationOperateScope,
   AuthSourceControlWriteScope,
   AuthFilesystemReadScope,
-} from "@t3tools/contracts/auth";
+} from "@456code/contracts/auth";
 import {
   CommandId,
   ProjectId,
   type EnvironmentId,
   type TurnItemId,
-} from "@t3tools/contracts/baseSchemas";
-import type { EnvironmentMachineKind, ScopedThreadRef } from "@t3tools/contracts/environment";
-import { resolveEnvironmentMachineKind } from "@t3tools/contracts/server";
-import { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
+} from "@456code/contracts/baseSchemas";
+import type { EnvironmentMachineKind, ScopedThreadRef } from "@456code/contracts/environment";
+import { resolveEnvironmentMachineKind } from "@456code/contracts/server";
+import { SourceControlProviderKind } from "@456code/contracts/sourceControl";
 import {
   StackActions,
   useNavigation,
@@ -100,7 +100,7 @@ import { AppText as Text, AppTextInput as TextInput } from "../../components/ui/
 import { EnvironmentMachineSymbol } from "../../components/EnvironmentMachineSymbol";
 import { ErrorBanner } from "../../components/ui/ErrorBanner";
 import { SourceControlIcon } from "./SourceControlIcon";
-import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
+import { sourceControlClients } from "@456code/client-runtime/source-control-clients";
 import { ThemedSwitch } from "../../components/ui/ThemedSwitch";
 import { uuidv4 } from "../../lib/uuid";
 import { useAtomCommand } from "../../state/use-atom-command";

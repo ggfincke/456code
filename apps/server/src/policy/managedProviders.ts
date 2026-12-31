@@ -1,4 +1,4 @@
-import { copilotClient } from "@t3tools/provider-copilot/client";
+import { copilotClient } from "@456code/provider-copilot/client";
 import {
   CoralSettings,
   isRetiredProviderDriver,
@@ -8,24 +8,24 @@ import {
   disallowedProviderMessage,
   resolveProviderInstanceEnabled,
   type ServerSettings,
-} from "@t3tools/contracts/settings";
+} from "@456code/contracts/settings";
 import {
   defaultInstanceIdForDriver,
   ProviderDriverKind,
   type ProviderInstanceConfig,
   type ProviderInstanceEnvironmentVariable,
   type ProviderInstanceId,
-} from "@t3tools/contracts/providerInstance";
+} from "@456code/contracts/providerInstance";
 import {
   type ManagedProviderInstance,
   type ManagedProviderLimits,
   type ManagedPolicySummary,
-} from "@t3tools/contracts/managedPolicy";
-import { type RuntimeMode } from "@t3tools/contracts/providerPolicy";
-import { acpRegistryClient } from "@t3tools/provider-acp-registry/client";
-import { museClient } from "@t3tools/provider-muse/client";
-import { openCodeClient } from "@t3tools/provider-opencode/client";
-import type { ProviderClientDefinition } from "@t3tools/provider-core/client";
+} from "@456code/contracts/managedPolicy";
+import { type RuntimeMode } from "@456code/contracts/providerPolicy";
+import { acpRegistryClient } from "@456code/provider-acp-registry/client";
+import { museClient } from "@456code/provider-muse/client";
+import { openCodeClient } from "@456code/provider-opencode/client";
+import type { ProviderClientDefinition } from "@456code/provider-core/client";
 
 interface KnownDriver {
   readonly label: string;

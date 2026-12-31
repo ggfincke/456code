@@ -1,5 +1,5 @@
-import { canSignOutOfAcpAgent } from "@t3tools/client-runtime/acp-sessions";
-import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
+import { canSignOutOfAcpAgent } from "@456code/client-runtime/acp-sessions";
+import { errorDisplayMessage } from "@456code/client-runtime/errors";
 import {
   CHATGPT_ACCOUNT_HINT,
   CHATGPT_SIGN_OUT_HINT,
@@ -7,7 +7,7 @@ import {
   chatGptSignOutWarning,
   savedChatGptAccounts,
   signInChoices,
-} from "@t3tools/client-runtime/chatgpt-accounts";
+} from "@456code/client-runtime/chatgpt-accounts";
 import {
   isDiscoveringSignInMethods,
   isProviderSignedIn,
@@ -20,21 +20,21 @@ import {
   providerSignOutNote,
   providerUsesCredentials,
   signsInOutsideApp,
-} from "@t3tools/client-runtime/provider-sign-in";
+} from "@456code/client-runtime/provider-sign-in";
 import { useMessages, T, useGT, Var } from "gt-react-native";
 import * as Dialog from "../../components/ui/Dialog";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
   type AtomCommandResult,
-} from "@t3tools/client-runtime/state/runtime";
+} from "@456code/client-runtime/state/runtime";
 import {
   providerInstallStep,
   providerNeedsInstall,
-} from "@t3tools/client-runtime/provider-install";
-import type { AcpRegistryUrlAuthAction } from "@t3tools/contracts/acpRegistry";
-import type { ProviderAuthResponse } from "@t3tools/contracts/providerSetup";
-import type { ServerProvider } from "@t3tools/contracts/server";
+} from "@456code/client-runtime/provider-install";
+import type { AcpRegistryUrlAuthAction } from "@456code/contracts/acpRegistry";
+import type { ProviderAuthResponse } from "@456code/contracts/providerSetup";
+import type { ServerProvider } from "@456code/contracts/server";
 import { useAtomValue } from "@effect/atom-react";
 import { useRef, useState } from "react";
 import { Pressable, ScrollView, useWindowDimensions, View } from "react-native";

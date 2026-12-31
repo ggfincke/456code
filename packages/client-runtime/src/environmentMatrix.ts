@@ -1,5 +1,5 @@
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { EnvironmentMachineKind } from "@t3tools/contracts/environment";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
+import type { EnvironmentMachineKind } from "@456code/contracts/environment";
 import { isAtomCommandInterrupted, squashAtomCommandFailure } from "./state/runtime.ts";
 import type { AtomCommandResult } from "./state/runtime.ts";
 import type { EnvironmentPresentation } from "./connection/presentation.ts";

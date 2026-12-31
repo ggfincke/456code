@@ -1,16 +1,16 @@
 // apps/web/src/components/chat/ThreadDetailsUsage.tsx
 // renders provider limits and session usage
-import type { OrchestrationV2ProviderTurn } from "@t3tools/contracts/orchestrationV2";
-import type { ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2ProviderTurn } from "@456code/contracts/orchestrationV2";
+import type { ThreadId } from "@456code/contracts/baseSchemas";
 import { useAtomValue } from "@effect/atom-react";
-import { AuthProvidersManageScope } from "@t3tools/contracts/auth";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { AuthProvidersManageScope } from "@456code/contracts/auth";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
+import type { ProviderInstanceId } from "@456code/contracts/providerInstance";
 import type {
   ServerProviderUsageWindow,
   UsageLimitSourceSnapshots,
-} from "@t3tools/contracts/providerUsageLimits";
-import type { ServerProvider } from "@t3tools/contracts/server";
+} from "@456code/contracts/providerUsageLimits";
+import type { ServerProvider } from "@456code/contracts/server";
 import {
   type LimitPace,
   type LimitPoolMember,
@@ -19,8 +19,8 @@ import {
   paceRemainingPercent,
   remainingPercent,
   usageLimitDisplayPercent,
-} from "@t3tools/shared/usageLimits";
-import { formatDuration, limitsNotice } from "@t3tools/shared/usageLimitsCopy";
+} from "@456code/shared/usageLimits";
+import { formatDuration, limitsNotice } from "@456code/shared/usageLimitsCopy";
 import { Link } from "@tanstack/react-router";
 import * as Arr from "effect/Array";
 import * as Schema from "effect/Schema";
@@ -36,13 +36,13 @@ import { useEnvironmentScope } from "../../state/session";
 import {
   formatContextWindowTokens,
   type ContextWindowSnapshot,
-} from "@t3tools/client-runtime/state/context-window";
-import type { CoralHistoryCompactionItem } from "@t3tools/client-runtime/state/coral-session";
+} from "@456code/client-runtime/state/context-window";
+import type { CoralHistoryCompactionItem } from "@456code/client-runtime/state/coral-session";
 import type {
   CoralLivePhaseInput,
   CoralProviderThreadLike,
-} from "@t3tools/client-runtime/state/coral-usage";
-import { resolveProvidersForCwd } from "@t3tools/client-runtime/providerSkills";
+} from "@456code/client-runtime/state/coral-usage";
+import { resolveProvidersForCwd } from "@456code/client-runtime/providerSkills";
 import type { ComposerThreadTarget } from "../../composerDraftStore";
 import { useFormattingLocale } from "../../i18n/I18nProvider";
 import { cn } from "../../lib/utils";

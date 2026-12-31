@@ -6,17 +6,17 @@ import {
   AuthTerminalOperateScope,
   AuthTerminalReadScope,
   type ServerAuthPolicy,
-} from "@t3tools/contracts/auth";
+} from "@456code/contracts/auth";
 
 import type {
   DesktopBridge,
   DesktopServerExposureState,
   DesktopUpdateState,
   DesktopWslState,
-} from "@t3tools/contracts/ipc";
-import type { AdvertisedEndpoint } from "@t3tools/contracts/remoteAccess";
-import type { ServerDirectEndpoint } from "@t3tools/contracts/server";
-import type { TimestampFormat } from "@t3tools/contracts/settings";
+} from "@456code/contracts/ipc";
+import type { AdvertisedEndpoint } from "@456code/contracts/remoteAccess";
+import type { ServerDirectEndpoint } from "@456code/contracts/server";
+import type { TimestampFormat } from "@456code/contracts/settings";
 import { mSource, msg, plural, part as gtPart } from "gt-react";
 
 import { resolveDesktopPairingUrl } from "./pairingUrls";
@@ -24,7 +24,7 @@ import {
   getPairingTokenFromUrl,
   readHostedPairingRequest,
   setPairingTokenOnUrl,
-} from "@t3tools/shared/remote";
+} from "@456code/shared/remote";
 import type { MessageResolver } from "../../i18n/messages";
 import { formatDateTimeTimestamp } from "../../timestampFormat";
 import {

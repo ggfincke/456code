@@ -1,6 +1,6 @@
 import { RegistryContext } from "@effect/atom-react";
-import { scopedThreadKey } from "@t3tools/client-runtime/environment";
-import type { AssetResource } from "@t3tools/contracts/assets";
+import { scopedThreadKey } from "@456code/client-runtime/environment";
+import type { AssetResource } from "@456code/contracts/assets";
 import {
   CheckpointRef,
   EnvironmentId,
@@ -8,16 +8,16 @@ import {
   RunId,
   ThreadId,
   TurnItemId,
-} from "@t3tools/contracts/baseSchemas";
-import type { OrchestrationGetTurnDiffResult } from "@t3tools/contracts/checkpointDiff";
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import type { VcsListRefsResult, VcsStatusResult } from "@t3tools/contracts/git";
+} from "@456code/contracts/baseSchemas";
+import type { OrchestrationGetTurnDiffResult } from "@456code/contracts/checkpointDiff";
+import type { ScopedThreadRef } from "@456code/contracts/environment";
+import type { VcsListRefsResult, VcsStatusResult } from "@456code/contracts/git";
 import type {
   ReviewBranchCommitsResult,
   ReviewDiffPreviewResult,
   ReviewDiffPreviewSource,
-} from "@t3tools/contracts/review";
-import { DEFAULT_CLIENT_SETTINGS, type ClientSettings } from "@t3tools/contracts/settings";
+} from "@456code/contracts/review";
+import { DEFAULT_CLIENT_SETTINGS, type ClientSettings } from "@456code/contracts/settings";
 import * as DateTime from "effect/DateTime";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";

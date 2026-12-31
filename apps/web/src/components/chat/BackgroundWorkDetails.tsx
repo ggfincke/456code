@@ -1,14 +1,14 @@
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import type { ThreadStructure } from "@t3tools/client-runtime/state/shell";
-import type { CommandOutputView } from "@t3tools/client-runtime/state/command-output";
-import { commandDisplayText } from "@t3tools/client-runtime/work-log/command-label";
-import { formatSubagentDisplayTitle } from "@t3tools/client-runtime/state/subagent-display";
-import type { EnvironmentId, ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
-import type { OrchestrationV2PendingBackgroundTask } from "@t3tools/contracts/orchestrationV2";
+import { scopeThreadRef } from "@456code/client-runtime/environment";
+import type { ThreadStructure } from "@456code/client-runtime/state/shell";
+import type { CommandOutputView } from "@456code/client-runtime/state/command-output";
+import { commandDisplayText } from "@456code/client-runtime/work-log/command-label";
+import { formatSubagentDisplayTitle } from "@456code/client-runtime/state/subagent-display";
+import type { EnvironmentId, ThreadId, TurnItemId } from "@456code/contracts/baseSchemas";
+import type { OrchestrationV2PendingBackgroundTask } from "@456code/contracts/orchestrationV2";
 import {
   backgroundWorkHoldsCompletion,
   isPullRequestWatchTask,
-} from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
+} from "@456code/shared/orchestrationV2PendingBackgroundWork";
 import * as DateTime from "effect/DateTime";
 import { T, useGT, useMessages } from "gt-react";
 import { useId, useState, type ComponentProps } from "react";

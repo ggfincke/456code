@@ -179,7 +179,7 @@ describe("T3 device instructions", () => {
     assert.equal(stripT3PromptInstructions(legacyWrapped), "Legacy prompt");
     assert.equal(
       stripT3PromptInstructions(
-        "<runtime_info>In case you're asked: you are running in T3 Code through the acp harness.</runtime_info>",
+        "<runtime_info>In case you're asked: you are running in 456code through the acp harness.</runtime_info>",
       ),
       "",
     );

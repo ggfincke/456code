@@ -1,11 +1,11 @@
-import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import { ProviderDriverKind } from "@456code/contracts/providerInstance";
 import {
   UsageLimitSourceError,
   type ProviderConsumeResetCreditResult,
   type ServerProviderUsageWindow,
   type UsageLimitSourceAccount,
-} from "@t3tools/contracts/providerUsageLimits";
-import type { UsageLimitSourceConfig } from "@t3tools/contracts/settings";
+} from "@456code/contracts/providerUsageLimits";
+import type { UsageLimitSourceConfig } from "@456code/contracts/settings";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Digest from "effect/crypto/Digest";
@@ -28,7 +28,7 @@ import {
   clampPercent,
   makeUnavailableUsageLimits,
   makeUsageLimits,
-} from "@t3tools/provider-core/server/usageLimits";
+} from "@456code/provider-core/server/usageLimits";
 
 /** A hub with its management key already read from wherever the setting keeps it. */
 export interface CliproxyHub {

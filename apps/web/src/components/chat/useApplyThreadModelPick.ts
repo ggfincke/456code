@@ -1,13 +1,13 @@
 import { getLocale, useMessages, msg } from "gt-react";
-import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import { thrownErrorMessage } from "@456code/client-runtime/errors";
 
 import { RegistryContext } from "@effect/atom-react";
-import { scopedThreadKey } from "@t3tools/client-runtime/environment";
-import { resolveProvidersForCwd } from "@t3tools/client-runtime/providerSkills";
+import { scopedThreadKey } from "@456code/client-runtime/environment";
+import { resolveProvidersForCwd } from "@456code/client-runtime/providerSkills";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
+} from "@456code/client-runtime/state/runtime";
 import { useContext } from "react";
 
 import { type ComposerThreadTarget, useComposerDraftStore } from "../../composerDraftStore";
@@ -23,7 +23,7 @@ import { stackedThreadToast, toastManager } from "../ui/toast";
 import {
   formatCoralModelFitWarning,
   getCoralModelFitMismatch,
-} from "@t3tools/client-runtime/state/coral-model-fit";
+} from "@456code/client-runtime/state/coral-model-fit";
 
 /** Sets an existing thread's composer pick on the thread, so any next turn runs on it. */
 export function useApplyThreadModelPick() {

@@ -13,8 +13,8 @@ import type {
   ReviewDiffPreviewError,
   ReviewDiffPreviewInput,
   ReviewDiffPreviewResult,
-} from "@t3tools/contracts/review";
-import { VcsRepositoryDetectionError, VcsUnsupportedOperationError } from "@t3tools/contracts/vcs";
+} from "@456code/contracts/review";
+import { VcsRepositoryDetectionError, VcsUnsupportedOperationError } from "@456code/contracts/vcs";
 
 import * as ServerConfig from "../config.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";

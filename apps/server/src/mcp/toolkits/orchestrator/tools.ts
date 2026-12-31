@@ -40,16 +40,16 @@ import {
   OrchestratorMcpThreadWaitInput,
   OrchestratorMcpThreadWaitResult,
   OrchestratorMcpThreadReadPage,
-} from "@t3tools/contracts/orchestratorMcp";
+} from "@456code/contracts/orchestratorMcp";
 import {
   OrchestrationV2StopWorkflowInput,
   OrchestrationV2ForceStopThreadResult,
-} from "@t3tools/contracts/orchestrationV2";
+} from "@456code/contracts/orchestrationV2";
 import {
   ThreadMetadataMcpUpdateInput,
   ThreadMetadataMcpUpdateResult,
-} from "@t3tools/contracts/threadMetadataMcp";
-import { TrimmedNonEmptyString } from "@t3tools/contracts/baseSchemas";
+} from "@456code/contracts/threadMetadataMcp";
+import { TrimmedNonEmptyString } from "@456code/contracts/baseSchemas";
 import * as McpSchema from "effect/ai/McpSchema";
 import * as Tool from "effect/ai/Tool";
 import * as Toolkit from "effect/ai/Toolkit";

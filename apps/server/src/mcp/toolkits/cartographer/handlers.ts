@@ -1,7 +1,7 @@
 // apps/server/src/mcp/toolkits/cartographer/handlers.ts
 // restricts architecture queries to the calling thread
 import * as Option from "effect/Option";
-import { CartographerError } from "@t3tools/contracts/cartographer";
+import { CartographerError } from "@456code/contracts/cartographer";
 import * as Effect from "effect/Effect";
 import * as CartographerService from "../../../cartographer/CartographerService.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";

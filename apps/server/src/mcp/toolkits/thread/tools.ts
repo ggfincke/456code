@@ -3,7 +3,7 @@ import {
   OrchestratorMcpFailure,
   OrchestratorMcpModelSelection,
   clampedPositiveInt,
-} from "@t3tools/contracts/orchestratorMcp";
+} from "@456code/contracts/orchestratorMcp";
 import {
   ScheduledTaskId,
   TrimmedNonEmptyString,
@@ -14,24 +14,24 @@ import {
   NonNegativeInt,
   PositiveInt,
   ProjectId,
-} from "@t3tools/contracts/baseSchemas";
-import { ScheduledTask } from "@t3tools/contracts/scheduledTask";
+} from "@456code/contracts/baseSchemas";
+import { ScheduledTask } from "@456code/contracts/scheduledTask";
 import {
   OrchestrationSearchThreadsInput,
   OrchestrationThreadSearchMatch,
-} from "@t3tools/contracts/threadSearch";
+} from "@456code/contracts/threadSearch";
 import {
   OrchestrationV2ThreadForkSourcePoint,
   OrchestrationV2ContextTransfer,
   OrchestrationV2DispatchCommandResult,
   ThreadGroup,
-} from "@t3tools/contracts/orchestrationV2";
-import { ModelSelection } from "@t3tools/contracts/modelSelection";
+} from "@456code/contracts/orchestrationV2";
+import { ModelSelection } from "@456code/contracts/modelSelection";
 import {
   RuntimeMode,
   ProviderInteractionMode,
   ProviderUserInputAnswers,
-} from "@t3tools/contracts/providerPolicy";
+} from "@456code/contracts/providerPolicy";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Schema from "effect/Schema";
 import * as McpSchema from "effect/ai/McpSchema";

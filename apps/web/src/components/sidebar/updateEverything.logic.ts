@@ -1,17 +1,17 @@
 import {
   managedNightlyDeniedMessage,
   managedUpdatesDenial,
-} from "@t3tools/client-runtime/contract-labels";
-import type { ServerUpdateState } from "@t3tools/client-runtime/state/server";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { ServerSelfUpdateCapability } from "@t3tools/contracts/environment";
-import type { DesktopUpdateChannel } from "@t3tools/contracts/ipc";
-import { PROVIDER_DISPLAY_NAMES } from "@t3tools/contracts/model";
-import type { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
-import type { ServerConfig } from "@t3tools/contracts/server";
-import { cliReleaseChannelOf, desktopUpdateChannelOf } from "@t3tools/shared/cliRelease";
-import { compareSemverVersions } from "@t3tools/shared/semver";
-import { formatConjunctionList } from "@t3tools/client-runtime/list-format";
+} from "@456code/client-runtime/contract-labels";
+import type { ServerUpdateState } from "@456code/client-runtime/state/server";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
+import type { ServerSelfUpdateCapability } from "@456code/contracts/environment";
+import type { DesktopUpdateChannel } from "@456code/contracts/ipc";
+import { PROVIDER_DISPLAY_NAMES } from "@456code/contracts/model";
+import type { ProviderDriverKind } from "@456code/contracts/providerInstance";
+import type { ServerConfig } from "@456code/contracts/server";
+import { cliReleaseChannelOf, desktopUpdateChannelOf } from "@456code/shared/cliRelease";
+import { compareSemverVersions } from "@456code/shared/semver";
+import { formatConjunctionList } from "@456code/client-runtime/list-format";
 import { getLocale, type M, mSource, msg, plural, part } from "gt-react";
 
 import { APP_BASE_NAME } from "~/branding";
@@ -24,7 +24,7 @@ import {
 import {
   countUpdatedProviders,
   type ProviderUpdateRunOutcome,
-} from "@t3tools/client-runtime/provider-update-all";
+} from "@456code/client-runtime/provider-update-all";
 import type { ServerUpdateOutcome, ServerUpdateTarget } from "../ServerUpdateAction";
 
 export interface UpdateEverythingMachine {

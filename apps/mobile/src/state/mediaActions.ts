@@ -1,6 +1,6 @@
-import { projectPanelPath } from "@t3tools/client-runtime/project-entry-path";
-import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
+import { projectPanelPath } from "@456code/client-runtime/project-entry-path";
+import { settlePromise, squashAtomCommandFailure } from "@456code/client-runtime/state/runtime";
+import { errorDisplayMessage } from "@456code/client-runtime/errors";
 import * as Dialog from "../components/ui/Dialog";
 import type { AttachPreviewFile, MediaActionsSource } from "../lib/mediaActionsSource";
 import { useNavigation } from "@react-navigation/native";
@@ -9,13 +9,13 @@ import { useMessages, msg, useGT } from "gt-react-native";
 import {
   formatFilePathForClipboard,
   type MediaActionId,
-} from "@t3tools/client-runtime/media-actions";
+} from "@456code/client-runtime/media-actions";
 import {
   AuthFilesystemReadScope,
   sessionGrantsScope,
   type SessionGrantInput,
-} from "@t3tools/contracts/auth";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+} from "@456code/contracts/auth";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
 import { normalizeNativeMarkdownUrl } from "../lib/markdownLinks";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Haptics from "expo-haptics";

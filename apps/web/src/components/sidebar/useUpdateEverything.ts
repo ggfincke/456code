@@ -1,6 +1,6 @@
 import { getMessages, msg, useMessages } from "gt-react";
 import { useAtomValue } from "@effect/atom-react";
-import { connectionErrorText } from "@t3tools/client-runtime/connection";
+import { connectionErrorText } from "@456code/client-runtime/connection";
 
 import { APP_VERSION } from "~/branding";
 import { isDesktopLocalConnectionTarget } from "~/connection/desktopLocal";
@@ -13,7 +13,7 @@ import { useAtomCommand } from "~/state/use-atom-command";
 import {
   getProviderUpdateRunOutcome,
   type ProviderUpdateRunOutcome,
-} from "@t3tools/client-runtime/provider-update-all";
+} from "@456code/client-runtime/provider-update-all";
 import { useProviderUpdates } from "../ProviderUpdatesAction";
 import { canUpdateServer, type ServerUpdateOutcome, useServerUpdate } from "../ServerUpdateAction";
 import {

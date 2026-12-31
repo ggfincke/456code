@@ -16,7 +16,7 @@ The artifact builder runs the required desktop/server/web builds and writes unsi
 ```bash
 pnpm install --frozen-lockfile
 export PATH="$(dirname "$(command -v node)"):$PWD/node_modules/.bin:$PATH"
-pnpm --filter @t3tools/cartographer-core build
+pnpm --filter @456code/cartographer-core build
 pnpm run dist:desktop:dmg:arm64 --output-dir /absolute/path/to/artifacts
 ```
 

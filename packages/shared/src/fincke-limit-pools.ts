@@ -1,6 +1,6 @@
 // packages/shared/src/fincke-limit-pools.ts
 // groups a provider's limit windows into pool rows for the web picker & the native sheet
-import type { ServerProviderUsageWindow } from "@t3tools/contracts/providerUsageLimits";
+import type { ServerProviderUsageWindow } from "@456code/contracts/providerUsageLimits";
 
 const LABEL_SEPARATOR = " · ";
 

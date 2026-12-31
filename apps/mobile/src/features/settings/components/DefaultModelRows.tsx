@@ -2,10 +2,10 @@
 // model and effort for new threads on one host
 import { useGT } from "gt-react-native";
 import type { MenuAction } from "@react-native-menu/menu";
-import { getProviderClient } from "@t3tools/client-runtime/provider-clients";
-import { isReasoningControl } from "@t3tools/client-runtime/model-traits";
-import { getProviderOptionCurrentLabel } from "@t3tools/shared/model";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import { getProviderClient } from "@456code/client-runtime/provider-clients";
+import { isReasoningControl } from "@456code/client-runtime/model-traits";
+import { getProviderOptionCurrentLabel } from "@456code/shared/model";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
 import { useEnvironmentServerConfig } from "../../../state/entities";
 import { ProviderIcon } from "../../../components/ProviderIcon";
 import { buildModelOptions, groupByProvider } from "../../../lib/modelOptions";

@@ -1,4 +1,4 @@
-import { pullRequestReviewerEntries } from "@t3tools/client-runtime/pull-request-reviewers";
+import { pullRequestReviewerEntries } from "@456code/client-runtime/pull-request-reviewers";
 import type {
   PullRequestActivity,
   PullRequestCheck,
@@ -6,7 +6,7 @@ import type {
   PullRequestDetail,
   PullRequestListEntry,
   PullRequestMergeability,
-} from "@t3tools/contracts/pullRequest";
+} from "@456code/contracts/pullRequest";
 import { mSource, msg, plural, part, type Msg } from "gt-react-native";
 
 import type { AppSymbolName } from "../../components/ui/AppSymbol";

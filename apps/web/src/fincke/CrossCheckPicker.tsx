@@ -1,12 +1,12 @@
 // apps/web/src/fincke/CrossCheckPicker.tsx
 // the model picker a cross-check opens: picking a model forks the thread & sends right away
-import { carryCrossCheckEffort, type CrossCheckPick } from "@t3tools/client-runtime/cross-check";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { ResolvedKeybindingsConfig } from "@t3tools/contracts/keybindings";
-import { ModelSelection } from "@t3tools/contracts/modelSelection";
-import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
-import { createModelSelection } from "@t3tools/shared/model";
+import { carryCrossCheckEffort, type CrossCheckPick } from "@456code/client-runtime/cross-check";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
+import type { ResolvedKeybindingsConfig } from "@456code/contracts/keybindings";
+import { ModelSelection } from "@456code/contracts/modelSelection";
+import type { ProviderInstanceId } from "@456code/contracts/providerInstance";
+import type { RuntimeMode } from "@456code/contracts/providerPolicy";
+import { createModelSelection } from "@456code/shared/model";
 import * as Schema from "effect/Schema";
 import { SearchCheckIcon } from "lucide-react";
 import { T, useGT, useMessages } from "gt-react";

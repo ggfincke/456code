@@ -1,5 +1,5 @@
-import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import type { ProviderMaintenanceCapabilities } from "@t3tools/provider-core/server/maintenanceResolver";
+import type { ProviderInstanceId } from "@456code/contracts/providerInstance";
+import type { ProviderMaintenanceCapabilities } from "@456code/provider-core/server/maintenanceResolver";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";

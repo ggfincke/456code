@@ -1,4 +1,4 @@
-import { graphemeBounds } from "@t3tools/shared/graphemes";
+import { graphemeBounds } from "@456code/shared/graphemes";
 import { type ClipboardEvent, type ComponentProps, useLayoutEffect, useRef } from "react";
 
 import { observeResize } from "~/lib/observeResize";

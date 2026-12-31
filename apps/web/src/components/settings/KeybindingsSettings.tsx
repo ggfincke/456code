@@ -1,5 +1,5 @@
 import { Var } from "gt-react";
-import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import { thrownErrorMessage } from "@456code/client-runtime/errors";
 
 import { useEnvironmentScope } from "../../state/session";
 import { useEnvironmentsWithScope, readEnvironmentScope } from "../../state/session";
@@ -27,24 +27,24 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { T, useGT, useMessages } from "gt-react";
-import { AuthOrchestrationOperateScope, AuthSettingsWriteScope } from "@t3tools/contracts/auth";
+import { AuthOrchestrationOperateScope, AuthSettingsWriteScope } from "@456code/contracts/auth";
 import type {
   KeybindingCommand,
   KeybindingShortcut,
   KeybindingWhenNode,
-} from "@t3tools/contracts/keybindings";
+} from "@456code/contracts/keybindings";
 import type {
   ServerRemoveKeybindingInput,
   ServerUpsertKeybindingInput,
-} from "@t3tools/contracts/server";
+} from "@456code/contracts/server";
 import {
   mergeWithDefaultKeybindings,
   parseKeybindingWhenExpression,
-} from "@t3tools/shared/keybindings";
+} from "@456code/shared/keybindings";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
+} from "@456code/client-runtime/state/runtime";
 
 import { isElectron } from "../../env";
 import { useOpenInPreferredEditor } from "../../editorPreferences";

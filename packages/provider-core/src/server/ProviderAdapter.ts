@@ -15,9 +15,9 @@ import {
   RunId,
   ThreadId,
   TurnItemId,
-} from "@t3tools/contracts/baseSchemas";
-import { ChatAttachment } from "@t3tools/contracts/chatAttachment";
-import { ModelSelection } from "@t3tools/contracts/modelSelection";
+} from "@456code/contracts/baseSchemas";
+import { ChatAttachment } from "@456code/contracts/chatAttachment";
+import { ModelSelection } from "@456code/contracts/modelSelection";
 import {
   type OrchestrationV2HistoricalMessage,
   OrchestrationV2AppThread,
@@ -34,16 +34,16 @@ import {
   OrchestrationV2RuntimeRequest,
   OrchestrationV2Subagent,
   OrchestrationV2TurnItem,
-} from "@t3tools/contracts/orchestrationV2";
-import { ProviderMcpSignInError } from "@t3tools/contracts/provider";
-import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+} from "@456code/contracts/orchestrationV2";
+import { ProviderMcpSignInError } from "@456code/contracts/provider";
+import { ProviderDriverKind, ProviderInstanceId } from "@456code/contracts/providerInstance";
 import {
   ProviderApprovalDecision,
   ProviderInteractionMode,
   ProviderUserInputAnswers,
   RuntimeMode,
-} from "@t3tools/contracts/providerPolicy";
-import type { ServerProviderAuth } from "@t3tools/contracts/server";
+} from "@456code/contracts/providerPolicy";
+import type { ServerProviderAuth } from "@456code/contracts/server";
 import * as Redacted from "effect/Redacted";
 import * as Context from "effect/Context";
 import * as Schema from "effect/Schema";
@@ -80,7 +80,7 @@ export const ProviderAdapterRuntimePolicy = Schema.Struct({
   sandboxPolicy: Schema.optional(Schema.Unknown),
   /**
    * The administrator's ceiling, when a managed policy sets one. `runtimeMode` is already under
-   * it; adapters use it to refuse native mode choices a user makes beside T3 Code's own.
+   * it; adapters use it to refuse native mode choices a user makes beside 456code's own.
    */
   maxRuntimeMode: Schema.optional(RuntimeMode),
   workspace: Schema.optional(ProviderAdapterRuntimeWorkspace),
@@ -1187,4 +1187,4 @@ export class ProviderAdapter extends Context.Service<
       input: ProviderAdapterOpenSessionInput,
     ) => Effect.Effect<ProviderAdapterSessionRuntime, ProviderAdapterError, Scope.Scope>;
   }
->()("@t3tools/provider-core/server/ProviderAdapter") {}
+>()("@456code/provider-core/server/ProviderAdapter") {}

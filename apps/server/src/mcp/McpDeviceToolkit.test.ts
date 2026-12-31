@@ -7,15 +7,15 @@ import {
   ProviderThreadId,
   RunId,
   ThreadId,
-} from "@t3tools/contracts/baseSchemas";
+} from "@456code/contracts/baseSchemas";
 import {
   DeviceHostUnavailableError,
   DeviceId,
   DeviceOperationError,
-} from "@t3tools/contracts/device";
-import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import * as NetService from "@t3tools/shared/Net";
+} from "@456code/contracts/device";
+import { ProviderDriverKind, ProviderInstanceId } from "@456code/contracts/providerInstance";
+import * as HostProcess from "@456code/shared/HostProcess";
+import * as NetService from "@456code/shared/Net";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
@@ -630,12 +630,12 @@ describe("device targeting across hosts", () => {
           const result = yield* call("device_open", { platform: "android", hostId: "local" });
           const { quickStart } = result.structuredContent as { quickStart: string };
           expect(quickStart).toContain(
-            "  & 'C:\\Users\\O''Neil\\T3 Code\\O’’Brien\\agent-device.cmd' snapshot -i  #",
+            "  & 'C:\\Users\\O''Neil\\456code\\O’’Brien\\agent-device.cmd' snapshot -i  #",
           );
         }),
       {
         agentLauncher: () =>
-          Effect.succeedSome("C:\\Users\\O'Neil\\T3 Code\\O’Brien\\agent-device.cmd"),
+          Effect.succeedSome("C:\\Users\\O'Neil\\456code\\O’Brien\\agent-device.cmd"),
       },
     ).pipe(Effect.provideService(HostProcess.Platform, "win32")),
   );

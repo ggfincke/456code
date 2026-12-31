@@ -1,10 +1,10 @@
 // apps/server/src/provider/Layers/CoralAdapter.ts
 // adapts coral sessions and their permission modes to upstream v2 orchestration
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
-import type { OrchestrationV2ProviderCapabilities } from "@t3tools/contracts/orchestrationV2";
-import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
-import { CoralSessionInsights } from "@t3tools/contracts/providerRuntime";
-import type { CoralSettings } from "@t3tools/contracts/settings";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
+import type { OrchestrationV2ProviderCapabilities } from "@456code/contracts/orchestrationV2";
+import { ProviderDriverKind } from "@456code/contracts/providerInstance";
+import { CoralSessionInsights } from "@456code/contracts/providerRuntime";
+import type { CoralSettings } from "@456code/contracts/settings";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Option from "effect/Option";
@@ -12,13 +12,13 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as EffectAcpErrors from "effect-acp/errors";
 
-import { makeProviderFailure } from "@t3tools/provider-core/server/failure";
-import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import { makeProviderFailure } from "@456code/provider-core/server/failure";
+import * as ProviderAdapter from "@456code/provider-core/server/ProviderAdapter";
 import {
   AcpProviderCapabilities,
   makeAcpAdapter,
   type AcpAdapterOptions,
-} from "@t3tools/provider-acp/server/adapter";
+} from "@456code/provider-acp/server/adapter";
 import {
   applyCoralAcpModelSelection,
   applyCoralAcpRuntimeMode,

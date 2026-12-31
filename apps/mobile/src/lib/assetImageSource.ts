@@ -1,6 +1,6 @@
-import { assetImageCacheKey } from "@t3tools/client-runtime/state/asset-image-cache-key";
-import type { AssetResource } from "@t3tools/contracts/assets";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { assetImageCacheKey } from "@456code/client-runtime/state/asset-image-cache-key";
+import type { AssetResource } from "@456code/contracts/assets";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
 import type { ImageSource } from "expo-image";
 
 export function assetImageSource(

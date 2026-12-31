@@ -1,6 +1,6 @@
-import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
-import type { UserInputAttachmentAnswerPayload } from "@t3tools/contracts/providerPolicy";
-import { questionAnswerEntries } from "@t3tools/shared/questionAnswers";
+import type { OrchestrationV2TurnItem } from "@456code/contracts/orchestrationV2";
+import type { UserInputAttachmentAnswerPayload } from "@456code/contracts/providerPolicy";
+import { questionAnswerEntries } from "@456code/shared/questionAnswers";
 import { mSource, msg, type M } from "gt-i18n";
 
 export function userInputRequestQuestions(item: OrchestrationV2TurnItem | undefined) {

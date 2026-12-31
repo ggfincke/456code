@@ -1,24 +1,24 @@
 import { RegistryContext } from "@effect/atom-react";
-import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
-import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import { ProviderInteractionMode, RuntimeMode } from "@t3tools/contracts/providerPolicy";
-import type { ServerProvider } from "@t3tools/contracts/server";
-import type { UnifiedSettings } from "@t3tools/contracts/settings";
+import type { EnvironmentThreadShell } from "@456code/client-runtime/state/shell";
+import type { EnvironmentId, ThreadId } from "@456code/contracts/baseSchemas";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
+import { ProviderInstanceId } from "@456code/contracts/providerInstance";
+import { ProviderInteractionMode, RuntimeMode } from "@456code/contracts/providerPolicy";
+import type { ServerProvider } from "@456code/contracts/server";
+import type { UnifiedSettings } from "@456code/contracts/settings";
 import {
   canonicalizeCoralModelSelection,
   canonicalizeCoralOptionSelections,
   lookupThreadModelSettings,
-} from "@t3tools/shared/coralModelSettings";
-import { createModelSelection, normalizeSelectionOptions } from "@t3tools/shared/model";
+} from "@456code/shared/coralModelSettings";
+import { createModelSelection, normalizeSelectionOptions } from "@456code/shared/model";
 import { getLocale, useMessages } from "gt-react";
 import { type Dispatch, type SetStateAction, useContext } from "react";
 import type { ComposerThreadTarget, DraftSessionState } from "../../composerDraftStore";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { useApplyThreadModelPick } from "./useApplyThreadModelPick";
 
-import type { deriveThreadStructureRuntime } from "@t3tools/client-runtime/state/thread-execution";
+import type { deriveThreadStructureRuntime } from "@456code/client-runtime/state/thread-execution";
 import { useNavigate } from "@tanstack/react-router";
 import { environmentProjects } from "../../state/projects";
 import { environmentThreadDetails } from "../../state/threads";
@@ -26,7 +26,7 @@ import { stackedThreadToast, toastManager } from "../ui/toast";
 import {
   formatCoralModelFitWarning,
   getCoralModelFitMismatch,
-} from "@t3tools/client-runtime/state/coral-model-fit";
+} from "@456code/client-runtime/state/coral-model-fit";
 import { resolveAppModelSelectionForInstance } from "../../modelSelection";
 import {
   draftModelSelectionApplies,

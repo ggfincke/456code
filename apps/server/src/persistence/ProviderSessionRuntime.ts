@@ -1,5 +1,5 @@
 import * as Arr from "effect/Array";
-import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
+import * as NodeSqliteClient from "@456code/shared/nodeSqliteClient";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -10,10 +10,10 @@ import * as Struct from "effect/Struct";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as SqlSchema from "effect/sql/SqlSchema";
 
-import { AgentSessionImportSource } from "@t3tools/contracts/agentSessions";
-import { IsoDateTime, ThreadId } from "@t3tools/contracts/baseSchemas";
-import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import { RuntimeMode } from "@t3tools/contracts/providerPolicy";
+import { AgentSessionImportSource } from "@456code/contracts/agentSessions";
+import { IsoDateTime, ThreadId } from "@456code/contracts/baseSchemas";
+import { ProviderInstanceId } from "@456code/contracts/providerInstance";
+import { RuntimeMode } from "@456code/contracts/providerPolicy";
 
 import {
   PersistenceDecodeError,

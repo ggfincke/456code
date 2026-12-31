@@ -1,5 +1,5 @@
 {
-  "name": "@t3tools/cartographer-core",
+  "name": "@456code/cartographer-core",
   "version": "0.1.0",
   "private": true,
   "description": "Local-first repository graph and architecture analysis engine.",

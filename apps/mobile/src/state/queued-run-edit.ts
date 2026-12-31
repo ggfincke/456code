@@ -1,26 +1,26 @@
-import type { MessageId, RunId } from "@t3tools/contracts/baseSchemas";
-import type { ChatAttachment, UploadChatAttachment } from "@t3tools/contracts/chatAttachment";
-import type { OrchestrationMessageContext } from "@t3tools/contracts/composerContext";
-import type { FanOutLineup } from "@t3tools/contracts/fanOut";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { MessageId, RunId } from "@456code/contracts/baseSchemas";
+import type { ChatAttachment, UploadChatAttachment } from "@456code/contracts/chatAttachment";
+import type { OrchestrationMessageContext } from "@456code/contracts/composerContext";
+import type { FanOutLineup } from "@456code/contracts/fanOut";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
 import * as Equal from "effect/Equal";
 import { useAtomValue } from "@effect/atom-react";
 import { msg } from "gt-react-native";
 import {
   replaceComposerContextReferences,
   stripAttachmentOnlyBootstrapPrompt,
-} from "@t3tools/shared/composerContextReferences";
+} from "@456code/shared/composerContextReferences";
 import {
   collectComposerInlineTokens,
   restoreTrailingTokenSpace,
-} from "@t3tools/shared/composerInlineTokens";
-import { markdownMathRanges } from "@t3tools/shared/markdownMath";
-import { collectComposerModelMentions } from "@t3tools/client-runtime/composer-model-mentions";
+} from "@456code/shared/composerInlineTokens";
+import { markdownMathRanges } from "@456code/shared/markdownMath";
+import { collectComposerModelMentions } from "@456code/client-runtime/composer-model-mentions";
 import {
   makeQueuedRunEditStore,
   resolveQueuedEditExit,
   type QueuedRunsAtom,
-} from "@t3tools/client-runtime/queued-run-edit";
+} from "@456code/client-runtime/queued-run-edit";
 
 import { recallFanOut } from "../fincke/fanOut";
 import { referencedComposerContext, uploadedComposerContext } from "../lib/composerContext";

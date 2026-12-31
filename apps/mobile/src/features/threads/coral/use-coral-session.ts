@@ -2,29 +2,29 @@
 // reads one thread's coral session for the quick reads and the session sheet
 
 import { useAtomValue } from "@effect/atom-react";
-import { selectCoralSession, type CoralSession } from "@t3tools/client-runtime/state/coral-session";
+import { selectCoralSession, type CoralSession } from "@456code/client-runtime/state/coral-session";
 import {
   deriveCoralLivePhase,
   deriveCoralPromptSpace,
   estimateCoralUnsentAdditions,
   type CoralLivePhase,
   type CoralPromptSpaceState,
-} from "@t3tools/client-runtime/state/coral-usage";
-import type { ThreadStructure } from "@t3tools/client-runtime/state/models";
+} from "@456code/client-runtime/state/coral-usage";
+import type { ThreadStructure } from "@456code/client-runtime/state/models";
 import {
   threadRuntimeIsActive,
   type EnvironmentThreadShell,
-} from "@t3tools/client-runtime/state/shell";
+} from "@456code/client-runtime/state/shell";
 import {
   deriveRunlessWorkStartedAt,
   deriveThreadActivityRun,
   deriveThreadStructureRuntime,
   pendingProviderStartup,
-} from "@t3tools/client-runtime/state/thread-execution";
-import type { ComposerContextRecord } from "@t3tools/contracts/composerContext";
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
-import type { OrchestrationV2TurnItemStatus } from "@t3tools/contracts/orchestrationV2";
+} from "@456code/client-runtime/state/thread-execution";
+import type { ComposerContextRecord } from "@456code/contracts/composerContext";
+import type { ScopedThreadRef } from "@456code/contracts/environment";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
+import type { OrchestrationV2TurnItemStatus } from "@456code/contracts/orchestrationV2";
 
 import { referencedComposerContext } from "../../../lib/composerContext";
 import { scopedThreadKey } from "../../../lib/scopedEntities";
@@ -41,7 +41,7 @@ import {
   dispatchingQueuedMessageIdsAtom,
   useThreadOutboxMessages,
 } from "../../../state/use-thread-outbox";
-import { presentThreadShell } from "@t3tools/client-runtime/state/shell";
+import { presentThreadShell } from "@456code/client-runtime/state/shell";
 import { threadDetailToShell } from "../../../state/use-thread-selection";
 
 const SETTLED_ITEM_STATUSES: ReadonlySet<OrchestrationV2TurnItemStatus> = new Set([

@@ -26,7 +26,7 @@ interface Everyone {
 }
 
 /**
- * How everyone uses T3 Code, taken once from product analytics. The app looks up its own numbers
+ * How everyone uses 456code, taken once from product analytics. The app looks up its own numbers
  * here, so nobody sends theirs. It ships to everyone: keep out user counts, locations, and any
  * cutoff with fewer than 100 people above it.
  */

@@ -1,8 +1,8 @@
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { ProjectReadFileResult } from "@t3tools/contracts/project";
-import { T3_PROJECT_FILE_NAME, type T3ProjectFile } from "@t3tools/contracts/t3ProjectFile";
-import { parseT3ProjectFile } from "@t3tools/shared/t3ProjectFile";
-import { executeAtomQuery } from "@t3tools/client-runtime/state/runtime";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
+import type { ProjectReadFileResult } from "@456code/contracts/project";
+import { T3_PROJECT_FILE_NAME, type T3ProjectFile } from "@456code/contracts/t3ProjectFile";
+import { parseT3ProjectFile } from "@456code/shared/t3ProjectFile";
+import { executeAtomQuery } from "@456code/client-runtime/state/runtime";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 

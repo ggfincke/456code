@@ -1,5 +1,5 @@
 import { msg, T, useGT, useMessages, type Msg } from "gt-react-native";
-import { BranchNamingMode, type ServerSettingsPatch } from "@t3tools/contracts/settings";
+import { BranchNamingMode, type ServerSettingsPatch } from "@456code/contracts/settings";
 import { useEffect, useEffectEvent, useRef } from "react";
 import { View } from "react-native";
 
@@ -113,7 +113,7 @@ export function BranchNamingSettings(props: {
             placeholder={
               props.instructions === null
                 ? gt`Mixed. Enter instructions for all selected targets.`
-                : gt`Use ${{ prefix: "julius/" }} followed by the issue ID and a short description.`
+                : gt`Use ${{ prefix: "feat/" }} followed by the issue ID and a short description.`
             }
             editable={!props.disabled.instructions}
             multiline

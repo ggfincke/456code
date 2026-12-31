@@ -1,19 +1,19 @@
-import type { ProviderOptionChoice, ProviderOptionDescriptor } from "@t3tools/contracts/model";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
-import type { OrchestrationV2ReportedFastMode } from "@t3tools/contracts/orchestrationV2";
+import type { ProviderOptionChoice, ProviderOptionDescriptor } from "@456code/contracts/model";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
+import type { OrchestrationV2ReportedFastMode } from "@456code/contracts/orchestrationV2";
 import {
   buildProviderOptionSelectionsFromDescriptors,
   getProviderOptionCurrentLabel,
   getProviderOptionCurrentValue,
   isClaudeUltrathinkPrompt,
-} from "@t3tools/shared/model";
-import { isCoralAutoResetOptionId } from "@t3tools/shared/coralModelSettings";
+} from "@456code/shared/model";
+import { isCoralAutoResetOptionId } from "@456code/shared/coralModelSettings";
 import { resolveFastModeStatus } from "./fastMode.ts";
 import { REASONING_EFFORT_OPTION_IDS } from "./state/threadExecution.ts";
 import { mSource, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 
-export { selectableProviderOptionChoices } from "@t3tools/shared/model";
+export { selectableProviderOptionChoices } from "@456code/shared/model";
 
 /** The model's reasoning control: a known effort id, or a select its agent marked as reasoning. */
 export function isReasoningControl(descriptor: ProviderOptionDescriptor): boolean {

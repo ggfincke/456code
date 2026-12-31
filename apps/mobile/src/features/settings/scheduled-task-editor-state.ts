@@ -1,4 +1,4 @@
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
 import type { NavigationState, PartialState } from "@react-navigation/native";
 import * as Atom from "effect/reactivity/Atom";
 

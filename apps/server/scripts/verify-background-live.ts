@@ -15,14 +15,14 @@ import * as Stream from "effect/Stream";
 import * as Socket from "effect/socket/Socket";
 import * as RpcClient from "effect/rpc/RpcClient";
 import * as RpcSerialization from "effect/rpc/RpcSerialization";
-import { CommandId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { CommandId, ProjectId, ThreadId } from "@456code/contracts/baseSchemas";
 import {
   ORCHESTRATION_PROTOCOL_VERSION,
   ORCHESTRATION_PROTOCOL_HEADER,
-} from "@t3tools/contracts/environment";
-import type { OrchestrationV2ThreadProjection } from "@t3tools/contracts/orchestrationV2";
-import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import { WsRpcGroup } from "@t3tools/contracts/rpc";
+} from "@456code/contracts/environment";
+import type { OrchestrationV2ThreadProjection } from "@456code/contracts/orchestrationV2";
+import { ProviderInstanceId } from "@456code/contracts/providerInstance";
+import { WsRpcGroup } from "@456code/contracts/rpc";
 
 const { values } = NodeUtil.parseArgs({
   options: {

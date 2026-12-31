@@ -5,10 +5,10 @@ import {
   deviceToolVersionLabels,
   deviceToolUpdateOwnership,
   deviceToolUpdatePolicy,
-} from "@t3tools/client-runtime/state/device";
-import { atomCommandFailureMessage } from "@t3tools/client-runtime/state/runtime";
+} from "@456code/client-runtime/state/device";
+import { atomCommandFailureMessage } from "@456code/client-runtime/state/runtime";
 import { useIsFocused, useNavigation, type StaticScreenProps } from "@react-navigation/native";
-import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { EnvironmentId, ThreadId } from "@456code/contracts/baseSchemas";
 import { useMessages, msg, T, useGT } from "gt-react-native";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import * as Haptics from "expo-haptics";

@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vite-plus/test";
-import { ProjectId, ScheduledTaskId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import type { ScheduledTask } from "@t3tools/contracts/scheduledTask";
-import type { ServerConfig } from "@t3tools/contracts/server";
-import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
+import { ProjectId, ScheduledTaskId, ThreadId } from "@456code/contracts/baseSchemas";
+import { ProviderInstanceId } from "@456code/contracts/providerInstance";
+import type { ScheduledTask } from "@456code/contracts/scheduledTask";
+import type { ServerConfig } from "@456code/contracts/server";
+import { DEFAULT_SERVER_SETTINGS } from "@456code/contracts/settings";
 import {
   changeDraftProject,
   editDraft,

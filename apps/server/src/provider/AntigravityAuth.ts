@@ -1,5 +1,5 @@
-import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import { ProviderSetupError, type ProviderAuthState } from "@t3tools/contracts/providerSetup";
+import type { ProviderInstanceId } from "@456code/contracts/providerInstance";
+import { ProviderSetupError, type ProviderAuthState } from "@456code/contracts/providerSetup";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -16,7 +16,7 @@ import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as AcpErrors from "effect-acp/errors";
 
-import type * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
+import type * as AcpSessionRuntime from "@456code/provider-acp/server/AcpSessionRuntime";
 import {
   antigravityLoginResponse,
   parseAntigravityAuthorizationUrl,

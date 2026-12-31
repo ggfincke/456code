@@ -1,5 +1,5 @@
-import type { ClientConnectionMethod, EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { EnvironmentAuthInvalidError } from "@t3tools/contracts/environmentHttp";
+import type { ClientConnectionMethod, EnvironmentId } from "@456code/contracts/baseSchemas";
+import type { EnvironmentAuthInvalidError } from "@456code/contracts/environmentHttp";
 import { msg } from "gt-i18n";
 import type { RemoteEnvironmentAuthError } from "../authorization/remote.ts";
 import { NETWORK_BLOCKING_HINT } from "../errors/network.ts";

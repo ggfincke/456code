@@ -1,5 +1,5 @@
-import { maskMarkdownFrontmatter } from "@t3tools/shared/markdownFrontmatter";
-import { THREAD_FIND_BLOCK_TAGS } from "@t3tools/shared/threadFindBlockTags";
+import { maskMarkdownFrontmatter } from "@456code/shared/markdownFrontmatter";
+import { THREAD_FIND_BLOCK_TAGS } from "@456code/shared/threadFindBlockTags";
 import type { ElementContent, Nodes, Root, RootContent } from "hast";
 
 import {

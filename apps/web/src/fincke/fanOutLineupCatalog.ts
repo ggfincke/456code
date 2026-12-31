@@ -1,15 +1,15 @@
 // apps/web/src/fincke/fanOutLineupCatalog.ts
 // names, effort & picker options for a lineup's models on one environment
-import { getDescriptorStringValue, isReasoningSelect } from "@t3tools/client-runtime/model-traits";
-import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
-import type { FanOutLineup, FanOutRole } from "@t3tools/contracts/fanOut";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
-import { offersFanOutModel } from "@t3tools/shared/fanOut";
+import { getDescriptorStringValue, isReasoningSelect } from "@456code/client-runtime/model-traits";
+import type { EnvironmentId, ProjectId } from "@456code/contracts/baseSchemas";
+import type { FanOutLineup, FanOutRole } from "@456code/contracts/fanOut";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
+import { offersFanOutModel } from "@456code/shared/fanOut";
 import {
   formatModelSlugName,
   getProviderOptionDescriptors,
   resolveSelectableModel,
-} from "@t3tools/shared/model";
+} from "@456code/shared/model";
 import { useGT } from "gt-react";
 
 import { getTriggerDisplayModelName } from "../components/chat/providerIconUtils";

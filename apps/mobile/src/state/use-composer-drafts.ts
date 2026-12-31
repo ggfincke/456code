@@ -1,4 +1,4 @@
-import type { AssistantCitation } from "@t3tools/contracts/assistantCitations";
+import type { AssistantCitation } from "@456code/contracts/assistantCitations";
 import {
   EnvironmentId as EnvironmentIdSchema,
   ForwardCompatibleArray,
@@ -7,40 +7,40 @@ import {
   type EnvironmentId,
   type ProjectId,
   type ThreadId,
-} from "@t3tools/contracts/baseSchemas";
-import { PROVIDER_SEND_TURN_MAX_ATTACHMENTS } from "@t3tools/contracts/chatAttachment";
+} from "@456code/contracts/baseSchemas";
+import { PROVIDER_SEND_TURN_MAX_ATTACHMENTS } from "@456code/contracts/chatAttachment";
 import {
   ComposerContextId,
   ComposerContextRecord,
   COMPOSER_CONTEXT_MAX_RECORDS,
   OrchestrationMessageContext,
-} from "@t3tools/contracts/composerContext";
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import { FanOutLineup } from "@t3tools/contracts/fanOut";
+} from "@456code/contracts/composerContext";
+import type { ScopedThreadRef } from "@456code/contracts/environment";
+import { FanOutLineup } from "@456code/contracts/fanOut";
 import {
   ModelSelection as ModelSelectionSchema,
   type ModelSelection,
-} from "@t3tools/contracts/modelSelection";
+} from "@456code/contracts/modelSelection";
 import {
   ThreadGroup as ThreadGroupSchema,
   type ThreadGroup,
-} from "@t3tools/contracts/orchestrationV2";
+} from "@456code/contracts/orchestrationV2";
 import {
   ProviderInteractionMode as ProviderInteractionModeSchema,
   RuntimeMode as RuntimeModeSchema,
   type ProviderInteractionMode,
   type RuntimeMode,
-} from "@t3tools/contracts/providerPolicy";
+} from "@456code/contracts/providerPolicy";
 
-import { serializeAssistantCitation } from "@t3tools/shared/assistantCitations";
-import { leadingBoundary } from "@t3tools/client-runtime/composer-editor/inline-context-references";
+import { serializeAssistantCitation } from "@456code/shared/assistantCitations";
+import { leadingBoundary } from "@456code/client-runtime/composer-editor/inline-context-references";
 import {
   type AttachmentAddition,
   insertInAddedOrder,
-} from "@t3tools/client-runtime/state/attachments";
+} from "@456code/client-runtime/state/attachments";
 import { useAtomValue } from "@effect/atom-react";
 
-import { ModelOptionMemory } from "@t3tools/client-runtime/model-option-memory";
+import { ModelOptionMemory } from "@456code/client-runtime/model-option-memory";
 
 import * as Schema from "effect/Schema";
 import { useEffect, useState } from "react";
@@ -48,21 +48,21 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import * as Option from "effect/Option";
-import { lazyScopedThreadKeySet, parseScopedThreadKey } from "@t3tools/client-runtime/environment";
+import { lazyScopedThreadKeySet, parseScopedThreadKey } from "@456code/client-runtime/environment";
 import type {
   EnvironmentShellState,
   EnvironmentThreadShell,
-} from "@t3tools/client-runtime/state/shell";
+} from "@456code/client-runtime/state/shell";
 import {
   canonicalizeCoralModelSelection,
   isCoralModelOptionId,
-} from "@t3tools/shared/coralModelSettings";
+} from "@456code/shared/coralModelSettings";
 import {
   mergeSavedDraftAttachments,
   readSavedDrafts,
   UnreadableSavedDraft,
-} from "@t3tools/client-runtime/state/saved-drafts";
-import { draftModelPickMatchesThread } from "@t3tools/shared/model";
+} from "@456code/client-runtime/state/saved-drafts";
+import { draftModelPickMatchesThread } from "@456code/shared/model";
 
 import { writeFileAtomically } from "../lib/atomic-file";
 import {
@@ -77,9 +77,9 @@ import {
   formatComposerContextReference,
   sanitizeComposerContextLabel,
   replaceComposerContextReferences,
-} from "@t3tools/shared/composerContextReferences";
-import { imageMimeType } from "@t3tools/shared/image";
-import { videoMimeType } from "@t3tools/shared/video";
+} from "@456code/shared/composerContextReferences";
+import { imageMimeType } from "@456code/shared/image";
+import { videoMimeType } from "@456code/shared/video";
 import { DraftComposerAttachmentSchema } from "../lib/composer-image-schema";
 import {
   composerAttachmentFileReferenceKey,

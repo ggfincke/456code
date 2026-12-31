@@ -16,7 +16,7 @@ const { logInfo, logWarning } = makeComponentLogger("desktop-cli-shim");
 // keep install and remove from claiming another desktop build's launcher
 export const MARKER = isFinckeDesktop
   ? `Written by ${finckeDesktop.name} (${finckeDesktop.appId}): runs the desktop app's bundled t3 CLI.`
-  : "Written by T3 Code: runs the desktop app's bundled t3 CLI.";
+  : "Written by 456code: runs the desktop app's bundled t3 CLI.";
 
 const SERVER_ENTRY = "apps/server/dist/bin.mjs";
 

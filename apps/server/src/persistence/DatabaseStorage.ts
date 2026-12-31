@@ -2,7 +2,7 @@ import {
   DATABASE_COMPACTION_RECOMMENDED_BYTES,
   DatabaseReclaimError,
   type DatabaseStorageStatus,
-} from "@t3tools/contracts/settings";
+} from "@456code/contracts/settings";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";

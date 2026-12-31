@@ -1,4 +1,4 @@
-import { inlineCodeFileLinkRegexFor } from "@t3tools/shared/markdownLinks";
+import { inlineCodeFileLinkRegexFor } from "@456code/shared/markdownLinks";
 import { describe, expect, it } from "vite-plus/test";
 
 import {

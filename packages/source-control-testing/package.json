@@ -1,5 +1,5 @@
 {
-  "name": "@t3tools/source-control-testing",
+  "name": "@456code/source-control-testing",
   "private": true,
   "type": "module",
   "exports": {
@@ -7,10 +7,10 @@
     "./TestSourceControlHost": "./src/TestSourceControlHost.ts"
   },
   "dependencies": {
+    "@456code/contracts": "workspace:*",
+    "@456code/shared": "workspace:*",
+    "@456code/source-control-core": "workspace:*",
     "@effect/platform-node": "catalog:",
-    "@t3tools/contracts": "workspace:*",
-    "@t3tools/shared": "workspace:*",
-    "@t3tools/source-control-core": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {

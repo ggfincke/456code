@@ -1,4 +1,4 @@
-import type { ScreenReaderAnnouncements } from "@t3tools/contracts/settings";
+import type { ScreenReaderAnnouncements } from "@456code/contracts/settings";
 import { memo, useEffect, useRef } from "react";
 
 import { useLiveRegion } from "../../hooks/useLiveRegion";
@@ -10,7 +10,7 @@ import {
   nextThreadAnnouncement,
   type ThreadActivitySnapshot,
   type ThreadAnnouncementMemory,
-} from "@t3tools/client-runtime/state/thread-activity-announcement";
+} from "@456code/client-runtime/state/thread-activity-announcement";
 import {
   nextTurnDetailAnnouncement,
   NO_TURN_DETAIL,

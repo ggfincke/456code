@@ -4,7 +4,7 @@ import {
   type McpServerConfig,
   type ResolvedMcpServer,
   McpServerName,
-} from "@t3tools/contracts/agentTools";
+} from "@456code/contracts/agentTools";
 import {
   EnvironmentId,
   EventId,
@@ -17,12 +17,12 @@ import {
   RunAttemptId,
   RunId,
   ThreadId,
-} from "@t3tools/contracts/baseSchemas";
-import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
-import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
-import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+} from "@456code/contracts/baseSchemas";
+import { ProviderDriverKind, ProviderInstanceId } from "@456code/contracts/providerInstance";
+import * as IdAllocator from "@456code/provider-core/server/IdAllocator";
+import * as McpProviderSessions from "@456code/provider-core/server/McpProviderSessions";
+import type * as ProviderAdapter from "@456code/provider-core/server/ProviderAdapter";
+import * as HostProcess from "@456code/shared/HostProcess";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

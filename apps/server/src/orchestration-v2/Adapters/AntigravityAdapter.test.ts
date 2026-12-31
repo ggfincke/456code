@@ -12,14 +12,14 @@ import {
   ProviderSessionId,
   RunId,
   ThreadId,
-} from "@t3tools/contracts/baseSchemas";
-import { ChatFileAttachment } from "@t3tools/contracts/chatAttachment";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
-import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
-import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
-import type * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
-import { makeAcpAdapter, type AcpAdapterFlavor } from "@t3tools/provider-acp/server/adapter";
+} from "@456code/contracts/baseSchemas";
+import { ChatFileAttachment } from "@456code/contracts/chatAttachment";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
+import type { OrchestrationV2TurnItem } from "@456code/contracts/orchestrationV2";
+import { ProviderDriverKind, ProviderInstanceId } from "@456code/contracts/providerInstance";
+import type { RuntimeMode } from "@456code/contracts/providerPolicy";
+import type * as AcpSessionRuntime from "@456code/provider-acp/server/AcpSessionRuntime";
+import { makeAcpAdapter, type AcpAdapterFlavor } from "@456code/provider-acp/server/adapter";
 import {
   acpRequestError,
   acpTransportError,
@@ -27,21 +27,21 @@ import {
   makeFakeAcpRuntime,
   type FakeAcpRuntimeController,
   type FakeAcpRuntimeOptions,
-} from "@t3tools/provider-acp/testing";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
-import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
-import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
-import type * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
-import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
-import * as AdapterHarness from "@t3tools/provider-testing/adapterHarness";
-import { resolveSelfInvocation } from "@t3tools/shared/nodeRuntime";
+} from "@456code/provider-acp/testing";
+import * as IdAllocator from "@456code/provider-core/server/IdAllocator";
+import * as McpProviderSessions from "@456code/provider-core/server/McpProviderSessions";
+import * as ProviderAdapter from "@456code/provider-core/server/ProviderAdapter";
+import type * as ProviderContinuationRequests from "@456code/provider-core/server/ProviderContinuationRequests";
+import * as ProviderHost from "@456code/provider-core/server/ProviderHost";
+import * as AdapterHarness from "@456code/provider-testing/adapterHarness";
+import { resolveSelfInvocation } from "@456code/shared/nodeRuntime";
 import {
   compactDynamicToolOutput,
   htmlRenderFromToolItem,
   previewRecordingIdFromToolItem,
   sentMessageFromToolItem,
   toolOutputImages,
-} from "@t3tools/shared/toolOutput";
+} from "@456code/shared/toolOutput";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
@@ -1341,10 +1341,10 @@ describe("AntigravityAdapter silent prompts", () => {
             yield* ctrl.emitSessionUpdate(
               normalizeAntigravitySessionUpdate({
                 sessionId: SESSION_ID,
-                update: u.msg("The README describes T3 Code."),
+                update: u.msg("The README describes 456code."),
               }).update,
             );
-            yield* profile.appendStep(15, 3, "The README describes T3 Code.");
+            yield* profile.appendStep(15, 3, "The README describes 456code.");
             yield* Deferred.succeed(replied, undefined);
             return yield* Effect.never;
           }),

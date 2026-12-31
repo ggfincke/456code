@@ -3,10 +3,10 @@ import {
   beginAttachmentAddition,
   endAttachmentAddition,
   insertInAddedOrder,
-} from "@t3tools/client-runtime/state/attachments";
+} from "@456code/client-runtime/state/attachments";
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import { TextInputWrapper } from "expo-paste-input";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { EnvironmentId, ThreadId } from "@456code/contracts/baseSchemas";
 import { useMessages, T, useGT, plural, part } from "gt-react-native";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ScrollView, View, useWindowDimensions } from "react-native";

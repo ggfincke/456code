@@ -1,4 +1,4 @@
-import type { ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ThreadId } from "@456code/contracts/baseSchemas";
 import * as Context from "effect/Context";
 import * as Layer from "effect/Layer";
 

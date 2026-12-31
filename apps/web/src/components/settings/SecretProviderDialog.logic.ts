@@ -1,13 +1,13 @@
-import { SecretProviderId } from "@t3tools/contracts/secretReference";
+import { SecretProviderId } from "@456code/contracts/secretReference";
 import {
   SecretProviderKind,
   SecretProviderLabel,
   type SecretProviderConfig,
-} from "@t3tools/contracts/settings";
+} from "@456code/contracts/settings";
 import {
   OnePasswordSecretProviderConfig,
   type OnePasswordAccount,
-} from "@t3tools/secret-provider-onepassword/shared/definition";
+} from "@456code/secret-provider-onepassword/shared/definition";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";

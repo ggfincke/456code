@@ -1,8 +1,8 @@
 import { useAtomValue } from "@effect/atom-react";
-import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import { thrownErrorMessage } from "@456code/client-runtime/errors";
 
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import { previewPdfAssetUrl } from "@t3tools/shared/preview";
+import type { ScopedThreadRef } from "@456code/contracts/environment";
+import { previewPdfAssetUrl } from "@456code/shared/preview";
 import { useEnvironmentHttpBaseUrl } from "~/state/environments";
 import { PanelRightIcon, PictureInPicture2, XIcon } from "lucide-react";
 import {

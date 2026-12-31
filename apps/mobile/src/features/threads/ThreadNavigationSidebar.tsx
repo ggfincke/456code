@@ -1,22 +1,22 @@
 // apps/mobile/src/features/threads/ThreadNavigationSidebar.tsx
 // shared sidebar thread navigation with native chrome
 
-import { threadGroupHeadingPermissions } from "@t3tools/client-runtime/state/thread-list";
-import type { ScopedProjectRef } from "@t3tools/contracts/environment";
-import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
+import { threadGroupHeadingPermissions } from "@456code/client-runtime/state/thread-list";
+import type { ScopedProjectRef } from "@456code/contracts/environment";
+import type { ThreadGroup } from "@456code/contracts/orchestrationV2";
 import {
   createThreadGroupDestinationsCache,
   createListedThreadGroupsCache,
-} from "@t3tools/client-runtime/state/thread-groups";
+} from "@456code/client-runtime/state/thread-groups";
 import { useGT, useMessages } from "gt-react-native";
 import { useActiveNewTask } from "../../state/active-new-task";
 import { ThreadUndoNotice } from "../home/ThreadUndoNotice";
-import { pickableProjectGroups } from "@t3tools/client-runtime/state/project-grouping";
+import { pickableProjectGroups } from "@456code/client-runtime/state/project-grouping";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import type {
   EnvironmentProject,
   EnvironmentThreadShell,
-} from "@t3tools/client-runtime/state/shell";
+} from "@456code/client-runtime/state/shell";
 import { FinckeListHeader } from "../../fincke/FinckeListHeader";
 import {
   buildProjectSidebarItems,
@@ -27,12 +27,12 @@ import {
 import { FinckeProjectHeaderRow, FinckeProjectMoreRow } from "../../fincke/ProjectSidebarRows";
 import { SidebarRowButton, SidebarViewToggle } from "../../fincke/SidebarViewToggle";
 import { useSidebarView } from "../../fincke/use-sidebar-view";
-import { threadSearchMatchKey } from "@t3tools/client-runtime/state/thread-search";
+import { threadSearchMatchKey } from "@456code/client-runtime/state/thread-search";
 import {
   exitThreadSelection,
   IDLE_THREAD_SELECTION,
   type ThreadSelectionState,
-} from "@t3tools/client-runtime/state/thread-selection";
+} from "@456code/client-runtime/state/thread-selection";
 import type { OpenThread } from "../home/HostPressurePill";
 import { AnimatedLegendList } from "@legendapp/list/reanimated";
 import { THREAD_LIST_ROW_LAYOUT } from "./threadListAnimations";
@@ -75,7 +75,7 @@ import {
 import { useSidebarRowThreadKey } from "./useSidebarRowThreadKey";
 import { ThreadJumpHintBadge } from "../keyboard/ThreadJumpHintBadge";
 import { useThreadJumpShortcuts } from "../keyboard/threadKeyboardShortcuts";
-import { requestThreadMessageJump } from "@t3tools/client-runtime/thread-message-jump";
+import { requestThreadMessageJump } from "@456code/client-runtime/thread-message-jump";
 import { useThreadListSearchMatches } from "./useThreadListSearchMatches";
 import { useHomeListOptions } from "../home/home-list-options";
 import { useAtomValueWhileVisible } from "../home/home-route-visibility";

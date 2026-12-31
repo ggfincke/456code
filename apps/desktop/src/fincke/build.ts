@@ -9,4 +9,4 @@ export const isFinckeDesktop = typeof __FINCKE_DESKTOP__ !== "undefined" && __FI
 export { finckeDesktop };
 
 // app name for user-visible copy; static so modules w/o DesktopEnvironment can read it
-export const DESKTOP_APP_NAME = isFinckeDesktop ? finckeDesktop.name : "T3 Code";
+export const DESKTOP_APP_NAME = isFinckeDesktop ? finckeDesktop.name : "456code";

@@ -1,11 +1,11 @@
-import { AuthMcpClientAccess } from "@t3tools/contracts/auth";
-import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import { ENVIRONMENT_NAME_MAX_LENGTH } from "@t3tools/contracts/environment";
+import { AuthMcpClientAccess } from "@456code/contracts/auth";
+import { EnvironmentId } from "@456code/contracts/baseSchemas";
+import { ENVIRONMENT_NAME_MAX_LENGTH } from "@456code/contracts/environment";
 import {
   PeerLinkError,
   peerLinkFailureKind,
   type PeerLinkSummary,
-} from "@t3tools/contracts/peerLink";
+} from "@456code/contracts/peerLink";
 import * as Console from "effect/Console";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";

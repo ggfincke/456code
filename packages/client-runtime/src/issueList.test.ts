@@ -1,10 +1,10 @@
-import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { EnvironmentId, ProjectId } from "@456code/contracts/baseSchemas";
 import type {
   IssueListEntry,
   IssueListResult,
   IssueTrackerKind,
   IssueTrackerSummary,
-} from "@t3tools/contracts/issue";
+} from "@456code/contracts/issue";
 import { describe, expect, it } from "vite-plus/test";
 
 import {

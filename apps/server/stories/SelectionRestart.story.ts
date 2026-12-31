@@ -1,10 +1,10 @@
 import { assert, describe, it } from "@effect/vitest";
-import { TurnItemId } from "@t3tools/contracts/baseSchemas";
-import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import { ProviderAdapterProtocolError } from "@t3tools/provider-core/server/ProviderAdapter";
+import { TurnItemId } from "@456code/contracts/baseSchemas";
+import { ProviderInstanceId } from "@456code/contracts/providerInstance";
+import { ProviderAdapterProtocolError } from "@456code/provider-core/server/ProviderAdapter";
 import * as Effect from "effect/Effect";
 import { Provider, Story, Thread } from "../testkit/story/Story.ts";
-import { checkpointWorkspace } from "@t3tools/provider-testing/replayWorkspace";
+import { checkpointWorkspace } from "@456code/provider-testing/replayWorkspace";
 
 describe("Spec: Selection Restart & Account Switches", () => {
   const primaryId = ProviderInstanceId.make("codex_primary");

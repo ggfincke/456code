@@ -8,16 +8,16 @@ import {
   secretRequestPrivacyNote,
   secretRequestReference,
   type SecretRequestSource,
-} from "@t3tools/client-runtime/secret-request";
+} from "@456code/client-runtime/secret-request";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
-import { hasFeatureFlag } from "@t3tools/client-runtime/state/server";
-import { AuthProvidersManageScope } from "@t3tools/contracts/auth";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import type { SecretProviderId } from "@t3tools/contracts/secretReference";
-import type { ServerSettings } from "@t3tools/contracts/settings";
+} from "@456code/client-runtime/state/runtime";
+import { hasFeatureFlag } from "@456code/client-runtime/state/server";
+import { AuthProvidersManageScope } from "@456code/contracts/auth";
+import type { EnvironmentId, ThreadId } from "@456code/contracts/baseSchemas";
+import type { SecretProviderId } from "@456code/contracts/secretReference";
+import type { ServerSettings } from "@456code/contracts/settings";
 import { useGT, useMessages } from "gt-react-native";
 import { useRef, useState } from "react";
 import { ScrollView, View } from "react-native";

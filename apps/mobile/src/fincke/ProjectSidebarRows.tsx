@@ -1,7 +1,7 @@
 // apps/mobile/src/fincke/ProjectSidebarRows.tsx
 // project header & show-more rows for the projects sidebar view
 
-import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
+import type { EnvironmentProject } from "@456code/client-runtime/state/shell";
 import { memo } from "react";
 import { Pressable, View } from "react-native";
 

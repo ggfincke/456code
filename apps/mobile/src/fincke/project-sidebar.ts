@@ -1,8 +1,8 @@
 // apps/mobile/src/fincke/project-sidebar.ts
 // groups the sidebar's thread rows under their projects, like desktop's projects view
 
-import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
-import { getThreadSortTimestamp } from "@t3tools/client-runtime/state/thread-sort";
+import type { EnvironmentProject } from "@456code/client-runtime/state/shell";
+import { getThreadSortTimestamp } from "@456code/client-runtime/state/thread-sort";
 
 import type { HomeProjectScope } from "../features/home/homeThreadList";
 import {

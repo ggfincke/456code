@@ -18,19 +18,19 @@ import {
 } from "@opencode/client/effect";
 import * as Shell from "@opencode/schema/shell";
 import { Mcp } from "@opencode/schema/mcp";
-import { mcpServerVariableRecord } from "@t3tools/contracts/agentTools";
+import { mcpServerVariableRecord } from "@456code/contracts/agentTools";
 import {
   type MessageId,
   type PlanId,
   type RunId,
   type RuntimeRequestId,
   ThreadId,
-} from "@t3tools/contracts/baseSchemas";
+} from "@456code/contracts/baseSchemas";
 import {
   PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
   type ChatAttachment,
-} from "@t3tools/contracts/chatAttachment";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+} from "@456code/contracts/chatAttachment";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
 import {
   isOrchestrationV2WorkActive,
   parseGoalCommand,
@@ -47,9 +47,9 @@ import {
   type OrchestrationV2Subagent,
   type OrchestrationV2TurnItem,
   type OrchestrationV2UserInputQuestion,
-} from "@t3tools/contracts/orchestrationV2";
-import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import type { ProviderApprovalDecision } from "@t3tools/contracts/providerPolicy";
+} from "@456code/contracts/orchestrationV2";
+import type { ProviderInstanceId } from "@456code/contracts/providerInstance";
+import type { ProviderApprovalDecision } from "@456code/contracts/providerPolicy";
 import type * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
@@ -69,53 +69,53 @@ import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
+import * as HostProcess from "@456code/shared/HostProcess";
+import * as ProviderHost from "@456code/provider-core/server/ProviderHost";
 import * as OpenCode2Client from "./OpenCode2Client.ts";
 import * as OpenCode2Server from "./OpenCode2Server.ts";
 import * as OpenCodeRuntime from "../OpenCodeRuntime.ts";
 import { readableProviderErrorMessage } from "../providerErrorMessage.ts";
-import * as McpProviderSession from "@t3tools/provider-core/server/mcpSession";
-import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
-import { buildRuntimeInstructions } from "@t3tools/provider-core/server/runtimeInstructions";
-import { t3OrchestrationSystemPrompt } from "@t3tools/provider-core/server/orchestrationInstructions";
-import { splitsSurrogatePair } from "@t3tools/shared/assistantCitations";
-import { SKILL_MENTION_PATTERN } from "@t3tools/shared/composerInlineTokens";
-import { parseLeadingSlashCommandName } from "@t3tools/shared/composerTrigger";
-import { HTML_RENDER_TOOL_NAME } from "@t3tools/shared/htmlRender";
+import * as McpProviderSession from "@456code/provider-core/server/mcpSession";
+import * as McpProviderSessions from "@456code/provider-core/server/McpProviderSessions";
+import { buildRuntimeInstructions } from "@456code/provider-core/server/runtimeInstructions";
+import { t3OrchestrationSystemPrompt } from "@456code/provider-core/server/orchestrationInstructions";
+import { splitsSurrogatePair } from "@456code/shared/assistantCitations";
+import { SKILL_MENTION_PATTERN } from "@456code/shared/composerInlineTokens";
+import { parseLeadingSlashCommandName } from "@456code/shared/composerTrigger";
+import { HTML_RENDER_TOOL_NAME } from "@456code/shared/htmlRender";
 import {
   htmlRenderFromToolItem,
   SEND_TO_USER_TOOL_NAME,
   sentMessageFromToolItem,
-} from "@t3tools/shared/toolOutput";
-import { compareSemverVersions } from "@t3tools/shared/semver";
-import * as KeyedLock from "@t3tools/shared/KeyedLock";
-import { modelSelectionsEqual, trimMessageText } from "@t3tools/shared/model";
-import { causeErrorTag } from "@t3tools/shared/observability";
+} from "@456code/shared/toolOutput";
+import { compareSemverVersions } from "@456code/shared/semver";
+import * as KeyedLock from "@456code/shared/KeyedLock";
+import { modelSelectionsEqual, trimMessageText } from "@456code/shared/model";
+import { causeErrorTag } from "@456code/shared/observability";
 
 import {
   isProviderNativeImageAttachment,
   providerMessageTextWithAttachmentPaths,
-} from "@t3tools/provider-core/server/attachmentPrompt";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
+} from "@456code/provider-core/server/attachmentPrompt";
+import * as IdAllocator from "@456code/provider-core/server/IdAllocator";
 import {
   backgroundWorkNotification,
   type BackgroundWorkReport,
-} from "@t3tools/provider-core/server/notification";
-import * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
+} from "@456code/provider-core/server/notification";
+import * as ProviderContinuationRequests from "@456code/provider-core/server/ProviderContinuationRequests";
 import {
   makeProviderFailure,
   makeProviderFailureTurnItem,
   makeProviderRetryTurnItem,
   PROVIDER_RETRY_BUDGET_MS,
-} from "@t3tools/provider-core/server/failure";
+} from "@456code/provider-core/server/failure";
 import {
   makeSubagentChildThread,
   makeSubagentConversationArtifacts,
   subagentThreadTitle,
-} from "@t3tools/provider-core/server/subagentProjection";
-import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
-import { turnScopedSelectionTransition } from "@t3tools/provider-core/server/selectionTransition";
+} from "@456code/provider-core/server/subagentProjection";
+import * as ProviderAdapter from "@456code/provider-core/server/ProviderAdapter";
+import { turnScopedSelectionTransition } from "@456code/provider-core/server/selectionTransition";
 import { OPENCODE_PROVIDER, openCodePermissionRequestKind } from "../adapter.ts";
 import {
   appNotesText,
@@ -2183,7 +2183,7 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
     const syncRoster = Effect.fnUntraced(function* (state: ThreadState) {
       const sessions = sessionsOf(state);
       const roster: Array<
-        import("@t3tools/contracts/orchestrationV2").OrchestrationV2PendingBackgroundTask
+        import("@456code/contracts/orchestrationV2").OrchestrationV2PendingBackgroundTask
       > = runningCalls(state)
         .filter((call) => call.background)
         .map((call) => ({
@@ -4869,7 +4869,7 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
       const reportLost = Effect.fnUntraced(function* (
         state: ThreadState,
         tasks: ReadonlyArray<
-          import("@t3tools/contracts/orchestrationV2").OrchestrationV2PendingBackgroundTask
+          import("@456code/contracts/orchestrationV2").OrchestrationV2PendingBackgroundTask
         >,
       ) {
         // A server that only dropped its stream still reports a finished subagent to the agent.

@@ -1,9 +1,9 @@
 import { SettingsLinks } from "./settings-links";
 import { useHasSecretProvidersEnvironment } from "./useAvailableSettingsSearchItems";
 import { ITEM_ROW_CLASSNAME } from "./itemRows";
-import { errorDisplayMessage, thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import { errorDisplayMessage, thrownErrorMessage } from "@456code/client-runtime/errors";
 
-import { managedCapabilityDenial } from "@t3tools/client-runtime/contract-labels";
+import { managedCapabilityDenial } from "@456code/client-runtime/contract-labels";
 import { SessionPermissions } from "./SessionPermissions";
 import { useSearch } from "@tanstack/react-router";
 import { ChevronRightIcon, EllipsisIcon, PencilIcon, PinIcon, PinOffIcon } from "lucide-react";
@@ -17,18 +17,18 @@ import {
   type AuthClientSession,
   type AuthPairingLink,
   type AuthPairingCredentialResult,
-} from "@t3tools/contracts/auth";
-import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { DesktopServerExposureState, DesktopWslState } from "@t3tools/contracts/ipc";
-import { allowsPreviewTunnel, isManagedSettingPath } from "@t3tools/contracts/managedPolicy";
-import type { AdvertisedEndpoint } from "@t3tools/contracts/remoteAccess";
-import { resolveEnvironmentMachineKind } from "@t3tools/contracts/server";
-import { orderPinnedEnvironmentsFirst } from "@t3tools/client-runtime/state/presentation";
+} from "@456code/contracts/auth";
+import { EnvironmentId } from "@456code/contracts/baseSchemas";
+import type { DesktopServerExposureState, DesktopWslState } from "@456code/contracts/ipc";
+import { allowsPreviewTunnel, isManagedSettingPath } from "@456code/contracts/managedPolicy";
+import type { AdvertisedEndpoint } from "@456code/contracts/remoteAccess";
+import { resolveEnvironmentMachineKind } from "@456code/contracts/server";
+import { orderPinnedEnvironmentsFirst } from "@456code/client-runtime/state/presentation";
 import {
   isAtomCommandInterrupted,
   settlePromise,
   squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
+} from "@456code/client-runtime/state/runtime";
 import * as Cause from "effect/Cause";
 
 import { isPinnedSectionBoundary } from "../../hooks/useEnvironmentPin";

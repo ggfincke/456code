@@ -3,33 +3,33 @@
 import * as NodeZlib from "node:zlib";
 import * as NodeHttpServerRequest from "@effect/platform-node/NodeHttpServerRequest";
 import * as Mime from "effect/http/Mime";
-import { AuthOrchestrationOperateScope, AuthOrchestrationReadScope } from "@t3tools/contracts/auth";
-import { PROVIDER_SEND_TURN_MAX_FILE_BYTES } from "@t3tools/contracts/chatAttachment";
-import { EnvironmentHttpApi } from "@t3tools/contracts/environmentHttp";
-import { isDevProxiedPath } from "@t3tools/shared/devProxy";
+import { AuthOrchestrationOperateScope, AuthOrchestrationReadScope } from "@456code/contracts/auth";
+import { PROVIDER_SEND_TURN_MAX_FILE_BYTES } from "@456code/contracts/chatAttachment";
+import { EnvironmentHttpApi } from "@456code/contracts/environmentHttp";
+import { isDevProxiedPath } from "@456code/shared/devProxy";
 import {
   injectMcpAppCookieBootstrap,
   injectMcpAppDocumentBootstrap,
   injectMcpAppThemeBootstrap,
   MCP_APP_MAX_HTML_BYTES,
-} from "@t3tools/shared/mcpApp";
+} from "@456code/shared/mcpApp";
 import {
   FILE_PREVIEW_SCROLL_SCRIPT,
   HTML_RENDER_ESCAPE_SCRIPT,
   HTML_RENDER_FULLSCREEN_PARAM,
   HTML_RENDER_SELECTION_PARAM,
   HTML_RENDER_SELECTION_SCRIPT,
-} from "@t3tools/shared/htmlRender";
-import { hostPreviewMimeTypeFromExtension } from "@t3tools/shared/filePreview";
-import { mediaMimeTypeFromExtension } from "@t3tools/shared/mediaPreview";
+} from "@456code/shared/htmlRender";
+import { hostPreviewMimeTypeFromExtension } from "@456code/shared/filePreview";
+import { mediaMimeTypeFromExtension } from "@456code/shared/mediaPreview";
 import {
   DESKTOP_READINESS_CHALLENGE_MAX_LENGTH,
   DESKTOP_READINESS_CHALLENGE_PARAM,
   DESKTOP_READINESS_PROOF_PATH,
   desktopReadinessProof,
-} from "@t3tools/shared/desktopReadinessProof";
-import { decodeOtlpTraceRecords } from "@t3tools/shared/observability";
-import * as HttpObservability from "@t3tools/shared/httpObservability";
+} from "@456code/shared/desktopReadinessProof";
+import { decodeOtlpTraceRecords } from "@456code/shared/observability";
+import * as HttpObservability from "@456code/shared/httpObservability";
 import * as ByteSize from "effect/ByteSize";
 import * as Context from "effect/Context";
 import * as Digest from "effect/crypto/Digest";

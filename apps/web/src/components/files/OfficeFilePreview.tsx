@@ -1,4 +1,4 @@
-import type { OfficePreviewKind } from "@t3tools/shared/filePreview";
+import type { OfficePreviewKind } from "@456code/shared/filePreview";
 import { lazy, Suspense, useState } from "react";
 
 import { FileSurfaceLoading } from "./fileSurfaceChrome";

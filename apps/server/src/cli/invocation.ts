@@ -4,9 +4,9 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 
-import { type ServerInstallation } from "@t3tools/contracts/environment";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import { resolveCommandPath } from "@t3tools/shared/shell";
+import { type ServerInstallation } from "@456code/contracts/environment";
+import * as HostProcess from "@456code/shared/HostProcess";
+import { resolveCommandPath } from "@456code/shared/shell";
 
 import packageJson from "../../package.json" with { type: "json" };
 

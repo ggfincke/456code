@@ -1,12 +1,12 @@
 /* oxlint-disable shadcn/no-arbitrary-values, shadcn/no-unknown-classes -- the start page is a slide and shares the story's palette */
 
-import { ThreadId } from "@t3tools/contracts/baseSchemas";
-import { usageAccessPromptKey } from "@t3tools/client-runtime/state/usage-access";
+import { ThreadId } from "@456code/contracts/baseSchemas";
+import { usageAccessPromptKey } from "@456code/client-runtime/state/usage-access";
 import {
   deduplicateWrappedEnvironments,
   type EnvironmentWrappedStatus,
-} from "@t3tools/client-runtime/state/wrapped";
-import { WRAPPED_MIN_PROMPTS, type WrappedReport } from "@t3tools/shared/wrappedReport";
+} from "@456code/client-runtime/state/wrapped";
+import { WRAPPED_MIN_PROMPTS, type WrappedReport } from "@456code/shared/wrappedReport";
 import { useNavigate } from "@tanstack/react-router";
 import { T, useGT } from "gt-react";
 import { type ReactNode, useEffect, useEffectEvent, useState } from "react";

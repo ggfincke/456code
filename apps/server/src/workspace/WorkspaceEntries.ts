@@ -11,7 +11,7 @@ import * as Path from "effect/Path";
 import * as RcMap from "effect/RcMap";
 import * as Schema from "effect/Schema";
 
-import type { FilesystemBrowseInput, FilesystemBrowseResult } from "@t3tools/contracts/filesystem";
+import type { FilesystemBrowseInput, FilesystemBrowseResult } from "@456code/contracts/filesystem";
 import type {
   ProjectEntry,
   ProjectListEntriesInput,
@@ -22,12 +22,12 @@ import type {
   ProjectSearchContentsResult,
   ProjectSearchEntriesInput,
   ProjectSearchEntriesResult,
-} from "@t3tools/contracts/project";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import { isExplicitRelativePath, isNetworkPath, isWindowsAbsolutePath } from "@t3tools/shared/path";
-import { PATH_QUERY_PREFIX_PATTERN } from "@t3tools/shared/searchRanking";
+} from "@456code/contracts/project";
+import * as HostProcess from "@456code/shared/HostProcess";
+import { isExplicitRelativePath, isNetworkPath, isWindowsAbsolutePath } from "@456code/shared/path";
+import { PATH_QUERY_PREFIX_PATTERN } from "@456code/shared/searchRanking";
 
-import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
+import { expandHomePath } from "@456code/provider-core/server/pathExpansion";
 import * as VcsProcess from "../vcs/VcsProcess.ts";
 import * as WorkspacePaths from "./WorkspacePaths.ts";
 import * as WorkspaceSearchIndex from "./WorkspaceSearchIndex.ts";

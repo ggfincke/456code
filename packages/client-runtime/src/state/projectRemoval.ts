@@ -1,5 +1,5 @@
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import { isListedThreadLineage } from "@t3tools/contracts/orchestrationV2";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
+import { isListedThreadLineage } from "@456code/contracts/orchestrationV2";
 
 import type { EnvironmentProject, EnvironmentThreadShell } from "./models.ts";
 import { mSource, msg, plural, part } from "gt-i18n";

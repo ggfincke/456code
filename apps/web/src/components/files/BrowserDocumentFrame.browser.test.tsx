@@ -4,9 +4,9 @@ import {
   HTML_RENDER_SELECTION_SCRIPT,
   injectHtmlRenderBootstrap,
   readFilePreviewScroll,
-} from "@t3tools/shared/htmlRender";
-import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+} from "@456code/shared/htmlRender";
+import { EnvironmentId, ThreadId } from "@456code/contracts/baseSchemas";
+import { scopeThreadRef } from "@456code/client-runtime/environment";
 import { createPortal } from "react-dom";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { cdp, page, userEvent } from "vite-plus/test/browser";
@@ -32,7 +32,7 @@ vi.mock("~/lib/openIssueLink", () => ({ useOpenIssueLink: () => links.openIssueL
 vi.mock(import("~/state/server"), async (original) => {
   const actual = await original();
   const { Atom } = await import("effect/reactivity");
-  const { compileResolvedKeybindingsConfig } = await import("@t3tools/shared/keybindings");
+  const { compileResolvedKeybindingsConfig } = await import("@456code/shared/keybindings");
   const keybindings = compileResolvedKeybindingsConfig([
     { key: "ctrl+shift+u", command: "chat.citeSelection" },
     { key: "mod+shift+]", command: "thread.next" },

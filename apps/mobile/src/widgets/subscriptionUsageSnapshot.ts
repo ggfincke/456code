@@ -1,7 +1,7 @@
 // apps/mobile/src/widgets/subscriptionUsageSnapshot.ts
 // builds native subscription usage widget snapshots
 
-import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/provider-instance-display";
+import { normalizeProviderAccentColor } from "@456code/client-runtime/state/provider-instance-display";
 import {
   collectLimitAccounts,
   collectLimitPools,
@@ -9,7 +9,7 @@ import {
   type LimitAccount,
   type LimitPoolWindow,
   type LimitPresentations,
-} from "@t3tools/shared/usageLimits";
+} from "@456code/shared/usageLimits";
 import { type M, mSource, msg, plural, part } from "gt-react-native";
 
 import type { MessageResolver } from "../i18n/messages";

@@ -1,10 +1,10 @@
 // apps/web/src/components/chat/ChatComposer.tsx
 // edits task drafts and presents provider-aware composer controls
 import { copySnapshot } from "./copySnapshot";
-import { composerRequiresModifier } from "@t3tools/client-runtime/composer-shortcut-context";
+import { composerRequiresModifier } from "@456code/client-runtime/composer-shortcut-context";
 import { useComposerTypingGuard } from "./useComposerTypingGuard";
 import { insertAttachmentReferencesForDraft } from "./composerAttachmentReferences";
-import type { ComposerAttachmentInsertion } from "@t3tools/client-runtime/composer-editor/attachment-insertion";
+import type { ComposerAttachmentInsertion } from "@456code/client-runtime/composer-editor/attachment-insertion";
 import { DESKTOP_PASTE_AS_TEXT_EVENT } from "../../lib/desktopPasteAsText";
 import { useOwnerWindow } from "../../lib/ownerWindow";
 import { isPreviewFocused } from "../../lib/previewFocus";
@@ -30,77 +30,77 @@ import {
   questionAttachmentDraftId,
   trackOpenQuestionAttachmentDraft,
 } from "../../questionAttachments";
-import type { AssistantCitation } from "@t3tools/contracts/assistantCitations";
-import { AuthOrchestrationOperateScope, AuthProvidersManageScope } from "@t3tools/contracts/auth";
+import type { AssistantCitation } from "@456code/contracts/assistantCitations";
+import { AuthOrchestrationOperateScope, AuthProvidersManageScope } from "@456code/contracts/auth";
 import type {
   EnvironmentId,
   ProjectId,
   RuntimeRequestId,
   ThreadId,
-} from "@t3tools/contracts/baseSchemas";
+} from "@456code/contracts/baseSchemas";
 import {
   type ChatAttachment as ContractChatAttachment,
   type ChatFileAttachment,
   PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
   PROVIDER_SEND_TURN_MAX_FILE_BYTES,
   PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
-} from "@t3tools/contracts/chatAttachment";
+} from "@456code/contracts/chatAttachment";
 import type {
   ComposerContextId,
   ResponseContextRecord,
   ThreadContextRecord,
   EnvironmentContextRecord,
   ComposerContextRecord,
-} from "@t3tools/contracts/composerContext";
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import { EnvironmentRequestInvalidError } from "@t3tools/contracts/environmentHttp";
-import type { FanOutLineup } from "@t3tools/contracts/fanOut";
+} from "@456code/contracts/composerContext";
+import type { ScopedThreadRef } from "@456code/contracts/environment";
+import { EnvironmentRequestInvalidError } from "@456code/contracts/environmentHttp";
+import type { FanOutLineup } from "@456code/contracts/fanOut";
 import {
   type PreviewAnnotationPayload,
   PRIMARY_LOCAL_ENVIRONMENT_ID,
-} from "@t3tools/contracts/ipc";
-import type { KeybindingCommand, ResolvedKeybindingsConfig } from "@t3tools/contracts/keybindings";
-import { clampManagedRuntimeMode } from "@t3tools/contracts/managedPolicy";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+} from "@456code/contracts/ipc";
+import type { KeybindingCommand, ResolvedKeybindingsConfig } from "@456code/contracts/keybindings";
+import { clampManagedRuntimeMode } from "@456code/contracts/managedPolicy";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
 import type {
   OrchestrationV2ReportedFastMode,
   OrchestrationV2Run,
-} from "@t3tools/contracts/orchestrationV2";
-import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+} from "@456code/contracts/orchestrationV2";
+import { ProviderDriverKind, ProviderInstanceId } from "@456code/contracts/providerInstance";
 import type {
   ProviderInteractionMode,
   ProviderApprovalDecision,
   RuntimeMode,
-} from "@t3tools/contracts/providerPolicy";
-import type { ServerProvider } from "@t3tools/contracts/server";
-import type { UnifiedSettings } from "@t3tools/contracts/settings";
-import type { ThreadPullRequestLink } from "@t3tools/contracts/threadPullRequest";
+} from "@456code/contracts/providerPolicy";
+import type { ServerProvider } from "@456code/contracts/server";
+import type { UnifiedSettings } from "@456code/contracts/settings";
+import type { ThreadPullRequestLink } from "@456code/contracts/threadPullRequest";
 
 import type {
   EnvironmentConnectionPresentation,
   IndirectUploadRoute,
-} from "@t3tools/client-runtime/connection";
+} from "@456code/client-runtime/connection";
 import {
   executeAtomQuery,
   isAtomCommandInterrupted,
   settlePromise,
   squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
+} from "@456code/client-runtime/state/runtime";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { projectEnvironment } from "../../state/projects";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { formatComposerModelMention } from "@t3tools/client-runtime/composer-model-mentions";
-import { isPasteAsTextShortcut } from "@t3tools/client-runtime/text-paste";
+import { formatComposerModelMention } from "@456code/client-runtime/composer-model-mentions";
+import { isPasteAsTextShortcut } from "@456code/client-runtime/text-paste";
 import {
   detectPastedSecrets,
   pastedSecretReference,
   pastedSecretReferenceFiles,
   secretRequestFailureMessage,
   type PastedSecretSource,
-} from "@t3tools/client-runtime/secret-request";
-import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { isTriggerAtPromptStart, serializeComposerFileLink } from "@t3tools/shared/composerTrigger";
+} from "@456code/client-runtime/secret-request";
+import { scopedThreadKey, scopeThreadRef } from "@456code/client-runtime/environment";
+import { isTriggerAtPromptStart, serializeComposerFileLink } from "@456code/shared/composerTrigger";
 import {
   canFallbackLocalFileToPath,
   type FolderDropTarget,
@@ -109,8 +109,8 @@ import {
 } from "./folderDrop";
 import { wslImagePasteReader } from "./composerFocusRedirect";
 import { splitTransferredFiles } from "./workspaceFileDrop";
-import { createModelSelection, normalizeModelSlug } from "@t3tools/shared/model";
-import { USAGE_LIMITS_COMMAND } from "@t3tools/shared/usageLimits";
+import { createModelSelection, normalizeModelSlug } from "@456code/shared/model";
+import { USAGE_LIMITS_COMMAND } from "@456code/shared/usageLimits";
 import {
   lazy,
   memo,
@@ -225,7 +225,7 @@ import {
   formatComposerContextReference,
   threadContextRecord,
   toKindScopedComposerContextId,
-} from "@t3tools/shared/composerContextReferences";
+} from "@456code/shared/composerContextReferences";
 import {
   type ComposerCitationCommentRequest,
   type ComposerPromptEditorHandle,
@@ -244,7 +244,7 @@ import {
   insertInlineContextReference,
   inlineContextReferenceReplacement,
   leadingBoundary,
-} from "@t3tools/client-runtime/composer-editor/inline-context-references";
+} from "@456code/client-runtime/composer-editor/inline-context-references";
 import {
   attachmentContextRecord,
   copyableAttachmentContextRecord,
@@ -263,7 +263,7 @@ import { useThreadContextDrop, threadContextDropTargetProps } from "./threadCont
 import { droppedThreadContextRecord } from "./threadContextDrop.logic";
 import { readThreadShell } from "~/state/entities";
 import { useLinkedEnvironments } from "~/state/peerLinks";
-import { encodeComposerContextFragment } from "@t3tools/shared/composerContextClipboard";
+import { encodeComposerContextFragment } from "@456code/shared/composerContextClipboard";
 import { threadContextAttachment } from "~/lib/threadContextAttachment";
 import {
   type ComposerCommandItem,
@@ -313,20 +313,20 @@ const isEnvironmentRequestInvalidError = Schema.is(EnvironmentRequestInvalidErro
 import { toastManager } from "../ui/toast";
 import { ArrowRightIcon, BuildingIcon, CircleAlertIcon, PlayIcon, ReplyIcon } from "lucide-react";
 import * as Atom from "effect/reactivity/Atom";
-import type { EnvironmentThreadStructure } from "@t3tools/client-runtime/state/shell";
+import type { EnvironmentThreadStructure } from "@456code/client-runtime/state/shell";
 import { environmentThreadDetails } from "../../state/threads";
 import {
   formatCoralModelFitWarning,
   getCoralModelFitMismatch,
-} from "@t3tools/client-runtime/state/coral-model-fit";
+} from "@456code/client-runtime/state/coral-model-fit";
 import { useNavigate } from "@tanstack/react-router";
-import { assistantCitationLabel } from "@t3tools/shared/assistantCitations";
+import { assistantCitationLabel } from "@456code/shared/assistantCitations";
 import { openAssistantCitation, sideChatParentId } from "../../lib/assistantCitationNavigation";
 import { Button } from "../ui/button";
 import { closeOpenPopups } from "../ui/open-popups";
 import { Spinner } from "../ui/spinner";
 import { useManagedPolicy } from "../../state/managedPolicy";
-import { proposedPlanTitle } from "@t3tools/shared/proposedPlanText";
+import { proposedPlanTitle } from "@456code/shared/proposedPlanText";
 import { hasProviderSetup } from "./ProviderStatusBanner";
 import { type AppModelOption, getAppModelOptionsForInstance } from "../../modelSelection";
 
@@ -346,14 +346,14 @@ import {
   resolveComposerDispatchMode,
   type ComposerDispatchMode,
   type ForkLatest,
-} from "@t3tools/client-runtime/state/composer-dispatch";
-import type { AttachmentAddition } from "@t3tools/client-runtime/state/attachments";
+} from "@456code/client-runtime/state/composer-dispatch";
+import type { AttachmentAddition } from "@456code/client-runtime/state/attachments";
 import {
   providerSkillHasFile,
   providerSkillInstructions,
   resolveProviderSkillsForCwd,
   resolveProviderSlashCommandsForCwd,
-} from "@t3tools/client-runtime/providerSkills";
+} from "@456code/client-runtime/providerSkills";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { Kbd } from "../ui/kbd";
 import { fillPendingSecretRequest } from "./SecretRequestCard";
@@ -411,7 +411,7 @@ import { ComposerControlsBar } from "./ComposerControlsBar";
 import { composerCommandKeyHandler } from "./composerCommandKey";
 import { promptSuggestionToAccept, usePromptSuggestion } from "./usePromptSuggestion";
 import { useFreshSessionArmed } from "./freshSessionArms";
-import type { CrossCheckPick } from "@t3tools/client-runtime/cross-check";
+import type { CrossCheckPick } from "@456code/client-runtime/cross-check";
 import { CrossCheckPicker, type CrossCheckPickerTarget } from "../../fincke/CrossCheckPicker";
 import {
   ConsultationPicker,
@@ -423,8 +423,8 @@ import {
 import {
   consultationMinimum,
   type ConsultationCommand,
-} from "@t3tools/client-runtime/consultation";
-import { resolveFanOutLineup } from "@t3tools/client-runtime/fan-out";
+} from "@456code/client-runtime/consultation";
+import { resolveFanOutLineup } from "@456code/client-runtime/fan-out";
 import { FanOutChip } from "../../fincke/FanOutChip";
 import { fanOutLineupFor } from "../../fincke/fanOutModel";
 import { useFanOutModels, useFanOutSharing } from "../../fincke/fanOutState";

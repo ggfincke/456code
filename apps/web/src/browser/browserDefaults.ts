@@ -2,13 +2,13 @@ import {
   DEFAULT_BROWSER_PROFILE_ID,
   resolveBrowserProfiles,
   type BrowserProfile,
-} from "@t3tools/contracts/browserProfile";
-import type { DesktopPreviewTabDefaults } from "@t3tools/contracts/ipc";
+} from "@456code/contracts/browserProfile";
+import type { DesktopPreviewTabDefaults } from "@456code/contracts/ipc";
 import type {
   PreviewAppearancePreference,
   PreviewViewportSetting,
   PreviewZoomFactor,
-} from "@t3tools/contracts/preview";
+} from "@456code/contracts/preview";
 
 import {
   ensureClientSettingsHydrated,

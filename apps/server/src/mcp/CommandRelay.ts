@@ -1,13 +1,13 @@
 // Starts 456code's command servers for agents that connect to them over HTTP, each on its first
 // call. Claude's adapter prepares its own, since Claude's settings decide what they inherit.
-import { mcpServerVariableRecord, type ResolvedMcpServer } from "@t3tools/contracts/agentTools";
+import { mcpServerVariableRecord, type ResolvedMcpServer } from "@456code/contracts/agentTools";
 import type {
   McpCommandHost,
   McpProviderSessionConfig,
-} from "@t3tools/provider-core/server/mcpSession";
-import { AgentScope } from "@t3tools/shared/AgentScope";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import { resolveSpawnCommand } from "@t3tools/shared/shell";
+} from "@456code/provider-core/server/mcpSession";
+import { AgentScope } from "@456code/shared/AgentScope";
+import * as HostProcess from "@456code/shared/HostProcess";
+import { resolveSpawnCommand } from "@456code/shared/shell";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";

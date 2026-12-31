@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
-import { environmentSymbol } from "@t3tools/client-runtime/machine-symbols";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { environmentSymbol } from "@456code/client-runtime/machine-symbols";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
 
 import { environmentPresentations } from "./presentation";
 

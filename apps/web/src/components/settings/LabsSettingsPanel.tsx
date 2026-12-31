@@ -1,4 +1,4 @@
-import { backgroundCompactionDescription } from "@t3tools/client-runtime/contract-labels";
+import { backgroundCompactionDescription } from "@456code/client-runtime/contract-labels";
 import { T, useGT, useMessages } from "gt-react";
 import { TriangleAlertIcon, XIcon } from "lucide-react";
 

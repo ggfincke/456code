@@ -1,13 +1,13 @@
 // apps/mobile/src/features/home/HomeScreen.tsx
 // adaptive native thread list and workspace navigation
 
-import { threadGroupHeadingPermissions } from "@t3tools/client-runtime/state/thread-list";
-import type { ScopedProjectRef } from "@t3tools/contracts/environment";
-import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
+import { threadGroupHeadingPermissions } from "@456code/client-runtime/state/thread-list";
+import type { ScopedProjectRef } from "@456code/contracts/environment";
+import type { ThreadGroup } from "@456code/contracts/orchestrationV2";
 import {
   createThreadGroupDestinationsCache,
   createListedThreadGroupsCache,
-} from "@t3tools/client-runtime/state/thread-groups";
+} from "@456code/client-runtime/state/thread-groups";
 import { useGT, useMessages } from "gt-react-native";
 
 import { useContentTopInset } from "../../components/ui/useBarInset";
@@ -38,12 +38,12 @@ import { useAppearancePreferences } from "../settings/appearance/AppearancePrefe
 import {
   type EnvironmentProject,
   type EnvironmentThreadShell,
-} from "@t3tools/client-runtime/state/shell";
-import { pickableProjectGroups } from "@t3tools/client-runtime/state/project-grouping";
-import { threadSearchMatchKey } from "@t3tools/client-runtime/state/thread-search";
-import type { ThreadSelectionState } from "@t3tools/client-runtime/state/thread-selection";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { SidebarProjectGroupingMode } from "@t3tools/contracts/settings";
+} from "@456code/client-runtime/state/shell";
+import { pickableProjectGroups } from "@456code/client-runtime/state/project-grouping";
+import { threadSearchMatchKey } from "@456code/client-runtime/state/thread-search";
+import type { ThreadSelectionState } from "@456code/client-runtime/state/thread-selection";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
+import type { SidebarProjectGroupingMode } from "@456code/contracts/settings";
 import { useAtomValue } from "@effect/atom-react";
 import {
   use,
@@ -90,7 +90,7 @@ import {
 } from "../../native/native-layout-metrics";
 import { useWorkspaceListEmptyTopInset } from "../layout/workspace/workspace-list-insets";
 import { useNativeWorkspaceColumnsSupported } from "../../native/NativeWorkspaceColumns";
-import { requestThreadMessageJump } from "@t3tools/client-runtime/thread-message-jump";
+import { requestThreadMessageJump } from "@456code/client-runtime/thread-message-jump";
 import { useThreadListSearchMatches } from "../threads/useThreadListSearchMatches";
 import {
   useThreadListProjectFolders,

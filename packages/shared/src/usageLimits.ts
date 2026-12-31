@@ -1,9 +1,9 @@
 // packages/shared/src/usageLimits.ts
 // collects account limits & derives their shared client presentation
-import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
-import { PROVIDER_DISPLAY_NAMES } from "@t3tools/contracts/model";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
-import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { EnvironmentId, ProjectId } from "@456code/contracts/baseSchemas";
+import { PROVIDER_DISPLAY_NAMES } from "@456code/contracts/model";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
+import type { ProviderInstanceId } from "@456code/contracts/providerInstance";
 import type {
   UsageLimitsReport,
   ProviderConsumeResetCreditInput,
@@ -12,16 +12,16 @@ import type {
   UsageLimitSourceAccount,
   UsageLimitSourceSnapshot,
   UsageLimitSourceSnapshots,
-} from "@t3tools/contracts/providerUsageLimits";
+} from "@456code/contracts/providerUsageLimits";
 import {
   type ServerProviderSlashCommand,
   isProviderAvailable,
   type ServerProvider,
-} from "@t3tools/contracts/server";
+} from "@456code/contracts/server";
 import {
   type ServerSettings,
   resolveProjectProviderInstanceEnabled,
-} from "@t3tools/contracts/settings";
+} from "@456code/contracts/settings";
 
 import * as DateTime from "effect/DateTime";
 

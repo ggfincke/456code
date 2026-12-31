@@ -1,6 +1,6 @@
 // apps/mobile/src/lib/followUpBehavior.ts
 // what sending during a running turn does by default on mobile
-import type { ActiveTurnComposerAction } from "@t3tools/client-runtime/state/composer-dispatch";
+import type { ActiveTurnComposerAction } from "@456code/client-runtime/state/composer-dispatch";
 
 export type FollowUpBehavior = Extract<ActiveTurnComposerAction, "queue" | "steer">;
 

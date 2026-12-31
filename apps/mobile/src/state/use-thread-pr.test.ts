@@ -1,10 +1,10 @@
-import { ProjectId } from "@t3tools/contracts/baseSchemas";
-import type { ThreadPullRequestLink } from "@t3tools/contracts/threadPullRequest";
+import { ProjectId } from "@456code/contracts/baseSchemas";
+import type { ThreadPullRequestLink } from "@456code/contracts/threadPullRequest";
 import {
   linkedPullRequestMenuTitle,
   openFirstPullRequestListLines,
   selectInlineLinkedPullRequests,
-} from "@t3tools/client-runtime/thread-pull-requests";
+} from "@456code/client-runtime/thread-pull-requests";
 import { describe, expect, it } from "vite-plus/test";
 
 import { PullRequestGlyph } from "../features/pull-requests/pullRequestGlyphs";

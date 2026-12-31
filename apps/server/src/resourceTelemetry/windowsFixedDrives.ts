@@ -1,7 +1,7 @@
 import * as NodeModule from "node:module";
 import * as NodeWorkerThreads from "node:worker_threads";
 
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as HostProcess from "@456code/shared/HostProcess";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";

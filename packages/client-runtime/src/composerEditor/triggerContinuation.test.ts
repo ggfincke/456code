@@ -1,4 +1,4 @@
-import type { ComposerTrigger } from "@t3tools/shared/composerTrigger";
+import type { ComposerTrigger } from "@456code/shared/composerTrigger";
 import { describe, expect, it } from "vite-plus/test";
 
 import {

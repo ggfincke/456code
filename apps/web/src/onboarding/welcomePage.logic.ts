@@ -1,11 +1,11 @@
 // apps/web/src/onboarding/welcomePage.logic.ts
 // groups and classifies agents for the first-run page
-import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import { isProviderAvailable, type ServerProvider } from "@t3tools/contracts/server";
+import { ProviderDriverKind, ProviderInstanceId } from "@456code/contracts/providerInstance";
+import { isProviderAvailable, type ServerProvider } from "@456code/contracts/server";
 import {
   resolveProjectProviderInstanceEnabled,
   type ServerSettings,
-} from "@t3tools/contracts/settings";
+} from "@456code/contracts/settings";
 
 import { getOnboardingProviderState } from "./providerReadiness.logic";
 
@@ -118,7 +118,7 @@ export function groupWelcomeAgents(
   };
 }
 
-/** A CLI the server knows is too old or otherwise broken for T3 Code; Settings updates it. */
+/** A CLI the server knows is too old or otherwise broken for 456code; Settings updates it. */
 export function isBrokenVersion(provider: ServerProvider) {
   return provider.installed && provider.compatibilityAdvisory?.status === "broken";
 }

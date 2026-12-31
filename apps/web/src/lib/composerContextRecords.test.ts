@@ -1,9 +1,9 @@
-import { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { EnvironmentId, MessageId, ThreadId } from "@456code/contracts/baseSchemas";
 import {
   OrchestrationMessageContext,
   type PreviewAnnotationContextRecord,
-} from "@t3tools/contracts/composerContext";
-import type { PreviewAnnotationPayload } from "@t3tools/contracts/ipc";
+} from "@456code/contracts/composerContext";
+import type { PreviewAnnotationPayload } from "@456code/contracts/ipc";
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vite-plus/test";
 

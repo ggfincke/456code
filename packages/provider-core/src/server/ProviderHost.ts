@@ -1,6 +1,6 @@
-import type { BackgroundScope } from "@t3tools/contracts/background";
-import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
-import type { ServerSettings, ServerSettingsError } from "@t3tools/contracts/settings";
+import type { BackgroundScope } from "@456code/contracts/background";
+import type { ChatAttachment } from "@456code/contracts/chatAttachment";
+import type { ServerSettings, ServerSettingsError } from "@456code/contracts/settings";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 import type * as Option from "effect/Option";
@@ -61,4 +61,4 @@ export class ProviderHost extends Context.Service<
     /** A driver declares its minimum version in the policy and asks here, not in a constant. */
     readonly compatibility: ProviderCompatibilityLookup;
   }
->()("@t3tools/provider-core/server/ProviderHost") {}
+>()("@456code/provider-core/server/ProviderHost") {}

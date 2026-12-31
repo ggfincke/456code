@@ -4,7 +4,7 @@ import * as NodeNet from "node:net";
 import * as NodeTls from "node:tls";
 
 import * as NodeStream from "@effect/platform-node/NodeStream";
-import type { DesktopUpdateChannel } from "@t3tools/contracts/ipc";
+import type { DesktopUpdateChannel } from "@456code/contracts/ipc";
 import {
   DesktopHostTelemetryMessage,
   DesktopTelemetryControlMessage,
@@ -14,10 +14,10 @@ import {
   type DesktopRendererGoneReport,
   type DesktopUpdateStatusReport,
   type ResourceTelemetrySourceStatus,
-} from "@t3tools/contracts/resourceTelemetry";
-import { resolveServerBackgroundActivitySettings } from "@t3tools/shared/backgroundActivitySettings";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import { applyShellEnvironment } from "@t3tools/shared/shell";
+} from "@456code/contracts/resourceTelemetry";
+import { resolveServerBackgroundActivitySettings } from "@456code/shared/backgroundActivitySettings";
+import * as HostProcess from "@456code/shared/HostProcess";
+import { applyShellEnvironment } from "@456code/shared/shell";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";

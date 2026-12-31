@@ -1,21 +1,21 @@
-import type { ServerProviderModelCoral } from "@t3tools/contracts/server";
-import { resolveTextGenerationProvider } from "@t3tools/client-runtime/provider-instance-settings";
+import type { ServerProviderModelCoral } from "@456code/contracts/server";
+import { resolveTextGenerationProvider } from "@456code/client-runtime/provider-instance-settings";
 import {
   DEFAULT_TEXT_GENERATION_MODEL,
   DEFAULT_TEXT_GENERATION_MODEL_BY_PROVIDER,
-} from "@t3tools/contracts/model";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+} from "@456code/contracts/model";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
 import {
   defaultInstanceIdForDriver,
   ProviderDriverKind,
   ProviderInstanceId,
-} from "@t3tools/contracts/providerInstance";
-import type { ServerProvider } from "@t3tools/contracts/server";
+} from "@456code/contracts/providerInstance";
+import type { ServerProvider } from "@456code/contracts/server";
 import {
   type ServerSettings,
   type ClientSettings,
   UnifiedSettings,
-} from "@t3tools/contracts/settings";
+} from "@456code/contracts/settings";
 import {
   type CustomModelDefinition,
   createModelSelection,
@@ -24,9 +24,9 @@ import {
   readCustomModelEntries,
   resolveSelectableModel,
   selectDefaultProviderModelSlug,
-} from "@t3tools/shared/model";
+} from "@456code/shared/model";
 import { getComposerProviderState } from "./components/chat/composerProviderState";
-import { resolveModelPreferences } from "@t3tools/shared/serverSettings";
+import { resolveModelPreferences } from "@456code/shared/serverSettings";
 import * as Arr from "effect/Array";
 import * as Equal from "effect/Equal";
 import * as Result from "effect/Result";
@@ -46,9 +46,9 @@ import {
   resolveProjectDefaultProviderModelSelection,
   resolveSelectableProviderInstance,
 } from "./providerInstances";
-import { MAX_CUSTOM_MODEL_LENGTH } from "@t3tools/client-runtime/custom-model-editor";
-import { sortModelsForProviderInstance } from "@t3tools/client-runtime/model-ordering";
-import { resolveModelShortName } from "@t3tools/client-runtime/provider-clients";
+import { MAX_CUSTOM_MODEL_LENGTH } from "@456code/client-runtime/custom-model-editor";
+import { sortModelsForProviderInstance } from "@456code/client-runtime/model-ordering";
+import { resolveModelShortName } from "@456code/client-runtime/provider-clients";
 
 const DEFAULT_TEXT_GENERATION_INSTANCE_ID = ProviderInstanceId.make("codex");
 

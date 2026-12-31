@@ -7,7 +7,7 @@ import {
   FINCKE_WAVE_FRONT,
   FINCKE_WAVE_HIGHLIGHT_OFFSET,
   waveViewBox,
-} from "@t3tools/shared/fincke-wave";
+} from "@456code/shared/fincke-wave";
 
 import "./waveBackdrop.css";
 

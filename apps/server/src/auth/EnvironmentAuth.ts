@@ -19,18 +19,18 @@ import {
   type AuthWebSocketTicketResult,
   type AuthWebSocketTicketUse,
   mcpClientScopes,
-} from "@t3tools/contracts/auth";
+} from "@456code/contracts/auth";
 import {
   type AuthSessionId,
   DpopFailureReason,
   type DpopFailureReason as DpopFailureReasonType,
-} from "@t3tools/contracts/baseSchemas";
+} from "@456code/contracts/baseSchemas";
 import {
   EnvironmentAuthCredentialFailureReason,
   type EnvironmentAuthCredentialFailureReason as EnvironmentAuthCredentialFailureReasonType,
-} from "@t3tools/contracts/environmentHttp";
-import { isLocalLoopbackHost } from "@t3tools/shared/hostClassification";
-import { encodeOAuthScope } from "@t3tools/shared/oauthScope";
+} from "@456code/contracts/environmentHttp";
+import { isLocalLoopbackHost } from "@456code/shared/hostClassification";
+import { encodeOAuthScope } from "@456code/shared/oauthScope";
 import * as Context from "effect/Context";
 import * as Digest from "effect/crypto/Digest";
 import * as DateTime from "effect/DateTime";

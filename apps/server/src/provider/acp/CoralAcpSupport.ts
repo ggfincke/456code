@@ -1,10 +1,10 @@
 // apps/server/src/provider/acp/CoralAcpSupport.ts
 // configures coral native sessions, runtime modes and model selection
-import { CORAL_THINKING_CONFIG_ID } from "@t3tools/contracts/model";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
-import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
-import type { CoralSettings } from "@t3tools/contracts/settings";
-import { coralThinkingUnavailable } from "@t3tools/shared/coralModelSettings";
+import { CORAL_THINKING_CONFIG_ID } from "@456code/contracts/model";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
+import type { RuntimeMode } from "@456code/contracts/providerPolicy";
+import type { CoralSettings } from "@456code/contracts/settings";
+import { coralThinkingUnavailable } from "@456code/shared/coralModelSettings";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -13,9 +13,9 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as EffectAcpErrors from "effect-acp/errors";
 import type * as EffectAcpSchema from "effect-acp/compat";
 
-import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
-import * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
-import { collectSessionConfigOptionValues } from "@t3tools/provider-acp/server/runtimeModel";
+import { expandHomePath } from "@456code/provider-core/server/pathExpansion";
+import * as AcpSessionRuntime from "@456code/provider-acp/server/AcpSessionRuntime";
+import { collectSessionConfigOptionValues } from "@456code/provider-acp/server/runtimeModel";
 
 const DEFAULT_CORAL_OLLAMA_HOST = "http://localhost:11434";
 const CORAL_RUNTIME_MODE_CONFIG_ID = "coral.runtime-mode";

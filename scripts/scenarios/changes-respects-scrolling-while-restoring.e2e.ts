@@ -1,5 +1,5 @@
 /// <reference lib="dom" />
-import type { ReviewDiffPreviewInput } from "@t3tools/contracts/review";
+import type { ReviewDiffPreviewInput } from "@456code/contracts/review";
 import { expect } from "e2e";
 import * as FileSystem from "effect/FileSystem";
 

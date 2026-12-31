@@ -4,7 +4,7 @@ import type {
   IssueCommentsPage,
   IssueDetail,
   IssueRef,
-} from "@t3tools/contracts/issue";
+} from "@456code/contracts/issue";
 import { expect } from "e2e";
 
 import { test, WEB } from "./t3.ts";

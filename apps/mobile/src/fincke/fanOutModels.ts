@@ -1,18 +1,18 @@
 // apps/mobile/src/fincke/fanOutModels.ts
 // names, menu entries & picks for the models in a fan-out lineup
-import { getProviderClient } from "@t3tools/client-runtime/provider-clients";
-import type { ProjectId } from "@t3tools/contracts/baseSchemas";
-import type { FanOutContextRecord } from "@t3tools/contracts/composerContext";
-import type { FanOutRole } from "@t3tools/contracts/fanOut";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
-import type { ServerConfig } from "@t3tools/contracts/server";
+import { getProviderClient } from "@456code/client-runtime/provider-clients";
+import type { ProjectId } from "@456code/contracts/baseSchemas";
+import type { FanOutContextRecord } from "@456code/contracts/composerContext";
+import type { FanOutRole } from "@456code/contracts/fanOut";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
+import type { ServerConfig } from "@456code/contracts/server";
 import {
   mostlyFanOutModel,
   offersFanOutModel,
   sameFanOutModel,
   workingFanOutModels,
-} from "@t3tools/shared/fanOut";
-import { formatModelSlugName } from "@t3tools/shared/model";
+} from "@456code/shared/fanOut";
+import { formatModelSlugName } from "@456code/shared/model";
 import type { MenuAction } from "@react-native-menu/menu";
 import { msg, part, plural } from "gt-react-native";
 

@@ -1,7 +1,7 @@
-import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { ProviderInstanceConfig } from "@t3tools/contracts/providerInstance";
-import type { ServerProvider } from "@t3tools/contracts/server";
-import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
+import { EnvironmentId } from "@456code/contracts/baseSchemas";
+import type { ProviderInstanceConfig } from "@456code/contracts/providerInstance";
+import type { ServerProvider } from "@456code/contracts/server";
+import { DEFAULT_SERVER_SETTINGS } from "@456code/contracts/settings";
 import { describe, expect, it } from "vite-plus/test";
 
 import {

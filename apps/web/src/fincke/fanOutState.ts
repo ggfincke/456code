@@ -1,15 +1,15 @@
 // apps/web/src/fincke/fanOutState.ts
 // a thread's live fan-out runs, the actions its launch card sends & the models last sent
 import { useAtomValue } from "@effect/atom-react";
-import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { createFanOutEnvironmentAtoms } from "@t3tools/client-runtime/state/fan-out";
+import { thrownErrorMessage } from "@456code/client-runtime/errors";
+import { createFanOutEnvironmentAtoms } from "@456code/client-runtime/state/fan-out";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import type { FanOutAction, FanOutModels, FanOutThreadState } from "@t3tools/contracts/fanOut";
-import type { ServerConfig } from "@t3tools/contracts/server";
+} from "@456code/client-runtime/state/runtime";
+import type { EnvironmentId, ThreadId } from "@456code/contracts/baseSchemas";
+import type { FanOutAction, FanOutModels, FanOutThreadState } from "@456code/contracts/fanOut";
+import type { ServerConfig } from "@456code/contracts/server";
 import { useGT, useMessages } from "gt-react";
 
 import { toastManager } from "../components/ui/toast";

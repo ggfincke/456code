@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 import * as NodeUtil from "node:util";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import { CodexSettings } from "@t3tools/contracts/settings";
+import { ProviderInstanceId } from "@456code/contracts/providerInstance";
+import { CodexSettings } from "@456code/contracts/settings";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";

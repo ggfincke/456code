@@ -12,11 +12,11 @@ import {
   MOBILE_THEME_IDS as SHARED_MOBILE_THEME_IDS,
   type ThemeAppearance,
   type ThemeColors,
-} from "@t3tools/shared/themePalettes";
+} from "@456code/shared/themePalettes";
 import {
   STANDARD_THEME_PREVIEW_COLORS,
   type ThemePreviewColors,
-} from "@t3tools/shared/themePreview";
+} from "@456code/shared/themePreview";
 
 export const DEFAULT_MOBILE_THEME_ID = MOBILE_DEFAULT_THEME_ID;
 export const FINCKE_OCEAN_THEME_ID = "fincke-ocean";

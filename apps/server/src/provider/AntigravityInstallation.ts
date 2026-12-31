@@ -1,16 +1,16 @@
 // oxlint-disable effecttsgo/node-builtin-import -- Effect has no incremental digest or free-space query.
-import { collectUint8StreamText } from "@t3tools/provider-core/server/collectStreamText";
-import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
+import { collectUint8StreamText } from "@456code/provider-core/server/collectStreamText";
+import { expandHomePath } from "@456code/provider-core/server/pathExpansion";
 import * as ModelManifest from "./ModelManifest.ts";
-import { cliArchiveTarCommand } from "@t3tools/shared/cliRelease";
-import { compareSemverVersions } from "@t3tools/shared/semver";
-import { TrimmedNonEmptyString } from "@t3tools/contracts/baseSchemas";
-import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
-import type { ProviderInstallState } from "@t3tools/contracts/providerSetup";
-import type { ServerProviderCompatibilityAdvisory } from "@t3tools/contracts/server";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import { resolveNodeExecutable, nodeRuntimeUnavailableMessage } from "@t3tools/shared/nodeRuntime";
-import { resolveCommandPath, resolveSpawnCommand } from "@t3tools/shared/shell";
+import { cliArchiveTarCommand } from "@456code/shared/cliRelease";
+import { compareSemverVersions } from "@456code/shared/semver";
+import { TrimmedNonEmptyString } from "@456code/contracts/baseSchemas";
+import { ProviderDriverKind } from "@456code/contracts/providerInstance";
+import type { ProviderInstallState } from "@456code/contracts/providerSetup";
+import type { ServerProviderCompatibilityAdvisory } from "@456code/contracts/server";
+import * as HostProcess from "@456code/shared/HostProcess";
+import { resolveNodeExecutable, nodeRuntimeUnavailableMessage } from "@456code/shared/nodeRuntime";
+import { resolveCommandPath, resolveSpawnCommand } from "@456code/shared/shell";
 import * as Clock from "effect/Clock";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";

@@ -1,7 +1,7 @@
 // apps/mobile/src/fincke/FanOutSplitControl.tsx
 // picks how the working models share the units: evenly, or mostly to one of them
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
-import { sameFanOutModel } from "@t3tools/shared/fanOut";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
+import { sameFanOutModel } from "@456code/shared/fanOut";
 import { useGT } from "gt-react-native";
 import { View } from "react-native";
 

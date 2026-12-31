@@ -1,16 +1,16 @@
 // apps/server/src/serverRuntimeStartup.ts
 // coordinates server startup and access presentation
-import { type Project } from "@t3tools/contracts/project";
-import { type ModelSelection } from "@t3tools/contracts/modelSelection";
-import { type ThreadId, CommandId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import { type Project } from "@456code/contracts/project";
+import { type ModelSelection } from "@456code/contracts/modelSelection";
+import { type ThreadId, CommandId, ProjectId } from "@456code/contracts/baseSchemas";
 import {
   DEFAULT_AUTOMATIC_GIT_FETCH_INTERVAL,
   DEFAULT_SERVER_SETTINGS,
-} from "@t3tools/contracts/settings";
-import { DEFAULT_MODEL } from "@t3tools/contracts/model";
-import { DEFAULT_PROVIDER_INTERACTION_MODE } from "@t3tools/contracts/providerPolicy";
-import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
+} from "@456code/contracts/settings";
+import { DEFAULT_MODEL } from "@456code/contracts/model";
+import { DEFAULT_PROVIDER_INTERACTION_MODE } from "@456code/contracts/providerPolicy";
+import { ProviderInstanceId } from "@456code/contracts/providerInstance";
+import { resolveProjectSettings } from "@456code/shared/projectSettings";
 import * as Cause from "effect/Cause";
 import * as Console from "effect/Console";
 import * as Clock from "effect/Clock";

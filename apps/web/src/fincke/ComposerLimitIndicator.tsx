@@ -1,10 +1,10 @@
 // apps/web/src/fincke/ComposerLimitIndicator.tsx
 // a static ring beside the composer model chip, shown only while the provider's tightest limit runs low
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import type { ServerProviderUsageWindow } from "@t3tools/contracts/providerUsageLimits";
-import { remainingPercent } from "@t3tools/shared/usageLimits";
-import { formatResetsIn } from "@t3tools/shared/usageLimitsCopy";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
+import type { ProviderInstanceId } from "@456code/contracts/providerInstance";
+import type { ServerProviderUsageWindow } from "@456code/contracts/providerUsageLimits";
+import { remainingPercent } from "@456code/shared/usageLimits";
+import { formatResetsIn } from "@456code/shared/usageLimitsCopy";
 import { useState } from "react";
 
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../components/ui/tooltip";

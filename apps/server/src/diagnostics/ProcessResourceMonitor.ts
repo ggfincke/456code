@@ -1,8 +1,8 @@
-import type { ResourceTelemetryProcessCategory } from "@t3tools/contracts/resourceTelemetry";
+import type { ResourceTelemetryProcessCategory } from "@456code/contracts/resourceTelemetry";
 import type {
   ServerProcessResourceHistoryInput,
   ServerProcessResourceHistoryResult,
-} from "@t3tools/contracts/server";
+} from "@456code/contracts/server";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

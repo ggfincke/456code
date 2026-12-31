@@ -1,9 +1,9 @@
-import { managedRuntimeModeDenial } from "@t3tools/client-runtime/contract-labels";
-import type { WorktreeSubmodules } from "@t3tools/contracts/environment";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
-import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
-import { createModelSelection, pickModelSelection } from "@t3tools/shared/model";
-import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
+import { managedRuntimeModeDenial } from "@456code/client-runtime/contract-labels";
+import type { WorktreeSubmodules } from "@456code/contracts/environment";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
+import { DEFAULT_SERVER_SETTINGS } from "@456code/contracts/settings";
+import { createModelSelection, pickModelSelection } from "@456code/shared/model";
+import { resolveProjectSettings } from "@456code/shared/projectSettings";
 import { useNavigate } from "@tanstack/react-router";
 import { T, useGT, useMessages } from "gt-react";
 

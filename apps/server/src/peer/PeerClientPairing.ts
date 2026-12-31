@@ -1,8 +1,8 @@
-import { type AuthEnvironmentScope, AuthStandardClientScopes } from "@t3tools/contracts/auth";
-import type { AuthSessionId } from "@t3tools/contracts/baseSchemas";
-import { EnvironmentHttpApi } from "@t3tools/contracts/environmentHttp";
-import { managedCapabilityDenial } from "@t3tools/contracts/managedPolicy";
-import { LINK_CLIENT_NAME_PREFIX } from "@t3tools/contracts/orchestrationV2";
+import { type AuthEnvironmentScope, AuthStandardClientScopes } from "@456code/contracts/auth";
+import type { AuthSessionId } from "@456code/contracts/baseSchemas";
+import { EnvironmentHttpApi } from "@456code/contracts/environmentHttp";
+import { managedCapabilityDenial } from "@456code/contracts/managedPolicy";
+import { LINK_CLIENT_NAME_PREFIX } from "@456code/contracts/orchestrationV2";
 import {
   type PeerLinkClientPairingCredential,
   type PeerLinkClientPairingInput,
@@ -10,7 +10,7 @@ import {
   type PeerLinkClientPairingResult,
   PeerLinkError,
   type PeerLinkLinkPairingInput,
-} from "@t3tools/contracts/peerLink";
+} from "@456code/contracts/peerLink";
 
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";

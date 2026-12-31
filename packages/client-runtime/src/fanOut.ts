@@ -3,7 +3,7 @@
 import type {
   FanOutContextRecord,
   OrchestrationMessageContext,
-} from "@t3tools/contracts/composerContext";
+} from "@456code/contracts/composerContext";
 import {
   FAN_OUT_RANKED_LIMIT,
   type FanOutAggression,
@@ -15,12 +15,12 @@ import {
   type FanOutThreadState,
   type FanOutUnitStatus,
   type FanOutUnitView,
-} from "@t3tools/contracts/fanOut";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+} from "@456code/contracts/fanOut";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
 import {
   formatComposerContextReference,
   toKindScopedComposerContextId,
-} from "@t3tools/shared/composerContextReferences";
+} from "@456code/shared/composerContextReferences";
 import {
   backupFanOutModels,
   type FanOutModelSource,
@@ -31,14 +31,14 @@ import {
   withFanOutModelSet,
   withFanOutSplit,
   workingFanOutModels,
-} from "@t3tools/shared/fanOut";
-import { formatModelSlugName } from "@t3tools/shared/model";
+} from "@456code/shared/fanOut";
+import { formatModelSlugName } from "@456code/shared/model";
 import { msg, part, plural } from "gt-i18n";
 import type { M } from "gt-i18n";
 
 import { buildPlanImplementationPrompt } from "./proposedPlan.ts";
 
-export { takeFanOutCommand } from "@t3tools/shared/composerContextReferences";
+export { takeFanOutCommand } from "@456code/shared/composerContextReferences";
 
 /** What the chip opens with: this draft's edits, else Settings with the last models sent. */
 export function resolveFanOutLineup(input: {

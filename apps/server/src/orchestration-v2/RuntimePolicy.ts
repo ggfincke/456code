@@ -1,16 +1,16 @@
 // apps/server/src/orchestration-v2/RuntimePolicy.ts
 // resolves workspace and permission limits for each provider turn
 
-import { ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import { managedRuntimeModeCeilingMessage } from "@t3tools/contracts/managedPolicy";
-import { ModelSelection } from "@t3tools/contracts/modelSelection";
-import { OrchestrationV2AppThread } from "@t3tools/contracts/orchestrationV2";
-import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { ProjectId, ThreadId } from "@456code/contracts/baseSchemas";
+import { managedRuntimeModeCeilingMessage } from "@456code/contracts/managedPolicy";
+import { ModelSelection } from "@456code/contracts/modelSelection";
+import { OrchestrationV2AppThread } from "@456code/contracts/orchestrationV2";
+import { ProviderInstanceId } from "@456code/contracts/providerInstance";
 import {
   compatibleRuntimeMode,
   isRuntimeModeAbove,
   RuntimeMode,
-} from "@t3tools/contracts/providerPolicy";
+} from "@456code/contracts/providerPolicy";
 
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -19,7 +19,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
-import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import * as ProviderAdapter from "@456code/provider-core/server/ProviderAdapter";
 import * as ServerSettings from "../serverSettings.ts";
 import * as WorkspaceFolders from "../workspace/WorkspaceFolders.ts";
 import * as ProjectStore from "./ProjectStore.ts";

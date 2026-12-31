@@ -1,37 +1,37 @@
-import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import { thrownErrorMessage } from "@456code/client-runtime/errors";
 
 import { useAtomValue } from "@effect/atom-react";
-import { scopedThreadKey } from "@t3tools/client-runtime/environment";
-import { settlePromise } from "@t3tools/client-runtime/state/runtime";
-import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import { scopedThreadKey } from "@456code/client-runtime/environment";
+import { settlePromise } from "@456code/client-runtime/state/runtime";
+import { AuthOrchestrationOperateScope } from "@456code/contracts/auth";
 import {
   DEFAULT_BROWSER_PROFILE_ID,
   INCOGNITO_BROWSER_PROFILE_ID,
-} from "@t3tools/contracts/browserProfile";
-import { PROVIDER_SEND_TURN_MAX_FILE_BYTES } from "@t3tools/contracts/chatAttachment";
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+} from "@456code/contracts/browserProfile";
+import { PROVIDER_SEND_TURN_MAX_FILE_BYTES } from "@456code/contracts/chatAttachment";
+import type { ScopedThreadRef } from "@456code/contracts/environment";
 import type {
   DesktopPreviewScreenshotArtifact,
   PreviewAnnotationPayload,
-} from "@t3tools/contracts/ipc";
+} from "@456code/contracts/ipc";
 import {
   FILL_PREVIEW_VIEWPORT,
   DEFAULT_PREVIEW_ZOOM_FACTOR,
   PREVIEW_ZOOM_LEVELS,
   type PreviewAdjustInput,
-} from "@t3tools/contracts/preview";
-import { previewStreamDownloadUrl } from "@t3tools/client-runtime/preview/server-browser-stream";
+} from "@456code/contracts/preview";
+import { previewStreamDownloadUrl } from "@456code/client-runtime/preview/server-browser-stream";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
+} from "@456code/client-runtime/state/runtime";
 import {
   normalizePreviewUrl,
   isPreviewUrlNormalizationError,
   resolveAddressBarInput,
   previewPdfAssetUrl,
   resolveSearchUrlTemplate,
-} from "@t3tools/shared/preview";
+} from "@456code/shared/preview";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
@@ -125,7 +125,7 @@ import { useComposerHandleContext } from "~/composerHandleContext";
 import {
   fileAttachmentTooLargeMessage,
   uploadTooLargeMessage,
-} from "@t3tools/client-runtime/state/attachments";
+} from "@456code/client-runtime/state/attachments";
 import { observeResize } from "~/lib/observeResize";
 import { APP_BASE_NAME } from "~/branding";
 import { useOwnerWindow } from "~/lib/ownerWindow";

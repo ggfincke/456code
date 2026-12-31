@@ -1,8 +1,8 @@
 // apps/web/src/fincke/FanOutLaunchCard.tsx
 // a fan-out's live units under the message that asked for it: status, models & the user's calls
 import { useAtomValue } from "@effect/atom-react";
-import { carryCrossCheckEffort } from "@t3tools/client-runtime/cross-check";
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { carryCrossCheckEffort } from "@456code/client-runtime/cross-check";
+import { scopeThreadRef } from "@456code/client-runtime/environment";
 import {
   canChangeFanOutModel,
   canRemoveFanOutLane,
@@ -25,21 +25,21 @@ import {
   fanOutStartLabel,
   fanOutUnitRows,
   fanOutUnitStatusLabel,
-} from "@t3tools/client-runtime/fan-out";
-import { settlePromise } from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts/baseSchemas";
+} from "@456code/client-runtime/fan-out";
+import { settlePromise } from "@456code/client-runtime/state/runtime";
+import type { EnvironmentId, MessageId, ThreadId } from "@456code/contracts/baseSchemas";
 import type {
   FanOutAction,
   FanOutHandoff,
   FanOutLineup,
   FanOutRunView,
   FanOutUnitView,
-} from "@t3tools/contracts/fanOut";
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
-import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import { mostlyFanOutModel, sameFanOutModel } from "@t3tools/shared/fanOut";
-import { createModelSelection } from "@t3tools/shared/model";
+} from "@456code/contracts/fanOut";
+import type { ScopedThreadRef } from "@456code/contracts/environment";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
+import type { ProviderInstanceId } from "@456code/contracts/providerInstance";
+import { mostlyFanOutModel, sameFanOutModel } from "@456code/shared/fanOut";
+import { createModelSelection } from "@456code/shared/model";
 import * as Equal from "effect/Equal";
 import { part, plural, T, useGT, useMessages } from "gt-react";
 import { PlusIcon } from "lucide-react";

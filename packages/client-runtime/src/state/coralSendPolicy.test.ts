@@ -1,7 +1,7 @@
 // packages/client-runtime/src/state/coralSendPolicy.test.ts
 // protects per-target composer preflight
 
-import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import { ProviderDriverKind } from "@456code/contracts/providerInstance";
 import { expect, it } from "vite-plus/test";
 import { prepareComposerTargets } from "./coralSendPolicy.ts";
 

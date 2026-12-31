@@ -1,6 +1,6 @@
 // apps/server/src/fincke/HostAppUpdates.test.ts
 // verifies when a host announces its staged desktop build to remote clients
-import type { DesktopUpdateState } from "@t3tools/contracts/ipc";
+import type { DesktopUpdateState } from "@456code/contracts/ipc";
 import { describe, expect, it } from "@effect/vitest";
 
 import { resolveHostAppUpdate } from "./HostAppUpdates.ts";

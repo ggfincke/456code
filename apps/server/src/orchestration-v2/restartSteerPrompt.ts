@@ -2,13 +2,13 @@ import {
   type OrchestrationV2ConversationMessage,
   type OrchestrationV2RunAttempt,
   withMessageSenderNote,
-} from "@t3tools/contracts/orchestrationV2";
-import type { ProviderAdapterSessionRuntime } from "@t3tools/provider-core/server/ProviderAdapter";
+} from "@456code/contracts/orchestrationV2";
+import type { ProviderAdapterSessionRuntime } from "@456code/provider-core/server/ProviderAdapter";
 import {
   isAttachmentOnlyBootstrapPrompt,
   projectComposerContextWithBody,
-} from "@t3tools/shared/composerContextReferences";
-import { PLAN_IMPLEMENTATION_PROMPT_PREFIX } from "@t3tools/shared/planImplementation";
+} from "@456code/shared/composerContextReferences";
+import { PLAN_IMPLEMENTATION_PROMPT_PREFIX } from "@456code/shared/planImplementation";
 import * as Effect from "effect/Effect";
 
 import { isSlashCommandMessage } from "./ContextHandoffDelivery.ts";

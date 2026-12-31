@@ -7,11 +7,11 @@ import * as NodeChildProcess from "node:child_process";
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- the hook signals through a FIFO.
 import * as NodeFSP from "node:fs/promises";
 import type * as NodeNet from "node:net";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as HostProcess from "@456code/shared/HostProcess";
 import { assert, it } from "@effect/vitest";
-import { EventId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import type { ManagedPolicyDocument } from "@t3tools/contracts/managedPolicy";
-import type { ProjectTrackedFolder } from "@t3tools/contracts/project";
+import { EventId, ThreadId } from "@456code/contracts/baseSchemas";
+import type { ManagedPolicyDocument } from "@456code/contracts/managedPolicy";
+import type { ProjectTrackedFolder } from "@456code/contracts/project";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";

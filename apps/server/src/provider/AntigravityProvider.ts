@@ -2,19 +2,19 @@
 // tracks antigravity session capabilities and account state
 
 import { ANTIGRAVITY_BUILTIN_SKILL_SCOPE } from "./Drivers/AntigravitySkills.ts";
-import { resolveProviderProbeTimeoutMs } from "@t3tools/provider-core/server/snapshotProbe";
-import { ANTIGRAVITY_DEFAULT_MODEL } from "@t3tools/contracts/model";
-import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
-import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
-import type { ProviderSetupError } from "@t3tools/contracts/providerSetup";
-import type { ServerProviderUsageLimits } from "@t3tools/contracts/providerUsageLimits";
+import { resolveProviderProbeTimeoutMs } from "@456code/provider-core/server/snapshotProbe";
+import { ANTIGRAVITY_DEFAULT_MODEL } from "@456code/contracts/model";
+import { ProviderDriverKind } from "@456code/contracts/providerInstance";
+import type { RuntimeMode } from "@456code/contracts/providerPolicy";
+import type { ProviderSetupError } from "@456code/contracts/providerSetup";
+import type { ServerProviderUsageLimits } from "@456code/contracts/providerUsageLimits";
 import type {
   ServerProvider,
   ServerProviderModel,
   ServerProviderSlashCommand,
-} from "@t3tools/contracts/server";
-import type { AntigravitySettings } from "@t3tools/contracts/settings";
-import { createModelCapabilities } from "@t3tools/shared/model";
+} from "@456code/contracts/server";
+import type { AntigravitySettings } from "@456code/contracts/settings";
+import { createModelCapabilities } from "@456code/shared/model";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -31,29 +31,29 @@ import * as SubscriptionRef from "effect/SubscriptionRef";
 import type * as EffectAcpErrors from "effect-acp/errors";
 import type * as EffectAcpSchema from "effect-acp/compat";
 
-import type * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
+import type * as AcpSessionRuntime from "@456code/provider-acp/server/AcpSessionRuntime";
 import {
   acpProviderOptionDescriptors,
   parseSessionModeState,
-} from "@t3tools/provider-acp/server/sessionConfig";
+} from "@456code/provider-acp/server/sessionConfig";
 import {
   DeferringFailedCheck,
   makeManagedServerProvider,
-} from "@t3tools/provider-core/server/managedProvider";
+} from "@456code/provider-core/server/managedProvider";
 import {
   makeManualOnlyProviderMaintenanceCapabilities,
   type ProviderMaintenanceCapabilities,
-} from "@t3tools/provider-core/server/maintenanceResolver";
+} from "@456code/provider-core/server/maintenanceResolver";
 import {
   buildServerProvider,
   isCommandMissingCause,
   type ServerProviderDraft,
-} from "@t3tools/provider-core/server/snapshotProbe";
-import type { ManagedServerProvider } from "@t3tools/provider-core/server/snapshot";
+} from "@456code/provider-core/server/snapshotProbe";
+import type { ManagedServerProvider } from "@456code/provider-core/server/snapshot";
 import {
   resolveUsageLimitsAfterProbe,
   withUsageAccess,
-} from "@t3tools/provider-core/server/usageLimits";
+} from "@456code/provider-core/server/usageLimits";
 
 import { antigravityThinkingConfig } from "./acp/AntigravityConfig.ts";
 

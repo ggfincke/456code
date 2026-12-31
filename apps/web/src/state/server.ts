@@ -1,4 +1,4 @@
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
 import type {
   EnvironmentTheme,
   ServerConfig,
@@ -6,17 +6,17 @@ import type {
   ServerLifecycleLegacyThreadMigrationPayload,
   ServerLifecycleWelcomePayload,
   ServerProvider,
-} from "@t3tools/contracts/server";
-import { DEFAULT_SERVER_SETTINGS, type ServerSettings } from "@t3tools/contracts/settings";
+} from "@456code/contracts/server";
+import { DEFAULT_SERVER_SETTINGS, type ServerSettings } from "@456code/contracts/settings";
 import {
   AVAILABLE_CONNECTION_STATE,
   presentConnectionState,
   type EnvironmentPresentation,
-} from "@t3tools/client-runtime/connection";
-import { createServerEnvironmentAtoms } from "@t3tools/client-runtime/state/server";
-import { createOutdatedServerUpdateCommand } from "@t3tools/client-runtime/state/outdatedServerUpdate";
-import { createEnvironmentServerConfigsAtom } from "@t3tools/client-runtime/state/shell";
-import { mergeWithDefaultKeybindings } from "@t3tools/shared/keybindings";
+} from "@456code/client-runtime/connection";
+import { createServerEnvironmentAtoms } from "@456code/client-runtime/state/server";
+import { createOutdatedServerUpdateCommand } from "@456code/client-runtime/state/outdatedServerUpdate";
+import { createEnvironmentServerConfigsAtom } from "@456code/client-runtime/state/shell";
+import { mergeWithDefaultKeybindings } from "@456code/shared/keybindings";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
@@ -28,7 +28,7 @@ import { environmentAtomList } from "./environmentAtomList";
 import { primaryEnvironmentIdAtom, localEnvironmentIdAtom } from "./primaryEnvironment";
 import { environmentSession } from "./session";
 import { reuseProvidersIgnoringCheckedAt } from "./serverProviders.logic";
-import { type ProviderUpdateCandidate } from "@t3tools/client-runtime/provider-update-all";
+import { type ProviderUpdateCandidate } from "@456code/client-runtime/provider-update-all";
 import { reuseProviderUpdateCandidates } from "../components/ProviderUpdateLaunchNotification.logic";
 
 export const serverEnvironment = createServerEnvironmentAtoms(connectionAtomRuntime, {

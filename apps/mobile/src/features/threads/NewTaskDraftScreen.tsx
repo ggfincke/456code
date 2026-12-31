@@ -2,8 +2,8 @@ import {
   consultationMessage,
   consultationMinimum,
   parseConsultationCommand,
-} from "@t3tools/client-runtime/consultation";
-import { fanOutMessage } from "@t3tools/client-runtime/fan-out";
+} from "@456code/client-runtime/consultation";
+import { fanOutMessage } from "@456code/client-runtime/fan-out";
 import { draftFanOutNote } from "../../fincke/fanOut";
 import { prepareFanOut } from "../../fincke/fanOutSend";
 import { useFanOutModels } from "../../fincke/fanOutState";
@@ -15,10 +15,10 @@ import {
   type ConsultationSheetParams,
 } from "../../fincke/consultation";
 import { uuidv4 } from "../../lib/uuid";
-import { withFastMode } from "@t3tools/client-runtime/fast-mode";
-import { createWorktreeWhileTyping } from "@t3tools/client-runtime/state/vcs";
+import { withFastMode } from "@456code/client-runtime/fast-mode";
+import { createWorktreeWhileTyping } from "@456code/client-runtime/state/vcs";
 import { T, useGT, useMessages, Var } from "gt-react-native";
-import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
+import { errorDisplayMessage } from "@456code/client-runtime/errors";
 import { DraftEnvironmentControl } from "./DraftEnvironmentControl";
 import { NativeScrollEdgeEffectsContext } from "../../native/NativeScrollViewMarker";
 import { DraftThreadHeader } from "./DraftThreadHeader";
@@ -26,7 +26,7 @@ import { useComposerAttachmentActions } from "../../state/use-composer-attachmen
 import {
   formatCoralSendRefusal,
   prepareComposerTargets,
-} from "@t3tools/client-runtime/state/coral-send-policy";
+} from "@456code/client-runtime/state/coral-send-policy";
 import { useWorkspaceBackNavigation } from "../layout/workspace/useWorkspaceBackNavigation";
 import { submittedThreadParams } from "./thread-route-state";
 import { ThreadScreenBinding, ThreadScreenFallback } from "./ThreadScreenHost";
@@ -37,20 +37,20 @@ import { connectionTone } from "../connection/connectionTone";
 import { runtimeConnectionErrorText } from "../connection/environmentStatusText";
 import { AppBar } from "../../components/ui/AppBar";
 import { Button } from "../../components/ui/Button";
-import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
-import { ThreadId } from "@t3tools/contracts/baseSchemas";
-import { PROVIDER_SEND_TURN_MAX_ATTACHMENTS } from "@t3tools/contracts/chatAttachment";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
-import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
-import { DEFAULT_PROVIDER_INTERACTION_MODE } from "@t3tools/contracts/providerPolicy";
-import { resolveEnvironmentMachineKind } from "@t3tools/contracts/server";
+import { AuthOrchestrationOperateScope } from "@456code/contracts/auth";
+import { ThreadId } from "@456code/contracts/baseSchemas";
+import { PROVIDER_SEND_TURN_MAX_ATTACHMENTS } from "@456code/contracts/chatAttachment";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
+import type { ThreadGroup } from "@456code/contracts/orchestrationV2";
+import { DEFAULT_PROVIDER_INTERACTION_MODE } from "@456code/contracts/providerPolicy";
+import { resolveEnvironmentMachineKind } from "@456code/contracts/server";
 
 import * as Dialog from "../../components/ui/Dialog";
 import { useAtomValue } from "@effect/atom-react";
 import * as Cause from "effect/Cause";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { pickableProjectGroups } from "@t3tools/client-runtime/state/project-grouping";
-import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
+import { pickableProjectGroups } from "@456code/client-runtime/state/project-grouping";
+import { settlePromise, squashAtomCommandFailure } from "@456code/client-runtime/state/runtime";
 import {
   CommonActions,
   StackActions,
@@ -78,11 +78,11 @@ import {
 
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
-import { threadContextsOutsideEnvironment } from "@t3tools/shared/composerContextReferences";
+import { threadContextsOutsideEnvironment } from "@456code/shared/composerContextReferences";
 import {
   finckeProjectHeadline,
   finckeScratchHeadline,
-} from "@t3tools/shared/fincke-draft-headline";
+} from "@456code/shared/fincke-draft-headline";
 
 import { makeTurnCommandMetadata } from "../../lib/commandMetadata";
 
@@ -693,7 +693,7 @@ export function NewTaskDraftScreen(props: {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- drop the pending sheet callback when leaving this draft
   useEffect(() => () => releasePicker.current?.(), []);
 
-  async function handleStart(): Promise<import("@t3tools/contracts/baseSchemas").MessageId | null> {
+  async function handleStart(): Promise<import("@456code/contracts/baseSchemas").MessageId | null> {
     const selectedProject = flow.selectedProject;
     const draftKey = flow.draftKey;
     if (

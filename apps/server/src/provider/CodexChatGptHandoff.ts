@@ -4,7 +4,7 @@ import {
   type ChatGptHandoffInput,
   type ChatGptHandoffState,
   ProviderSetupError,
-} from "@t3tools/contracts/providerSetup";
+} from "@456code/contracts/providerSetup";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";

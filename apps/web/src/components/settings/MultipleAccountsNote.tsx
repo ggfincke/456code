@@ -1,7 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
-import { hasSignedInAccount } from "@t3tools/client-runtime/new-provider";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import { hasSignedInAccount } from "@456code/client-runtime/new-provider";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
+import type { ProviderDriverKind } from "@456code/contracts/providerInstance";
 import { T, Var } from "gt-react";
 import { InfoIcon } from "lucide-react";
 

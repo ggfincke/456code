@@ -4,27 +4,27 @@ import { canSendToProvider } from "../../fincke/coralSendPolicy";
 import {
   formatCoralSendRefusal,
   prepareComposerTargets,
-} from "@t3tools/client-runtime/state/coral-send-policy";
+} from "@456code/client-runtime/state/coral-send-policy";
 import * as Equal from "effect/Equal";
 import { getLocale, type M, useMessages, msg } from "gt-react";
-import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import { thrownErrorMessage } from "@456code/client-runtime/errors";
 import {
   isClearComposerCommand,
   isForkComposerCommand,
   parseCrossCheckCommand,
   parseSideChatCommand,
-} from "@t3tools/shared/composerTrigger";
-import type { CrossCheckPick } from "@t3tools/client-runtime/cross-check";
+} from "@456code/shared/composerTrigger";
+import type { CrossCheckPick } from "@456code/client-runtime/cross-check";
 import {
   consultationMessage,
   parseConsultationCommand,
-} from "@t3tools/client-runtime/consultation";
+} from "@456code/client-runtime/consultation";
 import {
   fanOutLineupProblem,
   fanOutMessage,
   fanOutPlanMessage,
   fanOutRoleLabel,
-} from "@t3tools/client-runtime/fan-out";
+} from "@456code/client-runtime/fan-out";
 import { fanOutLineupFor } from "../../fincke/fanOutModel";
 import type { CrossCheckNote } from "../../fincke/useCrossCheck";
 import { readWorktreeBaseBranch } from "../../worktreeRepositoryChoiceStore";
@@ -47,34 +47,34 @@ import {
   withMessageContext,
   makeThreadErrorSetter,
 } from "../ChatView.logic";
-import { parseFastModeCommand } from "@t3tools/client-runtime/fast-mode";
-import { isUsageLimitsCommand } from "@t3tools/shared/usageLimits";
-import { isSkillReloadCommand } from "@t3tools/client-runtime/providerSkills";
-import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { parseFastModeCommand } from "@456code/client-runtime/fast-mode";
+import { isUsageLimitsCommand } from "@456code/shared/usageLimits";
+import { isSkillReloadCommand } from "@456code/client-runtime/providerSkills";
+import { AuthOrchestrationOperateScope } from "@456code/contracts/auth";
+import type { EnvironmentId, ThreadId } from "@456code/contracts/baseSchemas";
 import type {
   ComposerContextRecord,
   ResponseContextRecord,
   ThreadContextRecord,
-} from "@t3tools/contracts/composerContext";
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import type { PreviewAnnotationPayload } from "@t3tools/contracts/ipc";
-import { DEFAULT_MODEL } from "@t3tools/contracts/model";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
-import { ProviderInteractionMode, RuntimeMode } from "@t3tools/contracts/providerPolicy";
-import type { UnifiedSettings } from "@t3tools/contracts/settings";
+} from "@456code/contracts/composerContext";
+import type { ScopedThreadRef } from "@456code/contracts/environment";
+import type { PreviewAnnotationPayload } from "@456code/contracts/ipc";
+import { DEFAULT_MODEL } from "@456code/contracts/model";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
+import { ProviderInteractionMode, RuntimeMode } from "@456code/contracts/providerPolicy";
+import type { UnifiedSettings } from "@456code/contracts/settings";
 
-import { wasBootstrapThreadDeleted, wasLaunchThreadIdTaken } from "@t3tools/client-runtime/errors";
+import { wasBootstrapThreadDeleted, wasLaunchThreadIdTaken } from "@456code/client-runtime/errors";
 import {
   declinePendingApprovals,
   sendApprovalFeedback,
-} from "@t3tools/client-runtime/state/thread-requests";
+} from "@456code/client-runtime/state/thread-requests";
 import {
   scopedThreadKey,
   scopeProjectRef,
   scopeThreadRef,
-} from "@t3tools/client-runtime/environment";
-import { createModelSelection } from "@t3tools/shared/model";
+} from "@456code/client-runtime/environment";
+import { createModelSelection } from "@456code/shared/model";
 import { type SetStateAction, useLayoutEffect, useRef } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import {
@@ -82,7 +82,7 @@ import {
   settlePromise,
   squashAtomCommandFailure,
   type AtomCommandResult,
-} from "@t3tools/client-runtime/state/runtime";
+} from "@456code/client-runtime/state/runtime";
 import {
   type ComposerSubmissionIntent,
   collapseExpandedComposerCursor,
@@ -96,7 +96,7 @@ import { rememberCopiedComposerAttachments } from "~/lib/copiedComposerAttachmen
 import {
   COMPOSER_CONTEXT_CLIPBOARD_MIME,
   encodeComposerContextFragment,
-} from "@t3tools/shared/composerContextClipboard";
+} from "@456code/shared/composerContextClipboard";
 import { newMessageId, newThreadId, randomUUID } from "~/lib/utils";
 import { planAdvanceToNextThread } from "../../advanceToNextThread";
 import { useNewThreadHandler } from "../../hooks/useHandleNewThread";
@@ -124,7 +124,7 @@ import {
   collectInlineContextIds,
   ensureInlineContextReferences,
   formatInlineContextReference,
-} from "@t3tools/client-runtime/composer-editor/inline-context-references";
+} from "@456code/client-runtime/composer-editor/inline-context-references";
 import {
   asKnownContextRecord,
   buildMessageContext,
@@ -135,11 +135,11 @@ import {
 import { environmentServerConfigsAtom, serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { environmentThreadDetails, startComposerTurn } from "../../state/threads";
-import { COMPACT_COMMAND_PATTERN } from "@t3tools/client-runtime/state/context-window";
+import { COMPACT_COMMAND_PATTERN } from "@456code/client-runtime/state/context-window";
 import {
   formatCoralModelFitWarning,
   getCoralModelFitMismatch,
-} from "@t3tools/client-runtime/state/coral-model-fit";
+} from "@456code/client-runtime/state/coral-model-fit";
 import { vcsEnvironment } from "../../state/vcs";
 import { runMobileComposerTransition } from "./draftHeroTransition";
 import { useClientSettingsHydrated, useEnvironmentSettings } from "../../hooks/useSettings";
@@ -159,7 +159,7 @@ import {
   FORK_UNAVAILABLE,
   type ComposerDispatchMode,
   type ForkLatest,
-} from "@t3tools/client-runtime/state/composer-dispatch";
+} from "@456code/client-runtime/state/composer-dispatch";
 import {
   getUploadedAttachments,
   refreshExpiredAttachmentUploads,
@@ -186,7 +186,7 @@ import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import {
   ATTACHMENT_ONLY_BOOTSTRAP_PROMPT,
   threadContextsOutsideEnvironment,
-} from "@t3tools/shared/composerContextReferences";
+} from "@456code/shared/composerContextReferences";
 import {
   draftFanoutSelectionsAtom,
   draftSendState,
@@ -198,7 +198,7 @@ import {
 import type {
   EnvironmentProject,
   EnvironmentThreadShell,
-} from "@t3tools/client-runtime/state/shell";
+} from "@456code/client-runtime/state/shell";
 
 import type { Dispatch } from "react";
 import type { ComposerThreadTarget } from "../../composerDraftStore";

@@ -648,12 +648,27 @@ Replaced components (review the original's upstream history since the recorded c
 ## Routine future update
 
 1. Record local HEAD, the incorporated upstream base and the exact new upstream target. The target is the latest stable upstream release tag; record both the tag and its commit. Merge an untagged or nightly commit early only for a specific fix I need or when the latest stable release is more than 10 days old, and say why in the PR. Preserve dirty state and existing worktrees before changing either checkout.
-2. Fetch origin and the upstream target, start an isolated integration branch from current `origin/main`, and merge that one pinned target normally. Preserve both histories and resolve the extension hooks against the current upstream interfaces.
+2. Fetch origin and the upstream target, start an isolated integration branch from current `origin/main`, and merge the [renamed copy](#renamed-upstream-commits) of that one pinned target normally. Preserve both histories and resolve the extension hooks against the current upstream interfaces.
 3. Keep upstream changes in orchestration, provider lifecycle, persistence, mobile, Git, tooling and layout. Adapt the named extension modules or their narrow registration points instead. Recheck each hook listed under [personal design changes](#personal-design-changes), and review upstream history for every replaced component since its recorded commit.
 4. Review every path differing from the new upstream target. Keep upstream dependency resolutions and patches, with extension dependencies added through their existing owners.
 5. Run focused existing tests, affected package typechecks and targeted formatting/lint/builds. When interactive acceptance is requested, use an isolated app environment to recheck Coral resume, theme persistence, worktree scope and displayed-diff identity.
 6. Keep quality CI on standard GitHub runners and retain disabled publication and npm/service self-update behavior; desktop updates stay limited to locally staged builds. Authorized scheduled syncs push coherent integration commits and open one draft PR; each merge requires a fresh human decision.
 7. Package only approved merged `origin/main` with passing quality CI on that exact commit. Install only while the app and its helpers are confirmed closed, preserving a verified recovery bundle and all profile data. Keep shared build/install receipts, defer while the app is running, and leave it closed after installation.
+
+## Renamed upstream commits
+
+`scripts/fincke-rename-upstream.ts` replaces `@t3tools/` with `@456code/` and "T3 Code" with "456code" in a copy of an upstream commit, and the fork merges that copy. Each copy descends from the previous one, so Git compares renamed code with renamed code and the names cause no conflicts.
+
+```sh
+git merge "$(node scripts/fincke-rename-upstream.ts mirror v0.1.19)"
+```
+
+- Merge these PRs with a merge commit. A squash loses the link to the previous copy, and the next update then conflicts in thousands of files.
+- Never merge or cherry-pick upstream directly. Everything from upstream comes through a renamed copy.
+- Change names in the script's rules, not by hand in upstream files. A hand edit conflicts again on the next update.
+- The rules skip attribution, licenses, and names that saved data or old threads still use. `T3CODE_` variables, `~/.t3`, `t3.json`, the `t3` command, MCP tool names, and storage keys keep their names because the installed app, agents, or saved data depend on them.
+- `mirror` refuses a target that does not contain the last merged upstream commit, such as a stable tag that lacks an earlier nightly.
+- `adopt <current upstream base>` is the one-time step that renames the fork. Merge or close open branches first; nothing converts an older branch.
 
 ## Historical modified-file inventory (September 30)
 

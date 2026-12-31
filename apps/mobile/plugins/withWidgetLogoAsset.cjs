@@ -45,7 +45,7 @@ function withAssetFiles(config) {
       fs.writeFileSync(path.join(imageSetDir, "Contents.json"), IMAGE_SET_CONTENTS);
       fs.copyFileSync(source, path.join(imageSetDir, IMAGE_NAME));
       const assets = path.join(cfg.modRequest.projectRoot, "assets");
-      // wave.png is the app header ribbon (`@t3tools/shared/fincke-wave`) on a transparent field
+      // wave.png is the app header ribbon (`@456code/shared/fincke-wave`) on a transparent field
       for (const [name, folder, files] of [
         ["WidgetCodex", "widget-providers", ["codex-light.png", "codex-dark.png"]],
         ["WidgetClaude", "widget-providers", ["claude.png"]],

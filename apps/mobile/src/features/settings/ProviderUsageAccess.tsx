@@ -1,8 +1,8 @@
-import { usageAccessReadsSentence } from "@t3tools/client-runtime/state/usage-access";
+import { usageAccessReadsSentence } from "@456code/client-runtime/state/usage-access";
 import {
   type ProviderInstanceConfig,
   withProviderUsageAccess,
-} from "@t3tools/contracts/providerInstance";
+} from "@456code/contracts/providerInstance";
 import { useGT, useMessages } from "gt-react-native";
 
 import { SettingsSection } from "./components/SettingsSection";

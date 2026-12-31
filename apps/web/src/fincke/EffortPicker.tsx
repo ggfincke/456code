@@ -1,6 +1,6 @@
 // apps/web/src/fincke/EffortPicker.tsx
 // composer effort chip whose popover picks a level by segments or slider, w/ fast mode & other options
-import { formatFastModeStatus, resolveFastModeStatus } from "@t3tools/client-runtime/fast-mode";
+import { formatFastModeStatus, resolveFastModeStatus } from "@456code/client-runtime/fast-mode";
 import {
   buildTraitsTriggerDisplay,
   getDescriptorStringValue,
@@ -8,13 +8,13 @@ import {
   isReasoningControl,
   replaceDescriptorCurrentValue,
   selectableProviderOptionChoices,
-} from "@t3tools/client-runtime/model-traits";
-import type { ProviderOptionDescriptor, ProviderOptionSelection } from "@t3tools/contracts/model";
-import { isFinckeUltraEffort } from "@t3tools/shared/fincke-effort-scale";
+} from "@456code/client-runtime/model-traits";
+import type { ProviderOptionDescriptor, ProviderOptionSelection } from "@456code/contracts/model";
+import { isFinckeUltraEffort } from "@456code/shared/fincke-effort-scale";
 import {
   buildProviderOptionSelectionsFromDescriptors,
   DEFAULT_VARIANT_CHOICE_ID,
-} from "@t3tools/shared/model";
+} from "@456code/shared/model";
 import { msg, T, useMessages } from "gt-react";
 import { BrainIcon, ZapIcon } from "lucide-react";
 import { type ComponentProps, memo, type ReactNode, useRef, useState } from "react";

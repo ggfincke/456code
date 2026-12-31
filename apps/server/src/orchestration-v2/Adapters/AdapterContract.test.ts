@@ -1,14 +1,14 @@
-import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import { ClaudeSettings, CodexSettings } from "@t3tools/contracts/settings";
+import { ProviderDriverKind, ProviderInstanceId } from "@456code/contracts/providerInstance";
+import { ClaudeSettings, CodexSettings } from "@456code/contracts/settings";
 import {
   AcpProviderCapabilities,
   makeAcpAdapter,
   type AcpAdapterFlavor,
-} from "@t3tools/provider-acp/server/adapter";
-import { AcpScript, makeAcpContractDriver } from "@t3tools/provider-acp/testing";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
-import * as AdapterContract from "@t3tools/provider-testing/adapterContract";
-import { resolveSelfInvocation } from "@t3tools/shared/nodeRuntime";
+} from "@456code/provider-acp/server/adapter";
+import { AcpScript, makeAcpContractDriver } from "@456code/provider-acp/testing";
+import * as IdAllocator from "@456code/provider-core/server/IdAllocator";
+import * as AdapterContract from "@456code/provider-testing/adapterContract";
+import { resolveSelfInvocation } from "@456code/shared/nodeRuntime";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";

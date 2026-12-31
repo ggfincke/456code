@@ -1,6 +1,6 @@
 import { PROJECT_ICON_COLORS } from "./projectIconColors";
-import type { ProjectIconColor } from "@t3tools/contracts/project";
-import { projectMonogram } from "@t3tools/shared/projectMonogram";
+import type { ProjectIconColor } from "@456code/contracts/project";
+import { projectMonogram } from "@456code/shared/projectMonogram";
 
 export interface ProjectIdentity {
   readonly monogram: string;

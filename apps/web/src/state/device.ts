@@ -1,11 +1,11 @@
 import { useAtomValue } from "@effect/atom-react";
-import { createDeviceEnvironmentAtoms } from "@t3tools/client-runtime/state/device";
+import { createDeviceEnvironmentAtoms } from "@456code/client-runtime/state/device";
 import {
   type DeviceHubAccess,
   resolveDeviceHubAccess,
-} from "@t3tools/client-runtime/state/deviceHubAccess";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { DeviceDetail, DeviceServiceState } from "@t3tools/contracts/device";
+} from "@456code/client-runtime/state/deviceHubAccess";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
+import type { DeviceDetail, DeviceServiceState } from "@456code/contracts/device";
 import * as Effect from "effect/Effect";
 import { useMessages } from "gt-react";
 import * as Option from "effect/Option";

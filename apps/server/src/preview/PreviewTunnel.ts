@@ -2,8 +2,8 @@
 // connection per WebSocket. Raw bytes, so pages keep their own origin, HMR sockets and TLS.
 import * as NodeHttpServerRequest from "@effect/platform-node/NodeHttpServerRequest";
 import * as NodeSocket from "@effect/platform-node/NodeSocket";
-import { AuthTerminalOperateScope } from "@t3tools/contracts/auth";
-import { allowsPreviewTunnel } from "@t3tools/contracts/managedPolicy";
+import { AuthTerminalOperateScope } from "@456code/contracts/auth";
+import { allowsPreviewTunnel } from "@456code/contracts/managedPolicy";
 import type * as NodeNet from "node:net";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";

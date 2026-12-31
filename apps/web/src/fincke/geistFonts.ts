@@ -4,7 +4,7 @@ import "@fontsource-variable/geist";
 import "@fontsource-variable/geist-mono";
 import "./geistFonts.css";
 
-import { isMacPlatform } from "@t3tools/shared/keybindings";
+import { isMacPlatform } from "@456code/shared/keybindings";
 
 const GEIST_SANS = '"Geist Variable"';
 const GEIST_MONO = '"Geist Mono Variable"';

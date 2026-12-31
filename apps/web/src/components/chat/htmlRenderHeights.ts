@@ -1,6 +1,6 @@
 import { Debouncer } from "@tanstack/react-pacer";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import { clampHtmlRenderFitHeight } from "@t3tools/shared/htmlRender";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
+import { clampHtmlRenderFitHeight } from "@456code/shared/htmlRender";
 import * as Schema from "effect/Schema";
 
 import { readLocalStorageValue, writeLocalStorageValue } from "~/hooks/useLocalStorage";

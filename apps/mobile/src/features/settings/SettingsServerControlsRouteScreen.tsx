@@ -1,14 +1,14 @@
 import { msg, T, useGT, useMessages, Var, type Msg } from "gt-react-native";
 import { useNavigation } from "@react-navigation/native";
-import { fanOutLineupForSettings } from "@t3tools/client-runtime/fan-out";
+import { fanOutLineupForSettings } from "@456code/client-runtime/fan-out";
 import { FanOutLineupFields } from "../../fincke/FanOutLineupFields";
 import { DefaultModelRows } from "./components/DefaultModelRows";
 import { SettingsSelectRow } from "./components/SettingsSelectRow";
 import { SettingsRow } from "./components/SettingsRow";
-import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { ThreadEnvMode, WorktreeSubmodules } from "@t3tools/contracts/environment";
-import type { FanOutLineup } from "@t3tools/contracts/fanOut";
+import { AuthSettingsWriteScope } from "@456code/contracts/auth";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
+import type { ThreadEnvMode, WorktreeSubmodules } from "@456code/contracts/environment";
+import type { FanOutLineup } from "@456code/contracts/fanOut";
 import {
   codexMcpToolApprovalKey,
   type ResponseStreamingMode,
@@ -16,7 +16,7 @@ import {
   type ServerSettingsPatch,
   PROJECT_SCOPED_SERVER_SETTING_KEYS,
   type ProjectScopedServerSettingKey,
-} from "@t3tools/contracts/settings";
+} from "@456code/contracts/settings";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { serverEnvironment } from "../../state/server";
 import { readEnvironmentScope, useEnvironmentsWithScope } from "../../state/session";
@@ -60,7 +60,7 @@ import {
   projectToolApprovals,
   revokeToolApprovalWrites,
   supportsSharedSettingsSync,
-} from "@t3tools/client-runtime/state/shared-settings";
+} from "@456code/client-runtime/state/shared-settings";
 
 type SettingsPage = "threads" | "source-control" | "worktrees" | "maintenance";
 

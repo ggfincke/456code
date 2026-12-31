@@ -1,6 +1,6 @@
 // apps/server/src/fincke/ReleaseUpdates.ts
 // server self-update limited to the hosting desktop app's locally staged build
-import { ServerSelfUpdateError } from "@t3tools/contracts/server";
+import { ServerSelfUpdateError } from "@456code/contracts/server";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { ServerSelfUpdate } from "../cloud/selfUpdate.ts";

@@ -1,8 +1,8 @@
 // apps/web/src/cartographer/CartographerPanel.tsx
 // presents permitted repository analyses, dependencies, and captured source
 import { useAtomValue } from "@effect/atom-react";
-import type { CartographerView, CartographerDependencies } from "@t3tools/contracts/cartographer";
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { CartographerView, CartographerDependencies } from "@456code/contracts/cartographer";
+import type { ScopedThreadRef } from "@456code/contracts/environment";
 import { ArrowLeft, RefreshCw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "../components/ui/button";

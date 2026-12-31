@@ -11,13 +11,13 @@ import {
   clientPermissions,
   sessionRevocationCopy,
   withUnansweredPlaces,
-} from "@t3tools/client-runtime/access-matrix";
+} from "@456code/client-runtime/access-matrix";
 import {
   isAtomCommandInterrupted,
   runAtomCommand,
   squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
-import { AuthAccessWriteScope } from "@t3tools/contracts/auth";
+} from "@456code/client-runtime/state/runtime";
+import { AuthAccessWriteScope } from "@456code/contracts/auth";
 import { useGT, useMessages } from "gt-react-native";
 import { useState } from "react";
 

@@ -8,7 +8,7 @@ import type {
   AuthCreatePairingCredentialInput,
   AuthMcpClientAccess,
   AuthPairingCredentialResult,
-} from "@t3tools/contracts/auth";
+} from "@456code/contracts/auth";
 import * as Schema from "effect/Schema";
 import * as Effect from "effect/Effect";
 import type * as HttpClient from "effect/http/HttpClient";

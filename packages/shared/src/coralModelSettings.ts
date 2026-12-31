@@ -4,13 +4,13 @@ import {
   CORAL_THINKING_CONFIG_ID,
   type ProviderOptionDescriptor,
   type ProviderOptionSelection,
-} from "@t3tools/contracts/model";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+} from "@456code/contracts/model";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
 import type {
   OrchestrationV2AppThread,
   OrchestrationV2ThreadModelSettings,
-} from "@t3tools/contracts/orchestrationV2";
-import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+} from "@456code/contracts/orchestrationV2";
+import type { ProviderInstanceId } from "@456code/contracts/providerInstance";
 import type * as DateTime from "effect/DateTime";
 import {
   buildExplicitProviderOptionSelectionsFromDescriptors,

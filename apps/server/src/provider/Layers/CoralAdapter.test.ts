@@ -13,12 +13,12 @@ import {
   RunAttemptId,
   RunId,
   ThreadId,
-} from "@t3tools/contracts/baseSchemas";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
-import type { OrchestrationV2ProviderThread } from "@t3tools/contracts/orchestrationV2";
-import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import { CoralSettings } from "@t3tools/contracts/settings";
-import { resolveSelfInvocation } from "@t3tools/shared/nodeRuntime";
+} from "@456code/contracts/baseSchemas";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
+import type { OrchestrationV2ProviderThread } from "@456code/contracts/orchestrationV2";
+import { ProviderInstanceId } from "@456code/contracts/providerInstance";
+import { CoralSettings } from "@456code/contracts/settings";
+import { resolveSelfInvocation } from "@456code/shared/nodeRuntime";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -29,14 +29,14 @@ import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
-import * as TestProviderHost from "@t3tools/provider-testing/TestProviderHost";
-import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
+import * as TestProviderHost from "@456code/provider-testing/TestProviderHost";
+import * as McpProviderSessions from "@456code/provider-core/server/McpProviderSessions";
+import * as IdAllocator from "@456code/provider-core/server/IdAllocator";
 import type {
   ProviderAdapterEvent,
   ProviderAdapterRuntimePolicy,
   ProviderAdapterTurnInput,
-} from "@t3tools/provider-core/server/ProviderAdapter";
+} from "@456code/provider-core/server/ProviderAdapter";
 import { makeCoralAdapter } from "./CoralAdapter.ts";
 
 const decodeSettings = Schema.decodeSync(CoralSettings);

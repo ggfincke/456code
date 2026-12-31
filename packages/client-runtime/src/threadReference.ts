@@ -1,10 +1,10 @@
-import type { ComposerContextClipboardFragment } from "@t3tools/contracts/composerContextClipboard";
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import type { ThreadPullRequestLink } from "@t3tools/contracts/threadPullRequest";
+import type { ComposerContextClipboardFragment } from "@456code/contracts/composerContextClipboard";
+import type { ScopedThreadRef } from "@456code/contracts/environment";
+import type { ThreadPullRequestLink } from "@456code/contracts/threadPullRequest";
 import {
   formatComposerContextReference,
   threadContextRecord,
-} from "@t3tools/shared/composerContextReferences";
+} from "@456code/shared/composerContextReferences";
 
 import { resolveThreadCurrentPullRequestLink } from "./threadPullRequests.ts";
 import { mSource, msg } from "gt-i18n";

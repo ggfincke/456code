@@ -1,5 +1,5 @@
 import * as Context from "effect/Context";
-import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
+import * as NodeSqliteClient from "@456code/shared/nodeSqliteClient";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -11,9 +11,9 @@ import {
   AuthClientMetadataDeviceType,
   AuthEnvironmentScopes,
   ServerAuthSessionMethod,
-} from "@t3tools/contracts/auth";
-import { currentLinkLabel } from "@t3tools/contracts/orchestrationV2";
-import { AuthSessionId } from "@t3tools/contracts/baseSchemas";
+} from "@456code/contracts/auth";
+import { currentLinkLabel } from "@456code/contracts/orchestrationV2";
+import { AuthSessionId } from "@456code/contracts/baseSchemas";
 
 import {
   type AuthSessionRepositoryError,

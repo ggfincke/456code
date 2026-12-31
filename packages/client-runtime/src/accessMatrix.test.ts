@@ -2,8 +2,8 @@ import type {
   AuthAccessStreamEvent,
   AuthClientSession,
   AuthSessionState,
-} from "@t3tools/contracts/auth";
-import { AuthSessionId, EnvironmentId } from "@t3tools/contracts/baseSchemas";
+} from "@456code/contracts/auth";
+import { AuthSessionId, EnvironmentId } from "@456code/contracts/baseSchemas";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";

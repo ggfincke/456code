@@ -3,7 +3,7 @@
 
 import { useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
-import { FINCKE_WAVE_FIELD } from "@t3tools/shared/fincke-wave";
+import { FINCKE_WAVE_FIELD } from "@456code/shared/fincke-wave";
 
 import { CompactBrandTitle } from "../components/CompactBrandTitle";
 import { useAppearancePreferences } from "../features/settings/appearance/AppearancePreferencesProvider";

@@ -8,22 +8,22 @@ import {
   fanOutRoleLabel,
   withFanOutWorker,
   withRankedModels,
-} from "@t3tools/client-runtime/fan-out";
-import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+} from "@456code/client-runtime/fan-out";
+import type { EnvironmentId, ProjectId } from "@456code/contracts/baseSchemas";
 import {
   FAN_OUT_AGGRESSION_LEVELS,
   FAN_OUT_RANKED_LIMIT,
   type FanOutLineup,
   type FanOutRole,
-} from "@t3tools/contracts/fanOut";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
-import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+} from "@456code/contracts/fanOut";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
+import type { ProviderInstanceId } from "@456code/contracts/providerInstance";
 import {
   mostlyFanOutModel,
   sameFanOutModel,
   withFanOutSplit,
   workingFanOutModels,
-} from "@t3tools/shared/fanOut";
+} from "@456code/shared/fanOut";
 import { T, useGT, useMessages } from "gt-react";
 import type { ComponentType, ReactNode } from "react";
 

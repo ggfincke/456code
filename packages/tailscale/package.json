@@ -1,5 +1,5 @@
 {
-  "name": "@t3tools/tailscale",
+  "name": "@456code/tailscale",
   "private": true,
   "type": "module",
   "exports": {
@@ -9,8 +9,8 @@
     "test": "vp test run --config ../../vite.config.ts --dir ."
   },
   "dependencies": {
-    "@t3tools/contracts": "workspace:*",
-    "@t3tools/shared": "workspace:*",
+    "@456code/contracts": "workspace:*",
+    "@456code/shared": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {

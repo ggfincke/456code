@@ -1,7 +1,7 @@
 // packages/client-runtime/src/state/fanOut.ts
 // a thread's live fan-out runs, and the actions the launch card sends
-import type { FanOutSubscribeInput } from "@t3tools/contracts/fanOut";
-import { WS_METHODS } from "@t3tools/contracts/rpc";
+import type { FanOutSubscribeInput } from "@456code/contracts/fanOut";
+import { WS_METHODS } from "@456code/contracts/rpc";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import type * as Atom from "effect/reactivity/Atom";

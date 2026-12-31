@@ -6,20 +6,20 @@ import {
   TextGeneratorConfig,
   UsageLimitSourceConfig,
   secretSettingsFields,
-} from "@t3tools/contracts/settings";
+} from "@456code/contracts/settings";
 import {
   type ProviderInstanceConfig,
   type ProviderInstanceId,
-} from "@t3tools/contracts/providerInstance";
+} from "@456code/contracts/providerInstance";
 import {
   type SettingsSecretValue,
   isSecretReference,
-} from "@t3tools/contracts/settingsSecretValue";
-import { type UsageLimitSourceId } from "@t3tools/contracts/usageLimitSourceId";
+} from "@456code/contracts/settingsSecretValue";
+import { type UsageLimitSourceId } from "@456code/contracts/usageLimitSourceId";
 import * as Predicate from "effect/Predicate";
-import { acpRegistryClient } from "@t3tools/provider-acp-registry/client";
-import { museClient } from "@t3tools/provider-muse/client";
-import { openCodeClient } from "@t3tools/provider-opencode/client";
+import { acpRegistryClient } from "@456code/provider-acp-registry/client";
+import { museClient } from "@456code/provider-muse/client";
+import { openCodeClient } from "@456code/provider-opencode/client";
 import {
   readSecretFieldValues,
   SOURCE_CONTROL_HOST_SECRET_FIELDS,

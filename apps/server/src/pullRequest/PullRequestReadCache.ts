@@ -5,7 +5,7 @@ import * as Hash from "effect/Hash";
 import {
   PullRequestOperationError,
   PullRequestUnavailableError,
-} from "@t3tools/contracts/pullRequest";
+} from "@456code/contracts/pullRequest";
 import * as Digest from "effect/crypto/Digest";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Hex from "effect/encoding/Hex";

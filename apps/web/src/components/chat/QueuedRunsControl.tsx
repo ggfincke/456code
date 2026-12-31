@@ -1,27 +1,27 @@
-import { isMaintenanceSlashCommand } from "@t3tools/shared/composerTrigger";
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { isMaintenanceSlashCommand } from "@456code/shared/composerTrigger";
+import { scopeThreadRef } from "@456code/client-runtime/environment";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
+} from "@456code/client-runtime/state/runtime";
 import {
   deriveThreadQueueWorkflowState,
   queuedRunMoves,
-} from "@t3tools/client-runtime/state/thread-workflows";
+} from "@456code/client-runtime/state/thread-workflows";
 import {
   assistantCitationsToPlainText,
   collectAssistantCitations,
-} from "@t3tools/shared/assistantCitations";
-import { collectComposerModelMentions } from "@t3tools/client-runtime/composer-model-mentions";
+} from "@456code/shared/assistantCitations";
+import { collectComposerModelMentions } from "@456code/client-runtime/composer-model-mentions";
 import {
   isAttachmentOnlyBootstrapPrompt,
   replaceComposerContextReferences,
-} from "@t3tools/shared/composerContextReferences";
-import { composerFileLinksToPlainText } from "@t3tools/shared/composerInlineTokens";
-import type { EnvironmentId, MessageId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import type { ChatAttachment as ContractChatAttachment } from "@t3tools/contracts/chatAttachment";
-import type { KeybindingShortcut } from "@t3tools/contracts/keybindings";
-import { resolveUserMessagePresentation } from "@t3tools/client-runtime/user-message";
+} from "@456code/shared/composerContextReferences";
+import { composerFileLinksToPlainText } from "@456code/shared/composerInlineTokens";
+import type { EnvironmentId, MessageId, RunId, ThreadId } from "@456code/contracts/baseSchemas";
+import type { ChatAttachment as ContractChatAttachment } from "@456code/contracts/chatAttachment";
+import type { KeybindingShortcut } from "@456code/contracts/keybindings";
+import { resolveUserMessagePresentation } from "@456code/client-runtime/user-message";
 import { Link } from "@tanstack/react-router";
 import {
   ArrowUpIcon,
@@ -35,27 +35,27 @@ import {
 } from "lucide-react";
 import * as DateTime from "effect/DateTime";
 import { msg, T, useGT, useMessages, Var, plural, part } from "gt-react";
-import { errorDisplayMessage, thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import { errorDisplayMessage, thrownErrorMessage } from "@456code/client-runtime/errors";
 import { useId, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react";
 
 import { useAssetUrls } from "../../assets/assetUrls";
 import { threadEnvironment } from "../../state/threads";
 import { useQuietThreadProjection } from "../../state/entities";
 import { useThreadTitle } from "../../state/threadTitles";
-import { messageSenderReference, threadReferenceRef } from "@t3tools/client-runtime/thread-origin";
+import { messageSenderReference, threadReferenceRef } from "@456code/client-runtime/thread-origin";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { isImageAttachment, type ChatImageAttachment, type ChatMessage } from "../../types";
 import { APP_BASE_NAME } from "~/branding";
 import { cn } from "~/lib/utils";
 import { markdownProseDirection } from "~/textDirection";
-import { trimMessageText } from "@t3tools/shared/model";
+import { trimMessageText } from "@456code/shared/model";
 import { formatShortcutKeyParts, formatShortcutLabel } from "../../keybindings";
 import { Button, InlineButton } from "../ui/button";
 import { Kbd, KbdGroup } from "../ui/kbd";
 import { toastManager } from "../ui/toast";
 
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
-import type { TimestampFormat } from "@t3tools/contracts/settings";
+import type { TimestampFormat } from "@456code/contracts/settings";
 import { AssistantCitationChip } from "./AssistantCitationChip";
 import { ModelMentionChip } from "./ModelMentionChip";
 import { TimelineRowTimestamp } from "./TimelineRowParts";

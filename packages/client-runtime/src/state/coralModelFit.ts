@@ -1,12 +1,12 @@
 // packages/client-runtime/src/state/coralModelFit.ts
 // checks whether an idle Coral thread demonstrably exceeds a targeted smaller model or profile window
-import { CORAL_CONTEXT_PROFILE_CONFIG_ID, CORAL_OPTION_AUTO_VALUE } from "@t3tools/contracts/model";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import { CORAL_CONTEXT_PROFILE_CONFIG_ID, CORAL_OPTION_AUTO_VALUE } from "@456code/contracts/model";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
 import type {
   ServerProvider,
   ServerProviderModelCoral,
   ServerProviderModelCoralProfile,
-} from "@t3tools/contracts/server";
+} from "@456code/contracts/server";
 import { msg, type M } from "gt-i18n";
 
 import type { ThreadStructure } from "./models.ts";

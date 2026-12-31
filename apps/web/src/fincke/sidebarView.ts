@@ -1,6 +1,6 @@
 // apps/web/src/fincke/sidebarView.ts
 // flips the sidebar between the projects tree & the activity list
-import type { ClientSettings } from "@t3tools/contracts/settings";
+import type { ClientSettings } from "@456code/contracts/settings";
 
 import { persistClientSettingsUpdate } from "../hooks/useSettings";
 

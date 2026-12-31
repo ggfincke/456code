@@ -1,20 +1,20 @@
 // apps/server/src/provider/builtInDrivers.ts
 // registers upstream providers and the coral fork extension
-import { CopilotDriver, type CopilotDriverEnv } from "@t3tools/provider-copilot/server";
+import { CopilotDriver, type CopilotDriverEnv } from "@456code/provider-copilot/server";
 import { CoralDriver, type CoralDriverEnv } from "./Drivers/CoralDriver.ts";
 import {
   AcpRegistryDriver,
   type AcpRegistryDriverEnv,
-} from "@t3tools/provider-acp-registry/server/driver";
+} from "@456code/provider-acp-registry/server/driver";
 import { AntigravityDriver, type AntigravityDriverEnv } from "./Drivers/AntigravityDriver.ts";
 import { ClaudeDriver, type ClaudeDriverEnv } from "./Drivers/ClaudeDriver.ts";
 import { CodexDriver, type CodexDriverEnv } from "./Drivers/CodexDriver.ts";
-import { OpenCodeDriver, type OpenCodeDriverEnv } from "@t3tools/provider-opencode/server/driver";
-import { MuseDriver, type MuseDriverEnv } from "@t3tools/provider-muse/server/driver";
+import { OpenCodeDriver, type OpenCodeDriverEnv } from "@456code/provider-opencode/server/driver";
+import { MuseDriver, type MuseDriverEnv } from "@456code/provider-muse/server/driver";
 import type {
   AnyProviderDriver,
   ProviderUsageReaderEnv,
-} from "@t3tools/provider-core/server/driver";
+} from "@456code/provider-core/server/driver";
 
 export type BuiltInDriversEnv =
   | CopilotDriverEnv

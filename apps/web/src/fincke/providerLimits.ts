@@ -1,13 +1,13 @@
 // apps/web/src/fincke/providerLimits.ts
 // reads one provider instance's limit windows & picks ocean colors by how much is left
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
+import type { ProviderInstanceId } from "@456code/contracts/providerInstance";
 import type {
   ServerProviderUsageWindow,
   UsageLimitSourceSnapshots,
-} from "@t3tools/contracts/providerUsageLimits";
-import { collectProviderUsageLimits, remainingPercent } from "@t3tools/shared/usageLimits";
-import { formatDuration, limitsNotice } from "@t3tools/shared/usageLimitsCopy";
+} from "@456code/contracts/providerUsageLimits";
+import { collectProviderUsageLimits, remainingPercent } from "@456code/shared/usageLimits";
+import { formatDuration, limitsNotice } from "@456code/shared/usageLimitsCopy";
 
 import type { ProviderInstanceEntry } from "../providerInstances";
 import { useEnvironment } from "../state/environments";

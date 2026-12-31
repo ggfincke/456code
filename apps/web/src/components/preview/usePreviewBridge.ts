@@ -1,11 +1,11 @@
-import type { ThreadId } from "@t3tools/contracts/baseSchemas";
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import type { DesktopPreviewTabState } from "@t3tools/contracts/ipc";
+import type { ThreadId } from "@456code/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@456code/contracts/environment";
+import type { DesktopPreviewTabState } from "@456code/contracts/ipc";
 import {
   type PreviewReportStatusInput,
   type PreviewSessionSnapshot,
   truncatePreviewTitle,
-} from "@t3tools/contracts/preview";
+} from "@456code/contracts/preview";
 import { useEffect, useEffectEvent, useRef } from "react";
 
 import { recordFaviconForThread } from "~/browserFaviconStore";

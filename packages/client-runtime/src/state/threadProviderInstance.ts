@@ -1,6 +1,6 @@
-import { resolveOfficialAcpRegistryIconUrl } from "@t3tools/contracts/acpRegistry";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import { resolveOfficialAcpRegistryIconUrl } from "@456code/contracts/acpRegistry";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
+import type { ProviderDriverKind } from "@456code/contracts/providerInstance";
 
 import type { EnvironmentThreadShell } from "./models.ts";
 import {

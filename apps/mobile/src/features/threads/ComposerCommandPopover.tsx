@@ -4,13 +4,13 @@
 import {
   resolveProviderSkillSourceKind,
   type ProviderSkillSourceKind,
-} from "@t3tools/client-runtime/providerSkills";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { PullRequestContextMetadata } from "@t3tools/contracts/composerContext";
-import type { EnvironmentMachineKind, ScopedThreadRef } from "@t3tools/contracts/environment";
-import type { ServerProviderSkill, ServerProviderSlashCommand } from "@t3tools/contracts/server";
-import type { ComposerTriggerKind } from "@t3tools/shared/composerTrigger";
-import { formatProviderSkillDisplayName } from "@t3tools/shared/inlineSkills";
+} from "@456code/client-runtime/providerSkills";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
+import type { PullRequestContextMetadata } from "@456code/contracts/composerContext";
+import type { EnvironmentMachineKind, ScopedThreadRef } from "@456code/contracts/environment";
+import type { ServerProviderSkill, ServerProviderSlashCommand } from "@456code/contracts/server";
+import type { ComposerTriggerKind } from "@456code/shared/composerTrigger";
+import { formatProviderSkillDisplayName } from "@456code/shared/inlineSkills";
 import { type M, msg, useMessages } from "gt-react-native";
 import { memo } from "react";
 import { Pressable, ScrollView, StyleSheet, View, type ViewStyle } from "react-native";

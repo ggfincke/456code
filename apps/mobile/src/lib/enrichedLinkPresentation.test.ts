@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import type { ComposerContextId } from "@t3tools/contracts/composerContext";
+import type { EnvironmentId, ThreadId } from "@456code/contracts/baseSchemas";
+import type { ComposerContextId } from "@456code/contracts/composerContext";
 import { ENRICHED_INLINE_FILE_LINK_REGEX, threadChipTargets } from "./enrichedLinkPresentation";
 
 describe("Enriched link presentation", () => {

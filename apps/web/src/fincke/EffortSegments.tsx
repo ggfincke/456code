@@ -1,7 +1,7 @@
 // apps/web/src/fincke/EffortSegments.tsx
 // named effort levels as an alternative to the snapping slider
-import { finckeEffortBars, isFinckeUltraEffort } from "@t3tools/shared/fincke-effort-scale";
-import { DEFAULT_VARIANT_CHOICE_ID } from "@t3tools/shared/model";
+import { finckeEffortBars, isFinckeUltraEffort } from "@456code/shared/fincke-effort-scale";
+import { DEFAULT_VARIANT_CHOICE_ID } from "@456code/shared/model";
 // oxlint-disable-next-line t3code/no-sparkles-icon -- ultra levels use the fork's effort indicator
 import { InfinityIcon, SlidersHorizontalIcon, SparklesIcon } from "lucide-react";
 import type { RefObject } from "react";

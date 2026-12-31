@@ -1,8 +1,8 @@
 // apps/mobile/src/features/threads/floating-working-status.ts
 // models native floating thread status and available actions
 
-import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
-import type { PendingBackgroundWorkPresentation } from "@t3tools/client-runtime/state/thread-execution";
+import type { EnvironmentConnectionPhase } from "@456code/client-runtime/connection";
+import type { PendingBackgroundWorkPresentation } from "@456code/client-runtime/state/thread-execution";
 import { mSource, msg } from "gt-react-native";
 
 import type { MessageResolver } from "../../i18n/messages";

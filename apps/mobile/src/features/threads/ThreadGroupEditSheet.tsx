@@ -5,9 +5,9 @@ import {
   groupIconNames,
   groupIconSvg,
   groupIconColorLabels,
-} from "@t3tools/client-runtime/thread-group-editor";
-import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
-import { ProjectIconColor, type ProjectIconOverride } from "@t3tools/contracts/project";
+} from "@456code/client-runtime/thread-group-editor";
+import type { ThreadGroup } from "@456code/contracts/orchestrationV2";
+import { ProjectIconColor, type ProjectIconOverride } from "@456code/contracts/project";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 
 const PROJECT_ICON_COLORS: Record<ProjectIconColor, string> = {

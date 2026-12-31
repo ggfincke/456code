@@ -1,12 +1,12 @@
 // apps/mobile/src/fincke/fanOut.ts
 // reads `$fan-out` from a draft & turns a sent one back into what was typed
-import { parseConsultationCommand } from "@t3tools/client-runtime/consultation";
-import { takeFanOutCommand } from "@t3tools/client-runtime/fan-out";
-import type { OrchestrationMessageContext } from "@t3tools/contracts/composerContext";
-import type { FanOutLineup } from "@t3tools/contracts/fanOut";
-import { collectComposerContextReferences } from "@t3tools/shared/composerContextReferences";
-import { parseCrossCheckCommand, parseSideChatCommand } from "@t3tools/shared/composerTrigger";
-import { isFanOutContextRecord } from "@t3tools/shared/fanOut";
+import { parseConsultationCommand } from "@456code/client-runtime/consultation";
+import { takeFanOutCommand } from "@456code/client-runtime/fan-out";
+import type { OrchestrationMessageContext } from "@456code/contracts/composerContext";
+import type { FanOutLineup } from "@456code/contracts/fanOut";
+import { collectComposerContextReferences } from "@456code/shared/composerContextReferences";
+import { parseCrossCheckCommand, parseSideChatCommand } from "@456code/shared/composerTrigger";
+import { isFanOutContextRecord } from "@456code/shared/fanOut";
 
 /** The skill chip's accent, since `$fan-out` is one. */
 export const FAN_OUT_ACCENT = "#b261be";

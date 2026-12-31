@@ -1,17 +1,17 @@
 // apps/mobile/src/fincke/implement-plan.tsx
 // the plan card's pill for the latest proposed plan: implement it, or set up a fan-out that does
 import { StackActions, useNavigation } from "@react-navigation/native";
-import { fanOutAggressionLabel, fanOutWorkingNow } from "@t3tools/client-runtime/fan-out";
+import { fanOutAggressionLabel, fanOutWorkingNow } from "@456code/client-runtime/fan-out";
 import {
   buildPlanImplementationPrompt,
   readyProposedPlan,
-} from "@t3tools/client-runtime/proposed-plan";
-import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
-import { CommandId, MessageId, type PlanId, type ProjectId } from "@t3tools/contracts/baseSchemas";
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import type { ProviderInteractionMode } from "@t3tools/contracts/providerPolicy";
-import type { ServerConfig } from "@t3tools/contracts/server";
+} from "@456code/client-runtime/proposed-plan";
+import type { EnvironmentThreadShell } from "@456code/client-runtime/state/shell";
+import { AuthOrchestrationOperateScope } from "@456code/contracts/auth";
+import { CommandId, MessageId, type PlanId, type ProjectId } from "@456code/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@456code/contracts/environment";
+import type { ProviderInteractionMode } from "@456code/contracts/providerPolicy";
+import type { ServerConfig } from "@456code/contracts/server";
 import { msg, useGT, useMessages } from "gt-react-native";
 import { createContext, use, useRef, useState, type ReactNode } from "react";
 import { Keyboard, Pressable, View } from "react-native";

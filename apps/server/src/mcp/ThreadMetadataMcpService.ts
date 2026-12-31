@@ -1,14 +1,14 @@
-import { CommandId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
+import { CommandId, ThreadId } from "@456code/contracts/baseSchemas";
+import { OrchestratorMcpFailure } from "@456code/contracts/orchestratorMcp";
 import {
   type OrchestrationV2AppThread,
   type OrchestrationV2Command,
-} from "@t3tools/contracts/orchestrationV2";
+} from "@456code/contracts/orchestrationV2";
 import {
   type ThreadMetadataMcpAction,
   type ThreadMetadataMcpUpdateInput,
   type ThreadMetadataMcpUpdateResult,
-} from "@t3tools/contracts/threadMetadataMcp";
+} from "@456code/contracts/threadMetadataMcp";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";

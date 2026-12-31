@@ -1,8 +1,8 @@
 /* oxlint-disable shadcn/no-unknown-classes -- The chapters own their palette */
 
-import type { WrappedFamily } from "@t3tools/contracts/wrapped";
-import type { WrappedMachine } from "@t3tools/shared/wrappedMachines";
-import { startedCurve, type WrappedReport, type WrappedTrend } from "@t3tools/shared/wrappedReport";
+import type { WrappedFamily } from "@456code/contracts/wrapped";
+import type { WrappedMachine } from "@456code/shared/wrappedMachines";
+import { startedCurve, type WrappedReport, type WrappedTrend } from "@456code/shared/wrappedReport";
 import { Num, part, Plural, plural, T, useGT, useLocale, Var } from "gt-react";
 import {
   type CSSProperties,
@@ -1889,7 +1889,7 @@ export function MachinesSlide({ report, vp }: SlideProps) {
             <Key>
               <Var>{format.beatPercent(spend.topPercent!, locale)}</Var>
             </Key>{" "}
-            of people in T3 Code.
+            of people in 456code.
           </T>
         ) : (
           <T>
@@ -2023,7 +2023,7 @@ export function MachinesSlide({ report, vp }: SlideProps) {
           {spend.topPercent === undefined ? null : (
             <>
               {" "}
-              <T>The ranking only compares what people spent in T3 Code.</T>
+              <T>The ranking only compares what people spent in 456code.</T>
             </>
           )}
         </Label>
@@ -2949,7 +2949,7 @@ export function RankingSlide({ report, vp }: SlideProps) {
       </svg>
       <div style={{ display: "flex", justifyContent: "space-between", marginTop: 12, gap: 16 }}>
         <Label vp={vp}>
-          <T>Everyone in T3 Code</T>
+          <T>Everyone in 456code</T>
         </Label>
         <ComparedDays report={report} vp={vp} />
       </div>

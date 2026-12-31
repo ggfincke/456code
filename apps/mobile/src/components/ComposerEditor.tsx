@@ -1,25 +1,25 @@
-import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
-import { providerSkillHasFile } from "@t3tools/client-runtime/providerSkills";
+import { errorDisplayMessage } from "@456code/client-runtime/errors";
+import { providerSkillHasFile } from "@456code/client-runtime/providerSkills";
 import {
   pastedSecretReferenceFiles,
   secretRequestPrivacyNote,
-} from "@t3tools/client-runtime/secret-request";
+} from "@456code/client-runtime/secret-request";
 import * as Dialog from "./ui/Dialog";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import { ComposerContextId } from "@t3tools/contracts/composerContext";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
+import { ComposerContextId } from "@456code/contracts/composerContext";
 import { useAtomValue } from "@effect/atom-react";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
+import { settlePromise, squashAtomCommandFailure } from "@456code/client-runtime/state/runtime";
 import { useMessages, T, useGT, plural, part } from "gt-react-native";
 import { useEffect, useState } from "react";
-import { encodeComposerContextFragment } from "@t3tools/shared/composerContextClipboard";
-import { collectComposerContextReferences } from "@t3tools/shared/composerContextReferences";
-import { resolveComposerChipRange } from "@t3tools/shared/composerInlineTokens";
+import { encodeComposerContextFragment } from "@456code/shared/composerContextClipboard";
+import { collectComposerContextReferences } from "@456code/shared/composerContextReferences";
+import { resolveComposerChipRange } from "@456code/shared/composerInlineTokens";
 import {
   collectAssistantCitations,
   serializeAssistantCitation,
   withAssistantCitationComment,
-} from "@t3tools/shared/assistantCitations";
+} from "@456code/shared/assistantCitations";
 import { AssistantCitationSheet } from "./AssistantCitationSheet";
 import { ComposerEditor as NativeComposerEditor } from "../native/T3ComposerEditor";
 import type { ComposerEditorProps as NativeComposerEditorProps } from "../native/T3ComposerEditor";

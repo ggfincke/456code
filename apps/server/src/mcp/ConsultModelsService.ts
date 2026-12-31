@@ -7,11 +7,11 @@ import {
   type OrchestratorMcpConsultParticipant,
   type OrchestratorMcpConsultResult,
   type OrchestratorMcpDelegateTaskResult,
-} from "@t3tools/contracts/orchestratorMcp";
+} from "@456code/contracts/orchestratorMcp";
 import {
   DECLINED_APPROVAL_EMPTY_CHILD_RESULT_MESSAGE,
   isEmptySubagentResult,
-} from "@t3tools/provider-core/server/subagentProjection";
+} from "@456code/provider-core/server/subagentProjection";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";

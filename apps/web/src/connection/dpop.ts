@@ -1,7 +1,7 @@
 // apps/web/src/connection/dpop.ts
 // keeps this client's non-extractable DPoP key in IndexedDB
-import { DpopProof } from "@t3tools/client-runtime/authorization";
-import { DpopPublicJwk } from "@t3tools/shared/dpopCommon";
+import { DpopProof } from "@456code/client-runtime/authorization";
+import { DpopPublicJwk } from "@456code/shared/dpopCommon";
 import * as Digest from "effect/crypto/Digest";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Signature from "effect/crypto/Signature";

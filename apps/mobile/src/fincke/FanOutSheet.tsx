@@ -1,11 +1,11 @@
 // apps/mobile/src/fincke/FanOutSheet.tsx
 // bottom sheet that edits the lineup of the draft's `$fan-out`
-import { fanOutRecentRows } from "@t3tools/client-runtime/fan-out";
-import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import type { FanOutModelSet } from "@t3tools/contracts/fanOut";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
-import type { ServerConfig } from "@t3tools/contracts/server";
-import { withFanOutModelSet, workingFanOutModels } from "@t3tools/shared/fanOut";
+import { fanOutRecentRows } from "@456code/client-runtime/fan-out";
+import type { EnvironmentId, ProjectId, ThreadId } from "@456code/contracts/baseSchemas";
+import type { FanOutModelSet } from "@456code/contracts/fanOut";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
+import type { ServerConfig } from "@456code/contracts/server";
+import { withFanOutModelSet, workingFanOutModels } from "@456code/shared/fanOut";
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import * as Haptics from "expo-haptics";
 import { useGT, useMessages } from "gt-react-native";

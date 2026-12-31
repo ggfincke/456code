@@ -2,7 +2,7 @@
 // signs RFC 9449 DPoP proofs w/ a key each client platform keeps on its device
 import { msg } from "gt-i18n";
 import { MarkedText, translatableMessage } from "../errors/translatable.ts";
-import { normalizeDpopHtu, type DpopPublicJwk } from "@t3tools/shared/dpopCommon";
+import { normalizeDpopHtu, type DpopPublicJwk } from "@456code/shared/dpopCommon";
 import * as Cache from "effect/Cache";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
@@ -39,7 +39,7 @@ export class DpopSigner extends Context.Service<
   {
     readonly createProof: (input: DpopProofRequest) => Effect.Effect<string, DpopProofError>;
   }
->()("@t3tools/client-runtime/authorization/dpopProof/DpopSigner") {}
+>()("@456code/client-runtime/authorization/dpopProof/DpopSigner") {}
 
 const utf8 = (value: string) => new TextEncoder().encode(value);
 const encodeSegment = (value: unknown) => Base64Url.encode(utf8(JSON.stringify(value)));
