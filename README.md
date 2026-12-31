@@ -1,6 +1,6 @@
 # 456code
 
-456code is my personal agent orchestration platform, derived from T3 Code. I'm building it around directing agents on furnace from my Mac desktop app, native iPhone app, or browser over a private network or tailnet. Local Mac hosting is an explicit option; iPad support follows useful upstream work.
+456code is my personal agent orchestration platform, an unofficial fork of T3 Code. I'm building it around directing agents on furnace from my Mac desktop app, native iPhone app, or browser over a private network or tailnet. Local Mac hosting is an explicit option; iPad support follows useful upstream work.
 
 [Guiding principles](docs/principles.md) define product scope, privacy requirements, provider priorities, and how regular T3 updates are evaluated. They describe the intended product; the current application still contains upstream behavior that needs separate implementation work.
 
@@ -35,3 +35,5 @@ For local development, use the [development runbook](docs/operations/development
 ## T3 Code
 
 456code is derived from [T3 Code](https://github.com/pingdotgg/t3code) by T3 Tools Inc. and merges its improvements regularly. It keeps T3 Code's MIT license; see [LICENSE](./LICENSE).
+
+456code is an independent project. It isn't affiliated with or endorsed by T3 Tools Inc., and building on their code isn't an endorsement of the company or the people behind it.
