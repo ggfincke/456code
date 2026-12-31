@@ -111,7 +111,6 @@ const WHOLE_TEXT_NAMES = new Set([
 const PROPER_NOUNS = [
   "456code",
   "T3 Connect",
-  "T3 Chat",
   "GitHub",
   "GitLab",
   "Bitbucket",

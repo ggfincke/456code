@@ -13,6 +13,7 @@ import {
   usePreviewPanelInlineSize,
 } from "~/hooks/usePreviewPanelInlineSize";
 import { RESIZABLE_WIDTH_PROPERTY } from "~/hooks/useResizableWidth";
+import { WORKBENCH_PANEL_CLASS } from "~/fincke/workbenchFrame";
 import { canReturnFocusTo, workspaceAreaProps } from "../../lib/workspaceFocus";
 import { cn } from "~/lib/utils";
 
@@ -190,11 +191,16 @@ function PreviewPanelShellFrame(
       className={cn(
         "relative flex h-full min-h-0 min-w-0 max-w-full flex-col self-stretch bg-background",
         isInline
-          ? maximized
-            ? // Maximizing meets the sidebar border or window edge; omit the duplicate border.
-              "flex-1"
-            : "shrink-0 border-l border-border"
+          ? cn(
+              "md:bg-transparent",
+              maximized
+                ? // Maximizing meets the sidebar border or window edge; omit the duplicate border.
+                  "flex-1"
+                : "shrink-0 border-l border-border md:border-l-0",
+            )
           : "w-full",
+        // Hides the frame's own borders, which stay 2px wide when the host closes to 0.
+        collapsible && !maximized && "md:overflow-clip",
         collapsible &&
           "[[data-panel-animations=true]_&]:transition-[width] [[data-panel-animations=true]_&]:duration-(--panel-animation-duration) [[data-panel-animations=true]_&]:ease-out",
         collapsible && open && "[[data-panel-animations=true]_&]:starting:w-0!",
@@ -216,13 +222,21 @@ function PreviewPanelShellFrame(
       data-preview-panel-mode={props.mode}
       data-preview-panel-maximized={maximized ? "true" : "false"}
     >
-      {isInline && !maximized ? <RightPanelResizeHandle handlers={handlers} /> : null}
+      {isInline && !maximized ? (
+        <RightPanelResizeHandle
+          handlers={handlers}
+          className="md:*:left-[calc(var(--frame-gap)/2)]"
+        />
+      ) : null}
       {/* Content stays pinned to the right edge, so closing uncovers the chat
           instead of sliding the tab bar under the title bar controls. The width
           is passed through explicitly because the property does not inherit. */}
       <div
         className={cn(
           "h-full min-h-0 w-full",
+          isInline && cn(WORKBENCH_PANEL_CLASS, "bg-background"),
+          // A margin, since padding on the host would keep it 6px wide when closed.
+          isInline && !maximized && "md:ml-(--frame-gap) md:w-auto",
           collapsible && "overflow-clip",
           collapsible && !maximized && "flex justify-end [--resizable-width:inherit]",
         )}
@@ -230,13 +244,10 @@ function PreviewPanelShellFrame(
         <div
           className={cn(
             "flex h-full min-h-0 min-w-0 flex-col",
-            collapsible && !maximized && "shrink-0 [--resizable-width:inherit]",
+            collapsible &&
+              !maximized &&
+              "w-[calc(var(--resizable-width)-1px)] shrink-0 [--resizable-width:inherit] md:w-[calc(var(--resizable-width)-var(--frame-gap)-2px)]",
           )}
-          style={
-            collapsible && !maximized
-              ? { width: `calc(var(${RESIZABLE_WIDTH_PROPERTY}) - 1px)` }
-              : undefined
-          }
         >
           {props.children}
         </div>

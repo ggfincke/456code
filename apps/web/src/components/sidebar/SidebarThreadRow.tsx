@@ -1216,6 +1216,8 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
     }
   };
 
+  const selectedMetaClassName =
+    (props.isActive || isSelected) && "md:text-(--sidebar-selected-meta)";
   const rowSurfaceClassName = cn(
     "group/sidebar-row relative w-full cursor-pointer overflow-hidden rounded-md text-left outline-none select-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
     variantAction === "unsettle" &&
@@ -1455,7 +1457,12 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
     diff === null &&
     runningTerminalIds.length === 0;
   const metaLine = metaLineEmpty ? null : (
-    <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-secondary-label text-xs">
+    <div
+      className={cn(
+        "mt-0.5 flex min-w-0 items-center gap-1.5 text-secondary-label text-xs",
+        selectedMetaClassName,
+      )}
+    >
       {props.environmentLabel !== null ? (
         <>
           <EnvironmentMachineIcon
@@ -1660,6 +1667,7 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
                 <span
                   className={cn(
                     "inline-flex justify-end tabular-nums text-secondary-label transition-opacity",
+                    selectedMetaClassName,
                     hoverControlRenders && "group-any-hover/sidebar-row:opacity-0",
                     // Snooze and Settle are wider than the time, so they take its place instead of
                     // covering the title. Hidden, it must not take their clicks.
@@ -1855,7 +1863,10 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
             {hostPressureIcon}
             {props.projectDisplayName ? (
               <span
-                className={cn("min-w-0 flex-1 truncate font-normal text-secondary-label text-xs")}
+                className={cn(
+                  "min-w-0 flex-1 truncate font-normal text-secondary-label text-xs",
+                  selectedMetaClassName,
+                )}
               >
                 {props.projectDisplayName}
               </span>
@@ -1884,6 +1895,7 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
                           snoozeMenuOpen && "absolute right-0 opacity-0",
                         ),
                     "flex items-center self-center justify-self-end tabular-nums text-secondary-label",
+                    selectedMetaClassName,
                   )}
                 >
                   {pendingSync ? (
@@ -2194,7 +2206,12 @@ export const SidebarSearchResultRow = memo(function SidebarSearchResultRow(props
                 settled={props.isSettled}
               />
             </span>
-            <span className="min-w-8 shrink-0 text-right text-xs text-muted-foreground/55 tabular-nums">
+            <span
+              className={cn(
+                "min-w-8 shrink-0 text-right text-xs text-muted-foreground/55 tabular-nums",
+                (props.isHighlighted || props.isRouteActive) && "md:text-(--sidebar-selected-meta)",
+              )}
+            >
               <RelativeTimeLabel timestamp={resolveThreadActivityTimestamp(thread)} />
             </span>
           </span>

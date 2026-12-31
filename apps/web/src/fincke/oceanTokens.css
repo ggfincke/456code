@@ -15,7 +15,13 @@ html[data-theme-id="fincke-ocean"] {
   --fincke-cyan: #89ddff;
   --fincke-selection: #717cb4;
   --fincke-muted: #8f93a2;
-  --fincke-dim: #4b526d;
+  --fincke-dim: #8f93a2;
+}
+
+/* the published theme's gray is too dim; the extra selectors outrank index.css's role mapping */
+html[data-theme-id][data-theme-id="fincke-ocean"]:not([data-theme-id=""]),
+html[data-theme-id][data-theme-id="fincke-ocean"]:not([data-theme-id=""]) [data-app-sidebar] {
+  --sidebar-muted-foreground: var(--fincke-dim);
 }
 
 /* inline code reads like vs code markup instead of a gray chip */
@@ -102,11 +108,6 @@ html[data-theme-id="fincke-ocean"] [data-slot="turn-fold"] {
 
 html[data-theme-id="fincke-ocean"] [data-slot="turn-fold"]:hover {
   color: var(--fincke-teal);
-}
-
-/* the timeline minimap marks the turns in view in teal */
-html[data-theme-id="fincke-ocean"] [data-minimap-strip] > span {
-  background: var(--fincke-teal);
 }
 
 /* branches are purple, like their git decorations */

@@ -1,17 +1,23 @@
+import { useState } from "react";
 import { expect, it } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 
 import { act, render } from "../../test/render";
 import { RIGHT_PANEL_INLINE_LAYOUT_MEDIA_QUERY } from "../rightPanelLayout";
-import { useRightPanelSheetLayout } from "./useRightPanelSheetLayout";
+import { useRightPanelLayout } from "./useRightPanelSheetLayout";
 
 function Layout() {
-  return <output>{useRightPanelSheetLayout() ? "sheet" : "inline"}</output>;
+  const [row, setRow] = useState<HTMLDivElement | null>(null);
+  return (
+    <div ref={setRow} style={{ position: "fixed", insetInline: 0 }}>
+      <output>{useRightPanelLayout(row)}</output>
+    </div>
+  );
 }
 
 it("keeps the sheet layout while an element is fullscreen and the viewport grows", async () => {
   const viewport = { width: window.innerWidth, height: window.innerHeight };
-  await page.viewport(900, 700);
+  await page.viewport(700, 700);
   await using _viewport = {
     [Symbol.asyncDispose]: () => page.viewport(viewport.width, viewport.height),
   };
@@ -45,5 +51,8 @@ it("keeps the sheet layout while an element is fullscreen and the viewport grows
     fullscreenElement = null;
     document.dispatchEvent(new Event("fullscreenchange"));
   });
-  await expect.element(output).toHaveTextContent("inline");
+  await expect.element(output).toHaveTextContent("beside");
+
+  await page.viewport(800, 900);
+  await expect.element(output).toHaveTextContent("over");
 });

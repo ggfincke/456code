@@ -1,6 +1,7 @@
 // apps/web/src/fincke/ProjectSidebar.tsx
 // owned copy of the per-project sidebar tree w/ compact rows, from components/LegacySidebar.tsx
 import "./sidebarTokens.css";
+import { WORKBENCH_SIDEBAR_PANEL_CLASS } from "./workbenchFrame";
 import { useSupportsMultiplePullRequests } from "~/hooks/useSupportsMultiplePullRequests";
 import { resolveThreadCurrentPullRequestLink } from "@456code/client-runtime/thread-pull-requests";
 import { Spinner } from "~/components/ui/spinner";
@@ -1005,7 +1006,14 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
                     <TooltipPopup side="top">{jumpLabel}</TooltipPopup>
                   </Tooltip>
                 ) : (
-                  <span className="font-mono text-(length:--fincke-sidebar-age-text) tabular-nums text-secondary-label [html[data-theme-id=fincke-ocean]_&]:text-(--fincke-dim)">
+                  <span
+                    className={cn(
+                      "font-mono text-(length:--fincke-sidebar-age-text) tabular-nums",
+                      !isMobile && (isActive || isSelected)
+                        ? "text-(--sidebar-selected-meta)"
+                        : "text-secondary-label [html[data-theme-id=fincke-ocean]_&]:text-(--fincke-dim)",
+                    )}
+                  >
                     <CompactRelativeTime
                       timestamp={thread.latestUserMessageAt ?? thread.updatedAt ?? thread.createdAt}
                     />
@@ -3063,14 +3071,18 @@ const SidebarProjectsContent = memo(function SidebarProjectsContent(
         <SidebarGroup className="z-[1]">
           {/* mirrors the activity view's search row so the view toggle keeps its slot */}
           <div className="flex items-center gap-1">
-            <SidebarMenu className="min-w-0 flex-1">
+            <SidebarMenu className="@container min-w-0 flex-1">
               <SidebarMenuItem>
                 <CommandDialogTrigger
                   render={<SidebarMenuButton data-testid="command-palette-trigger" />}
                 >
                   <SearchIcon />
                   <span className="flex-1 truncate">Search</span>
-                  {commandPaletteShortcutLabel ? <Kbd>{commandPaletteShortcutLabel}</Kbd> : null}
+                  {commandPaletteShortcutLabel ? (
+                    <span className="hidden @min-[9rem]:contents">
+                      <Kbd>{commandPaletteShortcutLabel}</Kbd>
+                    </span>
+                  ) : null}
                 </CommandDialogTrigger>
               </SidebarMenuItem>
             </SidebarMenu>
@@ -3809,47 +3821,48 @@ export default function LegacySidebar({ routeReveal }: { routeReveal: SidebarRou
       ))}
       <SidebarFolderDrop>
         <SidebarChromeHeader isElectron={isElectron} />
-
-        <SidebarProjectsContent
-          showArm64IntelBuildWarning={showArm64IntelBuildWarning}
-          arm64IntelBuildWarningDescription={arm64IntelBuildWarningDescription}
-          desktopUpdateButtonAction={desktopUpdateButtonAction}
-          desktopUpdateButtonDisabled={desktopUpdateButtonDisabled}
-          desktopUpdateActionPending={desktopUpdateActionPending}
-          handleDesktopUpdateButtonClick={handleDesktopUpdateButtonClick}
-          projectSortOrder={sidebarProjectSortOrder}
-          threadSortOrder={sidebarThreadSortOrder}
-          threadPreviewCount={sidebarThreadPreviewCount}
-          openAddProject={openAddProjectCommandPalette}
-          isManualProjectSorting={isManualProjectSorting}
-          projectDnDSensors={projectDnDSensors}
-          projectCollisionDetection={projectCollisionDetection}
-          handleProjectDragStart={handleProjectDragStart}
-          handleProjectDragEnd={handleProjectDragEnd}
-          handleProjectDragCancel={handleProjectDragCancel}
-          handleNewThread={handleNewThread}
-          archiveThread={archiveThread}
-          deleteThread={deleteThread}
-          markThreadUnread={markThreadUnread}
-          sortedProjects={sortedProjects}
-          sortedProjectKeys={sortedProjectKeys}
-          expandedThreadListsByProject={expandedThreadListsByProject}
-          activeRouteProjectKey={activeRouteProjectKey}
-          routeThreadKey={routeThreadKey}
-          openPullRequestsInRightPanel={routeThreadRef !== null}
-          newThreadShortcutLabel={newThreadShortcutLabel}
-          commandPaletteShortcutLabel={commandPaletteShortcutLabel}
-          threadJumpLabelByKey={visibleThreadJumpLabelByKey}
-          attachThreadListAutoAnimateRef={attachThreadListAutoAnimateRef}
-          expandThreadListForProject={expandThreadListForProject}
-          collapseThreadListForProject={collapseThreadListForProject}
-          dragInProgressRef={dragInProgressRef}
-          suppressProjectClickAfterDragRef={suppressProjectClickAfterDragRef}
-          suppressProjectClickForContextMenuRef={suppressProjectClickForContextMenuRef}
-          attachProjectListAutoAnimateRef={attachProjectListAutoAnimateRef}
-          projectsLength={projectsLength}
-        />
-        <SidebarChromeFooter isElectron={isElectron} />
+        <div className={WORKBENCH_SIDEBAR_PANEL_CLASS}>
+          <SidebarProjectsContent
+            showArm64IntelBuildWarning={showArm64IntelBuildWarning}
+            arm64IntelBuildWarningDescription={arm64IntelBuildWarningDescription}
+            desktopUpdateButtonAction={desktopUpdateButtonAction}
+            desktopUpdateButtonDisabled={desktopUpdateButtonDisabled}
+            desktopUpdateActionPending={desktopUpdateActionPending}
+            handleDesktopUpdateButtonClick={handleDesktopUpdateButtonClick}
+            projectSortOrder={sidebarProjectSortOrder}
+            threadSortOrder={sidebarThreadSortOrder}
+            threadPreviewCount={sidebarThreadPreviewCount}
+            openAddProject={openAddProjectCommandPalette}
+            isManualProjectSorting={isManualProjectSorting}
+            projectDnDSensors={projectDnDSensors}
+            projectCollisionDetection={projectCollisionDetection}
+            handleProjectDragStart={handleProjectDragStart}
+            handleProjectDragEnd={handleProjectDragEnd}
+            handleProjectDragCancel={handleProjectDragCancel}
+            handleNewThread={handleNewThread}
+            archiveThread={archiveThread}
+            deleteThread={deleteThread}
+            markThreadUnread={markThreadUnread}
+            sortedProjects={sortedProjects}
+            sortedProjectKeys={sortedProjectKeys}
+            expandedThreadListsByProject={expandedThreadListsByProject}
+            activeRouteProjectKey={activeRouteProjectKey}
+            routeThreadKey={routeThreadKey}
+            openPullRequestsInRightPanel={routeThreadRef !== null}
+            newThreadShortcutLabel={newThreadShortcutLabel}
+            commandPaletteShortcutLabel={commandPaletteShortcutLabel}
+            threadJumpLabelByKey={visibleThreadJumpLabelByKey}
+            attachThreadListAutoAnimateRef={attachThreadListAutoAnimateRef}
+            expandThreadListForProject={expandThreadListForProject}
+            collapseThreadListForProject={collapseThreadListForProject}
+            dragInProgressRef={dragInProgressRef}
+            suppressProjectClickAfterDragRef={suppressProjectClickAfterDragRef}
+            suppressProjectClickForContextMenuRef={suppressProjectClickForContextMenuRef}
+            attachProjectListAutoAnimateRef={attachProjectListAutoAnimateRef}
+            projectsLength={projectsLength}
+          />
+          <SidebarChromeFooter isElectron={isElectron} />
+        </div>
       </SidebarFolderDrop>
     </RevealActiveRowContext>
   );

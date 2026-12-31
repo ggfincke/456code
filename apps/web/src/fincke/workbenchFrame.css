@@ -1,0 +1,68 @@
+/* apps/web/src/fincke/workbenchFrame.css */
+/* colors & sizes for the framed workbench: rounded panels on a slightly different canvas */
+
+/* root only: the app sidebar redefines --sidebar & --border for its own subtree */
+:root {
+  --frame-background: color-mix(in srgb, var(--foreground) 4%, var(--sidebar));
+  /* mixed over the frame, since the same mix over the canvas nearly vanishes in light themes */
+  --frame-border: color-mix(in srgb, var(--foreground) 12%, var(--frame-background));
+  --frame-border-strong: color-mix(in srgb, var(--foreground) 20%, var(--frame-background));
+  --frame-radius: 9px;
+  --frame-gap: 6px;
+  --workbench-topbar-height: max(36px, calc(var(--workspace-topbar-height) - 14px));
+  --workbench-wave-band: 4.5rem;
+  --chat-lane-padding: 3rem;
+  /* white text passes on this red in every theme, unlike on each theme's own error color */
+  --danger-fill: #c4232b;
+
+  @variant dark {
+    --frame-background: var(--sidebar);
+  }
+}
+
+/* the standard dark sidebar paints itself black, a step darker than the root token */
+:root:not([data-theme-id]) {
+  @variant dark {
+    --frame-background: var(--background);
+  }
+}
+
+/* declared in both scopes so it follows the sidebar's own palette */
+:root,
+[data-app-sidebar] {
+  --sidebar-selected-meta: color-mix(in srgb, var(--sidebar-foreground) 80%, var(--sidebar));
+}
+
+@media (width >= 48rem) {
+  [data-slot="sidebar-wrapper"] {
+    --workbench-window-title-left: var(--workspace-titlebar-content-left);
+  }
+
+  /* the browser samples main for its theme color, even when a theme supplies a translucent sidebar */
+  [data-workbench-canvas],
+  [data-slot="sidebar"][data-variant="inset"] [data-slot="sidebar-inner"] {
+    background-color: oklch(from var(--frame-background) l c h / 1);
+  }
+
+  [data-workbench-canvas] {
+    --workspace-topbar-height: var(--workbench-topbar-height);
+    --workspace-titlebar-content-left: calc(
+      var(--workbench-window-title-left) - var(--frame-gap) - 1px
+    );
+    /* the frame already sets the chat this far in, so the details card still fits at 1280px */
+    --chat-lane-padding: calc(3rem - var(--frame-gap) - 1px);
+    box-sizing: border-box;
+    padding: var(--frame-gap);
+  }
+
+  /* an open thread that goes missing shows a whole page inside the thread's own canvas */
+  [data-workbench-canvas] [data-workbench-canvas] {
+    padding: 0;
+  }
+
+  .workbench-panel {
+    overflow: clip;
+    border: 1px solid var(--frame-border);
+    border-radius: var(--frame-radius);
+  }
+}

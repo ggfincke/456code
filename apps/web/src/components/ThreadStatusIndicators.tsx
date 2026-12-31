@@ -56,7 +56,7 @@ import {
   preloadThreadPullRequestsPanel,
 } from "./chat/rightPanelSurfacePreload";
 import { Button } from "./ui/button";
-import { readRightPanelSheetLayout } from "~/hooks/useRightPanelSheetLayout";
+import { readRightPanelLayout } from "~/hooks/useRightPanelSheetLayout";
 import { threadPopoutWindow } from "../threadPopoutStore";
 import { revealThreadTerminal } from "../lib/revealThreadTerminal";
 import { preloadThreadTerminalDrawer } from "./PersistentThreadTerminals";
@@ -1153,7 +1153,8 @@ export function ThreadTerminalStatusButton({
             event.preventDefault();
             event.stopPropagation();
             revealThreadTerminal(threadRef, terminalId, {
-              sheetLayout: readRightPanelSheetLayout(threadPopoutWindow(threadRef) ?? window),
+              sheetLayout:
+                readRightPanelLayout(threadPopoutWindow(threadRef) ?? window) !== "beside",
             });
             onThreadActivate(threadRef);
           }}

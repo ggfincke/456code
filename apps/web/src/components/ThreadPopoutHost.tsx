@@ -154,10 +154,15 @@ function ThreadPopoutWindow({ popout }: { readonly popout: ThreadPopout }) {
   if (gone) return null;
   return createPortal(
     <div
-      className="flex h-dvh min-h-0 flex-col bg-background text-foreground"
+      className="relative flex h-dvh min-h-0 flex-col bg-background text-foreground"
+      data-workbench-canvas=""
       data-panel-animations={panelAnimations.active ? "true" : "false"}
       style={{ "--panel-animation-duration": `${panelAnimations.durationMs}ms` } as CSSProperties}
     >
+      <span
+        aria-hidden
+        className="drag-region absolute inset-x-0 top-0 hidden h-(--frame-gap) md:block"
+      />
       {/* React moves a title to the head of the document it is drawn in: the native window's name. */}
       <title>{broadcasting ? APP_DISPLAY_NAME : shell?.title}</title>
       <RouterContextProvider router={popoutRouter}>

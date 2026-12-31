@@ -236,6 +236,7 @@ import {
   ComposerContextActionsContext,
   composerContextRecordsFromDraft,
 } from "../composerContextPresentation";
+import { observeResize } from "~/lib/observeResize";
 import { useOpenPrLink } from "~/lib/openPullRequestLink";
 import {
   collectInlineContextIds,
@@ -287,13 +288,11 @@ import {
 } from "./ComposerPrimaryActions";
 import { ComposerFooterPrimaryActions } from "./ComposerFooterControls";
 import { type ApprovalBlock, ApprovalDock } from "../../fincke/ApprovalDock";
-import { AwaitingUserContext } from "../../fincke/StopRing";
 import {
   type ApprovalSendEffect,
   approvalSendEffect,
   approvalSendLine,
   approvalSendState,
-  type WaitingFor,
 } from "@456code/client-runtime/state/approval-actions";
 import { nextShownApproval, resolveSendDispatch, type ShownApproval } from "./composerSend.logic";
 import { parseConsultationCommand } from "@456code/client-runtime/consultation";
@@ -590,8 +589,6 @@ export interface ChatComposerProps {
   isPreparingWorktree: boolean;
   canSteer: boolean;
   sendQueuesBehindSetup: boolean;
-  /** What the running turn has stopped for. */
-  waitingFor: WaitingFor | null;
   bannerItems: readonly ComposerBannerStackItem[];
   /** The Scroll to end button is showing just above the composer, where the level pill floats. */
   scrollToEndShown?: boolean;
@@ -789,7 +786,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     canSteer: canSteerUnlessCompacting,
     environmentUnavailable,
     sendQueuesBehindSetup,
-    waitingFor,
     approvalErrors,
     threadIsCurrent,
     threadFolder,
@@ -1489,9 +1485,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const [consultationTarget, setConsultationTarget] = useState<ConsultationPickerTarget | null>(
     null,
   );
-  const isMobileViewport = useMediaQuery("max-sm");
   const isSoftwareKeyboardOpen = useSoftwareKeyboardOpen();
   const hasSoftwareKeyboard = useHasSoftwareKeyboard();
+  const isMobileViewport = useMediaQuery("max-sm") && hasSoftwareKeyboard;
   const [isComposerFocused, setIsComposerFocused] = useState(false);
   const [composerSubmissionError, setComposerSubmissionError] = useState<string | null>(null);
   const [composerMenuAnchor, setComposerMenuAnchor] = useState<HTMLDivElement | null>(null);
@@ -1512,6 +1508,20 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const collapsedStopRef = useRef<ComposerStopHandle>(null);
   const pasteAsTextShortcutUntilRef = useRef(0);
   const composerFormRef = useRef<HTMLFormElement>(null);
+  const [isNarrowComposer, setIsNarrowComposer] = useState(false);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the side panel can resize the form without resizing its window
+  useLayoutEffect(() => {
+    const form = composerFormRef.current;
+    if (!form) return;
+    let narrow: boolean | undefined;
+    return observeResize(form, ([entry]) => {
+      if (!entry) return;
+      const next = entry.contentRect.width < 640;
+      if (next === narrow) return;
+      narrow = next;
+      setIsNarrowComposer(next);
+    });
+  }, []);
   const composerAttachInputRef = useRef<HTMLInputElement>(null);
   const composerSurfaceRef = useRef<HTMLDivElement>(null);
   const providerInputRejectedRef = useRef(false);
@@ -3113,7 +3123,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         compatibleRuntimeModeOptions={compatibleRuntimeModeOptions}
         toggleInteractionMode={toggleInteractionMode}
         handleRuntimeModeChange={handleRuntimeModeChange}
-        composerControlsCollapsed={composerControlsCollapsed}
+        composerControlsCollapsed={composerControlsCollapsed || isNarrowComposer}
         effortDisplay={settings.effortDisplay}
         permissionsShownInStrip={props.permissionsShownInStrip}
         composerControlsHidden={composerMenusClosed}
@@ -5029,58 +5039,56 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                   )}
                 </button>
                 {collapsedComposerImagePreviews}
-                <AwaitingUserContext value={waitingFor !== null}>
-                  <CollapsedComposerStopAction
-                    key={`${environmentId}:${activeThreadId ?? "new"}`}
-                    canOperateThread={canOperateThread}
-                    canInterrupt={canInterrupt}
-                    stopShortcutLabel={stopShortcutLabel}
-                    runId={activeThread?.runtime?.activeRunId ?? null}
-                    hasSendableContent={hasMessageToSend}
-                    isEditingQueuedMessage={isEditingQueuedMessage}
-                    onInterrupt={handleInterruptPrimaryActionStable}
-                    stopRef={collapsedStopRef}
+                <CollapsedComposerStopAction
+                  key={`${environmentId}:${activeThreadId ?? "new"}`}
+                  canOperateThread={canOperateThread}
+                  canInterrupt={canInterrupt}
+                  stopShortcutLabel={stopShortcutLabel}
+                  runId={activeThread?.runtime?.activeRunId ?? null}
+                  hasSendableContent={hasMessageToSend}
+                  isEditingQueuedMessage={isEditingQueuedMessage}
+                  onInterrupt={handleInterruptPrimaryActionStable}
+                  stopRef={collapsedStopRef}
+                >
+                  <button
+                    type="button"
+                    data-chat-composer-transition-actions="true"
+                    className="flex size-8 shrink-0 items-center justify-center rounded-full bg-message-action text-message-action-foreground hover:bg-message-action-hover disabled:opacity-64"
+                    disabled={collapsedComposerPrimaryActionDisabled}
+                    aria-label={readCollapsedPrimaryActionLabel()}
+                    aria-busy={composerSendHeld || isSendBusy || undefined}
+                    onPointerDown={(event) => event.preventDefault()}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      if (showResumeAction) onResume();
+                      else if (props.resumeCompactionTokens !== null && !props.keepFullHistory)
+                        expandMobileComposer();
+                      else submitComposer();
+                    }}
                   >
-                    <button
-                      type="button"
-                      data-chat-composer-transition-actions="true"
-                      className="flex size-8 shrink-0 items-center justify-center rounded-full bg-message-action text-message-action-foreground hover:bg-message-action-hover disabled:opacity-64"
-                      disabled={collapsedComposerPrimaryActionDisabled}
-                      aria-label={readCollapsedPrimaryActionLabel()}
-                      aria-busy={composerSendHeld || isSendBusy || undefined}
-                      onPointerDown={(event) => event.preventDefault()}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        if (showResumeAction) onResume();
-                        else if (props.resumeCompactionTokens !== null && !props.keepFullHistory)
-                          expandMobileComposer();
-                        else submitComposer();
-                      }}
-                    >
-                      {composerSendHeld || isSendBusy ? (
-                        <Spinner size="sm" aria-hidden="true" />
-                      ) : showResumeAction ? (
-                        <PlayIcon className="size-4 fill-current" aria-hidden="true" />
-                      ) : (
-                        <svg
-                          width="16"
-                          height="16"
-                          viewBox="0 0 16 16"
-                          fill="none"
-                          aria-hidden="true"
-                        >
-                          <path
-                            d="M8 3L8 13M8 3L4 7M8 3L12 7"
-                            stroke="currentColor"
-                            strokeWidth="2"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                          />
-                        </svg>
-                      )}
-                    </button>
-                  </CollapsedComposerStopAction>
-                </AwaitingUserContext>
+                    {composerSendHeld || isSendBusy ? (
+                      <Spinner size="sm" aria-hidden="true" />
+                    ) : showResumeAction ? (
+                      <PlayIcon className="size-4 fill-current" aria-hidden="true" />
+                    ) : (
+                      <svg
+                        width="16"
+                        height="16"
+                        viewBox="0 0 16 16"
+                        fill="none"
+                        aria-hidden="true"
+                      >
+                        <path
+                          d="M8 3L8 13M8 3L4 7M8 3L12 7"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      </svg>
+                    )}
+                  </button>
+                </CollapsedComposerStopAction>
               </div>
             ) : null}
 
@@ -5096,7 +5104,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
               data-chat-composer-body="true"
               className={cn(
                 "relative px-4 pb-2",
-                "pt-3.5 sm:pt-4",
+                isNarrowComposer ? "pt-3.5" : "pt-4",
                 isComposerCollapsedMobile && "hidden",
               )}
             >
@@ -5299,9 +5307,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
               <div
                 data-chat-composer-footer="true"
                 className={cn(
-                  "flex min-w-0 flex-nowrap items-center overflow-visible px-2 pb-2",
+                  "flex min-w-0 items-center overflow-visible px-2 pb-2",
                   pendingUserInputs.length > 0 && "pt-2",
-                  "gap-2 sm:gap-0",
+                  isNarrowComposer && "flex-wrap gap-2",
                 )}
               >
                 {composerAttachButton ? <div className="me-2">{composerAttachButton}</div> : null}
@@ -5320,75 +5328,80 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                 <div
                   data-chat-composer-actions="right"
                   data-chat-composer-transition-actions="true"
-                  className="relative flex min-w-0 flex-1 flex-nowrap items-center justify-end gap-2"
+                  className={cn(
+                    "relative flex min-w-0 flex-1 flex-nowrap items-center justify-end gap-2",
+                    isNarrowComposer && keys.length > 0 && "basis-auto",
+                  )}
                 >
                   <div
                     ref={attachExpandedComposerControls}
                     data-chat-composer-controls="footer"
                     data-chat-composer-footer-controls="true"
-                    className={cn("relative flex min-w-0 flex-1 items-center justify-end gap-0.5")}
+                    className={cn(
+                      "relative flex min-w-0 flex-1 items-center justify-end gap-0.5",
+                      isNarrowComposer &&
+                        "flex-wrap [&>[data-chat-provider-model-picker]]:max-w-max [&>[data-chat-provider-model-picker]]:flex-1",
+                    )}
                   >
                     {composerControls}
                   </div>
-                  <AwaitingUserContext value={waitingFor !== null}>
-                    <ApprovalSendContext value={sendState}>
-                      <ComposerFooterPrimaryActions
-                        // Stop state belongs to one thread; the composer stays mounted across threads.
-                        key={`${environmentId}:${activeThreadId ?? "new"}`}
-                        canOperateThread={canOperateThread}
-                        isRunning={
-                          (phase === "running" || phase === "connecting") && !draftRunsLocally
-                        }
-                        canInterrupt={canInterrupt}
-                        runId={activeThread?.runtime?.activeRunId ?? null}
-                        followUpBehavior={followUpBehavior}
-                        canSteer={canSteer}
-                        alternateShortcutLabel={alternateSendShortcutLabel}
-                        showPlanFollowUpPrompt={
-                          pendingUserInputs.length === 0 && showPlanFollowUpPrompt
-                        }
-                        planFanOut={
-                          fanOutLineup === null
-                            ? null
-                            : {
-                                environmentId,
-                                projectId: activeProjectId,
-                                lineup: fanOutLineup,
-                                lead: selectedModelSelection,
-                              }
-                        }
-                        draftFansOutPlan={
-                          showPlanFollowUpPrompt &&
-                          fanOutLineup !== null &&
-                          startsPlanFanOut(prompt, composerDraft.replyTo)
-                        }
-                        promptHasText={promptHasText || composerDraft.replyTo !== null}
-                        stopShortcutLabel={stopShortcutLabel}
-                        isSendBusy={isSendBusy}
-                        isSendHeld={composerSendHeld}
-                        sendDisabledReason={sendDisabledReason}
-                        isEnvironmentUnavailable={
-                          environmentUnavailable !== null ||
-                          noProviderAvailable ||
-                          projectSelectionRequired
-                        }
-                        isPreparingWorktree={isPreparingWorktree}
-                        hasSendableContent={hasMessageToSend}
-                        canResume={showResumeAction}
-                        preserveComposerFocusOnPointerDown={isMobileViewport}
-                        isEditingQueuedMessage={isEditingQueuedMessage}
-                        onSubmitMessage={handleSubmitMessageStable}
-                        onResume={onResume}
-                        onInterrupt={handleInterruptPrimaryActionStable}
-                        onFanOutPlan={fanOutPlanStable}
-                        stopRef={footerStopRef}
-                        compactBeforeSendTokens={props.resumeCompactionTokens}
-                        hideCompactToggle={false}
-                        keepFullHistory={props.keepFullHistory}
-                        onToggleKeepFullHistory={props.onToggleKeepFullHistory}
-                      />
-                    </ApprovalSendContext>
-                  </AwaitingUserContext>
+                  <ApprovalSendContext value={sendState}>
+                    <ComposerFooterPrimaryActions
+                      // Stop state belongs to one thread; the composer stays mounted across threads.
+                      key={`${environmentId}:${activeThreadId ?? "new"}`}
+                      canOperateThread={canOperateThread}
+                      isRunning={
+                        (phase === "running" || phase === "connecting") && !draftRunsLocally
+                      }
+                      canInterrupt={canInterrupt}
+                      runId={activeThread?.runtime?.activeRunId ?? null}
+                      followUpBehavior={followUpBehavior}
+                      canSteer={canSteer}
+                      alternateShortcutLabel={alternateSendShortcutLabel}
+                      showPlanFollowUpPrompt={
+                        pendingUserInputs.length === 0 && showPlanFollowUpPrompt
+                      }
+                      planFanOut={
+                        fanOutLineup === null
+                          ? null
+                          : {
+                              environmentId,
+                              projectId: activeProjectId,
+                              lineup: fanOutLineup,
+                              lead: selectedModelSelection,
+                            }
+                      }
+                      draftFansOutPlan={
+                        showPlanFollowUpPrompt &&
+                        fanOutLineup !== null &&
+                        startsPlanFanOut(prompt, composerDraft.replyTo)
+                      }
+                      promptHasText={promptHasText || composerDraft.replyTo !== null}
+                      stopShortcutLabel={stopShortcutLabel}
+                      isSendBusy={isSendBusy}
+                      isSendHeld={composerSendHeld}
+                      sendDisabledReason={sendDisabledReason}
+                      isEnvironmentUnavailable={
+                        environmentUnavailable !== null ||
+                        noProviderAvailable ||
+                        projectSelectionRequired
+                      }
+                      isPreparingWorktree={isPreparingWorktree}
+                      hasSendableContent={hasMessageToSend}
+                      canResume={showResumeAction}
+                      preserveComposerFocusOnPointerDown={isMobileViewport}
+                      isEditingQueuedMessage={isEditingQueuedMessage}
+                      onSubmitMessage={handleSubmitMessageStable}
+                      onResume={onResume}
+                      onInterrupt={handleInterruptPrimaryActionStable}
+                      onFanOutPlan={fanOutPlanStable}
+                      stopRef={footerStopRef}
+                      compactBeforeSendTokens={props.resumeCompactionTokens}
+                      hideCompactToggle={false}
+                      keepFullHistory={props.keepFullHistory}
+                      onToggleKeepFullHistory={props.onToggleKeepFullHistory}
+                    />
+                  </ApprovalSendContext>
                 </div>
               </div>
             )}

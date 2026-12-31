@@ -49,11 +49,11 @@ without replaying its transitions.
 
 ## Custom themes
 
-An imported VS Code theme supplies syntax colors for the code viewer.
+On web and desktop, choose **Add theme** to search Open VSX and install VS Code themes or import
+a 456code or VS Code `.json` file. VS Code themes also supply syntax colors for the code viewer.
 
-On web and desktop, choose **Create theme** to adjust a palette, or import a 456code or VS Code
-theme. The theme editor's color picker lets you select an area of the app to find the color to
-change. Export your theme as JSON to share it.
+Choose **Create theme** to adjust a palette. The theme editor's color picker lets you select an
+area of the app to find the color to change. Export your theme as JSON to share it.
 
 ### Custom CSS
 
@@ -68,7 +68,7 @@ to another site. For a full-size image, use a [background image](#background-ima
 Class names in the app change between releases. For rules that keep working, target `data-slot`
 and other `data-` attributes, such as `[data-chat-header]` or `[data-slot="button"]`.
 
-If a rule hides something you need, run `t3 theme set t3-chat` on the server to switch to a
+If a rule hides something you need, run `t3 theme set grove` on the server to switch to a
 built-in theme, or press **Cmd+Option+A** on macOS or **Ctrl+Alt+A** on Windows/Linux to pick
 another theme.
 

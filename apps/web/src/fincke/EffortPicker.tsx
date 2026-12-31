@@ -248,7 +248,7 @@ export const EffortPicker = memo(function EffortPicker(
                   className={cn(
                     isCodexStyle
                       ? "min-w-0 max-w-40 shrink justify-start overflow-hidden whitespace-nowrap sm:max-w-48"
-                      : "shrink-0 whitespace-nowrap",
+                      : "max-w-full shrink-0 whitespace-nowrap",
                     triggerClassName,
                   )}
                 />

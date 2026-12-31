@@ -238,7 +238,7 @@ import { copyActiveReference } from "../lib/copyThreadReference";
 import { subscribeSnapShotComposerFocus } from "../lib/desktopSnapShot";
 import { useMediaQuery } from "../hooks/useMediaQuery";
 import { FileMetadataThreadProvider } from "../hooks/FileMetadataThreadProvider";
-import { useRightPanelSheetLayout } from "../hooks/useRightPanelSheetLayout";
+import { useRightPanelLayout } from "../hooks/useRightPanelSheetLayout";
 import { PopoverCreateHandle } from "./ui/popover";
 import {
   selectThreadPanelOpen,
@@ -411,7 +411,10 @@ import {
   parseConsultationCommand,
 } from "@456code/client-runtime/consultation";
 import type { ConsultationPick } from "../fincke/ConsultationPicker";
+import { returnToChat, uncoverTerminalDrawer } from "../fincke/coveredChat";
+import { PanelBackButton } from "../fincke/PanelBackButton";
 import { crossCheckSourceModel, useCrossCheck } from "../fincke/useCrossCheck";
+import { WORKBENCH_PANEL_CLASS } from "../fincke/workbenchFrame";
 import { useSideChat } from "./chat/useSideChat";
 import { sideThreadComposer, sideThreadKindOf } from "@456code/client-runtime/side-thread";
 import { useOpenSurfaceInMainView } from "../hooks/useOpenSurfaceInMainView";
@@ -993,11 +996,12 @@ export default function ChatView(props: ChatViewProps) {
     view.addEventListener("dragend", clearWorkspaceFileDrag);
     return () => view.removeEventListener("dragend", clearWorkspaceFileDrag);
   }, [isWorkspaceFileDragActive, view]);
-  const prefersPlanSidebarSheet = useRightPanelSheetLayout();
   const isMobileViewport = useMediaQuery("max-sm");
   // Focusing the composer without a tap raises the on-screen keyboard on touch devices.
   const isCoarsePointer = useMediaQuery({ pointer: "coarse" });
   const [workspaceLayoutElement, setWorkspaceLayoutElement] = useState<HTMLDivElement | null>(null);
+  // An embedded side chat sits inside the panel, so its row says nothing about the panel.
+  const rightPanelLayout = useRightPanelLayout(embedded ? null : workspaceLayoutElement);
   const threadPanelPopoverAnchorRef = useRef<HTMLElement | null>(null);
   const [terminalUiLaunchContext, setTerminalUiLaunchContext] =
     useState<TerminalLaunchContext | null>(null);
@@ -1322,7 +1326,8 @@ export default function ChatView(props: ChatViewProps) {
   const rightPanelState = poppedOut
     ? withoutConversationSurfaces(storedRightPanelState)
     : storedRightPanelState;
-  const shouldUsePlanSidebarSheet = prefersPlanSidebarSheet && rightPanelState.maximized !== true;
+  const shouldUsePlanSidebarSheet =
+    rightPanelLayout === "sheet" && rightPanelState.maximized !== true;
   const activeRightPanelSurface = rightPanelState.isOpen
     ? (rightPanelState.surfaces.find((surface) => surface.id === rightPanelState.activeSurfaceId) ??
       null)
@@ -1368,10 +1373,11 @@ export default function ChatView(props: ChatViewProps) {
     activePreviewMiniPlayer?.source ?? null,
     renderedRightPanelSurface,
   );
-  const canMaximizeRightPanel = rightPanelOpen;
+  const canMaximizeRightPanel = rightPanelOpen && rightPanelLayout !== "over";
   // An embedded side chat has no panel; a stale maximized flag would hide its own column.
-  const rightPanelMaximized =
-    !embedded && canMaximizeRightPanel && rightPanelState.maximized === true;
+  const rightPanelMaximized = !embedded && rightPanelOpen && rightPanelState.maximized === true;
+  const rightPanelOver = !embedded && rightPanelOpen && rightPanelLayout === "over";
+  const rightPanelCoversChat = rightPanelMaximized || rightPanelOver;
   const inlineRightPanelOwnsTitleBar = rightPanelOpen && !shouldUsePlanSidebarSheet;
   const [threadPanelPopoverHandle] = useState(PopoverCreateHandle);
   const [chatCanvasStore] = useState(createChatCanvasStore);
@@ -2396,6 +2402,11 @@ export default function ChatView(props: ChatViewProps) {
     gitCwd,
     setTerminalUiLaunchContext,
     setThreadError,
+    uncoverDrawer: () =>
+      uncoverTerminalDrawer(activeThreadRef, activeRightPanelSurface, {
+        over: rightPanelOver || (rightPanelOpen && shouldUsePlanSidebarSheet),
+        maximized: rightPanelMaximized,
+      }),
   });
   const {
     saveProjectScript: saveProjectScriptStable,
@@ -2558,7 +2569,11 @@ export default function ChatView(props: ChatViewProps) {
       : null);
   useProactivePanels({
     threadRef: isServerThread && !embedded ? activeThreadRef : null,
-    enabled: settings.proactivePanelsEnabled && !shouldUsePlanSidebarSheet && !embedded,
+    enabled:
+      settings.proactivePanelsEnabled &&
+      !shouldUsePlanSidebarSheet &&
+      rightPanelLayout !== "over" &&
+      !embedded,
     poppedOut,
     settingsHydrated: clientSettingsHydrated,
     threadDetailLoading,
@@ -2579,13 +2594,14 @@ export default function ChatView(props: ChatViewProps) {
     hasActiveSubagents,
     onDiffPanelOpen,
   });
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- consumes a pending maximize request from the right panel store once the panel can maximize
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- consumes a pending maximize request from the right panel store once the panel is open; over the chat it already fills the row, so the request is dropped there
   useEffect(() => {
-    if (!canMaximizeRightPanel) return;
-    if (useRightPanelStore.getState().consumeMaximizeRequest(routeThreadRef)) {
+    if (!rightPanelOpen) return;
+    const requested = useRightPanelStore.getState().consumeMaximizeRequest(routeThreadRef);
+    if (requested && canMaximizeRightPanel) {
       useRightPanelStore.getState().setMaximized(routeThreadRef, true);
     }
-  }, [canMaximizeRightPanel, routeThreadRef]);
+  }, [rightPanelOpen, canMaximizeRightPanel, routeThreadRef]);
   const {
     closeSurface: closeRightPanelSurface,
     closeSelectedSurfaces: closeSelectedRightPanelSurfaces,
@@ -3416,6 +3432,19 @@ export default function ChatView(props: ChatViewProps) {
     if (activeRightPanelSurface) closeRightPanelSurface(activeRightPanelSurface);
   });
 
+  const approvalWaiting = pendingApprovals.some(
+    (approval) => !heldApprovalRequestIds.has(approval.requestId),
+  );
+  const questionWaiting = pendingUserInputs.length > 0;
+  const backToChatStable = useStableCallback(() =>
+    returnToChat({
+      threadRef: activeThreadRef,
+      fitsBeside: rightPanelLayout === "beside",
+      requestWaiting: approvalWaiting || questionWaiting,
+      closePanel: closePreviewPanelStable,
+      view,
+    }),
+  );
   const findStepRef = useChatShortcuts({
     enabled: activeThreadId !== null && !backgroundThread,
     embedded,
@@ -3431,6 +3460,7 @@ export default function ChatView(props: ChatViewProps) {
       if (activeThreadKey !== null) closeThreadFindIn(activeThreadKey);
       focusComposerStable();
     },
+    closeCoveringPanel: rightPanelOver ? backToChatStable : undefined,
     commands: {
       ...terminalShortcuts,
       ...rightPanelShortcuts,
@@ -3540,11 +3570,6 @@ export default function ChatView(props: ChatViewProps) {
   // An embedded thread's commands run in its host's terminal, which is the host's checkout.
   const runsOutsideHostCheckout =
     embedded && (activeThread?.worktreePath ?? null) !== panelHostWorktreePath;
-  // A maximized panel covers the terminal drawer the command runs in.
-  const runSideChatShellCommandStable = useStableCallback((command: string) => {
-    if (activeThreadRef) useRightPanelStore.getState().setMaximized(activeThreadRef, false);
-    runShellCommandStable(command);
-  });
   // Main-thread surfaces show this reason; `/side` sent anyway gets it as a toast.
   const sideChatDisabledReason =
     activeThread?.lineage.sideChat === true
@@ -4137,7 +4162,7 @@ export default function ChatView(props: ChatViewProps) {
   const sideChatParentPanel = {
     hostRef: scopeThreadRef(environmentId, threadId),
     openToolDiff: onOpenToolDiffStable,
-    runShellCommand: runSideChatShellCommandStable,
+    runShellCommand: runShellCommandStable,
   };
 
   if (!activeThread) {
@@ -4232,10 +4257,11 @@ export default function ChatView(props: ChatViewProps) {
   const threadPanelHeaderControl = <ThreadPanelHeaderControl {...panelToggleControlProps} />;
   const panelLayoutControls = (
     <WorkspaceTitlebarControls
-      showMaximizeControl={!shouldUsePlanSidebarSheet}
+      atRowRoot={rightPanelControlsAtRoot}
+      showMaximizeControl={!shouldUsePlanSidebarSheet && rightPanelLayout !== "over"}
       rightPanelOpen={rightPanelOpen}
       animationsActive={panelAnimationsActive}
-      maximized={rightPanelMaximized}
+      maximized={rightPanelCoversChat}
       onToggleMaximized={toggleRightPanelMaximizedStable}
       maximizeShortcutLabel={rightPanelMaximizeShortcutLabel}
     >
@@ -4261,7 +4287,10 @@ export default function ChatView(props: ChatViewProps) {
   const content = (
     <div
       ref={setWorkspaceLayoutElement}
-      className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden bg-background"
+      className={cn(
+        "relative flex min-h-0 min-w-0 flex-1 overflow-hidden bg-background",
+        !embedded && "md:bg-transparent",
+      )}
     >
       {embedded ? null : (
         <DeviceSetupDialogHost threadKey={activeThreadKey} threadRef={activeThreadRef} />
@@ -4269,17 +4298,21 @@ export default function ChatView(props: ChatViewProps) {
       {rightPanelControlsAtRoot && !embedded ? panelLayoutControls : null}
       <div
         className={cn(
-          "flex min-h-0 min-w-0 flex-col overflow-x-hidden",
-          rightPanelMaximized ? "w-0 flex-none" : "flex-1",
+          "flex min-h-0 min-w-0 flex-col overflow-x-hidden [--chat-path-row-height:0px] md:[--chat-path-row-height:max(30px,1.875rem)]",
+          rightPanelCoversChat ? "w-0 flex-none" : "flex-1",
+          !embedded && "bg-background",
+          !embedded && !rightPanelCoversChat && WORKBENCH_PANEL_CLASS,
         )}
-        data-chat-column-maximized-away={rightPanelMaximized ? "true" : "false"}
+        data-chat-column-maximized-away={rightPanelCoversChat ? "true" : "false"}
         data-chat-column
         style={
           {
-            "--chat-header-height": embedded ? "0px" : "var(--workspace-topbar-height)",
+            "--chat-header-height": embedded
+              ? "0px"
+              : "calc(var(--workspace-topbar-height) + var(--chat-path-row-height))",
           } as CSSProperties
         }
-        inert={rightPanelMaximized}
+        inert={rightPanelCoversChat}
         onMouseUp={preventMiddleClickPasteOutsideEditable}
       >
         {embedded ? null : (
@@ -4287,27 +4320,33 @@ export default function ChatView(props: ChatViewProps) {
             ref={threadPanelPopoverAnchorRef}
             data-chat-header
             className={cn(
-              "relative bg-background [[data-panel-animations=true]_&]:motion-safe:transition-[padding-left] [[data-panel-animations=true]_&]:motion-safe:duration-(--panel-animation-duration) [[data-panel-animations=true]_&]:motion-safe:ease-out",
-              isElectron
-                ? cn(
-                    "drag-region flex h-[var(--workspace-topbar-height)] min-h-[var(--workspace-topbar-height)] shrink-0 items-center px-3 sm:px-5",
-                    reserveTitleBarControlInset &&
-                      !inlineRightPanelOwnsTitleBar &&
-                      "wco:pr-(--workspace-native-controls-inset)",
-                  )
-                : "flex h-[var(--workspace-topbar-height)] min-h-[var(--workspace-topbar-height)] shrink-0 items-center pl-(--workspace-gutter-start) pr-(--workspace-gutter-end)",
+              "relative h-(--chat-header-height) shrink-0 bg-background! max-md:pl-(--workspace-gutter-start) md:pl-0! [[data-panel-animations=true]_&]:motion-safe:transition-[padding-left] [[data-panel-animations=true]_&]:motion-safe:duration-(--panel-animation-duration) [[data-panel-animations=true]_&]:motion-safe:ease-out",
+              isElectron && "drag-region",
+              isElectron &&
+                reserveTitleBarControlInset &&
+                !inlineRightPanelOwnsTitleBar &&
+                "wco:pr-(--workspace-native-controls-inset)",
               COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS,
             )}
           >
-            {isElectron && rightPanelControlsAtRoot ? (
-              <span
-                aria-hidden
-                className="pointer-events-none fixed top-[var(--workspace-controls-top)] right-[var(--workspace-controls-right)] h-[var(--workspace-topbar-height)] w-28 [-webkit-app-region:no-drag]"
-              />
-            ) : null}
             {!rightPanelControlsAtRoot && !rightPanelControlsInPanel ? panelLayoutControls : null}
             {inlineRightPanelOwnsTitleBar ? threadPanelHeaderControl : null}
             <ChatHeader
+              activeThreadShell={activeThreadShell}
+              provider={
+                isServerThread
+                  ? (providerInstanceEntries.find(
+                      (entry) =>
+                        entry.instanceId ===
+                        (activeThreadShell?.runtime?.providerInstanceId ??
+                          activeThread.modelSelection.instanceId),
+                    ) ?? null)
+                  : (selectedProviderEntry ?? null)
+              }
+              gitStatusCwd={gitStatusCwd}
+              envMode={envMode}
+              activeWorktreePath={activeWorktreePath}
+              activeThreadBranch={activeThreadBranch}
               activeThreadEnvironmentId={activeThread.environmentId}
               activeThreadId={activeThread.id}
               isServerThread={isServerThread}
@@ -4655,7 +4694,6 @@ export default function ChatView(props: ChatViewProps) {
                                 phase={phase}
                                 canSteer={canSteer}
                                 sendQueuesBehindSetup={sendQueuesBehindSetup}
-                                waitingFor={waitingFor}
                                 canInterrupt={canInterruptRunningThread}
                                 isSendBusy={
                                   (isSendBusy && !sendQueuesBehindSetup) ||
@@ -5111,7 +5149,16 @@ export default function ChatView(props: ChatViewProps) {
           open={rightPanelOpen}
           keybindings={keybindings}
           getShortcutContext={getShortcutContextStable}
-          maximized={rightPanelMaximized}
+          maximized={rightPanelCoversChat}
+          leadingControl={
+            rightPanelCoversChat && rightPanelLayout !== "sheet" ? (
+              <PanelBackButton
+                approvalWaiting={approvalWaiting}
+                questionWaiting={questionWaiting}
+                onBack={backToChatStable}
+              />
+            ) : null
+          }
           layoutControls={
             rightPanelOpen ? (
               <div className="mr-px flex items-center gap-1">

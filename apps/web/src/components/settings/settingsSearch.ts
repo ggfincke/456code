@@ -418,9 +418,11 @@ const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "environment-identification",
-    title: msg("Environment identification"),
+    title: msg("Header artwork"),
     to: "/settings/appearance",
-    searchTerms: [msg("dev nightly latest channel artwork pill label hide none")],
+    searchTerms: [
+      msg("environment identification wave sidebar send button dev nightly version pill hide none"),
+    ],
   },
   {
     id: "interface-font",

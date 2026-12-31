@@ -21,12 +21,6 @@ import { childThreadInputsTitle } from "@456code/client-runtime/state/threads";
 import { isFanOutHoldTask } from "@456code/shared/orchestrationV2PendingBackgroundWork";
 import { mSource, msg, T, Var } from "gt-react";
 import {
-  FinckeBackgroundWorkIcon,
-  FinckeBackgroundWorkStopIcon,
-  FinckeBackgroundWorkTitle,
-} from "~/fincke/BackgroundWorkBanner";
-
-import {
   CircleStopIcon,
   GitBranchIcon,
   MessageCircleIcon,
@@ -283,22 +277,15 @@ function backgroundWorkNowItem(
     icon: forUser ? (
       <UserExclamationIcon className="text-info-foreground" />
     ) : (
-      <>
-        <span
-          className={cn(
-            "size-1.5 rounded-full",
-            presentation.waiting ? "bg-foreground" : "bg-muted-foreground",
-          )}
-          aria-hidden="true"
-        />
-        <FinckeBackgroundWorkIcon presentation={presentation} />
-      </>
+      <span
+        className={cn(
+          "size-1.5 rounded-full",
+          presentation.waiting ? "bg-foreground" : "bg-muted-foreground",
+        )}
+        aria-hidden="true"
+      />
     ),
-    title: forUser ? (
-      <T>Waiting on you</T>
-    ) : (
-      <FinckeBackgroundWorkTitle presentation={presentation} />
-    ),
+    title: forUser ? <T>Waiting on you</T> : presentation.title,
     description: forUser
       ? descriptionItems.map((item, index) => (
           <Fragment key={item.taskId}>
@@ -347,7 +334,6 @@ function backgroundWorkNowItem(
         />
         {input.showStop ? (
           <InlineButton disabled={input.stopDisabled} onClick={() => void input.onStop()}>
-            <FinckeBackgroundWorkStopIcon />
             {input.stopping ? (
               <T>Stopping...</T>
             ) : (

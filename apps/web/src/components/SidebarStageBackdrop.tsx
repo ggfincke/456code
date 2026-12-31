@@ -1,9 +1,8 @@
 // apps/web/src/components/SidebarStageBackdrop.tsx
 // renders stage artwork and environment identification
 import { useAtomValue } from "@effect/atom-react";
-import type { EnvironmentIdentificationMode } from "@456code/contracts/settings";
 import { useId } from "react";
-import { FinckeWaveArt } from "../fincke/FinckeWaveArt";
+import { FinckeWaveBackdrop, FinckeWaveButtonArt } from "../fincke/FinckeWaveArt";
 
 import { APP_STAGE_LABEL } from "../branding";
 import { resolveServerBackedAppStageLabel } from "../branding.logic";
@@ -13,19 +12,6 @@ export type SidebarStageBackdropVariant = "nightly" | "dev" | "fincke";
 export type EnvironmentIdentificationPillLabel = "Dev" | "Nightly";
 
 const STAGE_BACKDROP_VIEW_BOX = "0 0 8192 96";
-
-export function resolveSidebarStageBackdropVariant(
-  stageLabel: string,
-  mode: EnvironmentIdentificationMode = "artwork",
-): SidebarStageBackdropVariant | null {
-  if (mode === "nightly-artwork") return "nightly";
-  if (mode === "dev-artwork") return "dev";
-  if (mode !== "artwork") return null;
-  const normalized = stageLabel.trim().toLowerCase();
-  if (normalized === "nightly") return "nightly";
-  if (normalized === "dev") return "dev";
-  return null;
-}
 
 export function resolveEnvironmentIdentificationPillLabel(
   stageLabel: string,
@@ -55,10 +41,11 @@ export function getSidebarStageBackdropVariant(enabled = true): SidebarStageBack
 }
 
 export function SidebarStageBackdrop({ variant }: { variant: SidebarStageBackdropVariant }) {
+  if (variant === "fincke") return <FinckeWaveBackdrop />;
   return (
     <div
       aria-hidden
-      className={`sidebar-stage-backdrop${variant === "fincke" ? " fincke-wave-backdrop" : ""} pointer-events-none absolute inset-x-0 top-0 z-0 h-20 select-none overflow-hidden`}
+      className="sidebar-stage-backdrop pointer-events-none absolute inset-x-0 top-0 z-0 h-20 select-none overflow-hidden"
     >
       <StageBackdropArt variant={variant} />
     </div>
@@ -66,18 +53,12 @@ export function SidebarStageBackdrop({ variant }: { variant: SidebarStageBackdro
 }
 
 function StageBackdropArt({ variant }: { variant: SidebarStageBackdropVariant }) {
-  return variant === "fincke" ? (
-    <FinckeWaveArt />
-  ) : variant === "nightly" ? (
-    <NightlySkyArt />
-  ) : (
-    <DevBlueprintArt />
-  );
+  return variant === "nightly" ? <NightlySkyArt /> : <DevBlueprintArt />;
 }
 
 export function StageBackdropButtonArt({ variant }: { variant: SidebarStageBackdropVariant }) {
   return variant === "fincke" ? (
-    <FinckeWaveArt compact />
+    <FinckeWaveButtonArt />
   ) : variant === "nightly" ? (
     <NightlySkyArt compact />
   ) : (

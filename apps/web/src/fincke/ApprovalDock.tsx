@@ -109,6 +109,7 @@ function ApprovalCard(
       role="group"
       aria-label={title}
       tabIndex={-1}
+      data-approval-card
       data-chat-composer-collapsed-controls="true"
       // The ring is drawn on the banner's edge, above the part the composer covers.
       className={cn(
