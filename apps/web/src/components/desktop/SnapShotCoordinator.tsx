@@ -1,14 +1,14 @@
-import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import { thrownErrorMessage } from "@456code/client-runtime/errors";
 import {
   PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
   PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
-} from "@t3tools/contracts/chatAttachment";
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+} from "@456code/contracts/chatAttachment";
+import type { ScopedThreadRef } from "@456code/contracts/environment";
 import type {
   DesktopBridge,
   DesktopPendingSnapShot,
   DesktopSnapShotEvent,
-} from "@t3tools/contracts/ipc";
+} from "@456code/contracts/ipc";
 import { getMessages, useMessages, msg } from "gt-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
@@ -24,12 +24,12 @@ import {
   readLastUsedProjectKey,
   useHandleNewThread,
 } from "../../hooks/useHandleNewThread";
-import { scopedProjectKey } from "@t3tools/client-runtime/environment";
+import { scopedProjectKey } from "@456code/client-runtime/environment";
 import {
   type AttachmentAddition,
   beginAttachmentAddition,
   endAttachmentAddition,
-} from "@t3tools/client-runtime/state/attachments";
+} from "@456code/client-runtime/state/attachments";
 import { writeLocalStorageValue } from "../../hooks/useLocalStorage";
 import { useThreadRouteTarget } from "../../hooks/useThreadRouteTarget";
 import type { ThreadRouteTarget } from "../../threadRoutes";

@@ -1,6 +1,6 @@
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import { buildRemoteOpenUrl, type EditorId } from "@t3tools/contracts/editor";
-import type { ResolvedKeybindingsConfig } from "@t3tools/contracts/keybindings";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
+import { buildRemoteOpenUrl, type EditorId } from "@456code/contracts/editor";
+import type { ResolvedKeybindingsConfig } from "@456code/contracts/keybindings";
 import { useMessages, msg } from "gt-react";
 import { useEffect } from "react";
 

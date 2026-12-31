@@ -1,16 +1,16 @@
-import { copilotClient } from "@t3tools/provider-copilot/client";
-import { isProviderDriverKind, ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import { copilotClient } from "@456code/provider-copilot/client";
+import { isProviderDriverKind, ProviderDriverKind } from "@456code/contracts/providerInstance";
 import {
   AntigravitySettings,
   ClaudeSettings,
   CodexSettings,
   CoralSettings,
-} from "@t3tools/contracts/settings";
-import { acpRegistryClient } from "@t3tools/provider-acp-registry/client";
-import { makeProviderClientRegistry, type ProviderIcon } from "@t3tools/provider-core/client";
-import { modelShortName } from "@t3tools/provider-core/modelShortName";
-import { museClient } from "@t3tools/provider-muse/client";
-import { openCodeClient } from "@t3tools/provider-opencode/client";
+} from "@456code/contracts/settings";
+import { acpRegistryClient } from "@456code/provider-acp-registry/client";
+import { makeProviderClientRegistry, type ProviderIcon } from "@456code/provider-core/client";
+import { modelShortName } from "@456code/provider-core/modelShortName";
+import { museClient } from "@456code/provider-muse/client";
+import { openCodeClient } from "@456code/provider-opencode/client";
 
 export const xaiIcon: ProviderIcon = {
   viewBox: "0 0 24 24",

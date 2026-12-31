@@ -1,13 +1,13 @@
 import { useAtomValue } from "@effect/atom-react";
-import { parseScopedThreadKey } from "@t3tools/client-runtime/environment";
-import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
-import { sessionDeniesScope } from "@t3tools/client-runtime/state/session";
-import { threadRuntimeIsActive } from "@t3tools/client-runtime/state/shell";
-import { deriveThreadStructureRuntime } from "@t3tools/client-runtime/state/thread-execution";
-import { threadHasCaughtUpTo } from "@t3tools/client-runtime/state/threads";
-import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
-import { CommandId, MessageId } from "@t3tools/contracts/baseSchemas";
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import { parseScopedThreadKey } from "@456code/client-runtime/environment";
+import { errorDisplayMessage } from "@456code/client-runtime/errors";
+import { sessionDeniesScope } from "@456code/client-runtime/state/session";
+import { threadRuntimeIsActive } from "@456code/client-runtime/state/shell";
+import { deriveThreadStructureRuntime } from "@456code/client-runtime/state/thread-execution";
+import { threadHasCaughtUpTo } from "@456code/client-runtime/state/threads";
+import { AuthOrchestrationOperateScope } from "@456code/contracts/auth";
+import { CommandId, MessageId } from "@456code/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@456code/contracts/environment";
 import * as Atom from "effect/reactivity/Atom";
 import { getMessages, msg, useMessages } from "gt-react-native";
 

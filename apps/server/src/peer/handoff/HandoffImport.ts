@@ -1,10 +1,10 @@
-import type { ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ProjectId, ThreadId } from "@456code/contracts/baseSchemas";
 import {
   OrchestratorMcpFailure,
   type OrchestratorMcpThreadImportInput,
-} from "@t3tools/contracts/orchestratorMcp";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
+} from "@456code/contracts/orchestratorMcp";
+import * as HostProcess from "@456code/shared/HostProcess";
+import { resolveProjectSettings } from "@456code/shared/projectSettings";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";

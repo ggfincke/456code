@@ -1,17 +1,17 @@
 // packages/client-runtime/src/linkRequest.ts
 // derives direct host choices and authorized machine-link answers
-import { isLocalLoopbackHost } from "@t3tools/shared/hostClassification";
+import { isLocalLoopbackHost } from "@456code/shared/hostClassification";
 import { errorDisplayMessage } from "./errors/translatable.ts";
-import type { AuthMcpClientAccess } from "@t3tools/contracts/auth";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { EnvironmentMachineKind } from "@t3tools/contracts/environment";
-import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
+import type { AuthMcpClientAccess } from "@456code/contracts/auth";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
+import type { EnvironmentMachineKind } from "@456code/contracts/environment";
+import type { OrchestrationV2TurnItem } from "@456code/contracts/orchestrationV2";
 import type {
   PeerLinkRequestAnswerInput,
   PeerLinkName,
   PeerLinkSummary,
-} from "@t3tools/contracts/peerLink";
-import { resolveEnvironmentMachineKind, type ServerConfig } from "@t3tools/contracts/server";
+} from "@456code/contracts/peerLink";
+import { resolveEnvironmentMachineKind, type ServerConfig } from "@456code/contracts/server";
 
 import {
   connectionErrorText,

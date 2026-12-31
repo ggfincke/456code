@@ -1,6 +1,6 @@
 // apps/web/src/fincke/CodeThemeSetting.tsx
 // appearance row for picking the dark syntax colors of code views, diffs & chat code blocks
-import { DEFAULT_UNIFIED_SETTINGS, type CodeTheme } from "@t3tools/contracts/settings";
+import { DEFAULT_UNIFIED_SETTINGS, type CodeTheme } from "@456code/contracts/settings";
 
 import { SettingResetButton, SettingsRow } from "../components/settings/settingsLayout";
 import { useSearchableSetting } from "../components/settings/settingsSearch";

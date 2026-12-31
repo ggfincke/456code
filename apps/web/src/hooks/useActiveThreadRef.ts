@@ -1,6 +1,6 @@
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import { scopeThreadRef } from "@456code/client-runtime/environment";
+import type { EnvironmentId, ThreadId } from "@456code/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@456code/contracts/environment";
 import { useState } from "react";
 
 function toThreadRef(

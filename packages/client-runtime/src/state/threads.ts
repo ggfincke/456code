@@ -1,7 +1,7 @@
 import type {
   EnvironmentId as EnvironmentIdType,
   ThreadId as ThreadIdType,
-} from "@t3tools/contracts/baseSchemas";
+} from "@456code/contracts/baseSchemas";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 import * as Atom from "effect/reactivity/Atom";

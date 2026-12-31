@@ -1,7 +1,7 @@
 import {
   countThreadSearchOccurrences,
   findThreadSearchOccurrences,
-} from "@t3tools/shared/threadSearch";
+} from "@456code/shared/threadSearch";
 import { useGT } from "gt-react";
 import { ChevronDownIcon, ChevronUpIcon, XIcon } from "lucide-react";
 import {

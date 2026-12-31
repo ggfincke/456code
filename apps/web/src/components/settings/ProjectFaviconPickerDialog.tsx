@@ -1,8 +1,8 @@
-import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import { thrownErrorMessage } from "@456code/client-runtime/errors";
 
 import { useAtomValue } from "@effect/atom-react";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import { isWindowsAbsolutePath } from "@t3tools/shared/path";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
+import { isWindowsAbsolutePath } from "@456code/shared/path";
 import { msg, useGT, useMessages } from "gt-react";
 import { useState } from "react";
 

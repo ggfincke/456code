@@ -4,13 +4,13 @@ import {
   ProviderTurnId,
   RunId,
   ThreadId,
-} from "@t3tools/contracts/baseSchemas";
+} from "@456code/contracts/baseSchemas";
 import type {
   OrchestrationV2ProviderThread,
   OrchestrationV2ProviderTurn,
-} from "@t3tools/contracts/orchestrationV2";
-import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import type { CoralSessionInsights } from "@t3tools/contracts/providerRuntime";
+} from "@456code/contracts/orchestrationV2";
+import { ProviderDriverKind, ProviderInstanceId } from "@456code/contracts/providerInstance";
+import type { CoralSessionInsights } from "@456code/contracts/providerRuntime";
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 

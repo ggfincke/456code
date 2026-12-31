@@ -1,5 +1,5 @@
-import { GitCommandError } from "@t3tools/contracts/git";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import { GitCommandError } from "@456code/contracts/git";
+import * as HostProcess from "@456code/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";

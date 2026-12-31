@@ -1,5 +1,5 @@
-import type { ProviderApprovalPushHooks } from "@t3tools/contracts/providerPolicy";
-import type * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
+import type { ProviderApprovalPushHooks } from "@456code/contracts/providerPolicy";
+import type * as McpProviderSessions from "@456code/provider-core/server/McpProviderSessions";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";

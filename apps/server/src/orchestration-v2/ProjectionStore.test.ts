@@ -1,4 +1,4 @@
-import { type ThreadTokenUsageSnapshot } from "@t3tools/contracts/providerRuntime";
+import { type ThreadTokenUsageSnapshot } from "@456code/contracts/providerRuntime";
 import * as NodeSqlite from "node:sqlite";
 
 import { assert, it, vi } from "@effect/vitest";
@@ -23,8 +23,8 @@ import {
   RunId,
   ThreadId,
   TurnItemId,
-} from "@t3tools/contracts/baseSchemas";
-import { type ModelSelection } from "@t3tools/contracts/modelSelection";
+} from "@456code/contracts/baseSchemas";
+import { type ModelSelection } from "@456code/contracts/modelSelection";
 import {
   type OrchestrationV2ProviderTurn,
   type OrchestrationV2DelegatedFrom,
@@ -33,8 +33,8 @@ import {
   type OrchestrationV2ThreadHistoryPage,
   type OrchestrationV2ThreadShellSnapshot,
   isLiveSubagentShell,
-} from "@t3tools/contracts/orchestrationV2";
-import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+} from "@456code/contracts/orchestrationV2";
+import { ProviderDriverKind, ProviderInstanceId } from "@456code/contracts/providerInstance";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as DateTime from "effect/DateTime";
@@ -49,8 +49,8 @@ import * as Schema from "effect/Schema";
 import * as Tracer from "effect/Tracer";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Statement from "effect/sql/Statement";
-import { historicalMessage, limitCommandOutput } from "@t3tools/provider-core/server/handoffBudget";
-import { MCP_APP_OUTPUT_KEY } from "@t3tools/shared/mcpApp";
+import { historicalMessage, limitCommandOutput } from "@456code/provider-core/server/handoffBudget";
+import { MCP_APP_OUTPUT_KEY } from "@456code/shared/mcpApp";
 
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
@@ -8624,7 +8624,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
   );
 
   it.effect.each([
-    ["T3 Code's idle compaction", "agent", "server", undefined, true, "/compact"],
+    ["456code's idle compaction", "agent", "server", undefined, true, "/compact"],
     ["compacting on return", "user", "web", "onReturn", true, "/compact"],
     ["a typed /compact", "user", "mobile", undefined, false, "/compact"],
   ] as const)(

@@ -1,10 +1,10 @@
 import type {
   BrowserImportSourceId,
   BrowserImportSourceProfile,
-} from "@t3tools/contracts/browserImport";
-import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import { directoryCandidateNames } from "@t3tools/shared/directoryEntries";
+} from "@456code/contracts/browserImport";
+import * as NodeSqliteClient from "@456code/shared/nodeSqliteClient";
+import * as HostProcess from "@456code/shared/HostProcess";
+import { directoryCandidateNames } from "@456code/shared/directoryEntries";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";

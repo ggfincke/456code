@@ -1,5 +1,5 @@
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import { WS_METHODS } from "@t3tools/contracts/rpc";
+import type { EnvironmentId, ThreadId } from "@456code/contracts/baseSchemas";
+import { WS_METHODS } from "@456code/contracts/rpc";
 import {
   chunkTerminalWrite,
   DEFAULT_MAX_TERMINAL_BUFFER_BYTES,
@@ -11,7 +11,7 @@ import {
   type TerminalResizeInput,
   type TerminalSummary,
   type TerminalWriteInput,
-} from "@t3tools/contracts/terminal";
+} from "@456code/contracts/terminal";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";

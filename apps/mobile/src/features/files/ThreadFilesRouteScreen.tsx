@@ -1,7 +1,7 @@
-import { formatFilePathForClipboard } from "@t3tools/client-runtime/media-actions";
-import { projectEntryPath, projectPanelPath } from "@t3tools/client-runtime/project-entry-path";
-import { resolvePathLinkTarget } from "@t3tools/shared/fileLinks";
-import { resolveFilesystemReadAccess } from "@t3tools/client-runtime/state/filesystem";
+import { formatFilePathForClipboard } from "@456code/client-runtime/media-actions";
+import { projectEntryPath, projectPanelPath } from "@456code/client-runtime/project-entry-path";
+import { resolvePathLinkTarget } from "@456code/shared/fileLinks";
+import { resolveFilesystemReadAccess } from "@456code/client-runtime/state/filesystem";
 import { environmentSession } from "../../state/session";
 import {
   StackActions,
@@ -15,23 +15,23 @@ import { Platform, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { useAtomValue } from "@effect/atom-react";
-import type { AssetResource } from "@t3tools/contracts/assets";
-import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import { ProjectReadFileError, type ProjectReadFileResult } from "@t3tools/contracts/project";
+import type { AssetResource } from "@456code/contracts/assets";
+import { EnvironmentId, ThreadId } from "@456code/contracts/baseSchemas";
+import { ProjectReadFileError, type ProjectReadFileResult } from "@456code/contracts/project";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
-import { FILE_COMMENT_SECTION_TITLE } from "@t3tools/shared/reviewCommentFormat";
-import { videoMimeType } from "@t3tools/shared/video";
+import { FILE_COMMENT_SECTION_TITLE } from "@456code/shared/reviewCommentFormat";
+import { videoMimeType } from "@456code/shared/video";
 import {
   filePreviewKind,
   isWorkspaceBrowserPreviewPath,
   isWorkspaceImagePreviewPath,
   mediaMimeTypeFromExtension,
-} from "@t3tools/shared/filePreview";
-import { mediaFileReference } from "@t3tools/client-runtime/media-reference";
+} from "@456code/shared/filePreview";
+import { mediaFileReference } from "@456code/client-runtime/media-reference";
 
 import { ScreenContent } from "../../components/ui/ScreenContent";
-import { filePreviewDelimiter, parseDelimitedPreview } from "@t3tools/shared/delimitedPreview";
+import { filePreviewDelimiter, parseDelimitedPreview } from "@456code/shared/delimitedPreview";
 import { DelimitedFilePreview } from "./DelimitedFilePreview";
 import { AudioFilePreview } from "./AudioFilePreview";
 import { EpubFilePreview } from "./EpubFilePreview";

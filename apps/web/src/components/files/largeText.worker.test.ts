@@ -1,4 +1,4 @@
-import { parseDelimitedPreview } from "@t3tools/shared/delimitedPreview";
+import { parseDelimitedPreview } from "@456code/shared/delimitedPreview";
 import { expect, it, vi } from "vite-plus/test";
 
 import {

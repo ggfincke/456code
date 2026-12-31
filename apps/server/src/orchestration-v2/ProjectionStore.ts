@@ -13,7 +13,7 @@ import {
   TurnItemId,
   NodeId,
   ProjectId,
-} from "@t3tools/contracts/baseSchemas";
+} from "@456code/contracts/baseSchemas";
 import {
   type OrchestrationV2LinkOrigin,
   isIntermediateCheckpointBaseline,
@@ -77,20 +77,20 @@ import {
   type OrchestrationV2DelegatedCompletionTaskDeliveryState,
   type OrchestrationV2ThreadForkSourcePoint,
   currentLinkLabel,
-} from "@t3tools/contracts/orchestrationV2";
-import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import { ProviderRequestKind } from "@t3tools/contracts/providerPolicy";
+} from "@456code/contracts/orchestrationV2";
+import { ProviderInstanceId } from "@456code/contracts/providerInstance";
+import { ProviderRequestKind } from "@456code/contracts/providerPolicy";
 
 import { applyThreadPullRequestLinkUpdate } from "../sourceControl/threadPullRequests.ts";
 import { projectTurnItemForWire } from "./WireProjection.ts";
 import * as Digest from "effect/crypto/Digest";
 import * as Stream from "effect/Stream";
-import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
-import { HANDOFF_COMMAND_OUTPUT_CHARS } from "@t3tools/provider-core/server/handoffBudget";
+import * as NodeSqliteClient from "@456code/shared/nodeSqliteClient";
+import { HANDOFF_COMMAND_OUTPUT_CHARS } from "@456code/provider-core/server/handoffBudget";
 import { makeThreadFind } from "./ThreadFind.ts";
 import { isSlashCommandMessage } from "./ContextHandoffDelivery.ts";
-import { unsentManualContinuationSource } from "@t3tools/shared/orchestrationV2ManualContinuation";
-import { truncatedCommandNotificationPrefix } from "@t3tools/shared/toolActivity";
+import { unsentManualContinuationSource } from "@456code/shared/orchestrationV2ManualContinuation";
+import { truncatedCommandNotificationPrefix } from "@456code/shared/toolActivity";
 import {
   latestRootProviderFailure,
   latestUnheldRun,
@@ -98,7 +98,7 @@ import {
   runRanAfter,
   threadErrorSummary,
   usageLimitRunPresentedAsLatest,
-} from "@t3tools/shared/orchestrationV2ThreadError";
+} from "@456code/shared/orchestrationV2ThreadError";
 import { threadPullRequestsOf } from "../sourceControl/threadPullRequests.ts";
 import {
   anchorsModelSwitch,
@@ -113,12 +113,12 @@ import {
   mergeCoralProviderThreadUpdate,
   withCoralTotals,
   withPreviousProviderTurnUsage,
-} from "@t3tools/shared/orchestrationV2Timeline";
+} from "@456code/shared/orchestrationV2Timeline";
 import {
   deriveBlockedOnThreadWait,
   derivePendingBackgroundWork,
   deriveRunningSubagentCount,
-} from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
+} from "@456code/shared/orchestrationV2PendingBackgroundWork";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -129,10 +129,10 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
 
-import { MCP_APP_OUTPUT_KEY } from "@t3tools/shared/mcpApp";
-import { htmlRenderFromToolItem, sentMessageFromToolItem } from "@t3tools/shared/toolOutput";
-import { normalizeProjectPathForComparison } from "@t3tools/shared/path";
-import { TURN_FOLD_CLASSIFICATION_TEXT_MAX_CHARS } from "@t3tools/shared/turnFoldReplies";
+import { MCP_APP_OUTPUT_KEY } from "@456code/shared/mcpApp";
+import { htmlRenderFromToolItem, sentMessageFromToolItem } from "@456code/shared/toolOutput";
+import { normalizeProjectPathForComparison } from "@456code/shared/path";
+import { TURN_FOLD_CLASSIFICATION_TEXT_MAX_CHARS } from "@456code/shared/turnFoldReplies";
 import { threadHtmlRenderAttachmentIds } from "../attachmentStore.ts";
 import { DELEGATED_TASK_MESSAGE_CONDITION } from "./delegatedTaskMessage.ts";
 import {
@@ -186,7 +186,7 @@ import {
   type ThreadHistoryPrefix,
   type TurnFoldCandidateRun,
 } from "./threadHistoryPaging.ts";
-import { routineSpan } from "@t3tools/shared/observability";
+import { routineSpan } from "@456code/shared/observability";
 
 export class ProjectionStoreApplyEventError extends Schema.TaggedError<ProjectionStoreApplyEventError>()(
   "ProjectionStoreApplyEventError",

@@ -1,9 +1,9 @@
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
 import {
   type HostPressure,
   HostPressureKind,
   hostPressureWarningKinds,
-} from "@t3tools/contracts/resourceTelemetry";
+} from "@456code/contracts/resourceTelemetry";
 import * as Schema from "effect/Schema";
 import { msg } from "gt-i18n";
 

@@ -1,20 +1,20 @@
 // apps/mobile/src/fincke/fanOutState.ts
 // a thread's live fan-out runs, and the actions its launch card sends
 import { useAtomValue } from "@effect/atom-react";
-import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
-import { fanOutApprovals, fanOutRunsForMessage } from "@t3tools/client-runtime/fan-out";
-import { createFanOutEnvironmentAtoms } from "@t3tools/client-runtime/state/fan-out";
+import { errorDisplayMessage } from "@456code/client-runtime/errors";
+import { fanOutApprovals, fanOutRunsForMessage } from "@456code/client-runtime/fan-out";
+import { createFanOutEnvironmentAtoms } from "@456code/client-runtime/state/fan-out";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts/baseSchemas";
+} from "@456code/client-runtime/state/runtime";
+import type { EnvironmentId, MessageId, ThreadId } from "@456code/contracts/baseSchemas";
 import type {
   FanOutAction,
   FanOutModels,
   FanOutRunView,
   FanOutThreadState,
-} from "@t3tools/contracts/fanOut";
+} from "@456code/contracts/fanOut";
 import * as Equal from "effect/Equal";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";

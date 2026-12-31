@@ -1,7 +1,7 @@
 import type {
   PullRequestFileViewedState,
   PullRequestFilesViewedResult,
-} from "@t3tools/contracts/pullRequest";
+} from "@456code/contracts/pullRequest";
 
 export type FileViewedStates = ReadonlyMap<string, PullRequestFileViewedState>;
 

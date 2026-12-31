@@ -1,5 +1,5 @@
-import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import { toKindScopedComposerContextId } from "@t3tools/shared/composerContextReferences";
+import { EnvironmentId, ThreadId } from "@456code/contracts/baseSchemas";
+import { toKindScopedComposerContextId } from "@456code/shared/composerContextReferences";
 import { expect, it, vi } from "vite-plus/test";
 
 import { act, render } from "../../../test/render";

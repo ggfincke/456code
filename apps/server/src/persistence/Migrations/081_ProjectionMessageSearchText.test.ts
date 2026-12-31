@@ -1,7 +1,7 @@
 import { assert, it } from "@effect/vitest";
-import { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import { serializeAssistantCitation } from "@t3tools/shared/assistantCitations";
-import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
+import { EnvironmentId, MessageId, ThreadId } from "@456code/contracts/baseSchemas";
+import { serializeAssistantCitation } from "@456code/shared/assistantCitations";
+import * as NodeSqliteClient from "@456code/shared/nodeSqliteClient";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 

@@ -1,9 +1,9 @@
-import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { EnvironmentId } from "@456code/contracts/baseSchemas";
 import {
   ProjectListEntriesError,
   type ProjectEntry,
   type ProjectListEntriesResult,
-} from "@t3tools/contracts/project";
+} from "@456code/contracts/project";
 import * as Cause from "effect/Cause";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -62,7 +62,7 @@ const mocks = vi.hoisted(() => {
   return { createState, state: createState() };
 });
 
-vi.mock("@t3tools/client-runtime/state/runtime", () => ({
+vi.mock("@456code/client-runtime/state/runtime", () => ({
   executeAtomQuery: (_registry: unknown, query: Query, options: { signal?: AbortSignal }) =>
     new Promise<Result>((resolve) =>
       mocks.state.requests.push({ query, signal: options.signal, resolve }),

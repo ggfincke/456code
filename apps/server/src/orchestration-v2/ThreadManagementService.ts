@@ -24,12 +24,12 @@ import {
   type OrchestrationV2ThreadTranscript,
   type OrchestrationV2TurnItem,
   type OrchestrationV2ThreadReference,
-} from "@t3tools/contracts/orchestrationV2";
-import { canonicalJsonDigest } from "@t3tools/contracts/canonicalDigest";
+} from "@456code/contracts/orchestrationV2";
+import { canonicalJsonDigest } from "@456code/contracts/canonicalDigest";
 import {
   type ChatAttachment,
   PROVIDER_SEND_TURN_MAX_FILE_BYTES,
-} from "@t3tools/contracts/chatAttachment";
+} from "@456code/contracts/chatAttachment";
 import {
   CommandId,
   MessageId,
@@ -41,10 +41,10 @@ import {
   ThreadId,
   type TurnItemId,
   type NodeId,
-} from "@t3tools/contracts/baseSchemas";
-import { type ModelSelection } from "@t3tools/contracts/modelSelection";
-import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import { resolveProjectProviderInstanceEnabled } from "@t3tools/contracts/settings";
+} from "@456code/contracts/baseSchemas";
+import { type ModelSelection } from "@456code/contracts/modelSelection";
+import { ProviderInstanceId } from "@456code/contracts/providerInstance";
+import { resolveProjectProviderInstanceEnabled } from "@456code/contracts/settings";
 import type {
   ActiveThreadListEntry,
   ProjectionRecordField,
@@ -55,11 +55,11 @@ import type {
 import {
   delegatedTaskProgress,
   delegatedTaskReportRuns,
-} from "@t3tools/provider-core/server/subagentProjection";
-import { derivePendingBackgroundWork } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
-import { latestUnheldRun, runRanAfter } from "@t3tools/shared/orchestrationV2ThreadError";
-import { threadTranscriptHeader } from "@t3tools/shared/threadTranscript";
-import { AgentScope } from "@t3tools/shared/AgentScope";
+} from "@456code/provider-core/server/subagentProjection";
+import { derivePendingBackgroundWork } from "@456code/shared/orchestrationV2PendingBackgroundWork";
+import { latestUnheldRun, runRanAfter } from "@456code/shared/orchestrationV2ThreadError";
+import { threadTranscriptHeader } from "@456code/shared/threadTranscript";
+import { AgentScope } from "@456code/shared/AgentScope";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -99,7 +99,7 @@ import * as LegacyV1ThreadImporter from "./legacy/LegacyV1ThreadImporter.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { ThreadWorktreeRestore } from "../workspace/restoreMissingWorktree.ts";
 import { checkOutput, outputRequestProblem } from "./runOutput.ts";
-import { routineSpan } from "@t3tools/shared/observability";
+import { routineSpan } from "@456code/shared/observability";
 
 /** The run without lost work of runs the wait is not for, which is only recorded on it. */
 function withOwnLostWork(

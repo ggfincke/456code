@@ -55,8 +55,8 @@ import {
 import {
   collectComposerContextReferences,
   type ComposerContextReferenceOccurrence,
-} from "@t3tools/shared/composerContextReferences";
-import { composerMathRanges } from "@t3tools/shared/composerInlineTokens";
+} from "@456code/shared/composerContextReferences";
+import { composerMathRanges } from "@456code/shared/composerInlineTokens";
 import { markdownMathRanges } from "./markdownMath.ts";
 
 export type SkillMeta = { label: string; description: string | null };

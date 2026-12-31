@@ -17,8 +17,8 @@ import * as GraphQLProtocol from "effect/graphql/GraphQLProtocol";
 import * as HttpClient from "effect/http/HttpClient";
 import * as Headers from "effect/http/Headers";
 import { LINEAR_KIND } from "../shared/issueUrl.ts";
-import { IssueTrackerError } from "@t3tools/source-control-core/server/IssueTracker";
-import * as IssueTrackerHost from "@t3tools/source-control-core/server/IssueTrackerHost";
+import { IssueTrackerError } from "@456code/source-control-core/server/IssueTracker";
+import * as IssueTrackerHost from "@456code/source-control-core/server/IssueTrackerHost";
 
 import type {
   CommentCreateInput,
@@ -155,15 +155,15 @@ export class LinearApi extends Context.Service<
       IssueTrackerError
     >;
   }
->()("@t3tools/issue-tracker-linear/server/LinearApi") {}
+>()("@456code/issue-tracker-linear/server/LinearApi") {}
 
 /** The API key a call is sent with: the stored one, or a new one being vetted. */
 class LinearToken extends Context.Service<LinearToken, string>()(
-  "@t3tools/issue-tracker-linear/server/LinearApi/LinearToken",
+  "@456code/issue-tracker-linear/server/LinearApi/LinearToken",
 ) {}
 
 class LinearAuth extends GraphQLMiddleware.Service<LinearAuth, { requires: LinearToken }>()(
-  "@t3tools/issue-tracker-linear/server/LinearApi/LinearAuth",
+  "@456code/issue-tracker-linear/server/LinearApi/LinearAuth",
 ) {}
 
 const LinearGroup = LinearApiGraphQLGroup.middleware(LinearAuth);

@@ -3,7 +3,7 @@ import * as NodeHttp from "node:http";
 import * as NodePath from "node:path";
 
 import { assert, describe, it } from "@effect/vitest";
-import { McpServerName } from "@t3tools/contracts/agentTools";
+import { McpServerName } from "@456code/contracts/agentTools";
 import {
   CheckpointId,
   EnvironmentId,
@@ -13,20 +13,20 @@ import {
   RunAttemptId,
   RunId,
   ThreadId,
-} from "@t3tools/contracts/baseSchemas";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+} from "@456code/contracts/baseSchemas";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
 import type {
   OrchestrationV2ProviderThread,
   OrchestrationV2TurnItem,
   OrchestrationV2UserInputQuestion,
-} from "@t3tools/contracts/orchestrationV2";
-import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import type { ProviderUserInputAnswers, RuntimeMode } from "@t3tools/contracts/providerPolicy";
+} from "@456code/contracts/orchestrationV2";
+import { ProviderDriverKind, ProviderInstanceId } from "@456code/contracts/providerInstance";
+import type { ProviderUserInputAnswers, RuntimeMode } from "@456code/contracts/providerPolicy";
 import {
   ACP_EMPTY_OPTION_VALUE,
   ACP_LITERAL_EMPTY_OPTION_VALUE,
-} from "@t3tools/provider-acp/server/sessionConfig";
-import type * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
+} from "@456code/provider-acp/server/sessionConfig";
+import type * as AcpSessionRuntime from "@456code/provider-acp/server/AcpSessionRuntime";
 import {
   AcpProviderCapabilities,
   type AcpAdapterExtensionContext,
@@ -38,7 +38,7 @@ import {
   acpScopedNativeId,
   acpToolCallDiffPatch,
   makeAcpAdapter,
-} from "@t3tools/provider-acp/server/adapter";
+} from "@456code/provider-acp/server/adapter";
 import {
   acpRequestError,
   acpTransportError,
@@ -47,7 +47,7 @@ import {
   type FakeAcpRuntimeAttachment,
   type FakeAcpRuntimeController,
   type FakeAcpRuntimeOptions,
-} from "@t3tools/provider-acp/testing";
+} from "@456code/provider-acp/testing";
 import {
   acpRegistryPromptFailure,
   extractCopilotSubagentUpdate,
@@ -56,17 +56,17 @@ import {
   normalizeDevinSessionUpdate,
   normalizeDevinToolCall,
   registerMistralVibeAcpExtensions,
-} from "@t3tools/provider-acp-registry/testing";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
-import { t3AcpPromptWithInstructions } from "@t3tools/provider-core/server/orchestrationInstructions";
-import { buildRuntimeInstructions } from "@t3tools/provider-core/server/runtimeInstructions";
-import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
-import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
-import type * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
-import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
-import * as AdapterHarness from "@t3tools/provider-testing/adapterHarness";
-import { resolveSelfInvocation } from "@t3tools/shared/nodeRuntime";
-import { SpawnExecutableResolution } from "@t3tools/shared/shell";
+} from "@456code/provider-acp-registry/testing";
+import * as IdAllocator from "@456code/provider-core/server/IdAllocator";
+import { t3AcpPromptWithInstructions } from "@456code/provider-core/server/orchestrationInstructions";
+import { buildRuntimeInstructions } from "@456code/provider-core/server/runtimeInstructions";
+import * as McpProviderSessions from "@456code/provider-core/server/McpProviderSessions";
+import * as ProviderAdapter from "@456code/provider-core/server/ProviderAdapter";
+import type * as ProviderContinuationRequests from "@456code/provider-core/server/ProviderContinuationRequests";
+import * as ProviderHost from "@456code/provider-core/server/ProviderHost";
+import * as AdapterHarness from "@456code/provider-testing/adapterHarness";
+import { resolveSelfInvocation } from "@456code/shared/nodeRuntime";
+import { SpawnExecutableResolution } from "@456code/shared/shell";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
@@ -2645,9 +2645,9 @@ describe("AcpAdapter", () => {
                 rawInput: { variant: "WebFetch", url: "https://t3.codes" },
                 rawOutput: {
                   type: "WebFetch",
-                  Content: { url: "https://t3.codes", content: "T3 Code page" },
+                  Content: { url: "https://t3.codes", content: "456code page" },
                 },
-                content: [{ type: "content", content: { type: "text", text: "T3 Code page" } }],
+                content: [{ type: "content", content: { type: "text", text: "456code page" } }],
               }),
               u.done("antigravity-shell", {
                 title: "run_command",
@@ -2849,7 +2849,7 @@ describe("AcpAdapter", () => {
         (c) => c.type === "web_search" && c.nativeItemRef?.nativeId?.endsWith("grok-web-fetch"),
       );
       assert.deepEqual(fetchItem?.type === "web_search" ? fetchItem.results : null, [
-        { url: "https://t3.codes", snippet: "T3 Code page" },
+        { url: "https://t3.codes", snippet: "456code page" },
       ]);
       assert.equal(fetchItem?.title, "Fetch: https://t3.codes");
 

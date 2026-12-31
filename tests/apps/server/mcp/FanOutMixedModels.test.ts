@@ -3,12 +3,12 @@
 
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
-import { CommandId, MessageId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import { FanOutLineup, type FanOutModels as FanOutModelsState } from "@t3tools/contracts/fanOut";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
-import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import { checkpointWorkspace } from "@t3tools/provider-testing/replayWorkspace";
-import { dealFanOutWorker, workingFanOutModels } from "@t3tools/shared/fanOut";
+import { CommandId, MessageId, ProjectId, ThreadId } from "@456code/contracts/baseSchemas";
+import { FanOutLineup, type FanOutModels as FanOutModelsState } from "@456code/contracts/fanOut";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
+import { ProviderDriverKind, ProviderInstanceId } from "@456code/contracts/providerInstance";
+import { checkpointWorkspace } from "@456code/provider-testing/replayWorkspace";
+import { dealFanOutWorker, workingFanOutModels } from "@456code/shared/fanOut";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";

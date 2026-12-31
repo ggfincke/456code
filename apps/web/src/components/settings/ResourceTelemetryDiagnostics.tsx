@@ -1,8 +1,8 @@
-import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import { thrownErrorMessage } from "@456code/client-runtime/errors";
 import { ProcessSignalActions } from "./ProcessSignalActions";
-import { AuthEnvironmentMaintainScope } from "@t3tools/contracts/auth";
-import type { BackgroundBooleanState } from "@t3tools/contracts/background";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { AuthEnvironmentMaintainScope } from "@456code/contracts/auth";
+import type { BackgroundBooleanState } from "@456code/contracts/background";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
 import type {
   ResourceAttributionEntry,
   ResourceTelemetryAggregate,
@@ -13,8 +13,8 @@ import type {
   ResourceTelemetryProcessSummary,
   ResourceTelemetrySourceHealth,
   ResourceTelemetrySourceStatus,
-} from "@t3tools/contracts/resourceTelemetry";
-import type { ServerProcessSignal } from "@t3tools/contracts/server";
+} from "@456code/contracts/resourceTelemetry";
+import type { ServerProcessSignal } from "@456code/contracts/server";
 import { RefreshIcon } from "~/components/ui/refresh-icon";
 import {
   ActivityIcon,
@@ -35,7 +35,7 @@ import { useContext, useRef, useState, type ReactNode } from "react";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
+} from "@456code/client-runtime/state/runtime";
 import { mSource, msg, T, useGT, useMessages, Var, plural, part } from "gt-react";
 import type { MessageResolver } from "../../i18n/messages";
 

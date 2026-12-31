@@ -4,12 +4,12 @@ import {
   consultationMinimum,
   sameParticipant,
   toggleParticipant,
-} from "@t3tools/client-runtime/consultation";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { ResolvedKeybindingsConfig } from "@t3tools/contracts/keybindings";
-import { ModelSelection } from "@t3tools/contracts/modelSelection";
-import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import { createModelSelection } from "@t3tools/shared/model";
+} from "@456code/client-runtime/consultation";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
+import type { ResolvedKeybindingsConfig } from "@456code/contracts/keybindings";
+import { ModelSelection } from "@456code/contracts/modelSelection";
+import type { ProviderInstanceId } from "@456code/contracts/providerInstance";
+import { createModelSelection } from "@456code/shared/model";
 import * as Schema from "effect/Schema";
 import { MessagesSquareIcon, XIcon } from "lucide-react";
 import { plural, part, useGT } from "gt-react";

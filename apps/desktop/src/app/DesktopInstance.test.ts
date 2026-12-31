@@ -4,10 +4,10 @@ import * as NodeHttp from "node:http";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodePathLayer from "@effect/platform-node/NodePath";
-import { codexAuthHandoffUrl, readCodexAuthDelivery } from "@t3tools/shared/codexAuthHandoff";
-import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import { codexAuthHandoffUrl, readCodexAuthDelivery } from "@456code/shared/codexAuthHandoff";
+import { EnvironmentId } from "@456code/contracts/baseSchemas";
+import { ProviderInstanceId } from "@456code/contracts/providerInstance";
+import * as HostProcess from "@456code/shared/HostProcess";
 import { assert, describe, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -220,7 +220,7 @@ describe("DesktopInstance", () => {
           revealed.resolve();
         }),
     } as unknown as ElectronWindow.ElectronWindow["Service"];
-    const launcher = { stageLabel: "Dev", execPath: "/opt/T3 Code/t3code" };
+    const launcher = { stageLabel: "Dev", execPath: "/opt/456code/t3code" };
 
     return Effect.gen(function* () {
       const instance = yield* DesktopInstance.DesktopInstance;
@@ -357,7 +357,7 @@ describe("DesktopInstance", () => {
     } as unknown as ElectronWindow.ElectronWindow["Service"];
     const nightly = {
       stageLabel: "Nightly",
-      execPath: NodePath.join(instanceStateDir, "T3 Code (Nightly)"),
+      execPath: NodePath.join(instanceStateDir, "456code (Nightly)"),
     };
 
     return Effect.gen(function* () {

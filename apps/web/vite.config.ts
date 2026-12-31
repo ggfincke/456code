@@ -13,7 +13,7 @@ import * as Hash from "effect/Hash";
 import pkg from "./package.json" with { type: "json" };
 import pdfjsPkg from "pdfjs-dist/package.json" with { type: "json" };
 
-import { DEV_PROXIED_PATH_PREFIXES } from "@t3tools/shared/devProxy";
+import { DEV_PROXIED_PATH_PREFIXES } from "@456code/shared/devProxy";
 
 import { cliTestFiles } from "../../scripts/lib/cli-test-files";
 import { loadRepoEnv } from "../../scripts/lib/public-config";
@@ -130,15 +130,15 @@ const browserTestProject = {
       "@tiptap/pm/view",
       "@tiptap/react",
       "@tiptap/starter-kit",
-      "@t3tools/client-runtime > @tiptap/extension-blockquote",
-      "@t3tools/client-runtime > @tiptap/extension-bold",
-      "@t3tools/client-runtime > @tiptap/extension-code",
-      "@t3tools/client-runtime > @tiptap/extension-code-block",
-      "@t3tools/client-runtime > @tiptap/extension-heading",
-      "@t3tools/client-runtime > @tiptap/extension-horizontal-rule",
-      "@t3tools/client-runtime > @tiptap/extension-italic",
-      "@t3tools/client-runtime > @tiptap/extension-strike",
-      "@t3tools/client-runtime > @tiptap/extension-task-item",
+      "@456code/client-runtime > @tiptap/extension-blockquote",
+      "@456code/client-runtime > @tiptap/extension-bold",
+      "@456code/client-runtime > @tiptap/extension-code",
+      "@456code/client-runtime > @tiptap/extension-code-block",
+      "@456code/client-runtime > @tiptap/extension-heading",
+      "@456code/client-runtime > @tiptap/extension-horizontal-rule",
+      "@456code/client-runtime > @tiptap/extension-italic",
+      "@456code/client-runtime > @tiptap/extension-strike",
+      "@456code/client-runtime > @tiptap/extension-task-item",
       "@base-ui/react/separator",
       "@pierre/trees/react",
       "effect/reactivity/Atom",
@@ -469,7 +469,7 @@ export default defineConfig(({ command, mode }) => {
         "@pierre/diffs/edit",
         "@pierre/diffs/react",
         "@pierre/diffs/worker/worker.js",
-        "@t3tools/client-runtime > @zip.js/zip.js/index-native.cjs",
+        "@456code/client-runtime > @zip.js/zip.js/index-native.cjs",
         "effect/Array",
         "effect/Order",
         "react-dom/client",

@@ -4,9 +4,9 @@ import { APP_BASE_NAME } from "../branding";
 import type {
   AuthClientMetadataDeviceType,
   AuthClientPresentationMetadata,
-} from "@t3tools/contracts/auth";
-import type { ClientOs } from "@t3tools/contracts/baseSchemas";
-import type { DesktopBridge } from "@t3tools/contracts/ipc";
+} from "@456code/contracts/auth";
+import type { ClientOs } from "@456code/contracts/baseSchemas";
+import type { DesktopBridge } from "@456code/contracts/ipc";
 
 export interface BrowserIdentity {
   readonly userAgent: string;

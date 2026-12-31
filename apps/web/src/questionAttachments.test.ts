@@ -1,15 +1,15 @@
 import {
   makeThreadRequestsResolvedAnnouncer,
   userInputDraftKey,
-} from "@t3tools/client-runtime/state/thread-requests";
+} from "@456code/client-runtime/state/thread-requests";
 import {
   ApprovalRequestId,
   EnvironmentId,
   RuntimeRequestId,
   ThreadId,
-} from "@t3tools/contracts/baseSchemas";
-import { threadContextRecord } from "@t3tools/shared/composerContextReferences";
-import { formatInlineContextReference } from "@t3tools/client-runtime/composer-editor/inline-context-references";
+} from "@456code/contracts/baseSchemas";
+import { threadContextRecord } from "@456code/shared/composerContextReferences";
+import { formatInlineContextReference } from "@456code/client-runtime/composer-editor/inline-context-references";
 import { beforeEach, expect, it, vi } from "vite-plus/test";
 import { useComposerDraftStore } from "./composerDraftStore";
 import { threadContextReference } from "./lib/composerContextRecords";

@@ -5,8 +5,8 @@ import {
   consultationMinimum,
   sameParticipant,
   toggleParticipant,
-} from "@t3tools/client-runtime/consultation";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+} from "@456code/client-runtime/consultation";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
 import type { StaticScreenProps } from "@react-navigation/native";
 import { useNavigation } from "@react-navigation/native";
 import * as AsyncResult from "effect/reactivity/AsyncResult";

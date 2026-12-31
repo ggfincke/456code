@@ -1,5 +1,5 @@
 // oxlint-disable effecttsgo/node-builtin-import -- index swaps hold Git's lock, review copies need ctime, and checkout defaults read host CPU parallelism
-import { graphemePrefix } from "@t3tools/shared/graphemes";
+import { graphemePrefix } from "@456code/shared/graphemes";
 import * as NodeBuffer from "node:buffer";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
@@ -38,8 +38,8 @@ import {
   type GitCommandFailureReason,
   type VcsCreateWorktreeInput,
   type VcsRef,
-} from "@t3tools/contracts/git";
-import { T3_PROJECT_FILE_NAME } from "@t3tools/contracts/t3ProjectFile";
+} from "@456code/contracts/git";
+import { T3_PROJECT_FILE_NAME } from "@456code/contracts/t3ProjectFile";
 import {
   type ReviewBranchCommitsInput,
   type ReviewDiffChangeType,
@@ -48,19 +48,19 @@ import {
   type ReviewDiffFileStat,
   type ReviewDiffPreviewSource,
   type ReviewDiffFileInput,
-} from "@t3tools/contracts/review";
-import { trimAsciiWhitespace } from "@t3tools/contracts/baseSchemas";
-import { createLegacyTextEncodingDetector } from "@t3tools/shared/filePreview";
-import { isOriginRefShadowedByLocal, refSearchMatcher } from "@t3tools/shared/git";
-import { unquoteGitPatchPath } from "@t3tools/shared/gitPatchPath";
-import { RAISE_OOM_SCORE_LINE } from "@t3tools/shared/AgentScope";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import * as KeyedLock from "@t3tools/shared/KeyedLock";
-import { compactTraceAttributes } from "@t3tools/shared/observability";
-import { decodeJsonResult } from "@t3tools/shared/schemaJson";
-import { resolveSpawnCommand, runsGitWithoutConsole } from "@t3tools/shared/shell";
-import { parseT3ProjectFile } from "@t3tools/shared/t3ProjectFile";
-import { resolveProjectFileBackedSetting } from "@t3tools/shared/projectSettings";
+} from "@456code/contracts/review";
+import { trimAsciiWhitespace } from "@456code/contracts/baseSchemas";
+import { createLegacyTextEncodingDetector } from "@456code/shared/filePreview";
+import { isOriginRefShadowedByLocal, refSearchMatcher } from "@456code/shared/git";
+import { unquoteGitPatchPath } from "@456code/shared/gitPatchPath";
+import { RAISE_OOM_SCORE_LINE } from "@456code/shared/AgentScope";
+import * as HostProcess from "@456code/shared/HostProcess";
+import * as KeyedLock from "@456code/shared/KeyedLock";
+import { compactTraceAttributes } from "@456code/shared/observability";
+import { decodeJsonResult } from "@456code/shared/schemaJson";
+import { resolveSpawnCommand, runsGitWithoutConsole } from "@456code/shared/shell";
+import { parseT3ProjectFile } from "@456code/shared/t3ProjectFile";
+import { resolveProjectFileBackedSetting } from "@456code/shared/projectSettings";
 import { gitCommandDuration, gitCommandsTotal, withMetrics } from "../observability/Metrics.ts";
 import { collapseBinaryFormatPatches, isBinaryFormat } from "./binaryFormatDiff.ts";
 import { gitBool } from "./checkpointCaptureIndex.ts";

@@ -14,7 +14,7 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 
-import type { ShellEnvironmentPatch } from "@t3tools/contracts/resourceTelemetry";
+import type { ShellEnvironmentPatch } from "@456code/contracts/resourceTelemetry";
 import * as HostProcess from "./HostProcess.ts";
 import * as Context from "effect/Context";
 import { routineSpan } from "./observability.ts";
@@ -62,7 +62,7 @@ export type PosixProbe = (
  * would otherwise use up the timeout of a command that has already finished.
  */
 export const PosixProbeTimeoutStart = Context.Reference<Effect.Effect<void>>(
-  "@t3tools/shared/shell/PosixProbeTimeoutStart",
+  "@456code/shared/shell/PosixProbeTimeoutStart",
   { defaultValue: () => Effect.void },
 );
 
@@ -263,7 +263,7 @@ async function resolveSpawnExecutableWithNode(
 }
 
 export const SpawnExecutableResolution = Context.Reference<SpawnExecutableResolver>(
-  "@t3tools/shared/shell/SpawnExecutableResolution",
+  "@456code/shared/shell/SpawnExecutableResolution",
   {
     defaultValue: () => resolveSpawnExecutableWithNode,
   },
@@ -551,14 +551,14 @@ export type WindowsShellEnvironmentReader = (
 ) => Effect.Effect<Partial<Record<string, string>>>;
 
 export const WindowsShellEnvironment = Context.Reference<WindowsShellEnvironmentReader>(
-  "@t3tools/shared/shell/WindowsShellEnvironment",
+  "@456code/shared/shell/WindowsShellEnvironment",
   {
     defaultValue: () => readEnvironmentFromWindowsShell,
   },
 );
 
 export const CommandAvailability = Context.Reference<CommandAvailabilityChecker>(
-  "@t3tools/shared/shell/CommandAvailability",
+  "@456code/shared/shell/CommandAvailability",
   {
     defaultValue: () => isCommandAvailable,
   },
@@ -605,7 +605,7 @@ const RRF_RT_PATH_STRING = 0x6; // REG_SZ | REG_EXPAND_SZ
 type RegistryPathValue = { readonly value: string; readonly expand: boolean };
 export type WindowsPathReader = () => Promise<ReadonlyArray<RegistryPathValue>>;
 export const WindowsPathRegistry = Context.Reference<WindowsPathReader | undefined>(
-  "@t3tools/shared/shell/WindowsPathRegistry",
+  "@456code/shared/shell/WindowsPathRegistry",
   { defaultValue: () => undefined },
 );
 
@@ -854,7 +854,7 @@ interface CommandResolutionCacheEntry {
 }
 
 export const CommandResolutionCache = Context.Reference<Map<string, CommandResolutionCacheEntry>>(
-  "@t3tools/shared/shell/CommandResolutionCache",
+  "@456code/shared/shell/CommandResolutionCache",
   {
     defaultValue: () => new Map(),
   },
@@ -1055,7 +1055,7 @@ export const makePathDirectoryListings = Cache.makeWith(listPathDirectory, {
 
 /** Windows PATH directory listings for the process; each use rechecks the directory's mtime. */
 export const PathDirectoryListings = Context.Reference(
-  "@t3tools/shared/shell/PathDirectoryListings",
+  "@456code/shared/shell/PathDirectoryListings",
   { defaultValue: () => Effect.runSync(makePathDirectoryListings) },
 );
 
@@ -1473,7 +1473,7 @@ function locateXcodeGitWithXcodeSelect(env: NodeJS.ProcessEnv): string | undefin
 }
 
 export const XcodeGitLocation = Context.Reference<XcodeGitLocator>(
-  "@t3tools/shared/shell/XcodeGitLocation",
+  "@456code/shared/shell/XcodeGitLocation",
   { defaultValue: () => locateXcodeGitWithXcodeSelect },
 );
 

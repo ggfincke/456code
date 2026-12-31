@@ -1,5 +1,5 @@
 import * as Dialog from "../../components/ui/Dialog";
-import type { LinkedPrompt } from "@t3tools/shared/promptLinks";
+import type { LinkedPrompt } from "@456code/shared/promptLinks";
 import { getMessages, msg, type M } from "gt-react-native";
 
 import {

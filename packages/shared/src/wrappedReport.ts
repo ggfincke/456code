@@ -1,4 +1,4 @@
-import type { WrappedFamily, WrappedHistory, WrappedModel } from "@t3tools/contracts/wrapped";
+import type { WrappedFamily, WrappedHistory, WrappedModel } from "@456code/contracts/wrapped";
 import * as DateTime from "effect/DateTime";
 
 import { formatUsageDay } from "./usageFormat.ts";
@@ -200,7 +200,7 @@ export interface WrappedReport {
     readonly launchedAt: number;
     readonly triedAt: number;
   }>;
-  /** API-price USD from T3 Code's own turns, only when at least $20 was priced. */
+  /** API-price USD from 456code's own turns, only when at least $20 was priced. */
   readonly spend?: {
     /** Earliest priced day (`YYYY-MM-DD`). */
     readonly since: string;
@@ -211,7 +211,7 @@ export interface WrappedReport {
     readonly models: ReadonlyArray<{ readonly model: WrappedModel; readonly usd: number }>;
     /** Everything beyond the top 3 models (including unlisted models). */
     readonly restUsd: number;
-    /** What the compared days cost, and its place among everyone's T3 Code spend if in the top 10%. */
+    /** What the compared days cost, and its place among everyone's 456code spend if in the top 10%. */
     readonly recentUsd: number;
     readonly topPercent?: number;
     /** Single highest-spend day across all machines. */
@@ -534,7 +534,7 @@ const launchId = ({ name, family }: WrappedModel) => {
 
 function launches(prompts: ReadonlyArray<Sent>): WrappedReport["launches"] {
   const tried = new Map<string, { readonly model: WrappedModel; readonly triedAt: number }>();
-  // T3 Code did not always store which model a prompt went to.
+  // 456code did not always store which model a prompt went to.
   let knownFrom = Infinity;
   for (const { model, sentAt } of prompts) {
     if (model === undefined) continue;

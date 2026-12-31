@@ -1,13 +1,13 @@
-import { resolveProviderProbeTimeoutMs } from "@t3tools/provider-core/server/snapshotProbe";
-import type { ModelCapabilities, ProviderOptionDescriptor } from "@t3tools/contracts/model";
-import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import { resolveProviderProbeTimeoutMs } from "@456code/provider-core/server/snapshotProbe";
+import type { ModelCapabilities, ProviderOptionDescriptor } from "@456code/contracts/model";
+import { ProviderDriverKind } from "@456code/contracts/providerInstance";
 import type {
   ServerProvider,
   ServerProviderModel,
   ServerProviderSkill,
   ServerProviderSlashCommand,
-} from "@t3tools/contracts/server";
-import { settingsSecretLiteral } from "@t3tools/contracts/settingsSecretValue";
+} from "@456code/contracts/server";
+import { settingsSecretLiteral } from "@456code/contracts/settingsSecretValue";
 import type { OpenCodeSettings } from "../settings.ts";
 import * as Cause from "effect/Cause";
 import * as Schema from "effect/Schema";
@@ -20,19 +20,19 @@ import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 
-import { createModelCapabilities, DEFAULT_VARIANT_CHOICE_ID } from "@t3tools/shared/model";
+import { createModelCapabilities, DEFAULT_VARIANT_CHOICE_ID } from "@456code/shared/model";
 import {
   brokenVersionDetail,
   noCompatibilityPolicy,
   type ProviderCompatibilityLookup,
-} from "@t3tools/provider-core/server/compatibility";
+} from "@456code/provider-core/server/compatibility";
 import {
   buildServerProvider,
   COMPACT_SLASH_COMMAND,
   nonEmptyTrimmed,
   providerModelsFromSettings,
   type ServerProviderDraft,
-} from "@t3tools/provider-core/server/snapshotProbe";
+} from "@456code/provider-core/server/snapshotProbe";
 import * as OpenCodeRuntime from "./OpenCodeRuntime.ts";
 import type { ProbedOpenCode } from "./versionProbe.ts";
 import type { Agent, ProviderListResponse } from "@opencode-ai/sdk/v2";

@@ -2,8 +2,8 @@ import {
   CartographerDependencies,
   CartographerError,
   CartographerView,
-} from "@t3tools/contracts/cartographer";
-import { McpCapabilityUnavailableError } from "@t3tools/contracts/previewAutomation";
+} from "@456code/contracts/cartographer";
+import { McpCapabilityUnavailableError } from "@456code/contracts/previewAutomation";
 import * as Schema from "effect/Schema";
 import * as Tool from "effect/ai/Tool";
 import * as Toolkit from "effect/ai/Toolkit";

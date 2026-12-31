@@ -1,23 +1,23 @@
 // apps/server/src/mcp/delegatedTaskModes.ts
 // keeps delegated modes within the caller's permissions
 
-import { SLASH_COMMAND_PATTERN } from "@t3tools/shared/model";
-import type { ProviderOptionDescriptor, ProviderOptionSelection } from "@t3tools/contracts/model";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import { SLASH_COMMAND_PATTERN } from "@456code/shared/model";
+import type { ProviderOptionDescriptor, ProviderOptionSelection } from "@456code/contracts/model";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
 import {
   OrchestratorMcpFailure,
   type OrchestratorMcpDelegateTaskInput,
   type OrchestratorMcpInteractionMode,
   type OrchestratorMcpRuntimeMode,
-} from "@t3tools/contracts/orchestratorMcp";
+} from "@456code/contracts/orchestratorMcp";
 import {
   compatibleRuntimeMode,
   isRuntimeModeAbove,
   type ProviderInteractionMode,
   RuntimeMode,
-} from "@t3tools/contracts/providerPolicy";
+} from "@456code/contracts/providerPolicy";
 
-import { ACP_SESSION_MODE_OPTION_ID } from "@t3tools/provider-acp/server/sessionConfig";
+import { ACP_SESSION_MODE_OPTION_ID } from "@456code/provider-acp/server/sessionConfig";
 import * as Effect from "effect/Effect";
 
 /** How much a runtime mode allows, narrowest first. */

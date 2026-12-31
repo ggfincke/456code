@@ -1,51 +1,51 @@
 // apps/mobile/src/features/threads/ThreadComposer.tsx
 // presents the thread composer and native input actions
 
-import { leadingBoundary } from "@t3tools/client-runtime/composer-editor/inline-context-references";
+import { leadingBoundary } from "@456code/client-runtime/composer-editor/inline-context-references";
 import { Button } from "../../components/ui/Button";
 import * as Dialog from "../../components/ui/Dialog";
 import type { ComposerTextPaste } from "../../native/T3ComposerEditor.types";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
-import { parseFastModeCommand, resolveFastModeCommand } from "@t3tools/client-runtime/fast-mode";
-import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
+import { parseFastModeCommand, resolveFastModeCommand } from "@456code/client-runtime/fast-mode";
+import type { EnvironmentThreadShell } from "@456code/client-runtime/state/shell";
+import { settlePromise, squashAtomCommandFailure } from "@456code/client-runtime/state/runtime";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { isSkillReloadCommand } from "@t3tools/client-runtime/providerSkills";
+import { isSkillReloadCommand } from "@456code/client-runtime/providerSkills";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useAtomValue } from "@effect/atom-react";
-import { clampFileAttachmentUploadBytes } from "@t3tools/client-runtime/state/attachments";
-import { pastedTextDisposition, replaceTextSelection } from "@t3tools/client-runtime/text-paste";
-import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
-import type { EnvironmentId, MessageId } from "@t3tools/contracts/baseSchemas";
+import { clampFileAttachmentUploadBytes } from "@456code/client-runtime/state/attachments";
+import { pastedTextDisposition, replaceTextSelection } from "@456code/client-runtime/text-paste";
+import { AuthOrchestrationOperateScope } from "@456code/contracts/auth";
+import type { EnvironmentId, MessageId } from "@456code/contracts/baseSchemas";
 import {
   PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
   PROVIDER_SEND_TURN_MAX_INPUT_CHARS,
-} from "@t3tools/contracts/chatAttachment";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
-import type { OrchestrationV2ReportedFastMode } from "@t3tools/contracts/orchestrationV2";
-import type { ProviderInteractionMode } from "@t3tools/contracts/providerPolicy";
+} from "@456code/contracts/chatAttachment";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
+import type { OrchestrationV2ReportedFastMode } from "@456code/contracts/orchestrationV2";
+import type { ProviderInteractionMode } from "@456code/contracts/providerPolicy";
 import type {
   UsageLimitsReport,
   ServerProviderUsageWindow,
-} from "@t3tools/contracts/providerUsageLimits";
-import type { ServerConfig as T3ServerConfig } from "@t3tools/contracts/server";
+} from "@456code/contracts/providerUsageLimits";
+import type { ServerConfig as T3ServerConfig } from "@456code/contracts/server";
 
 import {
   collectProviderUsageLimits,
   hasProviderUsageLimits,
   isUsageLimitsCommand,
   remainingPercent,
-} from "@t3tools/shared/usageLimits";
-import { limitsNotice } from "@t3tools/shared/usageLimitsCopy";
-import { isCoralAutoResetOptionId } from "@t3tools/shared/coralModelSettings";
-import { getProviderOptionCurrentLabel } from "@t3tools/shared/model";
+} from "@456code/shared/usageLimits";
+import { limitsNotice } from "@456code/shared/usageLimitsCopy";
+import { isCoralAutoResetOptionId } from "@456code/shared/coralModelSettings";
+import { getProviderOptionCurrentLabel } from "@456code/shared/model";
 import {
   getPromptControlledTraits,
   isReasoningControl,
-} from "@t3tools/client-runtime/model-traits";
+} from "@456code/client-runtime/model-traits";
 import { ComposerControls } from "../../fincke/composer-controls";
-import { readyProposedPlan } from "@t3tools/client-runtime/proposed-plan";
+import { readyProposedPlan } from "@456code/client-runtime/proposed-plan";
 import { canLeadFanOut } from "../../fincke/consultation";
 import { draftFanOutNote } from "../../fincke/fanOut";
 import { FanOutChip } from "../../fincke/FanOutChip";
@@ -54,7 +54,7 @@ import type { FanOutSheetParams } from "../../fincke/FanOutSheet";
 import { useFanOutModels } from "../../fincke/fanOutState";
 import { useQuietThreadStructure } from "../../state/use-thread-detail";
 import { resolveEffortSlider } from "./thread-settings-options";
-import { isForkComposerCommand } from "@t3tools/shared/composerTrigger";
+import { isForkComposerCommand } from "@456code/shared/composerTrigger";
 import { StackActions, useFocusEffect, useNavigation } from "@react-navigation/native";
 import { msg, T, useGT, useMessages } from "gt-react-native";
 import type { ComponentProps, ReactNode } from "react";
@@ -114,14 +114,14 @@ import { CORAL_TEXT_ONLY } from "../../state/use-composer-attachment-actions";
 import { useThreadSelection } from "../../state/use-thread-selection";
 import { useLinkedEnvironments } from "../../state/peerLinks";
 import { useEnvironmentScopeDenied } from "../../state/session";
-import { scopeProjectRef } from "@t3tools/client-runtime/environment";
+import { scopeProjectRef } from "@456code/client-runtime/environment";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { ComposerAttachmentButton } from "./ComposerAttachmentButton";
 import { ComposerAddSecretSheet } from "./ComposerAddSecretSheet";
 import { useSecurePastedKeys } from "./useSecurePastedKeys";
-import { pastedSecretReferenceFiles } from "@t3tools/client-runtime/secret-request";
+import { pastedSecretReferenceFiles } from "@456code/client-runtime/secret-request";
 import {
   ComposerAttachmentStrip,
   ComposerAttachmentThumbnail,
@@ -138,7 +138,7 @@ import {
 } from "../../components/ComposerSurface";
 import { fileRoutePathSegments } from "../files/filePath";
 import { ComposerActionButton, ComposerInlineControl } from "../../components/ComposerToolbar";
-import { formatTokens } from "@t3tools/shared/usageFormat";
+import { formatTokens } from "@456code/shared/usageFormat";
 import { ComposerModelControl } from "../../components/ComposerModelControl";
 import {
   composerStripAttachments,
@@ -160,7 +160,7 @@ import {
   FORK_UNAVAILABLE,
   type ActiveTurnComposerAction,
   type ForkLatest,
-} from "@t3tools/client-runtime/state/composer-dispatch";
+} from "@456code/client-runtime/state/composer-dispatch";
 import type { FollowUpBehavior } from "../../lib/followUpBehavior";
 import {
   resolveComposerSendPresentation,
@@ -172,8 +172,8 @@ import { ComposerPopoverAnchor } from "./ComposerPopoverAnchor";
 import { ComposerQueuedEditAttachments } from "./ComposerQueuedEdit";
 import { watchShownPage } from "./threadForkNavigation";
 import { useComposerCommandMenu } from "./use-composer-command-menu";
-import type { ComposerEnvironmentCandidate } from "@t3tools/client-runtime/composerThreadItems";
-import { offersLinkedEnvironments } from "@t3tools/client-runtime/link-request";
+import type { ComposerEnvironmentCandidate } from "@456code/client-runtime/composerThreadItems";
+import { offersLinkedEnvironments } from "@456code/client-runtime/link-request";
 import type { ExistingThreadSettingsRouteParams } from "./ThreadSettingsSheet";
 import { perfProbe } from "../development/perf-probe-hooks";
 import {

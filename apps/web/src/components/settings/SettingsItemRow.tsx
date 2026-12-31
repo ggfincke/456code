@@ -1,5 +1,5 @@
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import { isManagedSettingPath } from "@t3tools/contracts/managedPolicy";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
+import { isManagedSettingPath } from "@456code/contracts/managedPolicy";
 import { T, useGT, Var } from "gt-react";
 import { MoreVertical } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";

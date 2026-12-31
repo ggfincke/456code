@@ -1,6 +1,6 @@
 /** Shared ranking keeps command palettes and MCP thread search consistent across surfaces. */
 
-import type { OrchestrationV2ThreadOpens } from "@t3tools/contracts/orchestrationV2";
+import type { OrchestrationV2ThreadOpens } from "@456code/contracts/orchestrationV2";
 
 import { graphemeCutIndex } from "./String.ts";
 const ALPHANUMERIC = /[\p{L}\p{N}]/u;

@@ -5,11 +5,11 @@ import {
   fanOutMessage,
   fanOutRoleLabel,
   resolveFanOutLineup,
-} from "@t3tools/client-runtime/fan-out";
-import type { OrchestrationMessageContext } from "@t3tools/contracts/composerContext";
-import type { FanOutLineup, FanOutModelSet } from "@t3tools/contracts/fanOut";
-import type { ServerConfig } from "@t3tools/contracts/server";
-import { mostlyFanOutModel, withFanOutSplit } from "@t3tools/shared/fanOut";
+} from "@456code/client-runtime/fan-out";
+import type { OrchestrationMessageContext } from "@456code/contracts/composerContext";
+import type { FanOutLineup, FanOutModelSet } from "@456code/contracts/fanOut";
+import type { ServerConfig } from "@456code/contracts/server";
+import { mostlyFanOutModel, withFanOutSplit } from "@456code/shared/fanOut";
 import { msg } from "gt-react-native";
 
 import * as Dialog from "../components/ui/Dialog";

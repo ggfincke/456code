@@ -1,16 +1,16 @@
-import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
-import { isManagedSettingPath } from "@t3tools/contracts/managedPolicy";
+import type { EnvironmentId, ProjectId } from "@456code/contracts/baseSchemas";
+import { isManagedSettingPath } from "@456code/contracts/managedPolicy";
 import {
   isNullableProjectSettingsOverride,
   PROJECT_SCOPED_SERVER_SETTING_KEYS,
   type ProjectScopedServerSettingKey,
   type ServerSettings,
   type ServerSettingsPatch,
-} from "@t3tools/contracts/settings";
+} from "@456code/contracts/settings";
 import {
   clearProjectSettingsOverrides,
   resolveProjectSettings,
-} from "@t3tools/shared/projectSettings";
+} from "@456code/shared/projectSettings";
 
 import { mSource, msg } from "gt-react-native";
 

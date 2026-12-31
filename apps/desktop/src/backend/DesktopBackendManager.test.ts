@@ -4,15 +4,15 @@ import {
   SERVER_EXIT_CODE_STATE_DIR_OWNED,
   DesktopBackendBootstrap,
   type DesktopBackendBootstrap as DesktopBackendBootstrapValue,
-} from "@t3tools/contracts/desktopBootstrap";
-import { DesktopTelemetryControlMessage } from "@t3tools/contracts/resourceTelemetry";
+} from "@456code/contracts/desktopBootstrap";
+import { DesktopTelemetryControlMessage } from "@456code/contracts/resourceTelemetry";
 import {
   DATABASE_MIGRATION_PROGRESS_MESSAGE,
   DATABASE_MIGRATIONS_FINISHED_MESSAGE,
   DATABASE_MIGRATIONS_STARTED_MESSAGE,
-} from "@t3tools/shared/databaseMigrationLog";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import * as NetService from "@t3tools/shared/Net";
+} from "@456code/shared/databaseMigrationLog";
+import * as HostProcess from "@456code/shared/HostProcess";
+import * as NetService from "@456code/shared/Net";
 import { assert, describe, it } from "@effect/vitest";
 import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";

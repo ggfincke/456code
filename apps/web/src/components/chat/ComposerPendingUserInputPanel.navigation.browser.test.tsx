@@ -6,12 +6,12 @@ import {
   RuntimeRequestId,
   ThreadId,
   TurnItemId,
-} from "@t3tools/contracts/baseSchemas";
-import type { OrchestrationV2ThreadProjection } from "@t3tools/contracts/orchestrationV2";
+} from "@456code/contracts/baseSchemas";
+import type { OrchestrationV2ThreadProjection } from "@456code/contracts/orchestrationV2";
 import {
   derivePendingThreadRequests,
   makeThreadRequestsResolvedAnnouncer,
-} from "@t3tools/client-runtime/state/thread-requests";
+} from "@456code/client-runtime/state/thread-requests";
 import { useLayoutEffect, type ComponentProps } from "react";
 import { expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";

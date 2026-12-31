@@ -1,22 +1,22 @@
-import { type AuthEnvironmentScope, AuthStandardClientScopes } from "@t3tools/contracts/auth";
-import { PortSchema } from "@t3tools/contracts/baseSchemas";
+import { type AuthEnvironmentScope, AuthStandardClientScopes } from "@456code/contracts/auth";
+import { PortSchema } from "@456code/contracts/baseSchemas";
 import {
   ExecutionEnvironmentDescriptor,
   ORCHESTRATION_PROTOCOL_VERSION,
-} from "@t3tools/contracts/environment";
-import { resolveWorktreeT3Home } from "@t3tools/shared/devHome";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import { formatHostForUrl, isWildcardHost } from "@t3tools/shared/hostClassification";
-import { DEFAULT_SIGNAL_EXPORT } from "@t3tools/shared/observability";
-import { buildPairingAppLink } from "@t3tools/shared/remote";
-import * as OtelEnvironment from "@t3tools/shared/otelEnvironment";
+} from "@456code/contracts/environment";
+import { resolveWorktreeT3Home } from "@456code/shared/devHome";
+import * as HostProcess from "@456code/shared/HostProcess";
+import { formatHostForUrl, isWildcardHost } from "@456code/shared/hostClassification";
+import { DEFAULT_SIGNAL_EXPORT } from "@456code/shared/observability";
+import { buildPairingAppLink } from "@456code/shared/remote";
+import * as OtelEnvironment from "@456code/shared/otelEnvironment";
 import {
   buildTailscaleHttpsBaseUrl,
   DEFAULT_TAILSCALE_SERVE_PORT,
   ensureTailscaleServe,
   readTailscaleServeRootHolder,
   readTailscaleStatus,
-} from "@t3tools/tailscale";
+} from "@456code/tailscale";
 import * as Config from "effect/Config";
 import * as Console from "effect/Console";
 import * as DateTime from "effect/DateTime";

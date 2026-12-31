@@ -4,7 +4,7 @@ import {
   type PullRequestActor,
   type PullRequestComment,
   type PullRequestConversationThread,
-} from "@t3tools/contracts/pullRequest";
+} from "@456code/contracts/pullRequest";
 
 export interface ActivityFilter {
   readonly kind: "all" | "comments" | "commits";

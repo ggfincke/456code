@@ -1,13 +1,13 @@
-import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { EnvironmentId, ProjectId, ThreadId } from "@456code/contracts/baseSchemas";
 import type {
   DesktopAppActivationFailure,
   DesktopAppActivationRequest,
   DesktopAppActivationResponse,
-} from "@t3tools/contracts/desktopAppActivation";
+} from "@456code/contracts/desktopAppActivation";
 import type {
   ExecutionEnvironmentPlatformOs,
   ScopedProjectRef,
-} from "@t3tools/contracts/environment";
+} from "@456code/contracts/environment";
 
 import { APP_BASE_NAME } from "~/branding";
 

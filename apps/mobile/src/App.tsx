@@ -27,8 +27,8 @@ import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import { ProjectChipIconRasterizer } from "./native/ProjectChipIconImages";
 import { ThreadArrangementHost } from "./features/threads/ThreadArrangementSheet";
 import * as Dialog from "./components/ui/Dialog";
-import { scopedThreadKey } from "@t3tools/client-runtime/environment";
-import { subscribeMovedThreadDrafts } from "@t3tools/client-runtime/state/peerLinks";
+import { scopedThreadKey } from "@456code/client-runtime/environment";
+import { subscribeMovedThreadDrafts } from "@456code/client-runtime/state/peerLinks";
 import { environmentCatalog } from "./connection/catalog";
 import {
   presentPendingIncomingShare,

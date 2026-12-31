@@ -3,7 +3,7 @@ import {
   COMPACT_THREAD_CACHE_SCHEMA_VERSION,
   type ConnectionPersistenceError,
   StoredOrchestrationThreadSnapshot,
-} from "@t3tools/client-runtime/platform";
+} from "@456code/client-runtime/platform";
 import {
   CommandId,
   EnvironmentId,
@@ -11,13 +11,13 @@ import {
   RunId,
   ThreadId,
   TurnItemId,
-} from "@t3tools/contracts/baseSchemas";
+} from "@456code/contracts/baseSchemas";
 import type {
   OrchestrationV2ShellSnapshot,
   OrchestrationV2ThreadDetailSnapshot,
-} from "@t3tools/contracts/orchestrationV2";
-import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import type { ThreadPullRequestLink } from "@t3tools/contracts/threadPullRequest";
+} from "@456code/contracts/orchestrationV2";
+import { ProviderInstanceId } from "@456code/contracts/providerInstance";
+import type { ThreadPullRequestLink } from "@456code/contracts/threadPullRequest";
 import { describe, expect, it, vi } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";

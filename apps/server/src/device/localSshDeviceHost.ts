@@ -1,9 +1,9 @@
 import * as NodeDnsPromises from "node:dns/promises";
 import * as NodeNet from "node:net";
-import type { DeviceHostConfig, SshDeviceHostConfig } from "@t3tools/contracts/device";
-import { runSshCommand } from "@t3tools/ssh/command";
+import type { DeviceHostConfig, SshDeviceHostConfig } from "@456code/contracts/device";
+import { runSshCommand } from "@456code/ssh/command";
 import * as Effect from "effect/Effect";
-import { HostnameLookupError, NetworkInterfaces } from "@t3tools/shared/HostProcess";
+import { HostnameLookupError, NetworkInterfaces } from "@456code/shared/HostProcess";
 
 /** Canonicalizes IPv6 addresses to RFC 5952 form and unwraps IPv4-mapped IPv6 to plain IPv4. */
 const normalizeIpAddress = (address: string) => {

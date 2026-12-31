@@ -1,10 +1,10 @@
 // apps/server/src/textGeneration/CoralTextGeneration.ts
 // generates structured text through isolated coral commands
-import { TextGenerationError } from "@t3tools/contracts/git";
-import type { CoralSettings } from "@t3tools/contracts/settings";
+import { TextGenerationError } from "@456code/contracts/git";
+import type { CoralSettings } from "@456code/contracts/settings";
 
-import { extractJsonObject } from "@t3tools/shared/schemaJson";
-import { resolveSpawnCommand } from "@t3tools/shared/shell";
+import { extractJsonObject } from "@456code/shared/schemaJson";
+import { resolveSpawnCommand } from "@456code/shared/shell";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
@@ -17,9 +17,9 @@ import {
   buildCoralAcpEnvironment,
   normalizeCoralOllamaHost,
 } from "../provider/acp/CoralAcpSupport.ts";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import * as TextGenerationOperations from "@t3tools/provider-core/server/textGenerationOperations";
-import { normalizeCliError } from "@t3tools/provider-core/server/textGenerationUtils";
+import * as HostProcess from "@456code/shared/HostProcess";
+import * as TextGenerationOperations from "@456code/provider-core/server/textGenerationOperations";
+import { normalizeCliError } from "@456code/provider-core/server/textGenerationUtils";
 const CORAL_TIMEOUT_MS = 180_000;
 
 const CoralExecResult = Schema.Struct({

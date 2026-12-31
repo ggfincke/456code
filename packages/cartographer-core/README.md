@@ -11,7 +11,7 @@ Limits: 8,000 source/config files, 2 MiB per file, 64 MiB per capture, two simul
 Focused checks:
 
 ```sh
-vp run --filter @t3tools/cartographer-core build
+vp run --filter @456code/cartographer-core build
 cd packages/cartographer-core
 vp test run src/analyze/analyzerTruth.test.ts src/analyze/configRules.test.ts src/map/group.test.ts src/map/overlay.test.ts src/snapshots/store.test.ts
 ```

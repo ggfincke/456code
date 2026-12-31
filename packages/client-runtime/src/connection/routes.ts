@@ -1,11 +1,11 @@
-import { parseUrl } from "@t3tools/shared/url";
+import { parseUrl } from "@456code/shared/url";
 import {
   isLocalLoopbackHost,
   isPrivateNetworkHost,
   isSharedAddressSpaceHost,
   isTailnetHost,
   normalizeHostname,
-} from "@t3tools/shared/hostClassification";
+} from "@456code/shared/hostClassification";
 import * as Option from "effect/Option";
 
 import {

@@ -2,7 +2,7 @@
 // project row icon: the project's own favicon or icon, else a plain (optionally tinted) folder
 import type { CSSProperties } from "react";
 import { FolderIcon } from "lucide-react";
-import { finckeFolderTint } from "@t3tools/shared/fincke-folder-tint";
+import { finckeFolderTint } from "@456code/shared/fincke-folder-tint";
 
 import { ProjectFavicon, type ProjectFaviconProject } from "../components/ProjectFavicon";
 import { useClientSettings } from "../hooks/useSettings";

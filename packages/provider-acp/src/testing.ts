@@ -1,6 +1,6 @@
-import type { ProviderReplayEntry } from "@t3tools/contracts/orchestrationV2";
-import type { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
-import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import type { ProviderReplayEntry } from "@456code/contracts/orchestrationV2";
+import type { ProviderDriverKind } from "@456code/contracts/providerInstance";
+import type * as ProviderAdapter from "@456code/provider-core/server/ProviderAdapter";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";

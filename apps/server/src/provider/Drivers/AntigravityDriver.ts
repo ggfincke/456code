@@ -1,11 +1,11 @@
-import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
-import { ANTIGRAVITY_DEFAULT_MODEL } from "@t3tools/contracts/model";
-import { AntigravitySettings } from "@t3tools/contracts/settings";
-import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
-import { type ProviderInstallState, ProviderSetupError } from "@t3tools/contracts/providerSetup";
-import { RuntimeMode } from "@t3tools/contracts/providerPolicy";
-import { type ServerProvider } from "@t3tools/contracts/server";
-import { settingsSecretLiteral } from "@t3tools/contracts/settingsSecretValue";
+import * as McpProviderSessions from "@456code/provider-core/server/McpProviderSessions";
+import { ANTIGRAVITY_DEFAULT_MODEL } from "@456code/contracts/model";
+import { AntigravitySettings } from "@456code/contracts/settings";
+import { ProviderDriverKind } from "@456code/contracts/providerInstance";
+import { type ProviderInstallState, ProviderSetupError } from "@456code/contracts/providerSetup";
+import { RuntimeMode } from "@456code/contracts/providerPolicy";
+import { type ServerProvider } from "@456code/contracts/server";
+import { settingsSecretLiteral } from "@456code/contracts/settingsSecretValue";
 import {
   createProviderVersionAdvisory,
   homebrewOwnershipFromCommandPath,
@@ -14,17 +14,17 @@ import {
   makeProviderMaintenanceCapabilities,
   normalizeCommandPath,
   type ProviderMaintenanceCapabilities,
-} from "@t3tools/provider-core/server/maintenanceResolver";
-import type { ProviderMaintenanceManagedAction } from "@t3tools/provider-core/server/maintenance";
-import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+} from "@456code/provider-core/server/maintenanceResolver";
+import type { ProviderMaintenanceManagedAction } from "@456code/provider-core/server/maintenance";
+import { writeFileStringAtomically } from "@456code/shared/atomicWrite";
+import * as HostProcess from "@456code/shared/HostProcess";
 import {
   NodeRuntimeUnavailableError,
   nodeRuntimeUnavailableMessage,
   resolveNodeExecutable,
   resolveSelfInvocation,
-} from "@t3tools/shared/nodeRuntime";
-import { resolveSpawnCommand } from "@t3tools/shared/shell";
+} from "@456code/shared/nodeRuntime";
+import { resolveSpawnCommand } from "@456code/shared/shell";
 import * as Digest from "effect/crypto/Digest";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Deferred from "effect/Deferred";
@@ -45,9 +45,9 @@ import * as AcpErrors from "effect-acp/errors";
 import {
   makeLazyProviderAdapter,
   makeLazyProviderTextGeneration,
-} from "@t3tools/provider-core/server/lazyAdapter";
-import { acpSelectionTransition } from "@t3tools/provider-core/server/selectionTransition";
-import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
+} from "@456code/provider-core/server/lazyAdapter";
+import { acpSelectionTransition } from "@456code/provider-core/server/selectionTransition";
+import * as ProviderHost from "@456code/provider-core/server/ProviderHost";
 import {
   antigravityExpandsSkillsConfigHome,
   antigravityModelOptions,
@@ -76,14 +76,14 @@ import {
   type AntigravityAuthConfig,
 } from "../antigravityAuthSupport.ts";
 import type { AntigravityAcpRuntimeInput } from "../acp/AntigravityAcpSupport.ts";
-import type * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
-import type { ServerProviderDraft } from "@t3tools/provider-core/server/snapshotProbe";
+import type * as AcpSessionRuntime from "@456code/provider-acp/server/AcpSessionRuntime";
+import type { ServerProviderDraft } from "@456code/provider-core/server/snapshotProbe";
 import {
   removeAntigravitySessionFiles,
   retireAntigravityRuntimeTempDirs,
 } from "../acp/AntigravitySessionFiles.ts";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
-import * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
+import * as IdAllocator from "@456code/provider-core/server/IdAllocator";
+import * as ProviderContinuationRequests from "@456code/provider-core/server/ProviderContinuationRequests";
 import type { AntigravityAdapterRuntimeInput } from "../../orchestration-v2/Adapters/AntigravityAdapter.ts";
 import { ProviderDriverError } from "../Errors.ts";
 import {
@@ -91,19 +91,19 @@ import {
   makeAntigravityProvider,
 } from "../AntigravityProvider.ts";
 import { makeAntigravityUsageProbe } from "../antigravityUsageLimits.ts";
-import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
-import * as ModelCatalog from "@t3tools/provider-core/server/ModelCatalog";
+import * as ProviderEventLoggers from "@456code/provider-core/server/ProviderEventLoggers";
+import * as ModelCatalog from "@456code/provider-core/server/ModelCatalog";
 import {
   defaultProviderContinuationIdentity,
   type ProviderDriver,
   type ProviderInstance,
-} from "@t3tools/provider-core/server/driver";
+} from "@456code/provider-core/server/driver";
 import {
   mergeProviderInstanceEnvironment,
   withVendorCliInstallPath,
-} from "@t3tools/provider-core/server/instanceEnvironment";
-import { DeferringFailedCheck } from "@t3tools/provider-core/server/managedProvider";
-import { withInstanceIdentity } from "@t3tools/provider-core/server/instanceIdentity";
+} from "@456code/provider-core/server/instanceEnvironment";
+import { DeferringFailedCheck } from "@456code/provider-core/server/managedProvider";
+import { withInstanceIdentity } from "@456code/provider-core/server/instanceIdentity";
 import { readProviderStatusCache, resolveProviderStatusCachePath } from "../providerStatusCache.ts";
 import { discoverAntigravitySkills, resolveAntigravityUserHome } from "./AntigravitySkills.ts";
 
@@ -1256,7 +1256,7 @@ export const AntigravityDriver: ProviderDriver<
       loadModule: () =>
         Promise.all([
           import("../../orchestration-v2/Adapters/AntigravityAdapter.ts"),
-          import("@t3tools/provider-acp/server/nativeLogging"),
+          import("@456code/provider-acp/server/nativeLogging"),
         ]),
       create: Effect.fn("AntigravityDriver.createAdapter")(function* ([
         { makeAntigravityAdapter },

@@ -1,20 +1,20 @@
-import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
-import type { ProviderInteractionMode, RuntimeMode } from "@t3tools/contracts/providerPolicy";
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { AuthOrchestrationOperateScope } from "@456code/contracts/auth";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
+import type { ProviderInteractionMode, RuntimeMode } from "@456code/contracts/providerPolicy";
+import { scopeThreadRef } from "@456code/client-runtime/environment";
 import {
   isAtomCommandInterrupted,
   settlePromise,
   squashAtomCommandFailure,
   type AtomCommandResult,
-} from "@t3tools/client-runtime/state/runtime";
+} from "@456code/client-runtime/state/runtime";
 import type {
   EnvironmentProject,
   EnvironmentThreadShell,
-} from "@t3tools/client-runtime/state/shell";
-import { scopedThreadKey } from "@t3tools/client-runtime/environment";
-import { truncate } from "@t3tools/shared/String";
+} from "@456code/client-runtime/state/shell";
+import { scopedThreadKey } from "@456code/client-runtime/environment";
+import { truncate } from "@456code/shared/String";
 import { useNavigate } from "@tanstack/react-router";
 import { msg, useMessages } from "gt-react";
 import type { Dispatch, SetStateAction } from "react";

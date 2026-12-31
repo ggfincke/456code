@@ -1,38 +1,38 @@
 import { getMessages, useMessages, msg } from "gt-react";
-import { trimMessageText } from "@t3tools/shared/model";
-import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import { trimMessageText } from "@456code/shared/model";
+import { thrownErrorMessage } from "@456code/client-runtime/errors";
 
 import { useAtomValue } from "@effect/atom-react";
 import {
   makeQueuedRunEditStore,
   makeQueuedRunsAtom,
   queuedRunEditBlockedReason,
-} from "@t3tools/client-runtime/queued-run-edit";
-import { fanOutMessage } from "@t3tools/client-runtime/fan-out";
-import type { ComposerDispatchMode } from "@t3tools/client-runtime/state/composer-dispatch";
-import type { ThreadStructure } from "@t3tools/client-runtime/state/shell";
-import { deriveThreadQueueWorkflowState } from "@t3tools/client-runtime/state/thread-workflows";
-import type { EnvironmentId, MessageId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+} from "@456code/client-runtime/queued-run-edit";
+import { fanOutMessage } from "@456code/client-runtime/fan-out";
+import type { ComposerDispatchMode } from "@456code/client-runtime/state/composer-dispatch";
+import type { ThreadStructure } from "@456code/client-runtime/state/shell";
+import { deriveThreadQueueWorkflowState } from "@456code/client-runtime/state/thread-workflows";
+import type { EnvironmentId, MessageId, RunId, ThreadId } from "@456code/contracts/baseSchemas";
 import {
   PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
   type ChatAttachment,
-} from "@t3tools/contracts/chatAttachment";
+} from "@456code/contracts/chatAttachment";
 import type {
   ComposerContextRecord,
   EnvironmentContextRecord,
   ResponseContextRecord,
   OrchestrationMessageContext,
   ThreadContextRecord,
-} from "@t3tools/contracts/composerContext";
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import type { PreviewAnnotationPayload } from "@t3tools/contracts/ipc";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
-import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+} from "@456code/contracts/composerContext";
+import type { ScopedThreadRef } from "@456code/contracts/environment";
+import type { PreviewAnnotationPayload } from "@456code/contracts/ipc";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
+import { scopedThreadKey } from "@456code/client-runtime/environment";
 import {
   restoreAttachmentOnlyBootstrapPrompt,
   stripAttachmentOnlyBootstrapPrompt,
-} from "@t3tools/shared/composerContextReferences";
-import { restoreTrailingTokenSpace } from "@t3tools/shared/composerInlineTokens";
+} from "@456code/shared/composerContextReferences";
+import { restoreTrailingTokenSpace } from "@456code/shared/composerInlineTokens";
 import * as Atom from "effect/reactivity/Atom";
 import { useEffect, type RefObject } from "react";
 import { useAssetUrls } from "../../assets/assetUrls";
@@ -52,12 +52,12 @@ import {
   releaseDraftAttachments,
   startAttachmentUpload,
 } from "../../lib/attachmentUploadQueue";
-import { collectComposerPromptInlineTokens } from "@t3tools/client-runtime/composer-editor/mentions";
+import { collectComposerPromptInlineTokens } from "@456code/client-runtime/composer-editor/mentions";
 import { buildMessageContext, isResponseContextRecord } from "../../lib/composerContextRecords";
 import {
   collectInlineContextIds,
   removeInlineContextReference,
-} from "@t3tools/client-runtime/composer-editor/inline-context-references";
+} from "@456code/client-runtime/composer-editor/inline-context-references";
 import { readFileAsDataUrl } from "../../lib/imageCompression";
 import type { TerminalContextDraft } from "../../lib/terminalContext";
 import type { ComposerSubmissionIntent } from "../../composer-logic";

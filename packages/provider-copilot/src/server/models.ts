@@ -1,8 +1,8 @@
-import type { ProviderOptionDescriptor } from "@t3tools/contracts/model";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
-import type { ServerProviderModel } from "@t3tools/contracts/server";
+import type { ProviderOptionDescriptor } from "@456code/contracts/model";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
+import type { ServerProviderModel } from "@456code/contracts/server";
 import * as Schema from "effect/Schema";
-import { createModelCapabilities, getModelSelectionStringOptionValue } from "@t3tools/shared/model";
+import { createModelCapabilities, getModelSelectionStringOptionValue } from "@456code/shared/model";
 
 import {
   needsExperimentalMode,

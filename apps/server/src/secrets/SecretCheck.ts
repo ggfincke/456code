@@ -1,6 +1,6 @@
-import type { SecretReference } from "@t3tools/contracts/secretReference";
-import type { SecretSourceCheckResult } from "@t3tools/contracts/settingsSecretValue";
-import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
+import type { SecretReference } from "@456code/contracts/secretReference";
+import type { SecretSourceCheckResult } from "@456code/contracts/settingsSecretValue";
+import * as SecretResolver from "@456code/secret-provider-core/server/SecretResolver";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

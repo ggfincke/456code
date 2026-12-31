@@ -1,18 +1,18 @@
-import { ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
+import { ThreadId, TurnItemId } from "@456code/contracts/baseSchemas";
 import {
   OrchestrationV2TurnItemJson,
   OrchestrationV2SearchThreadInput,
   type OrchestrationV2ProjectedTurnItem,
   type OrchestrationV2SearchThreadResult,
   type OrchestrationV2TurnItem,
-} from "@t3tools/contracts/orchestrationV2";
+} from "@456code/contracts/orchestrationV2";
 import {
   countThreadSearchOccurrences,
   findThreadSearchOccurrences,
-} from "@t3tools/shared/threadSearch";
-import { claudeResumeCompactionAge } from "@t3tools/shared/claudeCompaction";
-import { questionAnswerEntries } from "@t3tools/shared/questionAnswers";
-import { htmlRenderFromToolItem, mcpAppFromToolItem } from "@t3tools/shared/toolOutput";
+} from "@456code/shared/threadSearch";
+import { claudeResumeCompactionAge } from "@456code/shared/claudeCompaction";
+import { questionAnswerEntries } from "@456code/shared/questionAnswers";
+import { htmlRenderFromToolItem, mcpAppFromToolItem } from "@456code/shared/toolOutput";
 import * as Cache from "effect/Cache";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
@@ -22,8 +22,8 @@ import * as Option from "effect/Option";
 import * as RcRef from "effect/RcRef";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
+import * as HostProcess from "@456code/shared/HostProcess";
+import * as NodeSqliteClient from "@456code/shared/nodeSqliteClient";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import { extractedTextPath } from "../attachmentPaths.ts";
@@ -110,10 +110,10 @@ function textKey(
   });
 }
 
-type ThreadFindTextModule = typeof import("@t3tools/shared/threadFindText");
+type ThreadFindTextModule = typeof import("@456code/shared/threadFindText");
 
 // The Markdown pipeline is a large import graph that most boots never search.
-const loadThreadFindText = Effect.promise(() => import("@t3tools/shared/threadFindText"));
+const loadThreadFindText = Effect.promise(() => import("@456code/shared/threadFindText"));
 
 function parseText(
   threadFindText: ThreadFindTextModule,

@@ -1,23 +1,23 @@
-import { COMPACT_COMMAND_PATTERN } from "@t3tools/client-runtime/state/context-window";
+import { COMPACT_COMMAND_PATTERN } from "@456code/client-runtime/state/context-window";
 import {
   formatCoralModelFitWarning,
   getCoralModelFitMismatch,
-} from "@t3tools/client-runtime/state/coral-model-fit";
+} from "@456code/client-runtime/state/coral-model-fit";
 import {
   formatCoralSendRefusal,
   prepareComposerTargets,
-} from "@t3tools/client-runtime/state/coral-send-policy";
-import type { ThreadStructure } from "@t3tools/client-runtime/state/models";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
-import type { OrchestrationV2ThreadModelSettings } from "@t3tools/contracts/orchestrationV2";
-import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+} from "@456code/client-runtime/state/coral-send-policy";
+import type { ThreadStructure } from "@456code/client-runtime/state/models";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
+import type { OrchestrationV2ThreadModelSettings } from "@456code/contracts/orchestrationV2";
+import { ProviderDriverKind } from "@456code/contracts/providerInstance";
 import {
   DEFAULT_PROVIDER_INTERACTION_MODE,
   type RuntimeMode,
-} from "@t3tools/contracts/providerPolicy";
-import type { ServerConfig } from "@t3tools/contracts/server";
-import { canonicalizeCoralModelSelection } from "@t3tools/shared/coralModelSettings";
-import { modelSelectionsEqual } from "@t3tools/shared/model";
+} from "@456code/contracts/providerPolicy";
+import type { ServerConfig } from "@456code/contracts/server";
+import { canonicalizeCoralModelSelection } from "@456code/shared/coralModelSettings";
+import { modelSelectionsEqual } from "@456code/shared/model";
 import * as Atom from "effect/reactivity/Atom";
 import { type M, getLocale } from "gt-react-native";
 

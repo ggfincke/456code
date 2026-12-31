@@ -2,8 +2,8 @@
 // resolves environment connections with destination-bound credentials
 import { msg } from "gt-i18n";
 import { translatableDetail } from "../errors/translatable.ts";
-import type { AuthClientPresentationMetadata } from "@t3tools/contracts/auth";
-import type { ExecutionEnvironmentDescriptor } from "@t3tools/contracts/environment";
+import type { AuthClientPresentationMetadata } from "@456code/contracts/auth";
+import type { ExecutionEnvironmentDescriptor } from "@456code/contracts/environment";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -54,7 +54,7 @@ export class ConnectionResolver extends Context.Service<
       ConnectionAttemptError
     >;
   }
->()("@t3tools/client-runtime/connection/resolver/ConnectionResolver") {}
+>()("@456code/client-runtime/connection/resolver/ConnectionResolver") {}
 
 const isBearerProfile = Schema.is(BearerConnectionProfile);
 

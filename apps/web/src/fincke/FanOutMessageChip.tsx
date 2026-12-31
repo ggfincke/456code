@@ -1,11 +1,11 @@
 // apps/web/src/fincke/FanOutMessageChip.tsx
 // the `$fan-out` chip on a sent message, naming the level & models it asked for
 import { useAtomValue } from "@effect/atom-react";
-import { fanOutAggressionLabel, fanOutRoleLabel } from "@t3tools/client-runtime/fan-out";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { FanOutContextRecord } from "@t3tools/contracts/composerContext";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
-import { backupFanOutModels, mostlyFanOutModel, workingFanOutModels } from "@t3tools/shared/fanOut";
+import { fanOutAggressionLabel, fanOutRoleLabel } from "@456code/client-runtime/fan-out";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
+import type { FanOutContextRecord } from "@456code/contracts/composerContext";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
+import { backupFanOutModels, mostlyFanOutModel, workingFanOutModels } from "@456code/shared/fanOut";
 import { useGT, useMessages } from "gt-react";
 
 import { ContextChip, ContextChipLabel } from "../components/ContextChip";

@@ -1,9 +1,9 @@
 // apps/web/src/components/chat/ChildThreadApprovals.browser.test.tsx
 // checks child approval details and retry behavior
 
-import type { ChildThreadApproval } from "@t3tools/client-runtime/state/thread-requests";
-import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
-import { EnvironmentId, RuntimeRequestId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ChildThreadApproval } from "@456code/client-runtime/state/thread-requests";
+import { AuthSettingsWriteScope } from "@456code/contracts/auth";
+import { EnvironmentId, RuntimeRequestId, ThreadId } from "@456code/contracts/baseSchemas";
 import * as Cause from "effect/Cause";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";

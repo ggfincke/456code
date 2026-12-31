@@ -16,15 +16,15 @@ import {
   AuthTerminalReadScope,
   type ServerAuthSessionMethod,
   sessionGrantsScope,
-} from "@t3tools/contracts/auth";
-import type { AuthSessionId, EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { AdvertisedEndpoint } from "@t3tools/contracts/remoteAccess";
-import type { ServerDirectEndpoint } from "@t3tools/contracts/server";
-import { createAdvertisedEndpoint } from "@t3tools/shared/advertisedEndpoint";
-import { isLocalLoopbackHost, isWildcardHost } from "@t3tools/shared/hostClassification";
-import { setPairingTokenOnUrl } from "@t3tools/shared/remote";
-import { parseUrl } from "@t3tools/shared/url";
-import { sessionPermissionsUnavailableMessage } from "@t3tools/shared/authScopeOptions";
+} from "@456code/contracts/auth";
+import type { AuthSessionId, EnvironmentId } from "@456code/contracts/baseSchemas";
+import type { AdvertisedEndpoint } from "@456code/contracts/remoteAccess";
+import type { ServerDirectEndpoint } from "@456code/contracts/server";
+import { createAdvertisedEndpoint } from "@456code/shared/advertisedEndpoint";
+import { isLocalLoopbackHost, isWildcardHost } from "@456code/shared/hostClassification";
+import { setPairingTokenOnUrl } from "@456code/shared/remote";
+import { parseUrl } from "@456code/shared/url";
+import { sessionPermissionsUnavailableMessage } from "@456code/shared/authScopeOptions";
 import * as DateTime from "effect/DateTime";
 import { mSource, msg, type M } from "gt-i18n";
 

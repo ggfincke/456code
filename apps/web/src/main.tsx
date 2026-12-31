@@ -7,7 +7,7 @@ import "./index.css";
 import { applyGeistFontDefaults } from "./fincke/geistFonts";
 import "./fincke/oceanTokens.css";
 
-import { trackKeyboardLayout } from "@t3tools/shared/keyboardLayout";
+import { trackKeyboardLayout } from "@456code/shared/keyboardLayout";
 import { isElectron } from "./env";
 import { startAppServices } from "./appInit";
 import { AppRoot } from "./AppRoot";

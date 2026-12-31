@@ -1,5 +1,5 @@
-import { sortMatrixEnvironments } from "@t3tools/client-runtime/environment-matrix";
-import { installedProviderVersion } from "@t3tools/client-runtime/provider-status";
+import { sortMatrixEnvironments } from "@456code/client-runtime/environment-matrix";
+import { installedProviderVersion } from "@456code/client-runtime/provider-status";
 import {
   findProviderRow,
   openProviderPage,
@@ -8,7 +8,7 @@ import {
   providerEnvironmentState,
   type ProvidersEnvironment,
   providersReadOnlyNote,
-} from "@t3tools/client-runtime/providers-matrix";
+} from "@456code/client-runtime/providers-matrix";
 import { type StaticScreenProps, useNavigation } from "@react-navigation/native";
 import { useGT, useMessages } from "gt-react-native";
 import { useState } from "react";

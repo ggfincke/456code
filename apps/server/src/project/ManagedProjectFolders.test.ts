@@ -1,9 +1,9 @@
 import { assert, it } from "@effect/vitest";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { CommandId, EventId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import { VcsProcessSpawnError, VcsProcessTimeoutError } from "@t3tools/contracts/vcs";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import { CommandId, EventId, ProjectId, ThreadId } from "@456code/contracts/baseSchemas";
+import { VcsProcessSpawnError, VcsProcessTimeoutError } from "@456code/contracts/vcs";
+import * as HostProcess from "@456code/shared/HostProcess";
 import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";

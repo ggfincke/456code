@@ -1,10 +1,10 @@
-import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
+import { squashAtomCommandFailure } from "@456code/client-runtime/state/runtime";
 import {
   findProjectByPath,
   inferProjectTitleFromPath,
-} from "@t3tools/client-runtime/state/projects";
+} from "@456code/client-runtime/state/projects";
 import { useAtomValue } from "@effect/atom-react";
-import type { DesktopAppActivationRequest } from "@t3tools/contracts/desktopAppActivation";
+import type { DesktopAppActivationRequest } from "@456code/contracts/desktopAppActivation";
 import { useMessages, msg } from "gt-react";
 
 import { APP_BASE_NAME } from "../branding";

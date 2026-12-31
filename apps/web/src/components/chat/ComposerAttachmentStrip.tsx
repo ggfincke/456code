@@ -1,11 +1,11 @@
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
 import type {
   ChatAttachment,
   ChatFileAttachment,
   SnapShotSource,
-} from "@t3tools/contracts/chatAttachment";
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import { addedOrderIndex, formatAttachmentSize } from "@t3tools/client-runtime/state/attachments";
+} from "@456code/contracts/chatAttachment";
+import type { ScopedThreadRef } from "@456code/contracts/environment";
+import { addedOrderIndex, formatAttachmentSize } from "@456code/client-runtime/state/attachments";
 import { useFormattingLocale } from "~/i18n/I18nProvider";
 import { T, useGT, useMessages, plural, part } from "gt-react";
 import {

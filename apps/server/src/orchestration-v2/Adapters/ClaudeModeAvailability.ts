@@ -1,6 +1,6 @@
-import type { ProviderRuntimeModeLimitReason } from "@t3tools/contracts/server";
-import type { ClaudeSettings } from "@t3tools/contracts/settings";
-import { fromLenientJson } from "@t3tools/shared/schemaJson";
+import type { ProviderRuntimeModeLimitReason } from "@456code/contracts/server";
+import type { ClaudeSettings } from "@456code/contracts/settings";
+import { fromLenientJson } from "@456code/shared/schemaJson";
 import { resolveSettings as resolveClaudeSettings } from "@anthropic-ai/claude-agent-sdk";
 import * as Effect from "effect/Effect";
 import type * as FileSystem from "effect/FileSystem";

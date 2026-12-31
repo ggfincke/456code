@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { scopeThreadRef } from "@456code/client-runtime/environment";
 import {
   resolveWorkflowOpening,
   workflowMemberCachedLabel,
@@ -7,10 +7,10 @@ import {
   workflowOpeningHeadline,
   workflowOpeningParentThreadId,
   type RuntimeSubagent,
-} from "@t3tools/client-runtime/state/subagentRuntime";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import type { EnvironmentThread } from "@t3tools/client-runtime/state/shell";
+} from "@456code/client-runtime/state/subagentRuntime";
+import type { EnvironmentId, ThreadId } from "@456code/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@456code/contracts/environment";
+import type { EnvironmentThread } from "@456code/client-runtime/state/shell";
 import * as Atom from "effect/reactivity/Atom";
 import { T, useGT, useMessages } from "gt-react-native";
 import { useState } from "react";

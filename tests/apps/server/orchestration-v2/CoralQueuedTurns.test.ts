@@ -13,10 +13,10 @@ import {
   ProviderSessionId,
   ThreadId,
   TurnItemId,
-} from "@t3tools/contracts/baseSchemas";
-import type { OrchestrationV2Run } from "@t3tools/contracts/orchestrationV2";
-import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import { CoralSettings } from "@t3tools/contracts/settings";
+} from "@456code/contracts/baseSchemas";
+import type { OrchestrationV2Run } from "@456code/contracts/orchestrationV2";
+import { ProviderDriverKind, ProviderInstanceId } from "@456code/contracts/providerInstance";
+import { CoralSettings } from "@456code/contracts/settings";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -25,15 +25,15 @@ import { makeCoralAdapter } from "../../../../apps/server/src/provider/Layers/Co
 import { CodexProviderCapabilities } from "../../../../apps/server/src/orchestration-v2/Adapters/CodexAdapterSupport.ts";
 import { resolveMessageDispatchIntent } from "../../../../apps/server/src/orchestration-v2/CommandPolicy.ts";
 import * as EffectOutbox from "../../../../apps/server/src/orchestration-v2/EffectOutbox.ts";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
+import * as IdAllocator from "@456code/provider-core/server/IdAllocator";
 import * as Orchestrator from "../../../../apps/server/src/orchestration-v2/Orchestrator.ts";
 import * as ProjectionStore from "../../../../apps/server/src/orchestration-v2/ProjectionStore.ts";
-import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
-import * as TestProviderHost from "@t3tools/provider-testing/TestProviderHost";
-import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
+import type * as ProviderAdapter from "@456code/provider-core/server/ProviderAdapter";
+import * as TestProviderHost from "@456code/provider-testing/TestProviderHost";
+import * as McpProviderSessions from "@456code/provider-core/server/McpProviderSessions";
 import * as ProviderAdapterRegistry from "../../../../apps/server/src/orchestration-v2/ProviderAdapterRegistry.ts";
 import { layerWithRegistry } from "../../../../apps/server/testkit/ProviderReplayHarness.ts";
-import { checkpointWorkspace } from "@t3tools/provider-testing/replayWorkspace";
+import { checkpointWorkspace } from "@456code/provider-testing/replayWorkspace";
 
 const coralInstanceId = ProviderInstanceId.make("coral");
 const codexInstanceId = ProviderInstanceId.make("codex");

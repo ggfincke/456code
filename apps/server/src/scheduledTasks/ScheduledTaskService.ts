@@ -5,13 +5,13 @@ import {
   ScheduledTaskId,
   ThreadId,
   type RunId,
-} from "@t3tools/contracts/baseSchemas";
-import { managedRuntimeModeDenial } from "@t3tools/contracts/managedPolicy";
+} from "@456code/contracts/baseSchemas";
+import { managedRuntimeModeDenial } from "@456code/contracts/managedPolicy";
 import {
   parseGoalCommand,
   type OrchestrationV2Run,
   OrchestrationV2ThreadReference,
-} from "@t3tools/contracts/orchestrationV2";
+} from "@456code/contracts/orchestrationV2";
 import {
   ScheduledTask,
   ScheduledTaskError,
@@ -26,7 +26,7 @@ import {
   type ScheduledTaskUpsertInput,
   scheduledTaskEffectiveSendMode,
   scheduledTaskThreadMode,
-} from "@t3tools/contracts/scheduledTask";
+} from "@456code/contracts/scheduledTask";
 
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
@@ -34,9 +34,9 @@ import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
-import { isMaintenanceSlashCommand } from "@t3tools/shared/composerTrigger";
-import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import { isMaintenanceSlashCommand } from "@456code/shared/composerTrigger";
+import * as NodeSqliteClient from "@456code/shared/nodeSqliteClient";
+import * as HostProcess from "@456code/shared/HostProcess";
 import * as FiberMap from "effect/FiberMap";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -59,13 +59,13 @@ import { userFacingDispatchErrorMessage } from "../orchestration-v2/UserFacingEr
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as DueHint from "../scheduling/DueHint.ts";
 import * as Scheduler from "../scheduling/Scheduler.ts";
-import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
+import { backgroundWorkHoldsCompletion } from "@456code/shared/orchestrationV2PendingBackgroundWork";
 import {
   latestExecutedRun,
   latestRootProviderFailure,
   usageLimitContinuationChain,
   usageLimitRecoveryResetAt,
-} from "@t3tools/shared/orchestrationV2ThreadError";
+} from "@456code/shared/orchestrationV2ThreadError";
 import { MAX_OVERDUE_ARM_MS } from "../orchestration-v2/usageLimitRecovery.ts";
 import {
   currentFixedTimeSlot,
@@ -75,7 +75,7 @@ import {
   nextScheduledRunAt,
   rezonedFixedTimeSlot,
 } from "./Schedule.ts";
-import { routineSpan } from "@t3tools/shared/observability";
+import { routineSpan } from "@456code/shared/observability";
 
 /** The task a create carrying this idempotency key writes, and rewrites when the key is replayed. */
 export const scheduledTaskIdForCommand = (commandId: CommandId) =>

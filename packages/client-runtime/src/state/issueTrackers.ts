@@ -1,4 +1,4 @@
-import type { ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { ProjectId } from "@456code/contracts/baseSchemas";
 import {
   IssueTrackerConnectionError,
   MAX_ISSUE_TRACKER_ADDITIONAL_SCOPES,
@@ -7,8 +7,8 @@ import {
   type IssueTrackerConnection,
   type IssueTrackerConnectionList,
   type IssueTrackerProjectBinding,
-} from "@t3tools/contracts/issue";
-import { WS_METHODS } from "@t3tools/contracts/rpc";
+} from "@456code/contracts/issue";
+import { WS_METHODS } from "@456code/contracts/rpc";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Atom from "effect/reactivity/Atom";

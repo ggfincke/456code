@@ -1,4 +1,4 @@
-import { runtimeModeOverLink } from "@t3tools/contracts/auth";
+import { runtimeModeOverLink } from "@456code/contracts/auth";
 import {
   CommandId,
   type EnvironmentId,
@@ -6,22 +6,22 @@ import {
   type ProjectId,
   type ThreadId,
   TurnItemId,
-} from "@t3tools/contracts/baseSchemas";
+} from "@456code/contracts/baseSchemas";
 import {
   isMovedThreadId,
   linkOriginIsFenced,
   ORCHESTRATION_V2_HANDOFF_BLOCKING_RUN_STATUSES,
   type OrchestrationV2AppThread,
   type OrchestrationV2ThreadHandoff,
-} from "@t3tools/contracts/orchestrationV2";
+} from "@456code/contracts/orchestrationV2";
 import {
   OrchestratorMcpFailure,
   type OrchestratorMcpImportedMessage,
   type OrchestratorMcpThreadImportInput,
-} from "@t3tools/contracts/orchestratorMcp";
-import { ThreadHandoffError } from "@t3tools/contracts/peerLink";
-import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
-import type { ThreadHandoffOption, ThreadHandoffProjectChoice } from "@t3tools/contracts/rpc";
+} from "@456code/contracts/orchestratorMcp";
+import { ThreadHandoffError } from "@456code/contracts/peerLink";
+import type { RuntimeMode } from "@456code/contracts/providerPolicy";
+import type { ThreadHandoffOption, ThreadHandoffProjectChoice } from "@456code/contracts/rpc";
 
 import * as Context from "effect/Context";
 import * as Digest from "effect/crypto/Digest";

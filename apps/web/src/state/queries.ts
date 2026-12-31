@@ -1,10 +1,10 @@
-import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
+import { errorDisplayMessage } from "@456code/client-runtime/errors";
 import { useAtomValue } from "@effect/atom-react";
 import { useMessages, msg } from "gt-react";
 import {
   type CheckpointDiffTarget,
   type ComposerPathSearchTarget,
-} from "@t3tools/client-runtime/state/threads";
+} from "@456code/client-runtime/state/threads";
 import {
   createThreadSearchResultsAtomFamily,
   makeThreadSearchKey,
@@ -14,25 +14,25 @@ import {
   type SettledThreadSearch,
   type ThreadSearchResultsState,
   type ThreadSearchScope,
-} from "@t3tools/client-runtime/state/thread-search";
+} from "@456code/client-runtime/state/thread-search";
 import {
   trimAsciiWhitespace,
   type EnvironmentId,
   type ThreadId,
   type TurnItemId,
-} from "@t3tools/contracts/baseSchemas";
-import type { VcsListRefsResult, VcsRef } from "@t3tools/contracts/git";
-import type { OrchestrationV2GetTurnItemResult } from "@t3tools/contracts/orchestrationV2";
+} from "@456code/contracts/baseSchemas";
+import type { VcsListRefsResult, VcsRef } from "@456code/contracts/git";
+import type { OrchestrationV2GetTurnItemResult } from "@456code/contracts/orchestrationV2";
 import {
   ProjectSearchContentsError,
   PROJECT_SEARCH_CONTENTS_QUERY_MAX_LENGTH,
   type ProjectContentMatch,
   type ProjectEntry,
   type ProjectEntryKind,
-} from "@t3tools/contracts/project";
-import { messageSearchTokens } from "@t3tools/shared/paletteSearch";
-import { normalizeThreadSearchQuery } from "@t3tools/shared/String";
-import { mergeBranchRefPages, type VcsRefTarget } from "@t3tools/client-runtime/state/vcs";
+} from "@456code/contracts/project";
+import { messageSearchTokens } from "@456code/shared/paletteSearch";
+import { normalizeThreadSearchQuery } from "@456code/shared/String";
+import { mergeBranchRefPages, type VcsRefTarget } from "@456code/client-runtime/state/vcs";
 import * as Cause from "effect/Cause";
 import * as Schema from "effect/Schema";
 import * as Effect from "effect/Effect";

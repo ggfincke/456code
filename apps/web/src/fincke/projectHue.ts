@@ -1,6 +1,6 @@
 // apps/web/src/fincke/projectHue.ts
 // a project's stable folder hue as a css var, for sidebar rows & the thread header
-import { finckeFolderTint } from "@t3tools/shared/fincke-folder-tint";
+import { finckeFolderTint } from "@456code/shared/fincke-folder-tint";
 import type { CSSProperties } from "react";
 
 // "No project" has no folder, so it keeps the neutral look

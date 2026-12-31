@@ -1,7 +1,7 @@
 import { expect, it } from "@effect/vitest";
-import { EventId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import { ScheduledTaskUpsertInput } from "@t3tools/contracts/scheduledTask";
+import { EventId, ProjectId, ThreadId } from "@456code/contracts/baseSchemas";
+import { ProviderInstanceId } from "@456code/contracts/providerInstance";
+import { ScheduledTaskUpsertInput } from "@456code/contracts/scheduledTask";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";

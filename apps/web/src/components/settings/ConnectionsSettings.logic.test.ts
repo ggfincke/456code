@@ -1,5 +1,5 @@
-import type { DesktopUpdateState } from "@t3tools/contracts/ipc";
-import type { AdvertisedEndpoint } from "@t3tools/contracts/remoteAccess";
+import type { DesktopUpdateState } from "@456code/contracts/ipc";
+import type { AdvertisedEndpoint } from "@456code/contracts/remoteAccess";
 import { describe, expect, it } from "vite-plus/test";
 import type { ServerClientSessionRecord } from "~/environments/primary";
 import {

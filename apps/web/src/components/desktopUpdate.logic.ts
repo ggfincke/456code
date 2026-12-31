@@ -2,7 +2,7 @@ import type {
   DesktopBridge,
   DesktopUpdateActionResult,
   DesktopUpdateState,
-} from "@t3tools/contracts/ipc";
+} from "@456code/contracts/ipc";
 import { mSource, msg } from "gt-react";
 
 import { APP_BASE_NAME } from "~/branding";

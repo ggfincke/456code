@@ -1,7 +1,7 @@
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- FileSystem.copyFile cannot request an exclusive copy.
 import * as NodeFSP from "node:fs/promises";
 import * as NodeZlib from "node:zlib";
-import { PROVIDER_SEND_TURN_MAX_FILE_BYTES } from "@t3tools/contracts/chatAttachment";
+import { PROVIDER_SEND_TURN_MAX_FILE_BYTES } from "@456code/contracts/chatAttachment";
 import {
   DesktopPreviewRecordingInputSchema,
   DESKTOP_PREVIEW_RECORDING_CAPTURE_TRIGGER,
@@ -19,13 +19,13 @@ import {
   type DesktopPreviewRecordingInputEvent,
   type DesktopPreviewScreenshotArtifact,
   type DesktopPreviewTabDefaults,
-} from "@t3tools/contracts/ipc";
-import type { PreviewForwardedShortcut } from "@t3tools/contracts/keybindings";
-import type { PreviewAutomationLoadError } from "@t3tools/contracts/previewAutomation";
+} from "@456code/contracts/ipc";
+import type { PreviewForwardedShortcut } from "@456code/contracts/keybindings";
+import type { PreviewAutomationLoadError } from "@456code/contracts/previewAutomation";
 
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import { matchesKeybindingShortcut, resolveEventKeys } from "@t3tools/shared/keybindings";
-import { normalizePreviewUrl } from "@t3tools/shared/preview";
+import * as HostProcess from "@456code/shared/HostProcess";
+import { matchesKeybindingShortcut, resolveEventKeys } from "@456code/shared/keybindings";
+import { normalizePreviewUrl } from "@456code/shared/preview";
 import { BrowserWindow, app, type Session, nativeImage, shell, webContents } from "electron";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
@@ -4207,7 +4207,7 @@ export class PreviewManager extends Context.Service<
       listener: RecordingInputListener,
     ) => Effect.Effect<void, never, Scope.Scope>;
   }
->()("@t3tools/desktop/preview/Manager/PreviewManager") {}
+>()("@456code/desktop/preview/Manager/PreviewManager") {}
 
 /** @public */
 export const make = Effect.gen(function* PreviewManagerMake() {

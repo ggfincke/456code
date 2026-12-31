@@ -1,15 +1,15 @@
-import { builtInSourceControlDefinitions } from "@t3tools/source-control-definitions/registry";
+import { builtInSourceControlDefinitions } from "@456code/source-control-definitions/registry";
 import {
   HostCredentialSettings,
   readSourceControlHostSettings,
   type SourceControlDefinition,
-} from "@t3tools/source-control-core/shared/definition";
-import { PullRequestUnavailableError } from "@t3tools/contracts/pullRequest";
-import type { ServerSettings } from "@t3tools/contracts/settings";
+} from "@456code/source-control-core/shared/definition";
+import { PullRequestUnavailableError } from "@456code/contracts/pullRequest";
+import type { ServerSettings } from "@456code/contracts/settings";
 import type {
   SourceControlProviderDiscoveryItem,
   SourceControlProviderKind,
-} from "@t3tools/contracts/sourceControl";
+} from "@456code/contracts/sourceControl";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { mSource, msg, type M } from "gt-i18n";
@@ -29,7 +29,7 @@ export {
   type SourceControlDefinition,
   type SourceControlHostCredentials,
   type SourceControlIcon,
-} from "@t3tools/source-control-core/shared/definition";
+} from "@456code/source-control-core/shared/definition";
 
 export const sourceControlClients = builtInSourceControlDefinitions;
 

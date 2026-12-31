@@ -1,28 +1,28 @@
 // apps/web/src/components/chat/chatViewSend.ts
 // builds outgoing turn payloads and multiple-model send targets
-import { CommandId, type EnvironmentId, type ThreadId } from "@t3tools/contracts/baseSchemas";
-import { PROVIDER_SEND_TURN_MAX_ATTACHMENTS } from "@t3tools/contracts/chatAttachment";
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
-import type { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
-import type { ProviderInteractionMode } from "@t3tools/contracts/providerPolicy";
+import { CommandId, type EnvironmentId, type ThreadId } from "@456code/contracts/baseSchemas";
+import { PROVIDER_SEND_TURN_MAX_ATTACHMENTS } from "@456code/contracts/chatAttachment";
+import type { ScopedThreadRef } from "@456code/contracts/environment";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
+import type { ProviderDriverKind } from "@456code/contracts/providerInstance";
+import type { ProviderInteractionMode } from "@456code/contracts/providerPolicy";
 import {
   wasBootstrapThreadDeleted,
   wasBootstrapThreadNotCreated,
-} from "@t3tools/client-runtime/errors";
+} from "@456code/client-runtime/errors";
 import * as Atom from "effect/reactivity/Atom";
 import { type M, getMessages, msg, plural, part } from "gt-react";
 import {
   squashAtomCommandFailure,
   type AtomCommandResult,
-} from "@t3tools/client-runtime/state/runtime";
+} from "@456code/client-runtime/state/runtime";
 import { readLocalApi } from "../../localApi";
 import {
   getUploadedAttachments,
   refreshExpiredAttachmentUploads,
 } from "../../lib/attachmentUploadQueue";
-import { consultationLeadHasMcp } from "@t3tools/client-runtime/consultation";
-import { findRevertCheckpoint } from "@t3tools/client-runtime/state/thread-checkpoints";
+import { consultationLeadHasMcp } from "@456code/client-runtime/consultation";
+import { findRevertCheckpoint } from "@456code/client-runtime/state/thread-checkpoints";
 import { type ChatMessage } from "../../types";
 import { randomUUID } from "~/lib/utils";
 import { stackedThreadToast, toastManager } from "../ui/toast";
@@ -35,8 +35,8 @@ import {
   useComposerDraftStore,
   DraftId,
 } from "../../composerDraftStore";
-import { ATTACHMENT_ONLY_BOOTSTRAP_PROMPT } from "@t3tools/shared/composerContextReferences";
-import { createModelSelection } from "@t3tools/shared/model";
+import { ATTACHMENT_ONLY_BOOTSTRAP_PROMPT } from "@456code/shared/composerContextReferences";
+import { createModelSelection } from "@456code/shared/model";
 import type { ProviderInstanceEntry } from "../../providerInstances";
 import { getComposerPromptInjectionState, getComposerProviderState } from "./composerProviderState";
 import {
@@ -68,7 +68,7 @@ import {
 } from "../../lib/composerContextRecords";
 import type { TerminalContextDraft } from "../../lib/terminalContext";
 import type { ReviewCommentContext } from "../../reviewCommentContext";
-import { formatInlineContextReference } from "@t3tools/client-runtime/composer-editor/inline-context-references";
+import { formatInlineContextReference } from "@456code/client-runtime/composer-editor/inline-context-references";
 
 // Kept per route so a send in flight, and the multiple-model selections, survive
 // ChatView remounting while the user navigates.

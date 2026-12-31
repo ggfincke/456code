@@ -1,9 +1,9 @@
-import { DEFAULT_MODEL, DEFAULT_MODEL_BY_PROVIDER } from "@t3tools/contracts/model";
+import { DEFAULT_MODEL, DEFAULT_MODEL_BY_PROVIDER } from "@456code/contracts/model";
 import {
   DEFAULT_PROVIDER_INTERACTION_MODE,
   DEFAULT_RUNTIME_MODE,
   isRuntimeModeAbove,
-} from "@t3tools/contracts/providerPolicy";
+} from "@456code/contracts/providerPolicy";
 import {
   AgentSessionImportProjectChangedError,
   AgentSessionImportProjectNotFoundError,
@@ -11,15 +11,15 @@ import {
   AgentSessionSource,
   type AgentSessionImportInput,
   type AgentSessionImportResult,
-} from "@t3tools/contracts/agentSessions";
-import { EventId, ProjectId, ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
-import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+} from "@456code/contracts/agentSessions";
+import { EventId, ProjectId, ThreadId, TurnItemId } from "@456code/contracts/baseSchemas";
+import { ProviderDriverKind } from "@456code/contracts/providerInstance";
 import {
   type OrchestrationV2AppThread,
   type OrchestrationV2DomainEvent,
   type OrchestrationV2ProviderThread,
-} from "@t3tools/contracts/orchestrationV2";
-import { normalizeProjectPathForComparison } from "@t3tools/shared/path";
+} from "@456code/contracts/orchestrationV2";
+import { normalizeProjectPathForComparison } from "@456code/shared/path";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -30,7 +30,7 @@ import * as Stream from "effect/Stream";
 
 import * as EventSink from "../orchestration-v2/EventSink.ts";
 import * as ImportedHistory from "../orchestration-v2/importedHistory.ts";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
+import * as IdAllocator from "@456code/provider-core/server/IdAllocator";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as ProjectionMaintenance from "../orchestration-v2/ProjectionMaintenance.ts";
 import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";

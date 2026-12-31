@@ -1,8 +1,8 @@
 // tests/apps/web/fincke/sidebarView.test.ts
 // protects the sidebar view shortcut default & the setting its toggle flips
 
-import { DEFAULT_CLIENT_SETTINGS, type ClientSettings } from "@t3tools/contracts/settings";
-import { DEFAULT_RESOLVED_KEYBINDINGS } from "@t3tools/shared/keybindings";
+import { DEFAULT_CLIENT_SETTINGS, type ClientSettings } from "@456code/contracts/settings";
+import { DEFAULT_RESOLVED_KEYBINDINGS } from "@456code/shared/keybindings";
 import { expect, it, vi } from "vite-plus/test";
 
 import { toggleSidebarView } from "../../../../apps/web/src/fincke/sidebarView";

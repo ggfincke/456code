@@ -1,5 +1,5 @@
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
-import type { UsageProviderKind } from "@t3tools/contracts/usage";
+import type { UsageProviderKind } from "@456code/contracts/usage";
 import { T, useGT, useLocale, useMessages } from "gt-react";
 import { useLayoutEffect, useRef, useState } from "react";
 
@@ -8,15 +8,15 @@ import {
   isPeriodCostUnknown,
   type DailyTotals,
   type HourlyTotals,
-} from "@t3tools/shared/usageMerge";
+} from "@456code/shared/usageMerge";
 import {
   formatDayShort,
   formatHourShort,
   formatTokens,
   formatUsd,
   spansYears,
-} from "@t3tools/shared/usageFormat";
-import { formatRelativeHourShort } from "@t3tools/shared/usageFormatCopy";
+} from "@456code/shared/usageFormat";
+import { formatRelativeHourShort } from "@456code/shared/usageFormatCopy";
 import { cn } from "~/lib/utils";
 import { PROVIDER_ORDER, PROVIDER_PRESENTATION } from "./usageProviders";
 import { observeResize } from "~/lib/observeResize";

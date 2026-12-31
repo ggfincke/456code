@@ -1,10 +1,10 @@
-import type { ManagedPolicyDocument } from "@t3tools/contracts/managedPolicy";
+import type { ManagedPolicyDocument } from "@456code/contracts/managedPolicy";
 import {
   WINDOWS_POLICY_KEY,
   WINDOWS_POLICY_GROUPS,
   WINDOWS_POLICY_LISTS,
   WINDOWS_POLICY_VALUES,
-} from "@t3tools/shared/managedPolicyFile";
+} from "@456code/shared/managedPolicyFile";
 
 import { knownDriverLabels } from "./managedProviders.ts";
 

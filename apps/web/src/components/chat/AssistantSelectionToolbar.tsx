@@ -2,9 +2,9 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   ASSISTANT_CITATION_MAX_TEXT_LENGTH,
   type AssistantCitation,
-} from "@t3tools/contracts/assistantCitations";
-import { MessageId } from "@t3tools/contracts/baseSchemas";
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+} from "@456code/contracts/assistantCitations";
+import { MessageId } from "@456code/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@456code/contracts/environment";
 import {
   type MouseEvent,
   use,

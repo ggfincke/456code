@@ -1,4 +1,4 @@
-import { providerAuthReturnUrl } from "@t3tools/shared/providerAuthReturnUrl";
+import { providerAuthReturnUrl } from "@456code/shared/providerAuthReturnUrl";
 import { rawAsset } from "../rawAsset.ts";
 
 const template = rawAsset("provider/codexAuthCallback.raw.html");

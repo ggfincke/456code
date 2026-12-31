@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { DesktopUpdateStateSchema } from "@t3tools/contracts/ipc";
+import { DesktopUpdateStateSchema } from "@456code/contracts/ipc";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";

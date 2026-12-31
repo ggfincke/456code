@@ -1,4 +1,4 @@
-import { MessageId, RunId } from "@t3tools/contracts/baseSchemas";
+import { MessageId, RunId } from "@456code/contracts/baseSchemas";
 import { type ComponentProps } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
 

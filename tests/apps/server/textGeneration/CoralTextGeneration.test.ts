@@ -3,14 +3,14 @@
 
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
-import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import { CoralSettings } from "@t3tools/contracts/settings";
+import { ProviderInstanceId } from "@456code/contracts/providerInstance";
+import { CoralSettings } from "@456code/contracts/settings";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
 import { makeCoralTextGeneration } from "../../../../apps/server/src/textGeneration/CoralTextGeneration.ts";
-import { writeFakeCli } from "@t3tools/provider-testing/fakeCli";
+import { writeFakeCli } from "@456code/provider-testing/fakeCli";
 
 const decodeCoralSettings = Schema.decodeEffect(CoralSettings);
 

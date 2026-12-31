@@ -1,8 +1,8 @@
 // apps/web/src/fincke/FanOutLineupSettings.tsx
 // the Settings section for the lineup a new fan-out starts from
-import { fanOutLineupForSettings } from "@t3tools/client-runtime/fan-out";
-import { DEFAULT_FAN_OUT_LINEUP, type FanOutLineup } from "@t3tools/contracts/fanOut";
-import { fanOutModelSet } from "@t3tools/shared/fanOut";
+import { fanOutLineupForSettings } from "@456code/client-runtime/fan-out";
+import { DEFAULT_FAN_OUT_LINEUP, type FanOutLineup } from "@456code/contracts/fanOut";
+import { fanOutModelSet } from "@456code/shared/fanOut";
 import * as Equal from "effect/Equal";
 import { useGT } from "gt-react";
 

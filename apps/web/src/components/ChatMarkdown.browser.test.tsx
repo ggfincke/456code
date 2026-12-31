@@ -1,4 +1,4 @@
-import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { EnvironmentId, ThreadId } from "@456code/contracts/baseSchemas";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { type ReactElement } from "react";
 import { createPortal } from "react-dom";
@@ -10,7 +10,7 @@ import "../index.css";
 
 import { filesystemEnvironment } from "../state/filesystem";
 import { hostRightPanel, useRightPanelStore } from "../rightPanelStore";
-import { setMarkdownTaskChecked } from "@t3tools/shared/markdownTaskEdits";
+import { setMarkdownTaskChecked } from "@456code/shared/markdownTaskEdits";
 import { HostImageUrlContext } from "./chat/hostImageUrl";
 import { markdownTree } from "../markdown/wordsHast";
 
@@ -41,7 +41,7 @@ vi.mock(import("../markdown/wordsHast"), async (original) => {
 });
 
 const modelMentionScans = vi.hoisted(() => ({ count: 0 }));
-vi.mock(import("@t3tools/client-runtime/composer-model-mentions"), async (original) => {
+vi.mock(import("@456code/client-runtime/composer-model-mentions"), async (original) => {
   const actual = await original();
   return {
     ...actual,
@@ -99,7 +99,7 @@ vi.mock(import("../state/server"), async (original) => {
   };
 });
 vi.mock(import("../state/session"), async (original) => {
-  const { AuthStandardClientScopes } = await import("@t3tools/contracts/auth");
+  const { AuthStandardClientScopes } = await import("@456code/contracts/auth");
   const granted = new Set<string>(AuthStandardClientScopes);
   const hasScope = (environmentId: unknown, scope: string) =>
     environmentId !== null && granted.has(scope);
@@ -199,7 +199,7 @@ import {
   serializeTableElementForChat,
   serializeTableElementToCsv,
   serializeTableElementToHtml,
-} from "@t3tools/shared/markdownClipboard";
+} from "@456code/shared/markdownClipboard";
 function setup() {
   appearance.value = "light";
   parsedSources.length = 0;

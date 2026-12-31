@@ -1,9 +1,9 @@
 import {
   BearerConnectionTarget,
   PrimaryConnectionTarget,
-} from "@t3tools/client-runtime/connection";
-import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import { buildRemoteOpenUrl } from "@t3tools/contracts/editor";
+} from "@456code/client-runtime/connection";
+import { EnvironmentId } from "@456code/contracts/baseSchemas";
+import { buildRemoteOpenUrl } from "@456code/contracts/editor";
 import { describe, expect, it } from "vite-plus/test";
 
 import { remoteFallbackEditors, resolveRemoteOpenState } from "./remoteOpen";

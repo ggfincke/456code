@@ -1,6 +1,6 @@
-import { reviewTurnDiffText } from "@t3tools/client-runtime/state/thread-repositories";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import type { OrchestrationGetTurnDiffResult } from "@t3tools/contracts/checkpointDiff";
+import { reviewTurnDiffText } from "@456code/client-runtime/state/thread-repositories";
+import type { EnvironmentId, ThreadId } from "@456code/contracts/baseSchemas";
+import type { OrchestrationGetTurnDiffResult } from "@456code/contracts/checkpointDiff";
 import * as Effect from "effect/Effect";
 import * as Atom from "effect/reactivity/Atom";
 import type * as AtomRegistry from "effect/reactivity/AtomRegistry";

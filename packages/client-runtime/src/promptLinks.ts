@@ -1,18 +1,18 @@
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import { repositoryGroupingKeyOf, type RepositoryIdentity } from "@t3tools/contracts/environment";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
-import type { PullRequestLinkedThreadsResult } from "@t3tools/contracts/pullRequest";
-import type { ServerProvider } from "@t3tools/contracts/server";
+import type { EnvironmentId, ThreadId } from "@456code/contracts/baseSchemas";
+import { repositoryGroupingKeyOf, type RepositoryIdentity } from "@456code/contracts/environment";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
+import type { PullRequestLinkedThreadsResult } from "@456code/contracts/pullRequest";
+import type { ServerProvider } from "@456code/contracts/server";
 import type {
   ThreadLinkedPullRequest,
   ThreadPullRequestLink,
-} from "@t3tools/contracts/threadPullRequest";
-import { canonicalRepositoryPath } from "@t3tools/shared/git";
+} from "@456code/contracts/threadPullRequest";
+import { canonicalRepositoryPath } from "@456code/shared/git";
 import {
   resolveSelectableModel,
   selectDefaultProviderModelSlug,
   type SelectableModelOption,
-} from "@t3tools/shared/model";
+} from "@456code/shared/model";
 import type * as AsyncResult from "effect/reactivity/AsyncResult";
 import type {
   NewThreadLink,
@@ -20,11 +20,11 @@ import type {
   PromptLinkRepository,
   PromptLinkResult,
   PromptLinkSourceControl,
-} from "@t3tools/shared/promptLinks";
+} from "@456code/shared/promptLinks";
 import {
   type PromptLinkFormatOptions,
   parseNewThreadLink as parseNewThreadLinkWith,
-} from "@t3tools/shared/promptLinksCopy";
+} from "@456code/shared/promptLinksCopy";
 import { mSource, type M } from "gt-i18n";
 import { sourceControlClients } from "./sourceControlClients.ts";
 import {

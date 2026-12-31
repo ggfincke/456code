@@ -2,7 +2,7 @@
 // fincke ocean's background work banner: a kind icon & plain label instead of the dot & "Running:" prefix
 import "./backgroundWorkBanner.css";
 
-import type { PendingBackgroundWorkPresentation } from "@t3tools/client-runtime/state/thread-execution";
+import type { PendingBackgroundWorkPresentation } from "@456code/client-runtime/state/thread-execution";
 import { ActivityIcon, BotIcon, SquareIcon, TerminalIcon } from "lucide-react";
 
 import { useFinckeOcean } from "./useFinckeOcean";

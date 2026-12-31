@@ -27,20 +27,20 @@ import {
   SERVER_EXIT_CODE_STATE_DIR_OWNED,
   DesktopBackendBootstrap,
   type DesktopBackendBootstrap as DesktopBackendBootstrapValue,
-} from "@t3tools/contracts/desktopBootstrap";
-import { PRIMARY_LOCAL_ENVIRONMENT_ID } from "@t3tools/contracts/ipc";
+} from "@456code/contracts/desktopBootstrap";
+import { PRIMARY_LOCAL_ENVIRONMENT_ID } from "@456code/contracts/ipc";
 import {
   DesktopTelemetryControlMessage,
   type DesktopTelemetryControlMessage as DesktopTelemetryControlMessageValue,
-} from "@t3tools/contracts/resourceTelemetry";
-import type { DatabaseMigrationProgress } from "@t3tools/contracts/server";
+} from "@456code/contracts/resourceTelemetry";
+import type { DatabaseMigrationProgress } from "@456code/contracts/server";
 import {
   databaseMigrationProgress,
   isRunningDatabaseMigrations,
-} from "@t3tools/shared/databaseMigrationLog";
-import * as NetService from "@t3tools/shared/Net";
-import { waitForHttpReady as waitForHttpReadyShared } from "@t3tools/shared/httpReadiness";
-import { manageTailscaleServe } from "@t3tools/tailscale";
+} from "@456code/shared/databaseMigrationLog";
+import * as NetService from "@456code/shared/Net";
+import { waitForHttpReady as waitForHttpReadyShared } from "@456code/shared/httpReadiness";
+import { manageTailscaleServe } from "@456code/tailscale";
 
 import { m } from "../i18n/messages.ts";
 import * as DesktopObservability from "../app/DesktopObservability.ts";

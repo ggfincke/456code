@@ -1,4 +1,4 @@
-import { PreviewTabId } from "@t3tools/contracts/preview";
+import { PreviewTabId } from "@456code/contracts/preview";
 import {
   PREVIEW_AUTOMATION_V1_OPERATIONS,
   PreviewAutomationClientDisconnectedError,
@@ -27,7 +27,7 @@ import {
   type PreviewAutomationHostFocus,
   type PreviewAutomationResponse,
   type PreviewAutomationStreamEvent,
-} from "@t3tools/contracts/previewAutomation";
+} from "@456code/contracts/previewAutomation";
 import * as Context from "effect/Context";
 import type * as Cause from "effect/Cause";
 import * as SecureRandom from "effect/crypto/SecureRandom";

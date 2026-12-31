@@ -3,7 +3,7 @@
 import {
   DesktopShellEnvironmentSnapshot,
   ShellEnvironmentPatch,
-} from "@t3tools/contracts/resourceTelemetry";
+} from "@456code/contracts/resourceTelemetry";
 import {
   applyShellEnvironment,
   buildEnvironmentCaptureCommand,
@@ -15,7 +15,7 @@ import {
   setWindowsPath,
   windowsEnvironmentValueCommand,
   WindowsPathRegistry,
-} from "@t3tools/shared/shell";
+} from "@456code/shared/shell";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -109,7 +109,7 @@ export class DesktopShellEnvironment extends Context.Service<
     readonly discoveryFinished: Effect.Effect<boolean>;
     readonly updates: Stream.Stream<DesktopShellEnvironmentSnapshot>;
   }
->()("@t3tools/desktop/shell/DesktopShellEnvironment") {}
+>()("@456code/desktop/shell/DesktopShellEnvironment") {}
 
 const LOGIN_SHELL_ENV_NAMES = [
   "PATH",

@@ -1,6 +1,6 @@
 // apps/server/src/cartographer/CartographerService.ts
 // analyzes repository maps and authoritative checkpoint comparisons
-import type { ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ThreadId } from "@456code/contracts/baseSchemas";
 import {
   CartographerError,
   type CartographerAnalyzeInput,
@@ -9,9 +9,9 @@ import {
   type CartographerSourceInput,
   type CartographerView,
   type CartographerDependencies,
-} from "@t3tools/contracts/cartographer";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import { SnapshotStore, type Comparison } from "@t3tools/cartographer-core/snapshots";
+} from "@456code/contracts/cartographer";
+import * as HostProcess from "@456code/shared/HostProcess";
+import { SnapshotStore, type Comparison } from "@456code/cartographer-core/snapshots";
 import * as Digest from "effect/crypto/Digest";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";

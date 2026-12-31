@@ -1,5 +1,5 @@
 /// <reference lib="dom" />
-import type { GitResolvePullRequestResult } from "@t3tools/contracts/git";
+import type { GitResolvePullRequestResult } from "@456code/contracts/git";
 import { expect } from "e2e";
 
 import { test, WEB } from "./t3.ts";

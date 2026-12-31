@@ -16,10 +16,10 @@ import {
   MCP_PEER_LINK_SOFTWARE_ID,
   mcpClientScopes,
   parseMcpApprovalCode,
-} from "@t3tools/contracts/auth";
-import { managedCapabilityDenial } from "@t3tools/contracts/managedPolicy";
-import { type RuntimeMode } from "@t3tools/contracts/providerPolicy";
-import { encodeOAuthScope } from "@t3tools/shared/oauthScope";
+} from "@456code/contracts/auth";
+import { managedCapabilityDenial } from "@456code/contracts/managedPolicy";
+import { type RuntimeMode } from "@456code/contracts/providerPolicy";
+import { encodeOAuthScope } from "@456code/shared/oauthScope";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Digest from "effect/crypto/Digest";

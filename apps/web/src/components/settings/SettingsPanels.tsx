@@ -1,6 +1,6 @@
 import { SettingsLinks } from "./settings-links";
-import { scopedIdleCompaction } from "@t3tools/client-runtime/provider-advanced";
-import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import { scopedIdleCompaction } from "@456code/client-runtime/provider-advanced";
+import { thrownErrorMessage } from "@456code/client-runtime/errors";
 import { NotificationSettings } from "./NotificationSettings";
 import { SidebarNavigationSettings } from "./SidebarNavigationSettings";
 import { useHiddenNavigationEntries } from "../../hooks/useHiddenNavigationEntries";
@@ -12,7 +12,7 @@ import { CheckIcon } from "lucide-react";
 import { msg, T, useGT, useMessages, type Msg } from "gt-react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useRef, useState } from "react";
-import { ProviderDriverKind, type ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { ProviderDriverKind, type ProviderInstanceId } from "@456code/contracts/providerInstance";
 import {
   IDLE_COMPACTION_MODES,
   globalIdleCompaction,
@@ -27,10 +27,10 @@ import {
   type DiffLayout,
   type ResponseStreamingMode,
   type QuitConfirmationMode,
-} from "@t3tools/contracts/settings";
-import { managedUpdatesDenial } from "@t3tools/client-runtime/contract-labels";
-import { createModelSelection, pickModelSelection } from "@t3tools/shared/model";
-import { resolvePastedPath } from "@t3tools/shared/path";
+} from "@456code/contracts/settings";
+import { managedUpdatesDenial } from "@456code/client-runtime/contract-labels";
+import { createModelSelection, pickModelSelection } from "@456code/shared/model";
+import { resolvePastedPath } from "@456code/shared/path";
 import * as Equal from "effect/Equal";
 import * as Schema from "effect/Schema";
 import { APP_BASE_NAME } from "../../branding";

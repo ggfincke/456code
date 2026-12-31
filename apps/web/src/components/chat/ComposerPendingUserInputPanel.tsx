@@ -1,7 +1,7 @@
 // apps/web/src/components/chat/ComposerPendingUserInputPanel.tsx
 // presents collapsible questions with inline answer recovery
-import type { RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { RuntimeRequestId } from "@456code/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@456code/contracts/environment";
 import { markdownProseDirection, textDirection } from "~/textDirection";
 import { useGT } from "gt-react";
 import { CheckIcon, ChevronDownIcon } from "lucide-react";
@@ -24,7 +24,7 @@ import { type PendingUserInput } from "../../session-logic";
 import {
   resolvePendingUserInputAnswer,
   type PendingUserInputDraftAnswer,
-} from "@t3tools/client-runtime/state/pending-user-input";
+} from "@456code/client-runtime/state/pending-user-input";
 import { derivePendingUserInputProgress } from "../../pendingUserInput";
 import { Button } from "../ui/button";
 import { CheckboxMark } from "../ui/checkbox";

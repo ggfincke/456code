@@ -1,23 +1,23 @@
-import { graphemeBounds } from "@t3tools/shared/graphemes";
+import { graphemeBounds } from "@456code/shared/graphemes";
 
-import { IsoDateTime, MessageId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import { ThreadIssueLink } from "@t3tools/contracts/issue";
+import { IsoDateTime, MessageId, ProjectId, ThreadId } from "@456code/contracts/baseSchemas";
+import { ThreadIssueLink } from "@456code/contracts/issue";
 import {
   OrchestrationV2AppThreadJson,
   OrchestrationV2ThreadOpens,
   type OrchestrationV2SearchThreadsInput,
   type OrchestrationV2SearchThreadsResult,
   type OrchestrationV2ThreadShellSnapshot,
-} from "@t3tools/contracts/orchestrationV2";
+} from "@456code/contracts/orchestrationV2";
 import {
   ThreadLinkedPullRequest,
   ThreadPullRequestLink,
-} from "@t3tools/contracts/threadPullRequest";
+} from "@456code/contracts/threadPullRequest";
 import {
   OrchestrationThreadSearchSource,
   type OrchestrationSearchThreadsInput,
   type OrchestrationSearchThreadsResult,
-} from "@t3tools/contracts/threadSearch";
+} from "@456code/contracts/threadSearch";
 import * as DateTime from "effect/DateTime";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -26,9 +26,9 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as SqlSchema from "effect/sql/SqlSchema";
-import { CHAT_MARKDOWN_SANITIZE_SCHEMA } from "@t3tools/shared/markdownHast";
-import { visitMarkdownLines } from "@t3tools/shared/markdownLinks";
-import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
+import { CHAT_MARKDOWN_SANITIZE_SCHEMA } from "@456code/shared/markdownHast";
+import { visitMarkdownLines } from "@456code/shared/markdownLinks";
+import * as NodeSqliteClient from "@456code/shared/nodeSqliteClient";
 import {
   EXACT_PHRASE_GAP,
   PHRASE_WORD_ACCENTS,
@@ -39,9 +39,9 @@ import {
   messageMatcher,
   scoreThreadSearch,
   type ThreadSearchSubject,
-} from "@t3tools/shared/paletteSearch";
-import { scriptNumber } from "@t3tools/shared/scriptNumber";
-import { threadSearchPullRequests } from "@t3tools/shared/threadPullRequests";
+} from "@456code/shared/paletteSearch";
+import { scriptNumber } from "@456code/shared/scriptNumber";
+import { threadSearchPullRequests } from "@456code/shared/threadPullRequests";
 import {
   unaccentedMessageSearchText,
   indexedMessageCondition,

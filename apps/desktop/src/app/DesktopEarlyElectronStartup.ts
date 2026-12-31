@@ -1,5 +1,5 @@
 import { finckeDesktop, isFinckeDesktop } from "../fincke/build.ts";
-import { fromLenientJson } from "@t3tools/shared/schemaJson";
+import { fromLenientJson } from "@456code/shared/schemaJson";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 

@@ -1,13 +1,13 @@
 // apps/server/src/environment/ServerEnvironment.ts
 // describes environment identity and available fork capabilities
-import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { EnvironmentId } from "@456code/contracts/baseSchemas";
 import {
   ORCHESTRATION_PROTOCOL_VERSION,
   type ExecutionEnvironmentDescriptor,
-} from "@t3tools/contracts/environment";
-import { PROVIDER_SEND_TURN_MAX_FILE_BYTES } from "@t3tools/contracts/chatAttachment";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import { MAX_SOCKET_ACK_WINDOW } from "@t3tools/shared/socketFrameParts";
+} from "@456code/contracts/environment";
+import { PROVIDER_SEND_TURN_MAX_FILE_BYTES } from "@456code/contracts/chatAttachment";
+import * as HostProcess from "@456code/shared/HostProcess";
+import { MAX_SOCKET_ACK_WINDOW } from "@456code/shared/socketFrameParts";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";

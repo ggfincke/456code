@@ -1,4 +1,4 @@
-import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import { thrownErrorMessage } from "@456code/client-runtime/errors";
 import { getMessages, useMessages, msg, T, useGT } from "gt-react";
 import { useEffectEvent, useEffect, useState } from "react";
 import template from "./fontViewer.html?raw";

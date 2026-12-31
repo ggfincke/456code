@@ -5,9 +5,9 @@ import {
   type ResolvedMcpServer,
   mcpServerTransportSummary,
   mcpServerVariableRecord,
-} from "@t3tools/contracts/agentTools";
-import type { ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import { managedCapabilityDenial } from "@t3tools/contracts/managedPolicy";
+} from "@456code/contracts/agentTools";
+import type { ProjectId, ThreadId } from "@456code/contracts/baseSchemas";
+import { managedCapabilityDenial } from "@456code/contracts/managedPolicy";
 import {
   type McpGatewayServerInput,
   type McpGatewaySignOutInput,
@@ -21,13 +21,13 @@ import {
   type ProviderMcpSignInStartInput,
   type ProviderMcpSignInStartResult,
   ProviderMcpSignInError,
-} from "@t3tools/contracts/provider";
+} from "@456code/contracts/provider";
 import type {
   ServerSettings as ServerSettingsValue,
   ServerSettingsError,
-} from "@t3tools/contracts/settings";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import * as KeyedLock from "@t3tools/shared/KeyedLock";
+} from "@456code/contracts/settings";
+import * as HostProcess from "@456code/shared/HostProcess";
+import * as KeyedLock from "@456code/shared/KeyedLock";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -46,7 +46,7 @@ import {
 } from "../mcp/mcpEnvironmentReferences.ts";
 import { gatewayCandidate, gatewayStillAllows } from "../mcp/mcpGatewayPolicy.ts";
 import { readLoginShellVariables } from "../os-jank.ts";
-import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
+import * as McpProviderSessions from "@456code/provider-core/server/McpProviderSessions";
 import * as McpSignInNotices from "../mcp/McpSignInNotices.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import * as ServerSettings from "../serverSettings.ts";

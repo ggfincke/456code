@@ -1,6 +1,6 @@
 // apps/web/src/fincke/hostAppUpdateTargets.ts
 // limits desktop-hosted update targets to hosts that announced a newer staged build
-import type { HostAppUpdate } from "@t3tools/contracts/server";
+import type { HostAppUpdate } from "@456code/contracts/server";
 
 import type { ServerUpdateTarget } from "~/components/ServerUpdateAction";
 import type { UpdateEverythingMachine } from "~/components/sidebar/updateEverything.logic";

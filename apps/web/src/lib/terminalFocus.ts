@@ -1,5 +1,5 @@
-import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import { scopedThreadKey, scopeThreadRef } from "@456code/client-runtime/environment";
+import type { ScopedThreadRef } from "@456code/contracts/environment";
 
 import type { ComposerHandleRef } from "../composerHandleContext";
 import { selectThreadRightPanelState, useRightPanelStore } from "../rightPanelStore";

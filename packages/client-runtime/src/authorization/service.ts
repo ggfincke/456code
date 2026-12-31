@@ -2,10 +2,10 @@
 // authorizes remote environments with bearer tokens
 import { msg } from "gt-i18n";
 import { translatableDetail } from "../errors/translatable.ts";
-import { AuthAccessTokenType } from "@t3tools/contracts/auth";
-import { type ClientConnectionMethod, EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { ExecutionEnvironmentDescriptor } from "@t3tools/contracts/environment";
-import * as KeyedLock from "@t3tools/shared/KeyedLock";
+import { AuthAccessTokenType } from "@456code/contracts/auth";
+import { type ClientConnectionMethod, EnvironmentId } from "@456code/contracts/baseSchemas";
+import type { ExecutionEnvironmentDescriptor } from "@456code/contracts/environment";
+import * as KeyedLock from "@456code/shared/KeyedLock";
 import * as DpopProof from "./dpopProof.ts";
 import {
   exchangeRemoteDpopAccessToken,
@@ -92,7 +92,7 @@ export class RemoteEnvironmentAuthorization extends Context.Service<
       keepsItsHost: boolean,
     ) => Effect.Effect<void>;
   }
->()("@t3tools/client-runtime/authorization/service/RemoteEnvironmentAuthorization") {}
+>()("@456code/client-runtime/authorization/service/RemoteEnvironmentAuthorization") {}
 
 const CHECKED_DESCRIPTOR_TTL_NANOS = 5_000_000_000n;
 // A loopback or LAN host answers well inside this, so a dead one frees its attempt sooner.

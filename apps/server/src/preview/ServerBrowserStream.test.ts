@@ -8,11 +8,11 @@ import {
   AuthOrchestrationReadScope,
   AuthPreviewOperateScope,
   type AuthEnvironmentScope,
-} from "@t3tools/contracts/auth";
+} from "@456code/contracts/auth";
 import {
   PREVIEW_STREAM_HOST_SETUP_CLOSE_CODE,
   PreviewStreamHostSetup,
-} from "@t3tools/contracts/preview";
+} from "@456code/contracts/preview";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";

@@ -2,12 +2,12 @@ import {
   scopedProjectKey,
   scopeProjectRef,
   scopeThreadRef,
-} from "@t3tools/client-runtime/environment";
-import type { ThreadId } from "@t3tools/contracts/baseSchemas";
-import type { ScopedProjectRef } from "@t3tools/contracts/environment";
-import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
-import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
-import type { T3ProjectFile } from "@t3tools/contracts/t3ProjectFile";
+} from "@456code/client-runtime/environment";
+import type { ThreadId } from "@456code/contracts/baseSchemas";
+import type { ScopedProjectRef } from "@456code/contracts/environment";
+import type { ThreadGroup } from "@456code/contracts/orchestrationV2";
+import { DEFAULT_SERVER_SETTINGS } from "@456code/contracts/settings";
+import type { T3ProjectFile } from "@456code/contracts/t3ProjectFile";
 import { type AnyRouter, useRouter } from "@tanstack/react-router";
 import {
   composerDraftHasUserContent,
@@ -27,10 +27,10 @@ import {
   resolveGroupDefaultProject,
   selectProjectGroupingSettings,
   type ProjectGroupingSettings,
-} from "@t3tools/client-runtime/state/project-grouping";
-import { stripCoralModelOptions } from "@t3tools/shared/coralModelSettings";
-import { createModelSelection } from "@t3tools/shared/model";
-import { resolveNewThreadEnvMode, resolveProjectSettings } from "@t3tools/shared/projectSettings";
+} from "@456code/client-runtime/state/project-grouping";
+import { stripCoralModelOptions } from "@456code/shared/coralModelSettings";
+import { createModelSelection } from "@456code/shared/model";
+import { resolveNewThreadEnvMode, resolveProjectSettings } from "@456code/shared/projectSettings";
 import {
   readProjects,
   readThreadShell,
@@ -45,7 +45,7 @@ import {
   resolveNewThreadModelSelectionOverride,
   threadHasStarted,
 } from "../lib/chatThreadActions";
-import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
+import type { EnvironmentProject } from "@456code/client-runtime/state/shell";
 import { trackPendingWorkspaceDefault } from "../lib/draftWorkspaceDefaults";
 import { peekT3ProjectFile, readT3ProjectFile } from "../lib/t3ProjectFileDefaults";
 import { appAtomRegistry } from "../rpc/atomRegistry";
@@ -61,7 +61,7 @@ import { defaultProjectFallbackReadyAtom } from "../state/projects";
 import { useThreadRouteTarget } from "./useThreadRouteTarget";
 import { readUnloadedThreadCount } from "../state/olderSettledShelf";
 import { resolveProjectDefaultProviderModelSelection } from "../providerInstances";
-import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
+import { resolveNewThreadModelSelection } from "@456code/shared/usageLimits";
 
 export const LAST_USED_PROJECT_STORAGE_KEY = "t3code:last-used-project:v1";
 export const lastUsedProjectKeySchema = Schema.NullOr(Schema.String);

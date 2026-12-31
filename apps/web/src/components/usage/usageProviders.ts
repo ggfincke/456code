@@ -1,8 +1,8 @@
-import { PROVIDER_DISPLAY_NAMES } from "@t3tools/contracts/model";
-import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
-import type { UsageProviderKind } from "@t3tools/contracts/usage";
+import { PROVIDER_DISPLAY_NAMES } from "@456code/contracts/model";
+import { ProviderDriverKind } from "@456code/contracts/providerInstance";
+import type { UsageProviderKind } from "@456code/contracts/usage";
 
-import { isCostUnknown } from "@t3tools/shared/usageMerge";
+import { isCostUnknown } from "@456code/shared/usageMerge";
 
 import type { UsageMetric } from "./usageShortcuts";
 

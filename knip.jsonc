@@ -60,7 +60,7 @@
       // the cartographer worker resolves its parser at runtime
       "ignoreDependencies": [
         "@effect/platform-node-shared",
-        "@t3tools/web",
+        "@456code/web",
         "@napi-rs/keyring",
         "dependency-cruiser",
         "ffi-rs",
@@ -131,8 +131,8 @@
       // Fonts are configured as asset paths; Expo autolinks the native packages.
       "ignoreDependencies": [
         "@expo-google-fonts/dm-sans",
-        "@t3tools/mobile-review-diff-native",
-        "@t3tools/mobile-terminal-native",
+        "@456code/mobile-review-diff-native",
+        "@456code/mobile-terminal-native",
       ],
     },
     "apps/mobile/modules/t3-highlights": {

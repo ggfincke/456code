@@ -1,8 +1,8 @@
 import {
   parseCliVersionResult,
   resolveProviderProbeTimeoutMs,
-} from "@t3tools/provider-core/server/snapshotProbe";
-import { parseSemver } from "@t3tools/shared/semver";
+} from "@456code/provider-core/server/snapshotProbe";
+import { parseSemver } from "@456code/shared/semver";
 import * as Cache from "effect/Cache";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";

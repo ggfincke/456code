@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { useNavigation } from "@react-navigation/native";
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { scopeThreadRef } from "@456code/client-runtime/environment";
 import {
   canHideHostPressureUntilClear,
   type HostPressureHide,
@@ -10,18 +10,18 @@ import {
   hostPressureTitle,
   macOSMemoryMessage,
   shownHostPressureKinds,
-} from "@t3tools/client-runtime/host-pressure-dismissals";
-import { hostReportsMoveBlockers, threadCanMoveNow } from "@t3tools/client-runtime/state/peerLinks";
-import { isAtomCommandInterrupted } from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentId, RunId } from "@t3tools/contracts/baseSchemas";
+} from "@456code/client-runtime/host-pressure-dismissals";
+import { hostReportsMoveBlockers, threadCanMoveNow } from "@456code/client-runtime/state/peerLinks";
+import { isAtomCommandInterrupted } from "@456code/client-runtime/state/runtime";
+import type { EnvironmentId, RunId } from "@456code/contracts/baseSchemas";
 import {
   HOST_PRESSURE_KINDS,
   hostPressureRanking,
   type HostPressure,
   type HostPressureAgent,
   type HostPressureKind,
-} from "@t3tools/contracts/resourceTelemetry";
-import { formatBytes } from "@t3tools/shared/formatBytes";
+} from "@456code/contracts/resourceTelemetry";
+import { formatBytes } from "@456code/shared/formatBytes";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useGT, useMessages } from "gt-react-native";
 import { createContext, type ReactNode, use, useState } from "react";

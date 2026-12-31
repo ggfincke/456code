@@ -1,14 +1,14 @@
 // apps/web/src/components/chat/runtimeModeConfig.ts
 // resolves composer permission choices and their limits
 
-import { compatibleRuntimeMode } from "@t3tools/contracts/providerPolicy";
+import { compatibleRuntimeMode } from "@456code/contracts/providerPolicy";
 import {
   managedRuntimeModeDenial,
   providerRuntimeModeLimitMessage,
-} from "@t3tools/client-runtime/contract-labels";
-import type { ManagedPolicySummary } from "@t3tools/contracts/managedPolicy";
-import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
-import type { ProviderRuntimeModeLimit } from "@t3tools/contracts/server";
+} from "@456code/client-runtime/contract-labels";
+import type { ManagedPolicySummary } from "@456code/contracts/managedPolicy";
+import type { RuntimeMode } from "@456code/contracts/providerPolicy";
+import type { ProviderRuntimeModeLimit } from "@456code/contracts/server";
 import { mSource, msg, type Msg } from "gt-react";
 import type { MessageResolver } from "~/i18n/messages";
 import {

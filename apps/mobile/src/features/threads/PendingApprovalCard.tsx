@@ -3,27 +3,27 @@
 
 import { useIsFocused } from "@react-navigation/native";
 import { Button } from "../../components/ui/Button";
-import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
-import type { EnvironmentId, RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import { AuthSettingsWriteScope } from "@456code/contracts/auth";
+import type { EnvironmentId, RuntimeRequestId } from "@456code/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@456code/contracts/environment";
 import type {
   ProviderApprovalDecision,
   ProviderApprovalOption,
-} from "@t3tools/contracts/providerPolicy";
+} from "@456code/contracts/providerPolicy";
 import {
   FULL_ACCESS_OVERRIDE_QUESTION,
   fullAccessOverrideExplanation,
   PROJECT_APPROVAL_LABEL,
   PUSH_HOOKS_APPROVAL_QUESTION,
   pushHooksApprovalRows,
-} from "@t3tools/client-runtime/state/thread-requests";
+} from "@456code/client-runtime/state/thread-requests";
 import { T, useGT, useMessages } from "gt-react-native";
 import { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Platform, Pressable, ScrollView, View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView } from "../../components/ui/AppSymbol";
-import type { PendingApproval } from "@t3tools/client-runtime/work-log/thread-feed";
+import type { PendingApproval } from "@456code/client-runtime/work-log/thread-feed";
 import { useDelayedStatus } from "../../lib/useDelayedStatus";
 import { useEnvironmentScope } from "../../state/session";
 import { readThreadIsCurrent, useThreadIsCurrent } from "../../state/thread-freshness";
@@ -96,7 +96,7 @@ export function PendingApprovalCard(props: PendingApprovalCardProps) {
     });
   };
   const [explanationOpen, setExplanationOpen] = useState(false);
-  // T3 Code's own question reads as the app asking: a plain sentence, then what it names.
+  // 456code's own question reads as the app asking: a plain sentence, then what it names.
   const { pushHooks } = props.approval;
   return (
     <View className="overflow-hidden rounded-[20px] border border-border bg-card-alt">

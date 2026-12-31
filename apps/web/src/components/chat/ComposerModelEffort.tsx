@@ -1,10 +1,10 @@
-import { formatFastModeStatus, resolveFastModeStatus } from "@t3tools/client-runtime/fast-mode";
+import { formatFastModeStatus, resolveFastModeStatus } from "@456code/client-runtime/fast-mode";
 import {
   selectableProviderOptionChoices,
   serviceTierSpeed,
-} from "@t3tools/client-runtime/model-traits";
-import type { ProviderOptionDescriptor } from "@t3tools/contracts/model";
-import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
+} from "@456code/client-runtime/model-traits";
+import type { ProviderOptionDescriptor } from "@456code/contracts/model";
+import type { RuntimeMode } from "@456code/contracts/providerPolicy";
 import { useGT, useMessages } from "gt-react";
 import { ChevronUpIcon, WorkflowIcon } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";

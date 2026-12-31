@@ -1,8 +1,8 @@
 // apps/mobile/src/fincke/FanOutModelSheet.tsx
 // the model picker a fan-out lineup opens to add or change one model
-import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
-import type { FanOutRole } from "@t3tools/contracts/fanOut";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { EnvironmentId, ProjectId } from "@456code/contracts/baseSchemas";
+import type { FanOutRole } from "@456code/contracts/fanOut";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import { useGT } from "gt-react-native";
 

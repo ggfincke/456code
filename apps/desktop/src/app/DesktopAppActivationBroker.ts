@@ -4,7 +4,7 @@ import {
   type DesktopAppActivationFailure,
   type DesktopAppActivationRequest,
   type DesktopAppActivationResponse,
-} from "@t3tools/contracts/desktopAppActivation";
+} from "@456code/contracts/desktopAppActivation";
 import { DESKTOP_APP_NAME } from "../fincke/build.ts";
 
 interface PendingActivation {

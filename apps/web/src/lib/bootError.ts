@@ -1,4 +1,4 @@
-import type { DesktopBridge, DesktopUpdateState } from "@t3tools/contracts/ipc";
+import type { DesktopBridge, DesktopUpdateState } from "@456code/contracts/ipc";
 
 // the boot screen builds without the app's modules (see bundledDev.test.ts), so the
 // name is spelled out instead of imported from ../branding

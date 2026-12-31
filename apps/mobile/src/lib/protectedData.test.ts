@@ -47,7 +47,7 @@ vi.mock("../persistence/layer", async () => {
 vi.mock("./expoCrypto", async () => ({
   layer: (await import("effect/Layer")).empty,
 }));
-vi.mock("@t3tools/client-runtime/rpc", async () => {
+vi.mock("@456code/client-runtime/rpc", async () => {
   const Layer = await import("effect/Layer");
   return { layerRemoteHttpClient: () => Layer.empty };
 });

@@ -1,15 +1,15 @@
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { EnvironmentId, ThreadId } from "@456code/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@456code/contracts/environment";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
 // packages/client-runtime/src/state/threadRequests.ts
 // projects pending questions and approvals for the thread and its children
 
-import type { RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
+import type { RuntimeRequestId } from "@456code/contracts/baseSchemas";
 import type {
   OrchestrationV2ThreadProjection,
   OrchestrationV2RuntimeRequest,
   OrchestrationV2UserInputQuestion,
-} from "@t3tools/contracts/orchestrationV2";
+} from "@456code/contracts/orchestrationV2";
 import {
   compatibleRuntimeMode,
   isRuntimeModeAbove,
@@ -20,8 +20,8 @@ import {
   type ProviderInteractionMode,
   type ProviderRequestKind,
   type RuntimeMode,
-} from "@t3tools/contracts/providerPolicy";
-import type { ServerProvider } from "@t3tools/contracts/server";
+} from "@456code/contracts/providerPolicy";
+import type { ServerProvider } from "@456code/contracts/server";
 
 import * as Atom from "effect/reactivity/Atom";
 import { parseThreadKey, threadKey } from "./entities.ts";
@@ -75,7 +75,7 @@ export interface ThreadPendingApproval {
   readonly reason?: string;
   readonly fullAccessOverride?: ProviderApprovalFullAccessOverride;
   readonly appName?: string;
-  /** Set when T3 Code itself asks to run a repository's push hooks; `detail` is the same in one sentence. */
+  /** Set when 456code itself asks to run a repository's push hooks; `detail` is the same in one sentence. */
   readonly pushHooks?: ProviderApprovalPushHooks;
   readonly options?: ReadonlyArray<ProviderApprovalOption>;
   readonly responseCapability: "live" | "not_resumable";

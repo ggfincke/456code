@@ -6,7 +6,7 @@ import {
   CORAL_THINKING_CONFIG_ID,
   type ModelCapabilities,
   type ProviderOptionDescriptor,
-} from "@t3tools/contracts/model";
+} from "@456code/contracts/model";
 import type {
   ServerProvider,
   ServerProviderModel,
@@ -14,14 +14,14 @@ import type {
   ServerProviderModelCoralProfile,
   ServerProviderModelCoralProvenance,
   ServerProviderSubProvider,
-} from "@t3tools/contracts/server";
-import type { CoralSettings } from "@t3tools/contracts/settings";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import * as ProviderLatestVersions from "@t3tools/provider-core/server/ProviderLatestVersions";
-import { causeErrorTag } from "@t3tools/shared/observability";
-import { createModelCapabilities } from "@t3tools/shared/model";
-import { resolveSpawnCommand } from "@t3tools/shared/shell";
-import { collectUint8StreamText } from "@t3tools/provider-core/server/collectStreamText";
+} from "@456code/contracts/server";
+import type { CoralSettings } from "@456code/contracts/settings";
+import * as HostProcess from "@456code/shared/HostProcess";
+import * as ProviderLatestVersions from "@456code/provider-core/server/ProviderLatestVersions";
+import { causeErrorTag } from "@456code/shared/observability";
+import { createModelCapabilities } from "@456code/shared/model";
+import { resolveSpawnCommand } from "@456code/shared/shell";
+import { collectUint8StreamText } from "@456code/provider-core/server/collectStreamText";
 import * as ByteSize from "effect/ByteSize";
 import * as Clock from "effect/Clock";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -48,9 +48,9 @@ import {
   buildServerProvider,
   isCommandMissingCause,
   type ServerProviderDraft,
-} from "@t3tools/provider-core/server/snapshotProbe";
-import { enrichProviderSnapshotWithVersionAdvisory } from "@t3tools/provider-core/server/maintenanceResolver";
-import type { ProviderMaintenanceCapabilities } from "@t3tools/provider-core/server/maintenance";
+} from "@456code/provider-core/server/snapshotProbe";
+import { enrichProviderSnapshotWithVersionAdvisory } from "@456code/provider-core/server/maintenanceResolver";
+import type { ProviderMaintenanceCapabilities } from "@456code/provider-core/server/maintenance";
 
 const CORAL_PRESENTATION = {
   displayName: "Coral",

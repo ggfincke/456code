@@ -1,18 +1,18 @@
 import { assert, describe, it } from "@effect/vitest";
-import { EnvironmentId, ProviderSessionId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
-import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import type { ProviderUserInputAnswers, RuntimeMode } from "@t3tools/contracts/providerPolicy";
-import * as AcpRegistryRuntimeCoordinator from "@t3tools/provider-acp-registry/server/AcpRegistryRuntimeCoordinator";
-import * as AcpRegistrySupport from "@t3tools/provider-acp-registry/server/AcpRegistrySupport";
-import { AcpRegistryAdapterDriver } from "@t3tools/provider-acp-registry/server";
-import { AcpRegistryDriver } from "@t3tools/provider-acp-registry/server/driver";
+import { EnvironmentId, ProviderSessionId, ThreadId } from "@456code/contracts/baseSchemas";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
+import { ProviderInstanceId } from "@456code/contracts/providerInstance";
+import type { ProviderUserInputAnswers, RuntimeMode } from "@456code/contracts/providerPolicy";
+import * as AcpRegistryRuntimeCoordinator from "@456code/provider-acp-registry/server/AcpRegistryRuntimeCoordinator";
+import * as AcpRegistrySupport from "@456code/provider-acp-registry/server/AcpRegistrySupport";
+import { AcpRegistryAdapterDriver } from "@456code/provider-acp-registry/server";
+import { AcpRegistryDriver } from "@456code/provider-acp-registry/server/driver";
 import {
   ACP_REGISTRY_PROVIDER,
   makeAcpRegistryAdapter,
   type AcpRegistryLiveConfiguration,
-} from "@t3tools/provider-acp-registry/testing";
-import { ACP_SESSION_MODE_OPTION_ID } from "@t3tools/provider-acp/server/sessionConfig";
+} from "@456code/provider-acp-registry/testing";
+import { ACP_SESSION_MODE_OPTION_ID } from "@456code/provider-acp/server/sessionConfig";
 import {
   acpRequestError,
   acpTransportError,
@@ -21,17 +21,17 @@ import {
   type FakeAcpRuntimeAttachment,
   type FakeAcpRuntimeController,
   type FakeAcpRuntimeOptions,
-} from "@t3tools/provider-acp/testing";
-import { makeProviderFailure } from "@t3tools/provider-core/server/failure";
-import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
-import { t3AcpPromptWithInstructions } from "@t3tools/provider-core/server/orchestrationInstructions";
-import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
-import type { ProviderContinuationRequest } from "@t3tools/provider-core/server/ProviderContinuationRequests";
-import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
-import { buildRuntimeInstructions } from "@t3tools/provider-core/server/runtimeInstructions";
-import * as AdapterHarness from "@t3tools/provider-testing/adapterHarness";
-import { resolveSelfInvocation, selfInvocationArgs } from "@t3tools/shared/nodeRuntime";
-import { pendingBackgroundTurnItems } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
+} from "@456code/provider-acp/testing";
+import { makeProviderFailure } from "@456code/provider-core/server/failure";
+import * as McpProviderSessions from "@456code/provider-core/server/McpProviderSessions";
+import { t3AcpPromptWithInstructions } from "@456code/provider-core/server/orchestrationInstructions";
+import * as ProviderAdapter from "@456code/provider-core/server/ProviderAdapter";
+import type { ProviderContinuationRequest } from "@456code/provider-core/server/ProviderContinuationRequests";
+import * as ProviderEventLoggers from "@456code/provider-core/server/ProviderEventLoggers";
+import { buildRuntimeInstructions } from "@456code/provider-core/server/runtimeInstructions";
+import * as AdapterHarness from "@456code/provider-testing/adapterHarness";
+import { resolveSelfInvocation, selfInvocationArgs } from "@456code/shared/nodeRuntime";
+import { pendingBackgroundTurnItems } from "@456code/shared/orchestrationV2PendingBackgroundWork";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";

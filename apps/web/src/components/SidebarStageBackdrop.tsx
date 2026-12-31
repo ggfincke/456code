@@ -1,7 +1,7 @@
 // apps/web/src/components/SidebarStageBackdrop.tsx
 // renders stage artwork and environment identification
 import { useAtomValue } from "@effect/atom-react";
-import type { EnvironmentIdentificationMode } from "@t3tools/contracts/settings";
+import type { EnvironmentIdentificationMode } from "@456code/contracts/settings";
 import { useId } from "react";
 import { FinckeWaveArt } from "../fincke/FinckeWaveArt";
 

@@ -1,5 +1,5 @@
-import { parseGoalCommand } from "@t3tools/contracts/orchestrationV2";
-import { splitsSurrogatePair } from "@t3tools/shared/assistantCitations";
+import { parseGoalCommand } from "@456code/contracts/orchestrationV2";
+import { splitsSurrogatePair } from "@456code/shared/assistantCitations";
 import * as Effect from "effect/Effect";
 import * as JsonSchema from "effect/JsonSchema";
 import * as Result from "effect/Result";

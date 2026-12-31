@@ -7,15 +7,15 @@ import type {
   FanOutRunView,
   FanOutThreadState,
   FanOutUnitView,
-} from "@t3tools/contracts/fanOut";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
-import type { OrchestrationV2ProviderFailure } from "@t3tools/contracts/orchestrationV2";
-import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import type { ServerProvider } from "@t3tools/contracts/server";
+} from "@456code/contracts/fanOut";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
+import type { OrchestrationV2ProviderFailure } from "@456code/contracts/orchestrationV2";
+import type { ProviderInstanceId } from "@456code/contracts/providerInstance";
+import type { ServerProvider } from "@456code/contracts/server";
 import {
   DECLINED_APPROVAL_EMPTY_CHILD_RESULT_MESSAGE,
   isEmptySubagentResult,
-} from "@t3tools/provider-core/server/subagentProjection";
+} from "@456code/provider-core/server/subagentProjection";
 import {
   dealFanOutWorker,
   FAN_OUT_LEVELS,
@@ -24,8 +24,8 @@ import {
   sameFanOutModel,
   withFanOutSplit,
   workingFanOutModels,
-} from "@t3tools/shared/fanOut";
-import { exhaustedUsageWindow, windowLimitsModel } from "@t3tools/shared/usageLimits";
+} from "@456code/shared/fanOut";
+import { exhaustedUsageWindow, windowLimitsModel } from "@456code/shared/usageLimits";
 
 import type { FanOutRun, FanOutUnit } from "../persistence/FanOutRuns.ts";
 

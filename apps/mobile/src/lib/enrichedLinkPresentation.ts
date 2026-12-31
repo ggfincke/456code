@@ -1,5 +1,5 @@
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import type { ComposerContextRecord } from "@t3tools/contracts/composerContext";
+import type { EnvironmentId, ThreadId } from "@456code/contracts/baseSchemas";
+import type { ComposerContextRecord } from "@456code/contracts/composerContext";
 import {
   composerChipSizeSuffix,
   contextChipIcon,
@@ -9,7 +9,7 @@ import {
   UNAVAILABLE_CONTEXT_CHIP_PRESENTATION,
 } from "./composerChipPresentation";
 import type { MessageResolver } from "../i18n/messages";
-import { formatComposerModelMention } from "@t3tools/client-runtime/composer-model-mentions";
+import { formatComposerModelMention } from "@456code/client-runtime/composer-model-mentions";
 import type {
   SelectableMarkdownModel,
   SelectableMarkdownSkill,
@@ -17,9 +17,9 @@ import type {
 import {
   formatComposerContextHref,
   parseComposerContextHref,
-} from "@t3tools/shared/composerContextReferences";
-import { hasThreadLinks, parseThreadLinkHref } from "@t3tools/shared/threadLinks";
-import { INLINE_CODE_FILE_LINK_REGEX } from "@t3tools/shared/markdownLinks";
+} from "@456code/shared/composerContextReferences";
+import { hasThreadLinks, parseThreadLinkHref } from "@456code/shared/threadLinks";
+import { INLINE_CODE_FILE_LINK_REGEX } from "@456code/shared/markdownLinks";
 
 export function enrichedContextLinkPresentation(
   href: string,

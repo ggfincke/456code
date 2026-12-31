@@ -5,8 +5,8 @@ import {
   strokeBounds,
   type StrokeGeometry,
 } from "~/lib/annotationStroke";
-import type { PreviewAnnotationPoint, PreviewAnnotationRect } from "@t3tools/contracts/ipc";
-import { resolveEventKeys } from "@t3tools/shared/keybindingMatching";
+import type { PreviewAnnotationPoint, PreviewAnnotationRect } from "@456code/contracts/ipc";
+import { resolveEventKeys } from "@456code/shared/keybindingMatching";
 import { useGT } from "gt-react";
 import { EraserIcon, MoveUpRightIcon, PencilIcon, TypeIcon, Undo2Icon } from "lucide-react";
 import { use, useEffect, useEffectEvent, useRef, useState, type PointerEvent } from "react";

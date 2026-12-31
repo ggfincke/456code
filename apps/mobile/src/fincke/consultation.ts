@@ -4,23 +4,23 @@ import {
   consultationLeadHasMcp,
   sameParticipant,
   type ConsultationMode,
-} from "@t3tools/client-runtime/consultation";
+} from "@456code/client-runtime/consultation";
 import {
   isReasoningSelect,
   selectableProviderOptionChoices,
-} from "@t3tools/client-runtime/model-traits";
-import type { ThreadStructure } from "@t3tools/client-runtime/state/models";
-import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
-import type { ProviderOptionChoice, ProviderOptionDescriptor } from "@t3tools/contracts/model";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
-import type { OrchestrationV2AppThreadLineage } from "@t3tools/contracts/orchestrationV2";
-import type { ServerConfig } from "@t3tools/contracts/server";
+} from "@456code/client-runtime/model-traits";
+import type { ThreadStructure } from "@456code/client-runtime/state/models";
+import type { EnvironmentId, ProjectId } from "@456code/contracts/baseSchemas";
+import type { ProviderOptionChoice, ProviderOptionDescriptor } from "@456code/contracts/model";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
+import type { OrchestrationV2AppThreadLineage } from "@456code/contracts/orchestrationV2";
+import type { ServerConfig } from "@456code/contracts/server";
 import {
   buildExplicitProviderOptionSelectionsFromDescriptors,
   getProviderOptionCurrentLabel,
   getProviderOptionCurrentValue,
   getProviderOptionDescriptors,
-} from "@t3tools/shared/model";
+} from "@456code/shared/model";
 import { mSource, msg } from "gt-react-native";
 
 import type { MessageResolver } from "../i18n/messages";

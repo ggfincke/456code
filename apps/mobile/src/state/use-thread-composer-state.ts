@@ -1,41 +1,41 @@
 import { useComposerAttachmentActions } from "./use-composer-attachment-actions";
-import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
+import { errorDisplayMessage } from "@456code/client-runtime/errors";
 import * as Effect from "effect/Effect";
 import * as Dialog from "../components/ui/Dialog";
-import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import { AuthOrchestrationOperateScope } from "@456code/contracts/auth";
 import {
   CommandId,
   MessageId,
   EnvironmentId,
   type ThreadId,
   type PlanId,
-} from "@t3tools/contracts/baseSchemas";
-import { PROVIDER_SEND_TURN_MAX_ATTACHMENTS } from "@t3tools/contracts/chatAttachment";
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+} from "@456code/contracts/baseSchemas";
+import { PROVIDER_SEND_TURN_MAX_ATTACHMENTS } from "@456code/contracts/chatAttachment";
+import type { ScopedThreadRef } from "@456code/contracts/environment";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
 import {
   DEFAULT_PROVIDER_INTERACTION_MODE,
   type RuntimeMode,
   type ProviderInteractionMode,
-} from "@t3tools/contracts/providerPolicy";
+} from "@456code/contracts/providerPolicy";
 
 import { readEnvironmentScope } from "./session";
 import { useAtomValue } from "@effect/atom-react";
 import {
   COMPACT_COMMAND_PATTERN,
   compactBeforeSendTokens,
-} from "@t3tools/client-runtime/state/context-window";
-import { threadRuntimeIsActive } from "@t3tools/client-runtime/state/shell";
+} from "@456code/client-runtime/state/context-window";
+import { threadRuntimeIsActive } from "@456code/client-runtime/state/shell";
 import {
   runStopRequested,
   threadSteersDuringCompaction,
-} from "@t3tools/client-runtime/state/thread-workflows";
-import { resolvePendingHandoff } from "@t3tools/client-runtime/handoff";
+} from "@456code/client-runtime/state/thread-workflows";
+import { resolvePendingHandoff } from "@456code/client-runtime/handoff";
 import {
   announcedRun,
   isDetailBehindShell,
   offeredPromptSuggestion,
-} from "@t3tools/client-runtime/state/thread-activity-announcement";
+} from "@456code/client-runtime/state/thread-activity-announcement";
 import { orchestrationEnvironment } from "./orchestration";
 import { useEnvironmentQuery } from "./query";
 import {
@@ -48,18 +48,18 @@ import {
   deriveThreadActivityRun,
   deriveThreadStructureRuntime,
   threadRuntimeHasInterruptibleRun,
-} from "@t3tools/client-runtime/state/thread-execution";
+} from "@456code/client-runtime/state/thread-execution";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import {
   type ThreadStructure,
   type ThreadStructureVisibleTurnItem,
   resolveThreadWorkingStartedAt,
-} from "@t3tools/client-runtime/state/models";
-import { deriveThreadTitleSeed } from "@t3tools/client-runtime/operations";
-import type { UpgradedLegacyContext } from "@t3tools/shared/composerContextLegacy";
-import { restoreAttachmentOnlyBootstrapPrompt } from "@t3tools/shared/composerContextReferences";
-import { trimMessageText } from "@t3tools/shared/model";
+} from "@456code/client-runtime/state/models";
+import { deriveThreadTitleSeed } from "@456code/client-runtime/operations";
+import type { UpgradedLegacyContext } from "@456code/shared/composerContextLegacy";
+import { restoreAttachmentOnlyBootstrapPrompt } from "@456code/shared/composerContextReferences";
+import { trimMessageText } from "@456code/shared/model";
 import {
   composerContextSendBlockReason,
   reidentifyComposerContext,
@@ -127,14 +127,14 @@ import {
   consultationMessage,
   consultationMinimum,
   parseConsultationCommand,
-} from "@t3tools/client-runtime/consultation";
+} from "@456code/client-runtime/consultation";
 import {
   isClearComposerCommand,
   parseCrossCheckCommand,
   parseSideChatCommand,
-} from "@t3tools/shared/composerTrigger";
-import { fanOutMessage, fanOutPlanMessage } from "@t3tools/client-runtime/fan-out";
-import { readyProposedPlan } from "@t3tools/client-runtime/proposed-plan";
+} from "@456code/shared/composerTrigger";
+import { fanOutMessage, fanOutPlanMessage } from "@456code/client-runtime/fan-out";
+import { readyProposedPlan } from "@456code/client-runtime/proposed-plan";
 import { draftFanOutNote } from "../fincke/fanOut";
 import { prepareFanOut } from "../fincke/fanOutSend";
 import { useFanOutModels } from "../fincke/fanOutState";
@@ -146,15 +146,15 @@ import {
   type ConsultationSheetParams,
 } from "../fincke/consultation";
 import { crossCheckOffered } from "../fincke/crossCheckOffered";
-import { orchestrationV2WorktreePending } from "@t3tools/shared/orchestrationV2ThreadError";
+import { orchestrationV2WorktreePending } from "@456code/shared/orchestrationV2ThreadError";
 import {
   compactionBlocksSteering,
   resolveComposerDispatchMode,
   type ActiveTurnComposerAction,
-} from "@t3tools/client-runtime/state/composer-dispatch";
+} from "@456code/client-runtime/state/composer-dispatch";
 import * as Atom from "effect/reactivity/Atom";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
+import { settlePromise, squashAtomCommandFailure } from "@456code/client-runtime/state/runtime";
 import { prepareTurnAttachments } from "../lib/attachmentUpload";
 import { DEFAULT_FOLLOW_UP_BEHAVIOR } from "../lib/followUpBehavior";
 import { mobilePreferencesAtom, saveMobilePreferences } from "./preferences";

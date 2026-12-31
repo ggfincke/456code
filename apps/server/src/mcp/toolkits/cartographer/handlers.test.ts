@@ -2,9 +2,9 @@
 // checks authorized read-only cartographer tools
 
 import * as Tool from "effect/ai/Tool";
-import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import type { CartographerView } from "@t3tools/contracts/cartographer";
-import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { EnvironmentId, ThreadId } from "@456code/contracts/baseSchemas";
+import type { CartographerView } from "@456code/contracts/cartographer";
+import { ProviderInstanceId } from "@456code/contracts/providerInstance";
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

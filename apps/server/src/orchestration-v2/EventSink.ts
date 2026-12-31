@@ -1,8 +1,8 @@
-import { modelSelectionsEqual } from "@t3tools/shared/model";
+import { modelSelectionsEqual } from "@456code/shared/model";
 import {
   applyAppThreadModelSelection,
   reduceAppThreadModelSelection,
-} from "@t3tools/shared/coralModelSettings";
+} from "@456code/shared/coralModelSettings";
 import {
   computeCoralProviderThreadTotals,
   coralTotalsEqual,
@@ -10,8 +10,8 @@ import {
   isSettledProviderTurnStatus,
   isStaleCoralContextUsage,
   withCoralTotals,
-} from "@t3tools/shared/orchestrationV2Timeline";
-import { type ModelSelection } from "@t3tools/contracts/modelSelection";
+} from "@456code/shared/orchestrationV2Timeline";
+import { type ModelSelection } from "@456code/contracts/modelSelection";
 import {
   type ProviderSessionId,
   CommandId,
@@ -23,7 +23,7 @@ import {
   type ProjectId,
   ThreadId,
   EventId,
-} from "@t3tools/contracts/baseSchemas";
+} from "@456code/contracts/baseSchemas";
 import {
   type OrchestrationV2ProviderTurn,
   OrchestrationV2CoralTotals,
@@ -37,9 +37,9 @@ import {
   OrchestrationV2StoredEvent,
   OrchestrationV2ProviderGoal,
   OrchestrationV2ProviderThreadNativeMetadata,
-} from "@t3tools/contracts/orchestrationV2";
-import { ProviderUserInputAnswers } from "@t3tools/contracts/providerPolicy";
-import { ThreadTokenUsageSnapshot } from "@t3tools/contracts/providerRuntime";
+} from "@456code/contracts/orchestrationV2";
+import { ProviderUserInputAnswers } from "@456code/contracts/providerPolicy";
+import { ThreadTokenUsageSnapshot } from "@456code/contracts/providerRuntime";
 
 import * as ProviderCommitBatch from "./ProviderCommitBatch.ts";
 import * as ThreadViewers from "./ThreadViewers.ts";
@@ -47,7 +47,7 @@ import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Deferred from "effect/Deferred";
-import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
+import * as NodeSqliteClient from "@456code/shared/nodeSqliteClient";
 import type * as Statement from "effect/sql/Statement";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";

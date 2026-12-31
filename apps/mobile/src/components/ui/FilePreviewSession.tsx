@@ -2,7 +2,7 @@ import {
   AssetSourceControlMediaUrlValidationError,
   AssetWorkspaceAssetNotFoundError,
   SOURCE_CONTROL_MEDIA_ASSET,
-} from "@t3tools/contracts/assets";
+} from "@456code/contracts/assets";
 import * as Schema from "effect/Schema";
 import { type M, getMessages, useMessages, msg, useGT } from "gt-react-native";
 import * as Dialog from "./Dialog";
@@ -17,7 +17,7 @@ import {
 } from "../../lib/attachmentDownload";
 import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
 import { usePreviewPresentation } from "../../lib/previewPresentation";
-import { translatableError } from "@t3tools/client-runtime/errors";
+import { translatableError } from "@456code/client-runtime/errors";
 import { refreshAssetUrl } from "../../state/assets";
 import {
   filePreviewGallery,

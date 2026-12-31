@@ -4,18 +4,18 @@
 import {
   managedRuntimeModeDenial,
   providerRuntimeModeLimitMessage,
-} from "@t3tools/client-runtime/contract-labels";
+} from "@456code/client-runtime/contract-labels";
 import {
   getDescriptorStringValue,
   getPromptControlledTraits,
   isReasoningControl,
   selectableProviderOptionChoices,
-} from "@t3tools/client-runtime/model-traits";
-import type { ManagedPolicySummary } from "@t3tools/contracts/managedPolicy";
-import type { ProviderOptionDescriptor } from "@t3tools/contracts/model";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
-import { compatibleRuntimeMode, type RuntimeMode } from "@t3tools/contracts/providerPolicy";
-import type { ProviderRuntimeModeLimit } from "@t3tools/contracts/server";
+} from "@456code/client-runtime/model-traits";
+import type { ManagedPolicySummary } from "@456code/contracts/managedPolicy";
+import type { ProviderOptionDescriptor } from "@456code/contracts/model";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
+import { compatibleRuntimeMode, type RuntimeMode } from "@456code/contracts/providerPolicy";
+import type { ProviderRuntimeModeLimit } from "@456code/contracts/server";
 import { mSource, msg } from "gt-react-native";
 
 import type { MessageResolver } from "../../i18n/messages";
@@ -137,7 +137,7 @@ export function compatibleRuntimeModeForChoices(
   );
 }
 
-export { selectableProviderOptionChoices as selectableChoices } from "@t3tools/client-runtime/model-traits";
+export { selectableProviderOptionChoices as selectableChoices } from "@456code/client-runtime/model-traits";
 
 export function resolveEffortSlider(input: {
   readonly descriptor: ProviderOptionDescriptor | undefined;

@@ -1,7 +1,7 @@
 import { assert } from "@effect/vitest";
-import { CommandId, MessageId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import { CommandId, MessageId, ProjectId, ThreadId } from "@456code/contracts/baseSchemas";
+import type { ChatAttachment } from "@456code/contracts/chatAttachment";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
 import {
   isOrchestrationV2WorkActive,
   type OrchestrationV2Command,
@@ -12,13 +12,13 @@ import {
   type OrchestrationV2TurnItem,
   type OrchestrationV2UserMessageInputIntent,
   type ProviderReplayTranscript,
-} from "@t3tools/contracts/orchestrationV2";
-import { ProviderInstanceId, type ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+} from "@456code/contracts/orchestrationV2";
+import { ProviderInstanceId, type ProviderDriverKind } from "@456code/contracts/providerInstance";
 import type {
   ProviderInteractionMode,
   ProviderUserInputAnswers,
   RuntimeMode,
-} from "@t3tools/contracts/providerPolicy";
+} from "@456code/contracts/providerPolicy";
 import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
@@ -27,7 +27,7 @@ import type {
   OrchestratorV2ScenarioResult,
   OrchestratorV2ScenarioStep,
 } from "../OrchestratorScenario.ts";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
+import * as IdAllocator from "@456code/provider-core/server/IdAllocator";
 import type { RuntimePolicyV2Override } from "../../src/orchestration-v2/RuntimePolicy.ts";
 
 export const SIMPLE_PROMPT = "Respond with the following text: fixture simple ok";

@@ -1,4 +1,4 @@
-import { AuthSessionId } from "@t3tools/contracts/baseSchemas";
+import { AuthSessionId } from "@456code/contracts/baseSchemas";
 import {
   AuthStandardClientScopes,
   AuthEnvironmentScopes,
@@ -7,8 +7,8 @@ import {
   type AuthEnvironmentScope,
   AuthWebSocketTicketUse,
   type ServerAuthSessionMethod,
-} from "@t3tools/contracts/auth";
-import { RuntimeMode } from "@t3tools/contracts/providerPolicy";
+} from "@456code/contracts/auth";
+import { RuntimeMode } from "@456code/contracts/providerPolicy";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";

@@ -1,9 +1,9 @@
 // apps/web/src/fincke/PlanImplementButtons.tsx
 // the composer's pill on a ready plan: implement it, or set up a fan-out that does
-import { fanOutAggressionLabel, fanOutWorkingNow } from "@t3tools/client-runtime/fan-out";
-import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
-import type { FanOutLineup } from "@t3tools/contracts/fanOut";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import { fanOutAggressionLabel, fanOutWorkingNow } from "@456code/client-runtime/fan-out";
+import type { EnvironmentId, ProjectId } from "@456code/contracts/baseSchemas";
+import type { FanOutLineup } from "@456code/contracts/fanOut";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
 import { T, useGT, useMessages } from "gt-react";
 import { SplitIcon } from "lucide-react";
 import type { MouseEventHandler, PointerEventHandler } from "react";

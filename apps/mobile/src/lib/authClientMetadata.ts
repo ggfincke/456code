@@ -1,6 +1,6 @@
 // apps/mobile/src/lib/authClientMetadata.ts
 // presents native clients in authenticated environment sessions
-import type { AuthClientPresentationMetadata } from "@t3tools/contracts/auth";
+import type { AuthClientPresentationMetadata } from "@456code/contracts/auth";
 import * as Device from "expo-device";
 import { Platform } from "react-native";
 

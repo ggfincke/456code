@@ -1,7 +1,7 @@
 import {
   EnvironmentAuthInvalidError,
   EnvironmentScopeRequiredError,
-} from "@t3tools/contracts/environmentHttp";
+} from "@456code/contracts/environmentHttp";
 import { describe, expect, it } from "@effect/vitest";
 
 import { presentConnectionDiagnosis } from "./diagnosis.ts";

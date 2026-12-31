@@ -3,8 +3,8 @@ import {
   connectionRouteId,
   connectionRouteLabelText,
   connectionRoutes,
-} from "@t3tools/client-runtime/connection";
-import type { EnvironmentMachineKind } from "@t3tools/contracts/environment";
+} from "@456code/client-runtime/connection";
+import type { EnvironmentMachineKind } from "@456code/contracts/environment";
 import { mSource, msg, useMessages } from "gt-react";
 import type { ReactNode } from "react";
 

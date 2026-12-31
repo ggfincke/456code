@@ -1,6 +1,6 @@
 // apps/desktop/src/wsl/wslNodeEnvScript.ts
 // builds the shell preamble that finds a node satisfying the server's engine range inside WSL
-import { satisfiesSemverRange } from "@t3tools/shared/semver";
+import { satisfiesSemverRange } from "@456code/shared/semver";
 
 const remoteNodeEngineCheckMain = function remoteNodeEngineCheckMain() {
   const range = process.argv[2] || "";

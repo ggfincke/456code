@@ -1,7 +1,7 @@
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { EnvironmentMachineKind } from "@t3tools/contracts/environment";
-import { groupIconFallbacks } from "@t3tools/client-runtime/state/project-grouping";
-import { projectSearchPathTerm } from "@t3tools/shared/paletteSearch";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
+import type { EnvironmentMachineKind } from "@456code/contracts/environment";
+import { groupIconFallbacks } from "@456code/client-runtime/state/project-grouping";
+import { projectSearchPathTerm } from "@456code/shared/paletteSearch";
 import { mSource, T, useGT } from "gt-react";
 import { Fragment } from "react";
 

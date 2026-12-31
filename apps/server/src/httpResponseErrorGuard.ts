@@ -5,7 +5,7 @@ import type * as NodeStream from "node:stream";
 import {
   type DatabaseMigrationProgress,
   type ServerStartupStatus,
-} from "@t3tools/contracts/server";
+} from "@456code/contracts/server";
 import { rawAsset } from "./rawAsset.ts";
 
 export function guardHttpResponseWriteErrors<T extends NodeHttp.Server>(

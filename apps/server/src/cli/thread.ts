@@ -1,4 +1,4 @@
-import { graphemePrefix } from "@t3tools/shared/graphemes";
+import { graphemePrefix } from "@456code/shared/graphemes";
 
 import {
   NonBlankString,
@@ -8,8 +8,8 @@ import {
   RuntimeRequestId,
   ThreadId,
   TrimmedNonEmptyString,
-} from "@t3tools/contracts/baseSchemas";
-import { ModelSelection } from "@t3tools/contracts/modelSelection";
+} from "@456code/contracts/baseSchemas";
+import { ModelSelection } from "@456code/contracts/modelSelection";
 import {
   OrchestratorMcpFailure,
   OrchestratorMcpThreadListResult,
@@ -22,9 +22,9 @@ import {
   type OrchestratorMcpThreadRun,
   type OrchestratorMcpThreadStatus,
   type OrchestratorMcpThreadTimelineItem,
-} from "@t3tools/contracts/orchestratorMcp";
-import { ProjectTrackedFolders } from "@t3tools/contracts/project";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+} from "@456code/contracts/orchestratorMcp";
+import { ProjectTrackedFolders } from "@456code/contracts/project";
+import * as HostProcess from "@456code/shared/HostProcess";
 import * as Console from "effect/Console";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -267,7 +267,7 @@ const makeThreadTools = (session: McpToolSession, origin: string) => {
 export type ThreadTools = ReturnType<typeof makeThreadTools>;
 
 export const ThreadToolSessionConnector = Context.Reference<typeof mcpToolSession>(
-  "@t3tools/server/cli/thread/ThreadToolSessionConnector",
+  "@456code/server/cli/thread/ThreadToolSessionConnector",
   {
     defaultValue: () => mcpToolSession,
   },

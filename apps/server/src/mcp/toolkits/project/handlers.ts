@@ -9,17 +9,17 @@ import {
   ThreadId,
   ProjectId,
   type RunId,
-} from "@t3tools/contracts/baseSchemas";
+} from "@456code/contracts/baseSchemas";
 import {
   linkOriginIsFenced,
   type OrchestrationV2ThreadLaunchWorkspaceStrategy,
-} from "@t3tools/contracts/orchestrationV2";
-import { type ModelSelection } from "@t3tools/contracts/modelSelection";
-import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
-import { type TaskFolderError } from "@t3tools/contracts/workspaceFolders";
-import { type Project as ProjectRecord } from "@t3tools/contracts/project";
-import { type ServerProvider } from "@t3tools/contracts/server";
-import { T3_PROJECT_FILE_NAME } from "@t3tools/contracts/t3ProjectFile";
+} from "@456code/contracts/orchestrationV2";
+import { type ModelSelection } from "@456code/contracts/modelSelection";
+import { OrchestratorMcpFailure } from "@456code/contracts/orchestratorMcp";
+import { type TaskFolderError } from "@456code/contracts/workspaceFolders";
+import { type Project as ProjectRecord } from "@456code/contracts/project";
+import { type ServerProvider } from "@456code/contracts/server";
+import { T3_PROJECT_FILE_NAME } from "@456code/contracts/t3ProjectFile";
 import type * as Tool from "effect/ai/Tool";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -45,13 +45,13 @@ import * as ServerSettings from "../../../serverSettings.ts";
 import * as ProviderInstanceRegistry from "../../../provider/ProviderInstanceRegistry.ts";
 import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
 import * as DateTime from "effect/DateTime";
-import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
+import { resolveNewThreadModelSelection } from "@456code/shared/usageLimits";
 import {
   resolveProjectFileBackedSetting,
   resolveProjectSettings,
-} from "@t3tools/shared/projectSettings";
-import { resolveProjectScripts } from "@t3tools/shared/projectScripts";
-import { parseT3ProjectFile } from "@t3tools/shared/t3ProjectFile";
+} from "@456code/shared/projectSettings";
+import { resolveProjectScripts } from "@456code/shared/projectScripts";
+import { parseT3ProjectFile } from "@456code/shared/t3ProjectFile";
 import {
   providerOptionDescriptors,
   refuseAgentModePick,

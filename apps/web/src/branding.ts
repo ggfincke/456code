@@ -1,4 +1,4 @@
-import type { DesktopAppBranding } from "@t3tools/contracts/ipc";
+import type { DesktopAppBranding } from "@456code/contracts/ipc";
 import { formatAppDisplayName, resolveWebAppStageLabel } from "./branding.logic";
 
 function readInjectedDesktopAppBranding(): DesktopAppBranding | null {

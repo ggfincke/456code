@@ -1,6 +1,6 @@
-import { ModelCapabilities } from "@t3tools/contracts/model";
-import { TrimmedNonEmptyString } from "@t3tools/contracts/baseSchemas";
-import { type ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import { ModelCapabilities } from "@456code/contracts/model";
+import { TrimmedNonEmptyString } from "@456code/contracts/baseSchemas";
+import { type ProviderDriverKind } from "@456code/contracts/providerInstance";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -14,7 +14,7 @@ import {
   ProviderCompatibilityPolicy,
   resolveProviderCompatibility,
 } from "./providerCompatibility.ts";
-import * as ModelCatalog from "@t3tools/provider-core/server/ModelCatalog";
+import * as ModelCatalog from "@456code/provider-core/server/ModelCatalog";
 
 const MODEL_NEW_BADGE_DURATION_MS = 7 * 24 * 60 * 60 * 1000;
 

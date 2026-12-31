@@ -4,14 +4,14 @@ import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import { WebSocket } from "@effect/platform-node/NodeWS";
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- Bind an isolated WebSocket negotiation fixture.
 import * as NodeHttp from "node:http";
-import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
+import * as McpProviderSessions from "@456code/provider-core/server/McpProviderSessions";
 import {
   defaultProviderContinuationIdentity,
   type ProviderInstance,
-} from "@t3tools/provider-core/server/driver";
-import { makeManualOnlyProviderMaintenanceCapabilities } from "@t3tools/provider-core/server/maintenanceResolver";
-import { fromRunner } from "@t3tools/provider-core/server/textGenerationOperations";
-import * as FeatureFlags from "@t3tools/shared/FeatureFlags";
+} from "@456code/provider-core/server/driver";
+import { makeManualOnlyProviderMaintenanceCapabilities } from "@456code/provider-core/server/maintenanceResolver";
+import { fromRunner } from "@456code/provider-core/server/textGenerationOperations";
+import * as FeatureFlags from "@456code/shared/FeatureFlags";
 import { assert, it } from "@effect/vitest";
 import {
   AuthAccessReadScope,
@@ -19,7 +19,7 @@ import {
   AuthOrchestrationReadScope,
   AuthSettingsWriteScope,
   type AuthAccessStreamEvent,
-} from "@t3tools/contracts/auth";
+} from "@456code/contracts/auth";
 import {
   AuthSessionId,
   CheckpointId,
@@ -34,12 +34,12 @@ import {
   TurnItemId,
   ProviderSessionId,
   RunId,
-} from "@t3tools/contracts/baseSchemas";
-import { CALM_HOST_PRESSURE } from "@t3tools/contracts/resourceTelemetry";
+} from "@456code/contracts/baseSchemas";
+import { CALM_HOST_PRESSURE } from "@456code/contracts/resourceTelemetry";
 import {
   ORCHESTRATION_PROTOCOL_VERSION,
   ORCHESTRATION_PROTOCOL_QUERY_PARAM,
-} from "@t3tools/contracts/environment";
+} from "@456code/contracts/environment";
 import {
   ORCHESTRATION_V2_WS_METHODS,
   OrchestrationV2ThreadFamily,
@@ -54,20 +54,20 @@ import {
   type OrchestrationV2Subagent,
   type OrchestrationV2ThreadProjection,
   type OrchestrationV2ThreadShell,
-} from "@t3tools/contracts/orchestrationV2";
-import { GitManagerError } from "@t3tools/contracts/git";
-import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+} from "@456code/contracts/orchestrationV2";
+import { GitManagerError } from "@456code/contracts/git";
+import { ProviderDriverKind, ProviderInstanceId } from "@456code/contracts/providerInstance";
 import {
   WS_METHODS,
   WsRpcGroup,
   WsServerRefreshProvidersRpc,
   WsSubscribeServerConfigRpc,
-} from "@t3tools/contracts/rpc";
+} from "@456code/contracts/rpc";
 import {
   SERVER_SETTINGS_DEFAULTS_DIGEST,
   ServerSettingsUpdateResult,
   applyServerSettingsWirePatch,
-} from "@t3tools/contracts/settings";
+} from "@456code/contracts/settings";
 import {
   ServerConfigStreamEvent,
   applyServerProviderDeltas,
@@ -75,16 +75,16 @@ import {
   expandProviderModelCapabilities,
   type ServerProvider,
   serverConfigSnapshotDigest,
-} from "@t3tools/contracts/server";
-import { type OrchestrationProjectShell } from "@t3tools/contracts/orchestrationProject";
-import { type ProviderOptionDescriptor } from "@t3tools/contracts/model";
-import { UsageLimitSourceId } from "@t3tools/contracts/usageLimitSourceId";
-import { type UsageLimitSourceSnapshot } from "@t3tools/contracts/providerUsageLimits";
+} from "@456code/contracts/server";
+import { type OrchestrationProjectShell } from "@456code/contracts/orchestrationProject";
+import { type ProviderOptionDescriptor } from "@456code/contracts/model";
+import { UsageLimitSourceId } from "@456code/contracts/usageLimitSourceId";
+import { type UsageLimitSourceSnapshot } from "@456code/contracts/providerUsageLimits";
 import {
   DEFAULT_RESOLVED_KEYBINDINGS,
   KEYBINDINGS_DEFAULTS_DIGEST,
   mergeWithDefaultKeybindings,
-} from "@t3tools/shared/keybindings";
+} from "@456code/shared/keybindings";
 import * as Deferred from "effect/Deferred";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -139,7 +139,7 @@ import * as EventLoopMonitor from "./observability/EventLoopMonitor.ts";
 import * as RpcInstrumentation from "./observability/RpcInstrumentation.ts";
 import * as HostResources from "./resourceTelemetry/HostResources.ts";
 import * as SecretResolver from "./secrets/SecretResolver.ts";
-import { USAGE_LIMITS_COMMAND } from "@t3tools/shared/usageLimits";
+import { USAGE_LIMITS_COMMAND } from "@456code/shared/usageLimits";
 import * as ServerSettings from "./serverSettings.ts";
 import * as HostAppUpdates from "./fincke/HostAppUpdates.ts";
 

@@ -1,4 +1,4 @@
-import type { PullRequestChangeBreakdown } from "@t3tools/contracts/pullRequest";
+import type { PullRequestChangeBreakdown } from "@456code/contracts/pullRequest";
 
 export type ChangedFileKind = keyof NonNullable<PullRequestChangeBreakdown>;
 

@@ -1,4 +1,4 @@
-import type { WrappedTitle } from "@t3tools/shared/wrappedReport";
+import type { WrappedTitle } from "@456code/shared/wrappedReport";
 import { useGT } from "gt-react";
 
 export function useWrappedTitle(title: WrappedTitle): string {

@@ -1,9 +1,9 @@
-import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
-import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { type EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import type { DeviceServiceState } from "@t3tools/contracts/device";
-import type { PreviewSessionSnapshot } from "@t3tools/contracts/preview";
-import type { ServerConfig } from "@t3tools/contracts/server";
+import { DEFAULT_CLIENT_SETTINGS } from "@456code/contracts/settings";
+import { scopedThreadKey, scopeThreadRef } from "@456code/client-runtime/environment";
+import { type EnvironmentId, ThreadId } from "@456code/contracts/baseSchemas";
+import type { DeviceServiceState } from "@456code/contracts/device";
+import type { PreviewSessionSnapshot } from "@456code/contracts/preview";
+import type { ServerConfig } from "@456code/contracts/server";
 import * as Atom from "effect/reactivity/Atom";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { describe, expect, it, vi } from "vite-plus/test";

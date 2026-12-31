@@ -1,6 +1,6 @@
 // apps/web/src/fincke/CrossCheckChip.tsx
 // the `/crosscheck` chip on a cross-check's first message, naming what is being checked
-import type { CrossCheckContextRecord } from "@t3tools/contracts/composerContext";
+import type { CrossCheckContextRecord } from "@456code/contracts/composerContext";
 import { useGT } from "gt-react";
 
 import { ContextChip, ContextChipLabel } from "../components/ContextChip";

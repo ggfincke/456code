@@ -1,16 +1,16 @@
-import type { ProviderInstanceConfig } from "@t3tools/contracts/providerInstance";
+import type { ProviderInstanceConfig } from "@456code/contracts/providerInstance";
 import type {
   ProviderAuthInteraction,
   ProviderAuthState,
   ProviderInstallState,
-} from "@t3tools/contracts/providerSetup";
-import { isProviderAvailable, type ServerProvider } from "@t3tools/contracts/server";
-import type { ServerSettings } from "@t3tools/contracts/settings";
+} from "@456code/contracts/providerSetup";
+import { isProviderAvailable, type ServerProvider } from "@456code/contracts/server";
+import type { ServerSettings } from "@456code/contracts/settings";
 
 import {
   readCodexSetupMode,
   withProviderEnabled,
-} from "@t3tools/client-runtime/provider-instance-settings";
+} from "@456code/client-runtime/provider-instance-settings";
 import { isBrokenVersion, welcomeAgentState } from "./welcomePage.logic";
 
 type ComputerSettings = Pick<ServerSettings, "providerInstances" | "projectSettingsOverrides">;

@@ -9,10 +9,10 @@ import {
   type ProcessExit,
   type SpawnedMspConnection,
 } from "@muse-code/sdk";
-import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
-import { envTrampoline, supportsEnvChdir } from "@t3tools/shared/envTrampoline";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import { SpawnExecutableResolution } from "@t3tools/shared/shell";
+import type { RuntimeMode } from "@456code/contracts/providerPolicy";
+import { envTrampoline, supportsEnvChdir } from "@456code/shared/envTrampoline";
+import * as HostProcess from "@456code/shared/HostProcess";
+import { SpawnExecutableResolution } from "@456code/shared/shell";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 

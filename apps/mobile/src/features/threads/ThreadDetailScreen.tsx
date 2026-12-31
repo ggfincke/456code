@@ -1,12 +1,12 @@
 // apps/mobile/src/features/threads/ThreadDetailScreen.tsx
 // coordinates native thread content and composer presentation
 
-import { leadingBoundary } from "@t3tools/client-runtime/composer-editor/inline-context-references";
+import { leadingBoundary } from "@456code/client-runtime/composer-editor/inline-context-references";
 import { FanOutApprovals } from "../../fincke/FanOutLaunchCard";
 import { ChildThreadApprovals } from "./ChildThreadApprovals";
 import { useFormattingLocale } from "../../i18n/formattingLocale";
-import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
-import { FORK_UNAVAILABLE } from "@t3tools/client-runtime/state/composer-dispatch";
+import { errorDisplayMessage } from "@456code/client-runtime/errors";
+import { FORK_UNAVAILABLE } from "@456code/client-runtime/state/composer-dispatch";
 import { watchShownPage } from "./threadForkNavigation";
 import { useForkFromRun } from "./useForkFromRun";
 import { useOpenThreadInspector } from "./thread-inspector-navigation";
@@ -16,14 +16,14 @@ import {
   isAtomCommandInterrupted,
   settlePromise,
   squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
+} from "@456code/client-runtime/state/runtime";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import * as Dialog from "../../components/ui/Dialog";
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import { mobilePreferencesAtom } from "../../state/preferences";
-import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entities";
-import { createThreadVisitTracker } from "@t3tools/client-runtime/state/thread-visits";
+import { parseThreadKey, threadKey } from "@456code/client-runtime/state/entities";
+import { createThreadVisitTracker } from "@456code/client-runtime/state/thread-visits";
 import {
   useChildThreadInputs,
   useThreadReportedFastMode,
@@ -33,7 +33,7 @@ import {
 import { MissingWorkspaceCard } from "./ThreadWorkspaceSheet";
 import type { useMissingWorkspace } from "./useThreadWorkspace";
 import { UsageLimitRecoveryCard } from "./UsageLimitRecoveryCard";
-import { threadHandoffClosesComposer } from "@t3tools/client-runtime/state/peerLinks";
+import { threadHandoffClosesComposer } from "@456code/client-runtime/state/peerLinks";
 import { ThreadHandoffCard } from "./ThreadHandoffCard";
 import { useFocusEffect, useIsFocused, useNavigation } from "@react-navigation/native";
 import { useStableCallback } from "../../lib/useStableCallback";
@@ -44,21 +44,21 @@ import {
   isIndefiniteSnooze,
   isThreadWokeUnseen,
   snoozeWakeLabel,
-} from "@t3tools/client-runtime/state/thread-settled";
+} from "@456code/client-runtime/state/thread-settled";
 import type { WorktreeSetupCardProps } from "./worktree-setup-card";
 import type { ComposerTextPaste } from "../../native/T3ComposerEditor.types";
-import { type EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
-import type { ThreadStructureVisibleTurnItem } from "@t3tools/client-runtime/state/models";
-import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import type { HandoffEndpoints } from "@t3tools/client-runtime/handoff";
-import { hasPendingMergeBack } from "@t3tools/client-runtime/state/thread-workflows";
-import { queuedRunEditBlockedReason } from "@t3tools/client-runtime/queued-run-edit";
+import { type EnvironmentConnectionPhase } from "@456code/client-runtime/connection";
+import type { ThreadStructureVisibleTurnItem } from "@456code/client-runtime/state/models";
+import type { EnvironmentThreadShell } from "@456code/client-runtime/state/shell";
+import type { HandoffEndpoints } from "@456code/client-runtime/handoff";
+import { hasPendingMergeBack } from "@456code/client-runtime/state/thread-workflows";
+import { queuedRunEditBlockedReason } from "@456code/client-runtime/queued-run-edit";
 import {
   childThreadInputsTitle,
   resolveLatestForkTarget,
-} from "@t3tools/client-runtime/state/threads";
+} from "@456code/client-runtime/state/threads";
 import { useKeyboardScrollToEnd } from "@legendapp/list/keyboard";
-import { resolveProviderMentionSkillsForCwd } from "@t3tools/client-runtime/providerSkills";
+import { resolveProviderMentionSkillsForCwd } from "@456code/client-runtime/providerSkills";
 import type { LegendListRef } from "@legendapp/list/react-native";
 import { NativeLayoutObserver } from "../../native/NativeLayoutObserver";
 import {
@@ -66,33 +66,33 @@ import {
   deriveContentSideInsets,
   type NativeLayoutMetrics,
 } from "../../lib/reserved-regions";
-import { htmlRenderFromToolItem } from "@t3tools/shared/toolOutput";
-import type { AssistantCitation } from "@t3tools/contracts/assistantCitations";
-import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import { htmlRenderFromToolItem } from "@456code/shared/toolOutput";
+import type { AssistantCitation } from "@456code/contracts/assistantCitations";
+import { AuthOrchestrationOperateScope } from "@456code/contracts/auth";
 import type {
   EnvironmentId,
   MessageId,
   RuntimeRequestId,
   RunId,
-} from "@t3tools/contracts/baseSchemas";
-import type { ProviderInteractionMode } from "@t3tools/contracts/providerPolicy";
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+} from "@456code/contracts/baseSchemas";
+import type { ProviderInteractionMode } from "@456code/contracts/providerPolicy";
+import type { ScopedThreadRef } from "@456code/contracts/environment";
 import {
   isProviderNativeSubagentThread,
   type OrchestrationV2ProviderSession,
-} from "@t3tools/contracts/orchestrationV2";
-import type { UsageLimitsReport } from "@t3tools/contracts/providerUsageLimits";
-import type { ServerConfig as T3ServerConfig } from "@t3tools/contracts/server";
+} from "@456code/contracts/orchestrationV2";
+import type { UsageLimitsReport } from "@456code/contracts/providerUsageLimits";
+import type { ServerConfig as T3ServerConfig } from "@456code/contracts/server";
 import {
   codexArtifactTemplatePromptToAppend,
   type CodexArtifactTemplate,
-} from "@t3tools/shared/codexArtifactTemplates";
+} from "@456code/shared/codexArtifactTemplates";
 import {
   declinePendingApprovals,
   sendApprovalFeedback,
   type ApprovalResponder,
   type ThreadUserInputQuestion,
-} from "@t3tools/client-runtime/state/thread-requests";
+} from "@456code/client-runtime/state/thread-requests";
 import { useDeadlinePassed } from "../../lib/clock";
 import {
   BACKGROUND_WORK_STOP_RETRY_AFTER_MS,
@@ -103,17 +103,17 @@ import {
   splitPendingBackgroundWork,
   presentProviderGoal,
   providerGoalControls,
-} from "@t3tools/client-runtime/state/thread-execution";
-import { resolveSubagentPillSegment } from "@t3tools/client-runtime/state/thread-subagents";
+} from "@456code/client-runtime/state/thread-execution";
+import { resolveSubagentPillSegment } from "@456code/client-runtime/state/thread-subagents";
 import {
   formatModelSelectionEffort,
   type ProviderSubagentStatus,
-} from "@t3tools/client-runtime/state/thread-execution";
-import { formatModelSlugName, resolveSelectableModel } from "@t3tools/shared/model";
-import { isFanOutHoldTask } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
+} from "@456code/client-runtime/state/thread-execution";
+import { formatModelSlugName, resolveSelectableModel } from "@456code/shared/model";
+import { isFanOutHoldTask } from "@456code/shared/orchestrationV2PendingBackgroundWork";
 import { getQueuedRunEdit, type QueuedRunEdit } from "../../state/queued-run-edit";
 import type { FollowUpBehavior } from "../../lib/followUpBehavior";
-import type { ActiveTurnComposerAction } from "@t3tools/client-runtime/state/composer-dispatch";
+import type { ActiveTurnComposerAction } from "@456code/client-runtime/state/composer-dispatch";
 import * as Haptics from "expo-haptics";
 import {
   useCallback,
@@ -166,7 +166,7 @@ import {
 import { useNativeWorkspaceColumnsSupported } from "../../native/NativeWorkspaceColumns";
 import { useDeviceType, useNativeColumnLayoutMetrics } from "../../native/native-layout-metrics";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
-import { collectProviderUsageLimits } from "@t3tools/shared/usageLimits";
+import { collectProviderUsageLimits } from "@456code/shared/usageLimits";
 import type { ComposerEditorHandle } from "../../components/ComposerEditor";
 import type { StatusTone } from "../../components/StatusPill";
 import {
@@ -194,7 +194,7 @@ import {
   finishThreadMessageJump,
   pendingThreadMessageJump,
   subscribeThreadMessageJump,
-} from "@t3tools/client-runtime/thread-message-jump";
+} from "@456code/client-runtime/thread-message-jump";
 import {
   clearThreadComposerError,
   threadComposerErrorsAtom,
@@ -210,8 +210,8 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { orchestrationEnvironment } from "../../state/orchestration";
 import { serverEnvironment } from "../../state/server";
 import { useEnvironmentScopeDenied } from "../../state/session";
-import type { PendingUserInputDraftAnswer } from "@t3tools/client-runtime/state/pending-user-input";
-import type { RunStopPresentation } from "@t3tools/client-runtime/state/thread-execution";
+import type { PendingUserInputDraftAnswer } from "@456code/client-runtime/state/pending-user-input";
+import type { RunStopPresentation } from "@456code/client-runtime/state/thread-execution";
 import {
   buildThreadFeed,
   createThreadFeedCache,
@@ -220,7 +220,7 @@ import {
   type PendingUserInput,
   type ThreadFeedEntry,
   type ThreadFeedLatestRun,
-} from "@t3tools/client-runtime/work-log/thread-feed";
+} from "@456code/client-runtime/work-log/thread-feed";
 import { acknowledgedThreadMessagesAtom } from "../../state/acknowledged-thread-messages";
 import { pendingThreadCreationMessage } from "../../state/pending-thread-creation";
 import {

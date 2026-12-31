@@ -1,9 +1,9 @@
 import type { ProviderInstanceEntry } from "../../providerInstances";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { EnvironmentId, type ProjectId, ScheduledTaskId } from "@t3tools/contracts/baseSchemas";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
-import type { RuntimeMode, ProviderInteractionMode } from "@t3tools/contracts/providerPolicy";
+import { EnvironmentId, type ProjectId, ScheduledTaskId } from "@456code/contracts/baseSchemas";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
+import type { RuntimeMode, ProviderInteractionMode } from "@456code/contracts/providerPolicy";
 import {
   type ScheduledTask,
   type ScheduledTaskSchedule,
@@ -11,16 +11,16 @@ import {
   type ScheduledTaskSendMode,
   type ScheduledTaskUpsertSchedule,
   scheduledTaskThreadMode,
-} from "@t3tools/contracts/scheduledTask";
-import type { ServerSettings, TimestampFormat } from "@t3tools/contracts/settings";
-import { scheduleTimeZoneLabel } from "@t3tools/client-runtime/scheduled-task-time-zone";
-import { weekdayShortLabel as sharedWeekdayShortLabel } from "@t3tools/client-runtime/weekday-label";
+} from "@456code/contracts/scheduledTask";
+import type { ServerSettings, TimestampFormat } from "@456code/contracts/settings";
+import { scheduleTimeZoneLabel } from "@456code/client-runtime/scheduled-task-time-zone";
+import { weekdayShortLabel as sharedWeekdayShortLabel } from "@456code/client-runtime/weekday-label";
 
 import { type M, mSource, getLocale, msg } from "gt-react";
 
-import { selectDefaultProviderModelSlug } from "@t3tools/shared/model";
+import { selectDefaultProviderModelSlug } from "@456code/shared/model";
 import type { MessageResolver } from "../../i18n/messages";
-import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
+import { formatRelativeTimeLabel } from "@456code/client-runtime/relative-time";
 import { formatDateTimeTimestamp, formatTimeOfDay } from "../../timestampFormat";
 
 import type { ResolvedSettingsScope } from "./settingsScope";

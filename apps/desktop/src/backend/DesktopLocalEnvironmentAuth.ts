@@ -1,7 +1,7 @@
-import { bootstrapRemoteBearerSession } from "@t3tools/client-runtime/authorization";
-import type { RemoteEnvironmentRequestError } from "@t3tools/client-runtime/rpc";
-import { PRIMARY_LOCAL_ENVIRONMENT_ID } from "@t3tools/contracts/ipc";
-import { currentDesktopBootstrapToken } from "@t3tools/shared/desktopBootstrapToken";
+import { bootstrapRemoteBearerSession } from "@456code/client-runtime/authorization";
+import type { RemoteEnvironmentRequestError } from "@456code/client-runtime/rpc";
+import { PRIMARY_LOCAL_ENVIRONMENT_ID } from "@456code/contracts/ipc";
+import { currentDesktopBootstrapToken } from "@456code/shared/desktopBootstrapToken";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
@@ -67,7 +67,7 @@ export class DesktopLocalEnvironmentAuth extends Context.Service<
     /** Drops a token the server refused, so the next `getBearerToken` signs in again. */
     readonly forgetBearerToken: (token: string) => Effect.Effect<void>;
   }
->()("@t3tools/desktop/backend/DesktopLocalEnvironmentAuth") {}
+>()("@456code/desktop/backend/DesktopLocalEnvironmentAuth") {}
 
 /** @public */
 export const make = Effect.gen(function* () {

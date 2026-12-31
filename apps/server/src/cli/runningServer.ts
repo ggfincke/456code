@@ -1,5 +1,5 @@
-import type { AuthEnvironmentScope } from "@t3tools/contracts/auth";
-import { EnvironmentHttpApi } from "@t3tools/contracts/environmentHttp";
+import type { AuthEnvironmentScope } from "@456code/contracts/auth";
+import { EnvironmentHttpApi } from "@456code/contracts/environmentHttp";
 import * as Cause from "effect/Cause";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";

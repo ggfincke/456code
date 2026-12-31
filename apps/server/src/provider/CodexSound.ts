@@ -1,4 +1,4 @@
-import type { ChatFileAttachment } from "@t3tools/contracts/chatAttachment";
+import type { ChatFileAttachment } from "@456code/contracts/chatAttachment";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";

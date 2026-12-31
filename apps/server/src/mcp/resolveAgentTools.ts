@@ -5,20 +5,20 @@ import {
   type ResolvedMcpServer,
   type ThreadToolOverrides,
   mcpServerTransportSummary,
-} from "@t3tools/contracts/agentTools";
-import type { ProjectId } from "@t3tools/contracts/baseSchemas";
-import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import type { ServerProvider } from "@t3tools/contracts/server";
-import type { ServerSettings } from "@t3tools/contracts/settings";
+} from "@456code/contracts/agentTools";
+import type { ProjectId } from "@456code/contracts/baseSchemas";
+import type { ProviderInstanceId } from "@456code/contracts/providerInstance";
+import type { ServerProvider } from "@456code/contracts/server";
+import type { ServerSettings } from "@456code/contracts/settings";
 import {
   applyThreadToolOverrides,
   isSkillDisabled,
   isT3McpServer,
   mcpServerStartsEagerly,
-} from "@t3tools/shared/agentTools";
-import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
+} from "@456code/shared/agentTools";
+import { resolveProjectSettings } from "@456code/shared/projectSettings";
 
-import type { McpProviderSessionTools } from "@t3tools/provider-core/server/mcpSession";
+import type { McpProviderSessionTools } from "@456code/provider-core/server/mcpSession";
 
 /**
  * A thread's tools from secret-materialized settings: project overrides, then

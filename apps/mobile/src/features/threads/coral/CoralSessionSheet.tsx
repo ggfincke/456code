@@ -3,14 +3,14 @@
 
 import { useAtomValue } from "@effect/atom-react";
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
-import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { formatContextWindowTokens } from "@t3tools/client-runtime/state/context-window";
+import { scopeProjectRef, scopeThreadRef } from "@456code/client-runtime/environment";
+import { formatContextWindowTokens } from "@456code/client-runtime/state/context-window";
 import {
   COMPACTION_CAUSE_LABEL,
   COMPACTION_KIND_LABEL,
   COMPACTION_STATUS_LABEL,
   mergeCoralHistory,
-} from "@t3tools/client-runtime/state/coral-session";
+} from "@456code/client-runtime/state/coral-session";
 import {
   coralServingRoute,
   deriveCoralLastReply,
@@ -24,13 +24,13 @@ import {
   promptUnavailableReason,
   type CoralPromptSpaceState,
   type CoralResolvedBudget,
-} from "@t3tools/client-runtime/state/coral-usage";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import type { ServerProviderModelCoral } from "@t3tools/contracts/server";
-import { formatDuration } from "@t3tools/shared/orchestrationTimingCopy";
-import { formatPercent } from "@t3tools/shared/usageFormat";
+} from "@456code/client-runtime/state/coral-usage";
+import type { EnvironmentId, ThreadId } from "@456code/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@456code/contracts/environment";
+import type { ProviderInstanceId } from "@456code/contracts/providerInstance";
+import type { ServerProviderModelCoral } from "@456code/contracts/server";
+import { formatDuration } from "@456code/shared/orchestrationTimingCopy";
+import { formatPercent } from "@456code/shared/usageFormat";
 import { part, plural, useGT, useMessages } from "gt-react-native";
 import { useEffect, useEffectEvent, useState } from "react";
 import { ScrollView, View } from "react-native";

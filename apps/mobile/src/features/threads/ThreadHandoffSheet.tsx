@@ -1,11 +1,11 @@
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
-import { handoffModeDrop } from "@t3tools/client-runtime/handoff-request";
+import { handoffModeDrop } from "@456code/client-runtime/handoff-request";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import type { ThreadHandoffOption } from "@t3tools/contracts/rpc";
+} from "@456code/client-runtime/state/runtime";
+import type { EnvironmentId, ProjectId, ThreadId } from "@456code/contracts/baseSchemas";
+import type { ThreadHandoffOption } from "@456code/contracts/rpc";
 import * as Haptics from "expo-haptics";
 import { msg, T, useGT, useMessages } from "gt-react-native";
 import { useState } from "react";

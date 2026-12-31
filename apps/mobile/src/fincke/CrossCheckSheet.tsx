@@ -1,12 +1,12 @@
 // apps/mobile/src/fincke/CrossCheckSheet.tsx
 // the model sheet a cross-check opens, confirmed by forking & sending instead of saving
 import { useAtomValue } from "@effect/atom-react";
-import type { EnvironmentId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import { PROVIDER_SEND_TURN_MAX_ATTACHMENTS } from "@t3tools/contracts/chatAttachment";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
-import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
+import type { EnvironmentId, RunId, ThreadId } from "@456code/contracts/baseSchemas";
+import { PROVIDER_SEND_TURN_MAX_ATTACHMENTS } from "@456code/contracts/chatAttachment";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
+import type { RuntimeMode } from "@456code/contracts/providerPolicy";
 
-import { parseCrossCheckCommand } from "@t3tools/shared/composerTrigger";
+import { parseCrossCheckCommand } from "@456code/shared/composerTrigger";
 import type { StaticScreenProps } from "@react-navigation/native";
 import { useNavigation } from "@react-navigation/native";
 import * as Effect from "effect/Effect";
@@ -15,7 +15,7 @@ import { useGT, useMessages } from "gt-react-native";
 import { useRef, useState } from "react";
 import { View } from "react-native";
 
-import { settlePromise } from "@t3tools/client-runtime/state/runtime";
+import { settlePromise } from "@456code/client-runtime/state/runtime";
 
 import * as Dialog from "../components/ui/Dialog";
 import { ThreadSettingsPickerScreen } from "../features/threads/ThreadSettingsSheet";

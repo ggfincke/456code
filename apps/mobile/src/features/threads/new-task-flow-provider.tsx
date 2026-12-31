@@ -1,28 +1,28 @@
 import { ActiveNewTaskContext, ActiveNewTaskEnvironmentContext } from "../../state/active-new-task";
-import { orderPinnedEnvironmentsFirst } from "@t3tools/client-runtime/state/presentation";
-import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
+import { orderPinnedEnvironmentsFirst } from "@456code/client-runtime/state/presentation";
+import { errorDisplayMessage } from "@456code/client-runtime/errors";
 import { mSource, msg, useMessages } from "gt-react-native";
-import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
-import { trimMessageText } from "@t3tools/shared/model";
+import { resolveNewThreadModelSelection } from "@456code/shared/usageLimits";
+import { trimMessageText } from "@456code/shared/model";
 import { subscribeAppActive } from "../../lib/appState";
 import { useNowMinuteMs } from "../../lib/clock";
 import type { MessageResolver } from "../../i18n/messages";
 import * as Dialog from "../../components/ui/Dialog";
 import React, { useEffect, useEffectEvent, useRef, useState } from "react";
 
-import { type EnvironmentId, CommandId, MessageId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import { repositoryGroupingKeyOf } from "@t3tools/contracts/environment";
-import type { ProviderOptionSelection } from "@t3tools/contracts/model";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
-import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
+import { type EnvironmentId, CommandId, MessageId, ThreadId } from "@456code/contracts/baseSchemas";
+import { repositoryGroupingKeyOf } from "@456code/contracts/environment";
+import type { ProviderOptionSelection } from "@456code/contracts/model";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
+import type { ThreadGroup } from "@456code/contracts/orchestrationV2";
 import {
   type ProviderInteractionMode,
   type RuntimeMode,
   DEFAULT_PROVIDER_INTERACTION_MODE,
-} from "@t3tools/contracts/providerPolicy";
-import type { ServerProvider } from "@t3tools/contracts/server";
+} from "@456code/contracts/providerPolicy";
+import type { ServerProvider } from "@456code/contracts/server";
 
-import { threadContextsOutsideEnvironment } from "@t3tools/shared/composerContextReferences";
+import { threadContextsOutsideEnvironment } from "@456code/shared/composerContextReferences";
 import * as Arr from "effect/Array";
 import * as Function from "effect/Function";
 
@@ -77,13 +77,13 @@ import {
   useRemoteConnectionStatus,
   useSavedRemoteConnections,
 } from "../../state/use-remote-environment-registry";
-import { availableScratchWorkspaceRoot } from "@t3tools/client-runtime/operations/projects";
+import { availableScratchWorkspaceRoot } from "@456code/client-runtime/operations/projects";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
-import { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
-import { readRefExists, type VcsRef } from "@t3tools/client-runtime/state/vcs";
+} from "@456code/client-runtime/state/runtime";
+import { EnvironmentProject } from "@456code/client-runtime/state/shell";
+import { readRefExists, type VcsRef } from "@456code/client-runtime/state/vcs";
 import {
   buildHomeProjectScopes,
   sortHomeProjectScopes,
@@ -123,7 +123,7 @@ import {
   resolveWorktreeRepositorySelection,
   type WorktreeRepositoryChoice,
   type WorktreeRepositorySelection,
-} from "@t3tools/client-runtime/state/thread-repositories";
+} from "@456code/client-runtime/state/thread-repositories";
 
 type WorkspaceMode = "local" | "worktree";
 

@@ -1,6 +1,6 @@
-import { CommandId, ProjectId, type ThreadId } from "@t3tools/contracts/baseSchemas";
-import { isListedThreadLineage } from "@t3tools/contracts/orchestrationV2";
-import { type OrchestrationProjectShell } from "@t3tools/contracts/orchestrationProject";
+import { CommandId, ProjectId, type ThreadId } from "@456code/contracts/baseSchemas";
+import { isListedThreadLineage } from "@456code/contracts/orchestrationV2";
+import { type OrchestrationProjectShell } from "@456code/contracts/orchestrationProject";
 import {
   PROJECT_TRACKED_FOLDERS_MAX,
   type Project,
@@ -8,11 +8,11 @@ import {
   type ProjectTrackedFolder,
   type ProjectUpdatePayload,
   type ProjectSnapshot,
-} from "@t3tools/contracts/project";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import * as KeyedLock from "@t3tools/shared/KeyedLock";
+} from "@456code/contracts/project";
+import * as HostProcess from "@456code/shared/HostProcess";
+import * as KeyedLock from "@456code/shared/KeyedLock";
 import * as Clock from "effect/Clock";
-import { isWslSharePath, normalizeProjectPathForComparison } from "@t3tools/shared/path";
+import { isWslSharePath, normalizeProjectPathForComparison } from "@456code/shared/path";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -27,7 +27,7 @@ import * as Semaphore from "effect/Semaphore";
 
 import { withCommandMetrics } from "../observability/Metrics.ts";
 import * as EventSink from "../orchestration-v2/EventSink.ts";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
+import * as IdAllocator from "@456code/provider-core/server/IdAllocator";
 import * as LegacyV1ThreadImporter from "../orchestration-v2/legacy/LegacyV1ThreadImporter.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import {

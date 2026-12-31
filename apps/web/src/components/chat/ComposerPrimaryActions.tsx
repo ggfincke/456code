@@ -22,7 +22,7 @@ import {
 import { useEnvironmentIdentificationMode } from "~/hooks/useSettings";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { useFormattingLocale } from "~/i18n/I18nProvider";
-import { formatContextWindowTokens } from "@t3tools/client-runtime/state/context-window";
+import { formatContextWindowTokens } from "@456code/client-runtime/state/context-window";
 import { cn, isMacPlatform } from "~/lib/utils";
 import { type PlanFanOut, PlanImplementButtons } from "~/fincke/PlanImplementButtons";
 import { FinckeStopRing } from "~/fincke/StopRing";
@@ -35,7 +35,7 @@ import { SendArrowIcon } from "./SendArrowIcon";
 import {
   alternateComposerDispatchAction,
   resolveComposerDispatchMode,
-} from "@t3tools/client-runtime/state/composer-dispatch";
+} from "@456code/client-runtime/state/composer-dispatch";
 
 interface ComposerPrimaryActionsProps {
   canOperateThread: boolean;

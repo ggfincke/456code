@@ -2,13 +2,13 @@ import {
   type ServerSettings,
   TextGeneratorConfig,
   UsageLimitSourceConfig,
-} from "@t3tools/contracts/settings";
+} from "@456code/contracts/settings";
 import {
   isSecretReference,
   secretReferencesInSettings,
-} from "@t3tools/contracts/settingsSecretValue";
-import { getProviderClient } from "@t3tools/client-runtime/provider-clients";
-import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
+} from "@456code/contracts/settingsSecretValue";
+import { getProviderClient } from "@456code/client-runtime/provider-clients";
+import { sourceControlClients } from "@456code/client-runtime/source-control-clients";
 import { mSource } from "gt-react";
 
 import type { MessageResolver } from "../../i18n/messages";
@@ -16,7 +16,7 @@ import type { MessageResolver } from "../../i18n/messages";
 import {
   deriveProviderSettingsFields,
   type SettingsFormDefinition,
-} from "@t3tools/client-runtime/provider-settings-form";
+} from "@456code/client-runtime/provider-settings-form";
 
 type SecretUseSettings = Pick<
   ServerSettings,

@@ -5,28 +5,28 @@ import {
   RunId,
   ThreadId,
   TurnItemId,
-} from "@t3tools/contracts/baseSchemas";
+} from "@456code/contracts/baseSchemas";
 import {
   type GitActionProgressEvent,
   type GitPreparePullRequestThreadInput,
   GitCommandError,
   TextGenerationError,
-} from "@t3tools/contracts/git";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
-import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+} from "@456code/contracts/git";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
+import { ProviderDriverKind, ProviderInstanceId } from "@456code/contracts/providerInstance";
 import {
   type PullRequestActionInput,
   type PullRequestDetail,
   type PullRequestSummary,
   PullRequestOperationError,
-} from "@t3tools/contracts/pullRequest";
-import type { ServerProvider } from "@t3tools/contracts/server";
-import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
+} from "@456code/contracts/pullRequest";
+import type { ServerProvider } from "@456code/contracts/server";
+import { DEFAULT_SERVER_SETTINGS } from "@456code/contracts/settings";
 import {
   SourceControlProviderKind,
   SourceControlProviderError as SourceControlProviderFailure,
   type ChangeRequest,
-} from "@t3tools/contracts/sourceControl";
+} from "@456code/contracts/sourceControl";
 // oxlint-disable effecttsgo/node-builtin-import -- builds real git repositories on disk with synchronous writes and git child processes
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
@@ -54,12 +54,12 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import { expect } from "vite-plus/test";
 
 import * as DateTime from "effect/DateTime";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as HostProcess from "@456code/shared/HostProcess";
 import * as TextGeneration from "../textGeneration/TextGeneration.ts";
 import {
   fromRunner,
   decodeJsonReply,
-} from "@t3tools/provider-core/server/textGenerationOperations";
+} from "@456code/provider-core/server/textGenerationOperations";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as VcsProcess from "../vcs/VcsProcess.ts";
 import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
@@ -73,8 +73,8 @@ import {
 import type {
   SourceControlProvider,
   SourceControlRefSelector,
-} from "@t3tools/source-control-core/server/SourceControlProvider";
-import * as SourceControlRateLimit from "@t3tools/source-control-core/server/SourceControlRateLimit";
+} from "@456code/source-control-core/server/SourceControlProvider";
+import * as SourceControlRateLimit from "@456code/source-control-core/server/SourceControlRateLimit";
 import * as SourceControlProviderRegistry from "../sourceControl/SourceControlProviderRegistry.ts";
 import * as ServerConfig from "../config.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";

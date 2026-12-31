@@ -1,8 +1,8 @@
-import type { AssetResource } from "@t3tools/contracts/assets";
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import type { ProjectReadFileError } from "@t3tools/contracts/project";
-import { mediaFileReference } from "@t3tools/client-runtime/media-reference";
-import { isHostPath, workspaceRelativeFilePath } from "@t3tools/shared/path";
+import type { AssetResource } from "@456code/contracts/assets";
+import type { ScopedThreadRef } from "@456code/contracts/environment";
+import type { ProjectReadFileError } from "@456code/contracts/project";
+import { mediaFileReference } from "@456code/client-runtime/media-reference";
+import { isHostPath, workspaceRelativeFilePath } from "@456code/shared/path";
 import { mSource, msg } from "gt-react";
 
 import type { MessageResolver } from "~/i18n/messages";

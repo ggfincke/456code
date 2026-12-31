@@ -2,16 +2,16 @@
 // routes child approval decisions from the parent conversation on ios
 
 import { useAtomValue } from "@effect/atom-react";
-import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import { AuthOrchestrationOperateScope } from "@456code/contracts/auth";
+import type { ScopedThreadRef } from "@456code/contracts/environment";
 import {
   childApprovalMode,
   type ChildThreadApproval,
-} from "@t3tools/client-runtime/state/thread-requests";
+} from "@456code/client-runtime/state/thread-requests";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
+} from "@456code/client-runtime/state/runtime";
 import { T, useGT, useMessages, Var } from "gt-react-native";
 import { useState } from "react";
 import { useEnvironmentScope } from "../../state/session";

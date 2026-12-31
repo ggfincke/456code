@@ -7,10 +7,10 @@ import {
   issueWriteAfterPicks,
   matchingIssueLabels,
   noIssuePicks,
-} from "@t3tools/client-runtime/issue-selection";
-import { isSelected, toggleSelection } from "@t3tools/client-runtime/pull-request-selection";
-import type { IssueLabelCandidate } from "@t3tools/contracts/issue";
-import { withTextDirectionMark } from "@t3tools/shared/textDirection";
+} from "@456code/client-runtime/issue-selection";
+import { isSelected, toggleSelection } from "@456code/client-runtime/pull-request-selection";
+import type { IssueLabelCandidate } from "@456code/contracts/issue";
+import { withTextDirectionMark } from "@456code/shared/textDirection";
 import { useMessages, msg, useGT } from "gt-react-native";
 import { useEffectEvent, useEffect, useState } from "react";
 

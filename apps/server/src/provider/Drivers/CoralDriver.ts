@@ -1,12 +1,12 @@
 // apps/server/src/provider/Drivers/CoralDriver.ts
 // registers isolated coral snapshots and v2 orchestration
-import { resolveSelfInvocation } from "@t3tools/shared/nodeRuntime";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
-import * as ProviderLatestVersions from "@t3tools/provider-core/server/ProviderLatestVersions";
-import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
-import type { ServerProvider, ServerProviderModel } from "@t3tools/contracts/server";
-import { CoralSettings } from "@t3tools/contracts/settings";
+import { resolveSelfInvocation } from "@456code/shared/nodeRuntime";
+import * as HostProcess from "@456code/shared/HostProcess";
+import * as ProviderHost from "@456code/provider-core/server/ProviderHost";
+import * as ProviderLatestVersions from "@456code/provider-core/server/ProviderLatestVersions";
+import { ProviderDriverKind } from "@456code/contracts/providerInstance";
+import type { ServerProvider, ServerProviderModel } from "@456code/contracts/server";
+import { CoralSettings } from "@456code/contracts/settings";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
@@ -23,7 +23,7 @@ import {
   buildCoralAcpEnvironment,
   currentCoralModelFromSessionSetup,
 } from "../acp/CoralAcpSupport.ts";
-import { ProviderDriverError } from "@t3tools/provider-core/server/errors";
+import { ProviderDriverError } from "@456code/provider-core/server/errors";
 import { makeCoralAdapter } from "../Layers/CoralAdapter.ts";
 import { coralUsageReader, type CoralUsageReaderEnv } from "./CoralUsage.ts";
 import {
@@ -37,23 +37,23 @@ import {
   pruneCoralSessionModels,
   type CoralBackend,
 } from "../Layers/CoralProvider.ts";
-import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
+import { mergeProviderInstanceEnvironment } from "@456code/provider-core/server/instanceEnvironment";
 import {
   DeferringFailedCheck,
   makeManagedServerProvider,
-} from "@t3tools/provider-core/server/managedProvider";
+} from "@456code/provider-core/server/managedProvider";
 import {
   defaultProviderContinuationIdentity,
   type ProviderDriver,
   type ProviderInstance,
-} from "@t3tools/provider-core/server/driver";
-import { makeManualOnlyProviderMaintenanceCapabilities } from "@t3tools/provider-core/server/maintenanceResolver";
+} from "@456code/provider-core/server/driver";
+import { makeManualOnlyProviderMaintenanceCapabilities } from "@456code/provider-core/server/maintenanceResolver";
 import {
   haveProviderSnapshotSettingsChanged,
   makeProviderSnapshotSettingsSource,
   type ProviderSnapshotSettings,
-} from "@t3tools/provider-core/server/snapshotSettings";
-import type { ServerProviderDraft } from "@t3tools/provider-core/server/snapshotProbe";
+} from "@456code/provider-core/server/snapshotSettings";
+import type { ServerProviderDraft } from "@456code/provider-core/server/snapshotProbe";
 
 const decodeCoralSettings = Schema.decodeSync(CoralSettings);
 const DRIVER_KIND = ProviderDriverKind.make("coral");

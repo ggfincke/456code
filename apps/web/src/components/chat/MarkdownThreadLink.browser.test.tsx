@@ -1,6 +1,6 @@
 import { RegistryContext } from "@effect/atom-react";
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { scopeThreadRef } from "@456code/client-runtime/environment";
+import { EnvironmentId, ProjectId, ThreadId } from "@456code/contracts/baseSchemas";
 import * as Cause from "effect/Cause";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
@@ -15,7 +15,7 @@ import {
   serializeTableElementToCsv,
   serializeTableElementToHtml,
   serializeTableElementToMarkdown,
-} from "@t3tools/shared/markdownClipboard";
+} from "@456code/shared/markdownClipboard";
 import { selectThreadRightPanelState, useRightPanelStore } from "../../rightPanelStore";
 import { MarkdownThreadLink } from "./MarkdownThreadLink";
 
@@ -130,7 +130,7 @@ vi.mock(import("../../state/presentation"), async (importOriginal) => {
     },
   };
 });
-vi.mock(import("@t3tools/client-runtime/state/peerLinks"), async (importOriginal) => {
+vi.mock(import("@456code/client-runtime/state/peerLinks"), async (importOriginal) => {
   const { AsyncResult: EffectAsyncResult, Atom: EffectAtom } = await import("effect/reactivity");
   const actual = await importOriginal();
   const linkedLinksAtom = EffectAtom.make<

@@ -4,9 +4,9 @@
 import {
   formatWorkingDurationLabel,
   resolveThreadWorkingStartedAt,
-} from "@t3tools/client-runtime/state/models";
-import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import { finckeFolderTint } from "@t3tools/shared/fincke-folder-tint";
+} from "@456code/client-runtime/state/models";
+import type { EnvironmentThreadShell } from "@456code/client-runtime/state/shell";
+import { finckeFolderTint } from "@456code/shared/fincke-folder-tint";
 import type { ReactNode } from "react";
 import { View } from "react-native";
 

@@ -4,11 +4,11 @@ import {
   DevicePlatformAvailability,
   DeviceToolVersions,
   deviceToolInstallMessage,
-} from "@t3tools/contracts/device";
-import { runSshCommand, baseSshArgs, resolveSshCommand } from "@t3tools/ssh/command";
-import { SshCommandError } from "@t3tools/ssh/errors";
-import * as NetService from "@t3tools/shared/Net";
-import { waitForHttpReady } from "@t3tools/shared/httpReadiness";
+} from "@456code/contracts/device";
+import { runSshCommand, baseSshArgs, resolveSshCommand } from "@456code/ssh/command";
+import { SshCommandError } from "@456code/ssh/errors";
+import * as NetService from "@456code/shared/Net";
+import { waitForHttpReady } from "@456code/shared/httpReadiness";
 import * as Digest from "effect/crypto/Digest";
 import * as Exit from "effect/Exit";
 import * as Effect from "effect/Effect";

@@ -1,9 +1,9 @@
-import { createAdvertisedEndpoint } from "@t3tools/shared/advertisedEndpoint";
-import { ExecutionEnvironmentDescriptor } from "@t3tools/contracts/environment";
+import { createAdvertisedEndpoint } from "@456code/shared/advertisedEndpoint";
+import { ExecutionEnvironmentDescriptor } from "@456code/contracts/environment";
 import type {
   AdvertisedEndpoint,
   AdvertisedEndpointProvider,
-} from "@t3tools/contracts/remoteAccess";
+} from "@456code/contracts/remoteAccess";
 import {
   buildTailscaleHttpsBaseUrl,
   isTailscaleIpv4Address,
@@ -11,7 +11,7 @@ import {
   probeTailscaleHttpsEndpoint,
   readTailscaleStatus,
   type TailscaleStatus,
-} from "@t3tools/tailscale";
+} from "@456code/tailscale";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as HttpClient from "effect/http/HttpClient";

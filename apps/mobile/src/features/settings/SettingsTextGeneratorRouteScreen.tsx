@@ -5,8 +5,8 @@ import {
   matrixState,
   matrixStateLabel,
   sortMatrixEnvironments,
-} from "@t3tools/client-runtime/environment-matrix";
-import type { ProvidersEnvironment } from "@t3tools/client-runtime/providers-matrix";
+} from "@456code/client-runtime/environment-matrix";
+import type { ProvidersEnvironment } from "@456code/client-runtime/providers-matrix";
 import {
   buildTextGeneratorRows,
   removeTextGenerator,
@@ -15,7 +15,7 @@ import {
   textGeneratorFailure,
   textGeneratorLock,
   type TextGeneratorRow,
-} from "@t3tools/client-runtime/text-generators";
+} from "@456code/client-runtime/text-generators";
 import { type StaticScreenProps, useNavigation } from "@react-navigation/native";
 import { useGT, useMessages } from "gt-react-native";
 import { useState } from "react";

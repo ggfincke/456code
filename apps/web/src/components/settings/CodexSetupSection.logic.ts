@@ -1,9 +1,9 @@
-import { isProviderInstallActive } from "@t3tools/client-runtime/provider-install";
+import { isProviderInstallActive } from "@456code/client-runtime/provider-install";
 import type {
   ChatGptHandoffState,
   ProviderAuthState,
   ProviderInstallState,
-} from "@t3tools/contracts/providerSetup";
+} from "@456code/contracts/providerSetup";
 
 /**
  * Whether the `started` install left a usable runtime; `undefined` until settled.

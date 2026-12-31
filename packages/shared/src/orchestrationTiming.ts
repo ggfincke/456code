@@ -1,7 +1,7 @@
 import {
   isOrchestrationV2WorkActive,
   type OrchestrationV2Subagent,
-} from "@t3tools/contracts/orchestrationV2";
+} from "@456code/contracts/orchestrationV2";
 
 export function deriveSubagentElapsedMs(
   agent: {

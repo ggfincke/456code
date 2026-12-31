@@ -1,11 +1,11 @@
-import { resolveProviderInstanceDisplayName } from "@t3tools/client-runtime/state/provider-instance-display";
+import { resolveProviderInstanceDisplayName } from "@456code/client-runtime/state/provider-instance-display";
 import {
   usageAccessIntro,
   saveUsageAccess,
   type UsageAccessPrompt,
   usageAccessPromptKey as promptKey,
   usageAccessReadsLabel,
-} from "@t3tools/client-runtime/state/usage-access";
+} from "@456code/client-runtime/state/usage-access";
 import { useAtomValue } from "@effect/atom-react";
 import { T, useGT, useMessages } from "gt-react";
 import { useState } from "react";

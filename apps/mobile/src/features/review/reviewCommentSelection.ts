@@ -2,25 +2,25 @@ import { useSyncExternalStore } from "react";
 import {
   type OrchestrationMessageContext,
   ReviewCommentContextRecord,
-} from "@t3tools/contracts/composerContext";
+} from "@456code/contracts/composerContext";
 import * as Schema from "effect/Schema";
 import {
   legacyReviewCommentSpans,
   parseLegacyReviewCommentBody,
   upgradeLegacyContextMessage,
-} from "@t3tools/shared/composerContextLegacy";
+} from "@456code/shared/composerContextLegacy";
 import {
   collectComposerContextReferences,
   formatComposerContextReference,
   replaceComposerContextReferences,
-} from "@t3tools/shared/composerContextReferences";
+} from "@456code/shared/composerContextReferences";
 
 import {
   buildReviewCommentContextRecord,
   formatReviewCommentContext,
   relocateReviewComment,
   type ReviewCommentTarget as SharedReviewCommentTarget,
-} from "@t3tools/shared/reviewCommentFormat";
+} from "@456code/shared/reviewCommentFormat";
 
 import type { ReviewRenderableFile, ReviewRenderableLineRow } from "./reviewModel";
 import { mSource, msg } from "gt-react-native";
@@ -32,7 +32,7 @@ export {
   formatReviewSelectedRangeLabel,
   getReviewUnifiedLineNumber,
   getSelectedReviewCommentLines,
-} from "@t3tools/shared/reviewCommentFormat";
+} from "@456code/shared/reviewCommentFormat";
 
 export type ReviewCommentTarget = SharedReviewCommentTarget<ReviewRenderableLineRow>;
 

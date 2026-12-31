@@ -1,7 +1,7 @@
 // apps/mobile/src/features/threads/floating-working-control.tsx
 // presents native glass thread status and floating actions
 
-import type { SubagentPillSegment } from "@t3tools/client-runtime/state/thread-subagents";
+import type { SubagentPillSegment } from "@456code/client-runtime/state/thread-subagents";
 import { GlassContainer, GlassView } from "expo-glass-effect";
 import { useGT, plural, part } from "gt-react-native";
 import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";

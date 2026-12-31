@@ -1,10 +1,10 @@
 // apps/server/src/orchestration-v2/http.ts
 // serves authorized orchestration snapshots and history
-import { AuthOrchestrationReadScope } from "@t3tools/contracts/auth";
-import { EnvironmentHttpApi } from "@t3tools/contracts/environmentHttp";
-import { OrchestrationV2ThreadBoundedSnapshot } from "@t3tools/contracts/orchestrationV2";
-import { type OrchestrationProjectShell } from "@t3tools/contracts/orchestrationProject";
-import { dedupeHistoryPageBodies } from "@t3tools/shared/orchestrationV2DedupedBodies";
+import { AuthOrchestrationReadScope } from "@456code/contracts/auth";
+import { EnvironmentHttpApi } from "@456code/contracts/environmentHttp";
+import { OrchestrationV2ThreadBoundedSnapshot } from "@456code/contracts/orchestrationV2";
+import { type OrchestrationProjectShell } from "@456code/contracts/orchestrationProject";
+import { dedupeHistoryPageBodies } from "@456code/shared/orchestrationV2DedupedBodies";
 import * as Digest from "effect/crypto/Digest";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";

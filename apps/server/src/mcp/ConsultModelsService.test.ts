@@ -1,14 +1,14 @@
 // apps/server/src/mcp/ConsultModelsService.test.ts
 // checks advisory rounds, retries and participant isolation
 
-import { EnvironmentId, NodeId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { EnvironmentId, NodeId, ThreadId } from "@456code/contracts/baseSchemas";
 import {
   OrchestratorMcpFailure,
   type OrchestratorMcpConsultInput,
   type OrchestratorMcpDelegateTaskInput,
   type OrchestratorMcpDelegateTaskResult,
-} from "@t3tools/contracts/orchestratorMcp";
-import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+} from "@456code/contracts/orchestratorMcp";
+import { ProviderInstanceId } from "@456code/contracts/providerInstance";
 import { assert, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -16,7 +16,7 @@ import * as Layer from "effect/Layer";
 import {
   DECLINED_APPROVAL_EMPTY_CHILD_RESULT_MESSAGE,
   withExecutedModelNote,
-} from "@t3tools/provider-core/server/subagentProjection";
+} from "@456code/provider-core/server/subagentProjection";
 import * as Consultations from "../persistence/Consultations.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ConsultModelsService from "./ConsultModelsService.ts";

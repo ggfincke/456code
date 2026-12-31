@@ -1,6 +1,6 @@
-import type { ServerProviderSkill } from "@t3tools/contracts/server";
-import { providerSkillSearchText } from "@t3tools/client-runtime/providerSkills";
-import { scoreQueryMatch } from "@t3tools/shared/searchRanking";
+import type { ServerProviderSkill } from "@456code/contracts/server";
+import { providerSkillSearchText } from "@456code/client-runtime/providerSkills";
+import { scoreQueryMatch } from "@456code/shared/searchRanking";
 
 /** Lower is better; `null` when the skill does not match. */
 export function scoreSlashSkillQuery(skill: ServerProviderSkill, query: string): number | null {

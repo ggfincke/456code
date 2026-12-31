@@ -3,14 +3,14 @@ import {
   DEFAULT_THREAD_SWIPES,
   hasDefaultThreadSwipes,
   THREAD_SWIPE_ACTIONS,
-} from "@t3tools/client-runtime/state/thread-list";
+} from "@456code/client-runtime/state/thread-list";
 import { Menu } from "../../components/ui/Menu";
 import { Button } from "../../components/ui/Button";
 import { SettingsRow } from "./components/SettingsRow";
 import { msg, useGT, useMessages } from "gt-react-native";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
 import { useAtomValue } from "@effect/atom-react";
-import type { SidebarProjectGroupingMode } from "@t3tools/contracts/settings";
+import type { SidebarProjectGroupingMode } from "@456code/contracts/settings";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 

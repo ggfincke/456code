@@ -1,5 +1,5 @@
-import type { ScopedProjectRef } from "@t3tools/contracts/environment";
-import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
+import type { ScopedProjectRef } from "@456code/contracts/environment";
+import { resolveNewThreadModelSelection } from "@456code/shared/usageLimits";
 
 import { type DraftId, useComposerDraftStore } from "../composerDraftStore";
 import { resolveProjectDefaultProviderModelSelection } from "../providerInstances";

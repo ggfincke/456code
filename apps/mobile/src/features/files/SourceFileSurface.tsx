@@ -1,6 +1,6 @@
 import { LegendList, type LegendListRef } from "@legendapp/list/react-native";
 import { useGT } from "gt-react-native";
-import { settlePromise } from "@t3tools/client-runtime/state/runtime";
+import { settlePromise } from "@456code/client-runtime/state/runtime";
 import { useAtomValue } from "@effect/atom-react";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import type { ComponentType } from "react";
@@ -37,7 +37,7 @@ import {
   NATIVE_SOURCE_CONTENT_WIDTH,
   nativeSourceRowId,
 } from "./nativeSourceFileAdapter";
-import { SourceText } from "@t3tools/mobile-source-text";
+import { SourceText } from "@456code/mobile-source-text";
 
 import {
   boundedSelectableSourceTokens,

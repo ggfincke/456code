@@ -1,17 +1,17 @@
 // apps/mobile/src/widgets/denseWidgetSnapshot.ts
 // builds bounded activity and quota snapshots for the dense ios widget
 
-import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
-import type { PendingThreadRequests } from "@t3tools/client-runtime/state/thread-requests";
-import { threadRuntimeIsActive } from "@t3tools/client-runtime/state/models";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { ThreadPullRequestLink } from "@t3tools/contracts/threadPullRequest";
-import { visibleThreadPullRequests } from "@t3tools/shared/threadPullRequests";
+import type { EnvironmentThreadShell } from "@456code/client-runtime/state/models";
+import type { PendingThreadRequests } from "@456code/client-runtime/state/thread-requests";
+import { threadRuntimeIsActive } from "@456code/client-runtime/state/models";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
+import type { ThreadPullRequestLink } from "@456code/contracts/threadPullRequest";
+import { visibleThreadPullRequests } from "@456code/shared/threadPullRequests";
 import {
   collectLimitAccounts,
   collectLimitPools,
   type LimitPresentations,
-} from "@t3tools/shared/usageLimits";
+} from "@456code/shared/usageLimits";
 
 import { PullRequestGlyph } from "../features/pull-requests/pullRequestGlyphs";
 import type { WidgetTheme } from "./widgetTheme";

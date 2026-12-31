@@ -1,6 +1,6 @@
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { PullRequestRef } from "@t3tools/contracts/pullRequest";
-import type { PullRequestReviewGuide } from "@t3tools/contracts/pullRequestReviewGuide";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
+import type { PullRequestRef } from "@456code/contracts/pullRequest";
+import type { PullRequestReviewGuide } from "@456code/contracts/pullRequestReviewGuide";
 import { T, Var } from "gt-react";
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 
@@ -27,7 +27,7 @@ import {
   useGuideRunStore,
   type GuideProgress,
 } from "./guideRunStore";
-import { stepTourPosition, stopFilePaths } from "@t3tools/client-runtime/review-guide-tour";
+import { stepTourPosition, stopFilePaths } from "@456code/client-runtime/review-guide-tour";
 import { useGuideDiffFiles } from "./useGuideDiffFiles";
 
 export function GuideTour({

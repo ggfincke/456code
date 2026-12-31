@@ -1,8 +1,8 @@
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
 import {
   type SidebarProjectGroupingMode,
   DEFAULT_SIDEBAR_PROJECT_SORT_ORDER,
-} from "@t3tools/contracts/settings";
+} from "@456code/contracts/settings";
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import * as Atom from "effect/reactivity/Atom";
 import { createContext, createElement, useContext, useState, type PropsWithChildren } from "react";

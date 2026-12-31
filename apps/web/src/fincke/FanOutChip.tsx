@@ -4,11 +4,11 @@ import {
   fanOutAggressionLabel,
   fanOutReviewModel,
   fanOutWorkingNow,
-} from "@t3tools/client-runtime/fan-out";
-import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
-import type { FanOutLineup } from "@t3tools/contracts/fanOut";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
-import { mostlyFanOutModel, sameFanOutModel, withFanOutModelSet } from "@t3tools/shared/fanOut";
+} from "@456code/client-runtime/fan-out";
+import type { EnvironmentId, ProjectId } from "@456code/contracts/baseSchemas";
+import type { FanOutLineup } from "@456code/contracts/fanOut";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
+import { mostlyFanOutModel, sameFanOutModel, withFanOutModelSet } from "@456code/shared/fanOut";
 import { T, useGT, useMessages } from "gt-react";
 import { ArrowRightIcon } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";

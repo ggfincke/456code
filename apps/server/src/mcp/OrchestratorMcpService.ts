@@ -1,4 +1,4 @@
-import { graphemePrefix } from "@t3tools/shared/graphemes";
+import { graphemePrefix } from "@456code/shared/graphemes";
 
 import {
   CommandId,
@@ -8,8 +8,8 @@ import {
   TurnItemId,
   type ProjectId,
   ThreadId,
-} from "@t3tools/contracts/baseSchemas";
-import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+} from "@456code/contracts/baseSchemas";
+import { ProviderDriverKind } from "@456code/contracts/providerInstance";
 import {
   idleCompactionOf,
   type OrchestrationV2ForceStopThreadResult,
@@ -23,13 +23,13 @@ import {
   latestProviderTurnForAttempt,
   liveQuestionRequestIds,
   sideChatContextThreadId,
-} from "@t3tools/contracts/orchestrationV2";
+} from "@456code/contracts/orchestrationV2";
 import {
   isProviderAvailable,
   type ServerProvider,
   type ServerProviderModel,
-} from "@t3tools/contracts/server";
-import { type ModelSelection } from "@t3tools/contracts/modelSelection";
+} from "@456code/contracts/server";
+import { type ModelSelection } from "@456code/contracts/modelSelection";
 import {
   ORCHESTRATOR_MCP_RUNNING_TASK_NEXT,
   OrchestratorMcpFailure,
@@ -74,42 +74,42 @@ import {
   type OrchestratorMcpThreadListRow,
   type OrchestratorMcpThreadReadItem,
   type OrchestratorMcpThreadReadPage,
-} from "@t3tools/contracts/orchestratorMcp";
+} from "@456code/contracts/orchestratorMcp";
 import {
   type ProviderInteractionMode,
   ProviderRequestKind,
   type RuntimeMode,
-} from "@t3tools/contracts/providerPolicy";
+} from "@456code/contracts/providerPolicy";
 import {
   type ProviderOptionDescriptor,
   type ProviderOptionSelection,
-} from "@t3tools/contracts/model";
+} from "@456code/contracts/model";
 import {
   type ScheduledTask,
   type ScheduledTaskUpsertInput,
   scheduledTaskEffectiveSendMode,
   scheduledTaskThreadMode,
-} from "@t3tools/contracts/scheduledTask";
+} from "@456code/contracts/scheduledTask";
 import {
   resolveProjectProviderInstanceEnabled,
   type ServerSettings as ServerSettingsValues,
-} from "@t3tools/contracts/settings";
-import { SECRET_REQUEST_UNSAVED_NOTE } from "@t3tools/contracts/secretRequest";
-import { expandAssistantCitationsForProvider } from "@t3tools/shared/assistantCitations";
+} from "@456code/contracts/settings";
+import { SECRET_REQUEST_UNSAVED_NOTE } from "@456code/contracts/secretRequest";
+import { expandAssistantCitationsForProvider } from "@456code/shared/assistantCitations";
 import {
   selectDefaultProviderModelSlug,
   getProviderOptionCurrentValue,
   selectableProviderOptionChoices,
   withLegacyUltracodeEffort,
-} from "@t3tools/shared/model";
-import { foldSearchText } from "@t3tools/shared/path";
-import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
-import { runRanAfter } from "@t3tools/shared/orchestrationV2ThreadError";
-import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
-import { resolveModelFavoriteSlug } from "@t3tools/shared/serverSettings";
-import { formatThreadLink } from "@t3tools/shared/threadLinks";
-import { threadPullRequestUpdatedAtMs } from "@t3tools/shared/threadPullRequests";
-import { fileChangeOperation } from "@t3tools/shared/toolActivity";
+} from "@456code/shared/model";
+import { foldSearchText } from "@456code/shared/path";
+import { backgroundWorkHoldsCompletion } from "@456code/shared/orchestrationV2PendingBackgroundWork";
+import { runRanAfter } from "@456code/shared/orchestrationV2ThreadError";
+import { resolveProjectSettings } from "@456code/shared/projectSettings";
+import { resolveModelFavoriteSlug } from "@456code/shared/serverSettings";
+import { formatThreadLink } from "@456code/shared/threadLinks";
+import { threadPullRequestUpdatedAtMs } from "@456code/shared/threadPullRequests";
+import { fileChangeOperation } from "@456code/shared/toolActivity";
 import {
   normalizeThreadPullRequestKey,
   visibleThreadPullRequests,
@@ -138,8 +138,8 @@ import {
   delegatedTaskProgress,
   delegatedTaskReportRuns,
   monitorUpdateRunIds,
-} from "@t3tools/provider-core/server/subagentProjection";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
+} from "@456code/provider-core/server/subagentProjection";
+import * as IdAllocator from "@456code/provider-core/server/IdAllocator";
 import {
   DispatchModeLimit,
   type DispatchModeRefusal,

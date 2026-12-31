@@ -2,9 +2,9 @@ import {
   AuthEnvironmentMaintainScope,
   sessionGrantsScope,
   type AuthSessionState,
-} from "@t3tools/contracts/auth";
-import type { ExecutionEnvironmentCapabilities } from "@t3tools/contracts/environment";
-import type { ServerProvider } from "@t3tools/contracts/server";
+} from "@456code/contracts/auth";
+import type { ExecutionEnvironmentCapabilities } from "@456code/contracts/environment";
+import type { ServerProvider } from "@456code/contracts/server";
 
 export function canMaintainEnvironment(session: AuthSessionState | null, connected: boolean) {
   return (

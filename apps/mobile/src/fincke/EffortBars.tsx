@@ -1,7 +1,7 @@
 // apps/mobile/src/fincke/EffortBars.tsx
 // the effort chip's level bars & ocean level color, matching web's effort picker
 
-import { finckeEffortBarHeights, finckeEffortBars } from "@t3tools/shared/fincke-effort-scale";
+import { finckeEffortBarHeights, finckeEffortBars } from "@456code/shared/fincke-effort-scale";
 import { View } from "react-native";
 
 import { useAppearancePreferences } from "../features/settings/appearance/AppearancePreferencesProvider";

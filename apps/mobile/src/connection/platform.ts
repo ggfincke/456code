@@ -1,8 +1,8 @@
 // apps/mobile/src/connection/platform.ts
 // supplies native client connectivity and authentication capabilities
-import { DpopProof } from "@t3tools/client-runtime/authorization";
-import { ClientCapabilities, PlatformConnectionSource } from "@t3tools/client-runtime/platform";
-import { Wakeups } from "@t3tools/client-runtime/connection";
+import { DpopProof } from "@456code/client-runtime/authorization";
+import { ClientCapabilities, PlatformConnectionSource } from "@456code/client-runtime/platform";
+import { Wakeups } from "@456code/client-runtime/connection";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";

@@ -1,5 +1,5 @@
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import { safeDecodeURIComponent } from "@t3tools/shared/markdownLinks";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
+import { safeDecodeURIComponent } from "@456code/shared/markdownLinks";
 import type { FilePreviewItem, FilePreviewSource } from "../components/ui/FilePreviewModal.types";
 
 export function remoteAttachmentImageSource(

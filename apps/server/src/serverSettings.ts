@@ -10,11 +10,11 @@ import {
   type ServerSettingsPatch,
   globalIdleCompaction,
   withIdleCompaction,
-} from "@t3tools/contracts/settings";
-import { type McpServerName, type McpServerProjectOverride } from "@t3tools/contracts/agentTools";
-import { ProjectId } from "@t3tools/contracts/baseSchemas";
-import { ProjectScript } from "@t3tools/contracts/project";
-import { PROVIDER_DISPLAY_NAMES } from "@t3tools/contracts/model";
+} from "@456code/contracts/settings";
+import { type McpServerName, type McpServerProjectOverride } from "@456code/contracts/agentTools";
+import { ProjectId } from "@456code/contracts/baseSchemas";
+import { ProjectScript } from "@456code/contracts/project";
+import { PROVIDER_DISPLAY_NAMES } from "@456code/contracts/model";
 import {
   type ProviderInstanceConfig,
   type ProviderInstanceMutation,
@@ -22,11 +22,11 @@ import {
   isProviderDriverKind,
   ProviderDriverKind,
   ProviderInstanceId,
-} from "@t3tools/contracts/providerInstance";
-import { type ManagedPolicySummary } from "@t3tools/contracts/managedPolicy";
-import { isSecretReference } from "@t3tools/contracts/settingsSecretValue";
-import { type SecretReference } from "@t3tools/contracts/secretReference";
-import { ModelSelection } from "@t3tools/contracts/modelSelection";
+} from "@456code/contracts/providerInstance";
+import { type ManagedPolicySummary } from "@456code/contracts/managedPolicy";
+import { isSecretReference } from "@456code/contracts/settingsSecretValue";
+import { type SecretReference } from "@456code/contracts/secretReference";
+import { ModelSelection } from "@456code/contracts/modelSelection";
 import * as Cache from "effect/Cache";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
@@ -34,7 +34,7 @@ import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Equal from "effect/Equal";
 import * as Effect from "effect/Effect";
-import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
+import * as NodeSqliteClient from "@456code/shared/nodeSqliteClient";
 import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -49,20 +49,20 @@ import * as Semaphore from "effect/Semaphore";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
-import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
-import { redactConfiguredUrl } from "@t3tools/shared/httpObservability";
-import { resolveSymlinkTarget } from "@t3tools/shared/symlink";
-import { isAgentMcpServerOff } from "@t3tools/shared/agentTools";
+import { writeFileStringAtomically } from "@456code/shared/atomicWrite";
+import { redactConfiguredUrl } from "@456code/shared/httpObservability";
+import { resolveSymlinkTarget } from "@456code/shared/symlink";
+import { isAgentMcpServerOff } from "@456code/shared/agentTools";
 import * as ServerConfig from "./config.ts";
-import { type DeepPartial, deepMerge } from "@t3tools/shared/Struct";
-import { fromJsonStringPretty, fromLenientJson } from "@t3tools/shared/schemaJson";
+import { type DeepPartial, deepMerge } from "@456code/shared/Struct";
+import { fromJsonStringPretty, fromLenientJson } from "@456code/shared/schemaJson";
 import {
   applyServerSettingsPatch,
   setProjectMcpServer,
   deriveLegacyProjectOverrides,
   fallbackTextGenerationModelSelection,
   isModelSelectionProviderEnabled,
-} from "@t3tools/shared/serverSettings";
+} from "@456code/shared/serverSettings";
 import * as ServerSecretStore from "./auth/ServerSecretStore.ts";
 import * as ManagedPolicy from "./policy/ManagedPolicy.ts";
 import { secretProviderDefinitions } from "./secrets/secretProviderDefinitions.ts";
@@ -91,7 +91,7 @@ import {
 export {
   resolveReviewGuideModelSelection,
   resolveSourceControlWriterModelSelection,
-} from "@t3tools/shared/serverSettings";
+} from "@456code/shared/serverSettings";
 
 const encodeServerSettings = Schema.encodeEffect(ServerSettings);
 const encodeSparseServerSettings = Schema.encodeUnknownEffect(ServerSettings);

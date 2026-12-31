@@ -3,13 +3,13 @@ import { currentSession, requestInSession } from "../rpc/client.ts";
 import type { RpcSession } from "../rpc/session.ts";
 import { msg } from "gt-i18n";
 import { translatableMessage } from "../errors/translatable.ts";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import type { OrchestrationGetTurnDiffResult } from "@t3tools/contracts/checkpointDiff";
+import type { EnvironmentId, ThreadId } from "@456code/contracts/baseSchemas";
+import type { OrchestrationGetTurnDiffResult } from "@456code/contracts/checkpointDiff";
 import {
   ORCHESTRATION_V2_WS_METHODS,
   type OrchestrationV2ThreadLinkMetadata,
   type OrchestrationV2GetTurnItemInput,
-} from "@t3tools/contracts/orchestrationV2";
+} from "@456code/contracts/orchestrationV2";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";

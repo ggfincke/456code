@@ -1,15 +1,15 @@
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import type { SecretReference } from "@t3tools/contracts/secretReference";
+import type { SecretReference } from "@456code/contracts/secretReference";
 import {
   isSecretSetting,
   type ProviderSettingsFormAnnotation,
   type ProviderSettingsFormControl,
   type ProviderSettingsFormOption,
   type ProviderSettingsFormSchemaAnnotation,
-} from "@t3tools/contracts/settings";
-import { acceptsSecretReference } from "@t3tools/contracts/settingsSecretValue";
-import type { ProviderClientDefinition } from "@t3tools/provider-core/client";
+} from "@456code/contracts/settings";
+import { acceptsSecretReference } from "@456code/contracts/settingsSecretValue";
+import type { ProviderClientDefinition } from "@456code/provider-core/client";
 import { mSource, msg, type M, type Msg } from "gt-i18n";
 
 import { type ArgumentRow, newArgumentRow } from "./argumentRows.ts";

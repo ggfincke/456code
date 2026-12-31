@@ -1,6 +1,6 @@
 import * as Function from "effect/Function";
-import type { DesktopBridge } from "@t3tools/contracts/ipc";
-import { safeErrorLogAttributes } from "@t3tools/client-runtime/errors";
+import type { DesktopBridge } from "@456code/contracts/ipc";
+import { safeErrorLogAttributes } from "@456code/client-runtime/errors";
 import * as Schema from "effect/Schema";
 import { useSyncExternalStore } from "react";
 import {

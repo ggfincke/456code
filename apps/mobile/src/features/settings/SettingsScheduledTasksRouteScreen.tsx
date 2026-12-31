@@ -1,25 +1,25 @@
 import { getMessages, msg, T, useGT, useLocale, useMessages, Var } from "gt-react-native";
-import { weekdayShortLabel } from "@t3tools/client-runtime/weekday-label";
+import { weekdayShortLabel } from "@456code/client-runtime/weekday-label";
 import * as Dialog from "../../components/ui/Dialog";
 import { useAtomValue } from "@effect/atom-react";
-import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import { AuthOrchestrationOperateScope } from "@456code/contracts/auth";
 import {
   type EnvironmentId,
   type ProjectId,
   trimAsciiWhitespace,
-} from "@t3tools/contracts/baseSchemas";
-import { clampManagedRuntimeMode } from "@t3tools/contracts/managedPolicy";
+} from "@456code/contracts/baseSchemas";
+import { clampManagedRuntimeMode } from "@456code/contracts/managedPolicy";
 import {
   type ScheduledTask,
   type ScheduledTaskThreadMode,
   type ScheduledTaskUpsertInput,
   scheduledTaskThreadMode,
-} from "@t3tools/contracts/scheduledTask";
-import { resolveEnvironmentMachineKind } from "@t3tools/contracts/server";
+} from "@456code/contracts/scheduledTask";
+import { resolveEnvironmentMachineKind } from "@456code/contracts/server";
 import {
   resolveProjectProviderInstanceEnabled,
   resolveReportedProviderEnabled,
-} from "@t3tools/contracts/settings";
+} from "@456code/contracts/settings";
 import { readEnvironmentScope } from "../../state/session";
 
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
@@ -29,13 +29,13 @@ import {
   isAtomCommandInterrupted,
   atomCommandFailureMessage,
   type AtomCommandResult,
-} from "@t3tools/client-runtime/state/runtime";
-import { resolvePastedPath } from "@t3tools/shared/path";
-import { scheduledTaskWorktreeBaseRef } from "@t3tools/client-runtime/scheduled-task-worktree";
+} from "@456code/client-runtime/state/runtime";
+import { resolvePastedPath } from "@456code/shared/path";
+import { scheduledTaskWorktreeBaseRef } from "@456code/client-runtime/scheduled-task-worktree";
 import {
   nextLocalHour,
   scheduleTimeZoneLabel,
-} from "@t3tools/client-runtime/scheduled-task-time-zone";
+} from "@456code/client-runtime/scheduled-task-time-zone";
 import type { MessageResolver } from "../../i18n/messages";
 import { useRef, useState, type ReactNode } from "react";
 import { useFocusEffect, useNavigation, usePreventRemove } from "@react-navigation/native";
@@ -57,7 +57,7 @@ import { ThemedSwitch } from "../../components/ui/ThemedSwitch";
 import {
   SCHEDULED_TASK_SEND_MODE_COPY,
   SCHEDULED_TASK_SEND_MODES,
-} from "@t3tools/client-runtime/scheduled-task-send-mode";
+} from "@456code/client-runtime/scheduled-task-send-mode";
 import { buildModelOptions } from "../../lib/modelOptions";
 import { withImplicitFastModeSelection } from "../../lib/providerOptions";
 import { useProjects, useEnvironmentServerConfig } from "../../state/entities";

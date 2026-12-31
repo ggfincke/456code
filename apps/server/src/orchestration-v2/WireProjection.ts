@@ -1,4 +1,4 @@
-import type { CheckpointId, MessageId, NodeId } from "@t3tools/contracts/baseSchemas";
+import type { CheckpointId, MessageId, NodeId } from "@456code/contracts/baseSchemas";
 import {
   isIntermediateCheckpointBaseline,
   type OrchestrationV2Checkpoint,
@@ -12,21 +12,21 @@ import {
   type OrchestrationV2ThreadStreamItem,
   type OrchestrationV2TurnItem,
   type OrchestrationV2TurnItemStatus,
-} from "@t3tools/contracts/orchestrationV2";
+} from "@456code/contracts/orchestrationV2";
 import {
   dedupeSubagentBodies,
   dedupeTurnItemBodies,
-} from "@t3tools/shared/orchestrationV2DedupedBodies";
+} from "@456code/shared/orchestrationV2DedupedBodies";
 import * as Predicate from "effect/Predicate";
-import { MCP_APP_OUTPUT_KEY, readMcpAppReference } from "@t3tools/shared/mcpApp";
+import { MCP_APP_OUTPUT_KEY, readMcpAppReference } from "@456code/shared/mcpApp";
 import {
   commandIndicatesFailure,
   compactDynamicToolOutput,
   omitToolOutputImageData,
   toolOutputImages,
-} from "@t3tools/shared/toolOutput";
+} from "@456code/shared/toolOutput";
 
-import { graphemePrefix } from "@t3tools/shared/graphemes";
+import { graphemePrefix } from "@456code/shared/graphemes";
 
 // A checkpoint over vendored or generated trees can list 15k+ files; the card needs a prefix.
 const MAX_WIRE_CHECKPOINT_FILES = 200;

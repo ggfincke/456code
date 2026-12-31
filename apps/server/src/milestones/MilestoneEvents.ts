@@ -1,9 +1,9 @@
-import { AuthSessionId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { AuthSessionId, ProjectId, ThreadId } from "@456code/contracts/baseSchemas";
 import {
   type MilestoneEvent as MilestoneEventValue,
   MilestoneEvent,
   type MilestoneFilter,
-} from "@t3tools/contracts/milestones";
+} from "@456code/contracts/milestones";
 import * as Digest from "effect/crypto/Digest";
 import * as Effect from "effect/Effect";
 import * as Base64Url from "effect/encoding/Base64Url";

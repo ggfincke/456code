@@ -1,15 +1,15 @@
 // packages/client-runtime/src/state/coralModelFit.test.ts
 // verifies pre-pick and pre-send Coral context window fit checks without false blocks
-import { ProviderThreadId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import { CORAL_CONTEXT_PROFILE_CONFIG_ID, CORAL_OPTION_AUTO_VALUE } from "@t3tools/contracts/model";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
-import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { ProviderThreadId, RunId, ThreadId } from "@456code/contracts/baseSchemas";
+import { CORAL_CONTEXT_PROFILE_CONFIG_ID, CORAL_OPTION_AUTO_VALUE } from "@456code/contracts/model";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
+import { ProviderDriverKind, ProviderInstanceId } from "@456code/contracts/providerInstance";
 import type {
   ServerProvider,
   ServerProviderModel,
   ServerProviderModelCoral,
-} from "@t3tools/contracts/server";
-import { createModelSelection } from "@t3tools/shared/model";
+} from "@456code/contracts/server";
+import { createModelSelection } from "@456code/shared/model";
 import { mSource } from "gt-i18n";
 import { describe, expect, it } from "vite-plus/test";
 

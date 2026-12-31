@@ -1,6 +1,6 @@
 // apps/server/src/fincke/flattenedRollouts.test.ts
 // verifies flattened subagent rollouts bill their own requests & never their parent's
-import type { UsageRecord } from "@t3tools/provider-core/server/usage";
+import type { UsageRecord } from "@456code/provider-core/server/usage";
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 

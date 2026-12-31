@@ -1,13 +1,13 @@
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
-import { htmlRenderCitation } from "@t3tools/client-runtime/html-render-citation";
-import { shouldPreserveAssistantLineBreaks } from "@t3tools/shared/assistantInsights";
-import { MessageId, type TurnItemId } from "@t3tools/contracts/baseSchemas";
-import { canForkProjectedAssistantItem } from "@t3tools/client-runtime/state/thread-workflows";
+import { htmlRenderCitation } from "@456code/client-runtime/html-render-citation";
+import { shouldPreserveAssistantLineBreaks } from "@456code/shared/assistantInsights";
+import { MessageId, type TurnItemId } from "@456code/contracts/baseSchemas";
+import { canForkProjectedAssistantItem } from "@456code/client-runtime/state/thread-workflows";
 import {
   agentDelegateWorktrees,
   agentGitDirectories,
   agentWorkingDirectories,
-} from "@t3tools/client-runtime/workspace-basename-lookup";
+} from "@456code/client-runtime/workspace-basename-lookup";
 import { T, useGT, useMessages } from "gt-react";
 import { use, useState } from "react";
 import { type ChatMessage } from "../../types";

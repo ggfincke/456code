@@ -4,7 +4,7 @@
 import {
   formatCoralWindowReading,
   provenanceLabel,
-} from "@t3tools/client-runtime/state/coral-usage";
+} from "@456code/client-runtime/state/coral-usage";
 import { msg, useGT, useMessages } from "gt-react-native";
 import type { ReactNode } from "react";
 import { Pressable, View } from "react-native";

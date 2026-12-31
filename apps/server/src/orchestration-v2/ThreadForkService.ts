@@ -1,4 +1,4 @@
-import { ContextTransferId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ContextTransferId, ThreadId } from "@456code/contracts/baseSchemas";
 import {
   OrchestrationV2Actor,
   OrchestrationV2AppThread,
@@ -11,7 +11,7 @@ import {
   OrchestrationV2ThreadProjection,
   ThreadGroup,
   sideChatContextThreadId,
-} from "@t3tools/contracts/orchestrationV2";
+} from "@456code/contracts/orchestrationV2";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";

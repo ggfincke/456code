@@ -1,4 +1,4 @@
-import { resolveEnvironmentMachineKind } from "@t3tools/contracts/server";
+import { resolveEnvironmentMachineKind } from "@456code/contracts/server";
 import { msg, T, useGT, useMessages } from "gt-react";
 
 import {

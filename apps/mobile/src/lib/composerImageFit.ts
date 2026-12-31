@@ -1,13 +1,13 @@
-import { PROVIDER_SEND_TURN_MAX_IMAGE_BYTES } from "@t3tools/contracts/chatAttachment";
+import { PROVIDER_SEND_TURN_MAX_IMAGE_BYTES } from "@456code/contracts/chatAttachment";
 import {
   downscalableImageMimeType,
   fitImageAttachmentSize,
   IMAGE_ATTACHMENT_MAX_EDGE,
-} from "@t3tools/client-runtime/image-attachment-size";
+} from "@456code/client-runtime/image-attachment-size";
 import {
   IMAGE_DIMENSIONS_HEADER_BYTES,
   readImageDimensions,
-} from "@t3tools/shared/imageDimensions";
+} from "@456code/shared/imageDimensions";
 import type { ImageManipulatorContext } from "expo-image-manipulator";
 import { estimateBase64ByteSize } from "./base64";
 import { SerializedAsyncQueue } from "./serialized-async-queue";

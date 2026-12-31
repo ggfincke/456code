@@ -1,6 +1,6 @@
-import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
-import * as AdapterHarness from "@t3tools/provider-testing/adapterHarness";
+import { ProviderInstanceId } from "@456code/contracts/providerInstance";
+import * as ProviderContinuationRequests from "@456code/provider-core/server/ProviderContinuationRequests";
+import * as AdapterHarness from "@456code/provider-testing/adapterHarness";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 

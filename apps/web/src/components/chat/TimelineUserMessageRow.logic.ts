@@ -2,7 +2,7 @@ import { type ChatFileAttachment, type ChatImageAttachment } from "../../types";
 import type {
   ComposerContextRecord,
   KnownComposerContextRecord,
-} from "@t3tools/contracts/composerContext";
+} from "@456code/contracts/composerContext";
 import { mSource, msg } from "gt-react";
 import type { MessageResolver } from "~/i18n/messages";
 import { asKnownContextRecord } from "~/lib/composerContextRecords";

@@ -1,6 +1,6 @@
 // apps/web/src/fincke/ProjectFolderTintSetting.tsx
 // appearance row for tinting the sidebar's fallback project folders
-import { DEFAULT_UNIFIED_SETTINGS } from "@t3tools/contracts/settings";
+import { DEFAULT_UNIFIED_SETTINGS } from "@456code/contracts/settings";
 
 import { SettingResetButton, SettingsRow } from "../components/settings/settingsLayout";
 import { useSearchableSetting } from "../components/settings/settingsSearch";

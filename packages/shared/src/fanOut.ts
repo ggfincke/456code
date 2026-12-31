@@ -1,17 +1,17 @@
 // packages/shared/src/fanOut.ts
 // fan-out rules shared by the server & every client: levels, model order, the lead's prompt
-import type { ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { ProjectId } from "@456code/contracts/baseSchemas";
 import type {
   ComposerContextRecord,
   FanOutContextRecord,
-} from "@t3tools/contracts/composerContext";
-import type { FanOutAggression, FanOutLineup, FanOutModelSet } from "@t3tools/contracts/fanOut";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
-import { isProviderAvailable, type ServerProvider } from "@t3tools/contracts/server";
+} from "@456code/contracts/composerContext";
+import type { FanOutAggression, FanOutLineup, FanOutModelSet } from "@456code/contracts/fanOut";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
+import { isProviderAvailable, type ServerProvider } from "@456code/contracts/server";
 import {
   resolveProjectProviderInstanceEnabled,
   type ServerSettings,
-} from "@t3tools/contracts/settings";
+} from "@456code/contracts/settings";
 
 import { PLAN_IMPLEMENTATION_PROMPT_PREFIX } from "./planImplementation.ts";
 import { exhaustedUsageWindow } from "./usageLimits.ts";

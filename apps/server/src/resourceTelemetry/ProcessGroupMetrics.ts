@@ -1,4 +1,4 @@
-import type { ResourceTelemetryProcess } from "@t3tools/contracts/resourceTelemetry";
+import type { ResourceTelemetryProcess } from "@456code/contracts/resourceTelemetry";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

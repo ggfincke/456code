@@ -1,6 +1,6 @@
 // apps/server/src/httpCors.ts
 // shares browser headers and trusted desktop origins
-import { ORCHESTRATION_PROTOCOL_HEADER } from "@t3tools/contracts/environment";
+import { ORCHESTRATION_PROTOCOL_HEADER } from "@456code/contracts/environment";
 
 export const browserApiCorsAllowedMethods = ["GET", "POST", "OPTIONS"] as const;
 export const browserApiCorsAllowedHeaders = [

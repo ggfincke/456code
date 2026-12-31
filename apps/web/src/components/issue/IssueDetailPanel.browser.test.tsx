@@ -1,5 +1,5 @@
-import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { IssueDetail } from "@t3tools/contracts/issue";
+import { EnvironmentId } from "@456code/contracts/baseSchemas";
+import type { IssueDetail } from "@456code/contracts/issue";
 import * as Cause from "effect/Cause";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { describe, expect, it, vi } from "vite-plus/test";

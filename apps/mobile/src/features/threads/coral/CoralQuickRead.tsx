@@ -2,12 +2,12 @@
 // shows a coral thread's prompt space or activity at a glance and opens its session sheet
 
 import { useNavigation } from "@react-navigation/native";
-import { formatContextWindowTokens } from "@t3tools/client-runtime/state/context-window";
+import { formatContextWindowTokens } from "@456code/client-runtime/state/context-window";
 import {
   LIVE_PHASE_LABEL,
   promptUnavailableReason,
-} from "@t3tools/client-runtime/state/coral-usage";
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+} from "@456code/client-runtime/state/coral-usage";
+import type { ScopedThreadRef } from "@456code/contracts/environment";
 import { useGT, useMessages } from "gt-react-native";
 import { Keyboard, Pressable } from "react-native";
 import Svg, { Circle } from "react-native-svg";

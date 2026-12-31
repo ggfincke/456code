@@ -1,12 +1,12 @@
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
 import {
   USAGE_CONTRACT_VERSION,
   type UsageBucket,
   type UsageDay,
   type UsageProviderKind,
   type UsageSummary,
-} from "@t3tools/contracts/usage";
-import { modelShare, sortModels } from "@t3tools/shared/usageBreakdown";
+} from "@456code/contracts/usage";
+import { modelShare, sortModels } from "@456code/shared/usageBreakdown";
 import {
   isCostUnknown,
   isModelCostUnknown,
@@ -15,7 +15,7 @@ import {
   isUsageCostUnknown,
   mergeUsage,
   type EnvironmentUsage,
-} from "@t3tools/shared/usageMerge";
+} from "@456code/shared/usageMerge";
 import { describe, expect, it } from "vite-plus/test";
 
 import { buildPeriodColumns } from "./UsageProviderChart.tsx";

@@ -1,12 +1,12 @@
-import { foldLatinLowercase } from "@t3tools/shared/path";
+import { foldLatinLowercase } from "@456code/shared/path";
 import {
   displayedPlanMarkdown,
   planCodeFenceOpenAfterLine,
   proposedPlanTitle,
   proposedPlanTitleMarkdown,
-} from "@t3tools/shared/proposedPlanText";
+} from "@456code/shared/proposedPlanText";
 // fork: implement-plan prompt helpers are shared with mobile
-import { buildPlanImplementationPrompt } from "@t3tools/client-runtime/proposed-plan";
+import { buildPlanImplementationPrompt } from "@456code/client-runtime/proposed-plan";
 import { mSource, msg } from "gt-react";
 
 import type { MessageResolver } from "./i18n/messages";
@@ -14,7 +14,7 @@ import type { MessageResolver } from "./i18n/messages";
 export {
   buildPlanImplementationPrompt,
   buildPlanImplementationThreadTitle,
-} from "@t3tools/client-runtime/proposed-plan";
+} from "@456code/client-runtime/proposed-plan";
 
 export function buildCollapsedProposedPlanPreviewMarkdown(
   planMarkdown: string,

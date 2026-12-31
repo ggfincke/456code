@@ -1,6 +1,6 @@
 // apps/server/src/fincke/usageArchive.test.ts
 // verifies imported usage counts once & prices like the requests it sums
-import type { UsageRecord } from "@t3tools/provider-core/server/usage";
+import type { UsageRecord } from "@456code/provider-core/server/usage";
 import { describe, expect, it } from "@effect/vitest";
 
 import { parseRateTable, priceUsage } from "../usage/usagePricing.ts";

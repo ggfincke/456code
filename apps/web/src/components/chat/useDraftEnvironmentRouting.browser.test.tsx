@@ -1,18 +1,18 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
-import { PrimaryConnectionTarget } from "@t3tools/client-runtime/connection";
-import { chooseLoadBalancedEnvironment } from "@t3tools/client-runtime/load-balancing";
+import type { EnvironmentProject } from "@456code/client-runtime/state/shell";
+import { PrimaryConnectionTarget } from "@456code/client-runtime/connection";
+import { chooseLoadBalancedEnvironment } from "@456code/client-runtime/load-balancing";
 import * as Option from "effect/Option";
-import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import type { VcsListRefsInput, VcsRef } from "@t3tools/contracts/git";
-import type { ProjectReadFileResult } from "@t3tools/contracts/project";
-import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import type { ServerProvider } from "@t3tools/contracts/server";
+import { EnvironmentId, ProjectId, ThreadId } from "@456code/contracts/baseSchemas";
+import type { VcsListRefsInput, VcsRef } from "@456code/contracts/git";
+import type { ProjectReadFileResult } from "@456code/contracts/project";
+import { ProviderDriverKind, ProviderInstanceId } from "@456code/contracts/providerInstance";
+import type { ServerProvider } from "@456code/contracts/server";
 import {
   type ServerSettings,
   DEFAULT_UNIFIED_SETTINGS,
   DEFAULT_SERVER_SETTINGS,
-} from "@t3tools/contracts/settings";
+} from "@456code/contracts/settings";
 
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
@@ -22,10 +22,10 @@ import {
   scopedThreadKey,
   scopeProjectRef,
   scopeThreadRef,
-} from "@t3tools/client-runtime/environment";
-import { createModelSelection } from "@t3tools/shared/model";
+} from "@456code/client-runtime/environment";
+import { createModelSelection } from "@456code/shared/model";
 
-import { threadContextRecord } from "@t3tools/shared/composerContextReferences";
+import { threadContextRecord } from "@456code/shared/composerContextReferences";
 import { expect, it, vi } from "vite-plus/test";
 
 import { act, render } from "../../../test/render";

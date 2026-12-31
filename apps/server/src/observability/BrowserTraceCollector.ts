@@ -2,7 +2,7 @@ import {
   isDroppableRoutineOtlpRecord,
   type TraceRecord,
   type TraceSink,
-} from "@t3tools/shared/observability";
+} from "@456code/shared/observability";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

@@ -1,4 +1,4 @@
-import { firstSentence } from "@t3tools/client-runtime/provider-page-text";
+import { firstSentence } from "@456code/client-runtime/provider-page-text";
 import { useGT } from "gt-react-native";
 
 import * as Dialog from "../../../components/ui/Dialog";

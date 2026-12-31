@@ -2,11 +2,11 @@
 // owned copy of the activity sidebar's unsent drafts w/ the two-line card, from components/sidebar/SidebarDraftBlock.tsx
 import "./sidebarTokens.css";
 import { discardComposerDraft } from "../lib/discardComposerDraft";
-import type { ContextMenuSource } from "@t3tools/contracts/ipc";
+import type { ContextMenuSource } from "@456code/contracts/ipc";
 import { contextMenuSourceOf } from "../contextMenuSource";
-import { assistantCitationsToPlainText } from "@t3tools/shared/assistantCitations";
-import { replaceComposerContextReferences } from "@t3tools/shared/composerContextReferences";
-import { composerFileLinksToPlainText } from "@t3tools/shared/composerInlineTokens";
+import { assistantCitationsToPlainText } from "@456code/shared/assistantCitations";
+import { replaceComposerContextReferences } from "@456code/shared/composerContextReferences";
+import { composerFileLinksToPlainText } from "@456code/shared/composerInlineTokens";
 import { SquarePenIcon, XIcon } from "lucide-react";
 import {
   memo,

@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import type { ProjectHeadline } from "@t3tools/shared/fincke-draft-headline";
+import type { ProjectHeadline } from "@456code/shared/fincke-draft-headline";
 
 import { observeResize } from "~/lib/observeResize";
 

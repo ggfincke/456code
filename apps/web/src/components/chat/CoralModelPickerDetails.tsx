@@ -1,11 +1,11 @@
 // apps/web/src/components/chat/CoralModelPickerDetails.tsx
 // renders coral window comparison, residency, and calibration provenance in the model picker
-import { formatContextWindowTokens } from "@t3tools/client-runtime/state/context-window";
+import { formatContextWindowTokens } from "@456code/client-runtime/state/context-window";
 import {
   formatCoralWindowReading,
   provenanceLabel,
-} from "@t3tools/client-runtime/state/coral-usage";
-import type { ServerProviderModelCoral } from "@t3tools/contracts/server";
+} from "@456code/client-runtime/state/coral-usage";
+import type { ServerProviderModelCoral } from "@456code/contracts/server";
 import { T, useGT, useMessages } from "gt-react";
 import { memo } from "react";
 

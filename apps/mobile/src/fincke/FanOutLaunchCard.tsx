@@ -1,6 +1,6 @@
 // apps/mobile/src/fincke/FanOutLaunchCard.tsx
 // a fan-out's live units under the message that asked for it: status, models & the user's calls
-import { carryCrossCheckEffort } from "@t3tools/client-runtime/cross-check";
+import { carryCrossCheckEffort } from "@456code/client-runtime/cross-check";
 import {
   canChangeFanOutModel,
   canRemoveFanOutLane,
@@ -20,18 +20,18 @@ import {
   fanOutStartLabel,
   fanOutUnitRows,
   fanOutUnitStatusLabel,
-} from "@t3tools/client-runtime/fan-out";
-import type { EnvironmentId, MessageId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+} from "@456code/client-runtime/fan-out";
+import type { EnvironmentId, MessageId, ProjectId, ThreadId } from "@456code/contracts/baseSchemas";
 import type {
   FanOutAction,
   FanOutLineup,
   FanOutRunView,
   FanOutUnitView,
-} from "@t3tools/contracts/fanOut";
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
-import type { ServerConfig } from "@t3tools/contracts/server";
-import { mostlyFanOutModel, sameFanOutModel } from "@t3tools/shared/fanOut";
+} from "@456code/contracts/fanOut";
+import type { ScopedThreadRef } from "@456code/contracts/environment";
+import type { ModelSelection } from "@456code/contracts/modelSelection";
+import type { ServerConfig } from "@456code/contracts/server";
+import { mostlyFanOutModel, sameFanOutModel } from "@456code/shared/fanOut";
 import * as Equal from "effect/Equal";
 import * as Haptics from "expo-haptics";
 import { part, plural, useGT, useMessages } from "gt-react-native";

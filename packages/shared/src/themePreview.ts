@@ -1,4 +1,4 @@
-import type { ProjectIconColor } from "@t3tools/contracts/project";
+import type { ProjectIconColor } from "@456code/contracts/project";
 import type { ThemeAppearance } from "./themePalettes.js";
 
 export const PROJECT_ICON_COLORS: Record<ProjectIconColor, string> = {

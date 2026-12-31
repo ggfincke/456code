@@ -1,9 +1,9 @@
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import { StackActions, useNavigation, type StaticScreenProps } from "@react-navigation/native";
-import { issueEventSentence } from "@t3tools/client-runtime/issue-presentation";
-import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
-import { createIssueCommentPager } from "@t3tools/client-runtime/state/issues";
-import { visibleLinkedThreads } from "@t3tools/client-runtime/state/threads";
+import { issueEventSentence } from "@456code/client-runtime/issue-presentation";
+import { sourceControlClients } from "@456code/client-runtime/source-control-clients";
+import { createIssueCommentPager } from "@456code/client-runtime/state/issues";
+import { visibleLinkedThreads } from "@456code/client-runtime/state/threads";
 import type {
   IssueComment,
   IssueCommentAudience,
@@ -13,7 +13,7 @@ import type {
   IssueReaction,
   IssueState,
   IssueSummary,
-} from "@t3tools/contracts/issue";
+} from "@456code/contracts/issue";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { T, useGT, useMessages, plural, part } from "gt-react-native";
 import { useContext, useState } from "react";
@@ -39,7 +39,7 @@ import {
   closedAgo,
   formatCompactRelativeTime,
   openedAgo,
-} from "@t3tools/client-runtime/relative-time";
+} from "@456code/client-runtime/relative-time";
 import { deriveBottomControlInsets, type NativeLayoutMetrics } from "../../lib/reserved-regions";
 import { NativeLayoutObserver } from "../../native/NativeLayoutObserver";
 import { useOpenThread } from "../threads/thread-inspector-navigation";

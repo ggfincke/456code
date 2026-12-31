@@ -1,10 +1,10 @@
-import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import { thrownErrorMessage } from "@456code/client-runtime/errors";
 import type {
   DesktopBridge,
   DesktopUpdateChannel,
   DesktopUpdateState,
-} from "@t3tools/contracts/ipc";
-import { acceptsTrackSwitchRelease } from "@t3tools/shared/cliRelease";
+} from "@456code/contracts/ipc";
+import { acceptsTrackSwitchRelease } from "@456code/shared/cliRelease";
 import { getMessages, msg } from "gt-react";
 
 type TrackSwitchBridge = Pick<DesktopBridge, "setUpdateChannel">;
