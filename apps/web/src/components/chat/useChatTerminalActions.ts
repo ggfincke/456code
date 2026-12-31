@@ -80,6 +80,8 @@ interface ChatTerminalActionsInput {
   readonly gitCwd: string | null;
   readonly setTerminalUiLaunchContext: Dispatch<SetStateAction<TerminalLaunchContext | null>>;
   readonly setThreadError: ReturnType<typeof makeThreadErrorSetter>;
+  /** Moves a panel that covers the chat, and the drawer in it, out of the way. */
+  readonly uncoverDrawer: () => void;
 }
 
 /**
@@ -106,6 +108,7 @@ export function useChatTerminalActions(input: ChatTerminalActionsInput) {
     gitCwd,
     setTerminalUiLaunchContext,
     setThreadError,
+    uncoverDrawer,
   } = input;
   const openPreview = useAtomCommand(previewEnvironment.open, { reportFailure: false });
 
@@ -154,6 +157,7 @@ export function useChatTerminalActions(input: ChatTerminalActionsInput) {
       !hasTerminalWriteAccess()
     )
       return;
+    if (nextOpen) uncoverDrawer();
     if (nextOpen && hasTerminalWriteAccess() && terminalUiState.terminalIds.length === 0) {
       // Server-created setup terminals exist before this client's drawer mounts.
       // Reuse them before allocating a shell from the still-empty UI state.
@@ -252,6 +256,7 @@ export function useChatTerminalActions(input: ChatTerminalActionsInput) {
       return;
     }
 
+    uncoverDrawer();
     const openPanel = startPanelOpen();
     const launched = terminalActions.launchTerminal({
       // The drawer opens with the target already placed: opening it empty would claim
@@ -409,7 +414,8 @@ export function useChatTerminalActions(input: ChatTerminalActionsInput) {
     });
   };
   const requestClosePanelTerminalStable = useStableCallback(requestClosePanelTerminal);
-  const openTerminalIfClosed = () => {
+  const showDrawer = () => {
+    uncoverDrawer();
     if (!terminalUiState.terminalOpen) setTerminalOpen(true);
   };
   // A focused right-panel terminal takes the split/new/close chords; otherwise they act on the drawer.
@@ -434,13 +440,13 @@ export function useChatTerminalActions(input: ChatTerminalActionsInput) {
     "terminal.split": ({ terminalFocusOwner }) => {
       if (!hasTerminalWriteAccess()) return false;
       if (terminalFocusOwner === "right-panel") return void splitPanelTerminal();
-      openTerminalIfClosed();
+      showDrawer();
       splitTerminal();
     },
     "terminal.splitVertical": ({ terminalFocusOwner }) => {
       if (!hasTerminalWriteAccess()) return false;
       if (terminalFocusOwner === "right-panel") return void splitPanelTerminal("vertical");
-      openTerminalIfClosed();
+      showDrawer();
       splitTerminal("vertical");
     },
     "terminal.close": ({ terminalFocusOwner }) => {
@@ -454,7 +460,7 @@ export function useChatTerminalActions(input: ChatTerminalActionsInput) {
     "terminal.new": ({ terminalFocusOwner }) => {
       if (!hasTerminalWriteAccess()) return false;
       if (terminalFocusOwner === "right-panel") return void addTerminalSurface();
-      openTerminalIfClosed();
+      showDrawer();
       createNewTerminal();
     },
   } satisfies ChatShortcutCommands;

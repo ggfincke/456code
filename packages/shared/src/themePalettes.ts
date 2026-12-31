@@ -1,4 +1,4 @@
-export const BUILT_IN_THEME_IDS = ["t3-chat", "grove", "ocean", "ember", "iris"] as const;
+export const BUILT_IN_THEME_IDS = ["grove", "ocean", "ember", "iris"] as const;
 
 export const MOBILE_DEFAULT_THEME_ID = "t3-code";
 
@@ -10,7 +10,6 @@ export const RESERVED_THEME_IDS: ReadonlySet<string> = new Set([
   "light",
   "dark",
   ...BUILT_IN_THEME_IDS,
-  "t3-chat-dark",
   "t3-grove",
   "t3-ocean",
   "t3-ember",
@@ -109,7 +108,6 @@ export type ThemeDefinition = Readonly<{
   variants?: ThemeVariants;
   syntax?: Readonly<Partial<Record<ThemeAppearance, ThemeSyntax>>>;
   collection?: Readonly<{ id: string; label: string }>;
-  sidebarArtwork?: boolean;
   managed?: boolean;
   /** Custom styles for web and desktop. */
   css?: string;
@@ -307,119 +305,6 @@ const fillPalette = (
   palette: Omit<ThemeColors, keyof ReturnType<typeof followingRoles>> & Partial<ThemeColors>,
 ): ThemeColors => ({ ...followingRoles(palette), ...palette });
 
-export const T3_CHAT_THEME: ThemeDefinition = {
-  id: "t3-chat",
-  label: "T3 Chat",
-  appearance: "light",
-  colors: fillPalette({
-    canvas: "oklch(0.982446 0.010114 325.653)",
-    toolbarBorder: "oklch(0.856784 0.082879 328.911)",
-    toolbarControl: "oklch(0.939552 0.024286 321.664)",
-    toolbarControlHover: "oklch(0.884525 0.041658 337.177)",
-    surface: "oklch(0.971835 0.012884 321.894)",
-    surfaceRaised: "oklch(0.988235 0.005049 325.615)",
-    surfaceOverlay: "oklch(1 0 0)",
-    text: "oklch(0.325698 0.116116 325.037)",
-    textMuted: "oklch(0.494754 0.190937 354.544)",
-    border: "oklch(0.923531 0.021247 328.096)",
-    input: "oklch(0.851713 0.055822 336.6)",
-    accent: "oklch(0.591646 0.217985 0.584)",
-    accentForeground: "oklch(1 0 0)",
-    secondary: "oklch(0.869588 0.06751 334.899)",
-    secondaryForeground: "oklch(0.444777 0.134061 324.799)",
-    muted: "oklch(0.802407 0.090963 345.892)",
-    mutedForeground: "oklch(0.428932 0.163929 354.332)",
-    placeholder: "oklch(0.549927 0.090215 323.149)",
-    error: "oklch(0.627117 0.248974 7.734)",
-    errorForeground: "oklch(0.458704 0.169677 3.815)",
-    errorSurface: "oklch(0.942787 0.032076 344.963)",
-    warning: "oklch(0.76859 0.164659 70.08)",
-    warningForeground: "oklch(0.54612 0.143036 48.949)",
-    warningSurface: "oklch(0.962901 0.015297 48.56)",
-    updateForeground: "oklch(0.494754 0.190937 354.544)",
-    updateSurface: "oklch(0.930264 0.036194 341.45)",
-    accentSurface: "oklch(0.939552 0.024286 321.664)",
-    accentSurfaceForeground: "oklch(0.396296 0.025134 285.196)",
-    messageSurface: "oklch(0.926746 0.037898 332.6)",
-    messageForeground: "oklch(0.354591 0.093575 307.568)",
-    messageAction: "oklch(0.591646 0.217985 0.584)",
-    messageActionHover: "oklch(0.539042 0.197866 0.305)",
-    codeBackground: "oklch(0.953855 0.019695 315.668)",
-    codeForeground: "oklch(0.445128 0.13005 307.026)",
-    searchMatchBackground: "oklch(0.915 0.11 85)",
-    searchMatchForeground: "oklch(0.216164 0.028283 77.423)",
-    searchMatchActiveBackground: "oklch(0.774202 0.151946 74.331)",
-    searchMatchActiveForeground: "oklch(0.216164 0.028283 77.423)",
-    sidebar: "oklch(0.928886 0.031178 322.592)",
-    sidebarForeground: "oklch(0.396296 0.025134 285.196)",
-    sidebarMutedForeground: "oklch(0.494754 0.190937 354.544)",
-    sidebarControlSurface: "oklch(0.978851 0.001321 106.424)",
-    sidebarRowHover: "oklch(0.978851 0.001321 106.424)",
-    sidebarRowActive: "oklch(0.978851 0.001321 106.424)",
-    sidebarRowSelected: "oklch(0.978851 0.001321 106.424)",
-    sidebarBorder: "oklch(0.938313 0.002552 48.717)",
-    terminalSelection: "oklch(0.869588 0.06751 334.899)",
-    terminalScrollbar: "oklch(0.851713 0.055822 336.6)",
-    terminalScrollbarHover: "oklch(0.802407 0.090963 345.892)",
-  }),
-  variants: {
-    dark: fillPalette({
-      canvas: "oklch(0.22813 0.020366 307.469)",
-      toolbarBorder: "oklch(0.266943 0.015262 302.425)",
-      toolbarControl: "oklch(0.313674 0.030572 310.061)",
-      toolbarControlForeground: "oklch(0.848252 0.038248 307.961)",
-      toolbarControlHover: "oklch(0.364912 0.050794 308.491)",
-      surface: "oklch(0.267101 0.02016 311.799)",
-      surfaceRaised: "oklch(0.279864 0.021572 309.532)",
-      surfaceOverlay: "oklch(0.154761 0.01316 338.901)",
-      text: "oklch(0.980735 0.004092 301.426)",
-      textMuted: "oklch(0.880303 0.03077 342.696)",
-      border: "oklch(0.266943 0.015262 302.425)",
-      input: "oklch(0.266817 0.02897 344.461)",
-      focus: "oklch(0.591646 0.217985 0.584)",
-      accent: "oklch(0.460685 0.185347 4.099)",
-      accentForeground: "oklch(0.901233 0.057189 343.694)",
-      secondaryForeground: "oklch(0.848252 0.038248 307.961)",
-      muted: "oklch(0.360924 0.021469 316.83)",
-      mutedForeground: "oklch(0.880303 0.03077 342.696)",
-      placeholder: "oklch(0.657087 0.028226 307.985)",
-      iconMuted: "oklch(0.848252 0.038248 307.961)",
-      error: "oklch(0.458704 0.169677 3.815)",
-      errorForeground: "oklch(0.901233 0.057189 343.694)",
-      errorSurface: "oklch(0.259022 0.04799 340.062)",
-      warning: "oklch(0.76859 0.164659 70.08)",
-      warningForeground: "oklch(0.836861 0.164422 84.429)",
-      warningSurface: "oklch(0.321706 0.036256 60.806)",
-      updateForeground: "oklch(0.901233 0.057189 343.694)",
-      updateSurface: "oklch(0.256077 0.063004 342.914)",
-      accentSurfaceForeground: "oklch(0.964695 0.009139 341.803)",
-      messageSurface: "oklch(0.273791 0.025541 309.079)",
-      messageForeground: "oklch(0.949872 0.021269 306.838)",
-      messageAction: "oklch(0.460685 0.185347 4.099)",
-      messageActionHover: "oklch(0.458754 0.184639 3.857)",
-      codeBackground: "oklch(0.22813 0.020366 307.469)",
-      codeForeground: "oklch(0.848703 0.064239 306.645)",
-      searchMatchBackground: "oklch(0.55 0.1 85)",
-      searchMatchForeground: "oklch(0.970151 0 0)",
-      searchMatchActiveBackground: "oklch(0.774202 0.151946 74.331)",
-      searchMatchActiveForeground: "oklch(0.216164 0.028283 77.423)",
-      sidebar: "oklch(0.185778 0.019368 322.159)",
-      sidebarForeground: "oklch(0.967434 0.001326 286.375)",
-      sidebarMutedForeground: "oklch(0.880303 0.03077 342.696)",
-      sidebarControlSurface: "oklch(0.23366 0.026081 338.196)",
-      sidebarRowHover: "oklch(0.23366 0.026081 338.196)",
-      sidebarRowActive: "oklch(0.23366 0.026081 338.196)",
-      sidebarRowSelected: "oklch(0.23366 0.026081 338.196)",
-      sidebarBorder: "oklch(0.269132 0.030766 351.067)",
-      terminalCursor: "oklch(0.591646 0.217985 0.584)",
-      terminalSelection: "oklch(0.313674 0.030572 310.061)",
-      terminalScrollbar: "oklch(0.266817 0.02897 344.461)",
-      terminalScrollbarHover: "oklch(0.360924 0.021469 316.83)",
-    }),
-  },
-  sidebarArtwork: true,
-};
-
 export const GROVE_THEME: ThemeDefinition = {
   id: "grove",
   label: "Grove",
@@ -496,7 +381,6 @@ export const GROVE_THEME: ThemeDefinition = {
       terminalScrollbarHover: "oklch(0.687968 0.00354 193.55)",
     }),
   },
-  sidebarArtwork: true,
 };
 
 export const OCEAN_THEME: ThemeDefinition = {
@@ -575,7 +459,6 @@ export const OCEAN_THEME: ThemeDefinition = {
       terminalScrollbarHover: "oklch(0.681569 0.010909 276.465)",
     }),
   },
-  sidebarArtwork: true,
 };
 
 export const EMBER_THEME: ThemeDefinition = {
@@ -654,7 +537,6 @@ export const EMBER_THEME: ThemeDefinition = {
       terminalScrollbarHover: "oklch(0.682876 0.009156 9.796)",
     }),
   },
-  sidebarArtwork: true,
 };
 
 export const IRIS_THEME: ThemeDefinition = {
@@ -733,11 +615,9 @@ export const IRIS_THEME: ThemeDefinition = {
       terminalScrollbarHover: "oklch(0.676012 0.015271 305.433)",
     }),
   },
-  sidebarArtwork: true,
 };
 
 export const BUILT_IN_THEMES: ReadonlyArray<ThemeDefinition> = [
-  T3_CHAT_THEME,
   GROVE_THEME,
   OCEAN_THEME,
   EMBER_THEME,

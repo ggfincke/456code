@@ -107,6 +107,7 @@ import { PullRequestsUnavailableState } from "./PullRequestsUnavailableState";
 import { RightPanelTabs, type RightPanelTabsHandle } from "../RightPanelTabs";
 import { isCommandPaletteOpen } from "~/commandPaletteBus";
 import { isElectron } from "~/env";
+import { PanelBackButton } from "~/fincke/PanelBackButton";
 import { resolveShortcutCommand, shortcutLabelForCommand } from "~/keybindings";
 import { registerCommands } from "~/shortcuts/dispatcher";
 import { isRightPanelShortcutBlockedByContextMenu } from "~/shortcuts/rightPanelShortcuts";
@@ -115,6 +116,8 @@ import { PanelLayoutControls, RightPanelMaximizeControl } from "../chat/PanelLay
 import { Button } from "../ui/button";
 import { SidebarInset, useMobileSidebarSheetMounted } from "../ui/sidebar";
 import { useLiveRefresh } from "~/hooks/useLiveRefresh";
+import { SIBLING_COLUMN_MIN_WIDTH } from "~/hooks/usePreviewPanelInlineSize";
+import { uncoverList, useRightPanelLayout } from "~/hooks/useRightPanelSheetLayout";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { useActiveCopyReferenceReader } from "~/hooks/useActiveCopyReferenceTarget";
 import { copyActiveReference } from "~/lib/copyThreadReference";
@@ -1181,19 +1184,30 @@ export function PullRequestsPage() {
   const rightPanelAvailable = selectedPullRequestSurface !== null;
   const mobileSidebarSheetMounted = useMobileSidebarSheetMounted();
   const [maximized, setMaximized] = useState(false);
-  const rightPanelMaximized = rightPanelState.isOpen && maximized;
+  const [panelRow, setPanelRow] = useState<HTMLDivElement | null>(null);
+  const fitsBeside = useRightPanelLayout(panelRow, SIBLING_COLUMN_MIN_WIDTH) === "beside";
+  // Without a panel to draw, a covered list would leave the page blank.
+  const coversList =
+    rightPanelState.isOpen &&
+    renderedPullRequestSurface !== null &&
+    panelEnvironmentId !== null &&
+    (maximized || !fitsBeside);
   if (!rightPanelState.isOpen && maximized) setMaximized(false);
+  // A panel that already covers the list for lack of room drops the request, so that growing the
+  // window brings the list back.
+  const maximizeWhereItFits = () => {
+    if (fitsBeside) setMaximized(true);
+  };
   const toggleRightPanelMaximized = () => {
     if (rightPanelState.isOpen) {
-      setMaximized((value) => !value);
+      if (fitsBeside) setMaximized((value) => !value);
       return;
     }
-    // A closed panel opens straight into maximized.
+    // A closed panel opens straight into maximized where the list has room beside it.
     if (!rightPanelAvailable) return;
     toggleRightPanel();
-    setMaximized(true);
+    maximizeWhereItFits();
   };
-  const onGuideShown = () => setMaximized(true);
   // updateSearch leaves selectedUrl out, so a reload does not reveal the link again.
   const consumeLinkedUrl = useEffectEvent(() => updateSearch({}));
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- opens the URL-linked pull request in the right panel store
@@ -1247,6 +1261,9 @@ export function PullRequestsPage() {
     useRightPanelStore.getState().show(rightPanelRef);
     selectSurfaceInUrl(selectedPullRequestSurface);
   };
+
+  const backToList = () =>
+    uncoverList(scrollRef.current, fitsBeside ? toggleRightPanelMaximized : toggleRightPanel);
 
   const unavailableProjects = new Map(
     listErrors.map(
@@ -1342,13 +1359,15 @@ export function PullRequestsPage() {
     <div
       className={cn(
         "absolute top-[var(--workspace-controls-top)] right-[var(--workspace-controls-right)] z-50 mr-px flex h-[var(--workspace-topbar-height)] items-center gap-1 [-webkit-app-region:no-drag]",
+        // beside the panels rather than inside one, so it has no frame border to sit within
+        rightPanelPresent && "md:mt-px md:mr-[2px]",
         mobileSidebarSheetMounted && "hidden",
       )}
       data-workspace-titlebar-controls
     >
-      {rightPanelState.isOpen ? (
+      {rightPanelState.isOpen && fitsBeside ? (
         <RightPanelMaximizeControl
-          maximized={rightPanelMaximized}
+          maximized={maximized}
           onToggle={toggleRightPanelMaximized}
           shortcutLabel={shortcutLabelForCommand(keybindings, "rightPanel.toggleMaximized")}
         />
@@ -1597,7 +1616,7 @@ export function PullRequestsPage() {
         )
       ) : null,
     rightPanelOpen: rightPanelState.isOpen,
-    maximizedAway: rightPanelMaximized,
+    maximizedAway: coversList,
     listBody,
     scrollRef,
   };
@@ -1687,8 +1706,8 @@ export function PullRequestsPage() {
   }, [keybindings]);
 
   return (
-    <SidebarInset className="h-dvh min-h-0 overflow-hidden overscroll-y-none">
-      <div className="relative flex min-h-0 flex-1">
+    <SidebarInset split className="h-dvh min-h-0 overflow-hidden overscroll-y-none">
+      <div ref={setPanelRow} className="relative flex min-h-0 flex-1">
         {pullRequestsSupported && rightPanelPresent ? openPanelControls : null}
         <PullRequestsColumn {...columnProps} />
 
@@ -1697,7 +1716,12 @@ export function PullRequestsPage() {
             ref={rightPanelTabsRef}
             mode="inline"
             open={rightPanelState.isOpen}
-            maximized={rightPanelMaximized}
+            maximized={coversList}
+            leadingControl={
+              coversList ? (
+                <PanelBackButton label={gt`Back to pull requests`} onBack={backToList} />
+              ) : null
+            }
             keybindings={keybindings}
             getShortcutContext={getShortcutContext}
             widthStorageKey="t3code:pull-request-panel-width"
@@ -1755,7 +1779,7 @@ export function PullRequestsPage() {
                   .settlePullRequestReveal(rightPanelRef, renderedPullRequestSurface.id, revealUrl);
               }}
               environmentId={panelEnvironmentId}
-              onGuideShown={onGuideShown}
+              onGuideShown={maximizeWhereItFits}
               onSelectPullRequest={(reference) => {
                 if (rightPanelRef === null) return;
                 useRightPanelStore.getState().openPullRequest(rightPanelRef, {

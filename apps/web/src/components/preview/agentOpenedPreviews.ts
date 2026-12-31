@@ -12,6 +12,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import type * as Atom from "effect/reactivity/Atom";
 import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 
+import { readRightPanelLayout } from "../../hooks/useRightPanelSheetLayout";
 import { getClientSettings } from "../../hooks/useSettings";
 import {
   browserMiniPlayerSource,
@@ -33,17 +34,17 @@ import {
   selectActiveRightPanelSurface,
   useRightPanelStore,
 } from "../../rightPanelStore";
-import { RIGHT_PANEL_INLINE_LAYOUT_MEDIA_QUERY } from "../../rightPanelLayout";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { deviceEnvironment } from "../../state/device";
 import { readEnvironmentSupportsServerBrowser } from "../../state/entities";
 import { environmentSummaries } from "../../state/presentation";
+import { threadPopoutWindow } from "../../threadPopoutStore";
 import { environmentServerConfigsAtom } from "../../state/server";
 
 /**
  * Shows browsers an agent or another client revealed for a thread: floating
  * over chat unless the open panel already has the tab, or focusing an existing
- * panel tab when the reveal is forced.
+ * panel tab when the reveal is forced. A closed panel that would cover the chat stays closed.
  */
 export function revealServerTabs(
   threadRef: ScopedThreadRef,
@@ -66,7 +67,7 @@ export function revealServerTabs(
     const surface = panel?.surfaces.find(
       (surface) => surface.kind === "preview" && surface.resourceId === session.tabId,
     );
-    if (surface && force) {
+    if (surface && force && (panel?.isOpen || !panelCoversChat(threadRef))) {
       useRightPanelStore.getState().revealSurface(threadRef, surface.id);
       setActivePreviewTab(threadRef, session.tabId);
       dockFloatingPreviewInPanel(threadRef);
@@ -74,6 +75,10 @@ export function revealServerTabs(
       usePreviewMiniPlayerStore.getState().open(threadRef, browserMiniPlayerSource(session.tabId));
     }
   }
+}
+
+function panelCoversChat(threadRef: ScopedThreadRef): boolean {
+  return readRightPanelLayout(threadPopoutWindow(threadRef) ?? window) !== "beside";
 }
 
 export const isHiddenFromPanel = (
@@ -246,6 +251,12 @@ function hasLiveSession(
   );
 }
 
+/** An agent never covers the chat. Over it, a device may still float, but not open its panel tab. */
+function deviceWouldCoverChat(view: Window, floats: boolean): boolean {
+  const layout = readRightPanelLayout(view);
+  return layout === "sheet" || (layout === "over" && !floats);
+}
+
 /**
  * A device the agent opens floats over its thread's chat, or becomes a panel tab
  * when floating previews are off; sheet layouts get neither. A session without a
@@ -255,7 +266,11 @@ function hasLiveSession(
 export function applyDeviceSnapshot(
   environmentId: EnvironmentId,
   state: DeviceServiceState,
-  options: { readonly sheetLayout: boolean; readonly autoShowFloatingPreview: boolean },
+  options: {
+    /** The main window's answer; a thread in its own window is asked about there. */
+    readonly sheetLayout: boolean;
+    readonly autoShowFloatingPreview: boolean;
+  },
 ): void {
   const deviceFor = (session: DeviceServiceState["sessions"][number]) =>
     state.devices.find((entry) => entry.hostId === session.hostId && entry.id === session.deviceId);
@@ -276,7 +291,7 @@ export function applyDeviceSnapshot(
       miniPlayer.close(ref);
   }
 
-  if (!previous || options.sheetLayout) return;
+  if (!previous) return;
   for (const session of state.sessions) {
     if (previous.has(sessionKey(session))) continue;
     const device = deviceFor(session);
@@ -286,6 +301,11 @@ export function applyDeviceSnapshot(
     if (userDeviceOpens.has(userDeviceOpenKey(environmentId, session.threadId, requested)))
       continue;
     const threadRef = scopeThreadRef(environmentId, session.threadId);
+    const popout = threadPopoutWindow(threadRef);
+    if (
+      popout ? deviceWouldCoverChat(popout, options.autoShowFloatingPreview) : options.sheetLayout
+    )
+      continue;
     const target = {
       hostId: session.hostId,
       deviceId: session.deviceId,
@@ -398,9 +418,10 @@ function watchEnvironmentDevices(environmentId: EnvironmentId): () => void {
     (result) => {
       const state = AsyncResult.getOrElse(result, () => null);
       if (state === null) return;
+      const autoShowFloatingPreview = getClientSettings().browserAutoShowFloatingPreview;
       applyDeviceSnapshot(environmentId, state, {
-        sheetLayout: window.matchMedia(RIGHT_PANEL_INLINE_LAYOUT_MEDIA_QUERY).matches,
-        autoShowFloatingPreview: getClientSettings().browserAutoShowFloatingPreview,
+        sheetLayout: deviceWouldCoverChat(window, autoShowFloatingPreview),
+        autoShowFloatingPreview,
       });
     },
     { immediate: true },

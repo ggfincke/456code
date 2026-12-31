@@ -3,7 +3,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import {
   BUILT_IN_THEMES,
-  T3_CHAT_THEME,
   T3_CODE_LIGHT_THEME_COLORS,
   T3_CODE_DARK_THEME_COLORS,
   MOBILE_THEME_IDS,
@@ -102,7 +101,7 @@ describe("mobile themes", () => {
     expect(getMobileThemeColors("fincke-ocean", "dark").terminalCursor).toBe("#ffcc00");
   });
   it("declares every runtime theme variable in the static stylesheet", () => {
-    const generatedVariables = createMobileThemeVariables(T3_CHAT_THEME.colors, "light");
+    const generatedVariables = createMobileThemeVariables(T3_CODE_LIGHT_THEME_COLORS, "light");
     expect(Object.keys(readDefaultMobileThemeVariables("light")).sort()).toEqual(
       Object.keys(generatedVariables).sort(),
     );

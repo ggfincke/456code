@@ -563,9 +563,29 @@ it.each(["new", "existing"] as const)(
   },
 );
 
+function touchOnlyPointer() {
+  const realMatchMedia = window.matchMedia.bind(window);
+  return vi.spyOn(window, "matchMedia").mockImplementation((query) => {
+    if (query === "(any-pointer: fine)" || query === "(pointer: coarse)") {
+      return {
+        matches: query === "(pointer: coarse)",
+        media: query,
+        onchange: null,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        addListener: () => {},
+        removeListener: () => {},
+        dispatchEvent: () => false,
+      } as MediaQueryList;
+    }
+    return realMatchMedia(query);
+  });
+}
+
 it("a file picked after the phone composer collapses still attaches", async () => {
   const thread = threadWithHistory("thread-40993", 1);
   using _environment = installFakeEnvironment([thread]);
+  using _touchOnly = touchOnlyPointer();
   await page.viewport(390, 844);
   await using _app = await openApp(`/${ENVIRONMENT_ID}/${thread.id}`);
   using _uploads = acceptAttachmentUploads();
@@ -1068,22 +1088,7 @@ it("shows and accepts a suggested prompt on touch-only iPad and collapsed phone 
       Stream.concat(Stream.never),
     ),
   );
-  const realMatchMedia = window.matchMedia.bind(window);
-  using _touchOnly = vi.spyOn(window, "matchMedia").mockImplementation((query) => {
-    if (query === "(any-pointer: fine)" || query === "(pointer: coarse)") {
-      return {
-        matches: query === "(pointer: coarse)",
-        media: query,
-        onchange: null,
-        addEventListener: () => {},
-        removeEventListener: () => {},
-        addListener: () => {},
-        removeListener: () => {},
-        dispatchEvent: () => false,
-      } as MediaQueryList;
-    }
-    return realMatchMedia(query);
-  });
+  using _touchOnly = touchOnlyPointer();
   await page.viewport(390, 844);
   await using _app = await openApp(`/${ENVIRONMENT_ID}/${thread.id}`);
 

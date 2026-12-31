@@ -1,22 +1,54 @@
 /* apps/web/src/fincke/waveBackdrop.css */
-/* keeps all three fincke ribbons solid across the sidebar header */
+/* wave shape & colors for the sidebar header and send button, plus the wordmark's type */
 
-.fincke-wave-backdrop {
-  height: calc(var(--workspace-topbar-height) + 2.5rem);
-  mask-image: none;
-  -webkit-mask-image: none;
+[data-fincke-wave="ribbon"] {
+  display: none;
 }
 
-.fincke-wave-backdrop::after {
-  background: none;
-}
-
-/* fincke.dev's --bg and --accent */
 html[data-theme-id="fincke-ocean"] {
-  --fincke-wave-field: #0f111a;
+  /* fincke.dev's --accent */
   --fincke-wave-accent: #80cbc4;
   --fincke-wave-back: #508f8a;
   --fincke-wave-highlight: #b7e4dd;
+
+  & [data-fincke-wave="band"] {
+    display: none;
+  }
+
+  & [data-fincke-wave="ribbon"] {
+    display: block;
+  }
+}
+
+[data-fincke-ribbon="back"] {
+  fill: var(--fincke-wave-back, var(--fincke-back-default));
+}
+
+[data-fincke-ribbon="front"] {
+  fill: var(--fincke-wave-accent, var(--primary));
+}
+
+[data-fincke-ribbon="highlight"] {
+  fill: var(--fincke-wave-highlight, color-mix(in srgb, var(--primary) 55%, white));
+}
+
+/* the send icons cross the highlight & the base, so both stay near the accent for a white icon */
+[data-fincke-wave="button"] {
+  & [data-fincke-ribbon="base"] {
+    fill: var(--fincke-send-base, var(--primary));
+  }
+
+  & [data-fincke-ribbon="back"] {
+    fill: var(--fincke-send-back, var(--fincke-back-default));
+  }
+
+  & [data-fincke-ribbon="front"] {
+    fill: var(--fincke-send-wave, var(--primary));
+  }
+
+  & [data-fincke-ribbon="highlight"] {
+    fill: var(--fincke-send-highlight, color-mix(in srgb, var(--primary) 85%, white));
+  }
 }
 
 [data-fincke-wordmark] {
@@ -28,5 +60,5 @@ html[data-theme-id="fincke-ocean"] {
 }
 
 [data-fincke-wordmark-digits] {
-  color: var(--fincke-wave-accent, var(--primary));
+  color: var(--fincke-wave-accent, var(--fincke-digits-default));
 }

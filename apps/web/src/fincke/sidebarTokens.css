@@ -51,5 +51,5 @@ html[data-theme-id="fincke-ocean"]
   [data-sidebar-folder-drop]
   > :has(> .fincke-wave-backdrop)
   ~ [data-sidebar-folder-drop-overlay] {
-  top: calc(var(--workspace-topbar-height) + 2rem + 0.375rem);
+  top: calc(var(--workspace-topbar-height) + var(--workbench-wave-band) + 0.375rem);
 }

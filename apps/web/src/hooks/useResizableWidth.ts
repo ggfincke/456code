@@ -21,6 +21,7 @@ export interface UseResizableWidthOptions {
 
 export interface ResizableWidthHandlers {
   readonly ref: (node: HTMLElement | null) => (() => void) | undefined;
+  readonly onDoubleClick: () => void;
   readonly onPointerDown: (event: ReactPointerEvent<HTMLElement>) => void;
   readonly onPointerMove: (event: ReactPointerEvent<HTMLElement>) => void;
   readonly onPointerUp: (event: ReactPointerEvent<HTMLElement>) => void;
@@ -49,7 +50,7 @@ export function useResizableWidth(options: UseResizableWidthOptions): {
   });
   const currentStorageKey = useStableCallback(() => storageKey);
 
-  const commitWidth = (nextStorageKey: string, nextWidth: number) =>
+  const commitWidth = (nextStorageKey: string, nextWidth: number | null) =>
     // A width storage rejects still applies for this session.
     writeLocalStorageValue(nextStorageKey, nextWidth, null, StoredWidthSchema, {
       keepRejected: true,
@@ -93,6 +94,7 @@ export function useResizableWidth(options: UseResizableWidthOptions): {
     setWidth: (value) => commitWidth(storageKey, clamp(value)),
     handlers: {
       ref: drag.ref,
+      onDoubleClick: () => commitWidth(storageKey, null),
       onPointerDown: drag.onPointerDown,
       onPointerMove: drag.onPointerMove,
       onPointerUp: drag.onPointerUp,

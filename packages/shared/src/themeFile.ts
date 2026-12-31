@@ -4,7 +4,7 @@ import type { M } from "gt-i18n";
 
 import {
   createVividThemeColors,
-  getDefaultThemeColors,
+  getStandardThemeColors,
   localizedError,
   toCanonicalThemeColor,
 } from "./themeColors.ts";
@@ -236,7 +236,7 @@ export function parseThemeFile(value: unknown, resolve: M = mSource): ThemeDefin
           parseThemeSeedColor("canvas", value.canvas, resolve),
           parseThemeSeedColor("accent", value.accent, resolve),
         )
-      : getDefaultThemeColors(appearance);
+      : getStandardThemeColors(appearance);
   const variants: Partial<Record<ThemeAppearance, ThemeColors>> = {};
   if (value.variants !== undefined) {
     if (!isRecord(value.variants))
@@ -251,7 +251,7 @@ export function parseThemeFile(value: unknown, resolve: M = mSource): ThemeDefin
           msg`Theme variants must not repeat the base appearance "${{ appearance }}".`,
         );
       }
-      const variantFallback = getDefaultThemeColors(variantAppearance);
+      const variantFallback = getStandardThemeColors(variantAppearance);
       variants[variantAppearance] = {
         ...variantFallback,
         ...parseThemeColorOverrides(variantColors, resolve),

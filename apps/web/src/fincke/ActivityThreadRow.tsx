@@ -1638,7 +1638,14 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
                 )}
                 {props.sweepAction !== null ? dragDestination : null}
               </div>
-              <div className="mt-0.5 flex h-4 min-w-0 items-center gap-1.5 text-xs text-muted-foreground/70 [html[data-theme-id=fincke-ocean]_&]:text-(--fincke-dim)">
+              <div
+                className={cn(
+                  "mt-0.5 flex h-4 min-w-0 items-center gap-1.5 text-xs",
+                  props.isActive || isSelected
+                    ? "text-(--sidebar-selected-meta)"
+                    : "text-muted-foreground/70 [html[data-theme-id=fincke-ocean]_&]:text-(--fincke-dim)",
+                )}
+              >
                 {showsScratchMachine ? (
                   <EnvironmentMachineIcon
                     aria-hidden
@@ -1650,11 +1657,13 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
                   {props.projectDisplayName || showsScratchMachine ? (
                     <>
                       <span
-                        className={
+                        className={cn(
+                          !(props.isActive || isSelected) && "text-secondary-label",
                           projectHue
-                            ? "text-secondary-label [html[data-theme-id=fincke-ocean]_&]:text-(--project-hue)"
-                            : "text-secondary-label [html[data-theme-id=fincke-ocean]_&]:text-(--fincke-muted)"
-                        }
+                            ? "[html[data-theme-id=fincke-ocean]_&]:text-(--project-hue)"
+                            : !(props.isActive || isSelected) &&
+                                "[html[data-theme-id=fincke-ocean]_&]:text-(--fincke-muted)",
+                        )}
                       >
                         {props.projectDisplayName ?? props.scratchMachineLabel}
                       </span>

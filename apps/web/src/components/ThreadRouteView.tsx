@@ -10,7 +10,7 @@ import type { ScopedThreadRef } from "@456code/contracts/environment";
 import * as Option from "effect/Option";
 import { Link, Navigate, useNavigate, useRouterState } from "@tanstack/react-router";
 import { T, useMessages } from "gt-react";
-import { useEffect, useState } from "react";
+import { isValidElement, useEffect, useState } from "react";
 
 import ChatView from "./ChatView";
 import { PoppedOutThreadState } from "./ThreadPopoutHost";
@@ -279,6 +279,7 @@ export function ThreadRouteView({
   return (
     <SidebarInset
       className="h-svh min-h-0 overflow-hidden overscroll-y-none md:h-dvh"
+      split={isValidElement(view) && view.type === ChatView}
       inert={background}
     >
       <BackgroundThreadContext value={background}>

@@ -4,7 +4,6 @@ import finckeOcean from "../../../../assets/fincke/fincke-ocean.json" with { typ
 import pinkOcean from "../../../../assets/fincke/pink-ocean.json" with { type: "json" };
 import {
   BUILT_IN_THEMES,
-  T3_CHAT_THEME,
   T3_CODE_LIGHT_THEME_COLORS,
   T3_CODE_DARK_THEME_COLORS,
   getThemeColorsForAppearance,
@@ -515,11 +514,9 @@ export function getMobileThemeColors(
       sidebarRowActive: flattenThemeColor("#babed80d", finckeOcean.colors.sidebar),
     };
   }
-  if (themeId === DEFAULT_MOBILE_THEME_ID) {
-    return appearance === "dark" ? T3_CODE_DARK_THEME_COLORS : T3_CODE_LIGHT_THEME_COLORS;
-  }
-  const theme = BUILT_IN_THEMES.find((candidate) => candidate.id === themeId) ?? T3_CHAT_THEME;
-  return getThemeColorsForAppearance(theme, appearance) ?? theme.colors;
+  const theme = BUILT_IN_THEMES.find((candidate) => candidate.id === themeId);
+  if (theme) return getThemeColorsForAppearance(theme, appearance) ?? theme.colors;
+  return appearance === "dark" ? T3_CODE_DARK_THEME_COLORS : T3_CODE_LIGHT_THEME_COLORS;
 }
 
 export function getMobileThemeVariables(
@@ -533,11 +530,7 @@ export function getMobileThemeVariables(
       ? appearance === "light"
         ? colors.toolbarControlHover
         : colors.sidebarRowActive
-      : themeId === "t3-chat"
-        ? appearance === "light"
-          ? colors.toolbarControl
-          : colors.surface
-        : colors.muted;
+      : colors.muted;
   const mobileColors =
     themeId === DEFAULT_MOBILE_THEME_ID
       ? {
@@ -555,11 +548,9 @@ export function getMobileThemeVariables(
     mobileColors,
     appearance,
     groupedCard,
-    themeId === "t3-chat" && appearance === "dark"
-      ? [colors.messageActionForeground, colors.messageAction]
-      : themeId !== DEFAULT_MOBILE_THEME_ID && themeId !== "t3-chat"
-        ? [colors.messageAction, colors.messageActionForeground]
-        : undefined,
+    themeId === DEFAULT_MOBILE_THEME_ID
+      ? undefined
+      : [colors.messageAction, colors.messageActionForeground],
   );
 
   const highlight = themeId === PINK_OCEAN_THEME_ID ? colors.focus : colors.accent;

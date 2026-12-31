@@ -7,8 +7,6 @@ import { T, useGT, useMessages } from "gt-react";
 import { type ComponentProps, memo, use, useId, useRef, useState } from "react";
 
 import type { PlanFanOut } from "../../fincke/PlanImplementButtons";
-import { PlanModeChip } from "../../fincke/PlanModeChip";
-import { useFinckeOcean } from "../../fincke/useFinckeOcean";
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
 import { Menu, MenuPopup, MenuTrigger } from "../ui/menu";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
@@ -56,13 +54,7 @@ export const ComposerFooterModeControls = memo(function ComposerFooterModeContro
       ? gt`Plan mode. Click to return to normal build mode`
       : gt`Default mode. Click to enter plan mode`;
 
-  const finckeOcean = useFinckeOcean();
-  // fincke: plan mode is entered with /plan and only shows, as a chip, while it is on
-  const showModeControl =
-    props.showInteractionModeToggle && (!finckeOcean || props.interactionMode === "plan");
-  const interactionModeToggle = !showModeControl ? null : finckeOcean ? (
-    <PlanModeChip onExitPlanMode={props.onToggleInteractionMode} />
-  ) : (
+  const interactionModeToggle = props.showInteractionModeToggle ? (
     <Tooltip>
       <TooltipTrigger
         render={
@@ -99,7 +91,7 @@ export const ComposerFooterModeControls = memo(function ComposerFooterModeContro
       </TooltipTrigger>
       <TooltipPopup side="top">{interactionModeTooltip}</TooltipPopup>
     </Tooltip>
-  );
+  ) : null;
 
   // The chip opens the same Permissions toggle used in the model picker and the overflow menu.
   const permissionsTooltip = gt`Permissions: ${{ mode: runtimeModeOption.label }}. ${{ description: runtimeModeOption.description }}`;

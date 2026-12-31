@@ -32,6 +32,12 @@ function header(title: string) {
   return (
     <>
       <ChatHeader
+        activeThreadShell={null}
+        provider={null}
+        gitStatusCwd={null}
+        envMode="local"
+        activeWorktreePath={null}
+        activeThreadBranch={null}
         activeThreadEnvironmentId={EnvironmentId.make("environment")}
         activeThreadId={ThreadId.make("thread")}
         activeThreadTitle={title}
@@ -95,6 +101,12 @@ it("does not open the current thread's menu when the parent is right-clicked", a
   openMenu.mockClear();
   await using screen = await render(
     <ChatHeader
+      activeThreadShell={null}
+      provider={null}
+      gitStatusCwd={null}
+      envMode="local"
+      activeWorktreePath={null}
+      activeThreadBranch={null}
       activeThreadEnvironmentId={EnvironmentId.make("environment")}
       activeThreadId={ThreadId.make("thread")}
       activeThreadTitle="Child thread"

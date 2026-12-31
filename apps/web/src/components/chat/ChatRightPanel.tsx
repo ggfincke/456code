@@ -1,5 +1,6 @@
 import type { ScopedThreadRef } from "@456code/contracts/environment";
 import { previewRuntimeTabId } from "../../browser/previewRuntimeTabId";
+import { CHAT_COLUMN_MIN_WIDTH } from "../../fincke/panel-layout";
 import { usePreviewPanelInlineSize } from "../../hooks/usePreviewPanelInlineSize";
 import { useThreadPreviewState } from "../../previewStateStore";
 import { RightPanelSheet } from "../RightPanelSheet";
@@ -17,6 +18,7 @@ type ChatRightPanelProps = Omit<
 > & {
   readonly threadRef: ScopedThreadRef;
   readonly sheet: boolean;
+  /** Fills the row, over the chat column. */
   readonly maximized: boolean;
   readonly workspaceLayoutElement: HTMLElement | null;
   readonly widthStorageKey: string | undefined;
@@ -25,8 +27,8 @@ type ChatRightPanelProps = Omit<
 };
 
 /**
- * The right panel, inline beside the chat column or as a sheet on narrow
- * layouts. Resize drag width and browser preview session state live here rather
+ * The right panel, inline beside or over the chat column, or as a sheet on phone
+ * widths. Resize drag width and browser preview session state live here rather
  * than in ChatView so frequent updates stay localized to the panel.
  */
 export function ChatRightPanel(props: ChatRightPanelProps) {
@@ -43,6 +45,7 @@ export function ChatRightPanel(props: ChatRightPanelProps) {
   } = props;
   const inlineSize = usePreviewPanelInlineSize({
     container: workspaceLayoutElement,
+    columnMinWidth: CHAT_COLUMN_MIN_WIDTH,
     widthStorageKey,
   });
   const previewState = useThreadPreviewState(threadRef);

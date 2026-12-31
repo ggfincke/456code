@@ -97,8 +97,13 @@ import { Menu, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "~/c
 import { SidebarInset } from "~/components/ui/sidebar";
 import { isCommandPaletteOpen } from "~/commandPaletteBus";
 import { isElectron } from "~/env";
+import { PanelBackButton } from "~/fincke/PanelBackButton";
+import { WORKBENCH_PANEL_CLASS } from "~/fincke/workbenchFrame";
 import { useActiveCopyReferenceReader } from "~/hooks/useActiveCopyReferenceTarget";
 import { useLiveRefresh } from "~/hooks/useLiveRefresh";
+import { SIBLING_COLUMN_MIN_WIDTH } from "~/hooks/usePreviewPanelInlineSize";
+import { uncoverList, useRightPanelLayout } from "~/hooks/useRightPanelSheetLayout";
+import { cn } from "~/lib/utils";
 import { copyActiveReference } from "~/lib/copyThreadReference";
 import { resolveShortcutCommand, shortcutLabelForCommand } from "~/keybindings";
 import { isRightPanelShortcutBlockedByContextMenu } from "~/shortcuts/rightPanelShortcuts";
@@ -464,6 +469,16 @@ export function IssuesPage() {
     capableEnvironments[0]?.environmentId ??
     null;
 
+  const [panelRow, setPanelRow] = useState<HTMLDivElement | null>(null);
+  const listScrollRef = useRef<HTMLDivElement>(null);
+  const fitsBeside = useRightPanelLayout(panelRow, SIBLING_COLUMN_MIN_WIDTH) === "beside";
+  // Without a panel to draw, a covered list would leave the page blank.
+  const coversList =
+    rightPanelState.isOpen &&
+    renderedSurface !== null &&
+    panelEnvironmentId !== null &&
+    !fitsBeside;
+
   const panelListEntry =
     renderedSurface?.kind === "issue"
       ? (groups
@@ -777,11 +792,18 @@ export function IssuesPage() {
 
   return (
     <SidebarInset
+      split
       {...workspaceAreaProps("issues", 1)}
       className="h-dvh min-h-0 overflow-hidden overscroll-y-none"
     >
-      <div className="relative flex min-h-0 flex-1">
-        <div className="@container/issue-list flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden bg-background">
+      <div ref={setPanelRow} className="relative flex min-h-0 flex-1">
+        <div
+          inert={coversList}
+          className={cn(
+            "@container/issue-list flex min-h-0 min-w-0 flex-col overflow-x-hidden bg-background",
+            coversList ? "w-0 flex-none" : ["flex-1", WORKBENCH_PANEL_CLASS],
+          )}
+        >
           <WorkspacePageHeader
             electron={isElectron}
             reserveNativeControls={!rightPanelState.isOpen}
@@ -819,7 +841,10 @@ export function IssuesPage() {
             </div>
           </WorkspacePageHeader>
 
-          <div className="topbar-scroll-fade scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto">
+          <div
+            ref={listScrollRef}
+            className="topbar-scroll-fade scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto"
+          >
             <WorkspacePageContainer width="expanded" className="min-h-full gap-4">
               <div className="flex flex-wrap items-center gap-2">
                 <div className="min-w-0 basis-full @lg/issue-list:min-w-48 @lg/issue-list:basis-0 @lg/issue-list:flex-1">
@@ -910,6 +935,15 @@ export function IssuesPage() {
             ref={rightPanelTabsRef}
             mode="inline"
             open={rightPanelState.isOpen}
+            maximized={coversList}
+            leadingControl={
+              coversList ? (
+                <PanelBackButton
+                  label={gt`Back to issues`}
+                  onBack={() => uncoverList(listScrollRef.current, toggleRightPanel)}
+                />
+              ) : null
+            }
             keybindings={keybindings}
             getShortcutContext={getShortcutContext}
             widthStorageKey="t3code:issue-panel-width"

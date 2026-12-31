@@ -139,6 +139,8 @@ interface ChatShortcutsInput {
   readonly composerRef: ComposerHandleRef;
   readonly branchToolbarRef: { readonly current: BranchToolbarHandle | null };
   readonly closeThreadFind: () => void;
+  /** Set while the right panel covers the chat: Escape closes it, and never stops the turn. */
+  readonly closeCoveringPanel?: (() => void) | undefined;
   readonly commands: ChatShortcutCommands;
   /** Handles commands not in `commands`, such as project scripts. */
   readonly fallback: (command: KeybindingCommand) => ChatShortcutHandler | undefined;
@@ -155,6 +157,8 @@ export function useChatShortcuts(input: ChatShortcutsInput) {
   const composerElement = embedded ? (input.composerElement ?? null) : null;
   // Resolve the binding during capture, but let inner Escape handlers dismiss first.
   const pendingStops = useRef(new WeakSet<KeyboardEvent>());
+  // Noted during capture: an open popup can be gone by the time its Escape bubbles here.
+  const pendingPanelCloses = useRef(new WeakSet<KeyboardEvent>());
   const deferEscapeStop = (event: KeyboardEvent, owner: Document) => {
     if (event.key !== "Escape") return false;
     if (
@@ -206,7 +210,20 @@ export function useChatShortcuts(input: ChatShortcutsInput) {
     event.stopPropagation();
     return true;
   };
+  const escapeClosesPanel = (event: KeyboardEvent) => {
+    if (event.key !== "Escape" || event.repeat) return false;
+    if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return false;
+    const owner = eventDocument(event);
+    if (getTerminalFocusOwner(owner) || owner.querySelector(ESCAPE_LAYER_SELECTOR)) return false;
+    // A text field keeps Escape as its own cancel; a side chat's message input has none.
+    const { target } = event;
+    return (
+      !isEditableFocused(target) ||
+      (isElementOfAnyWindow(target) && target.closest('[data-testid="composer-editor"]') !== null)
+    );
+  };
   const handleShortcut = useEffectEvent((event: KeyboardEvent) => {
+    if (input.closeCoveringPanel && escapeClosesPanel(event)) pendingPanelCloses.current.add(event);
     if (isElementOfAnyWindow(event.target) && event.target.closest("[data-keybinding-capture]")) {
       return;
     }
@@ -302,10 +319,17 @@ export function useChatShortcuts(input: ChatShortcutsInput) {
       event.defaultPrevented ||
       event.isComposing ||
       event.keyCode === 229 ||
-      isCommandPaletteOpen(view) ||
-      (sideChatOwnerFor(event.target) !== null) !== embedded
+      isCommandPaletteOpen(view)
     )
       return;
+    if (input.closeCoveringPanel) {
+      if (!pendingPanelCloses.current.delete(event)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      input.closeCoveringPanel();
+      return;
+    }
+    if ((sideChatOwnerFor(event.target) !== null) !== embedded) return;
     if (input.threadFindActive) {
       if (!threadFindTakesEscape(input.getShortcutContext(event.target))) return;
       // The narrow right panel sheet closes on Escape and ignores defaultPrevented.

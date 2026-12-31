@@ -117,6 +117,7 @@ import { isMacPlatform } from "~/lib/utils";
 import { readLocalApi } from "../localApi";
 import { useSidebarPendingFileDropStore } from "../sidebarPendingFileDropStore";
 import { SidebarFolderDrop } from "./sidebar/SidebarFolderDrop";
+import { WORKBENCH_SIDEBAR_PANEL_CLASS } from "../fincke/workbenchFrame";
 import {
   pickableProjectGroups,
   projectDisplayNamesByKey,
@@ -3824,9 +3825,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     shortcutLabelForCommand(keybindings, "chat.new") ??
     (canReuseCurrentProject ? shortcutLabelForCommand(keybindings, "chat.newLocal") : undefined);
   const newThreadInProjectShortcutLabel = shortcutLabelForCommand(keybindings, "chat.newLocal");
-  return (
-    <SidebarFolderDrop>
-      <SidebarChromeHeader isElectron={isElectron} />
+  const sidebarPanel = (
+    <div className={WORKBENCH_SIDEBAR_PANEL_CLASS}>
       <SidebarContent
         ref={sidebarContentRef}
         className={cn(
@@ -4564,6 +4564,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         </SidebarGroup>
       </SidebarContent>
       <SidebarChromeFooter isElectron={isElectron} />
+    </div>
+  );
+  return (
+    <SidebarFolderDrop>
+      <SidebarChromeHeader isElectron={isElectron} />
+      {sidebarPanel}
     </SidebarFolderDrop>
   );
 }

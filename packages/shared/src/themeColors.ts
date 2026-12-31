@@ -5,7 +5,6 @@ import "culori/css";
 import { converter, parse } from "culori/fn";
 
 import {
-  T3_CHAT_THEME,
   T3_CODE_DARK_THEME_COLORS,
   T3_CODE_LIGHT_THEME_COLORS,
   THEME_COLOR_ROLES,
@@ -103,6 +102,11 @@ export function themeColorToHex(value: string): string | null {
 function parseThemeRgbColor(value: string, fallback: ThemeRgbColor): ThemeRgbColor {
   const parsed = parseThemeColor(value);
   return parsed ? themeOklchToRgb(parsed.color) : fallback;
+}
+
+function themeSeedRgb(value: string, appearance: ThemeAppearance, role: "canvas" | "accent") {
+  const seed = parseThemeColor(value) ?? parseThemeColor(getStandardThemeColors(appearance)[role])!;
+  return themeOklchToRgb(seed.color);
 }
 
 export function themeRgbToHexColor(color: ThemeRgbColor): string {
@@ -356,12 +360,8 @@ export function createVividThemeColors(
   backgroundValue: string,
   accentValue: string,
 ): ThemeColors {
-  const defaults = getDefaultThemeColors(appearance);
-  const canvasRgb = parseThemeRgbColor(
-    backgroundValue,
-    appearance === "dark" ? { r: 24, g: 15, b: 27 } : { r: 250, g: 245, b: 250 },
-  );
-  const accentRgb = parseThemeRgbColor(accentValue, { r: 168, g: 67, b: 112 });
+  const canvasRgb = themeSeedRgb(backgroundValue, appearance, "canvas");
+  const accentRgb = themeSeedRgb(accentValue, appearance, "accent");
   const canvas = themeRgbToOklch(canvasRgb);
   const accent = themeRgbToOklch(accentRgb);
   // At luminance 0.179, black and white text have equal contrast.
@@ -427,7 +427,6 @@ export function createVividThemeColors(
   const actionHover: ThemeOklch = { ...action, L: action.L + (dark ? 0.06 : -0.06) };
 
   return {
-    ...defaults,
     ...standardStatusColors(canvasRgb),
     canvas: themeRgbToThemeColor(canvasRgb),
     chrome: themeRgbToThemeColor(canvasRgb),
@@ -547,10 +546,6 @@ function standardMutedThemeText(
   return readableThemeText(background, foreground, 1, target);
 }
 
-export function getDefaultThemeColors(appearance: ThemeAppearance): ThemeColors {
-  return appearance === "dark" ? T3_CHAT_THEME.variants!.dark! : T3_CHAT_THEME.colors;
-}
-
 export function updateThemeColorFamily(
   appearance: ThemeAppearance,
   colors: ThemeColors,
@@ -561,15 +556,12 @@ export function updateThemeColorFamily(
   if (!parsedSelected) return { ...colors, [role]: value };
   const normalized = formatOklchThemeColor(parsedSelected.color, parsedSelected.alpha);
 
-  const canvas = parseThemeRgbColor(
-    colors.canvas,
-    appearance === "dark" ? { r: 24, g: 15, b: 27 } : { r: 250, g: 245, b: 250 },
-  );
+  const canvas = themeSeedRgb(colors.canvas, appearance, "canvas");
   const selected = themeOklchToRgb(parsedSelected.color);
   const selectedOn = (background: ThemeRgbColor) =>
     mixThemeRgbColors(background, selected, parsedSelected.alpha);
   const selectedOnCanvas = selectedOn(canvas);
-  const accent = parseThemeRgbColor(colors.accent, { r: 168, g: 67, b: 112 });
+  const accent = themeSeedRgb(colors.accent, appearance, "accent");
   const canvasIsDark = themeRelativeLuminance(canvas) < 0.179;
   const terminalIsDark = themeRelativeLuminance(selectedOnCanvas) < 0.179;
   const colorOf = (color: ThemeRgbColor) => themeRgbToThemeColor(color);

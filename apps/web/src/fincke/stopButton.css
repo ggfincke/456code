@@ -19,44 +19,19 @@ html:is([data-theme-id="fincke-ocean"], [data-theme-id="pink-ocean"])
     width: 100%;
     height: 100%;
     pointer-events: none;
-
-    @media (prefers-reduced-motion: no-preference) {
-      animation: fincke-stop-ring-turn 1.1s linear infinite;
-    }
-  }
-
-  & [data-fincke-stop-ring][data-awaiting-user] {
-    animation: none;
-  }
-
-  & [data-fincke-stop-ring-track] {
-    stroke: color-mix(in srgb, var(--app-theme-accent) 20%, transparent);
-  }
-
-  & [data-fincke-stop-ring-arc] {
-    stroke: var(--app-theme-accent);
+    stroke: color-mix(in srgb, var(--app-theme-accent) 60%, transparent);
   }
 
   &:enabled:hover {
     background: color-mix(in srgb, var(--app-theme-error) 13%, transparent);
     color: var(--app-theme-error);
 
-    & [data-fincke-stop-ring-arc] {
+    & [data-fincke-stop-ring] {
       stroke: currentColor;
     }
   }
 
   &[data-stop-phase="pending"] {
     opacity: 0.5;
-
-    & [data-fincke-stop-ring] {
-      animation-play-state: paused;
-    }
-  }
-}
-
-@keyframes fincke-stop-ring-turn {
-  to {
-    transform: rotate(360deg);
   }
 }

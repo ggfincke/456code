@@ -1,23 +1,14 @@
 /* apps/web/src/fincke/threadPane.css */
-/* fincke ocean's thread pane: user bubbles, file colors, mode segments, send button */
+/* fincke ocean's thread pane: user bubbles, attached notices, file colors, send button */
 
 /* the user's own messages read as a selection-tinted bubble */
 html[data-theme-id="fincke-ocean"] [data-slot="user-message-bubble"] {
-  border-radius: 20px;
-  background: color-mix(in srgb, var(--fincke-selection) 22%, transparent);
   color: #d4d8f0;
 }
 
-/* folded agent messages keep their own header padding */
-html[data-theme-id="fincke-ocean"]
-  :not([data-user-message-attribution="agent"])
-  > [data-slot="user-message-bubble"] {
-  padding: 9px 15px;
-}
-
-/* the new design's radius scale tops out at 16px (rounded-2xl) */
-html[data-theme-id="fincke-ocean"][data-redesign] [data-slot="user-message-bubble"] {
-  border-radius: calc(var(--radius) + 8px);
+/* media, file & audio messages carry no bubble */
+html[data-theme-id="fincke-ocean"] [data-slot="user-message-bubble"].bg-message {
+  background: color-mix(in srgb, var(--fincke-selection) 22%, transparent);
 }
 
 html[data-theme-id="fincke-ocean"] [data-slot="user-message-bubble"] .chat-markdown {
@@ -80,14 +71,9 @@ html[data-theme-id="fincke-ocean"]
   color: var(--fincke-orange) !important;
 }
 
-/* plan mode chip takes the teal tint */
-html[data-theme-id="fincke-ocean"] [data-slot="fincke-plan-chip"] {
-  background: color-mix(in srgb, var(--fincke-teal) 12%, transparent);
-  color: var(--fincke-teal);
-}
-
-html[data-theme-id="fincke-ocean"] [data-slot="fincke-plan-chip"] svg {
-  color: currentColor;
+/* every attached notice shares the sidebar surface */
+html[data-theme-id="fincke-ocean"] [data-composer-banner-surface] {
+  --chat-composer-attached-surface: var(--sidebar);
 }
 
 /* send button: light waves on teal with a dark arrow, faded until there is something to send */

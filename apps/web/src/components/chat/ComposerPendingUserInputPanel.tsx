@@ -273,6 +273,8 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
       if (event.defaultPrevented) return;
       const target = event.target;
       if (isInSideChatPane(target)) return;
+      // The document still hears keys while a panel covers the card.
+      if (optionsRef.current?.closest("[inert]")) return;
       // A bare digit types in the composer and the inline answer, so a modifier selects there.
       let digit: number;
       if (isTypingElement(target)) {
@@ -305,7 +307,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
     };
     ownerDocument.addEventListener("keydown", handler);
     return () => ownerDocument.removeEventListener("keydown", handler);
-  }, [activeQuestion, allowsCustomAnswer, shortcutOptionCount, ownerDocument]);
+  }, [activeQuestion, allowsCustomAnswer, optionsRef, shortcutOptionCount, ownerDocument]);
 
   if (!activeQuestion) {
     return null;
