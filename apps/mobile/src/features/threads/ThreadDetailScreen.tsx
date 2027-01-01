@@ -859,8 +859,7 @@ function ThreadDetailBody(
   const sidebarSearchActive =
     deviceType === "duo-unfolded" &&
     workspace?.state.tabs[workspace.state.selectedTab].searchMode === "active";
-  // Keep the last input owner through keyboard dismissal, so closing sidebar
-  // search cannot briefly lift the composer into the keyboard's closing frame.
+  // sidebar search and the terminal can take focus without dismissing the keyboard
   const [composerOwnsKeyboard, setComposerOwnsKeyboard] = useState(false);
   if (sidebarSearchActive && composerOwnsKeyboard) setComposerOwnsKeyboard(false);
   const navigation = useNavigation();
@@ -931,11 +930,10 @@ function ThreadDetailBody(
   }, [isKeyboardVisible, liveKeyboardHeight]);
   const handleOwnedInputFocusChange = (focused: boolean) => {
     ownedInputFocusedRef.current = focused;
-    if (focused) {
-      if (deviceType === "duo-folded" || deviceType === "duo-unfolded")
-        setComposerOwnsKeyboard(true);
-      setKeyboardStateSuspect(false);
+    if (deviceType === "duo-folded" || deviceType === "duo-unfolded") {
+      setComposerOwnsKeyboard(focused);
     }
+    if (focused) setKeyboardStateSuspect(false);
   };
   const windowHeight = useWindowDimensions().height;
   const navigationHeaderHeight = useBarOverlap();
