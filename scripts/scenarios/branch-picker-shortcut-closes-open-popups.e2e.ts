@@ -20,7 +20,7 @@ test(
     await menuPopup.waitFor();
 
     await browser.keyboard.press("ControlOrMeta+Shift+G");
-    const branchSearch = browser.locator('input[placeholder="Search refs..."]');
+    const branchSearch = browser.locator('input[placeholder="Search branches…"]');
     await branchSearch.waitFor();
 
     await app.screenshot("after-branch-shortcut");

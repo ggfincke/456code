@@ -3,7 +3,7 @@ import { expect } from "e2e";
 import { test, WEB } from "./t3.ts";
 
 test(
-  "The right panel shortcut closes and reopens the Issues panel",
+  "The right panel shortcut hides and shows the issue Details column",
   WEB,
   async ({ t3, app, browser, screen }) => {
     await t3.project("demo");

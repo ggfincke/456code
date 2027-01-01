@@ -91,8 +91,8 @@ test(
     await file.waitFor();
 
     const panelTabs = browser.locator("[data-right-panel-tab-list]");
-    await panelTabs.getByRole("button", "Files", { exact: true }).tap();
-    await panelTabs.getByRole("button", "Diff", { exact: true }).tap();
+    await panelTabs.getByRole("tab", "Files", { exact: true }).tap();
+    await panelTabs.getByRole("tab", "Diff", { exact: true }).tap();
     await screen.getByRole("button", /^Repository:/).waitFor();
     await app.screenshot("commit-after-returning-to-diff");
     await expect(file).toBeVisible();

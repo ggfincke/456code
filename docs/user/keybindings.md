@@ -26,6 +26,10 @@ empty or unfocused (on macOS it also works while you type), and `mod+Shift+Enter
 on any platform. It steers while a turn is running, or starts a new turn when the thread is
 stopped. Change it under **Queue: Send First Queued Message** in Keybindings.
 
+When an approval is waiting, `Cmd+Option+Y` on macOS (`Ctrl+Alt+Y` on Windows and Linux) approves
+it, and `Cmd+Option+X` (`Ctrl+Alt+X`) declines it. Customize them under **Composer: Approve** and
+**Composer: Decline** in Keybindings.
+
 Use `mod+shift+m` to choose a model and `mod+shift+h` to choose a host.
 To step a new thread to the next machine instead of opening the menu, bind
 **Composer: Cycle Host** in Keybindings. It has no default shortcut.
@@ -112,7 +116,7 @@ Invalid rules are ignored; if the file cannot be parsed, 456code uses defaults.
 Each rule requires a `key` shortcut and a `command` ID. An optional `when`
 expression restricts when it runs.
 
-Project scripts use `script.{id}.run`, such as `script.test.run`.
+Project actions use `script.{id}.run`, such as `script.test.run`.
 
 ## Key syntax
 

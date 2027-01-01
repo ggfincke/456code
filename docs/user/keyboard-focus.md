@@ -19,7 +19,7 @@ In a web browser, plain `F6` may focus the browser toolbar. Use `mod+F6` and `mo
 
 ## Use tabs and the icon strip
 
-The icon strip and the row of open tabs are each one `Tab` stop.
+The icon strip, the row of open tabs, and the right-panel tab row are each one `Tab` stop.
 
 - `Up` / `Down` in the icon strip, or `Left` / `Right` in the tabs: Moves between items. `Home` and `End` go to the first and last.
 - `Enter`: Opens the focused item.

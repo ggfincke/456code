@@ -37,10 +37,10 @@ test(
     await t3.open("/settings/scheduled-tasks");
     await screen.getByRole("button", "New task").click();
     await screen.getByRole("combobox", "Base branch").tap();
-    const search = screen.getByPlaceholder("Search refs...");
+    const search = screen.getByPlaceholder("Search branches…");
     await screen.getByRole("option", /^main\b/).waitFor();
     await search.fill("review-target");
-    await screen.getByText("No refs found.", { exact: true }).waitFor();
+    await screen.getByText("No branches found.", { exact: true }).waitFor();
 
     // A second client viewing this project owns the server's background fetch.
     await runPromise(

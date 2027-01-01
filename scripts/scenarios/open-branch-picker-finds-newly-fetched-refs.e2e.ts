@@ -67,7 +67,7 @@ test(
     await screen.getByRole("option", "main current").waitFor();
     await browser.locator('html[data-ref-refresh="done"]').waitFor({ state: "attached" });
     // Searched before the fetch, so only a reload of the open list can show the new branch.
-    await screen.getByPlaceholder("Search refs...").fill("review-target");
+    await screen.getByPlaceholder("Search branches…").fill("review-target");
 
     await git(
       "-C",

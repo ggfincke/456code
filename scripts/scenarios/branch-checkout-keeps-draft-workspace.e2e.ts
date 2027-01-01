@@ -124,7 +124,7 @@ test(
         await screen.getByRole("option", "New worktree", { exact: true }).tap();
         await expect(branchPicker).toHaveAttribute(
           "aria-label",
-          /^Branch: (Select ref|(From )?main\b)/,
+          /^Branch: (Select branch|(From )?main\b)/,
         );
         await runPromise(run("git", ["switch", "main"], { cwd: project }));
         await workspace.tap();

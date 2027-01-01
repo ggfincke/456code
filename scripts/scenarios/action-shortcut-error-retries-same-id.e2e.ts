@@ -44,7 +44,7 @@ test(
 
     await browser.setViewport({ width: 1920, height: 1000 });
     await t3.open(thread);
-    await screen.getByRole("button", "Add project script", { exact: true }).tap();
+    await screen.getByRole("button", "Add action", { exact: true }).tap();
     await browser.locator("#script-name").fill("Run smoke checks");
     await browser.locator("#script-command").fill("echo checks");
     await browser.locator("#script-keybinding").press("Control+Shift+7");

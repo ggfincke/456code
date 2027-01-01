@@ -6,7 +6,7 @@ Typing `$fan-out` or `/fan-out` in your message works too. Sent without a job, i
 
 ## Pick a lineup
 
-Choose **Fan-out** to inspect the lineup. Turn on **Use Fan-out for this draft** when you want the next message to start a fan-out. Closing the panel leaves the switch as you set it. Turning it off keeps the rest of your draft.
+Click **Fan-out** to turn it on and open the lineup. Click it again to turn it off, keeping the rest of your draft. Clicking outside only closes the card.
 
 - **Aggression**: How finely to split the job, and how many agents work at once.
 - **Workers**: The models that do the work. Check more than one to share the units between them. Unchecked models are backups.
@@ -67,7 +67,7 @@ With cross-checks off and the final review on, you get one review per job. Try *
 
 While [Plan mode](./composer.md) is on, a fan-out only researches: its agents read and report instead of editing.
 
-When the plan is ready, the arrow implements it with the thread's own agent. The split icon opens the lineup with your aggression level from Settings and the models you last sent. Turn on Fan-out for the draft to use that lineup. On mobile, the button is on the plan itself.
+When the plan is ready, the arrow implements it with the thread's own agent. The split icon turns Fan-out on and opens the lineup with your aggression level from Settings and the models you last sent. On mobile, the button is on the plan itself.
 
 Change what you want, then send. Sending approves the plan, how it is split and the models, so agents start right away. Send it as is: with more text, it is a new request. To go back, turn Fan-out off.
 
