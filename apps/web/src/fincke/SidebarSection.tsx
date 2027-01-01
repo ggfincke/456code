@@ -17,6 +17,7 @@ export function SidebarSection(props: {
   /** This header's id for arrow-key navigation, e.g. `section:needs-you`. */
   rowKey: string;
   label: string;
+  size?: "default" | "lg";
   expanded: boolean;
   onToggle: () => void;
   trailing?: ReactNode;
@@ -34,7 +35,10 @@ export function SidebarSection(props: {
           data-thread-selection-safe
           aria-expanded={props.expanded}
           onClick={props.onToggle}
-          className="flex h-7 w-full min-w-0 cursor-pointer items-center gap-2 px-3 text-left text-xs font-semibold text-sidebar-foreground outline-hidden hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset pointer-coarse:h-11"
+          className={cn(
+            "flex w-full min-w-0 cursor-pointer items-center gap-2 px-3 text-left font-semibold text-sidebar-foreground outline-hidden hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset pointer-coarse:h-11",
+            props.size === "lg" ? "h-8 text-sm" : "h-7 text-xs",
+          )}
         >
           <ChevronRightIcon
             aria-hidden

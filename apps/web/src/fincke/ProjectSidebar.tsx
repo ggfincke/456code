@@ -260,7 +260,7 @@ const PROJECT_GROUPING_MODE_LABELS: Record<SidebarProjectGroupingMode, string> =
 };
 // a row w/o a glyph: its text lines up w/ the thread titles & its guide w/ the chevrons above
 const FOLDER_NOTE_ROW_CLASS =
-  "relative flex h-[27px] w-full min-w-0 items-center gap-1.5 pr-2.5 pl-14.5 text-left text-xs text-sidebar-muted-foreground before:absolute before:inset-y-0 before:left-[19px] before:w-px before:bg-(--frame-border) pointer-coarse:h-11";
+  "relative flex h-[25px] w-full min-w-0 items-center gap-1.5 pr-2.5 pl-14.5 text-left text-xs text-sidebar-muted-foreground before:absolute before:inset-y-0 before:left-[19px] before:w-px before:bg-(--frame-border) pointer-coarse:h-11";
 function SidebarThreadDetailPrewarmer({ threadRef }: { readonly threadRef: ScopedThreadRef }) {
   useEnvironmentThread(threadRef.environmentId, threadRef.threadId);
   return null;
@@ -439,6 +439,7 @@ function SidebarGroupHeader(props: {
       <span hidden />
       {props.count === null ? null : (
         <SidebarSection
+          size="lg"
           rowKey={props.rowKey}
           label={props.label}
           expanded={props.expanded}
@@ -1115,7 +1116,7 @@ const SidebarProjectItem = memo(function SidebarProjectItem(props: SidebarProjec
           data-sidebar="menu-button"
           data-slot="sidebar-menu-button"
           className={cn(
-            "flex h-[27px] w-full min-w-0 cursor-pointer items-center gap-2 overflow-hidden pl-3 text-left text-(length:--fincke-sidebar-row-text) font-semibold text-sidebar-foreground outline-hidden hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring pointer-coarse:h-11",
+            "flex h-7 w-full min-w-0 cursor-pointer items-center gap-2 overflow-hidden pl-3 text-left text-(length:--fincke-sidebar-row-text) font-semibold text-sidebar-foreground outline-hidden hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring pointer-coarse:h-11",
             // room for the machine icon, plus the new thread button where it always shows
             isRemoteOnly
               ? "pr-7.5 max-sm:pr-13.5 pointer-coarse:pr-17"

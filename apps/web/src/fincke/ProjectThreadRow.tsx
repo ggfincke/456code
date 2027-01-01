@@ -445,7 +445,7 @@ export const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThr
         data-size="sm"
         data-testid={`thread-row-${thread.id}`}
         className={cn(
-          "group/project-thread-row relative isolate flex h-[27px] w-full min-w-0 cursor-pointer select-none items-center gap-2 overflow-hidden pr-2.5 pl-8.5 text-left text-(length:--fincke-sidebar-row-text) text-sidebar-foreground outline-hidden before:absolute before:inset-y-0 before:left-[19px] before:w-px before:bg-(--frame-border) focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring group-data-[collapsible=icon]:hidden pointer-coarse:h-[44px]",
+          "group/project-thread-row relative isolate flex h-[25px] w-full min-w-0 cursor-pointer select-none items-center gap-2 overflow-hidden pr-2.5 pl-8.5 text-left text-xs text-sidebar-foreground outline-hidden before:absolute before:inset-y-0 before:left-[19px] before:w-px before:bg-(--frame-border) focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring group-data-[collapsible=icon]:hidden pointer-coarse:h-[44px]",
           highlighted ? "bg-sidebar-row-selected" : "hover:bg-sidebar-row-hover",
           isFileDragOver && "ring-1 ring-inset ring-primary/70",
         )}
@@ -464,7 +464,7 @@ export const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThr
         {canOperateThread && renamingThreadKey === threadKey ? (
           <input
             ref={handleRenameInputRef}
-            className="min-w-0 flex-1 truncate rounded border border-ring bg-transparent px-0.5 text-(length:--fincke-sidebar-row-text) outline-none"
+            className="min-w-0 flex-1 truncate rounded border border-ring bg-transparent px-0.5 text-xs outline-none"
             value={renamingTitle}
             onChange={handleRenameInputChange}
             onKeyDown={handleRenameInputKeyDown}
