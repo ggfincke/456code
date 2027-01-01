@@ -215,12 +215,11 @@ export function ReopenClosedViewShortcut() {
     const unsubscribeBlocked = onNavigationBlocked(history, (state) => {
       if (state.reopenedViewId === reopenedViewId) canceled.resolve();
     });
-    try {
-      await Promise.race([go({ reopenedViewId }), canceled.promise]);
-    } finally {
+    const openView = async () => go({ reopenedViewId });
+    await Promise.race([openView(), canceled.promise]).finally(() => {
       unsubscribeBlocked();
       unsubscribe();
-    }
+    });
   };
 
   const reopenNext = useEffectEvent(async (request: ReopenNavigation) => {
