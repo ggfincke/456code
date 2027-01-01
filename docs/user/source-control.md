@@ -28,7 +28,7 @@ A turn's diff shows only that turn's own edits, commits, and conflict fixes—ex
 
 ## Create, review, and merge pull requests
 
-- **Create**: Commit, push, and open PRs from a thread's Git actions. Configure AI-generated commit/PR writing style in **Settings → Projects & Git → Source control & issues → Commits & pull requests** (**Repository conventions** or **Custom instructions**).
+- **Create**: A commit stays in your checkout until you push it. For combined actions, review the selected files, branch, destination and steps before confirming. Configure AI-generated commit/PR writing style in **Settings → Projects & Git → Source control & issues → Commits & pull requests** (**Repository conventions** or **Custom instructions**).
 - **Review**: Open **Pull requests** to inspect diffs, comments, checks, commits, and request reviewers. Draft line comments stay local until submitted. If new commits are pushed while you review, click **Load new commits** before merging or submitting.
 - **Find what needs you**: Open pull requests are grouped by what happens next. Click a group's heading to fold it.
   - **Needs you**: your review is requested, or one of yours has failed checks, conflicts, requested changes, or is out of date.
@@ -37,7 +37,7 @@ A turn's diff shows only that turn's own edits, commits, and conflict fixes—ex
   - **Drafts**: every draft, including ones with failed checks.
 - **Saved views**: Save and update filter/sort setups under **Views → Save current view** (stored per device).
 - **Mark files viewed**: Check off files in the **Code** tab to collapse them (reopens as **Changed** on new pushes). Syncs natively with GitHub; stored on your 456code server for other hosts.
-- **Fix a failed check**: Click **Fix in thread** on the check. The task is added to a thread's message box for you to send.
+- **Fix a failed check**: Click **Fix in thread** on the check. Review the branch and choose an existing thread or a new checkout before continuing. The task goes into the message box for you to send.
 - **Run a failed check again** (web/desktop): Click **Run again** on the check, or **Run all again**. The buttons show only for checks GitHub can restart, and only if your account may do it.
 - **Mobile**: Open **Pull requests** across environments (cached lists, details, guides, and diffs stay readable offline). Open pull requests have the same groups, and the diff is in the **Files** tab. Choose **Work on PR** from the **…** menu to start a worktree thread on the PR's branch.
 - **Quick actions & options**:

@@ -1,3 +1,6 @@
+// apps/server/src/persistence/Migrations.ts
+// register and run ordered database migrations
+
 import * as HostProcess from "@456code/shared/HostProcess";
 import * as NodeSqliteClient from "@456code/shared/nodeSqliteClient";
 import * as Migrator from "effect/sql/Migrator";
@@ -530,6 +533,7 @@ const migrationEntries = [
   ],
   [188, "FewerEventIndexWrites", () => import("./Migrations/188_FewerEventIndexWrites.ts")],
   [189, "WorkJobs", () => import("./Migrations/189_WorkJobs.ts")],
+  [190, "ScheduledTaskResult", () => import("./Migrations/190_ScheduledTaskResult.ts")],
 ] as const;
 
 export const migrationManifest = migrationEntries.map(([id, name]) => [id, name] as const);

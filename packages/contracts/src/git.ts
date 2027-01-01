@@ -149,6 +149,8 @@ export const GitRunStackedActionInput = Schema.Struct({
 export type GitRunStackedActionInput = typeof GitRunStackedActionInput.Type;
 
 export const VcsListRefsInput = Schema.Struct({
+  /** Resolve the proposed publish destination only while reviewing this branch. */
+  reviewBranch: Schema.optional(GitRefName),
   cwd: NonBlankString,
   query: Schema.optional(GitRefName.check(Schema.isMaxLength(4_096))),
   cursor: Schema.optional(NonNegativeInt),
@@ -318,6 +320,15 @@ export const VcsStatusStreamEvent = Schema.Union([
 export type VcsStatusStreamEvent = typeof VcsStatusStreamEvent.Type;
 
 export const VcsListRefsResult = Schema.Struct({
+  publishTarget: Schema.optional(
+    Schema.Struct({
+      branch: GitRefName,
+      remote: NonBlankString,
+      repository: Schema.NullOr(NonBlankString),
+      head: GitRefName,
+      base: GitRefName,
+    }),
+  ),
   isAtRepositoryRoot: Schema.optional(Schema.Boolean),
   refs: Schema.Array(VcsRef),
   isRepo: Schema.Boolean,

@@ -1,3 +1,6 @@
+// apps/server/src/scheduledTasks/ScheduledTaskService.ts
+// persist schedules, dispatch due prompts and follow their outcomes
+
 import {
   CommandId,
   MessageId,
@@ -140,6 +143,8 @@ interface ScheduledTaskRow {
   readonly updated_at: string;
   readonly next_run_at: string | null;
   readonly last_run_at: string | null;
+  readonly last_run_thread_id: string | null;
+  readonly last_gate_skipped_at: string | null;
   readonly last_run_status: string;
   readonly last_run_error: string | null;
   readonly last_run_queued: number;
@@ -314,6 +319,8 @@ const decodeRow = Effect.fnUntraced(
       updatedAt: row.updated_at,
       nextRunAt: row.next_run_at,
       lastRunAt: row.last_run_at,
+      ...(row.last_gate_skipped_at === null ? {} : { lastGateSkippedAt: row.last_gate_skipped_at }),
+      ...(row.last_run_thread_id === null ? {} : { lastRunThreadId: row.last_run_thread_id }),
       lastRunStatus: row.last_run_status,
       lastRunError: row.last_run_error,
       ...(row.last_run_queued === 1 ? { lastRunQueued: true } : {}),
@@ -435,6 +442,8 @@ export const layer = Layer.effect(
         updated_at,
         next_run_at,
         last_run_at,
+        last_run_thread_id,
+        last_gate_skipped_at,
         last_run_status,
         last_run_error,
         last_run_queued,
@@ -478,6 +487,8 @@ export const layer = Layer.effect(
         updated_at,
         next_run_at,
         last_run_at,
+        last_run_thread_id,
+        last_gate_skipped_at,
         last_run_status,
         last_run_error,
         last_run_queued,
@@ -652,6 +663,8 @@ export const layer = Layer.effect(
         UPDATE scheduled_tasks
         SET updated_at = ${startedAtIso},
             last_run_at = ${startedAtIso},
+            last_run_thread_id = NULL,
+            last_gate_skipped_at = NULL,
             last_run_status = 'running',
             last_run_error = NULL,
             last_run_queued = 0,
@@ -673,6 +686,7 @@ export const layer = Layer.effect(
       readonly completedAtIso: string;
       readonly nextRunAtIso: string | null;
       readonly status: "succeeded" | "failed";
+      readonly resultThreadId: ThreadId | null;
       readonly error: string | null;
       /** The thread accepted the message but its turn has not taken it yet. */
       readonly queued: boolean;
@@ -689,6 +703,7 @@ export const layer = Layer.effect(
             ${input.disable ? sql`enabled = 0,` : sql``}
             next_run_at = ${input.nextRunAtIso},
             last_run_status = ${input.status},
+            last_run_thread_id = ${input.resultThreadId},
             last_run_error = ${input.error},
             last_run_queued = ${input.queued ? 1 : 0},
             pending_outcome_thread_id = ${input.pendingOutcome?.threadId ?? null},
@@ -704,6 +719,13 @@ export const layer = Layer.effect(
           taskError("Could not record schedule task run.", { taskId: input.id, cause }),
         ),
       );
+
+    // an interrupted dispatch can have committed before its result reached the scheduler
+    const dispatchedThread = (commandIds: ReadonlyArray<string>) => sql`(
+      SELECT CASE WHEN count(*) = 1 THEN min(aggregate_id) END FROM orchestration_command_receipts
+      WHERE command_id IN ${sql.in(commandIds)} AND aggregate_kind = 'thread'
+        AND status = 'accepted' AND command_type IN ('thread.create', 'message.dispatch', 'thread.launch')
+    )`;
 
     // Recover a first binding before releasing an unedited launch. The queued snapshot
     // predates the mode chosen at dispatch, and a later edit may have unbound the thread.
@@ -733,11 +755,12 @@ export const layer = Layer.effect(
           UPDATE scheduled_tasks
           SET last_run_status = 'failed',
               last_run_error = ${message},
+              last_run_thread_id = ${dispatchedThread(runCommandIds)},
               thread_id = ${recoveredThread(runCommandIds)},
               next_run_at = ${nextRunAfterRun({ ...source, lastRunAt: startedAtIso }, now, keepCadence ? source.nextRunAt : null)},
               updated_at = ${iso(now)},
               run_count = run_count + 1
-          WHERE task_id = ${task.id} AND last_run_status = 'running'
+          WHERE task_id = ${task.id} AND last_run_status = 'running' AND last_run_at = ${startedAtIso}
         `;
         yield* notifyChanged;
       },
@@ -1310,6 +1333,7 @@ export const layer = Layer.effect(
               DateTime.max(startedAt, yield* localNow),
               "gate script did not pass",
               gate === "skipped" ? undefined : gate,
+              startedAtIso,
             );
             return { task: active, threadId: null, dispatchFailed: false };
           }
@@ -1427,7 +1451,18 @@ export const layer = Layer.effect(
         const record = Effect.gen(function* () {
           const [row] = yield* getRows(task.id);
           const current = row === undefined ? null : yield* decodeRow(row);
-          const scheduleSource = current ?? task;
+          const {
+            lastRunThreadId: _priorResult,
+            lastGateSkippedAt: _previousSkip,
+            ...scheduleSource
+          } = current ?? task;
+          // a read after acceptance can fail even though the message was dispatched
+          const resultThreadId =
+            threadId ??
+            (yield* sql<{ thread_id: ThreadId | null }>`
+              SELECT ${dispatchedThread([commandId])} AS thread_id
+            `)[0]?.thread_id ??
+            null;
           // An unscheduled run starts a fresh interval, unless an edit during dispatch saved a new slot.
           const keepIntervalSlot =
             trigger === "scheduled" || !isSameSchedule(active.schedule, scheduleSource.schedule);
@@ -1438,6 +1473,7 @@ export const layer = Layer.effect(
             enabled: scheduleSource.enabled && !movedOff,
             updatedAt: iso(completedAt),
             lastRunAt: startedAtIso,
+            ...(resultThreadId === null ? {} : { lastRunThreadId: resultThreadId }),
             nextRunAt: movedOff
               ? null
               : nextRunAfterRun(
@@ -1460,6 +1496,7 @@ export const layer = Layer.effect(
             completedAtIso: completed.updatedAt,
             nextRunAtIso: completed.nextRunAt,
             status: lastRunStatus,
+            resultThreadId,
             error: lastRunError,
             queued: lastRunQueued,
             startedAtIso,
@@ -1523,6 +1560,7 @@ export const layer = Layer.effect(
       now: DateTime.DateTime,
       reason = "missed",
       runError?: string,
+      attemptedAt?: string,
     ) {
       const next = nextRunAt(task, now, task.nextRunAt);
       yield* Effect.logInfo("Skipping schedule task run", {
@@ -1531,21 +1569,29 @@ export const layer = Layer.effect(
         missedRunAt: task.nextRunAt,
         rescheduledTo: next,
       });
+      // a held or promoted message still belongs to the previous dispatch. a missed slot
+      // or gate error supersedes it, so its watcher must no longer update the outcome.
+      const outcome =
+        attemptedAt !== undefined
+          ? runError === undefined
+            ? sql`, last_run_thread_id = NULL, last_gate_skipped_at = ${attemptedAt}`
+            : sql`, last_run_thread_id = NULL, last_gate_skipped_at = NULL, last_run_at = ${attemptedAt},
+                last_run_status = 'failed', last_run_error = ${runError}, last_run_queued = 0,
+                pending_outcome_thread_id = NULL, pending_outcome_message_id = NULL`
+          : runError === undefined
+            ? sql``
+            : sql`, last_run_status = CASE
+                WHEN last_run_status IS ${task.lastRunStatus} AND last_run_error IS ${task.lastRunError}
+                THEN 'failed' ELSE last_run_status END,
+              last_run_error = CASE
+                WHEN last_run_status IS ${task.lastRunStatus} AND last_run_error IS ${task.lastRunError}
+                THEN ${runError} ELSE last_run_error END`;
       // `task` can be a stale batch snapshot; a run or edit since then already moved the row on.
       const updated = yield* sql`
         UPDATE scheduled_tasks
         SET next_run_at = ${next},
             updated_at = ${iso(now)}
-            ${
-              runError === undefined
-                ? sql``
-                : sql`, last_run_status = CASE
-                    WHEN last_run_status IS ${task.lastRunStatus} AND last_run_error IS ${task.lastRunError}
-                    THEN 'failed' ELSE last_run_status END,
-                  last_run_error = CASE
-                    WHEN last_run_status IS ${task.lastRunStatus} AND last_run_error IS ${task.lastRunError}
-                    THEN ${runError} ELSE last_run_error END`
-            }
+            ${outcome}
         WHERE task_id = ${task.id}
           AND next_run_at IS ${task.nextRunAt}
           AND last_run_at IS ${task.lastRunAt}
@@ -1670,6 +1716,7 @@ export const layer = Layer.effect(
                     now,
                     "missed",
                     "Missed a scheduled run because the server was not running at that time.",
+                    iso(dueAt),
                   )
                 : runTask(task, "scheduled", slot);
             }).pipe(
@@ -1768,6 +1815,7 @@ export const layer = Layer.effect(
                 UPDATE scheduled_tasks
                 SET last_run_status = 'failed',
                     last_run_error = 'Run was interrupted by a server restart.',
+                    last_run_thread_id = ${dispatchedThread(runCommandIds)},
                     thread_id = ${recoveredThread(runCommandIds)},
                     next_run_at = ${retry ? iso(retryAt.value) : keepCadence ? nextRunAfterRun(task, now, task.nextRunAt) : next},
                     updated_at = ${iso(now)},
@@ -1784,6 +1832,7 @@ export const layer = Layer.effect(
               UPDATE scheduled_tasks
               SET last_run_status = 'failed',
                   last_run_error = 'Run was interrupted by a server restart.',
+                  last_run_thread_id = NULL,
                   updated_at = ${iso(now)},
                   run_count = run_count + 1
               WHERE task_id IS ${row.task_id} AND last_run_status = 'running'
@@ -1990,6 +2039,12 @@ export const layer = Layer.effect(
           ? existingTask.nextRunAt
           : nextRunAt({ enabled, schedule }, now),
         lastRunAt: existingTask?.lastRunAt ?? null,
+        ...(existingTask?.lastGateSkippedAt
+          ? { lastGateSkippedAt: existingTask.lastGateSkippedAt }
+          : {}),
+        ...(existingTask?.lastRunThreadId === undefined
+          ? {}
+          : { lastRunThreadId: existingTask.lastRunThreadId }),
         lastRunStatus: existingTask?.lastRunStatus ?? "never",
         lastRunError: existingTask?.lastRunError ?? null,
         ...(existingTask?.lastRunQueued === true ? { lastRunQueued: true } : {}),
@@ -2076,16 +2131,21 @@ export const layer = Layer.effect(
     ) {
       // Check the current binding in the transaction: an automation may have
       // been unbound or moved since thread deletion queued this cleanup.
-      const removed = yield* sql
+      const changed = yield* sql
         .withTransaction(
           Effect.gen(function* () {
             yield* sql`
-            DELETE FROM scheduled_task_webhook_deliveries
-            WHERE task_id IN (SELECT task_id FROM scheduled_tasks WHERE thread_id = ${threadId})
-          `;
-            return yield* sql<{ task_id: ScheduledTaskId }>`
-            DELETE FROM scheduled_tasks WHERE thread_id = ${threadId} RETURNING task_id
-          `;
+              DELETE FROM scheduled_task_webhook_deliveries
+              WHERE task_id IN (SELECT task_id FROM scheduled_tasks WHERE thread_id = ${threadId})
+            `;
+            const removed = yield* sql<{ task_id: ScheduledTaskId }>`
+              DELETE FROM scheduled_tasks WHERE thread_id = ${threadId} RETURNING task_id
+            `;
+            const unlinked = yield* sql`
+              UPDATE scheduled_tasks SET last_run_thread_id = NULL
+              WHERE last_run_thread_id = ${threadId} RETURNING task_id
+            `;
+            return removed.length > 0 || unlinked.length > 0;
           }),
         )
         .pipe(
@@ -2093,7 +2153,7 @@ export const layer = Layer.effect(
             taskError("Could not delete thread's schedule tasks.", { cause }),
           ),
         );
-      if (removed.length > 0) yield* notifyChanged;
+      if (changed) yield* notifyChanged;
     });
 
     const moveThreadTasks: ScheduledTaskService["Service"]["moveThreadTasks"] = Effect.fn(

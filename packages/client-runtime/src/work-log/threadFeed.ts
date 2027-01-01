@@ -30,6 +30,11 @@ import {
 } from "../state/subagentRuntime.ts";
 import { extractToolActivityPresentation } from "./toolPresentation.ts";
 import { turnStats, type TurnStats } from "./turnStats.ts";
+import {
+  interruptedRunLabel,
+  turnItemInterruptionCause,
+  type RunInterruptionCause,
+} from "./conversationInterruption.ts";
 import { getQuestionAnswerHistory, getQuestionTextPreview } from "./userInput.ts";
 import {
   turnItemDetailRevision,
@@ -119,10 +124,13 @@ import { mSource, msg, plural, part, type M, type Msg } from "gt-i18n";
 import { runStopReasonLabel } from "../contractLabels.ts";
 import { IDLE_COMPACTION_TITLES, IDLE_COMPACTING_LABELS } from "../userMessage.ts";
 
+export { interruptedRunLabel, turnItemInterruptionCause, type RunInterruptionCause };
+
 export type PendingApproval = ThreadPendingApproval;
 export type PendingUserInput = ThreadPendingUserInput;
 
 export interface ThreadFeedActivity {
+  readonly userRequestedStop?: boolean;
   readonly id: string;
   readonly createdAt: string;
   readonly runId: RunId | null;
@@ -325,6 +333,8 @@ type ThreadFeedEntryContent =
       readonly firstEntryId?: string;
       /** For the whole turn, on the first of its folds. */
       readonly stats?: ThreadFeedTurnStats;
+      /** Opening this fold would show nothing, so it has no toggle. */
+      readonly empty?: true;
       readonly id: string;
       readonly createdAt: string;
       readonly runId: RunId;
@@ -1502,6 +1512,7 @@ interface ThreadFeedRunFold {
   readonly hiddenEntryIds: ReadonlySet<string>;
   readonly historyEndOrdinal: number | undefined;
   readonly label: string;
+  readonly empty?: true;
 }
 
 export function failedFeedRunIds(
@@ -1978,6 +1989,60 @@ function isTerminalFeedMessage(entry: ThreadFeedEntry): boolean {
   return entry.type === "message" && !isAsyncFeedMessage(entry.message);
 }
 
+/**
+ * What cut a run short. A reply that began after the stop means a steer carried the run on. Times
+ * decide, because a second stop rewrites the first one's item in its old place.
+ */
+function feedRunInterruptionCause(runId: RunId, group: FeedRunGroup): RunInterruptionCause | null {
+  let cause: RunInterruptionCause | null = null;
+  let stoppedAt = 0;
+  let lastReplyAt = 0;
+  for (const entry of group.entries) {
+    if (entry.type === "message") {
+      const { message } = entry;
+      if (message.role === "assistant" && message.runId === runId && !isAsyncFeedMessage(message)) {
+        lastReplyAt = Math.max(lastReplyAt, Date.parse(message.createdAt));
+      }
+    } else if (entry.type === "activity-group") {
+      for (const { createdAt, projectedItem, userRequestedStop } of entry.activities) {
+        const { item } = projectedItem;
+        const itemCause =
+          item.runId === runId ? turnItemInterruptionCause(item, userRequestedStop) : null;
+        if (itemCause === null) continue;
+        cause = itemCause;
+        stoppedAt = item.completedAt
+          ? DateTime.toEpochMillis(item.completedAt)
+          : Date.parse(createdAt);
+      }
+    }
+  }
+  return lastReplyAt > stoppedAt ? null : cause;
+}
+
+/** Whether an entry has a row once its fold opens. Mirrors `appendPresentedFeedEntry`. */
+function settledFeedEntryHasRows(
+  entry: ThreadFeedEntry,
+  failedRunIds: ReadonlySet<RunId>,
+): boolean {
+  if (entry.type !== "activity-group") return true;
+  const failedRun = entry.runId !== null && failedRunIds.has(entry.runId);
+  const { activities } = entry;
+  return (
+    isContextCompactionActivityGroup(entry) ||
+    isContextHandoffActivityGroup(entry) ||
+    isUserInputActivityGroup(entry) ||
+    isAgentGroup(entry) ||
+    activities.some(
+      (activity) =>
+        activity.prominent ||
+        activity.projectedItem.item.type === "notification" ||
+        (threadFeedActivityIsVisible(activity) &&
+          !turnItemIsWorkspacePreparation(activity.projectedItem.item)) ||
+        (failedRun && activity.lifecycleStatus === "inProgress"),
+    )
+  );
+}
+
 function deriveThreadFeedRunFolds(
   feed: ReadonlyArray<ThreadFeedEntry>,
   latestRun: ThreadFeedLatestRun | null,
@@ -1985,6 +2050,7 @@ function deriveThreadFeedRunFolds(
   resolve: M,
   retainedAnswerIds: ReadonlySet<string>,
   foldAgents: boolean,
+  failedRunIds: ReadonlySet<RunId>,
 ): ReadonlyMap<string, ThreadFeedRunFold> {
   const { groupsByRunId, runlessKey, wakeEntryIds } = groupFeedEntriesByRun(
     feed,
@@ -2085,14 +2151,13 @@ function deriveThreadFeedRunFolds(
       return total === null || spanMs === null ? null : total + spanMs;
     }, 0);
     const duration = elapsedMs === null ? null : formatWholeSecondsDuration(elapsedMs, resolve);
-    const interrupted =
-      stopped ||
-      (latestRunMatches &&
-        (latestRun.status === "interrupted" || latestRun.status === "cancelled"));
-    const label = interrupted
-      ? duration
-        ? resolve(msg`You stopped after ${{ duration }}`)
-        : resolve(msg("You stopped this response"))
+    const interruption =
+      feedRunInterruptionCause(runId, group) ??
+      (latestRunMatches && (latestRun.status === "interrupted" || latestRun.status === "cancelled")
+        ? "unknown"
+        : null);
+    const label = interruption
+      ? interruptedRunLabel(interruption, duration, resolve)
       : duration
         ? resolve(msg`Worked for ${{ duration }}`)
         : resolve(msg("Worked"));
@@ -2136,7 +2201,13 @@ function deriveThreadFeedRunFolds(
             )
           : [],
       );
+      const empty =
+        deferredWorkItemIds.length === 0 &&
+        !segment.entries.some(
+          (entry) => hiddenEntryIds.has(entry.id) && settledFeedEntryHasRows(entry, failedRunIds),
+        );
       foldsByAnchorId.set(firstHiddenEntry.id, {
+        ...(empty ? { empty: true as const } : {}),
         ...(deferredWorkItemIds.length > 0 ? { deferredWorkItemIds } : {}),
         ...(turnRunId === undefined ? {} : { turnRunId }),
         runId: segment.runId,
@@ -2889,6 +2960,7 @@ export function deriveThreadFeedPresentation(
         resolve,
         new Set([...finalAnswerIds(sourceFeed), ...foldRetainedAssistantIds]),
         display.hasSubagents === true,
+        failedRunIds,
       );
   const collapsedEntryIds = new Set<string>();
   for (const fold of foldsByAnchorId.values()) {
@@ -2990,6 +3062,7 @@ export function deriveThreadFeedPresentation(
     if (fold) {
       const expanded = expandedRunIds.has(fold.runId);
       const agents = agentsByRun.get(fold.runId);
+      const empty = agents ? undefined : fold.empty;
       const historyEndOrdinal = expanded
         ? feedEntryHistoryEndOrdinal(entry)
         : fold.historyEndOrdinal;
@@ -3006,6 +3079,7 @@ export function deriveThreadFeedPresentation(
         row.agents?.active !== agents?.counts.active ||
         row.agents?.total !== agents?.counts.total ||
         row.expanded !== expanded ||
+        row.empty !== empty ||
         !turnStatsEqual(row.stats, stats) ||
         row.deferredWorkItemIds?.join("|") !== fold.deferredWorkItemIds?.join("|")
       ) {
@@ -3013,6 +3087,7 @@ export function deriveThreadFeedPresentation(
           type: "run-fold",
           id: `run-fold:${fold.runId}`,
           firstEntryId: entry.id,
+          ...(empty ? { empty } : {}),
           ...(fold.deferredWorkItemIds ? { deferredWorkItemIds: fold.deferredWorkItemIds } : {}),
           createdAt: fold.createdAt,
           historyEndOrdinal,
@@ -3904,10 +3979,15 @@ export function buildThreadFeed(
   const delegatedChildrenByRun = new Map<RunId, Set<string>>();
   // A stopped compaction's own row already says it stopped. A `/compact` run stopped
   // before its provider started has no such row, so it keeps the interrupted one.
+  const userStopRequests = new Set<RunId>();
   const compactPromptRunIds = new Set<RunId>();
   const compactedRunIds = new Set<RunId>();
   for (let i = 0; i < visibleTurnItems.length; i += 1) {
     const item = visibleTurnItems[i]!.item;
+    if (item.type === "run_interrupt_request" && item.runId !== null) {
+      if (item.stoppedBy) userStopRequests.delete(item.runId);
+      else userStopRequests.add(item.runId);
+    }
     if (item.type === "user_input_request" && item.questionAnswer) {
       foldedAnswerRunIdByMessageId.set(`async-answer:${item.questionAnswer.requestId}`, item.runId);
     } else if (item.type === "subagent" && item.origin === "app_owned" && item.runId !== null) {
@@ -4066,7 +4146,11 @@ export function buildThreadFeed(
       entryRows.push(index);
       continue;
     }
-    const activity = toFeedActivity(row, attemptId, resolve, locale);
+    const original = toFeedActivity(row, attemptId, resolve, locale);
+    const activity =
+      item.type === "run_interrupt_result" && item.runId && userStopRequests.has(item.runId)
+        ? { ...original, userRequestedStop: true }
+        : original;
     const rowEntries: RawThreadFeedEntry[] = [
       { type: "activity", id: activity.id, createdAt, runId: item.runId, activity },
     ];

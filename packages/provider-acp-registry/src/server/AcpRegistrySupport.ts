@@ -2103,6 +2103,7 @@ export const makeAcpRegistryCatalog = Effect.fn("AcpRegistryCatalog.make")(funct
           repository: agent.repository ?? null,
           icon: agent.icon ?? null,
           distribution: distribution.kind,
+          ...(distribution.packageName ? { packageSpec: distribution.packageName } : {}),
           integrity:
             distribution.kind === "binary" && distribution.binaryTarget?.sha256 !== undefined
               ? "sha256"

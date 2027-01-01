@@ -97,7 +97,7 @@ export type WrappedRanking =
   | "weekendPrompts"
   | "phonePrompts";
 
-/** A job title for the person's year, from their rarest place or else from what they do most. */
+/** A job title for the person's year, from their own habits. */
 export type WrappedTitle =
   | "airTrafficController"
   | "middleManager"
@@ -109,17 +109,6 @@ export type WrappedTitle =
   | "remoteWorker"
   | "freeAgent"
   | "regular";
-
-const RANKING_TITLE: Readonly<Record<WrappedRanking, WrappedTitle>> = {
-  agentsAtOnce: "airTrafficController",
-  tasksHandedOff: "middleManager",
-  agentMinutesPerPrompt: "absenteeBoss",
-  busiestDay: "speedrunner",
-  nightPrompts: "nightShift",
-  earlyPrompts: "openingShift",
-  weekendPrompts: "weekendWarrior",
-  phonePrompts: "remoteWorker",
-};
 
 /** With fewer prompts than this, the longest thread is an ordinary one. */
 const LONG_THREAD_PROMPTS = 40;
@@ -975,6 +964,19 @@ export function buildWrappedReport(
   const runs = workingRuns(history.turns);
   const families = new Set(prompts.map((prompt) => prompt.family));
   const hours = hoursOfDay(prompts);
+  const majority = (matches: (prompt: (typeof prompts)[number]) => boolean) =>
+    prompts.filter(matches).length > prompts.length / 2;
+  const title: WrappedTitle = majority(({ fromPhone }) => fromPhone)
+    ? "remoteWorker"
+    : majority(({ hour }) => hour < 5)
+      ? "nightShift"
+      : majority(({ hour }) => hour >= 5 && hour < 9)
+        ? "openingShift"
+        : majority(({ day }) => weekday(day) >= 5)
+          ? "weekendWarrior"
+          : families.size >= 3
+            ? "freeAgent"
+            : "regular";
 
   const optional = {
     peak,
@@ -1006,11 +1008,7 @@ export function buildWrappedReport(
   return {
     ...base,
     rankings,
-    title: rankings[0]
-      ? RANKING_TITLE[rankings[0].stat]
-      : families.size >= 3
-        ? "freeAgent"
-        : "regular",
+    title,
     ...(Object.fromEntries(
       Object.entries(optional).filter(([, value]) => value !== undefined),
     ) as Partial<WrappedReport>),

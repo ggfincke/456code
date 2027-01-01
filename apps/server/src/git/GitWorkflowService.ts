@@ -217,6 +217,7 @@ const detectionDetail = (cause: VcsError, fallback: string) =>
 type GitWorkflowManager = Pick<
   GitManager.GitManager["Service"],
   | "status"
+  | "reviewPublishTarget"
   | "localStatus"
   | "remoteStatus"
   | "invalidateLocalStatus"
@@ -531,12 +532,14 @@ const makeWithGitManager = Effect.fn("GitWorkflowService.makeWithGitManager")(fu
         );
       },
     ),
-    listRefs: Effect.fn("GitWorkflowService.listRefs")(function (input) {
-      return detectGitRepositoryForCommand("GitWorkflowService.listRefs", input.cwd).pipe(
-        Effect.flatMap((isGitRepository) =>
-          isGitRepository ? git.listRefs(input) : Effect.succeed(nonRepositoryListRefs()),
-        ),
-      );
+    listRefs: Effect.fn("GitWorkflowService.listRefs")(function* (input) {
+      if (!(yield* detectGitRepositoryForCommand("GitWorkflowService.listRefs", input.cwd))) {
+        return nonRepositoryListRefs();
+      }
+      const refs = yield* git.listRefs(input);
+      if (!input.reviewBranch || !gitManager.reviewPublishTarget) return refs;
+      const publishTarget = yield* gitManager.reviewPublishTarget(input.cwd, input.reviewBranch);
+      return publishTarget ? { ...refs, publishTarget } : refs;
     }),
     createWorktree: Effect.fn("GitWorkflowService.createWorktree")(function (input, options) {
       return ensureGitCommand("GitWorkflowService.createWorktree", input.cwd).pipe(
