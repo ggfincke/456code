@@ -39,6 +39,8 @@ interface ProviderModelsSectionProps {
   readonly instanceId: ProviderInstanceId;
   readonly driverKind: ProviderDriverKind | null;
   readonly models: ReadonlyArray<ServerProviderModel>;
+  /** The last check failed, so these models are the ones an earlier check found. */
+  readonly modelsRetained?: boolean;
   readonly customModels: ReadonlyArray<CustomModelDefinition>;
   readonly canManageCustomModels: boolean;
   readonly canWritePreferences?: boolean;
@@ -61,6 +63,7 @@ export function ProviderModelsSection({
   instanceId,
   driverKind,
   models,
+  modelsRetained = false,
   customModels,
   canManageCustomModels,
   canWritePreferences = true,
@@ -319,11 +322,34 @@ export function ProviderModelsSection({
       description={
         rows.length === 0 ? (
           <T>No models yet. They appear here once this provider is set up.</T>
-        ) : !canWritePreferences ? (
-          <T>This connection lacks permission to change settings on the selected environment.</T>
-        ) : builtInModels.length > 0 ? (
-          <T>Turn a model off to hide it from the model picker.</T>
-        ) : null
+        ) : (
+          <>
+            {!canWritePreferences ? (
+              <span className="block">
+                <T>
+                  This connection lacks permission to change settings on the selected environment.
+                </T>
+              </span>
+            ) : builtInModels.length > 0 ? (
+              <span className="block">
+                <T>Turn a model off to hide it from the model picker.</T>
+              </span>
+            ) : null}
+            {modelsRetained ? (
+              <span className="block">
+                <T>The last check failed. These models are from the one before it.</T>
+              </span>
+            ) : null}
+            {customModels.length > 0 ? (
+              <span className="block">
+                <T>
+                  Custom models are saved as you typed them. 456code doesn't check that the provider
+                  has them.
+                </T>
+              </span>
+            ) : null}
+          </>
+        )
       }
       headerAction={
         <div className="flex max-w-full flex-wrap items-center justify-end gap-2">

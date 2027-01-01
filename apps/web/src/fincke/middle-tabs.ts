@@ -6,6 +6,7 @@ import { EnvironmentId, ProjectId, ThreadId } from "@456code/contracts/baseSchem
 import type { ScopedThreadRef } from "@456code/contracts/environment";
 import { IssueState } from "@456code/contracts/issue";
 import { ProviderDriverKind } from "@456code/contracts/providerInstance";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
@@ -18,16 +19,42 @@ const MIDDLE_TAB_LIMIT = 24;
 const CLOSED_TAB_LIMIT = 20;
 const STORAGE_KEY = "456code:middle-tabs:v1";
 
-export type MiddleTabTarget =
+const resourceText = Schema.NonEmptyString.check(Schema.isMaxLength(8192));
+const resourceSchema = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("diff") }),
+  Schema.Struct({
+    kind: Schema.Literal("file"),
+    relativePath: resourceText,
+    revealLine: Schema.optional(Schema.NullOr(Schema.Int.check(Schema.isGreaterThan(0)))),
+    revealRequestId: Schema.optional(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
+  }),
+  Schema.Struct({ kind: Schema.Literal("browser"), resourceId: resourceText }),
+  Schema.Struct({ kind: Schema.Literal("terminal"), resourceId: resourceText }),
+]);
+
+export type MiddleResource = typeof resourceSchema.Type;
+
+export type MiddleResourceOwner =
   | {
       readonly kind: "thread";
-      readonly diff?: true;
       readonly environmentId: EnvironmentId;
       readonly threadId: ThreadId;
       /** A linked thread keeps its place when the client connects to it directly. */
       readonly viaEnvironmentId?: EnvironmentId;
       readonly connect?: true;
     }
+  | {
+      readonly kind: "draft";
+      readonly draftId: DraftId;
+      readonly environmentId: EnvironmentId;
+      readonly projectId: ProjectId;
+    };
+
+export type MiddleToolTarget = MiddleResourceOwner & { readonly resource: MiddleResource };
+
+export type MiddleTabTarget =
+  | MiddleToolTarget
+  | (Extract<MiddleResourceOwner, { kind: "thread" }> & { readonly diff?: true })
   | { readonly kind: "draft"; readonly draftId: DraftId; readonly diff?: true }
   | {
       readonly kind: "pull-request";
@@ -70,6 +97,9 @@ export type MiddleTabPullRequestState = "open" | "draft" | "closed" | "merged";
 /** What a tab last showed, for when nothing loaded says what it is now. */
 export interface MiddleTabLook {
   readonly title?: string | undefined;
+  readonly projectId?: ProjectId | undefined;
+  readonly environmentId?: EnvironmentId | undefined;
+  readonly checkout?: string | null | undefined;
   /** Null is a thread with nothing to report. */
   readonly status?: MiddleTabStatus | null | undefined;
   readonly provider?: MiddleTabProvider | undefined;
@@ -83,6 +113,10 @@ export interface MiddleTab {
   readonly look: MiddleTabLook;
   /** Grows with every visit: the highest is the tab the user is on or came from. */
   readonly used: number;
+  readonly preview?: boolean | undefined;
+  /** Editors own the actual pending changes. Never persist a lock across reloads. */
+  readonly dirty?: boolean | undefined;
+  readonly scrollLeft?: number | undefined;
 }
 
 export interface ClosedMiddleTab {
@@ -100,11 +134,34 @@ export interface MiddleTabsState {
 
 const EMPTY: MiddleTabsState = { tabs: [], closed: [] };
 
-export const threadTabTarget = (ref: ScopedThreadRef): MiddleTabTarget => ({
+export const threadTabTarget = (
+  ref: ScopedThreadRef,
+): Extract<MiddleResourceOwner, { kind: "thread" }> => ({
   kind: "thread",
   environmentId: ref.environmentId,
   threadId: ref.threadId,
 });
+
+export function middleResourceOf(target: MiddleTabTarget): MiddleResource | null {
+  if ("resource" in target) return target.resource;
+  return "diff" in target && target.diff ? { kind: "diff" } : null;
+}
+
+export function middleOwnerOf(target: MiddleTabTarget): MiddleTabTarget {
+  if (target.kind === "draft") return { kind: "draft", draftId: target.draftId };
+  if (target.kind !== "thread") return target;
+  return {
+    ...threadTabTarget(target),
+    ...(target.viaEnvironmentId ? { viaEnvironmentId: target.viaEnvironmentId } : {}),
+    ...(target.connect ? { connect: true } : {}),
+  };
+}
+
+function resourceOwnerKey(target: MiddleResourceOwner) {
+  return target.kind === "thread"
+    ? `thread:${scopedThreadKey(target)}`
+    : `draft:${JSON.stringify([target.environmentId, target.projectId, target.draftId])}`;
+}
 
 const ownerKey = (target: PageTarget) => [
   target.host?.toLowerCase() ?? "",
@@ -123,6 +180,13 @@ const subjectKey = (target: PageTarget) =>
       ])}`;
 
 export function middleTabKey(target: MiddleTabTarget): string {
+  if ("resource" in target) {
+    const { resource } = target;
+    const owner = resourceOwnerKey(target);
+    if (resource.kind === "diff") return `diff:${owner}`;
+    const id = resource.kind === "file" ? resource.relativePath : resource.resourceId;
+    return `${resource.kind}:${JSON.stringify([owner, id])}`;
+  }
   switch (target.kind) {
     case "thread":
       return `${target.diff ? "diff:" : ""}thread:${scopedThreadKey(target)}`;
@@ -213,20 +277,25 @@ function withKnownHost(target: MiddleTabTarget, tab: MiddleTab | null): MiddleTa
 const lastUsed = (tabs: ReadonlyArray<MiddleTab>) =>
   tabs.reduce((highest, tab) => Math.max(highest, tab.used), 0);
 
+export function middleTabsFull(tabs: ReadonlyArray<MiddleTab>) {
+  return tabs.length >= MIDDLE_TAB_LIMIT && tabs.every((tab) => tab.dirty);
+}
+
 /** Drops the longest unused tabs over the limit, never the one named. */
 function withinLimit(
   tabs: ReadonlyArray<MiddleTab>,
   keepKey: string | null,
-): ReadonlyArray<MiddleTab> {
-  if (tabs.length <= MIDDLE_TAB_LIMIT) return tabs;
+  closed: MiddleTabsState["closed"],
+): MiddleTabsState {
+  if (tabs.length <= MIDDLE_TAB_LIMIT) return { tabs, closed };
   const dropped = new Set(
     tabs
-      .filter((tab) => tab.key !== keepKey)
+      .filter((tab) => tab.key !== keepKey && !tab.dirty)
       .toSorted((left, right) => left.used - right.used)
       .slice(0, tabs.length - MIDDLE_TAB_LIMIT)
       .map((tab) => tab.key),
   );
-  return tabs.filter((tab) => !dropped.has(tab.key));
+  return closeMiddleTabs({ tabs, closed }, dropped, Date.now());
 }
 
 const insertAt = <T>(items: ReadonlyArray<T>, index: number, item: T): ReadonlyArray<T> => [
@@ -238,7 +307,11 @@ const insertAt = <T>(items: ReadonlyArray<T>, index: number, item: T): ReadonlyA
 const sameJson = (left: unknown, right: unknown) => JSON.stringify(left) === JSON.stringify(right);
 
 /** Selects the target's tab, or adds it after the one used last. */
-export function openMiddleTab(state: MiddleTabsState, target: MiddleTabTarget): MiddleTabsState {
+export function openMiddleTab(
+  state: MiddleTabsState,
+  target: MiddleTabTarget,
+  mode?: "preview" | "keep",
+): MiddleTabsState {
   const highest = lastUsed(state.tabs);
   const open = findMiddleTab(state.tabs, target);
   const previousTab = findMiddleTab(
@@ -253,20 +326,44 @@ export function openMiddleTab(state: MiddleTabsState, target: MiddleTabTarget): 
     const isLatest =
       open.used === highest &&
       state.tabs.every((tab) => tab.key === open.key || tab.used !== highest);
-    if (isLatest && closed === state.closed && sameJson(open.target, known)) return state;
+    const promote = mode === "keep" && open.preview;
+    if (!promote && isLatest && closed === state.closed && sameJson(open.target, known))
+      return state;
     const visited = {
       ...open,
       key,
       target: known,
+      ...(promote ? { preview: false } : {}),
       used: isLatest ? open.used : highest + 1,
     };
     return { tabs: state.tabs.map((tab) => (tab.key === open.key ? visited : tab)), closed };
   }
   const look = previous?.tab.look ?? {};
+  const preview = mode === "preview" && "resource" in known && known.resource.kind === "file";
+  const tab = {
+    key,
+    target: known,
+    look,
+    used: highest + 1,
+    scrollLeft: previous?.tab.scrollLeft,
+    ...(preview ? { preview } : {}),
+  };
+  if (preview) {
+    const owner = resourceOwnerKey(known);
+    const replace = state.tabs.find(
+      (item) =>
+        item.preview &&
+        !item.dirty &&
+        "resource" in item.target &&
+        resourceOwnerKey(item.target) === owner,
+    );
+    if (replace) return { tabs: state.tabs.map((item) => (item === replace ? tab : item)), closed };
+  }
+  if (middleTabsFull(state.tabs)) return state;
   // -1 without tabs, so the first one lands at the start
   const from = state.tabs.findIndex((tab) => tab.used === highest);
-  const added = insertAt(state.tabs, from + 1, { key, target: known, look, used: highest + 1 });
-  return { tabs: withinLimit(added, key), closed };
+  const added = insertAt(state.tabs, previous?.index ?? from + 1, tab);
+  return withinLimit(added, key, closed);
 }
 
 /** A sent draft's tab becomes its thread's, in the same place & also among the closed ones. */
@@ -275,48 +372,62 @@ export function promoteMiddleTab(
   draftId: DraftId,
   threadRef: ScopedThreadRef,
 ): MiddleTabsState {
-  const next = promoteDraftView(state, draftId, threadRef, false);
-  return promoteDraftView(next, draftId, threadRef, true);
+  const matches = (tab: MiddleTab) => tab.target.kind === "draft" && tab.target.draftId === draftId;
+  if (!state.tabs.some(matches) && !state.closed.some(({ tab }) => matches(tab))) return state;
+  const become = (tab: MiddleTab): MiddleTab | null => {
+    if (!matches(tab)) return tab;
+    const resource = middleResourceOf(tab.target);
+    // moving a draft to another machine cannot move a file or live session there
+    if ("resource" in tab.target && tab.target.environmentId !== threadRef.environmentId)
+      return null;
+    const owner = threadTabTarget(threadRef);
+    const target = resource ? { ...owner, resource } : owner;
+    const key = middleTabKey(target);
+    const duplicate = state.tabs.find((other) => other.key === key);
+    return {
+      ...tab,
+      key,
+      target,
+      look: duplicate?.look ?? { ...tab.look, title: undefined },
+      used: Math.max(tab.used, duplicate?.used ?? 0),
+      dirty: tab.dirty || duplicate?.dirty,
+      preview: tab.preview && (!duplicate || duplicate.preview),
+    };
+  };
+  const promoted = new Map(state.tabs.filter(matches).map((tab) => [tab.key, become(tab)]));
+  const replacements = new Set([...promoted.values()].map((tab) => tab?.key));
+  const tabs = state.tabs.flatMap((tab) => {
+    if (replacements.has(tab.key)) return [];
+    const next = promoted.has(tab.key) ? promoted.get(tab.key) : tab;
+    return next ? [next] : [];
+  });
+  const seen = new Set<string>();
+  const distinct = tabs.filter((tab) => {
+    if (seen.has(tab.key)) return false;
+    seen.add(tab.key);
+    return true;
+  });
+  const closed = state.closed.flatMap((entry) => {
+    const tab = become(entry.tab);
+    if (!tab || seen.has(tab.key)) return [];
+    seen.add(tab.key);
+    return [tab === entry.tab ? entry : { ...entry, tab }];
+  });
+  return { tabs: uniquePreviews(distinct), closed };
 }
 
-function promoteDraftView(
-  state: MiddleTabsState,
-  draftId: DraftId,
-  threadRef: ScopedThreadRef,
-  diff: boolean,
-): MiddleTabsState {
-  const view = diff ? { diff: true as const } : {};
-  const draftKey = middleTabKey({ kind: "draft", draftId, ...view });
-  const target: MiddleTabTarget = {
-    kind: "thread",
-    environmentId: threadRef.environmentId,
-    threadId: threadRef.threadId,
-    ...view,
-  };
-  const key = middleTabKey(target);
-  const isOpen = state.tabs.some((tab) => tab.key === draftKey);
-  const isClosed = state.closed.some((entry) => entry.tab.key === draftKey);
-  if (!isOpen && !isClosed) return state;
-  const duplicate = state.tabs.find((tab) => tab.key === key);
-  const become = (tab: MiddleTab): MiddleTab => ({
-    key,
-    target,
-    // the draft's own title ("New thread") says nothing about the thread
-    look: duplicate?.look ?? { provider: tab.look.provider },
-    used: Math.max(tab.used, duplicate?.used ?? 0),
-  });
-  const tabs = isOpen
-    ? state.tabs
-        .filter((tab) => tab.key !== key)
-        .map((tab) => (tab.key === draftKey ? become(tab) : tab))
-    : state.tabs;
-  const threadIsOpen = tabs.some((tab) => tab.key === key);
-  const closed = state.closed.flatMap((entry) => {
-    if (entry.tab.key === key && (threadIsOpen || isClosed)) return [];
-    if (entry.tab.key !== draftKey) return [entry];
-    return threadIsOpen ? [] : [{ ...entry, tab: become(entry.tab) }];
-  });
-  return { tabs, closed };
+function uniquePreviews(tabs: ReadonlyArray<MiddleTab>) {
+  const latest = new Map<string, MiddleTab>();
+  for (const tab of tabs) {
+    if (!tab.preview || !("resource" in tab.target)) continue;
+    const owner = resourceOwnerKey(tab.target);
+    if ((latest.get(owner)?.used ?? -1) < tab.used) latest.set(owner, tab);
+  }
+  return tabs.map((tab) =>
+    tab.preview && "resource" in tab.target && latest.get(resourceOwnerKey(tab.target)) !== tab
+      ? { ...tab, preview: false }
+      : tab,
+  );
 }
 
 /** Where closing leaves the user: the neighbor they came from, else the next one, else none. */
@@ -326,6 +437,10 @@ export function middleTabAfterClosing(
 ): MiddleTab | null {
   const index = tabs.findIndex((tab) => tab.key === key);
   if (index < 0) return null;
+  const closing = tabs[index]!;
+  if (middleResourceOf(closing.target)) {
+    return findMiddleTab(tabs, middleOwnerOf(closing.target));
+  }
   const cameFrom = tabs
     .filter((tab) => tab.key !== key)
     .reduce<MiddleTab | null>(
@@ -343,11 +458,11 @@ function closeMiddleTabs(
   closedAt: number,
 ): MiddleTabsState {
   const closing = state.tabs.flatMap((tab, index) =>
-    keys.has(tab.key) ? [{ tab, index, closedAt }] : [],
+    keys.has(tab.key) && !tab.dirty ? [{ tab, index, closedAt }] : [],
   );
   if (closing.length === 0) return state;
   return {
-    tabs: state.tabs.filter((tab) => !keys.has(tab.key)),
+    tabs: state.tabs.filter((tab) => tab.dirty || !keys.has(tab.key)),
     closed: [
       // a group comes back from the left, so each one's saved place still fits
       ...closing,
@@ -362,8 +477,13 @@ function restoreMiddleTab(state: MiddleTabsState, key: string): MiddleTabsState 
   if (entry === undefined) return state;
   const closed = state.closed.filter((other) => other !== entry);
   if (findMiddleTab(state.tabs, entry.tab.target) !== null) return { ...state, closed };
-  const added = insertAt(state.tabs, Math.min(entry.index, state.tabs.length), entry.tab);
-  return { tabs: withinLimit(added, key), closed };
+  if (middleTabsFull(state.tabs)) return state;
+  const added = insertAt(state.tabs, Math.min(entry.index, state.tabs.length), {
+    ...entry.tab,
+    preview: false,
+    used: lastUsed(state.tabs) + 1,
+  });
+  return withinLimit(added, key, closed);
 }
 
 /** Drops tabs whose thread or draft is gone, without a way to reopen them. */
@@ -404,7 +524,41 @@ export function describeMiddleTab(
 }
 
 const optionalText = Schema.optional(Schema.NonEmptyString);
-const isTarget = Schema.is(
+const decodeTool = Schema.decodeUnknownOption(
+  Schema.Union([
+    Schema.Struct({
+      kind: Schema.Literal("thread"),
+      environmentId: EnvironmentId,
+      threadId: ThreadId,
+      viaEnvironmentId: Schema.optional(EnvironmentId),
+      connect: Schema.optional(Schema.Literal(true)),
+      resource: resourceSchema,
+    }),
+    Schema.Struct({
+      kind: Schema.Literal("draft"),
+      environmentId: EnvironmentId,
+      draftId: Schema.NonEmptyString.pipe(Schema.brand("DraftId")),
+      projectId: ProjectId,
+      resource: resourceSchema,
+    }),
+  ]),
+);
+
+export function decodeMiddleTool(value: unknown): MiddleToolTarget | null {
+  const tool = Option.getOrNull(decodeTool(value));
+  if (!tool) return null;
+  const { resource } = tool;
+  if (resource.kind === "file" && resource.relativePath.includes("\0")) return null;
+  if (tool.kind === "draft") return tool;
+  return {
+    ...threadTabTarget(tool),
+    ...(tool.viaEnvironmentId ? { viaEnvironmentId: tool.viaEnvironmentId } : {}),
+    ...(tool.connect ? { connect: true } : {}),
+    resource,
+  };
+}
+
+const decodeTarget = Schema.decodeUnknownOption(
   Schema.Union([
     Schema.Struct({
       kind: Schema.Literal("thread"),
@@ -469,15 +623,29 @@ const isProvider = Schema.is(
 );
 const isPullRequestState = Schema.is(Schema.Literals(["open", "draft", "closed", "merged"]));
 const isIssueState = Schema.is(IssueState);
+const isProjectId = Schema.is(ProjectId);
+const isEnvironmentId = Schema.is(EnvironmentId);
 
 const recordOf = (value: unknown): Record<string, unknown> =>
   typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
 const listOf = (value: unknown): ReadonlyArray<unknown> => (Array.isArray(value) ? value : []);
 
 function decodeLook(value: unknown): MiddleTabLook {
-  const { title, status, provider, pullRequestState, issueState } = recordOf(value);
+  const {
+    title,
+    status,
+    provider,
+    pullRequestState,
+    issueState,
+    environmentId,
+    projectId,
+    checkout,
+  } = recordOf(value);
   return {
     ...(typeof title === "string" ? { title } : {}),
+    ...(isProjectId(projectId) ? { projectId } : {}),
+    ...(isEnvironmentId(environmentId) ? { environmentId } : {}),
+    ...(typeof checkout === "string" ? { checkout } : {}),
     ...(status === null || isStatus(status) ? { status } : {}),
     ...(isProvider(provider) ? { provider } : {}),
     ...(isPullRequestState(pullRequestState) ? { pullRequestState } : {}),
@@ -486,15 +654,28 @@ function decodeLook(value: unknown): MiddleTabLook {
 }
 
 function decodeTab(value: unknown): MiddleTab | null {
-  const { target, look, used } = recordOf(value);
-  if (!isTarget(target)) return null;
-  const known = target as MiddleTabTarget;
+  const { target, look, used, preview, scrollLeft } = recordOf(value);
+  const known =
+    "resource" in recordOf(target)
+      ? decodeMiddleTool(target)
+      : (Option.getOrNull(decodeTarget(target)) as MiddleTabTarget | null);
+  if (!known) return null;
   return {
     // rebuilt, so a changed key format can't split one thing over two tabs
     key: middleTabKey(known),
     target: known,
     look: decodeLook(look),
-    used: Number.isSafeInteger(used) && (used as number) > 0 ? (used as number) : 0,
+    ...(typeof scrollLeft === "number" &&
+    Number.isFinite(scrollLeft) &&
+    scrollLeft >= 0 &&
+    scrollLeft <= 100000
+      ? { scrollLeft }
+      : {}),
+    used:
+      typeof used === "number" && Number.isSafeInteger(used) && used > 0 && used < 2 ** 48
+        ? used
+        : 0,
+    ...(preview === true && middleResourceOf(known)?.kind === "file" ? { preview: true } : {}),
   };
 }
 
@@ -503,22 +684,35 @@ function decodeMiddleTabs(value: unknown): MiddleTabsState {
   const saved = recordOf(value);
   const seen = new Set<string>();
   const isNew = (key: string) => !seen.has(key) && seen.add(key) !== undefined;
-  const tabs = listOf(saved.tabs).flatMap((entry) => {
-    const tab = decodeTab(entry);
-    return tab !== null && isNew(tab.key) ? [tab] : [];
-  });
-  const closed = listOf(saved.closed).flatMap((entry) => {
-    const { tab: savedTab, index, closedAt } = recordOf(entry);
-    const tab = decodeTab(savedTab);
-    if (tab === null || !Number.isSafeInteger(index) || !Number.isFinite(closedAt)) return [];
-    if ((index as number) < 0 || !isNew(tab.key)) return [];
-    return [{ tab, index: index as number, closedAt: closedAt as number }];
-  });
-  return { tabs: withinLimit(tabs, null), closed: closed.slice(0, CLOSED_TAB_LIMIT) };
+  const tabs = listOf(saved.tabs)
+    .slice(0, MIDDLE_TAB_LIMIT)
+    .flatMap((entry) => {
+      const tab = decodeTab(entry);
+      return tab !== null && isNew(tab.key) ? [tab] : [];
+    });
+  const closed = listOf(saved.closed)
+    .slice(0, CLOSED_TAB_LIMIT)
+    .flatMap((entry) => {
+      const { tab: savedTab, index, closedAt } = recordOf(entry);
+      const tab = decodeTab(savedTab);
+      if (tab === null || !Number.isSafeInteger(index) || !Number.isFinite(closedAt)) return [];
+      if (
+        (index as number) < 0 ||
+        (index as number) >= MIDDLE_TAB_LIMIT ||
+        (closedAt as number) < 0 ||
+        (closedAt as number) > Date.now() ||
+        !isNew(tab.key)
+      )
+        return [];
+      return [{ tab, index: index as number, closedAt: closedAt as number }];
+    });
+  return { tabs: uniquePreviews(tabs), closed };
 }
 
 export interface MiddleTabsStore extends MiddleTabsState {
-  readonly open: (target: MiddleTabTarget) => void;
+  readonly open: (target: MiddleTabTarget, mode?: "preview" | "keep") => void;
+  readonly keep: (key: string, dirty?: boolean) => void;
+  readonly rememberScroll: (key: string, left: number) => void;
   readonly promote: (draftId: DraftId, threadRef: ScopedThreadRef) => void;
   readonly close: (keys: ReadonlySet<string>) => void;
   readonly restore: (key: string) => void;
@@ -538,7 +732,26 @@ function createMiddleTabsStore(storage: () => Partial<StateStorage> | undefined)
         };
         return {
           ...EMPTY,
-          open: (target) => update(openMiddleTab(get(), target)),
+          open: (target, mode) => update(openMiddleTab(get(), target, mode)),
+          keep: (key, dirty) => {
+            const state = get();
+            const tab = state.tabs.find((item) => item.key === key);
+            if (!tab || (!tab.preview && (dirty === undefined || dirty === !!tab.dirty))) return;
+            const kept = { ...tab, preview: false, dirty: dirty ?? tab.dirty };
+            update({
+              tabs: state.tabs.map((item) => (item === tab ? kept : item)),
+              closed: state.closed,
+            });
+          },
+          rememberScroll: (key, left) => {
+            const state = get();
+            const tab = state.tabs.find((item) => item.key === key);
+            if (!tab || left === (tab.scrollLeft ?? 0)) return;
+            update({
+              tabs: state.tabs.map((item) => (item === tab ? { ...tab, scrollLeft: left } : item)),
+              closed: state.closed,
+            });
+          },
           promote: (draftId, threadRef) => update(promoteMiddleTab(get(), draftId, threadRef)),
           close: (keys) => update(closeMiddleTabs(get(), keys, Date.now())),
           restore: (key) => update(restoreMiddleTab(get(), key)),
@@ -557,7 +770,10 @@ function createMiddleTabsStore(storage: () => Partial<StateStorage> | undefined)
             return createMemoryStorage();
           }
         }),
-        partialize: ({ tabs, closed }) => ({ tabs, closed }),
+        partialize: ({ tabs, closed }): MiddleTabsState => ({
+          tabs: tabs.map(({ dirty: _dirty, ...tab }) => tab),
+          closed,
+        }),
         // merge sees every version, so it alone checks what was saved
         migrate: (saved) => saved as MiddleTabsState,
         merge: (saved, current) => ({ ...current, ...decodeMiddleTabs(saved) }),
@@ -569,3 +785,25 @@ function createMiddleTabsStore(storage: () => Partial<StateStorage> | undefined)
 export const useMiddleTabsStore = createMiddleTabsStore(() =>
   typeof window === "undefined" ? undefined : window.sessionStorage,
 );
+
+export const keepMiddleResource = (key: string) => useMiddleTabsStore.getState().keep(key);
+
+/** Report both transitions, including when the last unsent comment is resolved. */
+export function setMiddleResourceDirty(key: string, dirty: boolean) {
+  const state = useMiddleTabsStore.getState();
+  if (dirty || state.tabs.some((tab) => tab.key === key && tab.dirty)) state.keep(key, dirty);
+}
+
+/** The host may reattach a live surface elsewhere after the center view actually closed. */
+export function onMiddleResourceClosed(listener: (target: MiddleToolTarget) => void) {
+  return useMiddleTabsStore.subscribe((next, previous) => {
+    const justClosed = next.closed[0];
+    if (next.closed === previous.closed || !justClosed || !previous.tabs.includes(justClosed.tab))
+      return;
+    for (const tab of previous.tabs) {
+      if ("resource" in tab.target && !next.tabs.some((item) => item.key === tab.key)) {
+        listener(tab.target);
+      }
+    }
+  });
+}

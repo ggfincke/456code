@@ -42,6 +42,7 @@ import {
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";
 import { SettingsRow, SettingsSection } from "./settingsLayout";
+import { settingsScopeEnvironmentLabel } from "./settingsScopeAxis";
 
 const NO_TRACKED_FOLDERS: ReadonlyArray<ProjectTrackedFolder> = [];
 const BROWSE_SUGGESTION_LIMIT = 100;
@@ -143,8 +144,14 @@ function CheckoutRepositories({ member }: { member: SidebarProjectGroupMember })
   return (
     <>
       <SettingsRow
-        title={member.environmentLabel ?? gt`Environment`}
-        description={member.workspaceRoot}
+        title={
+          environment ? settingsScopeEnvironmentLabel(environment, environments) : environmentId
+        }
+        description={
+          <span dir="ltr" className="block wrap-anywhere font-mono">
+            {member.workspaceRoot}
+          </span>
+        }
         control={
           <Button
             size="xs"

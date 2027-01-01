@@ -1,4 +1,5 @@
 import type { EnvironmentId } from "@456code/contracts/baseSchemas";
+import { useAtomValue } from "@effect/atom-react";
 import type { SourceControlDefinition } from "@456code/client-runtime/source-control-clients";
 import * as Equal from "effect/Equal";
 import { T } from "gt-react";
@@ -29,10 +30,12 @@ export function SourceControlHostSettings({
     label: `save ${definition.label} settings`,
   });
   const [saving, setSaving] = useState(false);
+  const writable = useAtomValue(serverEnvironment.updateSettings.permissionAtom(environmentId));
   const formDefinition = { settingsSchema: definition.settings };
   const hasSaved = Object.values(saved ?? {}).some((value) => value !== "");
 
   const save = async (fields: Record<string, unknown>) => {
+    if (!writable || saving) return;
     setSaving(true);
     const result = await updateSettings({
       environmentId,
@@ -44,7 +47,7 @@ export function SourceControlHostSettings({
 
   return (
     // Locked while saving, so an edit made mid-request is not overwritten by the saved value.
-    <fieldset disabled={saving} className="contents">
+    <fieldset disabled={saving || !writable} className="contents">
       <ProviderSettingsForm
         definition={formDefinition}
         value={saved ?? {}}

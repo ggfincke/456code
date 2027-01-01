@@ -11,7 +11,7 @@ import { SessionPermissions } from "./SessionPermissions";
 import { useSearch } from "@tanstack/react-router";
 import { ChevronRightIcon, EllipsisIcon, PencilIcon, PinIcon, PinOffIcon } from "lucide-react";
 import { useAtom, useAtomValue } from "@effect/atom-react";
-import { Fragment, type ReactNode, useState } from "react";
+import { Fragment, useState } from "react";
 import { T, useGT, useMessages, Var, plural, part } from "gt-react";
 import {
   AuthAccessReadScope,
@@ -52,8 +52,8 @@ import { useSearchableSetting } from "./settingsSearch";
 import { EnvironmentIconMenu } from "./EnvironmentIconPicker";
 import { RenameEnvironmentDialog } from "./RenameEnvironmentDialog";
 import { FoldedSettingsSection } from "./FoldedSettingsSection";
+import { ConnectionsActiveRoute } from "./ConnectionsActiveRoute";
 import { LinkedEnvironmentsSettings } from "./LinkedEnvironmentsSettings";
-import { textDirection } from "~/textDirection";
 import { addEnvironmentPrefillAtom } from "~/state/linkedThreadView";
 import { useUpdateEnvironmentSettings } from "~/hooks/useSettings";
 import { usePeerLinkHosts } from "~/state/peerLinks";
@@ -181,7 +181,6 @@ export function ConnectionsSettings({ view }: { readonly view: "environments" | 
 }
 
 function AccessSettings() {
-  const gt = useGT();
   // A link that names an environment, such as the MCP wizard's, opens the page on it. The
   // settings layout remounts this page when the link changes.
   const linkedEnvironmentId = useSearch({
@@ -189,72 +188,14 @@ function AccessSettings() {
     select: (search) =>
       typeof search.machine === "string" ? EnvironmentId.make(search.machine) : null,
   });
-  const [selectedEnvironmentId, setSelectedEnvironmentId] = useState(linkedEnvironmentId);
-  const { candidates, environment: accessEnvironment } =
-    useAccessEnvironment(selectedEnvironmentId);
+  const { environment: accessEnvironment } = useAccessEnvironment(linkedEnvironmentId);
   const accessEnvironmentId = accessEnvironment?.environmentId ?? null;
-  const picker =
-    candidates.length > 1 && accessEnvironmentId !== null ? (
-      <div className="flex min-w-0 items-center gap-1.5 px-3 text-sm text-muted-foreground sm:px-4">
-        <span className="shrink-0">
-          <T>Showing access for</T>
-        </span>
-        <Select
-          value={accessEnvironmentId}
-          onValueChange={(next) => {
-            if (next !== null) setSelectedEnvironmentId(next);
-          }}
-        >
-          <SelectTrigger size="sm" className="w-auto max-w-72" aria-label={gt`Environment`}>
-            <SelectValue>
-              {(value: EnvironmentId) => {
-                const environment = candidates.find(
-                  (candidate) => candidate.environmentId === value,
-                );
-                if (!environment) return null;
-                const label = settingsScopeEnvironmentLabel(environment, candidates);
-                return <span dir={textDirection(label)}>{label}</span>;
-              }}
-            </SelectValue>
-          </SelectTrigger>
-          <SelectPopup alignItemWithTrigger={false}>
-            {candidates.map((environment) => {
-              const label = settingsScopeEnvironmentLabel(environment, candidates);
-              return (
-                <SelectItem
-                  hideIndicator
-                  key={environment.environmentId}
-                  value={environment.environmentId}
-                >
-                  <span className="flex min-w-0 items-center gap-2">
-                    <EnvironmentMachineIcon
-                      aria-hidden
-                      kind={resolveEnvironmentMachineKind(environment.serverConfig)}
-                      className="size-3.5 shrink-0"
-                    />
-                    <span className="min-w-0 truncate" dir={textDirection(label)}>
-                      {label}
-                    </span>
-                    {environment.connection.phase !== "connected" ? (
-                      <span className="shrink-0 text-xs text-muted-foreground">
-                        <T>Offline</T>
-                      </span>
-                    ) : null}
-                  </span>
-                </SelectItem>
-              );
-            })}
-          </SelectPopup>
-        </Select>
-      </div>
-    ) : null;
   // Keyed so pairing credentials and pending work never carry over to another environment.
   return (
     <ConnectionsSettingsContent
       key={accessEnvironmentId ?? "none"}
       view="access"
       accessEnvironmentId={accessEnvironmentId}
-      accessEnvironmentPicker={picker}
     />
   );
 }
@@ -262,11 +203,9 @@ function AccessSettings() {
 function ConnectionsSettingsContent({
   view,
   accessEnvironmentId,
-  accessEnvironmentPicker = null,
 }: {
   readonly view: "environments" | "access";
   readonly accessEnvironmentId: EnvironmentId | null;
-  readonly accessEnvironmentPicker?: ReactNode;
 }) {
   const searchableSetting = useSearchableSetting();
   const gt = useGT();
@@ -299,6 +238,11 @@ function ConnectionsSettingsContent({
   const listedEnvironments = savedEnvironments.filter(
     (environment) => !isDesktopLocalConnectionTarget(environment.entry.target),
   );
+  // A saved host that is down explains itself in its own row below.
+  const environmentsInUse = [
+    ...(primaryEnvironment ? [primaryEnvironment] : []),
+    ...savedEnvironments.filter(({ connection }) => connection.phase === "connected"),
+  ];
   const hasPinnedListedEnvironments = listedEnvironments.some((environment) => environment.pinned);
   const savedUpdateStates = useAtomValue(
     environmentUpdateStatesAtom(
@@ -1274,10 +1218,12 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
       : undefined);
   const primarySettings = (
     <>
-      {accessEnvironmentPicker}
       {renameDialog}
       {accessEnvironmentId !== null ? (
         <>
+          {accessEnvironment ? (
+            <ConnectionsActiveRoute environments={[accessEnvironment]} linksToSavedAddresses />
+          ) : null}
           <SettingsSection
             {...searchableSetting("connections-environment")}
             title={
@@ -1349,12 +1295,7 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
                   primaryServerUpdateState.status !== "idle" ? (
                     <ServerUpdateProgress state={primaryServerUpdateState} />
                   ) : (
-                    [
-                      primaryServerConfig?.environment.serverVersion ?? null,
-                      primaryEnvironment?.displayUrl ?? null,
-                    ]
-                      .filter((value): value is string => value !== null)
-                      .join(" · ") || gt`Loading…`
+                    (primaryServerConfig?.environment.serverVersion ?? gt`Loading…`)
                   )
                 }
                 control={
@@ -1791,6 +1732,9 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
         <SettingsSection id="this-app" title={gt`This app`}>
           <LocalEnvironmentSetting />
         </SettingsSection>
+      ) : null}
+      {environmentsInUse.length > 0 ? (
+        <ConnectionsActiveRoute environments={environmentsInUse} />
       ) : null}
       <SettingsSection
         {...searchableSetting("remote-environments")}

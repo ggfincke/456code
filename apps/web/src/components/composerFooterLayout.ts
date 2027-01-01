@@ -1,3 +1,5 @@
+// apps/web/src/components/composerFooterLayout.ts
+// choose the composer controls and attachment previews that fit
 const RESTING_COMPOSER_IMAGE_THUMBNAIL_LIMIT = 3;
 
 export function getRestingComposerImagePreviewCounts(imageCount: number): {
@@ -76,11 +78,12 @@ export function resolveRestingComposerControlsLayout(
       fixedWidth,
       Math.min(candidate, iconSteps),
     );
-  // Use 1px slack for natural-width jitter on promotion; demote immediately to avoid clipping or layout
-  // flapping.
+  // Once labels are gone, let a long model name truncate before moving mode icons to overflow.
+  // Keep 1px of slack on promotion to prevent fractional width changes from toggling the layout.
   while (
     step < iconSteps + blockWidths.length &&
-    widthAtStep(step) > hostWidth - (step < previousStep ? RESTING_CONTROLS_SLACK_PX : 0)
+    widthAtStep(step, step < iconSteps ? input.naturalFixedWidth : input.minimumFixedWidth) >
+      hostWidth - (step < previousStep ? RESTING_CONTROLS_SLACK_PX : 0)
   ) {
     step += 1;
   }

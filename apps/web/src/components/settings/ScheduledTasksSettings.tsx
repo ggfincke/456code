@@ -1,10 +1,13 @@
+// apps/web/src/components/settings/ScheduledTasksSettings.tsx
+// scheduled task lists and editor for the selected hosts and projects
+
 import { Var } from "gt-react";
 import { thrownErrorMessage } from "@456code/client-runtime/errors";
 import { useAtomValue } from "@effect/atom-react";
 import { connectionStatusTitle } from "@456code/client-runtime/connection";
 import { isServerConfigPending } from "@456code/client-runtime/state/shared-settings";
 import { scheduledTaskDestinationRows } from "@456code/client-runtime/scheduled-task-destination";
-import type { EnvironmentThreadShell } from "@456code/client-runtime/state/shell";
+import { scheduledTaskPermissions } from "@456code/client-runtime/scheduled-task-permissions";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
   AlarmClockIcon,
@@ -32,7 +35,6 @@ import {
   type ThreadId,
   trimAsciiWhitespace,
 } from "@456code/contracts/baseSchemas";
-import { clampManagedRuntimeMode } from "@456code/contracts/managedPolicy";
 import type {
   OrchestrationV2ThreadLaunchWorkspaceStrategy,
   OrchestrationV2ThreadReference,
@@ -77,18 +79,25 @@ import { ScheduledRelativeLabel } from "./ScheduledRelativeLabel";
 import { useEnvironment, type EnvironmentPresentation } from "../../state/environments";
 import {
   useDestinationThreadShells,
+  useProject,
   useProjects,
-  useQuietThreadShellSelector,
-  useThreadModelSelection,
+  useQuietThreadShell,
 } from "../../state/entities";
 import { buildThreadRouteParams } from "../../threadRoutes";
+import { formatDateTimeTimestamp } from "../../timestampFormat";
+import {
+  runtimeModeLimitsTarget,
+  useProviderRuntimeModeLimits,
+} from "../../state/runtimeModeLimits";
+import { resolveRuntimeModeOptions, runtimeModeConfig } from "../chat/runtimeModeConfig";
+import { confirmScheduledTaskBypass } from "./scheduledTaskRun";
 import { linkedThreadRouteParams } from "../../linkedThreadSurface";
 import { useLinkedThreadOpen } from "../../state/linkedThreadView";
 import { useThreadTitle } from "../../state/threadTitles";
 import { threadReferenceRef } from "@456code/client-runtime/thread-origin";
-import { scopeThreadRef } from "@456code/client-runtime/environment";
+import { scopeProjectRef, scopeThreadRef } from "@456code/client-runtime/environment";
 import { environmentAtomList, environmentIdsKey } from "../../state/environmentAtomList";
-import { usePaginatedBranches, useThreadSearch } from "../../state/queries";
+import { useDebouncedValue, usePaginatedBranches, useThreadSearch } from "../../state/queries";
 import { formatEnvironmentQueryError, useEnvironmentQuery } from "../../state/query";
 import { providersIgnoringCheckedAtAtom, serverEnvironment } from "../../state/server";
 import { threadFamilies } from "../../state/threads";
@@ -214,7 +223,7 @@ const EMPTY_DRAFT: DraftState = {
   startFromOrigin: true,
   existingWorktreePath: "",
   modelSelection: null,
-  runtimeMode: "full-access",
+  runtimeMode: null,
   interactionMode: "default",
   gateScript: "",
 };
@@ -826,6 +835,11 @@ function ScheduledTaskRow({
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const [busy, setBusy] = useState(false);
   const runStatus = reportedScheduledRunStatus(task);
+  const project = useProject(scopeProjectRef(environmentId, task.projectId));
+  const bound = useScheduledTaskThread(environmentId, task.threadId);
+  const selection = task.threadId === null ? task.modelSelection : bound?.modelSelection;
+  const mode = task.threadId === null ? task.runtimeMode : bound?.runtimeMode;
+  const blocked = task.blockedByPolicy !== undefined;
   const toggle = useAtomCommand(serverEnvironment.setScheduledTaskEnabled, {
     label: "scheduled task enabled",
   });
@@ -845,6 +859,13 @@ function ScheduledTaskRow({
       if (!confirmed) return;
     }
     setBusy(true);
+    if (action === "run" && task.gateScript !== undefined) {
+      const confirmed = await confirmScheduledTaskBypass(task.title, messages);
+      if (!confirmed || !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)) {
+        setBusy(false);
+        return;
+      }
+    }
     const result =
       action === "toggle"
         ? await toggle({ environmentId, input: { id: task.id, enabled: !task.enabled } })
@@ -871,42 +892,105 @@ function ScheduledTaskRow({
         </span>
       }
       status={
-        <div className="flex flex-wrap items-center gap-2">
-          <span>
-            {scheduleLabel(
-              task.schedule,
-              timestampFormat,
-              timeZone,
-              task.nextRunAt,
-              messages,
-              locale,
-            )}{" "}
-            ·{" "}
-            {task.blockedByPolicy !== undefined ? (
-              task.blockedByPolicy
-            ) : !task.enabled ? (
-              gt`Paused`
-            ) : task.nextRunAt ? (
-              <T>
-                Next run <ScheduledRelativeLabel value={task.nextRunAt} />
-              </T>
+        <div className="grid min-w-0 grid-cols-1 gap-1.5">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span>{task.enabled ? gt`Enabled` : gt`Paused`}</span>
+            <span>
+              {scheduleLabel(
+                task.schedule,
+                timestampFormat,
+                timeZone,
+                task.nextRunAt,
+                messages,
+                locale,
+              )}
+            </span>
+            {task.gateScript && (
+              <Badge variant="outline">
+                <T>Gated</T>
+              </Badge>
+            )}
+            {blocked ? (
+              <span className="text-destructive">{task.blockedByPolicy}</span>
+            ) : task.nextRunAt && task.enabled ? (
+              <SharedTooltipTrigger
+                render={<time dateTime={task.nextRunAt} />}
+                label={formatDateTimeTimestamp(task.nextRunAt, timestampFormat)}
+              >
+                <T>
+                  Next run <ScheduledRelativeLabel value={task.nextRunAt} />
+                </T>
+              </SharedTooltipTrigger>
             ) : (
               gt`Not scheduled`
             )}
-          </span>
-          {runStatus === "queued" ? (
-            <Badge variant="outline">{gt({ context: "scheduled task run status" })`Queued`}</Badge>
-          ) : runStatus !== "never" ? (
-            <Badge variant={statusVariant(runStatus)}>
-              {messages(RUN_STATUS_LABELS[runStatus])}
-            </Badge>
-          ) : null}
-          {task.threadId !== null && scheduledTaskThreadMode(task) !== "new_thread" ? (
-            <ScheduledTaskThreadLink
-              environmentId={environmentId}
-              reference={{ threadId: task.threadId }}
-            />
-          ) : null}
+          </div>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <bdi className="max-w-full truncate" dir="auto">
+              {project?.title ?? task.projectId}
+            </bdi>
+            <span>{messages(THREAD_MODE_LABELS[scheduledTaskThreadMode(task)])}</span>
+            {task.threadId !== null ? (
+              <ScheduledTaskThreadLink
+                environmentId={environmentId}
+                reference={{ threadId: task.threadId }}
+              />
+            ) : (
+              <bdi className="max-w-full truncate" dir="ltr">
+                {task.workspaceStrategy.type === "existing_worktree"
+                  ? task.workspaceStrategy.worktreePath
+                  : task.workspaceStrategy.type === "worktree"
+                    ? gt`New worktree from ${{ branch: task.workspaceStrategy.baseRef }}`
+                    : gt`Project checkout`}
+              </bdi>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            {selection ? (
+              <bdi className="max-w-full truncate" dir="auto">
+                {selection.instanceId} · {selection.model}
+              </bdi>
+            ) : (
+              gt`Thread model`
+            )}
+            <span>{mode ? messages(runtimeModeConfig[mode].label) : gt`Thread permissions`}</span>
+            {task.threadId && (
+              <span>
+                <T>Inherited from thread</T>
+              </span>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            {task.lastGateSkippedAt && (
+              <time dateTime={task.lastGateSkippedAt}>
+                {gt`Skipped by gate ${{ time: formatDateTimeTimestamp(task.lastGateSkippedAt, timestampFormat) }}`}
+              </time>
+            )}
+            {task.lastRunAt && (
+              <time dateTime={task.lastRunAt}>
+                {gt`Last run ${{ time: formatDateTimeTimestamp(task.lastRunAt, timestampFormat) }}`}
+              </time>
+            )}
+            {runStatus === "queued" ? (
+              <Badge variant="outline">{gt({
+                context: "scheduled task run status",
+              })`Queued`}</Badge>
+            ) : (
+              <Badge variant={statusVariant(runStatus)}>
+                {messages(RUN_STATUS_LABELS[runStatus])}
+              </Badge>
+            )}
+            {task.lastRunThreadId && (
+              <Link
+                to="/$environmentId/$threadId"
+                params={buildThreadRouteParams(scopeThreadRef(environmentId, task.lastRunThreadId))}
+                className="underline underline-offset-2 hover:text-foreground"
+                aria-label={gt`Open result for ${{ title: task.title }}`}
+              >
+                <T>Open result</T>
+              </Link>
+            )}
+          </div>
           {task.createdFrom && task.createdFrom.threadId !== task.threadId ? (
             <span className="inline-flex min-w-0 items-center gap-1">
               <T>
@@ -927,7 +1011,7 @@ function ScheduledTaskRow({
         <div className="flex items-center gap-2">
           <Switch
             checked={task.enabled}
-            disabled={busy || !canOperate}
+            disabled={busy || !canOperate || (!task.enabled && blocked)}
             aria-label={gt`Enable ${{ title: task.title }}`}
             onCheckedChange={() => void act("toggle")}
           />
@@ -950,9 +1034,12 @@ function ScheduledTaskRow({
                 <PencilIcon />
                 <T>Edit</T>
               </MenuItem>
-              <MenuItem onClick={() => void act("run")}>
+              <MenuItem
+                disabled={blocked || task.lastRunStatus === "running"}
+                onClick={() => void act("run")}
+              >
                 <PlayIcon />
-                <T>Run now</T>
+                {task.gateScript ? gt`Run without gate` : gt`Run now`}
               </MenuItem>
               <MenuSeparator />
               <MenuItem onClick={() => void act("delete")}>
@@ -966,9 +1053,6 @@ function ScheduledTaskRow({
     />
   );
 }
-
-const selectShellTitle = (shell: EnvironmentThreadShell | null) =>
-  shell === null ? null : shell.title.trim();
 
 function ScheduledTaskThreadLink({
   environmentId,
@@ -1044,27 +1128,21 @@ const THREAD_MODE_LABELS: Record<ScheduledTaskThreadMode, string> = {
   fresh_session: msg("One thread, fresh session each run"),
 };
 
-function useScheduledTaskThreadTitle(
-  environmentId: EnvironmentId,
-  threadId: ThreadId | null,
-): string | null {
+function useScheduledTaskThread(environmentId: EnvironmentId, threadId: ThreadId | null) {
   const ref = threadId === null ? null : scopeThreadRef(environmentId, threadId);
-  const shellTitle = useQuietThreadShellSelector(ref, selectShellTitle);
+  const shell = useQuietThreadShell(ref);
   // The shell can omit older settled threads; their family read still carries the row.
   const family = useEnvironmentQuery(
-    ref !== null && shellTitle === null
-      ? threadFamilies.familyAtom(environmentId, ref.threadId)
-      : null,
+    ref !== null && shell === null ? threadFamilies.familyAtom(environmentId, ref.threadId) : null,
   );
-  return (
-    shellTitle ?? family.data?.threads.find((row) => row.id === threadId)?.title.trim() ?? null
-  );
+  return shell ?? family.data?.threads.find((row) => row.id === threadId) ?? null;
 }
 
 function ScheduledTaskDestination({
   environmentId,
   projectId,
   threadId,
+  threadTitle,
   threadMode,
   disabled,
   onSelect,
@@ -1073,6 +1151,7 @@ function ScheduledTaskDestination({
   readonly environmentId: EnvironmentId;
   readonly projectId: string;
   readonly threadId: ThreadId | null;
+  readonly threadTitle: string | undefined;
   readonly threadMode: ScheduledTaskThreadMode;
   readonly disabled: boolean;
   readonly onSelect: (threadId: ThreadId) => void;
@@ -1084,7 +1163,6 @@ function ScheduledTaskDestination({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const ref = threadId === null ? null : scopeThreadRef(environmentId, threadId);
-  const threadTitle = useScheduledTaskThreadTitle(environmentId, threadId);
   const currentLabel =
     ref !== null
       ? threadTitle || gt`Thread ${{ id: ref.threadId }}`
@@ -1311,16 +1389,56 @@ function ScheduledTaskEditorForm({
   const activeInstanceId =
     activeSelection?.instanceId ?? firstInstance?.instanceId ?? ("" as ProviderInstanceId);
   const activeModel = activeSelection?.model ?? "";
-  const boundModelSelection = useThreadModelSelection(
-    draft.threadId ? scopeThreadRef(environmentId, draft.threadId as ThreadId) : null,
+  const boundThread = useScheduledTaskThread(
+    environmentId,
+    draft.threadId ? (draft.threadId as ThreadId) : null,
   );
   // Bound runs use the thread's current model, so the locked picker shows that one.
   const shownSelection = draft.threadId
-    ? boundModelSelection
+    ? boundThread?.modelSelection
     : { instanceId: activeInstanceId, model: activeModel };
   const shownInstanceId = shownSelection?.instanceId ?? activeInstanceId;
   const shownModel = shownSelection?.model ?? "";
   const activeEntry = instanceEntries.find((entry) => entry.instanceId === activeInstanceId);
+  const managedPolicy = environment?.serverConfig?.managedPolicy;
+  const checkout = draft.existingWorktreePath.trim();
+  const debouncedCheckout = useDebouncedValue(checkout, 250);
+  const gateFolder = draft.threadId
+    ? boundThread && (boundThread.worktreePath ?? selectedProject?.workspaceRoot)
+    : draft.workspaceMode === "existing_worktree"
+      ? checkout
+      : selectedProject?.workspaceRoot;
+  const limits = useProviderRuntimeModeLimits(
+    runtimeModeLimitsTarget(
+      environmentId,
+      connected && !draft.threadId ? activeEntry?.instanceId : undefined,
+      draft.workspaceMode === "existing_worktree"
+        ? debouncedCheckout === checkout
+          ? checkout
+          : null
+        : draft.workspaceMode === "root"
+          ? (selectedProject?.workspaceRoot ?? null)
+          : null,
+    ),
+  );
+  const permissions = scheduledTaskPermissions({
+    settings,
+    projectId: selectedProject?.id ?? null,
+    managedPolicy,
+    supportedRuntimeModes: activeEntry?.snapshot.supportedRuntimeModes,
+    limits,
+    choice: draft.runtimeMode,
+    savedMode: task?.threadId ? undefined : task?.runtimeMode,
+  });
+  const modeOptions = resolveRuntimeModeOptions(permissions.modes, managedPolicy, messages, limits);
+  const modeOption = modeOptions.find((option) => option.mode === permissions.mode);
+  const invalidMode = !draft.threadId && !permissions.allowed.includes(permissions.mode);
+  const unsupportedGate = !offersGateScripts && draft.gateScript.trim() !== "" && !task?.gateScript;
+  const saveBlocked = (invalidMode && (draft.enabled || !task)) || unsupportedGate;
+  // once the destination has narrowed an explicit choice, don't restore broader access on a later change
+  if (!task && !draft.threadId && draft.runtimeMode && draft.runtimeMode !== permissions.mode) {
+    setDraft({ ...draft, runtimeMode: permissions.mode });
+  }
   const modelOptionsByInstance = getCustomModelOptionsByInstance(
     settings,
     providers,
@@ -1348,12 +1466,15 @@ function ScheduledTaskEditorForm({
       submissionPending.current ||
       saving ||
       editingTaskMissing ||
+      saveBlocked ||
       !connected ||
       tasksQuery.data === null ||
       automaticBaseRefLoading
     )
       return;
-    const selection = activeSelection;
+    const selection = draft.threadId
+      ? (draft.modelSelection ?? boundThread?.modelSelection ?? activeSelection)
+      : activeSelection;
     if (
       !draft.title.trim() ||
       !draft.prompt.trim() ||
@@ -1411,12 +1532,13 @@ function ScheduledTaskEditorForm({
       ...(draft.sendMode === (task?.sendMode ?? "queue") ? {} : { sendMode: draft.sendMode }),
       workspaceStrategy,
       modelSelection: selection,
-      // Tasks have no mode picker; a mode above the administrator's ceiling would fail every run.
-      runtimeMode:
-        clampManagedRuntimeMode(environment?.serverConfig?.managedPolicy, draft.runtimeMode) ??
-        draft.runtimeMode,
+      runtimeMode: draft.threadId
+        ? (task?.runtimeMode ?? boundThread?.runtimeMode ?? permissions.mode)
+        : permissions.mode,
       interactionMode: draft.interactionMode,
-      ...(offersGateScripts ? { gateScript: draft.gateScript.trim() || null } : {}),
+      ...(offersGateScripts && draft.gateScript.trim() !== (task?.gateScript ?? "")
+        ? { gateScript: draft.gateScript.trim() || null }
+        : {}),
       creationSource: "web",
     };
     // Lock before React renders, and keep successful creates locked until the form closes.
@@ -1542,6 +1664,7 @@ function ScheduledTaskEditorForm({
             environmentId={environmentId}
             projectId={selectedProjectId}
             threadId={draft.threadId ? (draft.threadId as ThreadId) : null}
+            threadTitle={boundThread?.title.trim()}
             threadMode={draft.threadMode}
             // Without thread modes there is no way back to a new thread each run, so stay read-only.
             disabled={saving || !connected || !offersThreadModes}
@@ -1751,6 +1874,57 @@ function ScheduledTaskEditorForm({
             </div>
           </Field>
 
+          <Field
+            label={gt`Permissions`}
+            {...(!draft.threadId && { htmlFor: "scheduled-task-permissions" })}
+          >
+            {draft.threadId ? (
+              <p className="text-sm text-muted-foreground">
+                {boundThread?.runtimeMode
+                  ? gt`Inherited from thread · ${{ mode: messages(runtimeModeConfig[boundThread.runtimeMode].label) }}`
+                  : gt`Runs with the destination thread’s current permissions.`}
+              </p>
+            ) : (
+              <>
+                <Select
+                  value={permissions.mode}
+                  disabled={saving || !connected}
+                  onValueChange={(runtimeMode) => {
+                    if (runtimeMode && permissions.allowed.includes(runtimeMode)) {
+                      setDraft((current) => ({ ...current, runtimeMode }));
+                    }
+                  }}
+                >
+                  <SelectTrigger size="sm" id="scheduled-task-permissions">
+                    <SelectValue>{messages(runtimeModeConfig[permissions.mode].label)}</SelectValue>
+                  </SelectTrigger>
+                  <SelectPopup>
+                    {modeOptions.map((option) => (
+                      <SelectItem
+                        key={option.mode}
+                        value={option.mode}
+                        disabled={!!option.disabledReason}
+                      >
+                        <div className="grid gap-0.5">
+                          <span className="font-medium">{option.label}</span>
+                          <span className="text-xs text-muted-foreground">
+                            {option.disabledReason ?? option.description}
+                          </span>
+                        </div>
+                      </SelectItem>
+                    ))}
+                  </SelectPopup>
+                </Select>
+                {invalidMode && (
+                  <p role="status" className="text-xs text-destructive">
+                    {modeOption?.disabledReason ??
+                      gt`Choose a permission mode supported by this provider.`}
+                  </p>
+                )}
+              </>
+            )}
+          </Field>
+
           <div className="space-y-3">
             {task?.schedule.type === "interval" &&
             task.schedule.everyMs < MIN_SCHEDULED_TASK_INTERVAL_MS ? (
@@ -1904,12 +2078,14 @@ function ScheduledTaskEditorForm({
             )}
           </div>
 
-          {offersGateScripts ? (
+          {offersGateScripts || unsupportedGate ? (
             <div className="space-y-2">
               <Field label={gt`Gate script`} hint={gt`optional`} htmlFor="scheduled-task-gate">
-                <Input
+                <Textarea
+                  rows={1}
                   dir="ltr"
                   id="scheduled-task-gate"
+                  aria-describedby="scheduled-task-gate-context"
                   // oxlint-disable-next-line t3code/no-untranslated-copy -- example shell command
                   placeholder='test -n "$(git status --porcelain)"'
                   value={draft.gateScript}
@@ -1918,9 +2094,30 @@ function ScheduledTaskEditorForm({
                   }
                 />
               </Field>
-              <p className="text-xs text-muted-foreground">
-                <T>Runs before each scheduled run. The agent starts only if it exits 0.</T>
+              <p id="scheduled-task-gate-context" className="text-xs text-muted-foreground">
+                <T>
+                  The host runs this command before scheduled runs. Only exit code 0 starts the
+                  agent.
+                </T>{" "}
+                {draft.threadId
+                  ? gt`It runs in the thread’s checkout, falling back to the project folder if the checkout is gone.`
+                  : draft.workspaceMode === "existing_worktree"
+                    ? gt`It runs in the selected checkout.`
+                    : gt`It runs in the project folder before any new worktree is created.`}
+                {gateFolder && (
+                  <code dir="ltr" className="block wrap-anywhere">
+                    {gateFolder}
+                  </code>
+                )}
               </p>
+              {unsupportedGate && (
+                <p role="status" className="text-xs text-destructive">
+                  <T>
+                    This host does not support gate scripts. Choose another host or clear the script
+                    to save.
+                  </T>
+                </p>
+              )}
             </div>
           ) : null}
 
@@ -1951,6 +2148,7 @@ function ScheduledTaskEditorForm({
           size="sm"
           disabled={
             !canOperate ||
+            saveBlocked ||
             saving ||
             editingTaskMissing ||
             !connected ||

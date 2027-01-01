@@ -129,6 +129,7 @@ import { type ThreadFindMatch } from "./threadFind";
 import { useThreadFindNavigation } from "./useThreadFindNavigation";
 import { TooltipProvider, TooltipScrollDismissArea } from "../ui/tooltip";
 import { WorktreeSetupCard } from "./WorktreeSetupCard";
+import { ConversationRecovery } from "./ConversationRecovery";
 import { useOpenPrLink } from "~/lib/openPullRequestLink";
 import { useMediaQuery } from "~/hooks/useMediaQuery";
 import { cn } from "~/lib/utils";
@@ -298,6 +299,8 @@ interface MessagesTimelineProps {
   onCancelWorktreeSetup?: () => void;
   retryableWorkspacePreparationRunIds?: ReadonlySet<RunId>;
   onRetryWorkspacePreparation?: (runId: RunId) => void;
+  /** Continues the interrupted latest run. Leave it out while the thread can't resume. */
+  onResumeThread?: (() => void) | undefined;
   onWorktreeSetupWorkLocally?: () => void;
   onOpenWorktreeSetupTerminal?: (terminalId: string) => void;
   isPreparingWorktree?: boolean;
@@ -448,6 +451,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   onCancelWorktreeSetup,
   retryableWorkspacePreparationRunIds = EMPTY_RUN_IDS,
   onRetryWorkspacePreparation,
+  onResumeThread,
   onWorktreeSetupWorkLocally,
   onOpenWorktreeSetupTerminal,
   isPreparingWorktree = false,
@@ -1896,6 +1900,24 @@ const ConversationTimeline = memo(function ConversationTimeline({
             />
           ))
       : null;
+  // A failed workspace preparation has its own Retry on the same row.
+  const resumableRunId =
+    onResumeThread &&
+    !isWorking &&
+    latestRun?.status === "interrupted" &&
+    !retryableWorkspacePreparationRunIds.has(latestRun.runId)
+      ? latestRun.runId
+      : null;
+  const resumeRowId =
+    resumableRunId === null
+      ? undefined
+      : rows.findLast(
+          (row) =>
+            row.kind === "event" &&
+            row.projectedItem.visibility === "local" &&
+            row.projectedItem.item.type === "run_interrupt_result" &&
+            row.projectedItem.item.runId === resumableRunId,
+        )?.id;
   const renderItem = ({ item }: { item: MessagesTimelineRow }) => (
     <TimelineRowCtx value={sharedState}>
       {gapControls(item.id)}
@@ -1919,6 +1941,9 @@ const ConversationTimeline = memo(function ConversationTimeline({
           </AudioPreviewUnmountContext>
         </div>
       </div>
+      {onResumeThread && item.id === resumeRowId ? (
+        <ConversationRecovery onResume={onResumeThread} />
+      ) : null}
     </TimelineRowCtx>
   );
   const listExtraData = {
@@ -1927,6 +1952,8 @@ const ConversationTimeline = memo(function ConversationTimeline({
     sharedState,
     gapRowsKey,
     sinceRowId: lineRow?.rowId,
+    resumeRowId,
+    onResumeThread,
     gapLoading: gapSeamsByRow.size > 0 && historyLoading,
   };
   const timelineListFooter = (
@@ -2508,6 +2535,7 @@ function TurnFoldTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "turn-
             agents={row.agents}
             label={error ? `${row.label} · ${error}` : row.label}
             dataSlot="turn-fold"
+            empty={row.empty}
           />
           {row.stats ? <TurnFoldStats stats={row.stats} /> : null}
         </div>
@@ -2529,6 +2557,22 @@ function AttemptFoldTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "at
   );
   const reasonId = useId();
   const Chevron = row.expanded ? ChevronDownIcon : ChevronRightIcon;
+
+  if (row.empty) {
+    return (
+      <div className="border-b border-border/60 pb-1 pe-0.5">
+        <div
+          data-superseded-attempt-id={row.attemptId}
+          className="flex flex-wrap items-center gap-x-2.5 p-1 text-sm leading-relaxed text-muted-foreground"
+        >
+          <span className="min-w-0 wrap-anywhere">{row.label}</span>
+          <span className="min-w-0 wrap-anywhere text-xs">
+            <T>Cut off by a steer</T>
+          </span>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="border-b border-border/60 pb-1 pe-0.5">

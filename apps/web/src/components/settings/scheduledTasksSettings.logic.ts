@@ -1,3 +1,6 @@
+// apps/web/src/components/settings/scheduledTasksSettings.logic.ts
+// map scheduled tasks to editable drafts and display labels
+
 import type { ProviderInstanceEntry } from "../../providerInstances";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -130,7 +133,8 @@ export interface DraftState {
   readonly startFromOrigin: boolean;
   readonly existingWorktreePath: string;
   readonly modelSelection: ModelSelection | null;
-  readonly runtimeMode: RuntimeMode;
+  /** Null follows the destination's new-thread default until a mode is chosen. */
+  readonly runtimeMode: RuntimeMode | null;
   readonly interactionMode: ProviderInteractionMode;
   readonly gateScript: string;
 }
@@ -227,7 +231,7 @@ export function taskToDraft(task: ScheduledTask): DraftState {
     sendMode: task.sendMode,
     ...workspaceDraft(task.workspaceStrategy),
     modelSelection: task.modelSelection,
-    runtimeMode: task.runtimeMode,
+    runtimeMode: task.threadId ? null : task.runtimeMode,
     interactionMode: task.interactionMode,
     gateScript: task.gateScript ?? "",
   };

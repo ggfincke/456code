@@ -9,12 +9,15 @@ import type { EnvironmentId, ProjectId } from "@456code/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@456code/contracts/environment";
 import { type HistoryState, useRouter, useRouterState } from "@tanstack/react-router";
 import * as Atom from "effect/reactivity/Atom";
+import { useGT } from "gt-react";
 import { useEffect, useEffectEvent, useLayoutEffect } from "react";
 import { useShallow } from "zustand/react/shallow";
 
 import { isCommandPaletteOpen } from "../commandPaletteBus";
-import { moveDiffOutOfPanel } from "../rightPanelStore";
+import { moveDiffOutOfPanel, moveFileOutOfPanel, type RightPanelSurface } from "../rightPanelStore";
 import { type DraftId, useComposerDraftStore } from "../composerDraftStore";
+import { getAppModalReturnState, middleHistory } from "../components/sidebar/mainAppLocation";
+import { toastManager } from "../components/ui/toast";
 import { resolveThreadLastVisitedAt, resolveThreadStatusPill } from "../components/Sidebar.logic";
 import { TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR } from "../components/chat/composerFocusRedirect";
 import type { IssuesSearch } from "../components/issue/IssuesPage";
@@ -39,13 +42,21 @@ import {
   type ThreadRouteTarget,
 } from "../threadRoutes";
 import { useUiStateStore } from "../uiStateStore";
+import { middleResourceThreadRef } from "./middle-resource-owner";
 import {
   describeMiddleTab,
   findMiddleTab,
   forgetMiddleTabs,
+  keepMiddleResource,
+  middleOwnerOf,
+  middleResourceOf,
+  type MiddleResource,
+  type MiddleResourceOwner,
+  type MiddleToolTarget,
   type MiddleTab,
   middleTabAfterClosing,
   middleTabKey,
+  middleTabsFull,
   type MiddleTabLook,
   type MiddleTabProvider,
   type MiddleTabStatus,
@@ -58,35 +69,103 @@ import {
 } from "./middle-tabs";
 import { sidebarStatusKindForPill } from "./SidebarStatusIcon";
 
-declare module "@tanstack/react-router" {
-  interface HistoryState {
-    middleDiff?: true;
-  }
+function withResource(
+  target: MiddleTabTarget | null,
+  state: HistoryState,
+  draft: { environmentId: EnvironmentId; projectId: ProjectId } | null,
+): MiddleTabTarget | null {
+  if (target?.kind !== "thread" && target?.kind !== "draft") return target;
+  const { middleTool, middleDiff } = middleHistory(state);
+  if (middleTool && middleTabKey(middleOwnerOf(middleTool)) !== middleTabKey(target)) return target;
+  const resource = middleTool?.resource ?? (middleDiff ? { kind: "diff" as const } : null);
+  if (!resource) return target;
+  if (target.kind === "thread") return { ...target, resource };
+  if (
+    !draft ||
+    (middleTool &&
+      (middleTool.kind !== "draft" ||
+        draft.environmentId !== middleTool.environmentId ||
+        draft.projectId !== middleTool.projectId))
+  )
+    return target;
+  return {
+    kind: "draft",
+    draftId: target.draftId,
+    environmentId: draft.environmentId,
+    projectId: draft.projectId,
+    resource,
+  };
 }
 
-function withDiff(target: MiddleTabTarget | null, diff: boolean): MiddleTabTarget | null {
-  return diff && (target?.kind === "thread" || target?.kind === "draft")
-    ? { ...target, diff: true }
-    : target;
+/** Carry only the draft's own selection through its server redirect. */
+export function middleHistoryForPromotion(
+  state: HistoryState,
+  draftId: DraftId,
+  ref: ScopedThreadRef,
+): HistoryState {
+  const selection = middleHistory(state);
+  const tool = selection.middleTool;
+  if (!tool) return selection;
+  if (tool.kind !== "draft" || tool.draftId !== draftId || tool.environmentId !== ref.environmentId)
+    return {};
+  return { ...selection, middleTool: { ...threadTabTarget(ref), resource: tool.resource } };
 }
 
 export function useMiddleDiff(input: {
   thread: ScopedThreadRef | null;
   requested: boolean;
+  file?: Extract<RightPanelSurface, { kind: "file" }> | null;
   beside: boolean;
 }) {
-  const { thread, requested, beside } = input;
-  const router = useRouter();
+  const { thread, requested, beside, file } = input;
   const mobile = useIsMobile();
-  const active = useRouterState({ select: (state) => state.location.state.middleDiff === true });
-  const { closeActive } = useMiddleTabActions();
+  const { target, modalOpen, draftThreadId } = useRouteTarget();
+  const enabled = thread !== null && !mobile;
+  const tool =
+    enabled &&
+    target &&
+    "resource" in target &&
+    target.environmentId === thread.environmentId &&
+    (target.kind === "draft" ? draftThreadId : target.threadId) === thread.threadId
+      ? target
+      : null;
+  const active = tool?.resource.kind === "diff";
+  const { closeActive, openResource } = useMiddleTabActions();
+  const openFile = useEffectEvent((ref: ScopedThreadRef, surface: NonNullable<typeof file>) => {
+    const { relativePath, revealLine, revealRequestId } = surface;
+    void openResource(
+      ref,
+      { kind: "file", relativePath, revealLine: revealLine ?? null, revealRequestId },
+      surface.tabMode === "preview" ? "preview" : "keep",
+    );
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- consume pending panel links from search, markdown and restored sessions before paint
+  useLayoutEffect(() => {
+    if (
+      !thread ||
+      !file ||
+      file.attachment ||
+      file.folderTrail !== undefined ||
+      mobile ||
+      modalOpen
+    )
+      return;
+    if (moveFileOutOfPanel(thread, file, beside)) openFile(thread, file);
+  }, [thread, file, beside, mobile, modalOpen]);
+  const open = useEffectEvent((ref: ScopedThreadRef) => void openResource(ref, { kind: "diff" }));
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- route panel requests from shortcuts, tool links & restored tabs into the window's history before paint
   useLayoutEffect(() => {
-    if (!thread || !requested || mobile || !moveDiffOutOfPanel(thread, beside)) return;
-    if (!active) void router.navigate({ to: ".", search: true, state: { middleDiff: true } });
-  }, [thread, requested, mobile, beside, active, router]);
-  const enabled = thread !== null && !mobile;
-  return { enabled, active: enabled && active, close: closeActive };
+    if (!thread || !requested || mobile || modalOpen || !moveDiffOutOfPanel(thread, beside)) return;
+    if (!active) open(thread);
+  }, [thread, requested, mobile, modalOpen, beside, active]);
+  return {
+    enabled,
+    active,
+    resource: tool?.resource ?? null,
+    key: tool ? middleTabKey(tool) : null,
+    close: closeActive,
+    openResource,
+  };
 }
 
 type RouteMatches = ReadonlyArray<{
@@ -144,36 +223,58 @@ function pageTabTarget(matches: RouteMatches): MiddleTabTarget | null {
   return null;
 }
 
-/** A sent draft's address leads to its thread until the router follows. */
-function followPromotion(target: MiddleTabTarget | null): MiddleTabTarget | null {
-  if (target?.kind !== "draft") return target;
-  const promoted = useComposerDraftStore.getState().getPromotedDraftRedirect(target.draftId);
-  return promoted === null ? target : threadTabTarget(promoted);
-}
-
-function readRouteTarget(matches: RouteMatches): MiddleTabTarget | null {
+function readRouteTarget(matches: RouteMatches, state: HistoryState): MiddleTabTarget | null {
   const thread = resolveThreadRouteTarget(
     (matches.at(-1)?.params ?? {}) as Parameters<typeof resolveThreadRouteTarget>[0],
   );
-  return followPromotion(thread === null ? pageTabTarget(matches) : tabTargetOfThread(thread));
+  if (thread?.kind !== "draft")
+    return withResource(
+      thread === null ? pageTabTarget(matches) : tabTargetOfThread(thread),
+      state,
+      null,
+    );
+  const store = useComposerDraftStore.getState();
+  const ref = store.getPromotedDraftRedirect(thread.draftId);
+  return ref
+    ? withResource(
+        threadTabTarget(ref),
+        middleHistoryForPromotion(state, thread.draftId, ref),
+        null,
+      )
+    : withResource(thread, state, store.getDraftSession(thread.draftId));
 }
 
 /** What the window shows. Settings & Usage over a thread leave the thread's tab the active one. */
-function useRouteTarget(): MiddleTabTarget | null {
+function useRouteTarget() {
   const { shownTarget, modalOpen } = useShownThreadRouteTarget();
-  const diff = useRouterState({ select: (state) => state.location.state.middleDiff === true });
+  const locationState = useRouterState({ select: (state) => state.location.state });
+  const state = modalOpen ? getAppModalReturnState() : locationState;
   // as text, so a route update that changes nothing here doesn't render
   const page = useRouterState({ select: ({ matches }) => JSON.stringify(pageTabTarget(matches)) });
   const redirect = useComposerDraftStore((store) =>
     shownTarget?.kind === "draft" ? store.getPromotedDraftRedirect(shownTarget.draftId) : null,
   );
-  if (shownTarget !== null) {
-    return withDiff(
-      redirect === null ? tabTargetOfThread(shownTarget) : threadTabTarget(redirect),
-      diff,
-    );
-  }
-  return modalOpen ? null : withDiff(JSON.parse(page) as MiddleTabTarget | null, diff);
+  const draft = useComposerDraftStore((store) =>
+    shownTarget?.kind === "draft" ? store.getDraftSession(shownTarget.draftId) : null,
+  );
+  const target =
+    shownTarget?.kind === "draft" && redirect
+      ? withResource(
+          threadTabTarget(redirect),
+          middleHistoryForPromotion(state, shownTarget.draftId, redirect),
+          null,
+        )
+      : shownTarget
+        ? withResource(tabTargetOfThread(shownTarget), state, draft)
+        : modalOpen
+          ? null
+          : (JSON.parse(page) as MiddleTabTarget | null);
+  return {
+    target,
+    modalOpen,
+    draftThreadId: draft?.threadId,
+    preview: state.middlePreview === true,
+  };
 }
 
 interface ThreadFacts {
@@ -293,12 +394,17 @@ const concealedThreadsAtom = Atom.family((keys: string) => {
   }).pipe(Atom.withLabel("middle-tab-concealed"));
 });
 
-/** The thread a tab would show, which a draft has too. */
-function threadRefOf(target: MiddleTabTarget): ScopedThreadRef | null {
-  if (target.kind === "thread") return target;
+function resourceOwner(target: MiddleTabTarget): MiddleResourceOwner | null {
+  if (target.kind === "thread") return middleOwnerOf(target) as MiddleResourceOwner;
   if (target.kind !== "draft") return null;
   const draft = useComposerDraftStore.getState().getDraftSession(target.draftId);
-  return draft === null ? null : { environmentId: draft.environmentId, threadId: draft.threadId };
+  if (!draft) return null;
+  return {
+    kind: "draft",
+    draftId: target.draftId,
+    environmentId: draft.environmentId,
+    projectId: draft.projectId,
+  };
 }
 
 /** An unsent draft is on no list, so only its hidden twin (mid-send) conceals it. */
@@ -307,7 +413,7 @@ function isConcealed(
   concealed: ReadonlySet<string>,
   hidden: ReadonlySet<string>,
 ): boolean {
-  const ref = threadRefOf(tab.target);
+  const ref = middleResourceThreadRef(tab.target);
   if (ref === null) return false;
   if (tab.target.kind === "thread") return concealed.has(scopedThreadKey(ref));
   return hidden.has(threadKey(ref));
@@ -351,26 +457,34 @@ function useThreadLooks(tabs: ReadonlyArray<MiddleTab>) {
   const localVisits = useUiStateStore(
     useShallow((state) => keys.map((key) => state.threadLastVisitedAtById[key])),
   );
-  return facts.flatMap(({ shell, lastVisitedAt, provider }, index) => {
+  return tabs.flatMap((tab) => {
+    if (tab.target.kind !== "thread") return [];
+    const index = keys.indexOf(scopedThreadKey(tab.target));
+    const { shell, lastVisitedAt, provider } = facts[index] ?? NO_FACTS;
     if (shell === null) return [];
     const visitedAt = resolveThreadLastVisitedAt(lastVisitedAt, localVisits[index]);
     const look: MiddleTabLook = {
       title: shell.title,
+      environmentId: shell.environmentId,
+      projectId: shell.projectId,
+      checkout: shell.worktreePath ?? shell.branch,
       status: threadStatus(shell, visitedAt),
       ...(provider === null ? {} : { provider }),
     };
-    return [
-      { key: `thread:${keys[index]}`, look },
-      { key: `diff:thread:${keys[index]}`, look: { title: shell.title } },
-    ];
+    return [{ key: tab.key, look }];
   });
 }
 
 function useDraftLooks(tabs: ReadonlyArray<MiddleTab>) {
-  const draftIds = tabs.flatMap((tab) => (tab.target.kind === "draft" ? [tab.target.draftId] : []));
+  const draftTabs = tabs.flatMap(({ key, target }) =>
+    target.kind === "draft" ? [{ key, draftId: target.draftId }] : [],
+  );
+  const sessions = useComposerDraftStore(
+    useShallow((store) => draftTabs.map(({ draftId }) => store.getDraftSession(draftId))),
+  );
   const providerKeys = useComposerDraftStore(
     useShallow((store) =>
-      draftIds.map((draftId) => {
+      draftTabs.map(({ draftId }) => {
         const draft = store.getDraftSession(draftId);
         const instanceId = store.getComposerDraft(draftId)?.activeProvider;
         return draft === null || !instanceId
@@ -380,15 +494,23 @@ function useDraftLooks(tabs: ReadonlyArray<MiddleTab>) {
     ),
   );
   const providers = useAtomValue(draftProvidersAtom(JSON.stringify(providerKeys)));
-  return draftIds.flatMap((draftId, index) => {
+  return draftTabs.flatMap(({ key }, index) => {
+    const draft = sessions[index];
+    if (!draft) return [];
     const provider = providers[index];
-    return provider ? [{ key: middleTabKey({ kind: "draft", draftId }), look: { provider } }] : [];
+    const look: MiddleTabLook = {
+      environmentId: draft.environmentId,
+      projectId: draft.projectId,
+      checkout: draft.worktreePath ?? draft.branch,
+      provider: provider ?? undefined,
+    };
+    return [{ key, look }];
   });
 }
 
 /** Mount once per window: follows the route & the lists. Navigates nowhere. */
 export function useMiddleTabsSync(): void {
-  const target = useRouteTarget();
+  const { target, preview } = useRouteTarget();
   const tabs = useMiddleTabsStore((state) => state.tabs);
   const closed = useMiddleTabsStore((state) => state.closed);
   const looks = [...useThreadLooks(tabs), ...useDraftLooks(tabs)];
@@ -396,11 +518,11 @@ export function useMiddleTabsSync(): void {
   const knownThreadKeys = threadKeysOf(known).toSorted();
   const knownFacts = useAtomValue(threadFactsListAtom(JSON.stringify(knownThreadKeys)));
   const goneThreadKeys = knownThreadKeys.flatMap((key, index) =>
-    knownFacts[index]?.gone === true ? [`thread:${key}`, `diff:thread:${key}`] : [],
+    knownFacts[index]?.gone === true ? [key] : [],
   );
-  const draftIds = known.flatMap((tab) =>
-    tab.target.kind === "draft" ? [tab.target.draftId] : [],
-  );
+  const draftIds = [
+    ...new Set(known.flatMap((tab) => (tab.target.kind === "draft" ? [tab.target.draftId] : []))),
+  ];
   const threadTarget = target?.kind === "thread" ? target : null;
   // as text, since typing in any composer updates this store
   const drafts = useComposerDraftStore((store) =>
@@ -409,9 +531,15 @@ export function useMiddleTabsSync(): void {
         const threadRef = store.getPromotedDraftRedirect(id);
         return threadRef === null ? [] : [[id, threadRef]];
       }),
-      gone: draftIds.filter(
-        (id) => store.getPromotedDraftRedirect(id) === null && store.getDraftSession(id) === null,
-      ),
+      gone: known.flatMap(({ target, key }) => {
+        if (target.kind !== "draft" || store.getPromotedDraftRedirect(target.draftId)) return [];
+        const draft = store.getDraftSession(target.draftId);
+        return !draft ||
+          ("resource" in target &&
+            (draft.environmentId !== target.environmentId || draft.projectId !== target.projectId))
+          ? [key]
+          : [];
+      }),
       // reached from the sidebar mid-send, the thread still has its draft
       behindThread: threadTarget === null ? null : store.getDraftIdByRef(threadTarget),
     }),
@@ -422,7 +550,7 @@ export function useMiddleTabsSync(): void {
     const store = useMiddleTabsStore.getState();
     const { sent, gone, behindThread } = JSON.parse(drafts) as {
       sent: ReadonlyArray<[DraftId, ScopedThreadRef]>;
-      gone: ReadonlyArray<DraftId>;
+      gone: ReadonlyArray<string>;
       behindThread: DraftId | null;
     };
     const { target, goneThreadKeys, looks } = JSON.parse(input) as {
@@ -435,14 +563,8 @@ export function useMiddleTabsSync(): void {
     if (target?.kind === "thread" && behindThread !== null) {
       next = promoteMiddleTab(next, behindThread, target);
     }
-    if (target !== null) next = openMiddleTab(next, target);
-    const goneKeys = [
-      ...goneThreadKeys,
-      ...gone.flatMap((draftId) => [
-        middleTabKey({ kind: "draft", draftId }),
-        middleTabKey({ kind: "draft", draftId, diff: true }),
-      ]),
-    ];
+    if (target !== null) next = openMiddleTab(next, target, preview ? "preview" : "keep");
+    const goneKeys = [...gone, ...knownKeysForThread(next, new Set(goneThreadKeys))];
     // the open one stays until the route leaves it, which its own page decides
     const activeKey = target === null ? null : middleTabKey(target);
     if (goneKeys.length > 0) {
@@ -450,19 +572,24 @@ export function useMiddleTabsSync(): void {
     }
     for (const { key, look } of looks) next = describeMiddleTab(next, key, look);
     if (next !== store) useMiddleTabsStore.setState(next);
-  }, [drafts, input]);
+  }, [drafts, input, preview]);
+}
+
+function knownKeysForThread(state: MiddleTabsState, refs: ReadonlySet<string>) {
+  if (!refs.size) return [];
+  return [...state.tabs, ...state.closed.map(({ tab }) => tab)].flatMap(({ key, target }) =>
+    target.kind === "thread" && refs.has(scopedThreadKey(target)) ? [key] : [],
+  );
 }
 
 /** Closes, reopens & switches tabs without reading any thread, for shortcuts & the palette. */
 export function useMiddleTabActions() {
   const router = useRouter();
+  const gt = useGT();
   const readActive = () =>
     findMiddleTab(
       useMiddleTabsStore.getState().tabs,
-      withDiff(
-        readRouteTarget(router.state.matches),
-        router.state.location.state.middleDiff === true,
-      ),
+      readRouteTarget(router.state.matches, router.state.location.state),
     );
 
   const go = (
@@ -471,9 +598,11 @@ export function useMiddleTabActions() {
   ): Promise<void> => {
     const onPage = (pathname: string) => router.state.location.pathname === pathname;
     const state =
-      target && "diff" in target && target.diff
-        ? { ...options.state, middleDiff: true as const }
-        : (options.state ?? {});
+      target && "resource" in target
+        ? { ...options.state, middleTool: target }
+        : target && "diff" in target && target.diff
+          ? { ...options.state, middleDiff: true as const }
+          : (options.state ?? {});
     switch (target?.kind) {
       case undefined:
         return router.navigate({ to: "/", ...options });
@@ -549,21 +678,69 @@ export function useMiddleTabActions() {
 
   /** Leaves the active tab first, so a page that refuses to be left keeps its tab. */
   const closeTabs = async (keys: ReadonlySet<string>, stayOn?: string): Promise<void> => {
+    if (useMiddleTabsStore.getState().tabs.some((tab) => keys.has(tab.key) && tab.dirty)) {
+      toastManager.add({
+        type: "warning",
+        title: gt`Finish your edits or comments before closing their tabs`,
+      });
+    }
     const active = readActive();
-    if (active !== null && keys.has(active.key)) {
+    if (active !== null && keys.has(active.key) && !active.dirty) {
       const shown = readShownTabs();
       const next =
         stayOn === undefined
           ? middleTabAfterClosing(shown, active.key)
           : (shown.find((tab) => tab.key === stayOn) ?? null);
-      await go(next?.target ?? null, { replace: true });
+      const owner =
+        stayOn === undefined && middleResourceOf(active.target)
+          ? middleOwnerOf(active.target)
+          : null;
+      await go(owner ?? next?.target ?? null, {
+        replace: true,
+        state: next?.preview ? { middlePreview: true } : {},
+      });
       if (readActive()?.key === active.key) return;
     }
     useMiddleTabsStore.getState().close(keys);
   };
 
   return {
-    select: (tab: MiddleTab) => void go(tab.target, { replace: false }),
+    select: (tab: MiddleTab) =>
+      void go(tab.target, { replace: false, state: tab.preview ? { middlePreview: true } : {} }),
+    openResource: async (
+      ref: ScopedThreadRef,
+      resource: MiddleResource,
+      mode?: "preview" | "keep",
+    ) => {
+      const current = readRouteTarget(router.state.matches, router.state.location.state);
+      if (!current) return;
+      const actual = middleResourceThreadRef(current);
+      if (!actual || actual.environmentId !== ref.environmentId || actual.threadId !== ref.threadId)
+        return;
+      const owner = resourceOwner(current);
+      if (!owner) return;
+      const target: MiddleToolTarget = { ...owner, resource };
+      const { tabs } = useMiddleTabsStore.getState();
+      const existing = findMiddleTab(tabs, target);
+      if (!existing && middleTabsFull(tabs)) {
+        toastManager.add({
+          type: "warning",
+          title: gt`Finish an edit or comment to make room for another tab`,
+        });
+        return;
+      }
+      const preview =
+        resource.kind === "file" && mode !== "keep" && (!existing || existing.preview);
+      const active = readActive();
+      if (!preview && existing?.preview) keepMiddleResource(existing.key);
+      await router.navigate({
+        to: ".",
+        search: true,
+        replace: !!active?.preview && (!!preview || active.key === existing?.key),
+        state: { middleTool: target, ...(preview ? { middlePreview: true } : {}) },
+      });
+    },
+    keep: keepMiddleResource,
     close: (key: string) => closeTabs(new Set([key])),
     /** Does nothing where the page has no tab, such as Settings. */
     closeActive: async (): Promise<void> => {
@@ -582,10 +759,8 @@ export function useMiddleTabActions() {
     /** Null when no closed tab can come back. Its time says if another closed view is newer. */
     readNewestClosed: () =>
       withoutConcealed(useMiddleTabsStore.getState().closed, (entry) => entry.tab)[0] ?? null,
-    reopen: (tab: MiddleTab, state: HistoryState): Promise<void> => {
-      useMiddleTabsStore.getState().restore(tab.key);
-      return go(tab.target, { replace: false, state });
-    },
+    reopen: (tab: MiddleTab, state: HistoryState): Promise<void> =>
+      go(tab.target, { replace: false, state }),
   };
 }
 
@@ -623,23 +798,28 @@ export function useMiddleTabCloseKey(): void {
 /** The tabs the bar draws, in order. */
 export function useMiddleTabs(): {
   readonly tabs: ReadonlyArray<MiddleTab>;
+  readonly closed: ReadonlyArray<MiddleTab>;
   readonly activeKey: string | null;
 } {
-  const target = useRouteTarget();
+  const { target } = useRouteTarget();
   const tabs = useMiddleTabsStore((state) => state.tabs);
-  const concealed = useAtomValue(concealedThreadsAtom(sortedJson(threadKeysOf(tabs))));
+  const closed = useMiddleTabsStore((state) => state.closed).map(({ tab }) => tab);
+  const concealed = useAtomValue(
+    concealedThreadsAtom(sortedJson(threadKeysOf([...tabs, ...closed]))),
+  );
   const hidden = useAtomValue(environmentThreadShells.hiddenThreadKeysAtom);
   const activeKey = findMiddleTab(tabs, target)?.key ?? null;
   return {
     tabs: tabs.filter((tab) => tab.key === activeKey || !isConcealed(tab, concealed, hidden)),
+    closed: closed.filter((tab) => !isConcealed(tab, concealed, hidden)),
     activeKey,
   };
 }
 
 /** For a page that finds its own thread missing, once it has left it. */
 export const forgetThreadTab = (ref: ScopedThreadRef): void => {
-  const key = middleTabKey(threadTabTarget(ref));
-  useMiddleTabsStore.getState().forget(new Set([key, `diff:${key}`]));
+  const state = useMiddleTabsStore.getState();
+  state.forget(new Set(knownKeysForThread(state, new Set([scopedThreadKey(ref)]))));
 };
 
 /** For the pull request & issue pages, whose tabs read nothing themselves. */

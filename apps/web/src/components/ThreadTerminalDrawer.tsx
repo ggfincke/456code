@@ -1,3 +1,5 @@
+// apps/web/src/components/ThreadTerminalDrawer.tsx
+// presents a thread's terminal sessions and split panes
 import { thrownErrorMessage } from "@456code/client-runtime/errors";
 import { contextMenuSourceOf } from "../contextMenuSource";
 import { workspaceAreaProps } from "../lib/workspaceFocus";
@@ -16,6 +18,8 @@ import {
   type TerminalSessionState,
 } from "@456code/client-runtime/state/terminal";
 import {
+  ArrowUpToLine,
+  PanelBottom,
   Plus,
   Square,
   SquareSplitHorizontal,
@@ -51,7 +55,7 @@ import {
 } from "react";
 import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
 import { Button } from "~/components/ui/button";
-import { PanelTabCloseButton } from "~/components/ui/panel-tab-close-button";
+import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
 import { stackedThreadToast, toastManager } from "~/components/ui/toast";
 import { readTextFromClipboard, writeTextToClipboard } from "~/hooks/useCopyToClipboard";
 import { cn } from "~/lib/utils";
@@ -1477,8 +1481,10 @@ function TerminalSessionViewport({
   );
 }
 
-interface ThreadTerminalDrawerProps {
-  mode?: "drawer" | "panel";
+export interface ThreadTerminalDrawerProps {
+  mode?: "drawer" | "panel" | "center";
+  onMoveToCenter?: ((terminalId: string) => void) | undefined;
+  onReturnToDrawer?: (() => void) | undefined;
   threadRef: ScopedThreadRef;
   threadId: ThreadId;
   cwd: string;
@@ -1712,8 +1718,8 @@ function TerminalSidebarGroup({
           const terminalLabel = terminalLabelById.get(terminalId) ?? gt`Terminal`;
           const closeTerminalLabel =
             isActive && closeShortcutLabel
-              ? gt`Close ${{ terminal: terminalLabel }} (${{ shortcut: closeShortcutLabel }})`
-              : gt`Close ${{ terminal: terminalLabel }}`;
+              ? gt`Terminate ${{ terminal: terminalLabel }} (${{ shortcut: closeShortcutLabel }})`
+              : gt`Terminate ${{ terminal: terminalLabel }}`;
           return (
             <div
               key={terminalId}
@@ -1728,14 +1734,34 @@ function TerminalSidebarGroup({
               )}
             >
               {canOperateTerminal ? (
-                <PanelTabCloseButton
-                  active={isActive}
+                <SharedTooltipTrigger
                   label={closeTerminalLabel}
-                  onClick={() => onCloseTerminal(terminalId)}
-                  tooltip={closeTerminalLabel}
+                  render={
+                    <Button
+                      variant="ghost-destructive"
+                      size="icon-tiny"
+                      className={cn(
+                        "group/terminate",
+                        !isActive && "pointer-coarse:pointer-events-none",
+                      )}
+                      aria-label={closeTerminalLabel}
+                      onClick={() => onCloseTerminal(terminalId)}
+                    />
+                  }
                 >
-                  <TerminalSquare className="size-3 shrink-0" />
-                </PanelTabCloseButton>
+                  <TerminalSquare
+                    className={cn(
+                      "size-3 group-hover/tab:hidden group-focus-visible/terminate:hidden",
+                      isActive && "pointer-coarse:hidden",
+                    )}
+                  />
+                  <Trash2
+                    className={cn(
+                      "hidden size-3 group-hover/tab:block group-focus-visible/terminate:block",
+                      isActive && "pointer-coarse:block",
+                    )}
+                  />
+                </SharedTooltipTrigger>
               ) : (
                 <TerminalSquare className="size-3 shrink-0" />
               )}
@@ -1757,6 +1783,8 @@ function TerminalSidebarGroup({
 
 export default function ThreadTerminalDrawer({
   mode = "drawer",
+  onMoveToCenter,
+  onReturnToDrawer,
   threadRef,
   threadId,
   cwd,
@@ -1791,7 +1819,9 @@ export default function ThreadTerminalDrawer({
   const messages = useMessages();
   const canOperateTerminal = useEnvironmentScope(threadRef.environmentId, AuthTerminalOperateScope);
   const terminalArea = workspaceAreaProps("terminal", 5, gt`Terminal`);
-  const isPanel = mode === "panel";
+  const isDrawer = mode === "drawer";
+  // a centered drawer still owns its shortcuts, sessions & focus targets
+  const terminalOwner = mode === "panel" ? "right-panel" : "drawer";
   const [advancedTypography] = useLocalStorage(
     TYPOGRAPHY_ADVANCED_STORAGE_KEY,
     false,
@@ -1958,16 +1988,31 @@ export default function ThreadTerminalDrawer({
   const newTerminalActionLabel = newShortcutLabel
     ? gt`New Terminal (${{ shortcut: newShortcutLabel }})`
     : gt`New Terminal`;
-  const closeTerminalActionLabel = closeShortcutLabel
-    ? gt`Close Terminal (${{ shortcut: closeShortcutLabel }})`
-    : gt`Close Terminal`;
-  const hideTerminalButton = onHideTerminal && (
+  const terminateShortcut = mode === "center" ? undefined : closeShortcutLabel;
+  const closeTerminalActionLabel = terminateShortcut
+    ? gt`Terminate terminal (${{ shortcut: terminateShortcut }})`
+    : gt`Terminate terminal`;
+  const presentationButtonClass = hasTerminalSidebar
+    ? "inline-flex h-full items-center border-l border-border/70 px-1 text-foreground/90 transition-colors hover:bg-accent/70"
+    : "p-1 text-foreground/90 transition-colors hover:bg-accent";
+  const moveTerminal =
+    mode === "center"
+      ? onReturnToDrawer
+      : isDrawer && onMoveToCenter && resolvedActiveTerminalId
+        ? () => onMoveToCenter(resolvedActiveTerminalId)
+        : undefined;
+  const moveTerminalButton = moveTerminal && (
     <TerminalActionButton
-      className={
-        hasTerminalSidebar
-          ? "inline-flex h-full items-center border-l border-border/70 px-1 text-foreground/90 transition-colors hover:bg-accent/70"
-          : "p-1 text-foreground/90 transition-colors hover:bg-accent"
-      }
+      className={presentationButtonClass}
+      onClick={moveTerminal}
+      label={isDrawer ? gt`Move terminal to center` : gt`Return terminal to drawer`}
+    >
+      {isDrawer ? <ArrowUpToLine className="size-3.25" /> : <PanelBottom className="size-3.25" />}
+    </TerminalActionButton>
+  );
+  const hideTerminalButton = isDrawer && onHideTerminal && (
+    <TerminalActionButton
+      className={presentationButtonClass}
       onClick={onHideTerminal}
       label={
         toggleShortcutLabel
@@ -2072,12 +2117,12 @@ export default function ThreadTerminalDrawer({
   );
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- measures the drawer before visible paint and observes window and chat column resizes while visible
   useLayoutEffect(() => {
-    if (!visible) {
+    if (!visible || !isDrawer) {
       return;
     }
     // The column and window may have resized while the drawer was hidden and
     // not listening, so measure before the first visible paint.
-    const column = isPanel ? null : chatColumnOf(drawerRef.current);
+    const column = chatColumnOf(drawerRef.current);
     const onWindowResize = () => updateDrawerLayout(column, "window");
     onWindowResize();
     const header = column?.querySelector<HTMLElement>("[data-chat-header]");
@@ -2091,9 +2136,9 @@ export default function ThreadTerminalDrawer({
       stopObserving?.();
       view.removeEventListener("resize", onWindowResize);
     };
-  }, [isPanel, visible, view]);
+  }, [isDrawer, visible, view]);
 
-  const resizeHandle = isPanel ? null : (
+  const resizeHandle = !isDrawer ? null : (
     <div
       className="absolute inset-x-0 top-0 z-20 h-1.5 cursor-row-resize touch-none any-pointer-coarse:h-4"
       onPointerDown={handleResizePointerDown}
@@ -2106,21 +2151,30 @@ export default function ThreadTerminalDrawer({
 
   const drawerClassName = cn(
     "relative flex min-w-0 flex-col overflow-hidden bg-background",
-    isPanel ? "h-full flex-1" : "z-45 shrink-0 border-t border-foreground/17",
+    isDrawer ? "z-45 shrink-0 border-t border-foreground/17" : "h-full min-h-0 flex-1",
   );
+  const drawerStyle = isDrawer
+    ? { height: `var(${DRAG_HEIGHT_PROPERTY}, ${drawerHeight}px)` }
+    : undefined;
 
   if (normalizedTerminalIds.length === 0) {
     return (
       <aside
         ref={drawerRef}
-        {...(!isPanel && visible ? terminalArea : {})}
+        {...(terminalOwner === "drawer" && visible ? terminalArea : {})}
         data-thread-terminal-drawer
-        data-terminal-owner={isPanel ? "right-panel" : "drawer"}
+        data-terminal-owner={terminalOwner}
+        data-terminal-mode={mode}
         className={drawerClassName}
-        style={isPanel ? undefined : { height: `var(${DRAG_HEIGHT_PROPERTY}, ${drawerHeight}px)` }}
+        style={drawerStyle}
       >
         {resizeHandle}
-        {hideTerminalButton && <TerminalToolbarRow>{hideTerminalButton}</TerminalToolbarRow>}
+        {moveTerminalButton || hideTerminalButton ? (
+          <TerminalToolbarRow>
+            {moveTerminalButton}
+            {hideTerminalButton}
+          </TerminalToolbarRow>
+        ) : null}
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-4 py-6 text-center text-sm text-muted-foreground">
           <p>
             <T>No terminal sessions for this thread yet.</T>
@@ -2141,18 +2195,19 @@ export default function ThreadTerminalDrawer({
   return (
     <aside
       ref={drawerRef}
-      {...(!isPanel && visible ? terminalArea : {})}
+      {...(terminalOwner === "drawer" && visible ? terminalArea : {})}
       data-thread-terminal-drawer
-      data-terminal-owner={isPanel ? "right-panel" : "drawer"}
+      data-terminal-owner={terminalOwner}
+      data-terminal-mode={mode}
       className={drawerClassName}
-      style={isPanel ? undefined : { height: `var(${DRAG_HEIGHT_PROPERTY}, ${drawerHeight}px)` }}
+      style={drawerStyle}
     >
       {resizeHandle}
 
       {!hasTerminalSidebar && (
         <TerminalToolbarRow>
           <TerminalActionButton
-            disabled={!canOperateTerminal}
+            disabled={!canOperateTerminal || hasReachedSplitLimit}
             className={`p-1 text-foreground/90 transition-colors ${
               hasReachedSplitLimit
                 ? "cursor-not-allowed opacity-64 hover:bg-transparent"
@@ -2165,7 +2220,7 @@ export default function ThreadTerminalDrawer({
           </TerminalActionButton>
           <div className="h-4 w-px bg-border/80" />
           <TerminalActionButton
-            disabled={!canOperateTerminal}
+            disabled={!canOperateTerminal || hasReachedSplitLimit}
             className={`p-1 text-foreground/90 transition-colors ${
               hasReachedSplitLimit
                 ? "cursor-not-allowed opacity-64 hover:bg-transparent"
@@ -2194,6 +2249,8 @@ export default function ThreadTerminalDrawer({
           >
             <Trash2 className="size-3.25" />
           </TerminalActionButton>
+          {moveTerminalButton && <div className="h-4 w-px bg-border/80" />}
+          {moveTerminalButton}
           {hideTerminalButton && <div className="h-4 w-px bg-border/80" />}
           {hideTerminalButton}
         </TerminalToolbarRow>
@@ -2230,7 +2287,7 @@ export default function ThreadTerminalDrawer({
                 {/* Sits above the taller touch resize handle so its buttons keep their taps. */}
                 <div className="inline-flex h-full items-stretch any-pointer-coarse:relative any-pointer-coarse:z-30">
                   <TerminalActionButton
-                    disabled={!canOperateTerminal}
+                    disabled={!canOperateTerminal || hasReachedSplitLimit}
                     className={`inline-flex h-full items-center px-1 text-foreground/90 transition-colors ${
                       hasReachedSplitLimit
                         ? "cursor-not-allowed opacity-64 hover:bg-transparent"
@@ -2242,7 +2299,7 @@ export default function ThreadTerminalDrawer({
                     <SquareSplitHorizontal className="size-3.25" />
                   </TerminalActionButton>
                   <TerminalActionButton
-                    disabled={!canOperateTerminal}
+                    disabled={!canOperateTerminal || hasReachedSplitLimit}
                     className={`inline-flex h-full items-center border-l border-border/70 px-1 text-foreground/90 transition-colors ${
                       hasReachedSplitLimit
                         ? "cursor-not-allowed opacity-64 hover:bg-transparent"
@@ -2269,6 +2326,7 @@ export default function ThreadTerminalDrawer({
                   >
                     <Trash2 className="size-3.25" />
                   </TerminalActionButton>
+                  {moveTerminalButton}
                   {hideTerminalButton}
                 </div>
               </div>
@@ -2281,7 +2339,7 @@ export default function ThreadTerminalDrawer({
                     activeTerminalId={resolvedActiveTerminalId}
                     showHeader={showGroupHeaders}
                     terminalLabelById={terminalLabelById}
-                    closeShortcutLabel={closeShortcutLabel}
+                    closeShortcutLabel={terminateShortcut}
                     canOperateTerminal={canOperateTerminal}
                     onActiveTerminalChange={onActiveTerminalChange}
                     onCloseTerminal={confirmCloseTerminal}

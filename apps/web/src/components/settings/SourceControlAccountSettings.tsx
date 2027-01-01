@@ -3,7 +3,7 @@ import type { EnvironmentId, ProjectId } from "@456code/contracts/baseSchemas";
 import type { SourceControlProviderAuth } from "@456code/contracts/sourceControl";
 import { scopeProjectRef } from "@456code/client-runtime/environment";
 import { BookMarkedIcon, EyeIcon, EyeOffIcon, PlusIcon, UsersIcon, XIcon } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
 import { T, useGT, Var } from "gt-react";
 
 import { useEnvironmentSettings } from "../../hooks/useSettings";
@@ -28,7 +28,7 @@ import {
   projectRepositoryOn,
   withSavedRuleHosts,
 } from "./SourceControlAccountSettings.logic";
-import { SettingsInertControl, SettingsRow } from "./settingsLayout";
+import { SettingsRow } from "./settingsLayout";
 import {
   readHostCredentialSettings,
   sourceControlClients,
@@ -76,11 +76,9 @@ function RedactedLogin(props: {
   );
 }
 
-/** A login picker; with a `defaultLabel`, its first entry follows whatever the next rule picks. */
 function HostAccountSelect(props: {
-  readonly value: string | undefined;
+  readonly value: string;
   readonly accounts: ReadonlyArray<string>;
-  readonly defaultLabel?: ReactNode;
   readonly revealed: boolean;
   readonly disabled: boolean;
   readonly ariaLabel: string;
@@ -90,28 +88,19 @@ function HostAccountSelect(props: {
   return (
     <div className="w-56 max-w-full">
       <Select
-        value={props.value ?? ACTIVE_ACCOUNT}
+        value={props.value}
         disabled={props.disabled}
         onValueChange={(value) => {
           if (typeof value !== "string") return;
-          props.onChange(value === ACTIVE_ACCOUNT ? null : value);
+          props.onChange(value);
         }}
       >
         <SelectTrigger size="sm" aria-label={props.ariaLabel}>
           <SelectValue>
-            {(value: string) =>
-              value === ACTIVE_ACCOUNT ? (
-                props.defaultLabel
-              ) : (
-                <RedactedLogin revealed={props.revealed} account={value} />
-              )
-            }
+            {(value: string) => <RedactedLogin revealed={props.revealed} account={value} />}
           </SelectValue>
         </SelectTrigger>
         <SelectPopup align="end" alignItemWithTrigger={false}>
-          {props.defaultLabel === undefined ? null : (
-            <SelectItem value={ACTIVE_ACCOUNT}>{props.defaultLabel}</SelectItem>
-          )}
           {props.accounts.map((account, index) => (
             <SelectItem key={account} value={account}>
               <RedactedLogin
@@ -124,23 +113,6 @@ function HostAccountSelect(props: {
         </SelectPopup>
       </Select>
     </div>
-  );
-}
-
-function DefaultAccountLabel(props: {
-  readonly account: string | null;
-  readonly revealed: boolean;
-}) {
-  return (
-    <span className="min-w-0 truncate">
-      {props.account ? (
-        <T>
-          Default (<RedactedLogin revealed={props.revealed} account={props.account} />)
-        </T>
-      ) : (
-        <T>Default</T>
-      )}
-    </span>
   );
 }
 
@@ -279,6 +251,7 @@ export function SourceControlAccountSettings({
     : [];
 
   const save = async (host: string, change: Parameters<typeof nextHostAccountChoices>[2]) => {
+    if (!writable || saving) return;
     setSaving(true);
     const result = await updateSettings({
       environmentId,
@@ -363,7 +336,7 @@ export function SourceControlAccountSettings({
               </div>
               <Switch
                 checked={enabled}
-                disabled={saving}
+                disabled={saving || !writable}
                 aria-label={gt`Use ${{ label }} on ${{ host: group.host }}`}
                 onCheckedChange={(checked) => void save(group.host, { enabled: checked })}
               />
@@ -453,7 +426,7 @@ export function SourceControlAccountSettings({
                 <Button
                   size="xs"
                   variant="outline"
-                  disabled={saving}
+                  disabled={saving || !writable}
                   onClick={() => void save(group.host, { account: null })}
                 >
                   <T>Use active login</T>
@@ -572,7 +545,7 @@ export function SourceControlAccountSettings({
   );
 }
 
-/** A project's own login, in its source control settings, for a forge with account rules. */
+/** Repository rules affect every checkout on the host, so only the host editor can change them. */
 export function ProjectSourceControlAccountRow({
   environmentId,
   projectId,
@@ -597,19 +570,13 @@ export function ProjectSourceControlAccountRow({
   const settings = useEnvironmentSettings(environmentId, (value) =>
     ruled === undefined ? null : readHostCredentialSettings(value, ruled.kind),
   );
-  const updateSettings = useAtomCommand(serverEnvironment.updateSettings, {
-    label: "save repository account",
-  });
-  const [saving, setSaving] = useState(false);
   const [revealed, setRevealed] = useState(false);
-  const writable = useAtomValue(serverEnvironment.updateSettings.permissionAtom(environmentId));
   const target =
     ruled === undefined ? null : projectRepositoryOn(ruled.kind, project?.repositoryIdentity);
   const auth = discovery.data?.sourceControlProviders.find(
     (provider) => provider.kind === ruled?.kind,
   )?.auth;
-  // Until discovery answers nothing is known; after, a host it no longer lists keeps the row so a
-  // saved override can still be cleared.
+  // a saved rule can outlive the login it names
   const group =
     target === null || discovery.data === null
       ? undefined
@@ -622,63 +589,8 @@ export function ProjectSourceControlAccountRow({
   const rule = choice?.repositories?.[target.repository];
   if (group.selectable.length < 2 && rule === undefined) return null;
   const stale = rule !== undefined && !group.selectable.includes(rule);
-  const owner = target.repository.split("/")[0]!;
-  const save = async (account: string | null) => {
-    setSaving(true);
-    await updateSettings({
-      environmentId,
-      input: {
-        patch: {
-          sourceControlHosts: {
-            [ruled.kind]: {
-              hosts: nextHostAccountChoices(settings.hosts, target.host, {
-                repositories: nextAccountRules(choice?.repositories, target.repository, account),
-              }),
-            },
-          },
-        },
-      },
-    });
-    setSaving(false);
-  };
+  const account = effectiveHostAccount(group, choice, target.repository);
   const label = ruled.label;
-  const picker = (
-    <div className="flex items-center gap-1">
-      <Button
-        size="icon-xs"
-        variant="ghost-muted"
-        onClick={() => setRevealed((current) => !current)}
-        aria-label={revealed ? gt`Hide ${{ label }} accounts` : gt`Reveal ${{ label }} accounts`}
-        aria-pressed={revealed}
-      >
-        {revealed ? <EyeOffIcon /> : <EyeIcon />}
-      </Button>
-      {stale ? (
-        <Button
-          size="xs"
-          variant="outline"
-          disabled={saving || !writable}
-          onClick={() => void save(null)}
-        >
-          <T>Clear override</T>
-        </Button>
-      ) : null}
-      <HostAccountSelect
-        value={stale ? undefined : rule}
-        accounts={group.selectable}
-        defaultLabel={
-          <DefaultAccountLabel
-            account={effectiveHostAccount(group, choice, owner)}
-            revealed={revealed}
-          />
-        }
-        revealed={revealed}
-        disabled={saving || !writable || choice?.enabled === false}
-        ariaLabel={gt`${{ label }} account for ${{ repository: target.repository }}`}
-        onChange={(account) => void save(account)}
-      />
-    </div>
-  );
   return (
     <SettingsRow
       id={`project-source-control-account-${environmentId}-${projectId}`}
@@ -688,26 +600,24 @@ export function ProjectSourceControlAccountRow({
           : gt`${{ label }} account`
       }
       description={
-        group.environmentVariable
-          ? gt`${{ variable: group.environmentVariable }} is set on the server, so it overrides this choice until it is unset.`
-          : stale
-            ? gt`The chosen login is no longer signed in, so the default account is used.`
-            : gt`The login pull requests in ${{ repository: target.repository }} are read and written as. Default follows the ${{ owner }} owner in Source control settings.`
+        choice?.enabled === false
+          ? gt`${{ host: target.host }} is turned off on this host.`
+          : group.environmentVariable
+            ? gt`${{ variable: group.environmentVariable }} overrides account rules on this host.`
+            : stale
+              ? gt`The saved login for ${{ repository: target.repository }} is unavailable. The host falls back to its other account rules.`
+              : rule
+                ? gt`The host sets this login for all checkouts of ${{ repository: target.repository }}.`
+                : gt`${{ repository: target.repository }} inherits the owner or host default.`
       }
       control={
-        writable ? (
-          picker
-        ) : (
-          <SettingsInertControl
-            reason={
-              environmentLabel
-                ? gt`This connection lacks permission to change settings on ${{ environments: environmentLabel }}.`
-                : gt`This connection lacks permission to change settings on the selected environment.`
-            }
-          >
-            {picker}
-          </SettingsInertControl>
-        )
+        choice?.enabled !== false && !group.environmentVariable && account ? (
+          <RedactedLogin
+            account={account}
+            revealed={revealed}
+            onToggle={() => setRevealed((current) => !current)}
+          />
+        ) : null
       }
     />
   );

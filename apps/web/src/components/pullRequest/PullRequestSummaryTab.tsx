@@ -7,6 +7,7 @@ import { useAtomCommand } from "~/state/use-atom-command";
 import type { EnvironmentId } from "@456code/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@456code/contracts/environment";
 import {
+  type PullRequestCheck,
   type PullRequestComment,
   type PullRequestDetailView,
   type PullRequestRef,
@@ -73,7 +74,7 @@ import {
   pullRequestReviewOutcomeRingClassName,
   pullRequestReviewOutcomeStaleLabel,
 } from "./pullRequestPresentation";
-import { FailedChecksCard, type FailedCheckFix } from "~/fincke/FailedChecksCard";
+import { FailedChecksCard } from "~/fincke/FailedChecksCard";
 import { PullRequestLabelPicker } from "./PullRequestLabelPicker";
 import { PullRequestReviewerPicker } from "./PullRequestReviewerPicker";
 import { PullRequestActivityUnavailableState } from "./PullRequestActivityUnavailableState";
@@ -770,7 +771,7 @@ export const PullRequestSummaryTab = memo(function PullRequestSummaryTab({
   activityError,
   pendingFinding,
   fixFindingLabel: requestedFixFindingLabel,
-  checkFix = null,
+  onFixCheck = null,
   detailsBeside = false,
   detailsColumnRef,
   onFixFinding,
@@ -793,7 +794,8 @@ export const PullRequestSummaryTab = memo(function PullRequestSummaryTab({
   activityError: string | null;
   pendingFinding?: string | null;
   fixFindingLabel?: string;
-  checkFix?: FailedCheckFix | null;
+  /** Null where this connection may not write a fix anywhere. */
+  onFixCheck?: ((check: PullRequestCheck) => void) | null;
   /**
    * The page's Details column shows the people and the other checks instead. Null until the page
    * is measured, which a link waits for: it could land on a section about to change columns.
@@ -1214,7 +1216,7 @@ export const PullRequestSummaryTab = memo(function PullRequestSummaryTab({
         canRerun={detail.viewerPermissions.rerunChecks === true}
         onOpenCheck={openCheck}
         onEmptied={() => scrollRef.current?.focus({ preventScroll: true })}
-        fix={checkFix}
+        onFix={onFixCheck}
       />
 
       {detailsBeside ? null : (

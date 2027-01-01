@@ -40,7 +40,11 @@ import {
   MenuTrigger,
 } from "../ui/menu";
 import { PickerRowContent } from "../ui/picker-row-content";
-import { useOptionalSettingsScope, useSettingsScope } from "./SettingsScopeContext";
+import {
+  selectHostScope,
+  useOptionalSettingsScope,
+  useSettingsScope,
+} from "./SettingsScopeContext";
 import { resolveSettingsScope, type SettingsScopeSearch } from "./settingsScope";
 import {
   ALL_CHECKOUTS_VALUE,
@@ -88,6 +92,7 @@ export function SettingsScopeSentence() {
   const pathname = useRenderedSettingsPathname();
   const { environments } = useEnvironments();
   if (pathname === "/settings/access") return <AccessScopeSentence />;
+  if (pathname === "/settings/diagnostics") return <DiagnosticsScopeSentence />;
   if (scope === null || SETTINGS_DEVICE_ONLY_PATHS.has(pathname)) return null;
   const props: SettingsScopeMenuProps = {
     value: scope.search,
@@ -103,7 +108,7 @@ export function SettingsScopeSentence() {
   const checkout = <CheckoutScopeMenu {...props} />;
   const onEnvironment = scope.search.machine || scope.scope.kind === "checkout";
   return (
-    <p className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 px-3 text-sm text-muted-foreground sm:px-4">
+    <p className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
       {onEnvironment && hasCheckouts ? (
         <T context="settings scope sentence; each variable is a menu">
           <span className="flex min-w-0 flex-wrap items-center gap-1.5">
@@ -163,21 +168,45 @@ export function SettingsScopeSentence() {
 
 /** Access has no projects, so a picked one is left alone and not shown. */
 function AccessScopeSentence() {
-  const { search, selectScope } = useSettingsScope();
+  const { search, selectScope, groups } = useSettingsScope();
   const machine = search.machine === undefined ? null : EnvironmentId.make(search.machine);
-  const { candidates } = useAccessEnvironment(machine);
-  if (candidates.length < 2) return null;
+  const { candidates, environment, label } = useAccessEnvironment(machine);
+  if (label === null) return null;
   return (
-    <p className="flex min-w-0 flex-wrap items-center gap-1.5 px-3 text-sm text-muted-foreground sm:px-4">
+    <p className="flex min-w-0 flex-wrap items-center gap-1.5">
       <span className="shrink-0">
         <T>Showing access for</T>
       </span>
+      {candidates.length < 2 ? (
+        <bdi className="min-w-0 truncate text-foreground">{label}</bdi>
+      ) : (
+        <EnvironmentScopeMenu
+          value={{ machine: environment?.environmentId }}
+          groups={[]}
+          environments={candidates}
+          singleEnvironment
+          onChange={(next) => selectScope(selectHostScope(search, next.machine, groups))}
+        />
+      )}
+    </p>
+  );
+}
+
+/** Diagnostics reads one host, so it names that host and leaves projects out. */
+function DiagnosticsScopeSentence() {
+  const { search, selectScope } = useSettingsScope();
+  const { environments } = useEnvironments();
+  return (
+    <p className="flex min-w-0 flex-wrap items-center gap-1.5">
+      <span className="shrink-0">
+        <T>Showing diagnostics for</T>
+      </span>
       <EnvironmentScopeMenu
-        value={{ machine: search.machine }}
+        value={search}
         groups={[]}
-        environments={candidates}
-        singleEnvironment={false}
-        onChange={(next) => selectScope({ ...search, machine: next.machine })}
+        environments={environments}
+        singleEnvironment
+        onChange={selectScope}
       />
     </p>
   );

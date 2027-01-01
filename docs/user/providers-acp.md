@@ -6,7 +6,7 @@
 
 ## Add an agent
 
-- **From the ACP Registry**: Open **Settings → Models & agents → Accounts & models → Add provider → More providers**, search for an agent compatible with your server, click **Add**, and complete sign-in. Registry agents are third-party code—review an agent's source and license before adding it.
+- **From the ACP Registry**: Open **Settings → Models & agents → Accounts & models → Add provider → More providers** and choose an agent. Check its package, source, license and destination host. **Install** downloads it to that host. Choose **Add provider** to save the configuration, then sign in if prompted. Closing the dialog after installation leaves the installed package on the host.
 - **Local ACP command**: Under **Show more → Local ACP command**, enter the executable path/name, literal arguments (one per row—no shell expansion; e.g., `dsh` with `--profile` and `acp`), and a display name.
 
 ## Installation and updates

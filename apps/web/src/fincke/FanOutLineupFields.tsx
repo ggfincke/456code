@@ -7,6 +7,7 @@ import {
   fanOutAggressionLabel,
   fanOutChecksOwnWork,
   fanOutRoleLabel,
+  fanOutRoleReadiness,
   withFanOutWorker,
   withRankedModels,
 } from "@456code/client-runtime/fan-out";
@@ -31,9 +32,18 @@ import type { ComponentType, ReactNode } from "react";
 
 import { Switch } from "../components/ui/switch";
 import { Toggle, ToggleGroup } from "../components/ui/toggle-group";
+import { cn } from "../lib/utils";
 import { ComposerPanelRow } from "./ComposerPanel";
-import { fanOutRankedModels, useFanOutLineupCatalog } from "./fanOutLineupCatalog";
-import { FanOutPrimaryModel, FanOutRankedModels } from "./FanOutLineupModelControls";
+import {
+  fanOutRankedModels,
+  useFanOutLineupCatalog,
+  useFanOutReadinessSource,
+} from "./fanOutLineupCatalog";
+import {
+  FanOutPrimaryModel,
+  FanOutProblemText,
+  FanOutRankedModels,
+} from "./FanOutLineupModelControls";
 import { FanOutSplitControl } from "./FanOutSplitControl";
 
 export interface FanOutLineupRowProps {
@@ -90,6 +100,7 @@ export function FanOutLineupFields({
   const gt = useGT();
   const m = useMessages();
   const catalog = useFanOutLineupCatalog(environmentId, projectId);
+  const readinessSource = useFanOutReadinessSource(lineup, catalog.source);
   const Row = ranked?.Row ?? ComposerPanelRow;
 
   const fallbacks = (role: FanOutRole) => {
@@ -118,15 +129,17 @@ export function FanOutLineupFields({
       roleLabel,
       models: fanOutRankedModels(lineup, role),
     };
-    const order = ranked
-      ? role === "workers"
-        ? sharing
-          ? gt`Checked models share the units. The others take over in order when those are out of usage.`
-          : gt`The first model runs. The others take over in order when it is out of usage.`
-        : null
-      : shown && !checklist
-        ? fallbacks(role)
-        : null;
+    const readiness = fanOutRoleReadiness(
+      {
+        ...readinessSource,
+        lineup,
+        sharing,
+        nameOf: (selection) => catalog.describe(selection).shortName,
+      },
+      role,
+      m,
+    );
+    const order = ranked || checklist ? readiness.rule : shown ? fallbacks(role) : null;
     const ownWork = role === "crossCheck" && fanOutChecksOwnWork(lineup);
     const picksMode = role === "crossCheck" && crossCheckModes;
     const mode = lineup.crossCheck.enabled ? (lineup.crossCheck.mode ?? "batched") : "off";
@@ -202,9 +215,30 @@ export function FanOutLineupFields({
         }
       >
         {picksMode && primaryModel ? <div className="flex justify-end">{primaryModel}</div> : null}
+        {readiness.notice ? (
+          <p
+            role="status"
+            className={cn(
+              "text-xs wrap-anywhere",
+              readiness.notice.tone === "warning"
+                ? "text-warning-foreground"
+                : "text-muted-foreground",
+            )}
+          >
+            {readiness.notice.text}
+          </p>
+        ) : null}
+        {primaryModel && readiness.models[0]?.problem ? (
+          <FanOutProblemText
+            environmentId={environmentId}
+            problem={readiness.models[0].problem}
+            urgent={readiness.models[0].urgent}
+          />
+        ) : null}
         {ranked || checklist ? (
           <FanOutRankedModels
             {...shared}
+            readiness={readiness.models}
             {...(checklist
               ? {
                   checks: {

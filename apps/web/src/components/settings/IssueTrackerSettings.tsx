@@ -33,6 +33,7 @@ import { Skeleton } from "../ui/skeleton";
 import { SecretInput } from "./SecretInput";
 import { SettingsRow, SettingsSection } from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";
+import { countProjectDisplayNames } from "./settingsScopeAxis";
 
 type TrackerIcon = ElementType<{ className?: string }>;
 
@@ -139,6 +140,7 @@ function TrackerRow({
   const [drafts, setDrafts] = useState<Readonly<Record<string, string>>>(tracker.fields ?? {});
 
   const submit = async (token: string | null, values = drafts, addAccount = false) => {
+    if (!canEdit || busy) return false;
     const missing = fields.find((field) => !values[field.key]?.trim());
     if (token !== null && missing !== undefined) {
       setFailure({
@@ -326,6 +328,10 @@ function ProjectBindings({
 }) {
   const gt = useGT();
   const projects = useProjects().filter((project) => project.environmentId === environmentId);
+  const titleCounts = countProjectDisplayNames(
+    projects.map(({ title }) => ({ displayName: title })),
+  );
+  const canBind = useAtomValue(issueTrackerEnvironment.bindProject.permissionAtom(environmentId));
   const bind = useAtomCommand(issueTrackerEnvironment.bindProject, {
     label: `bind project to ${tracker.displayName}`,
   });
@@ -339,7 +345,7 @@ function ProjectBindings({
   if (projects.length === 0 || !hasIssueTrackerTeams(tracker, bindings)) return null;
 
   const change = async (projectId: ProjectId, scopes: ReadonlyArray<string>) => {
-    if (busy) return;
+    if (!canBind || busy) return;
     const binding = issueTrackerBindingFor(tracker, bound(projectId), scopes);
     const before = picks[projectId];
     setSaving(true);
@@ -365,19 +371,28 @@ function ProjectBindings({
         // A project bound to another tracker or account keeps that binding; this picker shows it unbound.
         const value = bound(project.id);
         const options = issueTrackerScopeOptions(tracker, value);
+        const duplicate = (titleCounts.get(project.title) ?? 0) > 1;
+        const name = duplicate ? `${project.title} · ${project.workspaceRoot}` : project.title;
         return (
           <SettingsRow
             key={project.id}
             title={project.title}
+            description={
+              duplicate ? (
+                <span dir="ltr" className="block wrap-anywhere font-mono">
+                  {project.workspaceRoot}
+                </span>
+              ) : null
+            }
             control={
               <Select
                 multiple
                 value={[...value]}
-                disabled={busy}
+                disabled={!canBind || busy}
                 onValueChange={(next) => void change(project.id, next)}
               >
                 <SelectTrigger
-                  aria-label={gt`${{ tracker: tracker.displayName }} ${{ scope: tracker.scopeNoun }} for ${{ project: project.title }}`}
+                  aria-label={gt`${{ tracker: tracker.displayName }} ${{ scope: tracker.scopeNoun }} for ${{ project: name }}`}
                   className="w-full @min-[32rem]/settings-row:w-56"
                   size="sm"
                 >

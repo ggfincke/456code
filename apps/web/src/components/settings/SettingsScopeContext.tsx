@@ -110,6 +110,23 @@ function useResolvedSettingsScope(rawSearch: SettingsScopeSearch, singleEnvironm
   return { scope, groups, search, ...selected, targets, target };
 }
 
+/** Picks a host without leaving a project or checkout selected that is not on it. */
+export function selectHostScope(
+  search: SettingsScopeSearch,
+  machine: string | undefined,
+  groups: ReturnType<typeof useSettingsProjectGroups>,
+): SettingsScopeSearch {
+  const keepsProject =
+    search.project !== undefined &&
+    (machine === undefined ||
+      groups.some(
+        (group) =>
+          group.projectKey === search.project &&
+          group.memberProjects.some((member) => member.environmentId === machine),
+      ));
+  return { ...(keepsProject ? { project: search.project } : {}), machine };
+}
+
 const SettingsScopeContext = createContext<
   | (ReturnType<typeof useResolvedSettingsScope> & {
       singleEnvironment: boolean;
@@ -126,16 +143,24 @@ export function SettingsScopeProvider({
   children,
   singleEnvironment = false,
   deviceOnly = false,
+  hostOnly = false,
 }: {
   singleEnvironment?: boolean;
   /** The page hides the scope picker, so its client settings save for this device. */
   deviceOnly?: boolean;
+  /** The page reads one host, so a picked project is kept for other pages but not applied. */
+  hostOnly?: boolean;
   search: SettingsScopeSearch;
   onChange: (next: SettingsScopeSearch) => void;
   children: ReactNode;
 }) {
-  const resolved = useResolvedSettingsScope(search, singleEnvironment);
-  const value = { ...resolved, singleEnvironment, deviceOnly, selectScope: onChange };
+  const pageSearch = hostOnly ? { machine: search.machine } : search;
+  const resolved = useResolvedSettingsScope(pageSearch, singleEnvironment);
+  const selectScope = hostOnly
+    ? (next: SettingsScopeSearch) =>
+        onChange(selectHostScope(search, next.machine, resolved.groups))
+    : onChange;
+  const value = { ...resolved, singleEnvironment, deviceOnly, selectScope };
   return <SettingsScopeContext value={value}>{children}</SettingsScopeContext>;
 }
 

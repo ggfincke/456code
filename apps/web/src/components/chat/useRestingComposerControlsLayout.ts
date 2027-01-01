@@ -1,3 +1,5 @@
+// apps/web/src/components/chat/useRestingComposerControlsLayout.ts
+// keep the composer layout in sync with available space and visible controls
 import {
   measureRestingComposerControls,
   measureWorkControls,
@@ -80,7 +82,7 @@ export function useRestingComposerControlsLayout(
           controls,
           ...(workControls ? [workControls] : []),
           ...controls.querySelectorAll<HTMLElement>(
-            "[data-resting-block], [data-composer-control-label], [data-chat-provider-model-picker-label]",
+            "[data-resting-block], [data-composer-control-label], [data-chat-provider-model-picker-label], [data-composer-limit-indicator], :scope > button",
           ),
         ],
         measure,
@@ -92,11 +94,12 @@ export function useRestingComposerControlsLayout(
     for (const row of workControls ? [controls, workControls] : [controls]) {
       mutations.observe(row, { childList: true, subtree: true, characterData: true });
     }
-    document.fonts.addEventListener("loadingdone", measure);
+    const fonts = controls.ownerDocument.fonts;
+    fonts.addEventListener("loadingdone", measure);
     return () => {
       stopObserving();
       mutations.disconnect();
-      document.fonts.removeEventListener("loadingdone", measure);
+      fonts.removeEventListener("loadingdone", measure);
     };
   }, [host, controls, useControlsAsHost, workControls, measure]);
 

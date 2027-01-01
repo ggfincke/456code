@@ -1,5 +1,6 @@
 import { createFileRoute, redirect, useRouter } from "@tanstack/react-router";
 
+import { HostPairingFrame } from "../components/HostRecoveryEntry";
 import { PairingPendingSurface, PairingRouteSurface } from "../components/auth/PairingRouteSurface";
 
 export const Route = createFileRoute("/pair")({
@@ -25,16 +26,18 @@ function PairRouteView() {
   }
 
   return (
-    <PairingRouteSurface
-      auth={authGateState.auth}
-      onAuthenticated={() => {
-        // Recreate the connection so WebSocket and cached scopes use the new pairing cookie.
-        router.history.replace("/");
-        router.history.flush();
-        window.location.reload();
-      }}
-      {...(authGateState.errorMessage ? { initialErrorMessage: authGateState.errorMessage } : {})}
-    />
+    <HostPairingFrame>
+      <PairingRouteSurface
+        auth={authGateState.auth}
+        onAuthenticated={() => {
+          // Recreate the connection so WebSocket and cached scopes use the new pairing cookie.
+          router.history.replace("/");
+          router.history.flush();
+          window.location.reload();
+        }}
+        {...(authGateState.errorMessage ? { initialErrorMessage: authGateState.errorMessage } : {})}
+      />
+    </HostPairingFrame>
   );
 }
 

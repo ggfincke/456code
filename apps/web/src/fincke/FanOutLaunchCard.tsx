@@ -24,6 +24,7 @@ import {
   fanOutSplitModels,
   fanOutSplittable,
   fanOutStartLabel,
+  fanOutUnitNotice,
   fanOutUnitRows,
   fanOutUnitStatusLabel,
 } from "@456code/client-runtime/fan-out";
@@ -39,7 +40,7 @@ import type {
 import type { ScopedThreadRef } from "@456code/contracts/environment";
 import type { ModelSelection } from "@456code/contracts/modelSelection";
 import type { ProviderInstanceId } from "@456code/contracts/providerInstance";
-import { mostlyFanOutModel, sameFanOutModel } from "@456code/shared/fanOut";
+import { type FanOutModelSource, mostlyFanOutModel, sameFanOutModel } from "@456code/shared/fanOut";
 import { createModelSelection } from "@456code/shared/model";
 import * as Equal from "effect/Equal";
 import { part, plural, T, useGT, useMessages } from "gt-react";
@@ -68,6 +69,7 @@ import { getProviderModelCapabilities } from "../providerModels";
 import { useQuietThreadShellSelector } from "../state/entities";
 import { providersIgnoringCheckedAtAtom } from "../state/server";
 import { keepFocus, keepFocusAfterDialog } from "./fanOutCardFocus";
+import { useFanOutReadinessSource } from "./fanOutLineupCatalog";
 import { describeFanOutModel } from "./fanOutModel";
 import { FanOutSplitControl } from "./FanOutSplitControl";
 import { useFanOutSharing, useFanOutThread, useFanOutUpdate, useWorkDepth } from "./fanOutState";
@@ -474,6 +476,7 @@ const FanOutRunCard = memo(function FanOutRunCard(props: FanOutRunCardProps) {
             environmentId,
             run,
             entries,
+            source,
             allowed,
             busy,
             laneColumn,
@@ -536,6 +539,7 @@ function FanOutUnitRow(props: {
   run: FanOutRunView;
   unit: FanOutUnitView;
   entries: ReadonlyArray<ProviderInstanceEntry>;
+  source: FanOutModelSource;
   allowed: boolean;
   busy: boolean;
   /** Some unit here can take or lose a lane, so every row keeps room for that button. */
@@ -626,6 +630,11 @@ function FanOutUnitRow(props: {
             {error ? (
               <p className="line-clamp-3 text-warning-foreground wrap-anywhere">{error}</p>
             ) : null}
+            {unit.status === "waiting" ||
+            unit.status === "out_of_usage" ||
+            unit.status === "unchecked" ? (
+              <UnitNotice run={run} unit={unit} entries={entries} source={props.source} />
+            ) : null}
           </div>
           <div
             className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs @min-[40rem]:shrink-0 @min-[40rem]:items-start"
@@ -649,7 +658,7 @@ function FanOutUnitRow(props: {
                   />
                 </div>
               ) : (
-                <UnitModel selection={unit.selection} entries={entries} />
+                <UnitModel selection={unit.selection} entries={entries} full />
               )}
             </div>
             <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 leading-5 text-muted-foreground tabular-nums @min-[40rem]:w-32 @min-[40rem]:flex-col @min-[40rem]:items-end">
@@ -723,25 +732,49 @@ function FanOutUnitRow(props: {
   );
 }
 
+/** Apart from its row, so only units that wait on a model follow the clock. */
+function UnitNotice(props: {
+  run: FanOutRunView;
+  unit: FanOutUnitView;
+  entries: ReadonlyArray<ProviderInstanceEntry>;
+  source: FanOutModelSource;
+}) {
+  const m = useMessages();
+  const { run, unit, entries } = props;
+  const readiness = useFanOutReadinessSource(run.lineup, props.source);
+  const nameOf = (selection: ModelSelection) => describeFanOutModel(selection, entries).name;
+  const notice = fanOutUnitNotice(run, unit, { ...readiness, nameOf }, m);
+  return notice ? <p className="text-muted-foreground wrap-anywhere">{notice}</p> : null;
+}
+
 function UnitModel(props: {
   selection: ModelSelection;
   entries: ReadonlyArray<ProviderInstanceEntry>;
+  /** Wraps a long name instead of cutting it, where the line can grow. */
+  full?: boolean;
 }) {
   const { entry, name, effort } = describeFanOutModel(props.selection, props.entries);
   return (
-    <span className="flex min-w-0 items-center gap-1.5 leading-5 text-foreground/80">
+    <span
+      className={cn(
+        "flex min-w-0 gap-x-1.5 leading-5 text-foreground/80",
+        props.full ? "items-start" : "items-center",
+      )}
+    >
       {entry ? (
-        <ProviderInstanceIcon
-          driverKind={entry.driverKind}
-          displayName={entry.displayName}
-          accentColor={entry.accentColor}
-          acpRegistryAgentId={entry.acpRegistryAgentId}
-          acpRegistryIconUrl={entry.acpRegistryIconUrl}
-          showBadge={shouldShowInstanceBadge(entry, props.entries)}
-          size="compact"
-        />
+        <span className="flex h-5 shrink-0 items-center">
+          <ProviderInstanceIcon
+            driverKind={entry.driverKind}
+            displayName={entry.displayName}
+            accentColor={entry.accentColor}
+            acpRegistryAgentId={entry.acpRegistryAgentId}
+            acpRegistryIconUrl={entry.acpRegistryIconUrl}
+            showBadge={shouldShowInstanceBadge(entry, props.entries)}
+            size="compact"
+          />
+        </span>
       ) : null}
-      <span className="truncate">{name}</span>
+      <span className={props.full ? "min-w-0 flex-1 wrap-anywhere" : "truncate"}>{name}</span>
       {effort ? <span className="shrink-0 text-muted-foreground">{effort}</span> : null}
     </span>
   );
@@ -777,7 +810,7 @@ function ModelMenu(props: {
             disabled={props.busy}
             onClick={() => props.onPick(selection)}
           >
-            <UnitModel selection={selection} entries={props.entries} />
+            <UnitModel selection={selection} entries={props.entries} full />
           </MenuItem>
         ))}
       </MenuPopup>

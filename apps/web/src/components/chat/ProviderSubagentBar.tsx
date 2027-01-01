@@ -1,3 +1,8 @@
+// apps/web/src/components/chat/ProviderSubagentBar.tsx
+// identifies provider-owned work and its parent in read-only chats
+
+import type { PendingSubagentRequest } from "@456code/client-runtime/state/models";
+import { subagentRequestLabel } from "@456code/client-runtime/state/subagent-display";
 import {
   formatProviderSubagentStatus,
   type ProviderSubagentStatus,
@@ -8,9 +13,11 @@ import { ArrowUpLeftIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { tickTextContent } from "~/lib/tickTextContent";
+import { textDirection } from "~/textDirection";
 import type { ProviderInstanceEntry } from "../../providerInstances";
 import { Button } from "../ui/button";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
+import { ChildRequestStatus } from "./SubagentTooltipContent";
 import {
   ReadOnlyComposerBar,
   ReadOnlyComposerLead,
@@ -23,20 +30,24 @@ export function ProviderSubagentBar(props: {
   readonly modelLabel: string;
   readonly effortLabel: string | null;
   readonly status: ProviderSubagentStatus | null;
+  readonly pendingRequest?: PendingSubagentRequest | null;
+  readonly parentTitle?: string | null;
   readonly onOpenParent: (() => void) | null;
   readonly actions?: ReactNode;
 }) {
-  const { status } = props;
+  const { status, pendingRequest, parentTitle } = props;
   const gt = useGT();
   const messages = useMessages();
   const live = status !== null && isOrchestrationV2WorkActive(status.status);
   const modelDescription =
     props.effortLabel === null ? props.modelLabel : `${props.modelLabel}, ${props.effortLabel}`;
-  const announcement = formatProviderSubagentStatus(
-    status === null ? null : { ...status, startedAt: null },
-    0,
-    messages,
-  );
+  const announcement = pendingRequest
+    ? subagentRequestLabel(pendingRequest, messages)
+    : formatProviderSubagentStatus(
+        status === null ? null : { ...status, startedAt: null },
+        0,
+        messages,
+      );
 
   return (
     <ReadOnlyComposerBar
@@ -45,12 +56,28 @@ export function ProviderSubagentBar(props: {
           <span role="status" className="sr-only">
             {gt`${{ model: modelDescription }} subagent: ${{ status: announcement }}`}
           </span>
-          <span className="shrink-0 text-muted-foreground @max-[640px]/composer-surface:sr-only">
-            <T>Runs on its own</T>
-          </span>
+          {parentTitle ? (
+            <span
+              dir={textDirection(parentTitle)}
+              className="min-w-0 max-w-48 truncate text-muted-foreground @max-[640px]/composer-surface:sr-only"
+            >
+              <T>Parent</T> · <bdi>{parentTitle}</bdi>
+            </span>
+          ) : (
+            <span className="shrink-0 text-muted-foreground @max-[640px]/composer-surface:sr-only">
+              <T>Runs on its own</T>
+            </span>
+          )}
           {props.actions}
           {props.onOpenParent ? (
-            <Button size="sm" variant="ghost" onClick={props.onOpenParent}>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={props.onOpenParent}
+              aria-label={
+                parentTitle ? gt`Open parent thread: ${{ title: parentTitle }}` : undefined
+              }
+            >
               <ArrowUpLeftIcon />
               <span className="@max-[320px]/composer-surface:sr-only">
                 <T>Open parent</T>
@@ -79,13 +106,19 @@ export function ProviderSubagentBar(props: {
           <span className="shrink-0 text-muted-foreground">{props.effortLabel}</span>
         )}
       </ReadOnlyComposerLead>
-      <ReadOnlyComposerStatus
-        ref={tickTextContent(
-          (nowMs) => formatProviderSubagentStatus(status, nowMs, messages),
-          live,
-        )}
-        aria-hidden
-      />
+      {pendingRequest ? (
+        <span className="text-xs" aria-hidden>
+          <ChildRequestStatus request={pendingRequest} />
+        </span>
+      ) : (
+        <ReadOnlyComposerStatus
+          ref={tickTextContent(
+            (nowMs) => formatProviderSubagentStatus(status, nowMs, messages),
+            live,
+          )}
+          aria-hidden
+        />
+      )}
     </ReadOnlyComposerBar>
   );
 }

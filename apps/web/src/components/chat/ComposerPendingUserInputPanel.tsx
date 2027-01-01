@@ -46,6 +46,7 @@ interface PendingUserInputPanelProps {
   pendingUserInputs: PendingUserInput[];
   cwd: string | undefined;
   threadRef: ScopedThreadRef;
+  activeRunId?: string | null;
   disabled?: boolean;
   respondingRequestIds: RuntimeRequestId[];
   answers: Record<string, PendingUserInputDraftAnswer>;
@@ -71,7 +72,10 @@ export const ComposerPendingUserInputPanel = memo(function ComposerPendingUserIn
     <ComposerPendingUserInputCard
       key={activePrompt.requestId}
       prompt={activePrompt}
-      isResponding={respondingRequestIds.includes(activePrompt.requestId)}
+      isResponding={
+        activePrompt.responseCapability !== "not_resumable" &&
+        respondingRequestIds.includes(activePrompt.requestId)
+      }
       {...props}
     />
   );
@@ -81,6 +85,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
   prompt,
   cwd,
   threadRef,
+  activeRunId,
   disabled = false,
   isResponding,
   answers,
@@ -100,6 +105,16 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
   // Message-mode requests remain answerable after their provider turn ends.
   const canRespond = prompt.responseCapability !== "not_resumable";
   const responseDisabled = disabled || isResponding || !canRespond;
+  const responseHintId = useId();
+  const responseHint = !canRespond
+    ? gt`The provider can no longer take this answer.`
+    : prompt.responseCapability === "message"
+      ? activeRunId === null
+        ? gt`Your answer continues this thread in a new message.`
+        : gt`Your answer is sent as a follow-up message.`
+      : activeRunId != null && prompt.runId === activeRunId
+        ? gt`Your answer goes to the current turn.`
+        : gt`Your answer goes directly to the waiting agent.`;
   const autoAdvanceTimerRef = useRef<number | null>(null);
   const customAnswerInputRef = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null);
   const [collapsedQuestionId, setCollapsedQuestionId] = useState<string | null>(null);
@@ -140,7 +155,10 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
   ) {
     setOptimisticSingleSelect(null);
   }
-  if (advancingQuestionId !== null && advancingQuestionId !== activeQuestion?.id) {
+  if (
+    advancingQuestionId !== null &&
+    (responseDisabled || advancingQuestionId !== activeQuestion?.id)
+  ) {
     setAdvancingQuestionId(null);
   }
 
@@ -160,9 +178,9 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
         autoAdvanceTimerRef.current = null;
       }
     };
-    if (disabled || activeQuestion?.id === undefined) cancel();
+    if (responseDisabled || activeQuestion?.id === undefined) cancel();
     return cancel;
-  }, [activeQuestion?.id, disabled]);
+  }, [activeQuestion?.id, responseDisabled]);
 
   // The panel's own window: a thread pop-out has its own keys and focus.
   const ownerDocument = useOwnerWindow().document;
@@ -436,11 +454,11 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
           >
             <ChevronDownIcon className={cn("size-3.5", isCollapsed && "rotate-180")} />
           </CollapsibleTrigger>
-          {prompt.dismissible ? (
+          {prompt.dismissible && prompt.responseCapability === "message" ? (
             <ComposerBanner.Dismiss
               aria-label={gt`Dismiss question without answering`}
               title={gt`Dismiss question without answering`}
-              disabled={isResponding}
+              disabled={disabled || isResponding}
               data-pending-user-input-dismiss
               onClick={() => onDismiss(prompt.requestId)}
             />
@@ -561,16 +579,14 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
             </div>
           </ComposerBanner.Body>
         </ComposerBanner.Scroll>
-        <div className="flex items-center justify-end gap-2 ps-6 pe-4 pt-1.5 pb-1 sm:ps-5.5">
-          {!canRespond ? (
-            <span className="me-auto text-muted-foreground">
-              {gt`The provider can no longer take this answer.`}
-            </span>
-          ) : attachmentBlockReason ? (
-            <span className="me-auto min-w-0 truncate text-muted-foreground">
-              {attachmentBlockReason}
-            </span>
-          ) : null}
+        <div className="flex flex-wrap items-center justify-end gap-2 ps-6 pe-4 pt-1.5 pb-1 sm:ps-5.5">
+          <span
+            id={responseHintId}
+            role="status"
+            className="me-auto min-w-0 flex-[1_1_9rem] text-xs text-muted-foreground wrap-anywhere"
+          >
+            {canRespond && attachmentBlockReason ? attachmentBlockReason : responseHint}
+          </span>
           {progress.questionIndex > 0 ? (
             <Button
               size="xs"
@@ -581,11 +597,18 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
               {gt({ context: "button that goes to the previous question" })`Back`}
             </Button>
           ) : null}
-          <Button size="xs" disabled={!canGoNext} onClick={goNext}>
+          <Button
+            size="xs"
+            disabled={!canGoNext}
+            aria-describedby={responseHintId}
+            onClick={goNext}
+          >
             {isResponding
               ? gt`Submitting…`
               : progress.isLastQuestion
-                ? gt({ context: "verb, submits answers" })`Submit`
+                ? prompt.responseCapability === "message" && activeRunId === null
+                  ? gt`Submit and continue`
+                  : gt({ context: "verb, submits answers" })`Submit`
                 : gt({ context: "button that goes to the next question" })`Next`}
           </Button>
         </div>

@@ -2,7 +2,9 @@
 // the button that opens a new thread draft from an open issue, & its command palette rows
 import { useAtomValue } from "@effect/atom-react";
 import { isStandaloneIssueLink } from "@456code/client-runtime/issue-links";
+import { issueDisplayKey } from "@456code/client-runtime/issue-presentation";
 import { scopeProjectRef } from "@456code/client-runtime/environment";
+import type { EnvironmentProject } from "@456code/client-runtime/state/models";
 import { sessionDeniesScope } from "@456code/client-runtime/state/session";
 import { AuthOrchestrationOperateScope } from "@456code/contracts/auth";
 import type { EnvironmentId, ProjectId } from "@456code/contracts/baseSchemas";
@@ -76,10 +78,39 @@ function useStartEnvironments(issue: Pick<IssueDetail, "url">): ReadonlyArray<St
   });
 }
 
+export interface LabeledIssueThreadChoice extends IssueThreadChoice {
+  readonly checkout: string | null;
+  readonly label: string;
+}
+
+function labelChoices(
+  choices: ReadonlyArray<IssueThreadChoice>,
+  projects: ReadonlyArray<EnvironmentProject>,
+): ReadonlyArray<LabeledIssueThreadChoice> {
+  const rows = choices.map((choice) => ({
+    choice,
+    label: `${choice.projectTitle} · ${choice.host}`,
+    path: projects.find(
+      (project) =>
+        project.environmentId === choice.environmentId && project.id === choice.projectId,
+    )?.workspaceRoot,
+  }));
+  return rows.map(({ choice, label, path }) => {
+    const duplicates = rows.filter((row) => row.label === label && row.choice !== choice);
+    if (!duplicates.length) return { ...choice, label, checkout: null };
+    const checkout =
+      !path || duplicates.some((row) => row.path === path)
+        ? [path, choice.key].filter(Boolean).join(" · ")
+        : path;
+    return { ...choice, label: `${label} · ${checkout}`, checkout };
+  });
+}
+
 /** What the command palette offers for the issue on screen: one row per project. */
 export interface IssueThreadStarts {
   readonly issueKey: string;
-  readonly choices: ReadonlyArray<IssueThreadChoice>;
+  readonly issueLabel: string;
+  readonly choices: ReadonlyArray<LabeledIssueThreadChoice>;
   readonly start: (choice: IssueThreadChoice) => void;
 }
 
@@ -89,7 +120,7 @@ let snapshot: IssueThreadStarts | null = null;
 
 const latestStarts = () => Array.from(published.values()).at(-1) ?? null;
 const startsKey = (starts: IssueThreadStarts | null) =>
-  starts && JSON.stringify([starts.issueKey, starts.choices]);
+  starts && JSON.stringify([starts.issueKey, starts.issueLabel, starts.choices]);
 
 function publish(owner: symbol, starts: IssueThreadStarts | null) {
   if (starts === null) published.delete(owner);
@@ -139,8 +170,9 @@ function OpenIssueStart({ environmentId, projectId, issue }: StartIssueThreadPro
     environments,
   });
 
+  const choices = state.kind === "ready" ? labelChoices(state.choices, projects) : null;
   const start = async (choice: IssueThreadChoice) => {
-    if (starting) return;
+    if (starting || !choices?.some((current) => current.key === choice.key)) return;
     setStarting(true);
     // a draft that already holds text is left alone: the handler opens a fresh one beside it
     const opened = await newThread(scopeProjectRef(choice.environmentId, choice.projectId)).then(
@@ -164,18 +196,19 @@ function OpenIssueStart({ environmentId, projectId, issue }: StartIssueThreadPro
     });
   };
 
-  const choices = state.kind === "ready" ? state.choices : null;
+  const issueLabel = `${issue.title} · ${issueDisplayKey(issue)}`;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the command palette lives outside this tree and offers what this button does
   useEffect(() => {
     publish(
       owner,
       choices && {
         issueKey: issue.displayKey,
+        issueLabel,
         choices,
         start: (choice) => void start(choice),
       },
     );
-  }, [owner, issue.displayKey, choices, start]);
+  }, [owner, issue.displayKey, issueLabel, choices, start]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- takes the rows away with the button, not on every change of handlers
   useEffect(() => () => publish(owner, null), [owner]);
 
@@ -196,7 +229,7 @@ function OpenIssueStart({ environmentId, projectId, issue }: StartIssueThreadPro
         </MenuTrigger>
         <MenuPopup align="start">
           {choices.map((choice) => (
-            <MenuItem key={choice.key} onClick={() => void start(choice)}>
+            <MenuItem key={choice.key} aria-label={choice.label} onClick={() => void start(choice)}>
               <span className="min-w-0">
                 <span className="block truncate" dir={textDirection(choice.projectTitle)}>
                   {choice.projectTitle}
@@ -204,6 +237,14 @@ function OpenIssueStart({ environmentId, projectId, issue }: StartIssueThreadPro
                 <span className="block truncate text-xs text-muted-foreground" dir="auto">
                   {choice.host}
                 </span>
+                {choice.checkout ? (
+                  <span
+                    className="block max-w-sm font-mono text-xs wrap-anywhere whitespace-normal text-muted-foreground"
+                    dir="ltr"
+                  >
+                    {choice.checkout}
+                  </span>
+                ) : null}
               </span>
             </MenuItem>
           ))}

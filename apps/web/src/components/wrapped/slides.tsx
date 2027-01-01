@@ -2,7 +2,7 @@
 
 import type { WrappedFamily } from "@456code/contracts/wrapped";
 import type { WrappedMachine } from "@456code/shared/wrappedMachines";
-import { startedCurve, type WrappedReport, type WrappedTrend } from "@456code/shared/wrappedReport";
+import type { WrappedReport, WrappedTrend } from "@456code/shared/wrappedReport";
 import { Num, part, Plural, plural, T, useGT, useLocale, Var } from "gt-react";
 import {
   type CSSProperties,
@@ -36,7 +36,7 @@ export type SlideId =
   | "handoffs"
   | "hours"
   | "promptsPerDay"
-  | "ranking"
+  | "recent"
   | "agents"
   | "away"
   | "longestThread"
@@ -136,8 +136,8 @@ export const LOOKS: Record<Exclude<SlideId, "finale">, SlideLook> = {
     accent: "#FFD9A0",
     dark: true,
   },
-  ranking: {
-    id: "ranking",
+  recent: {
+    id: "recent",
     dur: 8000,
     bg: "#2B1166",
     ink: "#F7F2FF",
@@ -205,17 +205,13 @@ export const ENDING: SlideLook = {
 
 /**
  * What the machines slide can say: how much of all spend was in 456code, or the least it was when
- * other tools could not be counted everywhere. Without them it is the person's place among others,
- * else which machine spent the most, as the spend slide has already told 456code's total.
+ * other tools could not be counted everywhere. Without them it is which machine spent the most, as
+ * the spend slide has already told 456code's total.
  */
-function machinesStory({
-  machines,
-  spend,
-}: WrappedReport): "share" | "atLeast" | "place" | "most" | null {
+function machinesStory({ machines, spend }: WrappedReport): "share" | "atLeast" | "most" | null {
   if (!machines || !spend) return null;
   if (machines.isComplete) return "share";
   if (machines.countsOtherTools) return "atLeast";
-  if (spend.topPercent !== undefined) return "place";
   return machines.list.length > 1 ? "most" : null;
 }
 
@@ -233,7 +229,7 @@ export function slidesOf(report: WrappedReport): ReadonlyArray<SlideId> {
     ...(report.handoffs?.length ? (["handoffs"] as const) : []),
     ...(report.hours ? (["hours"] as const) : []),
     ...(report.promptsPerDay ? (["promptsPerDay"] as const) : []),
-    ...(bestRanking(report) ? (["ranking"] as const) : []),
+    ...(recentPrompts(report) ? (["recent"] as const) : []),
     ...(showAgents ? (["agents"] as const) : []),
     ...(report.away ? (["away"] as const) : []),
     ...(report.longestThread ? (["longestThread"] as const) : []),
@@ -330,10 +326,6 @@ function Total({ value }: { readonly value: number }) {
   );
 }
 
-/** How long the ranking slide takes to rule everyone else out. */
-const OUT_DELAY = 650;
-const OUT_DURATION = 2100;
-
 /** Counts the marks a sweep has passed. `marks` are places on its way, from 0 to 1. */
 function Passed({
   marks,
@@ -404,22 +396,16 @@ function Slide({
   vp,
   title,
   line,
-  rank,
-  countdown = false,
   bleed = false,
   children,
 }: {
   readonly vp: Vp;
   readonly title: ReactNode;
   readonly line?: ReactNode;
-  readonly rank?: number | undefined;
-  /** The place starts at 100% and falls to its own number. */
-  readonly countdown?: boolean;
   /** The chart runs to both edges of the screen. */
   readonly bleed?: boolean;
   readonly children: ReactNode;
 }) {
-  const locale = useLocale();
   const { h, m, portrait } = vp;
   return (
     <div
@@ -449,7 +435,7 @@ function Slide({
             </span>
           </span>
         </h2>
-        {line || rank !== undefined ? (
+        {line ? (
           <div
             className="hz-fade"
             style={{
@@ -461,31 +447,7 @@ function Slide({
               ...d(320),
             }}
           >
-            <p className="hz-statement">
-              {rank === undefined ? null : (
-                <>
-                  <b style={{ color: "var(--hg-accent)" }}>
-                    <T>
-                      Top{" "}
-                      <Var>
-                        {countdown ? (
-                          <Count
-                            to={100 - rank}
-                            ms={OUT_DELAY}
-                            dur={OUT_DURATION}
-                            fmt={(out) => format.topPercent(100 - out, locale)}
-                          />
-                        ) : (
-                          format.topPercent(rank, locale)
-                        )}
-                      </Var>
-                      .
-                    </T>
-                  </b>{" "}
-                </>
-              )}
-              {line}
-            </p>
+            <p className="hz-statement">{line}</p>
           </div>
         ) : null}
       </div>
@@ -623,7 +585,7 @@ const barLabel = (start: string, report: WrappedReport, locale: string) =>
 const HOUR_MS = 3_600_000;
 const DAY_MS = 86_400_000;
 
-function FirstPromptsSlide({ report, vp }: SlideProps) {
+export function StartSlide({ report, vp }: SlideProps) {
   const locale = useLocale();
   const since = report.since!;
   const last = Date.parse(report.daily.at(-1)!.day);
@@ -701,197 +663,6 @@ function FirstPromptsSlide({ report, vp }: SlideProps) {
         <Label vp={vp}>{format.shortDay(last, locale)}</Label>
       </div>
     </Slide>
-  );
-}
-
-/** The share of people who had started by each day of the year, eased over a week. */
-const JOINED = (() => {
-  const curve = startedCurve();
-  const at = (day: number) => {
-    const next = Math.max(
-      1,
-      curve.findIndex((point) => point.day >= day),
-    );
-    const [from, to] = [curve[next - 1]!, curve[next]!];
-    return from.share + ((to.share - from.share) * (day - from.day)) / (to.day - from.day);
-  };
-  const last = curve.at(-1)!.day;
-  return Array.from({ length: last + 1 }, (_, day) => {
-    const reach = Math.min(4, day, last - day);
-    let sum = 0;
-    for (let near = day - reach; near <= day + reach; near += 1) sum += at(near);
-    return sum / (reach * 2 + 1);
-  });
-})();
-const MILESTONES = [0.01, 0.1, 0.25, 0.5];
-
-/**
- * Bars are the square root of the share, or ten quiet months would lie flat beside the last two.
- * The milestones say the real shares.
- */
-const joinedHeight = (share: number) => Math.sqrt(share) * 86;
-
-function StartedSlide({ report, vp }: SlideProps) {
-  const locale = useLocale();
-  const since = report.since!;
-  const jan1 = Date.parse(`${report.year}-01-01`);
-  const mine = Math.round((Date.parse(since) - jan1) / DAY_MS);
-  const bars = Math.min(JOINED.length, Math.floor(vp.w / (vp.portrait ? 5 : 6.5)));
-  const dayOf = (bar: number) => Math.round((bar / (bars - 1)) * (JOINED.length - 1));
-  const own = Math.round((mine / (JOINED.length - 1)) * (bars - 1));
-  const x = (day: number) => ((day + 0.5) / JOINED.length) * 100;
-  const big = vp.portrait ? 24 : clamp(24, vp.w * 0.024, 40);
-  // Labels stand to the left of their point, so one near the viewer's own mark would cover it.
-  const gap = vp.portrait ? 34 : 16;
-  const milestones = MILESTONES.map((share) => ({
-    share,
-    day: JOINED.findIndex((value) => value >= share),
-  })).filter(({ day, share }) => x(day) - x(mine) > gap && (!vp.portrait || share !== 0.25));
-  const late = x(mine) > 55;
-  return (
-    <Slide
-      vp={vp}
-      bleed
-      title={
-        <T>
-          You started before{" "}
-          <Key>
-            <Var>{format.percent(report.startedBeforePercent! / 100, locale)}</Var>
-          </Key>{" "}
-          of people.
-        </T>
-      }
-      line={
-        <T>
-          You’ve sent{" "}
-          <b>
-            <Var>
-              <Total value={report.prompts} />
-            </Var>
-          </b>{" "}
-          prompts since.
-        </T>
-      }
-    >
-      <div style={{ position: "relative", flex: 1, minHeight: 0 }}>
-        <div
-          aria-hidden="true"
-          style={{
-            position: "absolute",
-            inset: 0,
-            display: "flex",
-            alignItems: "flex-end",
-            gap: 2,
-          }}
-        >
-          {Array.from({ length: bars }, (_, bar) => (
-            <span
-              key={bar}
-              className="wr-day"
-              style={{
-                flex: 1,
-                height:
-                  bar === own
-                    ? `${Math.max(48, joinedHeight(JOINED[dayOf(bar)]!) + 14)}%`
-                    : `max(3px, ${joinedHeight(JOINED[dayOf(bar)]!)}%)`,
-                background:
-                  bar === own
-                    ? "var(--hg-accent)"
-                    : bar < own
-                      ? "color-mix(in srgb,var(--hg-ink) 24%,var(--hg-bg))"
-                      : "var(--hg-ink)",
-                ...d(bar === own ? 200 : 420 + Math.round((bar / bars) * 1300)),
-              }}
-            />
-          ))}
-        </div>
-        <div
-          className="hz-lit"
-          style={{
-            position: "absolute",
-            bottom: `${Math.max(48, joinedHeight(JOINED[mine] ?? 1) + 14)}%`,
-            transform: "translateY(100%)",
-            ...(late
-              ? { right: `calc(${100 - x(mine)}% + 12px)` }
-              : { left: `calc(${x(mine)}% + 12px)` }),
-            ...d(420),
-          }}
-        >
-          <ChartMark
-            vp={vp}
-            size={big}
-            color="var(--hg-accent)"
-            detail={format.longDay(since, locale)}
-          >
-            <T>You</T>
-          </ChartMark>
-        </div>
-        {milestones.map(({ share, day }) => (
-          <div
-            key={share}
-            className="hz-lit"
-            style={{
-              position: "absolute",
-              right: `calc(${100 - x(day)}% + 6px)`,
-              bottom: `calc(${joinedHeight(share)}% + 8px)`,
-              textAlign: "right",
-              ...d(620 + Math.round((day / JOINED.length) * 1300)),
-            }}
-          >
-            <ChartMark
-              vp={vp}
-              size={big}
-              detail={format.shortDay(
-                new Date(jan1 + day * DAY_MS).toISOString().slice(0, 10),
-                locale,
-              )}
-            >
-              {format.percent(share, locale)}
-            </ChartMark>
-          </div>
-        ))}
-      </div>
-      <div style={{ padding: `12px ${vp.m}px 0`, flex: "none" }}>
-        <Label vp={vp}>
-          <T>How many of today’s people were already here</T>
-        </Label>
-      </div>
-    </Slide>
-  );
-}
-
-/** A short word or number on a chart, with a small line under it. */
-function ChartMark({
-  vp,
-  size,
-  color = "var(--hg-ink)",
-  detail,
-  children,
-}: {
-  readonly vp: Vp;
-  readonly size: number;
-  readonly color?: string;
-  readonly detail: string;
-  readonly children: ReactNode;
-}) {
-  return (
-    <span style={{ display: "flex", flexDirection: "column", gap: 3 }}>
-      <Label
-        vp={vp}
-        style={{ color, fontSize: size, fontWeight: 700, lineHeight: 1, letterSpacing: "-0.045em" }}
-      >
-        {children}
-      </Label>
-      <Label vp={vp}>{detail}</Label>
-    </span>
-  );
-}
-
-export function StartSlide(props: SlideProps) {
-  return props.report.startedBeforePercent === undefined ? (
-    <FirstPromptsSlide {...props} />
-  ) : (
-    <StartedSlide {...props} />
   );
 }
 
@@ -1883,14 +1654,6 @@ export function MachinesSlide({ report, vp }: SlideProps) {
             </Key>
             .
           </T>
-        ) : story === "place" ? (
-          <T>
-            You outspent{" "}
-            <Key>
-              <Var>{format.beatPercent(spend.topPercent!, locale)}</Var>
-            </Key>{" "}
-            of people in 456code.
-          </T>
         ) : (
           <T>
             <Key>
@@ -1900,7 +1663,6 @@ export function MachinesSlide({ report, vp }: SlideProps) {
           </T>
         )
       }
-      rank={machines.countsOtherTools ? spend.topPercent : undefined}
       line={
         story === "most" ? (
           <T>
@@ -2020,12 +1782,6 @@ export function MachinesSlide({ report, vp }: SlideProps) {
           <T>
             At API prices since <Var>{format.longDay(spend.since, locale)}</Var>, not what you paid.
           </T>
-          {spend.topPercent === undefined ? null : (
-            <>
-              {" "}
-              <T>The ranking only compares what people spent in 456code.</T>
-            </>
-          )}
         </Label>
       </div>
     </Slide>
@@ -2783,189 +2539,147 @@ export function PromptsPerDaySlide({ report, vp }: SlideProps) {
 const periodName = (start: string, report: WrappedReport, locale: string) =>
   report.unit === "month" ? format.longMonth(start, locale) : format.longDay(start, locale);
 
-/* ───────────────────────── Ranking ───────────────────────── */
+/* ───────────────────────── The last days & the ones before ───────────────────────── */
 
-/** The rarest place without a slide yet: the very rarest is the title's, and agents have theirs. */
-const bestRanking = (report: WrappedReport) =>
-  report.rankings.slice(1).find(({ stat }) => stat !== "agentsAtOnce");
+/**
+ * Prompts on each of the year's last compared days, and on as many days right before them. Null
+ * without a whole earlier stretch to compare with, or with nothing sent in either.
+ */
+function recentPrompts({ since, daily, comparedFrom, comparedTo }: WrappedReport) {
+  const from = Date.parse(comparedFrom);
+  const length = Math.round((Date.parse(comparedTo) - from) / DAY_MS) + 1;
+  if (since === null || Date.parse(since) > from - length * DAY_MS) return null;
+  const recent = Array.from({ length }, () => 0);
+  const before = Array.from({ length }, () => 0);
+  for (const { day, prompts } of daily) {
+    const at = Math.round((Date.parse(day) - from) / DAY_MS);
+    if (at >= 0 && at < length) recent[at] = prompts;
+    else if (at < 0 && at >= -length) before[at + length] = prompts;
+  }
+  const sum = (days: ReadonlyArray<number>) => days.reduce((total, prompts) => total + prompts, 0);
+  const [recentTotal, beforeTotal] = [sum(recent), sum(before)];
+  if (recentTotal === 0 || beforeTotal === 0) return null;
+  return { from, length, recent, before, recentTotal, beforeTotal };
+}
 
-export function RankingSlide({ report, vp }: SlideProps) {
+/** The person's own last weeks beside the same number of days before them. */
+export function RecentSlide({ report, vp }: SlideProps) {
   const locale = useLocale();
-  const gt = useGT();
-  const best = bestRanking(report)!;
-  const share = (value: number) => format.percent(value, locale);
-  const number = (value: number) => format.count(Math.round(value), locale);
-  const mine = Math.max(1, Math.round(best.topPercent));
-  const texts: Record<typeof best.stat, { title: ReactNode; typical: string }> = {
-    agentsAtOnce: { title: null, typical: number(best.typical) },
-    tasksHandedOff: {
-      title: (
-        <T>
-          Your agents handed off{" "}
-          <Key>
-            <Var>
-              <Total value={best.value} />
-            </Var>{" "}
-            tasks
-          </Key>
-          .
-        </T>
-      ),
-      typical: number(best.typical),
+  const { from, length, recent, before, recentTotal, beforeTotal } = recentPrompts(report)!;
+  const most = Math.max(...recent, ...before);
+  const change = recentTotal - beforeTotal;
+  const rows = [
+    { days: recent, total: recentTotal, first: from, color: "var(--hg-accent)" },
+    {
+      days: before,
+      total: beforeTotal,
+      first: from - length * DAY_MS,
+      color: "color-mix(in srgb,var(--hg-ink) 46%,var(--hg-bg))",
     },
-    agentMinutesPerPrompt: {
-      title: (
-        <T>
-          One prompt gets you{" "}
-          <Key>
-            <Var>
-              <Total value={best.value} />
-            </Var>{" "}
-            minutes
-          </Key>{" "}
-          of agent work.
-        </T>
-      ),
-      typical: number(best.typical),
-    },
-    busiestDay: {
-      title: (
+  ];
+  return (
+    <Slide
+      vp={vp}
+      title={
         <T>
           You sent{" "}
           <Key>
             <Var>
-              <Total value={best.value} />
+              <Total value={recentTotal} />
             </Var>{" "}
-            prompts
+            <Plural n={recentTotal} one="prompt">
+              prompts
+            </Plural>
           </Key>{" "}
-          in one day.
-        </T>
-      ),
-      typical: number(best.typical),
-    },
-    nightPrompts: {
-      title: (
-        <T>
-          <Key>
-            <Var>{share(best.value)}</Var>
-          </Key>{" "}
-          of your prompts come after midnight.
-        </T>
-      ),
-      typical: share(best.typical),
-    },
-    earlyPrompts: {
-      title: (
-        <T>
-          <Key>
-            <Var>{share(best.value)}</Var>
-          </Key>{" "}
-          of your prompts come between 5 and 9 AM.
-        </T>
-      ),
-      typical: share(best.typical),
-    },
-    weekendPrompts: {
-      title: (
-        <T>
-          <Key>
-            <Var>{share(best.value)}</Var>
-          </Key>{" "}
-          of your prompts come on weekends.
-        </T>
-      ),
-      typical: share(best.typical),
-    },
-    phonePrompts: {
-      title: (
-        <T>
-          <Key>
-            <Var>{share(best.value)}</Var>
-          </Key>{" "}
-          of your prompts come from your phone.
-        </T>
-      ),
-      typical: share(best.typical),
-    },
-  };
-  const { title, typical } = texts[best.stat];
-  const columns = vp.portrait ? 10 : 20;
-  const width = columns * 10 - 2;
-  // In dot widths: a dot is about half as wide on a phone.
-  const youSize = vp.portrait ? 5 : 3.6;
-  return (
-    <Slide
-      vp={vp}
-      title={title}
-      rank={best.topPercent}
-      countdown
-      line={
-        <T>
-          Typical is{" "}
-          <b>
-            <Var>{typical}</Var>
-          </b>
-          .
+          in your last <Num>{length}</Num> days.
         </T>
       }
+      line={
+        change === 0 ? (
+          <T>
+            Exactly as many as in the <Num>{length}</Num> days before.
+          </T>
+        ) : change > 0 ? (
+          <T>
+            <b>
+              <Num>{change}</Num> more
+            </b>{" "}
+            than in the <Num>{length}</Num> days before.
+          </T>
+        ) : (
+          <T>
+            <b>
+              <Num>{-change}</Num> fewer
+            </b>{" "}
+            than in the <Num>{length}</Num> days before.
+          </T>
+        )
+      }
     >
-      <svg
-        role="img"
-        aria-label={gt`Each dot is 1% of people. The bright ones are your group.`}
-        viewBox={`0 0 ${width} ${1000 / columns + youSize + 1}`}
-        preserveAspectRatio="xMinYMid meet"
-        style={{ flex: 1, minHeight: 0, width: "100%" }}
-      >
-        <text
-          className="hz-lit"
-          x={(mine * 10 - 2) / 2}
-          y={youSize * 0.75}
-          textAnchor={mine < 2 ? "start" : "middle"}
-          dx={mine < 2 ? -4 : 0}
-          fontSize={youSize}
-          fontWeight={700}
-          fill="var(--hg-accent)"
-          style={d(OUT_DELAY + OUT_DURATION)}
+      {rows.map(({ days, total, first, color }, row) => (
+        <div
+          key={first}
+          style={{
+            flex: 1,
+            minHeight: 0,
+            display: "flex",
+            flexDirection: "column",
+            marginTop: row === 0 ? 0 : clamp(12, vp.h * 0.024, 26),
+          }}
         >
-          {gt`You`}
-        </text>
-        {Array.from({ length: 100 }, (_, index) => {
-          const own = index < mine;
-          // The count falls fast, then slows down. A dot goes out when the count passes it.
-          const passed = (99 - index) / (100 - mine);
-          const out = OUT_DELAY + OUT_DURATION * (1 - (1 - Math.min(passed, 0.9999)) ** 0.25);
-          return (
-            <g key={index} className={own ? "wr-win" : "wr-out"} style={own ? undefined : d(out)}>
-              <circle
-                className="hz-lit"
-                cx={(index % columns) * 10 + 4}
-                cy={Math.floor(index / columns) * 10 + 4 + youSize + 0.6}
-                r={4}
-                style={d(60 + (index % columns) * 14)}
+          <div
+            aria-hidden="true"
+            style={{
+              flex: 1,
+              minHeight: 0,
+              display: "flex",
+              alignItems: "flex-end",
+              gap: vp.portrait ? 2 : 5,
+              borderBottom: "3px solid var(--hg-ink)",
+            }}
+          >
+            {days.map((prompts, index) => (
+              <span
+                // oxlint-disable-next-line react/no-array-index-key -- bars are fixed days
+                key={index}
+                className="hz-growy"
+                style={{
+                  flex: 1,
+                  height: prompts === 0 ? 0 : `${Math.max(1.5, (prompts / most) * 100)}%`,
+                  background: color,
+                  ...d(200 + row * 260 + Math.round((index / length) * 420)),
+                }}
               />
-            </g>
-          );
-        })}
-      </svg>
-      <div style={{ display: "flex", justifyContent: "space-between", marginTop: 12, gap: 16 }}>
-        <Label vp={vp}>
-          <T>Everyone in 456code</T>
-        </Label>
-        <ComparedDays report={report} vp={vp} />
-      </div>
+            ))}
+          </div>
+          <div
+            className="hz-fade"
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              gap: 16,
+              paddingTop: 8,
+              ...d(620 + row * 260),
+            }}
+          >
+            <Label vp={vp}>
+              <T>
+                <Var>{format.shortDay(first, locale)}</Var> to{" "}
+                <Var>{format.shortDay(first + (length - 1) * DAY_MS, locale)}</Var>
+              </T>
+            </Label>
+            <Label vp={vp} strong>
+              <T>
+                <Num>{total}</Num>{" "}
+                <Plural n={total} one="prompt">
+                  prompts
+                </Plural>
+              </T>
+            </Label>
+          </div>
+        </div>
+      ))}
     </Slide>
-  );
-}
-
-function ComparedDays({ report, vp }: Pick<SlideProps, "report" | "vp">) {
-  const locale = useLocale();
-  return (
-    <Label vp={vp}>
-      <T>
-        <Var>{format.shortDay(report.comparedFrom, locale)}</Var> to{" "}
-        <Var>{format.shortDay(report.comparedTo, locale)}</Var>
-      </T>
-    </Label>
   );
 }
 
@@ -2975,7 +2689,6 @@ function ComparedDays({ report, vp }: Pick<SlideProps, "report" | "vp">) {
 export function AgentsSlide({ report, vp }: SlideProps) {
   const locale = useLocale();
   const { at, spans } = report.peak!;
-  const place = report.rankings.find(({ stat }) => stat === "agentsAtOnce");
   const [pointed, setPointed] = useState<number | null>(null);
   // The window holds most runs whole; a long one runs off its edge.
   const reach = (read: (span: (typeof spans)[number]) => number) => {
@@ -2994,7 +2707,6 @@ export function AgentsSlide({ report, vp }: SlideProps) {
   return (
     <Slide
       vp={vp}
-      rank={place?.topPercent}
       title={
         <T>
           You had{" "}
@@ -3011,17 +2723,6 @@ export function AgentsSlide({ report, vp }: SlideProps) {
           </Key>{" "}
           running at once.
         </T>
-      }
-      line={
-        place ? (
-          <T>
-            Typical is{" "}
-            <b>
-              <Num>{place.typical}</Num>
-            </b>
-            .
-          </T>
-        ) : undefined
       }
     >
       <div
@@ -3141,7 +2842,6 @@ export function AgentsSlide({ report, vp }: SlideProps) {
             new Intl.DateTimeFormat(locale, { month: "long", day: "numeric" }).format(at)
           )}
         </Label>
-        {place ? <ComparedDays report={report} vp={vp} /> : null}
       </div>
     </Slide>
   );
@@ -3743,29 +3443,28 @@ function useQualification(report: WrappedReport): string {
   }
   const n = format.count(Math.round(best.value), locale);
   const share = format.percent(best.value, locale);
-  const beat = format.beatPercent(best.topPercent, locale);
   switch (best.stat) {
     case "agentsAtOnce":
-      return gt`You ran ${{ n }} agents at once, more than ${{ beat }} of people.`;
+      return gt`You ran ${{ n }} agents at once.`;
     case "tasksHandedOff":
-      return gt`Your agents handed off ${{ n }} tasks in a month, more than ${{ beat }} of people.`;
+      return gt`Your agents handed off ${{ n }} tasks in a month.`;
     case "agentMinutesPerPrompt":
-      return gt`Your agents worked ${{ n }} minutes per prompt, more than ${{ beat }} of people.`;
+      return gt`Your agents worked ${{ n }} minutes per prompt.`;
     case "busiestDay": {
       // The title compares the last weeks. A day before them can stand taller in the city.
       const busiest = report.daily.findLast(({ prompts }) => prompts === best.value);
       return busiest
-        ? gt`You sent ${{ n }} prompts on ${{ date: format.longDay(busiest.day, locale) }}, more than ${{ beat }} of people on their busiest day.`
-        : gt`You sent ${{ n }} prompts in one day, more than ${{ beat }} of people.`;
+        ? gt`You sent ${{ n }} prompts on ${{ date: format.longDay(busiest.day, locale) }}.`
+        : gt`You sent ${{ n }} prompts in one day.`;
     }
     case "nightPrompts":
-      return gt`${{ share }} of your prompts came after midnight, more than ${{ beat }} of people.`;
+      return gt`${{ share }} of your prompts came after midnight.`;
     case "earlyPrompts":
-      return gt`${{ share }} of your prompts came from 5 to 9 AM, more than ${{ beat }} of people.`;
+      return gt`${{ share }} of your prompts came from 5 to 9 AM.`;
     case "weekendPrompts":
-      return gt`${{ share }} of your prompts came on weekends, more than ${{ beat }} of people.`;
+      return gt`${{ share }} of your prompts came on weekends.`;
     case "phonePrompts":
-      return gt`${{ share }} of your prompts came from a phone, more than ${{ beat }} of people.`;
+      return gt`${{ share }} of your prompts came from a phone.`;
   }
 }
 

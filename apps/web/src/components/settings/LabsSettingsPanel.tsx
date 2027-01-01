@@ -1,3 +1,5 @@
+// apps/web/src/components/settings/LabsSettingsPanel.tsx
+// groups experiments by what they change and where they take effect
 import { backgroundCompactionDescription } from "@456code/client-runtime/contract-labels";
 import { T, useGT, useMessages } from "gt-react";
 import { TriangleAlertIcon, XIcon } from "lucide-react";
@@ -23,7 +25,6 @@ import { LegacyFeaturesSection } from "./SettingsPanels";
 import { threadPopoutsSupported } from "~/threadPopoutStore";
 import { useNotificationMode } from "./useNotificationMode";
 
-/** Features still settling in, plus the plan mode and projects sidebar switches. */
 export function LabsSettingsPanel() {
   const gt = useGT();
   const projectsView = useLegacySidebarEnabled();
@@ -40,17 +41,19 @@ export function LabsSettingsPanel() {
           : {}
       }
     >
-      <SettingsSection id="beta" title={gt`Beta`}>
+      <SettingsSection id="beta" title={gt`Display and windows on this device`}>
         {projectsView ? null : <BoringSidebarRow />}
-        <ThreadGroupsRow />
         {projectsView ? null : <ThreadGroupTintRow />}
         <BroadcastModeRow />
         {threadPopoutsSupported ? <ThreadPopoutWindowsRow /> : null}
+        {isElectron && !isMacPlatform(navigator.platform) ? <KeepRunningInTrayRow /> : null}
+      </SettingsSection>
+      <SettingsSection title={gt`Threads and worktrees on the selected hosts`}>
+        <ThreadGroupsRow />
         <BackgroundCompactionRow />
         <FastWorktreeCheckoutRow />
-        {isElectron && !isMacPlatform(navigator.platform) ? <KeepRunningInTrayRow /> : null}
-        <DeleteOldToolCallsRow />
       </SettingsSection>
+      <DeleteOldToolCallsSection />
       <LegacyFeaturesSection />
     </SettingsPageContainer>
   );
@@ -65,10 +68,10 @@ function LabsNotice() {
     <Alert variant="warning" controlAlignment="first-line">
       <TriangleAlertIcon />
       <AlertTitle>
-        <T>These are EXPERIMENTAL features.</T>
+        <T>Experimental features</T>
       </AlertTitle>
       <AlertDescription>
-        <T>Things here can break, change and disappear at any point</T>
+        <T>These features may change, break or disappear.</T>
       </AlertDescription>
       <AlertAction>
         <Button
@@ -329,7 +332,7 @@ function FastWorktreeCheckoutRow() {
   );
 }
 
-function DeleteOldToolCallsRow() {
+function DeleteOldToolCallsSection() {
   const searchableSetting = useSearchableSetting();
   const { scope, connectedEnvironments } = useSettingsScope();
   const settings = useScopedSettings();
@@ -346,19 +349,21 @@ function DeleteOldToolCallsRow() {
   )
     return null;
   return (
-    <SettingsRow
-      serverScoped
-      {...searchableSetting("delete-old-tool-calls")}
-      settingKeys={["deleteOldToolCalls"]}
-      description={gt`Permanently delete tool calls and reasoning after a subagent is idle for 2 days or another thread for 30 days, and long tool input and output from before a compaction after 2 days. Messages and answers stay. Runs only when the database is over 1 GiB.`}
-      control={
-        <ScopedSwitch
-          settingKeys={["deleteOldToolCalls"]}
-          checked={settings.deleteOldToolCalls}
-          onCheckedChange={(checked) => updateSettings({ deleteOldToolCalls: Boolean(checked) })}
-          aria-label={gt`Delete old tool calls`}
-        />
-      }
-    />
+    <SettingsSection title={gt`Permanent deletion on the selected hosts`}>
+      <SettingsRow
+        serverScoped
+        {...searchableSetting("delete-old-tool-calls")}
+        settingKeys={["deleteOldToolCalls"]}
+        description={gt`Permanently delete tool calls and reasoning after a subagent is idle for 2 days or another thread for 30 days, and long tool input and output from before a compaction after 2 days. Messages and answers stay. Runs only when the database is over 1 GiB.`}
+        control={
+          <ScopedSwitch
+            settingKeys={["deleteOldToolCalls"]}
+            checked={settings.deleteOldToolCalls}
+            onCheckedChange={(checked) => updateSettings({ deleteOldToolCalls: Boolean(checked) })}
+            aria-label={gt`Delete old tool calls`}
+          />
+        }
+      />
+    </SettingsSection>
   );
 }

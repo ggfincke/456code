@@ -698,6 +698,29 @@ function PoolBar({
   );
 }
 
+/** When one account's window resets, as a time and as how long that is from now. */
+function WindowReset({
+  window,
+  now,
+}: {
+  readonly window: LimitPoolMember["window"];
+  readonly now: number;
+}) {
+  const timestampFormat = usePrimarySettings((settings) => settings.timestampFormat);
+  const gt = useGT();
+  const m = useMessages();
+  const at = window.resetsAt ? Date.parse(window.resetsAt) : Number.NaN;
+  return (
+    <span className="text-xs text-muted-foreground tabular-nums">
+      {Number.isNaN(at) || !window.resetsAt
+        ? gt`No reset time reported`
+        : at > now
+          ? gt`Resets ${{ when: formatUpcomingTimestamp(window.resetsAt, timestampFormat, now, undefined, m) }}, in ${{ duration: formatDuration(at - now, m) }}`
+          : gt`Reset since this reading. Refresh for the new amount.`}
+    </span>
+  );
+}
+
 function PoolWindowCard({
   pool,
   color,
@@ -712,11 +735,18 @@ function PoolWindowCard({
   readonly description?: string | undefined;
 }) {
   const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
+  const timestampFormat = usePrimarySettings((settings) => settings.timestampFormat);
   const m = useMessages();
   const gt = useGT();
   const runsOutAt = poolLimitRunsOutAt(pool, now);
   const runsOutIn = runsOutAt === null ? null : approximateTimeUntil(runsOutAt, now);
   const nextRefill = pool.resets.find((reset) => reset.at > now && reset.restoresPercent > 0);
+  // accounts in a shared pool reset at different times, so only a lone account has one reset to name
+  const loneWindow = pool.columns.length === 1 ? pool.members[0]?.window : undefined;
+  const runsOutEarly =
+    runsOutAt === null || !loneWindow?.resetsAt
+      ? null
+      : approximateTimeUntil(Date.parse(loneWindow.resetsAt), runsOutAt);
   return (
     <div className="grid items-center gap-x-6 gap-y-3 rounded-lg border border-border/60 p-3 @2xl/limits:grid-cols-[11rem_minmax(0,1fr)] @2xl/limits:p-4">
       <div className="flex flex-col gap-1">
@@ -740,9 +770,12 @@ function PoolWindowCard({
         </span>
         {runsOutIn ? (
           <span className="text-xs text-warning-foreground tabular-nums">
-            {gt`Runs out in about ${{ time: `${runsOutIn.count}${runsOutIn.unit}` }}`}
+            {runsOutEarly
+              ? gt`Runs out in about ${{ time: `${runsOutIn.count}${runsOutIn.unit}` }}, ${{ early: `${runsOutEarly.count}${runsOutEarly.unit}` }} before it resets`
+              : gt`Runs out in about ${{ time: `${runsOutIn.count}${runsOutIn.unit}` }}`}
           </span>
         ) : null}
+        {loneWindow ? <WindowReset window={loneWindow} now={now} /> : null}
         {nextRefill && pool.columns.length > 1 ? (
           <span className="text-xs text-muted-foreground tabular-nums">
             <T context="usage limit refill">
@@ -751,6 +784,17 @@ function PoolWindowCard({
               </span>{" "}
               in <Var>{formatDuration(nextRefill.at - now, m)}</Var>
             </T>
+            {nextRefill.member.window.resetsAt ? (
+              <span className="block">
+                {formatUpcomingTimestamp(
+                  nextRefill.member.window.resetsAt,
+                  timestampFormat,
+                  now,
+                  undefined,
+                  m,
+                )}
+              </span>
+            ) : null}
           </span>
         ) : null}
       </div>
@@ -820,6 +864,41 @@ function ExternalUsageInfo({ link }: { readonly link: ExternalUsageLink }) {
   );
 }
 
+/** How long ago a reading was taken, or null within its first minute. */
+function readingAge(readAt: number, now: number, m: ReturnType<typeof useMessages>): string | null {
+  const elapsed = now - Math.floor(readAt / 60_000) * 60_000;
+  return elapsed > 0 ? formatDuration(elapsed, m) : null;
+}
+
+/** When a quota source was last read; its error keeps the older amounts on screen. */
+function SourceReading({
+  source,
+  now,
+}: {
+  readonly source: ReturnType<typeof collectHttpQuotaSources>[number];
+  readonly now: number;
+}) {
+  const gt = useGT();
+  const age = readingAge(Date.parse(source.checkedAt), now, useMessages());
+  const failed = source.error !== undefined;
+  return (
+    <span
+      className={cn(
+        "ms-auto text-end text-xs",
+        failed ? "text-warning-foreground" : "text-muted-foreground",
+      )}
+    >
+      {failed
+        ? age
+          ? gt`Could not refresh. Last read ${{ age }} ago`
+          : gt`Could not refresh`
+        : age
+          ? gt`checked ${{ age }} ago`
+          : gt`checked just now`}
+    </span>
+  );
+}
+
 /** When a provider's limits were read; with several accounts, the oldest reading. */
 function PoolReading({
   windows,
@@ -835,8 +914,7 @@ function PoolReading({
   const readAt = Math.min(
     ...members.map(({ window, account }) => usageWindowReadAt(window, account.limits)),
   );
-  const elapsed = now - Math.floor(readAt / 60_000) * 60_000;
-  const age = elapsed > 0 ? formatDuration(elapsed, m) : null;
+  const age = readingAge(readAt, now, m);
   const failed = members.filter(({ window, account }) =>
     usageWindowReadFailed(window, account.limits),
   );
@@ -918,14 +996,28 @@ function PoolSection({
   );
 }
 
+/** Whether any provider or source on these environments has limits, a notice or a link to show. */
+export function hasLimitsToShow(presentations: LimitPresentations, now: number): boolean {
+  return (
+    collectLimitPools(collectLimitAccounts(presentations), now).length > 0 ||
+    collectHttpQuotaSources(presentations).length > 0 ||
+    collectLimitNotices(presentations).length > 0 ||
+    collectExternalUsageLinks(presentations).length > 0
+  );
+}
+
 export function UsageLimitsPooled({
   presentations,
   now,
+  empty,
 }: {
   readonly presentations: LimitPresentations;
   readonly now: number;
+  /** Shown instead of the plain empty message when the caller knows why nothing is here. */
+  readonly empty?: ReactNode;
 }) {
   const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
+  const timestampFormat = usePrimarySettings((settings) => settings.timestampFormat);
   const gt = useGT();
   const m = useMessages();
   const [segmentPopover] = useState(() => PopoverCreateHandle<SegmentPayload>());
@@ -942,11 +1034,13 @@ export function UsageLimitsPooled({
       {pools.length === 0 &&
       notices.length === 0 &&
       externalLinks.length === 0 &&
-      quotaSources.length === 0 ? (
-        <p className="text-sm text-muted-foreground">
-          <T>No provider on the selected environments reports subscription limits.</T>
-        </p>
-      ) : null}
+      quotaSources.length === 0
+        ? (empty ?? (
+            <p className="text-sm text-muted-foreground">
+              <T>No provider on the selected environments reports subscription limits.</T>
+            </p>
+          ))
+        : null}
       <SegmentPopoverContext value={segmentPopover}>
         {pools.map((pool) => (
           <Fragment key={pool.driver}>
@@ -974,13 +1068,20 @@ export function UsageLimitsPooled({
       </Popover>
       {quotaSources.map((source) => (
         <section key={source.key} className="space-y-3 rounded-xl border p-4">
-          <h2 className="text-sm font-medium">{source.label}</h2>
+          <div className="flex items-baseline gap-3">
+            <h2 className="min-w-0 text-sm font-medium">{source.label}</h2>
+            <SourceReading source={source} now={now} />
+          </div>
           {source.quotaAccounts?.map((account) => (
             <div key={account.id} className="space-y-1">
               <h3 className="text-sm font-medium">{account.label}</h3>
               {account.windows.map((window) => {
                 const remaining = remainingPercent(window);
                 const reset = formatResetsIn(window, now, m);
+                const resetTime =
+                  reset && window.resetsAt && Date.parse(window.resetsAt) > now
+                    ? formatUpcomingTimestamp(window.resetsAt, timestampFormat, now, undefined, m)
+                    : null;
                 return (
                   <div
                     key={window.id}
@@ -992,6 +1093,7 @@ export function UsageLimitsPooled({
                         ? gt`${{ used: usageLimitDisplayPercent(remaining, true) }}% used`
                         : gt`${{ remaining }}% left`}
                       {reset ? ` · ${reset}` : ""}
+                      {resetTime ? ` (${resetTime})` : ""}
                     </span>
                   </div>
                 );

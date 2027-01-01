@@ -27,6 +27,8 @@ type ChatRightPanelProps = Omit<
   readonly sharedPanelWidth: boolean;
   readonly sheetAnimationDurationMs: number;
   readonly onCloseSheet: () => void;
+  readonly pendingRequest: "approval" | "question" | "both" | null;
+  readonly onReturnToPending: () => void;
 };
 
 /**
@@ -42,6 +44,8 @@ export function ChatRightPanel(props: ChatRightPanelProps) {
     sharedPanelWidth,
     sheetAnimationDurationMs,
     onCloseSheet,
+    pendingRequest,
+    onReturnToPending,
     maximized,
     layoutControls,
     ...tabs
@@ -77,6 +81,8 @@ export function ChatRightPanel(props: ChatRightPanelProps) {
       animationDurationMs={sheetAnimationDurationMs}
       open={tabs.open === true && !hiddenThread}
       onClose={onCloseSheet}
+      pendingRequest={pendingRequest}
+      onReturnToPending={onReturnToPending}
     >
       <RightPanelTabs
         {...tabs}

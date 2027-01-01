@@ -43,6 +43,7 @@ import {
   usePanelNavigationSuppression,
 } from "../panelAnimations";
 import ProjectSidebar from "../fincke/ProjectSidebar";
+import { SidebarWaitingBadge } from "../fincke/SidebarWaitingBadge";
 import { SidebarPageSlotHost, useSidebarPageLabel } from "../fincke/SidebarPageSlot";
 import { WorkbenchRail } from "../fincke/WorkbenchRail";
 import { useIsMobile } from "../hooks/useMediaQuery";
@@ -473,6 +474,7 @@ function SidebarControl({ showSidebar }: { readonly showSidebar: boolean }) {
           side="bottom"
         />
       ) : null}
+      {showSidebar && !pageOwnsSheet ? <SidebarWaitingBadge /> : null}
     </div>
   );
 }
@@ -548,7 +550,7 @@ export function AppSidebarLayout({
   return (
     <PanelAnimationSuppressionProvider value={panelAnimationsSuppressed}>
       <SidebarProvider
-        className="h-dvh! min-h-0!"
+        className="h-dvh! min-h-0! has-[[data-sidebar-waiting]]:[--workspace-titlebar-control-gap:2.75rem] pointer-coarse:has-[[data-sidebar-waiting]]:[--workspace-titlebar-control-gap:3.5rem]"
         data-panel-animations={routePanelAnimationsActive ? "true" : "false"}
         data-window-fullscreen={isWindowFullscreen ? "" : undefined}
         storageKey="chat_thread_sidebar_open"

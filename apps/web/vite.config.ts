@@ -18,7 +18,10 @@ import { DEV_PROXIED_PATH_PREFIXES } from "@456code/shared/devProxy";
 import { cliTestFiles } from "../../scripts/lib/cli-test-files";
 import { loadRepoEnv } from "../../scripts/lib/public-config";
 import { testWorkerLimit } from "../../packages/shared/src/testing/workerLimit";
-import { thirdPartyLicensesPlugin } from "../../scripts/lib/third-party-licenses";
+import {
+  generateThirdPartyLicenseManifest,
+  thirdPartyLicensesPlugin,
+} from "../../scripts/lib/third-party-licenses";
 import { desktopFrontendPlugin } from "./vite/desktopFrontend";
 import { tailwindPlugins } from "./vite/tailwind";
 import { warmBundledDevPlugin } from "./vite/warmBundledDev";
@@ -49,9 +52,37 @@ const configuredDesktopUpdateRepository =
   "";
 const sourcemapEnv = process.env.T3CODE_WEB_SOURCEMAP?.trim().toLowerCase();
 
-// `vp run dev --share --built` rebuilds on every change. The license manifest
-// is about 2 s of each build, and nothing in that mode reads it.
 const builtDev = process.env.T3CODE_BUILT_DEV === "1";
+
+function webLicensesPlugin(): Plugin {
+  const options = {
+    bundleName: "web",
+    configFile: new URL("../../third-party-licenses.config.json", import.meta.url),
+    packageManifests: [
+      { bundle: "web", path: new URL("./package.json", import.meta.url) },
+      { bundle: "server", path: new URL("../server/package.json", import.meta.url) },
+      { bundle: "desktop", path: new URL("../desktop/package.json", import.meta.url) },
+    ],
+  };
+  if (!builtDev) return thirdPartyLicensesPlugin(options);
+
+  // built previews rewrite the output on every edit. scan dependencies once per watch session.
+  let source: string | undefined;
+  return {
+    name: "456code:built-dev-licenses",
+    apply: "build",
+    async generateBundle(_outputOptions, bundle) {
+      if (source === undefined) {
+        const bundledModuleIds = Object.values(bundle).flatMap((file) =>
+          file.type === "chunk" ? Object.keys(file.modules) : [],
+        );
+        const manifest = await generateThirdPartyLicenseManifest({ ...options, bundledModuleIds });
+        source = `${JSON.stringify(manifest)}\n`;
+      }
+      this.emitFile({ type: "asset", fileName: "third-party-licenses.json", source });
+    },
+  };
+}
 
 const bundledDevEnv = process.env.T3CODE_BUNDLED_DEV?.trim().toLowerCase();
 const bundledDev = bundledDevEnv === "1" || bundledDevEnv === "true";
@@ -442,17 +473,7 @@ export default defineConfig(({ command, mode }) => {
       chunkCycleGuardPlugin(),
       dropUnreferencedAssetsPlugin(),
       wholeCjkFontsOnlyPlugin(),
-      builtDev
-        ? undefined
-        : thirdPartyLicensesPlugin({
-            bundleName: "web",
-            configFile: new URL("../../third-party-licenses.config.json", import.meta.url),
-            packageManifests: [
-              { bundle: "web", path: new URL("./package.json", import.meta.url) },
-              { bundle: "server", path: new URL("../server/package.json", import.meta.url) },
-              { bundle: "desktop", path: new URL("../desktop/package.json", import.meta.url) },
-            ],
-          }),
+      webLicensesPlugin(),
       tanstackRouter({ autoCodeSplitting: true }),
       // Precompute before React Compiler, without loading GT's compiler in dev or tests (generaltranslation/gt#3093).
       command === "build"

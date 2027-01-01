@@ -367,8 +367,11 @@ export function WorkDisclosure({
   agents,
   label,
   dataSlot,
+  empty = false,
 }: {
   expanded: boolean;
+  /** Nothing opens, so only the label shows. */
+  empty?: boolean | undefined;
   loading?: boolean;
   onToggle: () => void;
   agents: Extract<TimelineRow, { kind: "turn-fold" }>["agents"];
@@ -378,6 +381,16 @@ export function WorkDisclosure({
   const gt = useGT();
   const count = agents?.running ?? 0;
   const Chevron = expanded ? ChevronDownIcon : ChevronRightIcon;
+  if (empty) {
+    return (
+      <span
+        data-slot={dataSlot}
+        className="min-w-0 px-1 text-sm leading-relaxed text-muted-foreground tabular-nums"
+      >
+        {label}
+      </span>
+    );
+  }
   return (
     <button
       type="button"
@@ -842,6 +855,7 @@ export function WorkGroupToggleTimelineRow({
       iconName={row.toolSurface ?? toolGroupSummaryIconName(row.summaryKind)}
       toolIcon={row.toolIcon ?? serverIcon}
       failed={row.hasFailure}
+      failedCount={row.hiddenWork?.filter(isFailedTool).length}
       expanded={row.expanded}
       createdAt={row.createdAt}
       timestampFormat={ctx.timestampFormat}
@@ -855,15 +869,24 @@ function WorkGroupHeader(props: {
   iconName: WorkEntryIconName;
   toolIcon?: ToolActivityIcon | undefined;
   failed?: boolean | undefined;
+  /** How many of the tools a closed group hides failed. */
+  failedCount?: number | undefined;
   expanded: boolean;
   createdAt: string;
   timestampFormat: TimestampFormat;
   onToggle: () => void;
 }) {
   const gt = useGT();
+  const failedCount = props.failedCount ?? 0;
   return (
     <WorkLogButton
-      aria-label={props.failed ? gt`${{ label: props.label }}, tool call failed` : props.label}
+      aria-label={
+        failedCount > 0
+          ? gt`${{ label: props.label }}, ${{ count: failedCount }} failed`
+          : props.failed
+            ? gt`${{ label: props.label }}, tool call failed`
+            : props.label
+      }
       aria-expanded={props.expanded}
       onClick={props.onToggle}
       icon={
@@ -874,7 +897,18 @@ function WorkGroupHeader(props: {
           muted
         />
       }
-      label={<span className="block truncate">{props.label}</span>}
+      label={
+        failedCount > 0 ? (
+          <span className="flex min-w-0 gap-x-2">
+            <span className="truncate">{props.label}</span>
+            <span className="shrink-0 text-destructive-foreground tabular-nums">
+              {gt`${{ count: failedCount }} failed`}
+            </span>
+          </span>
+        ) : (
+          <span className="block truncate">{props.label}</span>
+        )
+      }
       trailing={
         <TimelineRowTimestamp createdAt={props.createdAt} timestampFormat={props.timestampFormat} />
       }

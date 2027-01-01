@@ -1,3 +1,5 @@
+// apps/web/src/components/chat/ComposerFooterControls.tsx
+// model, permissions, plan mode and send controls in the composer footer
 import type { ModelSelection } from "@456code/contracts/modelSelection";
 import type { ProviderInstanceId } from "@456code/contracts/providerInstance";
 import type { ProviderInteractionMode, RuntimeMode } from "@456code/contracts/providerPolicy";
@@ -51,8 +53,8 @@ export const ComposerFooterModeControls = memo(function ComposerFooterModeContro
   const RuntimeModeIcon = runtimeModeOption.icon;
   const interactionModeTooltip =
     props.interactionMode === "plan"
-      ? gt`Plan mode. Click to return to normal build mode`
-      : gt`Default mode. Click to enter plan mode`;
+      ? gt`Plan mode. Click to return to Build mode`
+      : gt`Build mode. Click to enter Plan mode`;
 
   const interactionModeToggle = props.showInteractionModeToggle ? (
     <Tooltip>
@@ -81,11 +83,7 @@ export const ComposerFooterModeControls = memo(function ComposerFooterModeContro
             opticalSize={size === "xs" ? "default" : "large"}
           />
         )}
-        {/* The compacted row (xs) keeps this icon-only, like the other controls there. */}
-        <span
-          data-composer-control-label
-          className={size === "xs" ? "sr-only" : "sr-only sm:not-sr-only"}
-        >
+        <span data-composer-control-label>
           {props.interactionMode === "plan" ? gt`Plan` : gt`Build`}
         </span>
       </TooltipTrigger>
@@ -273,6 +271,7 @@ export const ComposerFooterPrimaryActions = memo(function ComposerFooterPrimaryA
   preserveComposerFocusOnPointerDown?: boolean;
   isEditingQueuedMessage: boolean;
   onSubmitMessage: React.MouseEventHandler<HTMLButtonElement>;
+  onSubmitAlternate: () => void;
   onResume: () => void;
   onInterrupt: () => void;
   onFanOutPlan: () => void;
@@ -307,6 +306,7 @@ export const ComposerFooterPrimaryActions = memo(function ComposerFooterPrimaryA
         preserveComposerFocusOnPointerDown={props.preserveComposerFocusOnPointerDown ?? false}
         isEditingQueuedMessage={props.isEditingQueuedMessage}
         onSubmitMessage={props.onSubmitMessage}
+        onSubmitAlternate={props.onSubmitAlternate}
         onResume={props.onResume}
         onInterrupt={props.onInterrupt}
         onFanOutPlan={props.onFanOutPlan}

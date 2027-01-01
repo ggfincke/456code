@@ -1,6 +1,6 @@
 import { thrownErrorMessage } from "@456code/client-runtime/errors";
 
-import { useScopedSettingsWriteAllowed } from "./useScopedSettings";
+import { useScopedSettingSource, useScopedSettingsWriteAllowed } from "./useScopedSettings";
 import { scopedSettingsTargetMember } from "./scopedSettings";
 import { AuthSettingsWriteScope } from "@456code/contracts/auth";
 import { EnvironmentId } from "@456code/contracts/baseSchemas";
@@ -43,6 +43,7 @@ import {
   useSettingsControlLock,
 } from "./settingsLayout";
 import { useSettingsScope } from "./SettingsScopeContext";
+import { settingsScopeEnvironmentLabel } from "./settingsScopeAxis";
 
 const ACTION_SETTING_KEYS = ["defaultProjectScripts"] as const;
 
@@ -50,13 +51,13 @@ export function ProjectActionsSettings() {
   const m = useMessages();
   const gt = useGT();
   const { scope, targets, target } = useSettingsScope();
+  const actionSource = useScopedSettingSource(ACTION_SETTING_KEYS);
   const { environments } = useEnvironments();
-  const representativeConfig = target
+  const representative = target
     ? environments.find((environment) => environment.environmentId === target.environmentId)
-        ?.serverConfig
     : undefined;
   const scripts = target?.settings.defaultProjectScripts ?? [];
-  const keybindings = representativeConfig?.keybindings ?? DEFAULT_RESOLVED_KEYBINDINGS;
+  const keybindings = representative?.serverConfig?.keybindings ?? DEFAULT_RESOLVED_KEYBINDINGS;
   const mixed = targets.some(
     (candidate) =>
       JSON.stringify(candidate.settings.defaultProjectScripts) !== JSON.stringify(scripts),
@@ -153,7 +154,18 @@ export function ProjectActionsSettings() {
               <T>Import from t3.json</T>
             </MenuGroupLabel>
             <p className="px-2 pb-2 text-pretty text-sm text-muted-foreground">
-              <T>Add actions declared by this checkout without editing them first.</T>
+              {targets.length > 1 && representativeMember && representative ? (
+                <>
+                  <T>Import from this checkout into every selected connected checkout.</T>
+                  <span dir="ltr" className="mt-1 block wrap-anywhere">
+                    <bdi>{settingsScopeEnvironmentLabel(representative, environments)}</bdi>
+                    {" · "}
+                    {representativeMember.workspaceRoot}
+                  </span>
+                </>
+              ) : (
+                <T>Add actions declared by this checkout without editing them first.</T>
+              )}
             </p>
           </MenuGroup>
           <MenuSeparator />
@@ -184,8 +196,14 @@ export function ProjectActionsSettings() {
       title={isEnvironmentScope ? gt`Default actions` : gt`Actions`}
       description={
         isEnvironmentScope
-          ? gt`Inherited by every project on this environment unless overridden.`
-          : undefined
+          ? gt`Projects inherit their host’s actions unless they have an override.`
+          : !target
+            ? gt`Reconnect a host to see its actions.`
+            : actionSource === "project"
+              ? gt`These actions override the host defaults. Reset the list to inherit the host’s actions again.`
+              : actionSource === "mixed"
+                ? gt`Some checkouts inherit their host’s actions. Others use a project override.`
+                : gt`These actions come from the host. Editing the list creates a project override.`
       }
       headerAction={
         importMenu && actionsLock.reason !== undefined ? (
@@ -195,7 +213,7 @@ export function ProjectActionsSettings() {
         )
       }
     >
-      {mixed ? (
+      {!target ? null : mixed ? (
         <SettingsRow
           title={gt`Different actions across checkouts`}
           description={gt`Narrow the selection above to one checkout to edit its list. Adding an action here adds it to every selected checkout.`}

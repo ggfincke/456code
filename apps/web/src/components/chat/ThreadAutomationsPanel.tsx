@@ -20,6 +20,7 @@ import { ThreadDetailsSection } from "./ThreadDetailsSection";
 import { useClientSettings } from "../../hooks/useSettings";
 import { cn } from "../../lib/utils";
 import { ScheduledRelativeLabel } from "../settings/ScheduledRelativeLabel";
+import { confirmScheduledTaskBypass } from "../settings/scheduledTaskRun";
 import { scheduleLabel } from "../settings/scheduledTasksSettings.logic";
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
@@ -135,6 +136,10 @@ export function ThreadAutomationsPanel(props: {
     )
       return;
     setBusyTaskId(task.id);
+    if (task.gateScript !== undefined && !(await confirmScheduledTaskBypass(task.title, m))) {
+      setBusyTaskId(null);
+      return;
+    }
     const result = await runTaskNow({
       environmentId: props.environmentId,
       input: { id: task.id },
@@ -248,18 +253,18 @@ export function ThreadAutomationsPanel(props: {
                   size="icon-xs"
                   variant="ghost"
                   part="icon"
-                  aria-label={gt`Run ${{ title: task.title }} now`}
+                  aria-label={
+                    task.gateScript
+                      ? gt`Run ${{ title: task.title }} without gate`
+                      : gt`Run ${{ title: task.title }} now`
+                  }
                   disabled={!canOperate || busyTaskId !== null || task.lastRunStatus === "running"}
                   onClick={() => void runNow(task)}
                 >
                   <PlayIcon className="size-3.5" />
                 </ThreadDetailsControl>
               }
-              label={
-                <>
-                  <T>Run now</T>
-                </>
-              }
+              label={task.gateScript ? gt`Run without gate` : gt`Run now`}
             />
             <Switch
               checked={task.enabled}

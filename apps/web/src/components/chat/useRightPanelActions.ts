@@ -174,7 +174,12 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
   };
   const addMapSurfaceStable = useStableCallback(addMapSurface);
   const openChangesFromThreadPanel = () => {
-    addDiffSurface();
+    if (!activeThreadRef || !diffAvailable) return;
+    const diff = useDiffPanelStore.getState();
+    diff.selectGitRepository(activeThreadRef, null);
+    diff.selectGitScope(activeThreadRef, "branch");
+    useRightPanelStore.getState().open(activeThreadRef, "diff");
+    onDiffPanelOpen?.();
   };
   const openChangesFromThreadPanelStable = useStableCallback(openChangesFromThreadPanel);
   const openChangedFile = (path: string) => {

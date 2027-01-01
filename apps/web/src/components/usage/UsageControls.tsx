@@ -25,7 +25,7 @@ import { cn } from "../../lib/utils";
 import { primaryServerKeybindingsAtom } from "../../state/server";
 import { ProjectPinButton } from "../ProjectPinButton";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
-import { InlineButton } from "../ui/button";
+import { Button, InlineButton } from "../ui/button";
 import {
   Menu,
   MenuCheckboxItem,
@@ -60,6 +60,8 @@ export interface UsageControlsProps {
   readonly onSelectEnvironments: (ids: ReadonlySet<EnvironmentId> | null) => void;
   readonly hiddenProviders: ReadonlySet<UsageProviderKind>;
   readonly onHideProviders: (hiddenProviders: readonly UsageProviderKind[]) => void;
+  /** Shows every provider & environment again; null while nothing is filtered. */
+  readonly onClearFilters: (() => void) | null;
   readonly refreshing: boolean;
   readonly isPartial: boolean;
   readonly duplicateSources: readonly string[];
@@ -159,11 +161,14 @@ export function UsageCoverageNotice({
   duplicateSources,
   contractMismatches,
   className,
+  plain = false,
 }: {
   readonly environments: readonly EnvironmentUsageStatus[];
   readonly duplicateSources: readonly string[];
   readonly contractMismatches: MergedUsage["contractMismatches"];
   readonly className?: string;
+  /** Without the rule & inset that set it apart at the end of a list. */
+  readonly plain?: boolean;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -182,7 +187,8 @@ export function UsageCoverageNotice({
   return (
     <div
       className={cn(
-        "flex flex-col gap-1 border-t border-border px-2 py-2 text-xs text-muted-foreground",
+        "flex flex-col gap-1 text-muted-foreground",
+        !plain && "border-t border-border px-2 py-2 text-xs",
         className,
       )}
     >
@@ -478,6 +484,11 @@ export function UsageCompactControls(props: UsageControlsProps) {
             />
           </WorkspaceBreadcrumbItem>
         </WorkspaceBreadcrumb>
+        {props.onClearFilters ? (
+          <Button size="xs" variant="ghost-muted" onClick={props.onClearFilters}>
+            <T>Clear filters</T>
+          </Button>
+        ) : null}
         {/* Limits are always current, so they have no period. It sits before the section choice,
             so dropping it never moves that. */}
         <div className="ms-auto hidden shrink-0 items-center gap-2 @3xl/usage-controls:flex">

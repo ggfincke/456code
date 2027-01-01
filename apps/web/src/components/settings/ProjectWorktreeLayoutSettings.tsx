@@ -20,6 +20,7 @@ import { Button } from "../ui/button";
 import { toastManager } from "../ui/toast";
 import { WORKTREE_LAYOUT_COMMAND_LABELS } from "../WorktreeLayoutApprovalDialogHost";
 import { SettingsRow, SettingsSection } from "./settingsLayout";
+import { settingsScopeEnvironmentLabel } from "./settingsScopeAxis";
 
 const COMMAND_TITLES: Record<WorktreeLayoutCommandKind, string> = {
   create: msg("Create command"),
@@ -53,9 +54,17 @@ function CheckoutWorktreeLayout({
   const m = useMessages();
   const environmentId = member.environmentId;
   const { environments } = useEnvironments();
-  const isConnected =
-    environments.find((entry) => entry.environmentId === environmentId)?.connection.phase ===
-    "connected";
+  const environment = environments.find((entry) => entry.environmentId === environmentId);
+  const isConnected = environment?.connection.phase === "connected";
+  const checkout = showCheckout ? (
+    <span dir="ltr" className="mt-1 block wrap-anywhere">
+      <bdi>
+        {environment ? settingsScopeEnvironmentLabel(environment, environments) : environmentId}
+      </bdi>
+      {" · "}
+      {member.workspaceRoot}
+    </span>
+  ) : null;
   const access = useFilesystemReadAccess(environmentId);
   const canApprove = useEnvironmentScope(environmentId, AuthTerminalOperateScope);
   const policyDenial = managedCapabilityDenial(
@@ -79,7 +88,12 @@ function CheckoutWorktreeLayout({
       <SettingsSection id="project-worktree-layout" title={gt`Worktree layout`}>
         <SettingsRow
           title={gt`Could not load the worktree layout commands`}
-          description={query.error}
+          description={
+            <>
+              {query.error}
+              {checkout}
+            </>
+          }
           control={
             <Button size="xs" variant="outline" onClick={query.refresh}>
               <T>Retry</T>
@@ -124,11 +138,7 @@ function CheckoutWorktreeLayout({
             command whose text changes needs approval again.
           </T>
         )}
-        {showCheckout ? (
-          <span dir="ltr" className="mt-1 block truncate">
-            {member.environmentLabel ?? gt`Environment`} · {member.workspaceRoot}
-          </span>
-        ) : null}
+        {checkout}
       </p>
       {commands.map((command) => (
         <SettingsRow

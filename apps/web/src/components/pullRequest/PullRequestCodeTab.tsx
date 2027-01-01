@@ -462,6 +462,8 @@ function PullRequestDraftCommentAnnotation({
 export interface PullRequestAgentSelectionInput {
   readonly comment: ReviewCommentContext;
   readonly request: string;
+  /** Closes the line's editor. Until then it keeps the text, in case the user backs out. */
+  readonly onSent: () => void;
 }
 
 // A fold belongs to the file even when filtering or a refresh replaces its viewer item.
@@ -1228,26 +1230,27 @@ function PullRequestCodeTab({
     });
   };
 
-  const finishSelection = useStableCallback(
-    (anchor: DraftAnchor, text: string, onFinish: (comment: ReviewCommentContext) => void) => {
-      const comment =
-        draftFile === undefined || draftFileKey === null
-          ? null
-          : buildDiffReviewComment({
-              id: `pull-request-selection:${diffReviewSelectionId(draftFileKey, anchor.range)}`,
-              sectionId: `pull-request:${detail.number}`,
-              // oxlint-disable-next-line t3code/no-untranslated-copy -- context title sent to the agent
-              sectionTitle: `PR #${detail.number} review`,
-              filePath: anchor.path,
-              fileDiff: draftFile,
-              range: anchor.range,
-              text,
-            });
-      setDraft(null);
+  const finishSelection = useStableCallback((anchor: DraftAnchor, text: string) => {
+    const comment =
+      draftFile === undefined || draftFileKey === null
+        ? null
+        : buildDiffReviewComment({
+            id: `pull-request-selection:${diffReviewSelectionId(draftFileKey, anchor.range)}`,
+            sectionId: `pull-request:${detail.number}`,
+            // oxlint-disable-next-line t3code/no-untranslated-copy -- context title sent to the agent
+            sectionTitle: `PR #${detail.number} review`,
+            filePath: anchor.path,
+            fileDiff: draftFile,
+            range: anchor.range,
+            text,
+          });
+    const close = () => {
+      setDraft((current) => (current === anchor ? null : current));
       setSelectedLines(null);
-      if (comment !== null) onFinish(comment);
-    },
-  );
+    };
+    if (comment === null) close();
+    else onAddToAgentSelection?.({ comment, request: text, onSent: close });
+  });
 
   // Stable props preserve viewer portals during selection, typing, and review updates.
   const renderCodeViewFooter = () =>
@@ -1480,10 +1483,7 @@ function PullRequestCodeTab({
               ? {
                   secondaryAction: {
                     label: gt`Add to agent`,
-                    onAction: (text: string) =>
-                      finishSelection(draft, text, (comment) =>
-                        onAddToAgentSelection({ comment, request: text }),
-                      ),
+                    onAction: (text: string) => finishSelection(draft, text),
                   },
                 }
               : {})}
@@ -1493,11 +1493,7 @@ function PullRequestCodeTab({
             }}
             onComment={(body) => {
               if (!canCommentOnLines) {
-                if (onAddToAgentSelection) {
-                  finishSelection(draft, body, (comment) =>
-                    onAddToAgentSelection({ comment, request: body }),
-                  );
-                }
+                finishSelection(draft, body);
                 return;
               }
               addComment(reviewKey, {

@@ -58,7 +58,6 @@ import { Button } from "../ui/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { UsageAccessDialog } from "../usage/UsageAccessDialog";
-import { AccountChip, accountInitials } from "../usage/UsageLimitsPooled";
 import { readUsagePagePreferences, saveUsagePagePreferences } from "../usage/usagePagePreferences";
 import { formatContextWindowCompactionMessage } from "./compaction.logic";
 import { CoralSessionUsage } from "./CoralSessionUsage";
@@ -310,11 +309,12 @@ export function ThreadDetailsUsage({
                     if (!weeklyMembers) {
                       return <LimitRow key={key} {...props} reading={reading} />;
                     }
-                    return weeklyMembers.map((member) => (
+                    return weeklyMembers.map((member, index) => (
                       <LimitRow
                         key={JSON.stringify([key, member.account.key])}
                         {...props}
                         member={member}
+                        memberNumber={index + 1}
                         reading={limitReading(member.window, now, showUsed, member.account.limits)}
                       />
                     ));
@@ -539,6 +539,7 @@ export function LimitRow({
   anchor,
   reading,
   member,
+  memberNumber = 1,
   now,
   accountLabel,
   showUsed,
@@ -546,6 +547,8 @@ export function LimitRow({
   readonly anchor: RefObject<HTMLDivElement | null>;
   readonly reading: ReturnType<typeof limitReading>;
   readonly member?: LimitPoolMember;
+  /** Names a member that only has an email, which this panel never shows. */
+  readonly memberNumber?: number;
   readonly now: number;
   readonly accountLabel: string | undefined;
   readonly showUsed: boolean;
@@ -556,9 +559,12 @@ export function LimitRow({
   const { window, pool, left, displayed, pace, timeLeft, next, ahead, tone, staleSince } = reading;
   const accounts = pool?.members.length ?? 1;
   const from = member ? poolSources({ members: [member] }) : pool && poolSources(pool);
-  const name = member?.account.displayName ?? member?.account.email;
-  const chip = name?.includes("@") ? name : null;
-  const identity = chip ? gt`Account ${{ initials: accountInitials(chip) }}` : name;
+  const displayName = member?.account.displayName;
+  const name = !member
+    ? null
+    : displayName && !displayName.includes("@")
+      ? displayName
+      : gt`Account ${{ number: memberNumber }}`;
   const sourceLabels = from
     ? [...from.hubs, ...(from.signedIn ? [gt`Signed-in accounts`] : [])]
     : [];
@@ -589,7 +595,7 @@ export function LimitRow({
       : null,
     sourceLabels.length > 0 ? gt`From ${{ sources: sourceLabels.join(", ") }}` : null,
   ].filter((detail) => detail !== null);
-  const account = identity || accountLabel;
+  const account = name || accountLabel;
   const details = account ? [account, ...timing] : timing;
   const title = showUsed
     ? accounts > 1
@@ -644,11 +650,7 @@ export function LimitRow({
         </span>
         <span className="flex min-w-0 items-center gap-1.5 wrap-anywhere">
           {window.label}
-          {chip ? (
-            <AccountChip email={chip} />
-          ) : name ? (
-            <span className="truncate text-muted-foreground">{name}</span>
-          ) : null}
+          {name ? <span className="truncate text-muted-foreground">{name}</span> : null}
         </span>
         <span
           className={cn(

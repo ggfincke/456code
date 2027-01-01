@@ -23,6 +23,9 @@ import {
 } from "../PersistentThreadTerminals";
 
 interface ChatTerminalDrawersProps {
+  readonly centered: boolean;
+  readonly onMoveToCenter?: ((terminalId: string) => void) | undefined;
+  readonly onReturnToDrawer: () => void;
   readonly activeThreadKey: string | null;
   readonly activeTerminalOpen: boolean;
   readonly composerHeight: number;
@@ -106,6 +109,9 @@ export function ChatTerminalDrawers(props: ChatTerminalDrawersProps) {
       threadRef={mountedThreadRef}
       threadId={mountedThreadRef.threadId}
       active={mountedThreadKey === activeThreadKey}
+      centered={mountedThreadKey === activeThreadKey && props.centered}
+      onMoveToCenter={props.onMoveToCenter}
+      onReturnToDrawer={props.onReturnToDrawer}
       composerHeight={mountedThreadKey === activeThreadKey ? props.composerHeight : 0}
       launchContext={mountedThreadKey === activeThreadKey ? props.launchContext : null}
       onTerminalOpenChange={props.onTerminalOpenChange}

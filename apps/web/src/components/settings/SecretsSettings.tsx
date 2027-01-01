@@ -1,6 +1,7 @@
 import type { EnvironmentId } from "@456code/contracts/baseSchemas";
 import type { SecretProviderId } from "@456code/contracts/secretReference";
 import type { SecretProviderConfig } from "@456code/contracts/settings";
+import { Link } from "@tanstack/react-router";
 import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { T, useGT, useMessages, Var } from "gt-react";
@@ -43,6 +44,7 @@ const SECRET_PROVIDER_KINDS: Readonly<
 };
 
 export function SecretsSettingsPanel() {
+  const gt = useGT();
   const setting = useSearchableSetting();
   const { scope, environment, configPending } = useSettingsScope();
   const connected = environment?.connection.phase === "connected";
@@ -72,12 +74,24 @@ export function SecretsSettingsPanel() {
         </SettingsSection>
       ) : (
         <SettingsSection {...setting("secret-providers")}>
-          <p className="px-4 py-3 text-sm text-muted-foreground">
-            <T>
-              Connect an environment to manage the secret providers its provider variables read
-              from.
-            </T>
-          </p>
+          {environment ? (
+            <SettingsRow
+              title={gt`${{ host: environment.label }} isn't connected`}
+              description={gt`Its secret providers stay on that host and appear here once it reconnects.`}
+              control={
+                <Button size="sm" variant="outline" render={<Link to="/settings/connections" />}>
+                  <T>Open Hosts & devices</T>
+                </Button>
+              }
+            />
+          ) : (
+            <p className="px-4 py-3 text-sm text-muted-foreground">
+              <T>
+                Connect an environment to manage the secret providers its provider variables read
+                from.
+              </T>
+            </p>
+          )}
         </SettingsSection>
       )}
     </SettingsPageContainer>

@@ -5,10 +5,21 @@ import type { ReactNode } from "react";
 
 import { cn } from "../lib/utils";
 
-export function SidebarSectionCount({ children }: { children: ReactNode }) {
+export function SidebarSectionCount(props: {
+  /** For threads that wait on the user, which have to show on a folded section too. */
+  attention?: boolean;
+  children: ReactNode;
+}) {
   return (
-    <span className="shrink-0 rounded-full bg-sidebar-foreground/10 px-1.5 font-mono text-3xs leading-4 font-medium text-sidebar-foreground tabular-nums">
-      {children}
+    <span
+      className={cn(
+        "shrink-0 rounded-full px-1.5 font-mono text-3xs leading-4 font-medium tabular-nums",
+        props.attention
+          ? "bg-(--fincke-yellow,var(--warning)) text-black"
+          : "bg-sidebar-foreground/10 text-sidebar-foreground",
+      )}
+    >
+      {props.children}
     </span>
   );
 }

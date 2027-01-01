@@ -1,8 +1,7 @@
 // apps/web/src/fincke/FailedChecksCard.tsx
-// lists a pull request's failed checks, each w/ its link, a rerun & a fix that lands in a thread's draft
+// lists a pull request's failed checks, each w/ its link, a rerun & a fix to hand to a thread
 import type { EnvironmentId } from "@456code/contracts/baseSchemas";
 import { scopedThreadKey, scopeThreadRef } from "@456code/client-runtime/environment";
-import type { ScopedThreadRef } from "@456code/contracts/environment";
 import type {
   PullRequestCheck,
   PullRequestRef,
@@ -14,13 +13,12 @@ import {
 } from "@456code/client-runtime/state/runtime";
 import { useAtomValue } from "@effect/atom-react";
 import { msg, part, plural, T, useGT, useMessages } from "gt-react";
-import { ArrowUpRightIcon, CircleXIcon, HammerIcon, PlusIcon, RotateCwIcon } from "lucide-react";
+import { ArrowUpRightIcon, CircleXIcon, HammerIcon, RotateCwIcon } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type FocusEvent } from "react";
 
 import {
   pullRequestFindingKey,
   readableFailure,
-  type PullRequestFixTarget,
   type PullRequestLinkedThread,
 } from "~/components/pullRequest/pullRequestDetail.logic";
 import {
@@ -29,15 +27,6 @@ import {
 } from "~/components/pullRequest/pullRequestPresentation";
 import { resolveThreadLastVisitedAt, resolveThreadStatusPill } from "~/components/Sidebar.logic";
 import { Button } from "~/components/ui/button";
-import {
-  Menu,
-  MenuGroup,
-  MenuGroupLabel,
-  MenuItem,
-  MenuPopup,
-  MenuSeparator,
-  MenuTrigger,
-} from "~/components/ui/menu";
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
 import { toastManager } from "~/components/ui/toast";
 import type { MessageResolver } from "~/i18n/messages";
@@ -96,84 +85,35 @@ export function LinkedThreadStatus({
   );
 }
 
-export interface FailedCheckFix {
-  target: PullRequestFixTarget;
-  /** The thread it goes to is waiting for an approval, which holds back a send. */
-  approvalWaiting: boolean;
-  canStartThread: boolean;
-  /** `chosen` is the menu's pick; null starts a new thread. */
-  onFix: (check: PullRequestCheck, chosen?: ScopedThreadRef | null) => void;
-}
-
 function FixInThreadButton({
   check,
-  environmentId,
   pending,
-  fix: { target, canStartThread, onFix },
+  onFix,
 }: {
   check: PullRequestCheck;
-  environmentId: EnvironmentId;
   pending: string | null;
-  fix: FailedCheckFix;
+  onFix: (check: PullRequestCheck) => void;
 }) {
   const gt = useGT();
   const preparing = pending === pullRequestFindingKey({ kind: "check", check });
   const label = preparing ? gt`Preparing...` : gt`Fix in thread`;
-  const button = (
-    <Button
-      size="xs"
-      variant="outline"
-      disabled={pending !== null}
-      aria-label={`${label}: ${check.name}`}
-      onClick={target.kind === "choose" ? undefined : () => onFix(check)}
-    >
-      <HammerIcon aria-hidden />
-      {label}
-    </Button>
-  );
-  if (target.kind !== "choose") {
-    return (
-      <SharedTooltipTrigger
-        render={button}
-        label={
-          target.kind === "beside"
-            ? gt`Writes the task in this thread's message box`
-            : target.kind === "thread"
-              ? gt`Writes the task in ${{ title: target.thread.title }}`
-              : gt`Writes the task in a new thread`
-        }
-      />
-    );
-  }
   return (
-    <Menu>
-      <MenuTrigger render={button} />
-      <MenuPopup align="end">
-        <MenuGroup>
-          <MenuGroupLabel>
-            {target.threads.length > 0 ? gt`Linked threads` : gt`Linked threads aren't loaded`}
-          </MenuGroupLabel>
-          {target.threads.map((thread) => (
-            <MenuItem
-              key={thread.id}
-              onClick={() => onFix(check, scopeThreadRef(environmentId, thread.id))}
-            >
-              <span className="flex max-w-72 min-w-0 flex-col">
-                <span dir="auto" className="truncate">
-                  {thread.title}
-                </span>
-                <LinkedThreadStatus environmentId={environmentId} thread={thread} />
-              </span>
-            </MenuItem>
-          ))}
-        </MenuGroup>
-        <MenuSeparator />
-        <MenuItem disabled={!canStartThread} onClick={() => onFix(check, null)}>
-          <PlusIcon aria-hidden className="size-3.5" />
-          <T>New thread</T>
-        </MenuItem>
-      </MenuPopup>
-    </Menu>
+    <SharedTooltipTrigger
+      render={
+        <Button
+          size="xs"
+          variant="outline"
+          disabled={pending !== null}
+          aria-label={`${label}: ${check.name}`}
+          aria-haspopup="dialog"
+          onClick={() => onFix(check)}
+        >
+          <HammerIcon aria-hidden />
+          {label}
+        </Button>
+      }
+      label={gt`Choose the thread and checkout first`}
+    />
   );
 }
 
@@ -366,7 +306,7 @@ export function FailedChecksCard({
   canRerun,
   onOpenCheck,
   onEmptied,
-  fix,
+  onFix,
 }: {
   checks: ReadonlyArray<PullRequestCheck>;
   environmentId: EnvironmentId;
@@ -378,8 +318,8 @@ export function FailedChecksCard({
   onOpenCheck: (url: string) => void;
   /** The last row left while it held keyboard focus. */
   onEmptied: () => void;
-  /** Null when this connection may not write a fix anywhere. */
-  fix: FailedCheckFix | null;
+  /** Asks where the fix goes. Null when this connection may not write one anywhere. */
+  onFix: ((check: PullRequestCheck) => void) | null;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -451,14 +391,7 @@ export function FailedChecksCard({
                 {reruns !== null && isRerunnable(check) ? (
                   <RunAgainButton check={check} reruns={reruns} />
                 ) : null}
-                {fix ? (
-                  <FixInThreadButton
-                    check={check}
-                    environmentId={environmentId}
-                    pending={pending}
-                    fix={fix}
-                  />
-                ) : null}
+                {onFix ? <FixInThreadButton check={check} pending={pending} onFix={onFix} /> : null}
               </span>
             </li>
           );
@@ -478,17 +411,6 @@ export function FailedChecksCard({
             {showAll ? gt`Show less` : gt`Show all ${{ count }}`}
           </Button>
         </div>
-      ) : null}
-      {fix?.approvalWaiting ? (
-        <p className="border-t border-border/60 px-3 py-2 text-xs text-muted-foreground">
-          {fix.target.kind === "beside" ? (
-            <T>This thread is waiting for your approval. Answer it before you send the draft.</T>
-          ) : (
-            <T>
-              The linked thread is waiting for your approval. Answer it before you send the draft.
-            </T>
-          )}
-        </p>
       ) : null}
     </section>
   );

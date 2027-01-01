@@ -26,7 +26,6 @@ export interface ShareCardCopy {
   readonly longestThread: string;
   readonly threads: string;
   readonly agents: string;
-  readonly agentsRank: string | null;
   readonly activeDays: string;
   readonly wrapped: string;
   readonly workdayHours: string;
@@ -245,15 +244,6 @@ export function buildShareCard(
     "#FFFFFF",
     "rgba(255,255,255,.86)",
   );
-  if (copy.agentsRank) {
-    const size = fit(copy.agentsRank, 38, 700, -0.03, agents.w * 0.42);
-    o.push(
-      text(agents.x + agents.w - pad, agents.y + pad + 28, copy.agentsRank, size, 700, "#7DE3FF", {
-        anchor: "end",
-        track: -0.03,
-      }),
-    );
-  }
   if (workday) {
     const x = agents.x + agents.w + gap;
     stat(

@@ -1,3 +1,5 @@
+// apps/web/src/components/settings/KeybindingsSettings.tsx
+// search and edit shortcuts for the selected hosts
 import { Var } from "gt-react";
 import { thrownErrorMessage } from "@456code/client-runtime/errors";
 
@@ -92,6 +94,7 @@ import {
   isKnownWhenVariable,
   keybindingConflictLabels,
   keybindingFromKeyboardEvent,
+  keybindingPlatformNote,
   parseWhenExpressionDraft,
   groupKeybindingRows,
   type KeybindingCommandOption,
@@ -132,7 +135,7 @@ function KeybindingsSearchInput({
 }) {
   const gt = useGT();
   return (
-    <InputGroup className="min-w-0 basis-full **:[input]:h-9 sm:basis-0 sm:flex-1 sm:**:[input]:h-8">
+    <InputGroup className="min-w-0 basis-full **:[input]:h-9 sm:basis-52 sm:grow sm:**:[input]:h-8">
       <InputGroupAddon>
         <SearchIcon aria-hidden className="size-3.5" />
       </InputGroupAddon>
@@ -153,10 +156,25 @@ function KeybindingsSearchInput({
             onChange("");
           } else event.currentTarget.blur();
         }}
-        placeholder={gt`Search keybindings`}
+        placeholder={gt`Search commands, shortcuts or conditions`}
         aria-label={gt`Search keybindings`}
         size="sm"
       />
+      {query.length > 0 ? (
+        <InputGroupAddon align="inline-end">
+          <Button
+            variant="ghost-muted"
+            size="icon-sm"
+            aria-label={gt`Clear search`}
+            onClick={() => {
+              onChange("");
+              inputRef.current?.focus();
+            }}
+          >
+            <XIcon aria-hidden />
+          </Button>
+        </InputGroupAddon>
+      ) : null}
     </InputGroup>
   );
 }
@@ -778,16 +796,14 @@ function useKeybindingRowEditor({
   const { keyDraft, whenDraft, isRecording, isWhenDraftValid } = draft;
   const whenDraftExpression = whenAstToExpression(whenDraft);
   const isDirty = keyDraft !== row.key || whenDraftExpression !== row.when;
-  const conflictLabels = keybindingConflictLabels(
-    allRows,
-    {
-      rowId: row.id,
-      key: keyDraft,
-      when: whenDraftExpression,
-    },
-    navigator.platform,
-    m,
-  );
+  const conflictLabels = isDirty
+    ? keybindingConflictLabels(
+        allRows,
+        { rowId: row.id, key: keyDraft, when: whenDraftExpression },
+        navigator.platform,
+        m,
+      )
+    : row.conflicts;
 
   // Giving an unassigned row a shortcut brings back its default condition.
   const setKeyDraft = (next: string, patch: Partial<KeybindingRowDraftState> = {}) =>
@@ -808,25 +824,18 @@ function useKeybindingRowEditor({
     });
   };
 
+  const cancel = () => {
+    flushSync(() => setDraft(createKeybindingRowDraft(row)));
+    pillRef.current?.focus();
+  };
+
   const captureKeybinding = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === "Tab" && !isRecording) return;
     event.preventDefault();
     // An unhandled Escape closes the settings page.
     if (event.key === "Escape") event.stopPropagation();
     if (isBareEscape(event)) {
-      const field = event.currentTarget;
-      flushSync(() =>
-        setDraft({
-          keyDraft: row.key,
-          isRecording: false,
-          ...(row.isUnassigned && whenDraftExpression === row.defaultWhen
-            ? { whenDraft: parseKeybindingWhenExpression(row.when) ?? undefined }
-            : {}),
-        }),
-      );
-      // The field may unmount for the pill; focus would otherwise drop to the page.
-      if (pillRef.current) pillRef.current.focus();
-      else field.blur();
+      cancel();
       return;
     }
     const next = keybindingFromKeyboardEvent(event.nativeEvent, navigator.platform, {
@@ -848,6 +857,7 @@ function useKeybindingRowEditor({
     setKeyDraft,
     save,
     captureKeybinding,
+    cancel,
     pillRef,
   };
 }
@@ -898,13 +908,18 @@ function KeybindingKeyControl({
   return (
     <>
       {isDirty ? (
-        <Button
-          size="sm"
-          disabled={isSaving || keyDraft.trim().length === 0 || !isWhenDraftValid}
-          onClick={save}
-        >
-          {isSaving ? gt`Saving` : gt({ context: "verb" })`Save`}
-        </Button>
+        <>
+          <Button size="sm" variant="ghost" disabled={isSaving} onClick={editor.cancel}>
+            <T>Cancel</T>
+          </Button>
+          <Button
+            size="sm"
+            disabled={isSaving || keyDraft.trim().length === 0 || !isWhenDraftValid}
+            onClick={save}
+          >
+            {isSaving ? gt`Saving` : gt({ context: "verb" })`Save`}
+          </Button>
+        </>
       ) : null}
       {showPill ? (
         <button
@@ -1123,12 +1138,14 @@ const KeybindingSettingsRow = memo(function KeybindingSettingsRow(props: Keybind
   const { row, isSaving, anchorId, allRows, variables, onSave, onReset, onUnassign, onRemove } =
     props;
   const editor = useKeybindingRowEditor({ row, allRows, onSave });
+  const m = useMessages();
 
   return (
     <SettingsRow
       id={anchorId}
       className="group/row rounded-none"
       title={<KeybindingRowTitle row={row} />}
+      status={!editor.isDirty ? keybindingPlatformNote(row, isElectron, m) : null}
       description={
         row.isUnassigned && !editor.isDirty ? (
           <T>No keyboard shortcut assigned. Click Unassigned to set one.</T>
@@ -1439,26 +1456,57 @@ function NewKeybindingSettingsRow(props: NewKeybindingProps) {
   );
 }
 
+function ReadOnlyKeybindingRow({ row, anchorId }: Pick<KeybindingRowProps, "row" | "anchorId">) {
+  const gt = useGT();
+  const m = useMessages();
+  return (
+    <SettingsRow
+      id={anchorId}
+      title={<KeybindingRowTitle row={row} />}
+      description={
+        !row.isUnassigned && row.when ? (
+          <span className="wrap-anywhere font-mono" dir="ltr">
+            {row.when}
+          </span>
+        ) : null
+      }
+      status={keybindingPlatformNote(row, isElectron, m)}
+      control={
+        row.isUnassigned || !row.binding ? (
+          gt({ context: "keyboard shortcut with no key assigned" })`Unassigned`
+        ) : (
+          <KeybindingPill shortcut={row.binding.shortcut} />
+        )
+      }
+    />
+  );
+}
+
 interface KeybindingsGroupsProps extends KeybindingRowActions {
   groups: ReadonlyArray<KeybindingGroup>;
   savingCommand: KeybindingCommand | null;
+  canWriteSettings: boolean;
 }
 
 function KeybindingsGroups(props: KeybindingsGroupsProps) {
-  const { groups, savingCommand, ...rowActions } = props;
+  const { groups, savingCommand, canWriteSettings, ...rowActions } = props;
   const m = useMessages();
   const anchorIds = keybindingAnchorIds(groups.flatMap((group) => group.rows));
   return groups.map((group) => (
     <SettingsSection key={group.id} id={`keybindings-${group.id}`} title={m(group.title)}>
-      {group.rows.map((row) => (
-        <KeybindingSettingsRow
-          key={row.id}
-          row={row}
-          anchorId={anchorIds.get(row.id)}
-          isSaving={savingCommand === row.command}
-          {...rowActions}
-        />
-      ))}
+      {group.rows.map((row) =>
+        canWriteSettings ? (
+          <KeybindingSettingsRow
+            key={row.id}
+            row={row}
+            anchorId={anchorIds.get(row.id)}
+            isSaving={savingCommand === row.command}
+            {...rowActions}
+          />
+        ) : (
+          <ReadOnlyKeybindingRow key={row.id} row={row} anchorId={anchorIds.get(row.id)} />
+        ),
+      )}
     </SettingsSection>
   ));
 }
@@ -1475,26 +1523,6 @@ function KeybindingsGroupsSkeleton() {
         <Skeleton shape="card" className="h-72" />
       </div>
     </>
-  );
-}
-
-function BrowserKeybindingNotice() {
-  const gt = useGT();
-  const message = gt`The browser may claim some shortcuts first. The desktop app receives them all.`;
-  return (
-    <Tooltip>
-      <TooltipTrigger
-        delay={200}
-        render={
-          <Button size="icon-micro" variant="ghost-muted" aria-label={message}>
-            <TriangleAlertIcon className="size-3.5 text-warning" />
-          </Button>
-        }
-      />
-      <TooltipPopup side="top" className="max-w-72">
-        {message}
-      </TooltipPopup>
-    </Tooltip>
   );
 }
 
@@ -1554,6 +1582,7 @@ export function KeybindingsSettingsPanel() {
     availableEditors,
   );
   const [query, setQuery] = useState("");
+  const [groupId, setGroupId] = useState("all");
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [savingCommand, setSavingCommand] = useState<KeybindingCommand | null>(null);
   const [isAddingBinding, setIsAddingBinding] = useState(false);
@@ -1562,12 +1591,17 @@ export function KeybindingsSettingsPanel() {
 
   if (searchTargetId !== handledSearchTargetId) {
     setHandledSearchTargetId(searchTargetId);
-    if (searchTargetId.startsWith("keybinding-")) setQuery("");
+    if (searchTargetId.startsWith("keybinding-")) {
+      setQuery("");
+      setGroupId("all");
+    }
   }
   const whenVariables = buildWhenVariableOptions();
   const { commandOptions, allRows } = useKeybindingCatalog();
-  const rows = filterKeybindingRows(allRows, query, m);
-  const groups = groupKeybindingRows(rows);
+  const allGroups = groupKeybindingRows(allRows);
+  const selectedGroup = allGroups.find((group) => group.id === groupId);
+  const rows = filterKeybindingRows(selectedGroup?.rows ?? allRows, query, m);
+  const groups = rows === allRows ? allGroups : groupKeybindingRows(rows);
   // Building every row takes a long frame, so the page opens at once and the list fills in
   // without blocking input. A search the user types renders the same way.
   const shownGroups = useDeferredValue(groups, null);
@@ -1711,10 +1745,32 @@ export function KeybindingsSettingsPanel() {
     <SettingsPageContainer>
       <SettingsSection
         {...searchableSetting("keybindings")}
-        headerAction={!isElectron ? <BrowserKeybindingNotice /> : null}
+        description={
+          isElectron
+            ? gt`System shortcuts may take priority. Choose another combination if a shortcut does not reach this app.`
+            : gt`Browsers reserve some shortcuts for tabs and windows. Choose another combination or use the desktop app.`
+        }
       >
         <div className="flex flex-wrap items-center gap-2 px-3 py-3 sm:px-4">
           <KeybindingsSearchInput query={query} onChange={setQuery} inputRef={searchInputRef} />
+          <Select
+            value={selectedGroup?.id ?? "all"}
+            onValueChange={(value) => {
+              if (value) setGroupId(value);
+            }}
+          >
+            <SelectTrigger size="sm" aria-label={gt`Shortcut group`}>
+              <SelectValue>{selectedGroup ? m(selectedGroup.title) : gt`All groups`}</SelectValue>
+            </SelectTrigger>
+            <SelectContent alignItemWithTrigger={false}>
+              <SelectItem value="all">{gt`All groups`}</SelectItem>
+              {allGroups.map((group) => (
+                <SelectItem key={group.id} value={group.id}>
+                  {m(group.title)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
           <Button
             type="button"
             variant="outline"
@@ -1759,8 +1815,8 @@ export function KeybindingsSettingsPanel() {
                 : gt`This connection can view keybindings but cannot change them.`}
         </p>
       ) : null}
-      <div inert={!canWriteSettings} className="flex flex-col gap-8">
-        {isAddingBinding ? (
+      <div className="flex flex-col gap-8">
+        {isAddingBinding && canWriteSettings ? (
           <SettingsGroup>
             <NewKeybindingSettingsRow
               commandOptions={commandOptions}
@@ -1776,11 +1832,29 @@ export function KeybindingsSettingsPanel() {
         {shownGroups === null ? (
           <KeybindingsGroupsSkeleton />
         ) : shownGroups.length > 0 ? (
-          <KeybindingsGroups groups={shownGroups} savingCommand={savingCommand} {...rowActions} />
+          <KeybindingsGroups
+            groups={shownGroups}
+            savingCommand={savingCommand}
+            canWriteSettings={canWriteSettings}
+            {...rowActions}
+          />
         ) : (
           <SettingsGroup>
-            <div className="px-4 py-12 text-center text-sm text-muted-foreground">
-              <T>No keybindings match your search.</T>
+            <div className="space-y-3 px-4 py-8 text-center text-sm text-muted-foreground">
+              <p role="status">
+                <T>No keybindings match your search.</T>
+              </p>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setQuery("");
+                  setGroupId("all");
+                  searchInputRef.current?.focus();
+                }}
+              >
+                <T>Show all keybindings</T>
+              </Button>
             </div>
           </SettingsGroup>
         )}

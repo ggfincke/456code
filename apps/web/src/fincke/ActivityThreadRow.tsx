@@ -24,9 +24,7 @@ import {
   resolveSettledThreadTimestamp,
   resolveThreadActivityTimestamp,
 } from "@456code/client-runtime/state/thread-sort";
-import { formatWorkingDurationLabel } from "@456code/client-runtime/state/models";
 import { scopeThreadRef, scopedThreadKey } from "@456code/client-runtime/environment";
-import { toServerClock } from "@456code/client-runtime/clock";
 import { AuthOrchestrationOperateScope } from "@456code/contracts/auth";
 import type { EnvironmentId } from "@456code/contracts/baseSchemas";
 import type { EnvironmentMachineKind, ScopedThreadRef } from "@456code/contracts/environment";
@@ -66,8 +64,6 @@ import { useRightPanelStore } from "../rightPanelStore";
 import { useOpenPrLink } from "../lib/openPullRequestLink";
 import { useUiStateStore } from "../uiStateStore";
 import { useThreadSelectionStore } from "../threadSelectionStore";
-import { useNowMinute } from "../hooks/useNowMinute";
-import { useNowSecond } from "../hooks/useNowSecond";
 import { vcsEnvironment, vcsBranchRevalidation } from "../state/vcs";
 import { useEnvironmentQuery } from "../state/query";
 import { threadEnvironment } from "../state/threads";
@@ -76,7 +72,6 @@ import {
   useEnvironmentScope,
   useEnvironmentScopeDenied,
 } from "../state/session";
-import { formatCompactRelativeTime } from "@456code/client-runtime/relative-time";
 import { useMessages } from "gt-react";
 import type { SidebarThreadSummary } from "../types";
 import type { EnvironmentProject } from "@456code/client-runtime/state/shell";
@@ -92,7 +87,7 @@ import {
   resolveThreadStatusPill,
   resolveThreadLastVisitedAt,
   shouldRecedeSidebarThread,
-  resolveWorkingStartedAt,
+  SIDEBAR_MUTED_STATUS_CLASS,
   useRetainedValue,
   withoutRemovedCheckout,
   useSidebarRowSubscriptionLease,
@@ -148,16 +143,14 @@ import {
   SidebarStatusGlyph,
   sidebarStatusKindForPill,
 } from "./SidebarStatusIcon";
+import {
+  isThreadInterrupted,
+  RelativeTimeLabel,
+  resolveSidebarRowReason,
+  SidebarRowContextLine,
+} from "./sidebar-row-context";
 
-// Subscribes to the minute tick itself, so only the label re-renders each
-// minute. The minute is passed as the clock so it is the formatter's input.
-export function RelativeTimeLabel(props: { timestamp: string | null }) {
-  const nowMinute = useNowMinute();
-  const m = useMessages();
-  return props.timestamp === null
-    ? null
-    : formatCompactRelativeTime(props.timestamp, m, Date.parse(`${nowMinute}:00.000Z`));
-}
+export { RelativeTimeLabel };
 
 // an archive or snooze queued while the thread's machine is offline
 function PendingSyncLabel() {
@@ -177,23 +170,6 @@ export function JumpHintBadge(props: { label: string }) {
       className="pointer-events-none absolute right-1.5 top-1/2 z-10 inline-flex h-5 -translate-y-1/2 items-center rounded-full border border-border/80 bg-background/95 px-1.5 font-mono text-3xs font-medium tracking-tight text-foreground shadow-sm"
     >
       {props.label}
-    </span>
-  );
-}
-
-function WorkingDuration(props: { environmentId: EnvironmentId; startedAt: string | null }) {
-  const startedMs = props.startedAt !== null ? Date.parse(props.startedAt) : Number.NaN;
-  if (Number.isNaN(startedMs)) return null;
-  return <WorkingDurationLabel environmentId={props.environmentId} startedMs={startedMs} />;
-}
-
-// Self-ticking so only this span re-renders each second, not the whole row;
-// the shared tick lands every working row's update in the same frame.
-function WorkingDurationLabel(props: { environmentId: EnvironmentId; startedMs: number }) {
-  const nowMs = useNowSecond();
-  return (
-    <span className="tabular-nums">
-      {formatWorkingDurationLabel(toServerClock(props.environmentId, nowMs) - props.startedMs)}
     </span>
   );
 }
@@ -770,7 +746,13 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
     thread: { ...thread, lastVisitedAt },
     wokeAt: props.wokeAt,
   });
-  const kind = pill ? sidebarStatusKindForPill(pill.label) : "idle";
+  const kind = pill
+    ? sidebarStatusKindForPill(pill.label)
+    : isThreadInterrupted(thread)
+      ? "interrupted"
+      : "idle";
+  // w/o a pill the thread rests, whether its last run finished or was stopped
+  const isResting = pill === null;
   const isUnread = kind === "done";
   const isWoke = kind === "woke";
   const asksUser = kind === "approval" || kind === "question" || kind === "action";
@@ -784,15 +766,21 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
           ? "Goal"
           : pill
             ? m(pill.label)
-            : null;
+            : kind === "interrupted"
+              ? "Interrupted"
+              : null;
   const statusGlyph = (
-    <SidebarStatusGlyph kind={kind} label={statusLabel ?? ""} colorClass={pill?.colorClass ?? ""} />
+    <SidebarStatusGlyph
+      kind={kind}
+      label={statusLabel ?? ""}
+      colorClass={pill?.colorClass ?? SIDEBAR_MUTED_STATUS_CLASS}
+    />
   );
   const shouldRecede =
     !props.needsYou &&
     kind !== "plan" &&
     shouldRecedeSidebarThread({
-      status: kind === "idle" ? "ready" : status,
+      status: isResting ? "ready" : status,
       isUnread,
       isWoke,
       isActive: props.isActive,
@@ -821,6 +809,10 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
 
   const isRemote = thread.environmentId !== props.currentEnvironmentId;
   const showsScratchMachine = !checkoutThread.branch && props.scratchMachineLabel !== null;
+  // a row that waits on the user or runs says why, where & since when on line two
+  const isPromoted = props.needsYou || asksUser || kind === "working";
+  // a scratch thread already names its machine in the project's place
+  const hostLabel = isPromoted && !showsScratchMachine ? props.environmentLabel : null;
   // the project's folder-icon hue tints its name, & the bar & title while open
   const projectHue = props.projectDisplayName ? projectHueStyle(props.project) : undefined;
 
@@ -961,7 +953,7 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
     "group/sidebar-row relative w-full cursor-pointer overflow-hidden rounded-md text-left outline-none select-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
     variantAction === "unsettle" &&
       !props.isActive &&
-      kind === "idle" &&
+      isResting &&
       "[&:not(:hover):not(:focus-within)_*:not(.live-activity-focus_*)]:text-secondary-label/70 redesign:[&:not(:hover):not(:focus-within)_*:not(.live-activity-focus_*)]:text-secondary-label",
     // fincke: the open thread gets an accent bar on every theme; under fincke ocean
     // the bar is teal over a faint wash instead of the row-active fill
@@ -1016,7 +1008,7 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
   const accessibility = resolveSidebarRowAccessibility({
     title: thread.title,
     statusLabel: pendingSync && !asksUser ? "Pending" : statusLabel,
-    projectDisplayName: props.projectDisplayName,
+    projectDisplayName: [props.projectDisplayName, hostLabel].filter(Boolean).join(", ") || null,
     isActive: props.isActive,
   });
 
@@ -1370,22 +1362,15 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
   }
 
   const diff = latestRunDiff(thread);
-  // fincke: line one carries a glyph instead of the status label, so the
-  // working duration (or the usual relative time) moves to line two
-  const timeLabel =
-    status === "preparing" || status === "working" ? (
-      <WorkingDuration
-        environmentId={thread.environmentId}
-        startedAt={resolveWorkingStartedAt(thread)}
-      />
-    ) : status === "waiting" ? (
-      <WorkingDuration
-        environmentId={thread.environmentId}
-        startedAt={thread.latestRun?.completedAt ?? null}
-      />
-    ) : (
-      <RelativeTimeLabel timestamp={resolveThreadActivityTimestamp(thread)} />
-    );
+  const projectName =
+    props.projectDisplayName ?? (showsScratchMachine ? props.scratchMachineLabel : null);
+  const projectNameClassName = cn(
+    !(props.isActive || isSelected) && "text-secondary-label",
+    projectHue
+      ? "[html[data-theme-id=fincke-ocean]_&]:text-(--project-hue)"
+      : !(props.isActive || isSelected) &&
+          "[html[data-theme-id=fincke-ocean]_&]:text-(--fincke-muted)",
+  );
 
   return (
     <li
@@ -1569,25 +1554,33 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
                     className="size-3 shrink-0"
                   />
                 ) : null}
-                <span className="min-w-0 flex-1 truncate">
-                  {props.projectDisplayName || showsScratchMachine ? (
-                    <>
-                      <span
-                        className={cn(
-                          !(props.isActive || isSelected) && "text-secondary-label",
-                          projectHue
-                            ? "[html[data-theme-id=fincke-ocean]_&]:text-(--project-hue)"
-                            : !(props.isActive || isSelected) &&
-                                "[html[data-theme-id=fincke-ocean]_&]:text-(--fincke-muted)",
-                        )}
-                      >
-                        {props.projectDisplayName ?? props.scratchMachineLabel}
-                      </span>
-                      {" · "}
-                    </>
-                  ) : null}
-                  <span className="tabular-nums">{timeLabel}</span>
-                </span>
+                {isPromoted ? (
+                  <SidebarRowContextLine
+                    reason={resolveSidebarRowReason({
+                      thread,
+                      kind,
+                      pillLabel: pill?.label ?? null,
+                      wokeAt: props.wokeAt,
+                    })}
+                    reasonClassName={asksUser ? pill?.colorClass : undefined}
+                    projectLabel={projectName}
+                    projectClassName={projectNameClassName}
+                    hostLabel={hostLabel}
+                    environmentId={thread.environmentId}
+                  />
+                ) : (
+                  <span className="min-w-0 flex-1 truncate">
+                    {projectName ? (
+                      <>
+                        <bdi className={projectNameClassName}>{projectName}</bdi>
+                        {" · "}
+                      </>
+                    ) : null}
+                    <span className="tabular-nums">
+                      <RelativeTimeLabel timestamp={resolveThreadActivityTimestamp(thread)} />
+                    </span>
+                  </span>
+                )}
                 {checkoutThread.branch ? <ThreadWorktreeIndicator thread={checkoutThread} /> : null}
                 {terminalStatusIcon}
                 {prBadge}
@@ -1602,7 +1595,7 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
                     </span>
                   </span>
                 ) : null}
-                {isRemote && !showsScratchMachine ? (
+                {isRemote && !showsScratchMachine && hostLabel === null ? (
                   <EnvironmentMachineIcon
                     aria-hidden
                     kind={props.environmentMachine}

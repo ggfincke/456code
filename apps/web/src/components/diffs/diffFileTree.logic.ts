@@ -1,3 +1,6 @@
+// apps/web/src/components/diffs/diffFileTree.logic.ts
+// map changed paths to pierre rows and navigate the visible files
+
 import type { FileDiffMetadata } from "@pierre/diffs";
 import type {
   FileTreeBatchOperation,
@@ -12,6 +15,16 @@ import { basenameOfPath, resolvePierreIconForEntry, T3_PIERRE_ICONS } from "~/pi
 export interface DiffFileTreeEntry {
   readonly path: string;
   readonly status: GitStatus;
+}
+
+export function adjacentDiffFile(
+  paths: readonly string[],
+  selected: string | null,
+  direction: 1 | -1,
+): string | undefined {
+  const index = selected === null ? -1 : paths.indexOf(selected);
+  if (index < 0) return direction === 1 ? paths[0] : paths.at(-1);
+  return paths[(index + direction + paths.length) % paths.length];
 }
 
 function toGitStatus(file: FileDiffMetadata): GitStatus {

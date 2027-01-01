@@ -1,6 +1,13 @@
 // apps/web/src/components/chat/ThreadWorkspaceReaders.tsx
 // scopes workspace updates to the components that read them
-import { type ComponentProps, type ReactNode, Suspense } from "react";
+import { type ComponentProps, type ReactNode, Suspense, useLayoutEffect, useRef } from "react";
+import { useStableCallback } from "../../hooks/useStableCallback";
+import { setMiddleResourceDirty } from "../../fincke/middle-tabs";
+import {
+  fileAnnotationScope,
+  useAnnotationDraftOwner,
+  useAnnotationDrafts,
+} from "../diffs/annotationDrafts";
 import { lazyPanel } from "../../lib/lazyPanel";
 
 import {
@@ -25,6 +32,44 @@ export function ThreadWorkspaceMutationIdProvider(props: {
     <WorkspaceMutationIdContext value={useWorkspaceMutationId(props.workspace.detailRef)}>
       {props.children}
     </WorkspaceMutationIdContext>
+  );
+}
+
+const FilePreviewPanel = lazyPanel(() => import("../files/FilePreviewPanel"));
+
+export function ThreadCenterFile({
+  workspace,
+  filesHead,
+  tabKey,
+  onPendingChange,
+  ...props
+}: Omit<ComponentProps<typeof FilePreviewPanel>, "workspaceMutationId"> & {
+  workspace: ThreadWorkspace;
+  filesHead: string | null;
+  tabKey: string;
+}) {
+  const revision = useThreadFilesMutationId(workspace.detailRef, filesHead);
+  const owner = useAnnotationDraftOwner(props.threadRef);
+  const drafts = useAnnotationDrafts(
+    owner,
+    fileAnnotationScope(props.cwd),
+    props.relativePath ?? "",
+  );
+  const hasComment = drafts.some((draft) => draft.hasText);
+  const saving = useRef(props.selectedFilePending);
+  const reportSave = useStableCallback((path: string, pending: boolean) => {
+    saving.current = pending;
+    setMiddleResourceDirty(tabKey, pending || hasComment);
+    onPendingChange(path, pending);
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a comment can outlive the save and still block tab replacement
+  useLayoutEffect(() => {
+    setMiddleResourceDirty(tabKey, saving.current || hasComment);
+  }, [tabKey, hasComment]);
+  return (
+    <Suspense fallback={null}>
+      <FilePreviewPanel {...props} onPendingChange={reportSave} workspaceMutationId={revision} />
+    </Suspense>
   );
 }
 

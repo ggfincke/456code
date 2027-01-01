@@ -52,12 +52,14 @@ function ChildApproval({
   const canRespond = canOperate && connected;
   const mode = childApprovalMode(entry, messages);
   const childLink = (
-    <InlineButton onClick={() => onOpenThread(threadId, environmentId)}>{entry.title}</InlineButton>
+    <InlineButton onClick={() => onOpenThread(threadId, environmentId)}>
+      <bdi className="whitespace-normal wrap-anywhere">{entry.title}</bdi>
+    </InlineButton>
   );
   const onRespond: Parameters<
     typeof ComposerPendingApprovalActions
   >[0]["onRespondToApproval"] = async (requestId, decision) => {
-    if (!canRespond || responding) return;
+    if (!live || !canRespond || responding) return;
     setResponding(true);
     setError(null);
     const result = await respond({ environmentId, input: { threadId, requestId, decision } });
@@ -121,10 +123,6 @@ function ChildApproval({
           <p className="text-warning-foreground">
             <T>This connection can view this thread but can't answer requests.</T>
           </p>
-        ) : responding ? (
-          <p className="text-muted-foreground">
-            <T>Sending your decision…</T>
-          </p>
         ) : null}
       </div>
       {error !== null ? (
@@ -139,6 +137,7 @@ function ChildApproval({
           isResponding={responding}
           canRespond={live}
           disabled={!canRespond}
+          pendingLabel={gt`Awaiting approval`}
           options={approval.options}
           focusAfterAnswer={cardRef}
           onRespondToApproval={onRespond}
@@ -155,10 +154,15 @@ export function ChildThreadApprovals({
   threadRef: ScopedThreadRef | null;
   onOpenThread: (threadId: ThreadId, environmentId?: EnvironmentId) => void;
 }) {
+  const gt = useGT();
   const approvals = useAtomValue(childThreadApprovalsAtom(threadRef));
   if (approvals.length === 0) return null;
   return (
-    <div className="mb-2 flex max-h-[min(30rem,50dvh)] flex-col gap-2 overflow-y-auto">
+    <div
+      role="group"
+      aria-label={gt`Child thread approvals`}
+      className="mb-2 flex max-h-[min(30rem,50dvh)] flex-col gap-2 overflow-y-auto"
+    >
       {approvals.map((entry) => (
         <ChildApproval
           key={JSON.stringify([

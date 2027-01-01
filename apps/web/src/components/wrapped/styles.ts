@@ -94,12 +94,9 @@ export const WRAPPED_CSS = `
 .wr-tag>div>:first-child{font-weight:700;letter-spacing:-.045em;color:var(--hg-accent)}
 .wr-tag[data-pointed="true"]>div{padding:6px 14px 8px;border-radius:14px;background:var(--hg-ink);color:var(--hg-bg)}
 .wr-tag[data-pointed="true"]>div>:first-child{color:inherit}
-.wr-out,.wr-win{fill:var(--hg-accent);transform-box:fill-box;transform-origin:center}
-.wr-out{animation:wrOut 420ms ease-out var(--d,0ms) both}
 @keyframes wrDay{from{transform:scale3d(1,0,1)}to{transform:scale3d(1,1,1)}}
 @keyframes wrRun{from{transform:scale3d(0,1,1)}to{transform:scale3d(1,1,1)}}
 @keyframes wrSweep{from{transform:translate3d(-100%,0,0)}to{transform:translate3d(0,0,0)}}
-@keyframes wrOut{from{fill:var(--hg-accent);transform:scale(1)}45%{transform:scale(.45)}to{fill:rgba(247,242,255,.15);transform:scale(1)}}
 @keyframes wrReveal{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
 @keyframes wrBlock{from{opacity:0;transform:translate3d(0,-26cqh,0)}35%{opacity:1}to{opacity:1;transform:translate3d(0,0,0)}}
 `;

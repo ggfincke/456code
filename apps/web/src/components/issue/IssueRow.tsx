@@ -83,7 +83,7 @@ function IssueRowImpl({
             render={<span dir="ltr" className="truncate" />}
             label={entry.scope}
           >
-            {entry.scope.split("/").at(-1)}
+            {entry.scope}
           </SharedTooltipTrigger>
           {environmentLabel ? (
             <span dir="auto" className="max-w-1/4 truncate">

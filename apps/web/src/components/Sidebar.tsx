@@ -303,7 +303,7 @@ import {
   resolvePinnedPlace,
   restoreLiftedPins,
   useNeedsYouHold,
-  usePublishNeedsYouCount,
+  usePublishNeedsYou,
 } from "../fincke/useSidebarAttention";
 import { threadRuntimeCanArchive } from "@456code/client-runtime/state/models";
 import { SidebarViewToggle } from "../fincke/SidebarViewToggle";
@@ -642,7 +642,7 @@ function useSidebarThreads(input: {
     partition.workingThreads.some((thread) => threadShellKey(thread) === renamingThreadKey),
   );
   if (nextRename !== renameHold) setRenameHold(nextRename);
-  usePublishNeedsYouCount(partition.needsYouThreads.length);
+  usePublishNeedsYou(partition.needsYouThreads);
 
   const {
     pinnedThreads,

@@ -1,4 +1,12 @@
+import {
+  type ConnectionCatalogEntry,
+  type PreparedConnection,
+  connectionRouteId,
+  connectionRouteLabelText,
+  connectionRoutes,
+} from "@456code/client-runtime/connection";
 import * as DateTime from "effect/DateTime";
+import * as Option from "effect/Option";
 import {
   type AuthClientSession,
   type AuthGrantScope,
@@ -55,6 +63,30 @@ export function togglePairingScopeSelection(
   return scope === AuthTerminalOperateScope && !next.includes(AuthTerminalReadScope)
     ? [...next, AuthTerminalReadScope]
     : next;
+}
+
+/** The route carrying this connection, or null while it is down: a saved address is not proof of use. */
+export function resolveActiveConnectionRoute(
+  input: {
+    readonly entry: ConnectionCatalogEntry;
+    readonly connected: boolean;
+    readonly prepared: Pick<PreparedConnection, "httpBaseUrl" | "target"> | null;
+  },
+  resolve: MessageResolver = mSource,
+): { readonly label: string; readonly address: string } | null {
+  const { entry, connected, prepared } = input;
+  if (!connected || prepared === null) return null;
+  const activeId = connectionRouteId(prepared.target);
+  const route = connectionRoutes(entry).find(
+    ({ target }) => connectionRouteId(target) === activeId,
+  );
+  return {
+    label: connectionRouteLabelText(
+      route ?? { target: prepared.target, profile: Option.none() },
+      resolve,
+    ),
+    address: prepared.httpBaseUrl.replace(/\/$/, ""),
+  };
 }
 
 export function canRevokeOtherClients(

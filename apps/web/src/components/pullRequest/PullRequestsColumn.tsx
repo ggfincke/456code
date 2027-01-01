@@ -5,6 +5,8 @@ import { T, useGT, useMessages } from "gt-react";
 import { Plug2Icon, SearchIcon } from "lucide-react";
 import {
   useEffect,
+  useEffectEvent,
+  useLayoutEffect,
   useRef,
   useId,
   useState,
@@ -15,6 +17,7 @@ import {
 } from "react";
 
 import { isElectron } from "~/env";
+import { MiddleTabsHeader } from "~/fincke/MiddleTabs";
 import { WORKBENCH_PANEL_CLASS } from "~/fincke/workbenchFrame";
 import { cn } from "~/lib/utils";
 import { Button } from "../ui/button";
@@ -30,6 +33,11 @@ import { workspaceAreaProps } from "../../lib/workspaceFocus";
 import { PullRequestCompactFilterMenu } from "./PullRequestCompactFilterMenu";
 import type { PullRequestFilterOption } from "./PullRequestListFilters";
 import { isPullRequestSearchShortcut } from "./pullRequestList.logic";
+import {
+  readPullRequestListPosition,
+  restorePullRequestListPosition,
+  type PullRequestListPosition,
+} from "./pullRequestListPosition";
 import { INVOLVEMENT_TABS, resolveFilterOptions, STATE_TABS } from "./pullRequestListOptions";
 
 function ExpandableSearch({
@@ -107,12 +115,15 @@ export function PullRequestsColumn({
   savedViewsMenu,
   rightPanelControl,
   titlebarControls,
+  tabsControls,
   rightPanelOpen,
   maximizedAway,
   listBody,
   scrollRef,
   sidebarRef,
   selectionInList,
+  positionRef,
+  openKey,
 }: {
   refreshing: boolean;
   onRefresh: () => void;
@@ -130,6 +141,8 @@ export function PullRequestsColumn({
   savedViewsMenu: ReactNode;
   rightPanelControl: ReactNode;
   titlebarControls: ReactNode;
+  /** The page's buttons, for a list that is the whole page & carries the window's tabs. */
+  tabsControls: ReactNode;
   rightPanelOpen: boolean;
   maximizedAway: boolean;
   listBody: ReactNode;
@@ -137,6 +150,10 @@ export function PullRequestsColumn({
   sidebarRef?: RefCallback<HTMLDivElement>;
   /** The open pull request has a row on screen. */
   selectionInList: boolean;
+  /** The reader's place, which outlives this column as the list moves in & out of the sidebar. */
+  positionRef: RefObject<PullRequestListPosition | null>;
+  /** The row of the pull request that is open, or was last. */
+  openKey: string | null;
 }) {
   const gt = useGT();
   const resolve = useMessages();
@@ -154,18 +171,36 @@ export function PullRequestsColumn({
     },
   };
   const markerRef = useRef<HTMLDivElement | null>(null);
-  const [condensed, setCondensed] = useState(false);
+  const [scrolledPastToolbar, setScrolledPastToolbar] = useState(false);
+  const carriesTabs = tabsControls !== null && sidebarRef === undefined;
+  // with the tabs in the header, the toolbar stays in view by itself.
+  const condensed = scrolledPastToolbar && !carriesTabs;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- IntersectionObserver on the scroll marker condenses the topbar
   useEffect(() => {
     const marker = markerRef.current;
-    if (!marker) return;
+    if (carriesTabs || !marker) return;
     const observer = new IntersectionObserver(
-      ([entry]) => setCondensed(entry ? !entry.isIntersecting : false),
+      ([entry]) => setScrolledPastToolbar(entry ? !entry.isIntersecting : false),
       { root: scrollRef.current },
     );
     observer.observe(marker);
     return () => observer.disconnect();
-  }, [scrollRef]);
+  }, [carriesTabs, scrollRef]);
+  const restorePosition = useEffectEvent((scroller: HTMLElement) =>
+    positionRef.current === null
+      ? () => {}
+      : restorePullRequestListPosition(scroller, positionRef.current, openKey),
+  );
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- restores the browser's scroll position & focus before paint, and saves them while the rows are still in the page
+  useLayoutEffect(() => {
+    const scroller = scrollRef.current;
+    if (scroller === null) return;
+    const stop = restorePosition(scroller);
+    return () => {
+      stop();
+      positionRef.current = readPullRequestListPosition(scroller);
+    };
+  }, [positionRef, scrollRef]);
   // Typing into the topbar search narrows the list, and a short enough list un-scrolls the
   // page — which dissolves the condensed topbar and unmounts the very input being typed in.
   const topbarSearchFocusedRef = useRef(false);
@@ -246,77 +281,100 @@ export function PullRequestsColumn({
         maximizedAway ? "w-0 flex-none" : ["flex-1", WORKBENCH_PANEL_CLASS],
       )}
     >
-      <WorkspacePageHeader
-        electron={isElectron}
-        reserveNativeControls={!rightPanelOpen}
-        className="relative bg-background"
-      >
-        {titlebarControls}
-        {condensed ? (
-          <WorkspaceBreadcrumb ariaLabel={gt`Pull request scope`} className="overflow-hidden">
-            <WorkspaceBreadcrumbItem current className={cn(searchExpanded && "sr-only")}>
-              <h1 className="truncate">
-                <T>Pull requests</T>
-              </h1>
-            </WorkspaceBreadcrumbItem>
-            {searchExpanded ? null : <WorkspaceBreadcrumbSeparator />}
-            <WorkspaceBreadcrumbItem className="shrink gap-1.5">
-              <PullRequestCompactFilterMenu
-                label={gt`Filter by state`}
-                value={state}
-                options={resolveFilterOptions(STATE_TABS, resolve)}
-                onChange={onState}
-                className="shrink-0"
-              />
-              <PullRequestCompactFilterMenu
-                label={gt`Filter by involvement`}
-                value={involvement}
-                options={resolveFilterOptions(INVOLVEMENT_TABS, resolve)}
-                onChange={onInvolvement}
-              />
-              {hostMenuOptions.length > 2 ? (
+      {carriesTabs ? (
+        <MiddleTabsHeader
+          className="pr-3"
+          activeTitle={
+            <h1 className="truncate">
+              <T>Pull requests</T>
+            </h1>
+          }
+        >
+          {tabsControls}
+        </MiddleTabsHeader>
+      ) : (
+        <WorkspacePageHeader
+          electron={isElectron}
+          reserveNativeControls={!rightPanelOpen}
+          className="relative bg-background"
+        >
+          {titlebarControls}
+          {condensed ? (
+            <WorkspaceBreadcrumb ariaLabel={gt`Pull request scope`} className="overflow-hidden">
+              <WorkspaceBreadcrumbItem current className={cn(searchExpanded && "sr-only")}>
+                <h1 className="truncate">
+                  <T>Pull requests</T>
+                </h1>
+              </WorkspaceBreadcrumbItem>
+              {searchExpanded ? null : <WorkspaceBreadcrumbSeparator />}
+              <WorkspaceBreadcrumbItem className="shrink gap-1.5">
                 <PullRequestCompactFilterMenu
-                  label={gt`Filter by host`}
-                  value={host ?? ""}
-                  options={hostMenuOptions}
-                  onChange={(next) => onHost(next === "" ? undefined : next)}
+                  label={gt`Filter by state`}
+                  value={state}
+                  options={resolveFilterOptions(STATE_TABS, resolve)}
+                  onChange={onState}
+                  className="shrink-0"
                 />
-              ) : null}
-            </WorkspaceBreadcrumbItem>
-          </WorkspaceBreadcrumb>
-        ) : (
-          <WorkspaceBreadcrumb ariaLabel={gt`Pull requests breadcrumb`}>
-            <WorkspaceBreadcrumbItem current>
-              <h1 className="truncate">
-                <T>Pull requests</T>
-              </h1>
-            </WorkspaceBreadcrumbItem>
-          </WorkspaceBreadcrumb>
-        )}
-        <div className="min-w-0 flex-1" />
-        {condensed ? (
-          <div ref={topbarSearchRef} className="flex shrink items-center gap-1.5">
-            <ExpandableSearch
-              searchInput={searchInput}
-              searchValue={searchValue}
-              open={searchOpen}
-              onOpenChange={setSearchOpen}
-              onFocusWithin={(focused) => {
-                topbarSearchFocusedRef.current = focused;
-              }}
-            />
-            <PullRequestRefreshControl compact refreshing={refreshing} onRefresh={onRefresh} />
-          </div>
-        ) : null}
-        {rightPanelControl}
-      </WorkspacePageHeader>
+                <PullRequestCompactFilterMenu
+                  label={gt`Filter by involvement`}
+                  value={involvement}
+                  options={resolveFilterOptions(INVOLVEMENT_TABS, resolve)}
+                  onChange={onInvolvement}
+                />
+                {hostMenuOptions.length > 2 ? (
+                  <PullRequestCompactFilterMenu
+                    label={gt`Filter by host`}
+                    value={host ?? ""}
+                    options={hostMenuOptions}
+                    onChange={(next) => onHost(next === "" ? undefined : next)}
+                  />
+                ) : null}
+              </WorkspaceBreadcrumbItem>
+            </WorkspaceBreadcrumb>
+          ) : (
+            <WorkspaceBreadcrumb ariaLabel={gt`Pull requests breadcrumb`}>
+              <WorkspaceBreadcrumbItem current>
+                <h1 className="truncate">
+                  <T>Pull requests</T>
+                </h1>
+              </WorkspaceBreadcrumbItem>
+            </WorkspaceBreadcrumb>
+          )}
+          <div className="min-w-0 flex-1" />
+          {condensed ? (
+            <div ref={topbarSearchRef} className="flex shrink items-center gap-1.5">
+              <ExpandableSearch
+                searchInput={searchInput}
+                searchValue={searchValue}
+                open={searchOpen}
+                onOpenChange={setSearchOpen}
+                onFocusWithin={(focused) => {
+                  topbarSearchFocusedRef.current = focused;
+                }}
+              />
+              <PullRequestRefreshControl compact refreshing={refreshing} onRefresh={onRefresh} />
+            </div>
+          ) : null}
+          {rightPanelControl}
+        </WorkspacePageHeader>
+      )}
 
       <div
         ref={scrollRef}
-        className="topbar-scroll-fade scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto"
+        className={cn(
+          "scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto",
+          // a row reached by keyboard stops below the toolbar rather than under it.
+          carriesTabs ? "scroll-pt-16" : "topbar-scroll-fade",
+        )}
       >
         <WorkspacePageContainer width="expanded" className="min-h-full gap-4">
-          <div className="flex flex-col gap-3">
+          <div
+            className={cn(
+              "flex flex-col gap-3",
+              carriesTabs && "sticky top-0 z-10 -my-2 bg-background py-2",
+            )}
+            data-pull-request-toolbar={carriesTabs ? "" : undefined}
+          >
             <div ref={inFlowSearchRef} className="flex flex-wrap items-center gap-2">
               <div className="min-w-0 basis-full @lg/pr-list:min-w-48 @lg/pr-list:basis-0 @lg/pr-list:flex-1">
                 {searchInput}
@@ -340,7 +398,7 @@ export function PullRequestsColumn({
                 </div>
               </div>
             </div>
-            <div ref={markerRef} aria-hidden className="-mt-3 h-px w-full" />
+            {carriesTabs ? null : <div ref={markerRef} aria-hidden className="-mt-3 h-px w-full" />}
           </div>
 
           {listBody}

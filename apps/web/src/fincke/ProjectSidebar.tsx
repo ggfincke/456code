@@ -13,7 +13,6 @@ import {
 } from "lucide-react";
 import { EnvironmentMachineIcon } from "../components/EnvironmentMachineIcon";
 import { useAtomValue } from "@effect/atom-react";
-import * as Atom from "effect/reactivity/Atom";
 import * as Schema from "effect/Schema";
 import { useStore } from "zustand";
 import React, {
@@ -89,7 +88,7 @@ import {
 } from "../state/entities";
 import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../terminalUiStateStore";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
-import { mSource } from "gt-react";
+import { mSource, part, plural, useGT } from "gt-react";
 import { readEnvironmentScope, useEnvironmentScope } from "../state/session";
 import {
   legacyProjectCwdPreferenceKey,
@@ -188,6 +187,7 @@ import {
   sortProjectsForSidebar,
   useThreadJumpHintsVisible,
 } from "../components/Sidebar.logic";
+import { THREAD_LIST_SETTLED_PAGE_COUNT } from "@456code/client-runtime/state/thread-list";
 import { sortThreads } from "@456code/client-runtime/state/thread-sort";
 import { SidebarChromeFooter, SidebarChromeHeader } from "../components/sidebar/SidebarChrome";
 import { SidebarFolderDrop } from "../components/sidebar/SidebarFolderDrop";
@@ -212,10 +212,8 @@ import { useShownThreadRouteTarget } from "../hooks/useShownThreadRouteTarget";
 import { useLocalStorage } from "../hooks/useLocalStorage";
 import { attachSidebarTree } from "../lib/sidebarTree";
 import { appAtomRegistry } from "../rpc/atomRegistry";
-import { arrayElementsEqual } from "@456code/client-runtime/state/entities";
 import { resolveListedAncestorThreadRef } from "@456code/client-runtime/state/threads";
 import {
-  filterProjectTreeThreads,
   resolveGroupRows,
   resolveProjectFolderRows,
   resolveProjectSidebarRows,
@@ -229,6 +227,18 @@ import {
   SIDEBAR_ICON_ACTION_BUTTON_CLASS,
 } from "./ProjectThreadRow";
 import { ScheduledSidebar } from "./ScheduledSidebar";
+import {
+  projectKeyOf,
+  sidebarFolderThreadsAtom,
+  sidebarListedThreadsAtom,
+  useSidebarProjectTotal,
+} from "./sidebar-listed-threads";
+import {
+  type SidebarParkedKind,
+  type SidebarParkedThreads,
+  useRestoreParkedThread,
+  useSidebarParkedThreads,
+} from "./sidebar-parked-threads";
 import { createSidebarShiftGuards } from "./sidebar-shift-guards";
 import { SidebarSection, SidebarSectionCount } from "./SidebarSection";
 import {
@@ -252,6 +262,8 @@ const SIDEBAR_THREAD_SORT_LABELS: Record<SidebarThreadSortOrder, string> = {
 const NEEDS_YOU_SECTION_KEY = "section:needs-you";
 const WORKING_SECTION_KEY = "section:working";
 const PROJECTS_SECTION_KEY = "section:projects";
+const SNOOZED_SECTION_KEY = "section:snoozed";
+const ARCHIVED_SECTION_KEY = "section:archived";
 const EMPTY_THREAD_JUMP_LABELS = new Map<string, string>();
 const PROJECT_GROUPING_MODE_LABELS: Record<SidebarProjectGroupingMode, string> = {
   repository: "Group by repository",
@@ -261,6 +273,10 @@ const PROJECT_GROUPING_MODE_LABELS: Record<SidebarProjectGroupingMode, string> =
 // a row w/o a glyph: its text lines up w/ the thread titles & its guide w/ the chevrons above
 const FOLDER_NOTE_ROW_CLASS =
   "relative flex h-[25px] w-full min-w-0 items-center gap-1.5 pr-2.5 pl-14.5 text-left text-xs text-sidebar-muted-foreground before:absolute before:inset-y-0 before:left-[19px] before:w-px before:bg-(--frame-border) pointer-coarse:h-11";
+const FOLDER_MORE_ROW_CLASS = cn(
+  FOLDER_NOTE_ROW_CLASS,
+  "cursor-pointer outline-hidden hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring",
+);
 function SidebarThreadDetailPrewarmer({ threadRef }: { readonly threadRef: ScopedThreadRef }) {
   useEnvironmentThread(threadRef.environmentId, threadRef.threadId);
   return null;
@@ -337,33 +353,10 @@ function buildThreadJumpLabelMap(input: {
 
 const EMPTY_THREAD_KEYS: readonly string[] = [];
 
-const projectKeyOf = (thread: SidebarThreadSummary) =>
-  scopedProjectKey(scopeProjectRef(thread.environmentId, thread.projectId));
-
-const sameThreads = (
-  left: readonly SidebarThreadSummary[],
-  right: readonly SidebarThreadSummary[],
-) => arrayElementsEqual(left, right);
-
-// the folders & the keyboard order read the same threads, held through streaming ticks
-const listedThreadsAtom = Atom.make((get) =>
-  filterProjectTreeThreads(
-    get(environmentThreadShells.quietThreadShellsAtom),
-    get(environmentThreadShells.delegatedUnderParentAtom),
-  ),
-).pipe(Atom.withEquality(sameThreads));
-
-// one folder's share, so a change in another project doesn't reach it
-const folderThreadsAtom = Atom.family((memberKeys: string) => {
-  const members = new Set(memberKeys.split("\n"));
-  return Atom.make((get) =>
-    get(listedThreadsAtom).filter((thread) => members.has(projectKeyOf(thread))),
-  ).pipe(Atom.withEquality(sameThreads));
-});
-
 interface ThreadRowContextValue {
   readonly actions: ProjectThreadActions;
   readonly openPullRequestsInRightPanel: boolean;
+  readonly onRestore: (threadRef: ScopedThreadRef, parked: SidebarParkedKind) => void;
 }
 
 const ThreadRowContext = createContext<ThreadRowContextValue | null>(null);
@@ -375,6 +368,8 @@ const SidebarThread = memo(function SidebarThread(props: {
   jumpLabel: string | null;
   projectLabel: string | null;
   parentRowKey: string;
+  promoted?: boolean | undefined;
+  parked?: SidebarParkedKind | undefined;
 }) {
   const context = useContext(ThreadRowContext);
   if (context === null) throw new Error("SidebarThread needs ThreadRowContext");
@@ -400,6 +395,9 @@ const SidebarThread = memo(function SidebarThread(props: {
       jumpLabel={props.jumpLabel}
       projectLabel={props.projectLabel}
       parentRowKey={props.parentRowKey}
+      promoted={props.promoted ?? false}
+      parked={props.parked ?? null}
+      onRestore={context.onRestore}
       // shift-click reads the drawn order from the actions, so rows don't follow every move
       orderedProjectThreadKeys={EMPTY_THREAD_KEYS}
       openPullRequestsInRightPanel={context.openPullRequestsInRightPanel}
@@ -433,6 +431,8 @@ function SidebarGroupHeader(props: {
   onToggle: () => void;
   /** Null leaves the header out. */
   count?: number | null;
+  /** The count is of threads that wait on the user. */
+  attention?: boolean | undefined;
 }) {
   return (
     <div data-shift-list className="relative">
@@ -446,7 +446,9 @@ function SidebarGroupHeader(props: {
           onToggle={props.onToggle}
           trailing={
             props.count === undefined ? null : (
-              <SidebarSectionCount>{props.count}</SidebarSectionCount>
+              <SidebarSectionCount attention={props.attention ?? false}>
+                {props.count}
+              </SidebarSectionCount>
             )
           }
         />
@@ -459,13 +461,21 @@ function SidebarThreadGroup(props: {
   rowKey: string;
   label: string;
   threads: readonly SidebarThreadSummary[];
+  /** The group's whole size, when `threads` holds only the rows to draw. */
+  count?: number | undefined;
+  attention?: boolean | undefined;
+  /** Parked rows stay on one line & offer the way out; the others are promoted to two. */
+  parked?: SidebarParkedKind | undefined;
   expanded: boolean;
   onToggle: () => void;
   openThreadKey: string | null;
   threadJumpLabelByKey: ReadonlyMap<string, string>;
   memberProjectByKey: ReadonlyMap<string, SidebarMemberProject>;
+  /** A last row below the threads. */
+  children?: React.ReactNode;
 }) {
   const { threads, openThreadKey } = props;
+  const count = props.count ?? threads.length;
   return (
     <>
       <SidebarGroupHeader
@@ -473,7 +483,8 @@ function SidebarThreadGroup(props: {
         label={props.label}
         expanded={props.expanded}
         onToggle={props.onToggle}
-        count={threads.length === 0 ? null : threads.length}
+        count={count === 0 ? null : count}
+        attention={props.attention}
       />
       <SidebarThreadList label={props.label}>
         {resolveGroupRows(threads, props.expanded, openThreadKey).map((thread) => {
@@ -488,10 +499,76 @@ function SidebarThreadGroup(props: {
                 props.memberProjectByKey.get(projectKeyOf(thread))?.project.displayName ?? null
               }
               parentRowKey={props.rowKey}
+              promoted={props.parked === undefined}
+              parked={props.parked}
             />
           );
         })}
+        {props.children}
       </SidebarThreadList>
+    </>
+  );
+}
+
+// hidden work stays reachable here, so finding it takes no trip to the Activity view
+function SidebarParkedGroups(props: {
+  parked: SidebarParkedThreads;
+  sections: ProjectSidebarSections;
+  openThreadKey: string | null;
+  threadJumpLabelByKey: ReadonlyMap<string, string>;
+  memberProjectByKey: ReadonlyMap<string, SidebarMemberProject>;
+}) {
+  const gt = useGT();
+  const { parked, sections, ...rows } = props;
+  const nextPage = Math.min(parked.hiddenArchivedCount, THREAD_LIST_SETTLED_PAGE_COUNT);
+  return (
+    <>
+      <SidebarThreadGroup
+        {...rows}
+        rowKey={SNOOZED_SECTION_KEY}
+        label={gt`Snoozed`}
+        parked="snoozed"
+        threads={parked.snoozedThreads}
+        count={parked.snoozedCount}
+        expanded={sections.snoozedExpanded}
+        onToggle={sections.toggleSnoozed}
+      />
+      <SidebarThreadGroup
+        {...rows}
+        rowKey={ARCHIVED_SECTION_KEY}
+        label={gt`Archived`}
+        parked="archived"
+        threads={parked.archivedThreads}
+        count={parked.archivedCount}
+        expanded={sections.archivedExpanded}
+        onToggle={sections.toggleArchived}
+      >
+        {parked.hiddenArchivedCount > 0 ? (
+          <li>
+            <button
+              type="button"
+              data-thread-selection-safe
+              data-sidebar-row="more:archived"
+              data-sidebar-parent={ARCHIVED_SECTION_KEY}
+              aria-disabled={parked.loading}
+              className={FOLDER_MORE_ROW_CLASS}
+              onClick={parked.showMoreArchived}
+            >
+              {parked.loading
+                ? gt`Loading`
+                : parked.failed
+                  ? gt`Could not load older threads. Retry`
+                  : gt`${plural(
+                      { count: nextPage },
+                      {
+                        one: part`Show ${{ count: nextPage }} more`,
+                        other: part`Show ${{ count: nextPage }} more`,
+                      },
+                    )}`}
+            </button>
+          </li>
+        ) : null}
+      </SidebarThreadGroup>
     </>
   );
 }
@@ -502,7 +579,7 @@ interface SidebarProjectItemProps {
   /** Only in the project that lists the open thread. */
   openThreadKey: string | null;
   renamingThreadKey: string | null;
-  /** Keys of this project's threads in Needs you & Working, joined so an equal set is equal. */
+  /** Keys of this project's threads listed in a section instead, joined so an equal set is equal. */
   liftedThreadKeys: string;
   newThreadShortcutLabel: string | null;
   handleNewThread: ReturnType<typeof useNewThreadHandler>;
@@ -529,9 +606,9 @@ function useProjectFolderRows(input: {
   const previewCount = useClientSettings<SidebarThreadPreviewCount>(
     (settings) => settings.sidebarThreadPreviewCount,
   );
-  const threads = useAtomValue(
-    folderThreadsAtom(input.project.memberProjectRefs.map(scopedProjectKey).join("\n")),
-  );
+  const memberKeys = input.project.memberProjectRefs.map(scopedProjectKey).join("\n");
+  const threads = useAtomValue(sidebarFolderThreadsAtom(memberKeys));
+  const total = useSidebarProjectTotal(memberKeys);
   const rows = resolveProjectFolderRows({
     threads: sortThreads(threads, threadSortOrder),
     liftedKeys: new Set(input.liftedThreadKeys.split("\n")),
@@ -559,7 +636,7 @@ function useProjectFolderRows(input: {
       });
     }),
   );
-  return { ...rows, hiddenStatus };
+  return { ...rows, hiddenStatus, total };
 }
 
 // every thread of a real project, including the archived & hidden ones its folder leaves out
@@ -588,6 +665,7 @@ const SidebarProjectItem = memo(function SidebarProjectItem(props: SidebarProjec
     isManualProjectSorting,
     dragHandleProps,
   } = props;
+  const gt = useGT();
   const isRemoteOnly = project.environmentPresence === "remote-only";
   const environmentMachine = project.allRemoteMembersAreWsl
     ? "linux"
@@ -632,6 +710,14 @@ const SidebarProjectItem = memo(function SidebarProjectItem(props: SidebarProjec
     expanded: projectExpanded,
     showAll: isThreadListExpanded,
   });
+  // counts rows drawn elsewhere too, so a folder that looks short still says what it holds
+  const threadTotalLabel = gt`${plural(
+    { count: folder.total },
+    {
+      one: part`${{ count: folder.total }} thread`,
+      other: part`${{ count: folder.total }} threads`,
+    },
+  )}`;
 
   const handleProjectButtonClick = (event: React.MouseEvent<HTMLButtonElement>) => {
     if (suppressProjectClickForContextMenuRef.current) {
@@ -1152,6 +1238,12 @@ const SidebarProjectItem = memo(function SidebarProjectItem(props: SidebarProjec
                 {project.groupedProjectCount} projects
               </span>
             ) : null}
+            {folder.total > 0 ? (
+              <span className="shrink-0 font-mono text-3xs font-normal text-secondary-label tabular-nums">
+                <span aria-hidden>{folder.total}</span>
+                <span className="sr-only">{threadTotalLabel}</span>
+              </span>
+            ) : null}
           </span>
           {!projectExpanded && folder.hiddenStatus ? (
             <SidebarStatusIcon
@@ -1222,7 +1314,7 @@ const SidebarProjectItem = memo(function SidebarProjectItem(props: SidebarProjec
       <SidebarThreadList label={project.displayName}>
         {folder.showEmptyState ? (
           <li data-thread-selection-safe className={FOLDER_NOTE_ROW_CLASS}>
-            No threads yet
+            {folder.total > 0 ? gt`No active threads` : gt`No threads yet`}
           </li>
         ) : null}
         {folder.shownThreads.map((thread) => {
@@ -1245,10 +1337,7 @@ const SidebarProjectItem = memo(function SidebarProjectItem(props: SidebarProjec
               data-thread-selection-safe
               data-sidebar-row={`more:${project.projectKey}`}
               data-sidebar-parent={rowKey}
-              className={cn(
-                FOLDER_NOTE_ROW_CLASS,
-                "cursor-pointer outline-hidden hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring",
-              )}
+              className={FOLDER_MORE_ROW_CLASS}
               onClick={() => toggleThreadListForProject(project.projectKey)}
             >
               <span>{folder.toggle === "more" ? "Show more" : "Show less"}</span>
@@ -1632,6 +1721,7 @@ interface SidebarProjectsContentProps {
   handleNewThread: ReturnType<typeof useNewThreadHandler>;
   attachSidebarLists: (node: HTMLDivElement) => () => void;
   sections: ProjectSidebarSections;
+  parked: SidebarParkedThreads;
   needsYouThreads: readonly SidebarThreadSummary[];
   workingThreads: readonly SidebarThreadSummary[];
   foldedOpenThread: SidebarThreadSummary | null;
@@ -1711,6 +1801,7 @@ const SidebarProjectsContent = memo(function SidebarProjectsContent(
     handleNewThread,
     attachSidebarLists,
     sections,
+    parked,
     needsYouThreads,
     workingThreads,
     foldedOpenThread,
@@ -1832,6 +1923,7 @@ const SidebarProjectsContent = memo(function SidebarProjectsContent(
         <SidebarThreadGroup
           rowKey={NEEDS_YOU_SECTION_KEY}
           label="Needs you"
+          attention
           threads={needsYouThreads}
           expanded={sections.needsYouExpanded}
           onToggle={sections.toggleNeedsYou}
@@ -1902,6 +1994,13 @@ const SidebarProjectsContent = memo(function SidebarProjectsContent(
         {sections.projectsExpanded && projectsLength === 0 && (
           <div className="px-2 pt-4 text-center text-secondary-label text-xs">No projects yet</div>
         )}
+        <SidebarParkedGroups
+          parked={parked}
+          sections={sections}
+          openThreadKey={openThreadKey}
+          threadJumpLabelByKey={threadJumpLabelByKey}
+          memberProjectByKey={memberProjectByKey}
+        />
       </div>
     </SidebarContent>
   );
@@ -2059,6 +2158,16 @@ function useProjectSidebarSections() {
     true,
     Schema.Boolean,
   );
+  const [snoozedExpanded, setSnoozedExpanded] = useLocalStorage(
+    sectionStorageKey("snoozed"),
+    false,
+    Schema.Boolean,
+  );
+  const [archivedExpanded, setArchivedExpanded] = useLocalStorage(
+    sectionStorageKey("archived"),
+    false,
+    Schema.Boolean,
+  );
   // a hidden row must not stay selected, or a bulk delete would reach it unseen
   const clearSelection = useThreadSelectionStore((state) => state.clearSelection);
   const toggle = (setExpanded: (update: (expanded: boolean) => boolean) => void) => () => {
@@ -2069,9 +2178,13 @@ function useProjectSidebarSections() {
     needsYouExpanded,
     workingExpanded,
     projectsExpanded,
+    snoozedExpanded,
+    archivedExpanded,
     toggleNeedsYou: toggle(setNeedsYouExpanded),
     toggleWorking: toggle(setWorkingExpanded),
     toggleProjects: toggle(setProjectsExpanded),
+    toggleSnoozed: toggle(setSnoozedExpanded),
+    toggleArchived: toggle(setArchivedExpanded),
   };
 }
 
@@ -2088,12 +2201,18 @@ function useProjectSidebarRows(input: {
   expandedThreadListsByProject: ReadonlySet<string>;
 }) {
   const { sortedProjects, memberProjectByKey, sections, openThreadKey } = input;
-  const listedThreads = useAtomValue(listedThreadsAtom);
+  const listedThreads = useAtomValue(sidebarListedThreadsAtom);
   const projectExpandedById = useUiStateStore((store) => store.projectExpandedById);
-  const { needsYouThreads, workingThreads, liftedKeys } = useSidebarAttention({
+  const { needsYouThreads, workingThreads, snoozedThreads, liftedKeys } = useSidebarAttention({
     threads: listedThreads,
     routeThreadKey: openThreadKey,
     renamingThreadKey: input.renamingThreadKey,
+  });
+  const parked = useSidebarParkedThreads({
+    snoozedThreads,
+    snoozedExpanded: sections.snoozedExpanded,
+    archivedExpanded: sections.archivedExpanded,
+    openThreadKey,
   });
   const threadsByProject = new Map<string, SidebarThreadSummary[]>();
   const liftedByProject = new Map<string, string[]>();
@@ -2111,7 +2230,7 @@ function useProjectSidebarRows(input: {
     if (lifted) lifted.push(threadKey);
     else liftedByProject.set(projectKey, [threadKey]);
   }
-  const { threadKeys, foldedOpenThread, layoutKey } = resolveProjectSidebarRows({
+  const { foldedOpenThread, ...upper } = resolveProjectSidebarRows({
     needsYou: { threads: needsYouThreads, expanded: sections.needsYouExpanded },
     working: { threads: workingThreads, expanded: sections.workingExpanded },
     projectsExpanded: sections.projectsExpanded,
@@ -2132,6 +2251,17 @@ function useProjectSidebarRows(input: {
     renamingThreadKey: input.renamingThreadKey,
     previewCount: input.sidebarThreadPreviewCount,
   });
+  // the parked sections sit below every project, so their rows come last
+  const snoozedKeys = parked.snoozedThreads.map(threadRowKey);
+  const archivedKeys = parked.archivedThreads.map(threadRowKey);
+  const threadKeys = [...upper.threadKeys, ...snoozedKeys, ...archivedKeys];
+  const layoutKey = [
+    upper.layoutKey,
+    `snoozed:${parked.snoozedCount > 0}`,
+    ...snoozedKeys,
+    `archived:${parked.archivedCount > 0}:${parked.hiddenArchivedCount > 0}`,
+    ...archivedKeys,
+  ].join("\n");
   const threadJumpCommandByKey = new Map<
     string,
     NonNullable<ReturnType<typeof threadJumpCommandForIndex>>
@@ -2144,6 +2274,7 @@ function useProjectSidebarRows(input: {
   return {
     needsYouThreads,
     workingThreads,
+    parked,
     foldedOpenThread,
     openThreadProjectKey,
     liftedKeysByProject: new Map(
@@ -2250,6 +2381,7 @@ export default function LegacySidebar({ routeReveal }: { routeReveal: SidebarRou
   const {
     needsYouThreads,
     workingThreads,
+    parked,
     foldedOpenThread,
     openThreadProjectKey,
     liftedKeysByProject,
@@ -2278,9 +2410,11 @@ export default function LegacySidebar({ routeReveal }: { routeReveal: SidebarRou
     memberProjectByKey,
     handleNewThread,
   });
+  const restoreParkedThread = useRestoreParkedThread();
   const threadRowContext: ThreadRowContextValue = {
     actions: threadActions,
     openPullRequestsInRightPanel: routeThreadRef !== null && !modalOpen,
+    onRestore: restoreParkedThread,
   };
   const revealActiveRow = useActiveRowReveal(routeReveal, openThreadKey);
   const newThreadShortcutLabelOptions = {
@@ -2531,6 +2665,7 @@ export default function LegacySidebar({ routeReveal }: { routeReveal: SidebarRou
                 handleNewThread={handleNewThread}
                 attachSidebarLists={attachSidebarLists}
                 sections={sections}
+                parked={parked}
                 needsYouThreads={needsYouThreads}
                 workingThreads={workingThreads}
                 foldedOpenThread={foldedOpenThread}

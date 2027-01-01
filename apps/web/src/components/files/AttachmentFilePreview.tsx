@@ -412,7 +412,7 @@ export function AttachmentFilePreview(props: {
         const cause = Cause.squash(result.cause);
         toastManager.add({
           type: "error",
-          title: gt`Could not save file`,
+          title: gt`Could not download file`,
           description: thrownErrorMessage(cause, messages) ?? gt`Please try again.`,
         });
       }
@@ -674,7 +674,7 @@ export function AttachmentFilePreview(props: {
       ) : null}
       {url && !props.hideSave ? (
         <FileSurfaceAction
-          label={saving ? gt`Preparing file…` : gt`Save file`}
+          label={saving ? gt`Preparing file…` : gt`Download file`}
           disabled={saving}
           onPress={save}
         >

@@ -41,6 +41,9 @@ interface TerminalLaunchLocationWithEnv {
 }
 
 interface PersistentThreadTerminalDrawerProps {
+  centered: boolean;
+  onMoveToCenter?: ((terminalId: string) => void) | undefined;
+  onReturnToDrawer: () => void;
   threadRef: { environmentId: EnvironmentId; threadId: ThreadId };
   threadId: ThreadId;
   active: boolean;
@@ -57,6 +60,9 @@ interface PersistentThreadTerminalDrawerProps {
 }
 
 export const PersistentThreadTerminalDrawer = memo(function PersistentThreadTerminalDrawer({
+  centered,
+  onMoveToCenter,
+  onReturnToDrawer,
   threadRef,
   threadId,
   active,
@@ -85,7 +91,7 @@ export const PersistentThreadTerminalDrawer = memo(function PersistentThreadTerm
   const terminalUiState = useTerminalUiStateStore((state) =>
     selectThreadTerminalUiState(state.terminalUiStateByThreadKey, threadRef),
   );
-  const visible = active && terminalUiState.terminalOpen;
+  const visible = active && (centered || terminalUiState.terminalOpen);
   const metadata = useTerminalDrawerSessions(threadRef.environmentId, threadId);
   const knownTerminalSessions = metadata?.sessions;
   const snapshotId = metadata?.snapshotId;
@@ -207,15 +213,23 @@ export const PersistentThreadTerminalDrawer = memo(function PersistentThreadTerm
       <div
         inert={!visible}
         className={cn(
-          "grid shrink-0 overflow-clip",
+          "grid overflow-clip",
+          centered ? "min-h-0 flex-1" : "shrink-0",
           active ? (visible ? "grid-rows-[1fr]" : "grid-rows-[0fr]") : "hidden",
           active &&
+            !centered &&
             "[[data-panel-animations=true]_&]:transition-[grid-template-rows] [[data-panel-animations=true]_&]:duration-(--panel-animation-duration) [[data-panel-animations=true]_&]:ease-out",
-          active && visible && "[[data-panel-animations=true]_&]:starting:grid-rows-[0fr]!",
+          active &&
+            !centered &&
+            visible &&
+            "[[data-panel-animations=true]_&]:starting:grid-rows-[0fr]!",
         )}
       >
         <div className="min-h-0 overflow-clip">
           <ThreadTerminalDrawer
+            mode={centered ? "center" : "drawer"}
+            onMoveToCenter={onMoveToCenter}
+            onReturnToDrawer={onReturnToDrawer}
             threadRef={threadRef}
             threadId={threadId}
             cwd={cwd}

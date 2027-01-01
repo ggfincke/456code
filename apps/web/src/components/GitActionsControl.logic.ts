@@ -1,4 +1,5 @@
 import type {
+  GitActionProgressPhase,
   GitRunStackedActionResult,
   GitStackedAction,
   VcsStatusResult,
@@ -7,7 +8,7 @@ import type { PullRequestChangeBreakdown } from "@456code/contracts/pullRequest"
 import type { ReviewDiffPreviewSource } from "@456code/contracts/review";
 import { summarizeChangedFiles } from "@456code/shared/changedFileKind";
 import { isTemporaryWorktreeBranch } from "@456code/shared/git";
-import { mSource, msg, select } from "gt-react";
+import { mSource, msg, part, plural, select } from "gt-react";
 import type { MessageResolver } from "../i18n/messages";
 import { changeRequestTermKind } from "./pullRequest/changeRequestTerm";
 import type { ChangeRequestTerminology } from "@456code/client-runtime/source-control-clients";
@@ -720,6 +721,320 @@ export function resolveFeatureBranchUnavailableReason(
     );
   }
   return null;
+}
+
+/** Actions that publish as part of several steps, so they only run from the review. */
+export type GitReviewAction = Extract<
+  GitStackedAction,
+  "create_pr" | "commit_push" | "commit_push_pr"
+>;
+
+export function isGitReviewAction(action: GitStackedAction): action is GitReviewAction {
+  return action === "create_pr" || action === "commit_push" || action === "commit_push_pr";
+}
+
+export function gitActionCommits(action: GitStackedAction): boolean {
+  return action === "commit" || action === "commit_push" || action === "commit_push_pr";
+}
+
+export interface GitReviewStep {
+  readonly id: "commit" | "push" | "pr";
+  readonly title: string;
+  readonly details: readonly string[];
+}
+
+/** An open pull request the push lands on. */
+function openChangeRequest(status: VcsStatusResult) {
+  return status.pr?.state === "open" ? status.pr : null;
+}
+
+/** Whether the branch is already on the remote with nothing left to send. */
+function isBranchPublished(status: VcsStatusResult): boolean {
+  return status.hasUpstream && status.aheadCount === 0;
+}
+
+/** The source control host by name and address. Null when the remote's host is unknown. */
+export function resolveGitReviewDestination(status: VcsStatusResult): string | null {
+  const provider = status.sourceControlProvider;
+  if (!provider) return null;
+  const address = provider.baseUrl.replace(/^[a-z+]+:\/\//iu, "").replace(/\/+$/u, "");
+  return address && address !== provider.name ? `${provider.name} · ${address}` : provider.name;
+}
+
+export function resolveGitReviewCopy(
+  input: { action: GitReviewAction; status: VcsStatusResult | null },
+  resolve: MessageResolver = mSource,
+): { readonly title: string; readonly description: string; readonly confirmLabel: string } {
+  const term = changeRequestTermKind(changeRequestTerminologyFor(input.status));
+  const description = resolve(
+    msg(
+      "Nothing is committed or published until you confirm. The steps then run once, in order, and stop if one fails.",
+    ),
+  );
+  if (input.action === "commit_push") {
+    return {
+      title: resolve(msg("Review commit & push")),
+      description,
+      confirmLabel: resolve(msg("Commit & push")),
+    };
+  }
+  if (input.action === "commit_push_pr") {
+    return {
+      title: resolve(
+        msg`Review commit, push & ${select({ term }, { mr: "MR", cr: "change request", other: "PR" })}`,
+      ),
+      description,
+      confirmLabel: resolve(
+        msg`Commit, push & create ${select({ term }, { mr: "MR", cr: "change request", other: "PR" })}`,
+      ),
+    };
+  }
+  return {
+    title: resolve(
+      msg`Review new ${select({ term }, { mr: "MR", cr: "change request", other: "PR" })}`,
+    ),
+    description,
+    confirmLabel:
+      input.status && isBranchPublished(input.status)
+        ? resolve(msg`Create ${select({ term }, { mr: "MR", cr: "change request", other: "PR" })}`)
+        : resolve(
+            msg`Push & create ${select({ term }, { mr: "MR", cr: "change request", other: "PR" })}`,
+          ),
+  };
+}
+
+function resolvePushReviewStep(
+  input: { action: GitReviewAction; status: VcsStatusResult },
+  resolve: MessageResolver,
+): GitReviewStep {
+  const { action, status } = input;
+  const host = status.sourceControlProvider?.name;
+  const openRequest = openChangeRequest(status);
+  const term = changeRequestTermKind(changeRequestTerminologyFor(status));
+  const details: string[] = [];
+  if (!gitActionCommits(action) && isBranchPublished(status)) {
+    details.push(
+      resolve(msg("The branch is already up to date there, so there is nothing to send.")),
+    );
+  } else if (status.aheadCount > 0) {
+    const count = status.aheadCount;
+    details.push(
+      gitActionCommits(action)
+        ? resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Publishes the new commit and ${{ count }} earlier commit.`,
+                other: part`Publishes the new commit and ${{ count }} earlier commits.`,
+              },
+            )}`,
+          )
+        : resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Publishes ${{ count }} commit.`,
+                other: part`Publishes ${{ count }} commits.`,
+              },
+            )}`,
+          ),
+    );
+  } else {
+    details.push(
+      gitActionCommits(action)
+        ? resolve(msg("Publishes the new commit."))
+        : resolve(msg("Publishes the branch.")),
+    );
+  }
+  if (openRequest) {
+    details.push(
+      resolve(
+        msg`${select(
+          { term },
+          {
+            mr: part`This updates the open MR #${{ number: openRequest.number }}.`,
+            cr: part`This updates the open change request #${{ number: openRequest.number }}.`,
+            other: part`This updates the open PR #${{ number: openRequest.number }}.`,
+          },
+        )}`,
+      ),
+    );
+  }
+  return {
+    id: "push",
+    title: host
+      ? resolve(msg`Push the branch to ${{ host }}`)
+      : resolve(msg("Push the branch to its remote")),
+    details,
+  };
+}
+
+/** What a reviewed action will do, in the order the server does it. */
+export function resolveGitReviewSteps(
+  input: {
+    action: GitReviewAction;
+    status: VcsStatusResult;
+    selectedFileCount: number;
+    base?: string | undefined;
+  },
+  resolve: MessageResolver = mSource,
+): readonly GitReviewStep[] {
+  const { action, status, selectedFileCount: count } = input;
+  const steps: GitReviewStep[] = [];
+  if (gitActionCommits(action)) {
+    steps.push({
+      id: "commit",
+      title: resolve(
+        msg`${plural(
+          { count },
+          {
+            one: part`Commit ${{ count }} selected file`,
+            other: part`Commit ${{ count }} selected files`,
+          },
+        )}`,
+      ),
+      details: [resolve(msg("The commit is local to this checkout until the push."))],
+    });
+  }
+  steps.push(resolvePushReviewStep({ action, status }, resolve));
+  if (action === "commit_push") return steps;
+
+  const term = changeRequestTermKind(changeRequestTerminologyFor(status));
+  const openRequest = openChangeRequest(status);
+  steps.push(
+    openRequest
+      ? {
+          id: "pr",
+          title: resolve(
+            msg`${select(
+              { term },
+              {
+                mr: part`Keep using MR #${{ number: openRequest.number }}`,
+                cr: part`Keep using change request #${{ number: openRequest.number }}`,
+                other: part`Keep using PR #${{ number: openRequest.number }}`,
+              },
+            )}`,
+          ),
+          details: [resolve(msg`It merges into ${{ branch: openRequest.baseRef }}.`)],
+        }
+      : {
+          id: "pr",
+          title: resolve(
+            msg`Create ${select({ term }, { mr: "MR", cr: "change request", other: "PR" })}`,
+          ),
+          details: [
+            input.base
+              ? resolve(
+                  msg`Proposed target: ${{ branch: input.base }}. The title and description are written from the commits.`,
+                )
+              : resolve(
+                  msg(
+                    "The target branch is picked from the repository when this step runs. The title and description are written from the commits.",
+                  ),
+                ),
+          ],
+        },
+  );
+  return steps;
+}
+
+/** Why a reviewed action can't run as shown. Null when it can. */
+export function resolveGitReviewBlockedReason(
+  input: {
+    action: GitReviewAction;
+    /** The branch checked out when the review opened. */
+    reviewedBranch: string | null;
+    status: VcsStatusResult | null;
+    filesReady: boolean;
+    fileCount: number;
+    selectedFileCount: number;
+    isBusy: boolean;
+    canWrite: boolean;
+  },
+  resolve: MessageResolver = mSource,
+): string | null {
+  const { status, reviewedBranch } = input;
+  if (!input.canWrite) return resolve(msg("This connection cannot change source control."));
+  if (input.isBusy) return resolve(msg("Git action in progress."));
+  if (!status) return resolve(msg("Git status is unavailable."));
+  if (status.refName === null || reviewedBranch === null) {
+    return resolve(msg("No branch is checked out. Create and check out a branch first."));
+  }
+  if (status.refName !== reviewedBranch) {
+    return resolve(
+      msg`This checkout moved from ${{ reviewed: reviewedBranch }} to ${{ current: status.refName }}. Cancel and review again.`,
+    );
+  }
+  if (!status.hasPrimaryRemote) {
+    return resolve(msg("This repository has no remote to publish to."));
+  }
+  if (status.behindCount > 0) {
+    return resolve(msg("This branch is behind its upstream. Pull or rebase first."));
+  }
+  if (!gitActionCommits(input.action) || !input.filesReady) return null;
+  if (input.fileCount === 0) return resolve(msg("There are no changes left to commit."));
+  if (input.selectedFileCount === 0) return resolve(msg("Select at least one file to commit."));
+  return null;
+}
+
+/** How far an action got before it stopped, as its progress events told it. */
+export interface GitActionReach {
+  readonly phase: GitActionProgressPhase | null;
+  /** False when the connection dropped before the server reported an end. */
+  readonly reportedEnd: boolean;
+  readonly createdBranch: string | undefined;
+}
+
+export function gitActionFinishedCommit(action: GitStackedAction, reach: GitActionReach): boolean {
+  return gitActionCommits(action) && (reach.phase === "push" || reach.phase === "pr");
+}
+
+/** What a stopped action left behind. Null for single-step actions, whose error says it all. */
+export function resolveGitPartialFailureText(
+  input: { action: GitStackedAction; status: VcsStatusResult | null; reach: GitActionReach },
+  resolve: MessageResolver = mSource,
+): string | null {
+  const { action, reach } = input;
+  if (!isGitReviewAction(action)) return null;
+  const term = changeRequestTermKind(changeRequestTerminologyFor(input.status));
+  const committed = gitActionFinishedCommit(action, reach);
+  if (!reach.reportedEnd) {
+    return committed
+      ? resolve(
+          msg(
+            "The commit step finished, but the result of the later steps is unknown. Check the branch before you try again.",
+          ),
+        )
+      : resolve(msg("It is unknown which steps finished. Check the branch before you try again."));
+  }
+  if (reach.phase === "pr") {
+    return resolve(
+      msg`${select(
+        { term },
+        {
+          mr: "The branch is pushed, but the MR step failed. You can create the MR again without another commit.",
+          cr: "The branch is pushed, but the change request step failed. You can create the change request again without another commit.",
+          other:
+            "The branch is pushed, but the PR step failed. You can create the PR again without another commit.",
+        },
+      )}`,
+    );
+  }
+  if (reach.phase === "push") {
+    return committed
+      ? resolve(
+          msg(
+            "The commit step finished and the commit is in this checkout, but the push failed. You can push it without another commit.",
+          ),
+        )
+      : resolve(msg("The push failed, so nothing after it ran."));
+  }
+  if (reach.createdBranch) {
+    return resolve(
+      msg`The branch ${{ branch: reach.createdBranch }} was created, but the commit did not finish. Nothing was published.`,
+    );
+  }
+  return resolve(msg("It stopped before the push. Nothing was published."));
 }
 
 export function resolveThreadBranchUpdate(

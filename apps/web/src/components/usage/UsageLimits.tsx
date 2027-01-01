@@ -44,8 +44,9 @@ import {
   AlertDialogTitle,
 } from "../ui/alert-dialog";
 import { Button } from "../ui/button";
-import { UsageLimitsPooled } from "./UsageLimitsPooled";
+import { hasLimitsToShow, UsageLimitsPooled } from "./UsageLimitsPooled";
 import { UsageRunningThreads } from "./UsageRunningThreads";
+import { UsageStateMessage } from "./UsageStateMessage";
 import { formatResetsIn, resetCreditChoices } from "@456code/shared/usageLimitsCopy";
 import { PROVIDER_PRESENTATION } from "./usageProviders";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
@@ -430,14 +431,71 @@ export function ResetCredits({
   );
 }
 
+const CONNECTING_PHASES: ReadonlySet<string> = new Set(["connected", "connecting", "reconnecting"]);
+
+/** Why the limits are blank: still on their way, out of reach, filtered out, or never reported. */
+function NoLimits({
+  presentations,
+  isFiltered,
+  now,
+  onClearFilters,
+}: {
+  readonly presentations: ReadonlyMap<
+    EnvironmentId,
+    {
+      readonly connection: { readonly phase: string };
+      readonly serverConfig: object | null;
+    }
+  >;
+  readonly isFiltered: boolean;
+  readonly now: number;
+  readonly onClearFilters: (() => void) | undefined;
+}) {
+  const gt = useGT();
+  const everyPresentation = useAtomValue(environmentPresentations.presentationsWithProvidersAtom);
+  const unread = [...presentations.values()].filter(({ serverConfig }) => serverConfig === null);
+  if (unread.some(({ connection }) => CONNECTING_PHASES.has(connection.phase))) {
+    return <UsageStateMessage title={gt`Loading limits…`} />;
+  }
+  if (isFiltered && hasLimitsToShow(everyPresentation, now)) {
+    return (
+      <UsageStateMessage
+        title={gt`Your filters hide every limit`}
+        onClearFilters={onClearFilters}
+      />
+    );
+  }
+  if (unread.length > 0 && unread.length < presentations.size) {
+    return (
+      <UsageStateMessage title={gt`No limits reported by connected environments`}>
+        <T>Some selected environments are offline.</T>
+      </UsageStateMessage>
+    );
+  }
+  if (unread.length > 0 && unread.length === presentations.size) {
+    return (
+      <UsageStateMessage title={gt`Limits are unavailable`}>
+        <T>None of the selected environments is connected.</T>
+      </UsageStateMessage>
+    );
+  }
+  return (
+    <UsageStateMessage title={gt`No limits reported`}>
+      <T>No provider on the selected environments reports subscription limits.</T>
+    </UsageStateMessage>
+  );
+}
+
 export function UsageLimitsSection({
   selectedEnvironmentIds,
   hiddenProviders,
   now,
+  onClearFilters,
 }: {
   readonly selectedEnvironmentIds: ReadonlySet<EnvironmentId> | null;
   readonly hiddenProviders: ReadonlySet<UsageProviderKind>;
   readonly now: number;
+  readonly onClearFilters?: (() => void) | undefined;
 }) {
   const presentations = useAtomValue(environmentPresentations.presentationsWithProvidersAtom);
   const hiddenDrivers = new Set<ServerProvider["driver"]>(
@@ -471,7 +529,18 @@ export function UsageLimitsSection({
   );
   return (
     <div className="flex min-w-0 flex-col gap-8">
-      <UsageLimitsPooled presentations={selected} now={now} />
+      <UsageLimitsPooled
+        presentations={selected}
+        now={now}
+        empty={
+          <NoLimits
+            presentations={selected}
+            isFiltered={selectedEnvironmentIds !== null || hiddenProviders.size > 0}
+            now={now}
+            onClearFilters={onClearFilters}
+          />
+        }
+      />
       <UsageRunningThreads presentations={selected} isVisible={isVisible} />
     </div>
   );

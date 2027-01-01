@@ -86,6 +86,7 @@ import {
 } from "./ProviderInstanceParts";
 import { ProviderModelsSection } from "./ProviderModelsSection";
 import type { SignInKeyChoice } from "./ProviderAuthenticationSection";
+import { ProviderReadinessSummary } from "./ProviderReadinessSummary";
 import { ProviderSettingsForm } from "./ProviderSettingsForm";
 import type { ProviderMenuAction } from "./ProviderSetupSection";
 import { RedactedSensitiveText } from "./RedactedSensitiveText";
@@ -188,8 +189,10 @@ function useCustomModelSaves(
 /** Everything about one provider: how it is doing, its account, how it starts, and its models. */
 export function ProviderInstanceDetail({
   environmentId,
+  environmentLabel,
   instanceId,
   instance,
+  saved,
   driverOption,
   provider,
   readOnly,
@@ -214,8 +217,11 @@ export function ProviderInstanceDetail({
   onModelOrderChange,
 }: {
   readonly environmentId: EnvironmentId;
+  readonly environmentLabel: string;
   readonly instanceId: ProviderInstanceId;
   readonly instance: ProviderInstanceConfig;
+  /** False for a built-in provider with no settings of its own on the environment. */
+  readonly saved: boolean;
   /** Undefined for a driver this build does not know: its configuration is only preserved. */
   readonly driverOption: ProviderClientDefinition | undefined;
   readonly provider: ServerProvider | undefined;
@@ -438,7 +444,14 @@ export function ProviderInstanceDetail({
         </div>
       </header>
 
-      <div className="space-y-3 px-3 empty:hidden sm:px-4">
+      <div className="space-y-3 px-3 sm:px-4">
+        <ProviderReadinessSummary
+          environmentLabel={environmentLabel}
+          saved={saved}
+          enabled={enabled}
+          provider={provider}
+        />
+
         {projectOverride ? (
           <p className="text-xs text-muted-foreground">
             <T>
@@ -748,6 +761,7 @@ export function ProviderInstanceDetail({
           instanceId={instanceId}
           driverKind={isProviderDriverKind(instance.driver) ? instance.driver : null}
           models={providerModelsForDisplay(provider?.models, customModels)}
+          modelsRetained={provider?.modelsRetained === true}
           customModels={customModels}
           hiddenModels={hiddenModels}
           favoriteModels={favoriteModels}

@@ -17,7 +17,7 @@ import { scopeThreadRef } from "@456code/client-runtime/environment";
 import { writeAgentMcpServerOff } from "@456code/client-runtime/state/server";
 import { isAgentMcpServerOff } from "@456code/shared/agentTools";
 import { useNavigate } from "@tanstack/react-router";
-import { T, useGT, useMessages } from "gt-react";
+import { T, useGT, useMessages, Var } from "gt-react";
 import { BuildingIcon, CheckIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 
@@ -109,11 +109,21 @@ export function ToolsSettingsPanel() {
     );
   }
   return (
-    <ToolsSections key={environment.environmentId} environmentId={environment.environmentId} />
+    <ToolsSections
+      key={environment.environmentId}
+      environmentId={environment.environmentId}
+      environmentLabel={environment.label}
+    />
   );
 }
 
-function ToolsSections({ environmentId }: { readonly environmentId: EnvironmentId }) {
+function ToolsSections({
+  environmentId,
+  environmentLabel,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly environmentLabel: string;
+}) {
   const gt = useGT();
   const m = useMessages();
   const { scope, groups } = useSettingsScope();
@@ -303,6 +313,13 @@ function ToolsSections({ environmentId }: { readonly environmentId: EnvironmentI
         onSignInNextHandled={() => setSignInNext(null)}
         sectionId="mcp-servers"
         title={gt`MCP servers`}
+        description={
+          <T>
+            Saved on <Var>{environmentLabel}</Var>. Agents get changes when their next session
+            starts. The status shows what 456code could check, not whether every agent can use the
+            server.
+          </T>
+        }
         headerAction={
           canManage ? (
             <EditControl lockedReason={addLockedReason} disabledReason={editDisabledReason}>
@@ -524,7 +541,9 @@ function McpServerRows({
             <span>
               <T context="table column heading for MCP server URL or command">Address or command</T>
             </span>
-            <span />
+            <span>
+              <T context="table column heading for what was checked about an MCP server">Status</T>
+            </span>
             {canManage ? <span /> : null}
           </div>
           {groups.flatMap(({ group, servers }, groupIndex) => [
@@ -914,10 +933,14 @@ function McpServerNoteBadge({
   /** One of a project's own servers, which only that project's agents get. */
   readonly project: boolean;
 }) {
+  const gt = useGT();
   const m = useMessages();
   const copy = mcpServerNoteCopy(note, project);
   const label = m(copy.label);
-  const detail = m(copy.detail);
+  const detail =
+    note.kind === "local"
+      ? gt`Runs as a command on this environment. 456code doesn't start it to check it. If an agent reports that it failed, it shows under Needs attention.`
+      : m(copy.detail);
   return (
     <SharedTooltipTrigger
       render={
@@ -1058,8 +1081,9 @@ function AgentMcpServerRows({
       title={gt`Found in your agents`}
       description={
         <T>
-          Servers from your agents' own configs. Adding one copies it to 456code without changing
-          their files.
+          Read from your agents' own configs on this environment, not tested. Adding one copies it
+          to 456code for your other agents without changing their files. Keys written in those files
+          aren't copied. If the server needs a sign-in, that opens next.
         </T>
       }
       headerAction={filter}

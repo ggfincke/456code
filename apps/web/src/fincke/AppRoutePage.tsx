@@ -21,6 +21,21 @@ import { isInsideKeybindingCapture, registerCommands } from "../shortcuts/dispat
 
 const PAGE_SELECTOR = "main[data-app-modal], [data-sidebar-page-slot]";
 
+// closing steps back through history, so a second close before the page leaves goes too far
+const CLOSE_SETTLE_MS = 1_000;
+let closeStartedAt = Number.NEGATIVE_INFINITY;
+
+function claimClose() {
+  const now = performance.now();
+  if (now - closeStartedAt < CLOSE_SETTLE_MS) return false;
+  closeStartedAt = now;
+  return true;
+}
+
+function releaseClose() {
+  closeStartedAt = Number.NEGATIVE_INFINITY;
+}
+
 function blurPageField() {
   const focused = document.activeElement;
   if (focused instanceof HTMLElement && focused.closest(PAGE_SELECTOR)) focused.blur();
@@ -36,9 +51,10 @@ function restoreFocus(opener: HTMLElement | null) {
   requestWorkspaceContentFocus();
 }
 
-function useClosePage() {
+export function useClosePage() {
   const close = useCloseAppModal();
   return () => {
+    if (!claimClose()) return;
     blurPageField();
     void close();
   };
@@ -89,8 +105,10 @@ export function AppRoutePage({ label, children }: { label: string; children: Rea
   useLayoutEffect(() => {
     const returnHref = getAppModalReturnHref();
     const surface = page.current;
+    releaseClose();
     closeOpenPopups();
-    surface?.focus({ preventScroll: true });
+    // a linked setting takes focus as it mounts, before this runs
+    if (!surface?.contains(document.activeElement)) surface?.focus({ preventScroll: true });
     return () => {
       // a notification can take the user straight to a different thread
       if (router.state.location.href !== returnHref) return;
