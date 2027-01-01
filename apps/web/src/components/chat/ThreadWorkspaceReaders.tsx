@@ -1,6 +1,7 @@
 // apps/web/src/components/chat/ThreadWorkspaceReaders.tsx
 // scopes workspace updates to the components that read them
-import type { ComponentProps, ReactNode } from "react";
+import { type ComponentProps, type ReactNode, Suspense } from "react";
+import { lazyPanel } from "../../lib/lazyPanel";
 
 import {
   type ThreadWorkspace,
@@ -24,6 +25,22 @@ export function ThreadWorkspaceMutationIdProvider(props: {
     <WorkspaceMutationIdContext value={useWorkspaceMutationId(props.workspace.detailRef)}>
       {props.children}
     </WorkspaceMutationIdContext>
+  );
+}
+
+const DiffPanel = lazyPanel(() => import("../DiffPanel"));
+
+export function ThreadCenterDiff({
+  workspace,
+  ...props
+}: Pick<ComponentProps<typeof DiffPanel>, "composerDraftTarget" | "threadRef" | "visible"> & {
+  workspace: ThreadWorkspace;
+}) {
+  const revision = useThreadWorkspaceRevision(workspace);
+  return (
+    <Suspense fallback={null}>
+      <DiffPanel {...props} mode="embedded" center workspaceMutationId={revision} />
+    </Suspense>
   );
 }
 

@@ -13,6 +13,7 @@ import { useEffect, useEffectEvent, useLayoutEffect } from "react";
 import { useShallow } from "zustand/react/shallow";
 
 import { isCommandPaletteOpen } from "../commandPaletteBus";
+import { moveDiffOutOfPanel } from "../rightPanelStore";
 import { type DraftId, useComposerDraftStore } from "../composerDraftStore";
 import { resolveThreadLastVisitedAt, resolveThreadStatusPill } from "../components/Sidebar.logic";
 import { TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR } from "../components/chat/composerFocusRedirect";
@@ -56,6 +57,37 @@ import {
   useMiddleTabsStore,
 } from "./middle-tabs";
 import { sidebarStatusKindForPill } from "./SidebarStatusIcon";
+
+declare module "@tanstack/react-router" {
+  interface HistoryState {
+    middleDiff?: true;
+  }
+}
+
+function withDiff(target: MiddleTabTarget | null, diff: boolean): MiddleTabTarget | null {
+  return diff && (target?.kind === "thread" || target?.kind === "draft")
+    ? { ...target, diff: true }
+    : target;
+}
+
+export function useMiddleDiff(input: {
+  thread: ScopedThreadRef | null;
+  requested: boolean;
+  beside: boolean;
+}) {
+  const { thread, requested, beside } = input;
+  const router = useRouter();
+  const mobile = useIsMobile();
+  const active = useRouterState({ select: (state) => state.location.state.middleDiff === true });
+  const { closeActive } = useMiddleTabActions();
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- route panel requests from shortcuts, tool links & restored tabs into the window's history before paint
+  useLayoutEffect(() => {
+    if (!thread || !requested || mobile || !moveDiffOutOfPanel(thread, beside)) return;
+    if (!active) void router.navigate({ to: ".", search: true, state: { middleDiff: true } });
+  }, [thread, requested, mobile, beside, active, router]);
+  const enabled = thread !== null && !mobile;
+  return { enabled, active: enabled && active, close: closeActive };
+}
 
 type RouteMatches = ReadonlyArray<{
   readonly pathname: string;
@@ -129,15 +161,19 @@ function readRouteTarget(matches: RouteMatches): MiddleTabTarget | null {
 /** What the window shows. Settings & Usage over a thread leave the thread's tab the active one. */
 function useRouteTarget(): MiddleTabTarget | null {
   const { shownTarget, modalOpen } = useShownThreadRouteTarget();
+  const diff = useRouterState({ select: (state) => state.location.state.middleDiff === true });
   // as text, so a route update that changes nothing here doesn't render
   const page = useRouterState({ select: ({ matches }) => JSON.stringify(pageTabTarget(matches)) });
   const redirect = useComposerDraftStore((store) =>
     shownTarget?.kind === "draft" ? store.getPromotedDraftRedirect(shownTarget.draftId) : null,
   );
   if (shownTarget !== null) {
-    return redirect === null ? tabTargetOfThread(shownTarget) : threadTabTarget(redirect);
+    return withDiff(
+      redirect === null ? tabTargetOfThread(shownTarget) : threadTabTarget(redirect),
+      diff,
+    );
   }
-  return modalOpen ? null : (JSON.parse(page) as MiddleTabTarget | null);
+  return modalOpen ? null : withDiff(JSON.parse(page) as MiddleTabTarget | null, diff);
 }
 
 interface ThreadFacts {
@@ -285,8 +321,11 @@ function withoutConcealed<T>(items: ReadonlyArray<T>, tabOf: (item: T) => Middle
   return items.filter((item) => !isConcealed(tabOf(item), concealed, hidden));
 }
 
-const threadKeysOf = (tabs: ReadonlyArray<MiddleTab>) =>
-  tabs.flatMap((tab) => (tab.target.kind === "thread" ? [scopedThreadKey(tab.target)] : []));
+const threadKeysOf = (tabs: ReadonlyArray<MiddleTab>) => [
+  ...new Set(
+    tabs.flatMap((tab) => (tab.target.kind === "thread" ? [scopedThreadKey(tab.target)] : [])),
+  ),
+];
 
 const sortedJson = (keys: ReadonlyArray<string>) => JSON.stringify(keys.toSorted());
 
@@ -320,7 +359,10 @@ function useThreadLooks(tabs: ReadonlyArray<MiddleTab>) {
       status: threadStatus(shell, visitedAt),
       ...(provider === null ? {} : { provider }),
     };
-    return [{ key: `thread:${keys[index]}`, look }];
+    return [
+      { key: `thread:${keys[index]}`, look },
+      { key: `diff:thread:${keys[index]}`, look: { title: shell.title } },
+    ];
   });
 }
 
@@ -354,7 +396,7 @@ export function useMiddleTabsSync(): void {
   const knownThreadKeys = threadKeysOf(known).toSorted();
   const knownFacts = useAtomValue(threadFactsListAtom(JSON.stringify(knownThreadKeys)));
   const goneThreadKeys = knownThreadKeys.flatMap((key, index) =>
-    knownFacts[index]?.gone === true ? [`thread:${key}`] : [],
+    knownFacts[index]?.gone === true ? [`thread:${key}`, `diff:thread:${key}`] : [],
   );
   const draftIds = known.flatMap((tab) =>
     tab.target.kind === "draft" ? [tab.target.draftId] : [],
@@ -396,7 +438,10 @@ export function useMiddleTabsSync(): void {
     if (target !== null) next = openMiddleTab(next, target);
     const goneKeys = [
       ...goneThreadKeys,
-      ...gone.map((draftId) => middleTabKey({ kind: "draft", draftId })),
+      ...gone.flatMap((draftId) => [
+        middleTabKey({ kind: "draft", draftId }),
+        middleTabKey({ kind: "draft", draftId, diff: true }),
+      ]),
     ];
     // the open one stays until the route leaves it, which its own page decides
     const activeKey = target === null ? null : middleTabKey(target);
@@ -412,13 +457,23 @@ export function useMiddleTabsSync(): void {
 export function useMiddleTabActions() {
   const router = useRouter();
   const readActive = () =>
-    findMiddleTab(useMiddleTabsStore.getState().tabs, readRouteTarget(router.state.matches));
+    findMiddleTab(
+      useMiddleTabsStore.getState().tabs,
+      withDiff(
+        readRouteTarget(router.state.matches),
+        router.state.location.state.middleDiff === true,
+      ),
+    );
 
   const go = (
     target: MiddleTabTarget | null,
     options: { readonly replace: boolean; readonly state?: HistoryState },
   ): Promise<void> => {
     const onPage = (pathname: string) => router.state.location.pathname === pathname;
+    const state =
+      target && "diff" in target && target.diff
+        ? { ...options.state, middleDiff: true as const }
+        : (options.state ?? {});
     switch (target?.kind) {
       case undefined:
         return router.navigate({ to: "/", ...options });
@@ -432,18 +487,21 @@ export function useMiddleTabActions() {
             }),
             search: target.connect ? { connect: true } : {},
             ...options,
+            state,
           });
         }
         return router.navigate({
           to: "/$environmentId/$threadId",
           params: buildThreadRouteParams(target),
           ...options,
+          state,
         });
       case "draft":
         return router.navigate({
           to: "/draft/$draftId",
           params: buildDraftThreadRouteParams(target.draftId),
           ...options,
+          state,
         });
       case "pull-request": {
         const selection = {
@@ -579,8 +637,10 @@ export function useMiddleTabs(): {
 }
 
 /** For a page that finds its own thread missing, once it has left it. */
-export const forgetThreadTab = (ref: ScopedThreadRef): void =>
-  useMiddleTabsStore.getState().forget(new Set([middleTabKey(threadTabTarget(ref))]));
+export const forgetThreadTab = (ref: ScopedThreadRef): void => {
+  const key = middleTabKey(threadTabTarget(ref));
+  useMiddleTabsStore.getState().forget(new Set([key, `diff:${key}`]));
+};
 
 /** For the pull request & issue pages, whose tabs read nothing themselves. */
 export const describePageTab = (target: MiddleTabTarget, look: MiddleTabLook): void => {

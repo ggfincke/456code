@@ -1967,6 +1967,24 @@ useRightPanelStore.subscribe(() => {
   show?.();
 });
 
+/** Moving a diff into a center tab must not create a second entry in Reopen Closed. */
+export function moveDiffOutOfPanel(ref: ScopedThreadRef, beside: boolean): boolean {
+  const key = scopedThreadKey(ref);
+  const current = useRightPanelStore.getState().byThreadKey[key];
+  if (!current?.isOpen || current.activeSurfaceId !== "diff") return false;
+  useRightPanelStore.setState((state) =>
+    automaticUpdate(state, key, (panel) => {
+      const { maximized: _maximized, ...rest } = withoutSurfaces(panel, new Set(["diff"]));
+      if (!beside) return { ...rest, isOpen: false };
+      if (rest.surfaces.some((surface) => surface.kind === "details")) {
+        return { ...rest, activeSurfaceId: "details" };
+      }
+      return rest;
+    }),
+  );
+  return true;
+}
+
 function isConversationSurface(surface: RightPanelSurface) {
   return surface.kind === "thread" || surface.kind === "linked-thread";
 }

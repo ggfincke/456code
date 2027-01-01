@@ -21,13 +21,14 @@ const STORAGE_KEY = "456code:middle-tabs:v1";
 export type MiddleTabTarget =
   | {
       readonly kind: "thread";
+      readonly diff?: true;
       readonly environmentId: EnvironmentId;
       readonly threadId: ThreadId;
       /** A linked thread keeps its place when the client connects to it directly. */
       readonly viaEnvironmentId?: EnvironmentId;
       readonly connect?: true;
     }
-  | { readonly kind: "draft"; readonly draftId: DraftId }
+  | { readonly kind: "draft"; readonly draftId: DraftId; readonly diff?: true }
   | {
       readonly kind: "pull-request";
       readonly environmentId?: EnvironmentId | undefined;
@@ -124,9 +125,9 @@ const subjectKey = (target: PageTarget) =>
 export function middleTabKey(target: MiddleTabTarget): string {
   switch (target.kind) {
     case "thread":
-      return `thread:${scopedThreadKey(target)}`;
+      return `${target.diff ? "diff:" : ""}thread:${scopedThreadKey(target)}`;
     case "draft":
-      return `draft:${target.draftId}`;
+      return `${target.diff ? "diff:" : ""}draft:${target.draftId}`;
     case "pull-request":
     case "issue":
       return `${subjectKey(target)}:${JSON.stringify(ownerKey(target))}`;
@@ -274,8 +275,24 @@ export function promoteMiddleTab(
   draftId: DraftId,
   threadRef: ScopedThreadRef,
 ): MiddleTabsState {
-  const draftKey = middleTabKey({ kind: "draft", draftId });
-  const target = threadTabTarget(threadRef);
+  const next = promoteDraftView(state, draftId, threadRef, false);
+  return promoteDraftView(next, draftId, threadRef, true);
+}
+
+function promoteDraftView(
+  state: MiddleTabsState,
+  draftId: DraftId,
+  threadRef: ScopedThreadRef,
+  diff: boolean,
+): MiddleTabsState {
+  const view = diff ? { diff: true as const } : {};
+  const draftKey = middleTabKey({ kind: "draft", draftId, ...view });
+  const target: MiddleTabTarget = {
+    kind: "thread",
+    environmentId: threadRef.environmentId,
+    threadId: threadRef.threadId,
+    ...view,
+  };
   const key = middleTabKey(target);
   const isOpen = state.tabs.some((tab) => tab.key === draftKey);
   const isClosed = state.closed.some((entry) => entry.tab.key === draftKey);
@@ -391,12 +408,17 @@ const isTarget = Schema.is(
   Schema.Union([
     Schema.Struct({
       kind: Schema.Literal("thread"),
+      diff: Schema.optional(Schema.Literal(true)),
       environmentId: EnvironmentId,
       threadId: ThreadId,
       viaEnvironmentId: Schema.optional(EnvironmentId),
       connect: Schema.optional(Schema.Literal(true)),
     }),
-    Schema.Struct({ kind: Schema.Literal("draft"), draftId: Schema.NonEmptyString }),
+    Schema.Struct({
+      kind: Schema.Literal("draft"),
+      draftId: Schema.NonEmptyString,
+      diff: Schema.optional(Schema.Literal(true)),
+    }),
     Schema.Struct({
       kind: Schema.Literal("pull-request"),
       environmentId: Schema.optional(EnvironmentId),

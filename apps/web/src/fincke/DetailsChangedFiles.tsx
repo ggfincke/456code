@@ -4,8 +4,11 @@
 import type { ReviewDiffFileStat } from "@456code/contracts/review";
 import { buildFileLinkParentSuffixByPath } from "@456code/shared/fileLinks";
 import { T, useGT } from "gt-react";
-import { ChevronDownIcon, ChevronUpIcon } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { ArrowUpRightIcon } from "lucide-react";
+import type { ReactNode } from "react";
+import * as Schema from "effect/Schema";
+import { DIFF_FILE_TREE_STORAGE_KEY } from "../diffPanelStore";
+import { writeLocalStorageValue } from "../hooks/useLocalStorage";
 
 import { DiffStatLabel } from "~/components/chat/DiffStatLabel";
 import { PierreEntryIcon } from "~/components/chat/PierreEntryIcon";
@@ -19,8 +22,7 @@ import { useTheme } from "~/hooks/useTheme";
 import { cn } from "~/lib/utils";
 import { basenameOfPath } from "~/pierre-icons";
 
-const COLLAPSED_LIMIT = 8;
-const EXPANDED_LIMIT = 200;
+const PREVIEW_LIMIT = 6;
 const CONTROL_CLASS = "pointer-coarse:min-h-11 scale-none! will-change-auto!";
 const FILE_CLASS = "h-7 sm:h-7";
 
@@ -107,7 +109,6 @@ function ChangedFileRow(props: {
   );
 }
 
-// key by environment and cwd so a new folder starts collapsed while live updates keep the choice
 export function DetailsChangedFiles(props: {
   files: ReadonlyArray<ReviewDiffFileStat> | null;
   /** The server sends no list at all past its own limit. */
@@ -116,7 +117,6 @@ export function DetailsChangedFiles(props: {
   onOpenChanges?: (() => void) | undefined;
 }): ReactNode {
   const { files, tooMany, onOpenFile, onOpenChanges } = props;
-  const [expanded, setExpanded] = useState(false);
   const { resolvedTheme } = useTheme();
   const gt = useGT();
   if (!files?.length) {
@@ -127,10 +127,14 @@ export function DetailsChangedFiles(props: {
     ) : null;
   }
 
-  const visible = files.slice(0, expanded ? EXPANDED_LIMIT : COLLAPSED_LIMIT);
+  const visible = files.slice(0, PREVIEW_LIMIT);
   const suffixes = buildFileLinkParentSuffixByPath(visible.map((file) => file.path));
-  const capped = files.length > EXPANDED_LIMIT;
-  const Chevron = expanded ? ChevronUpIcon : ChevronDownIcon;
+  const openAll = () => {
+    writeLocalStorageValue(DIFF_FILE_TREE_STORAGE_KEY, true, false, Schema.Boolean);
+    const first = files[0];
+    if (first && onOpenFile) onOpenFile(first.path);
+    else onOpenChanges?.();
+  };
   return (
     <div className="flex min-w-0 flex-col">
       {visible.map((file) => (
@@ -142,24 +146,10 @@ export function DetailsChangedFiles(props: {
           onOpenFile={onOpenFile}
         />
       ))}
-      {files.length > COLLAPSED_LIMIT ? (
-        <ThreadDetailsControl
-          className={CONTROL_CLASS}
-          tone="muted"
-          aria-expanded={expanded}
-          onClick={() => setExpanded(!expanded)}
-        >
-          <Chevron aria-hidden className={THREAD_DETAILS_PANEL_CHEVRON_CLASS} />
-          {expanded
-            ? gt`Show less`
-            : capped
-              ? gt`Show first ${{ count: EXPANDED_LIMIT }}`
-              : gt`Show all ${{ count: files.length }}`}
-        </ThreadDetailsControl>
-      ) : null}
-      {expanded && capped && onOpenChanges ? (
-        <ThreadDetailsControl className={CONTROL_CLASS} onClick={onOpenChanges}>
-          <T>Open diff</T>
+      {files.length > PREVIEW_LIMIT && (onOpenFile || onOpenChanges) ? (
+        <ThreadDetailsControl className={CONTROL_CLASS} tone="muted" onClick={openAll}>
+          <ArrowUpRightIcon aria-hidden className={THREAD_DETAILS_PANEL_CHEVRON_CLASS} />
+          {gt`View all ${{ count: files.length }} files in diff`}
         </ThreadDetailsControl>
       ) : null}
     </div>

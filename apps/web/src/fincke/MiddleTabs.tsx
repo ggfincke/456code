@@ -13,7 +13,7 @@ import { restrictToFirstScrollableAncestor, restrictToHorizontalAxis } from "@dn
 import { horizontalListSortingStrategy, SortableContext, useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { useMessages } from "gt-react";
-import { SquarePenIcon, XIcon } from "lucide-react";
+import { FileDiffIcon, SquarePenIcon, XIcon } from "lucide-react";
 import {
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
@@ -112,6 +112,7 @@ export interface MiddleTabStripProps extends MiddleTabsSlots {
 }
 
 function tabTitle({ target, look }: MiddleTab): string {
+  if ("diff" in target && target.diff) return look.title ? `Diff · ${look.title}` : "Diff";
   switch (target.kind) {
     case "draft":
       return "New thread";
@@ -126,6 +127,7 @@ function tabTitle({ target, look }: MiddleTab): string {
 
 function useTabStatus({ target, look }: MiddleTab, active: boolean) {
   const m = useMessages();
+  if ("diff" in target && target.diff) return { label: null, glyph: null };
   switch (target.kind) {
     case "draft":
       return { label: "Unsent draft", glyph: null };
@@ -163,6 +165,7 @@ function useTabStatus({ target, look }: MiddleTab, active: boolean) {
 }
 
 function TabIcon({ tab: { target, look } }: { readonly tab: MiddleTab }) {
+  if ("diff" in target && target.diff) return <FileDiffIcon className={ICON_CLASS} />;
   if (target.kind === "pull-request") {
     if (look.pullRequestState === undefined) {
       return <PullRequestGlyph.pullRequest className={cn(ICON_CLASS, "text-muted-foreground")} />;
@@ -267,7 +270,7 @@ function MiddleTabItem(props: MiddleTabItemProps) {
       <span aria-hidden className="pointer-events-none relative inline-flex shrink-0">
         <TabIcon tab={tab} />
       </span>
-      {active && props.activeTitle ? (
+      {active && props.activeTitle && !("diff" in tab.target && tab.target.diff) ? (
         <div className="relative flex min-w-0 flex-1 items-center">{props.activeTitle}</div>
       ) : (
         <span

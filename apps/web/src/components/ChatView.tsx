@@ -68,6 +68,7 @@ import { useStableCallback } from "../hooks/useStableCallback";
 import { useProjectScriptEditing } from "./chat/useProjectScriptEditing";
 import {
   ThreadDetailsPanelHost,
+  ThreadCenterDiff,
   ThreadDetailsTabHost,
   ThreadFilePreviewDialogHost,
   ThreadRightPanelSurfaceContent,
@@ -209,6 +210,7 @@ import {
 import type { AssistantCitationSourceAnchor } from "~/lib/assistantTextSelection";
 import { DraftBranchSync } from "../fincke/DraftBranchSync";
 import { useThreadDetails } from "../fincke/use-thread-details";
+import { useMiddleDiff } from "../fincke/use-middle-tabs";
 import { shallow } from "zustand/vanilla/shallow";
 import { useShallow } from "zustand/react/shallow";
 import {
@@ -1345,6 +1347,11 @@ export default function ChatView(props: ChatViewProps) {
       null)
     : null;
   const diffOpen = activeRightPanelSurface?.kind === "diff";
+  const middleDiff = useMiddleDiff({
+    thread: embedded || poppedOut || backgroundThread ? null : activeThreadRef,
+    requested: diffOpen,
+    beside: rightPanelLayout === "beside",
+  });
   const activePreviewMiniPlayer = usePreviewMiniPlayerStore((state) =>
     selectThreadPreviewMiniPlayer(state.byThreadKey, activeThreadRef),
   );
@@ -3468,9 +3475,13 @@ export default function ChatView(props: ChatViewProps) {
     commands: {
       ...terminalShortcuts,
       ...rightPanelShortcuts,
+      "diff.toggle": () => {
+        if (middleDiff.active) void middleDiff.close();
+        else return rightPanelShortcuts["diff.toggle"]();
+      },
       ...threadLifecycleShortcuts,
       "rightPanel.close": ({ event }) => {
-        if (!activeRightPanelSurface) return false;
+        if (middleDiff.active || !activeRightPanelSurface) return false;
         if (!event.repeat) closeActiveRightPanelSurfaceStable();
       },
       "thread.copyReference": ({ event }) => {
@@ -4322,7 +4333,11 @@ export default function ChatView(props: ChatViewProps) {
     <ThreadRightPanelSurfaceContent
       details={detailsProps && <ThreadDetailsTabHost {...detailsProps} />}
       cartographerAvailable={serverConfig?.environment.capabilities.cartographer === true}
-      surface={renderedRightPanelSurface}
+      surface={
+        middleDiff.enabled && renderedRightPanelSurface?.kind === "diff"
+          ? null
+          : renderedRightPanelSurface
+      }
       surfaces={renderedRightPanelSurfaces}
       activeSurfaceId={activeRightPanelSurface?.id ?? null}
       threadRef={activeThreadRef}
@@ -4514,7 +4529,21 @@ export default function ChatView(props: ChatViewProps) {
           </header>
         )}
 
-        <div className="relative flex min-h-0 min-w-0 flex-1">
+        {middleDiff.active ? (
+          <div className="min-h-0 min-w-0 flex-1 overflow-hidden">
+            <ThreadCenterDiff
+              key={activeThreadKey}
+              workspace={threadWorkspace}
+              threadRef={routeKind === "server" ? routeThreadRef : null}
+              composerDraftTarget={composerDraftTarget}
+              visible={!rightPanelCoversChat}
+            />
+          </div>
+        ) : null}
+        <div
+          className={cn("relative min-h-0 min-w-0 flex-1", middleDiff.active ? "hidden" : "flex")}
+          inert={middleDiff.active}
+        >
           <ThreadFindCanvas
             findOptions={{
               skills: timelineSkills,

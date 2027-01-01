@@ -60,6 +60,7 @@ import {
   selectThreadDiffPanelSelection,
   useDiffPanelSessionStore,
   useDiffPanelStore,
+  DIFF_FILE_TREE_STORAGE_KEY,
 } from "../diffPanelStore";
 import { useLocalStorage } from "../hooks/useLocalStorage";
 import { isTestChangedFile } from "@456code/shared/changedFileKind";
@@ -139,6 +140,7 @@ import { buildBaseRefChoices, filterBaseRefChoices } from "../lib/baseRefChoices
 import { createGitDiffFileContentsLoader } from "../lib/diffFileContents";
 
 import { observeIntersection } from "~/lib/observeIntersection";
+import { observeResize } from "~/lib/observeResize";
 import { useReviewFilePatches } from "./diffs/useReviewFilePatches";
 import { DiffFileLoadingBoundary } from "./diffs/DiffFileLoadingBoundary";
 import { DiffFileStatus } from "./diffs/DiffFileStatus";
@@ -155,12 +157,12 @@ import { useOpenLink } from "../browser/useOpenLink";
 
 type DiffThemeType = "light" | "dark";
 const AUTOMATIC_BASE_REF = "__automatic_base_ref__";
+const CENTER_DIFF_LAYOUT = Schema.Literals(["auto", "split", "stacked"]);
 const ALL_REPOSITORIES = "__all_repositories__";
 const THREAD_FOLDER = "__thread_folder__";
 const NO_GIT_REPOSITORIES: ReturnType<typeof threadChangedRepositories> = Object.freeze([]);
 const NO_TURN_DIFF_SECTIONS: ReadonlyArray<TurnDiffSection> = [];
 const EMPTY_FILE_TREE_ENTRIES: ReturnType<typeof diffFileTreeEntries> = [];
-const DIFF_FILE_TREE_STORAGE_KEY = "t3code.diffFileTreeOpen";
 
 const EMPTY_COLLAPSED_DIFF_FILE_KEYS: ReadonlySet<string> = new Set();
 
@@ -274,6 +276,7 @@ function useRetainedScopedValue<T>(
 
 interface DiffPanelProps {
   mode?: DiffPanelMode;
+  center?: boolean;
   /**
    * The thread whose checkout is diffed; null for a new thread, whose draft names it. The chat
    * passes its own thread: the route names the main window's, and a thread pop-out is off it.
@@ -286,6 +289,7 @@ interface DiffPanelProps {
 
 export default function DiffPanel({
   mode = "inline",
+  center = false,
   threadRef,
   composerDraftTarget,
   workspaceMutationId,
@@ -302,7 +306,19 @@ export default function DiffPanel({
     timestampFormat: settings.timestampFormat,
     wordWrap: settings.wordWrap,
   }));
-  const diffLayout = settings.diffLayout;
+  const [wide, setWide] = useState(false);
+  const [centerLayout, setCenterLayout] = useLocalStorage(
+    "456code.centerDiffLayout",
+    "auto",
+    CENTER_DIFF_LAYOUT,
+  );
+  const diffLayout = !center
+    ? settings.diffLayout
+    : centerLayout !== "auto"
+      ? centerLayout
+      : wide
+        ? "split"
+        : "stacked";
   const [wordWrapOverride, setWordWrapOverride] = useState<boolean | null>(null);
   const wordWrap = wordWrapOverride ?? settings.wordWrap;
   const diffIgnoreWhitespace =
@@ -1096,6 +1112,7 @@ export default function DiffPanel({
     codeViewScroll.flushAfterRender();
     codeViewReveal.flush();
   });
+  const [treeSelection, setTreeSelection] = useState<{ scope: string; path: string } | null>(null);
   const revealDiffFile = (filePath: string) => {
     const index = renderableFileEntries.findIndex(
       (candidate) => resolveFileDiffPath(candidate.fileDiff) === filePath,
@@ -1118,6 +1135,9 @@ export default function DiffPanel({
       return next;
     });
     if (lazySource) requestFile(filePath);
+    if (center && collapseScopeKey !== null) {
+      setTreeSelection({ scope: collapseScopeKey, path: filePath });
+    }
     codeViewReveal.request(file.fileKey);
     return true;
   };
@@ -1946,7 +1966,8 @@ export default function DiffPanel({
             onValueChange={(value) => {
               const next = value[0];
               if (next === "stacked" || next === "split") {
-                updateClientSettings({ diffLayout: next });
+                if (center) setCenterLayout(next);
+                else updateClientSettings({ diffLayout: next });
               }
             }}
           >
@@ -2136,8 +2157,16 @@ export default function DiffPanel({
             ) : (lazySource || renderablePatch?.kind === "files") && !workerPoolReady ? (
               <DiffPanelLoadingState label={selectedPatchLoadingLabel} />
             ) : lazySource || renderablePatch?.kind === "files" ? (
-              <div className="flex min-h-0 flex-1 overflow-hidden">
+              <div
+                className={cn("flex min-h-0 flex-1 overflow-hidden", center && "flex-row-reverse")}
+              >
                 <div
+                  ref={(element) => {
+                    if (!element || !center) return;
+                    return observeResize(element, ([entry]) => {
+                      if (entry) setWide(entry.contentRect.width >= 720);
+                    });
+                  }}
                   className="min-h-0 min-w-0 flex-1"
                   aria-keyshortcuts="Space Shift+Space"
                   onWheelCapture={codeViewReveal.cancel}
@@ -2249,14 +2278,19 @@ export default function DiffPanel({
                 {fileTreeOpen ? (
                   <FileExplorerPane
                     resizable
+                    side={center ? "left" : "right"}
                     storageKey="t3code:diff-file-tree-width"
-                    defaultWidthFraction={0.4}
+                    defaultWidthFraction={center ? 0.23 : 0.4}
                     resizeLabel={gt`Resize Changes files`}
                   >
                     <DiffFileTree
                       ariaLabel={gt`${{ section: reviewSectionTitle }} files`}
                       entries={fileTreeEntries}
-                      selectedPath={selectedFilePath}
+                      selectedPath={
+                        treeSelection?.scope === collapseScopeKey
+                          ? treeSelection.path
+                          : selectedFilePath
+                      }
                       revealRequestId={selectedFileRevealRequestId}
                       onSelectFile={revealDiffFile}
                     />
