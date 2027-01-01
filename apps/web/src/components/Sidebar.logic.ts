@@ -1,16 +1,24 @@
+// apps/web/src/components/Sidebar.logic.ts
+// thread status, grouping, selection & navigation for the sidebar
 import type { ScopedProjectRef } from "@456code/contracts/environment";
 
 import { scopeThreadRef, scopedThreadKey } from "@456code/client-runtime/environment";
-import {
-  resolveThreadConnectionStatus,
-  resolveThreadWorkingStartedAt,
-} from "@456code/client-runtime/state/models";
+import { resolveThreadWorkingStartedAt } from "@456code/client-runtime/state/models";
 import { isShownUnderParent } from "@456code/client-runtime/state/threads";
 import {
   filterVisibleThreadListThreads,
   type VisibleThreadListThread,
 } from "@456code/client-runtime/state/thread-list";
-import { waitsOnlyOnUserAction } from "@456code/client-runtime/state/thread-status";
+import {
+  hasUnseenCompletion,
+  resolveThreadListStatus as resolveSidebarThreadStatus,
+  resolveThreadListRowStatus,
+  resolveThreadRequest,
+  shouldRecedeThreadListRow as shouldRecedeSidebarThread,
+  type ThreadListStatus as SidebarThreadStatus,
+  type ThreadListStatusInput as SidebarThreadStatusInput,
+  type ThreadListRowStatusInput,
+} from "@456code/client-runtime/state/thread-status";
 import { backgroundWorkHoldsCompletion } from "@456code/shared/orchestrationV2PendingBackgroundWork";
 import { threadPullRequestSearchTerms } from "@456code/shared/threadPullRequests";
 import * as React from "react";
@@ -945,25 +953,10 @@ export interface ThreadStatusPill {
   pulse: boolean;
 }
 
-type ThreadStatusInput = Pick<
-  SidebarThreadSummary,
-  | "hasActionableProposedPlan"
-  | "hasPendingApprovals"
-  | "hasPendingUserInput"
-  | "pendingSubagentRequest"
-  | "interactionMode"
-  | "latestRun"
-  | "runtime"
-  | "connectionPhase"
-  | "remoteWorking"
-> & {
-  lastVisitedAt?: string | null | undefined;
-  pendingBackgroundTasks?: SidebarThreadSummary["pendingBackgroundTasks"] | undefined;
-  source?:
-    | Pick<SidebarThreadSummary["source"], "pendingRuntimeRequest" | "latestRunQuiet">
-    | undefined;
-  blockedOnThreadWait?: boolean | undefined;
-};
+type ThreadStatusInput = ThreadListRowStatusInput &
+  Pick<SidebarThreadSummary, "hasActionableProposedPlan" | "interactionMode"> & {
+    readonly settledOverride?: SidebarThreadSummary["settledOverride"];
+  };
 
 // Read at event time: subscribing Sidebar to terminal or modifier state re-renders every row.
 export function threadShortcutContext(routeThreadRef: ScopedThreadRef | null) {
@@ -1081,19 +1074,12 @@ export function resolveThreadLastVisitedAt(
   return serverLastVisitedAt ?? undefined;
 }
 
-export function hasUnseenCompletion(thread: ThreadStatusInput): boolean {
-  if (!thread.latestRun?.completedAt) return false;
-  if (thread.latestRun.status === "interrupted" || thread.latestRun.status === "cancelled") {
-    return false;
-  }
-  const completedAt = Date.parse(thread.latestRun.completedAt);
-  if (Number.isNaN(completedAt)) return false;
-  if (!thread.lastVisitedAt) return false;
-
-  const lastVisitedAt = Date.parse(thread.lastVisitedAt);
-  if (Number.isNaN(lastVisitedAt)) return true;
-  return completedAt > lastVisitedAt;
-}
+export {
+  hasUnseenCompletion,
+  resolveSidebarThreadStatus,
+  shouldRecedeSidebarThread,
+  type SidebarThreadStatus,
+};
 
 function hasPlanReadyPrompt(thread: ThreadStatusInput): boolean {
   return (
@@ -1104,7 +1090,7 @@ function hasPlanReadyPrompt(thread: ThreadStatusInput): boolean {
   );
 }
 
-export function shouldClearThreadSelectionOnMouseDown(target: HTMLElement | null): boolean {
+export function shouldClearThreadSelectionOnMouseDown(target: Element | null): boolean {
   if (target === null) return true;
   return !target.closest(THREAD_SELECTION_SAFE_SELECTOR);
 }
@@ -1225,92 +1211,30 @@ export function resolveAdjacentThreadId<T>(input: {
   return threadIds[(currentIndex + step + threadIds.length) % threadIds.length] ?? null;
 }
 
-export type SidebarThreadStatus =
-  | "connecting"
-  | "reconnecting"
-  | "offline"
-  | "approval"
-  | "input"
-  | "preparing"
-  | "working"
-  | "waiting"
-  | "failed"
-  | "limited"
-  | "ready";
-
-export function shouldRecedeSidebarThread(input: {
-  status: SidebarThreadStatus;
-  isUnread: boolean;
-  isWoke: boolean;
-  isActive: boolean;
-  isSelected: boolean;
-}): boolean {
+export function resolveSidebarRowStatus(thread: ThreadStatusInput, wokeAt: string | null = null) {
+  const status = resolveThreadListRowStatus(thread);
+  // a settled plan can need a decision while background work waits or its host is away
   if (
-    input.isActive ||
-    input.isSelected ||
-    input.status === "approval" ||
-    input.status === "input"
+    thread.runtime?.status === "idle" &&
+    resolveThreadRequest(thread) === null &&
+    hasPlanReadyPrompt(thread)
   ) {
-    return false;
+    return "plan";
   }
-  if (input.status === "preparing" || input.status === "working" || input.status === "waiting") {
-    return true;
-  }
-  return input.status === "ready" && !input.isUnread && !input.isWoke;
-}
-
-type SidebarThreadStatusInput = Pick<
-  SidebarThreadSummary,
-  | "hasPendingApprovals"
-  | "hasPendingUserInput"
-  | "pendingSubagentRequest"
-  | "runtime"
-  | "blockedOnThreadWait"
-  | "connectionPhase"
-  | "remoteWorking"
-> & {
-  readonly pendingBackgroundTasks?: SidebarThreadSummary["pendingBackgroundTasks"];
-};
-
-export function resolveSidebarThreadStatus(thread: SidebarThreadStatusInput): SidebarThreadStatus {
-  if (thread.hasPendingApprovals || thread.pendingSubagentRequest === "approval") {
-    return "approval";
-  }
-  if (thread.hasPendingUserInput || thread.pendingSubagentRequest === "user_input") {
-    return "input";
-  }
-  const connectionStatus = resolveThreadConnectionStatus(thread);
-  if (connectionStatus !== null) return connectionStatus;
-  if (thread.runtime?.status === "running" && thread.blockedOnThreadWait === true) {
-    return "waiting";
-  }
-  if (thread.runtime?.status === "preparing") {
-    return "preparing";
-  }
+  if (status !== "ready") return status;
+  if (hasUnseenRunFailure(thread)) return "failed";
+  if (hasPlanReadyPrompt(thread)) return "plan";
+  if (backgroundWorkHoldsCompletion(thread.pendingBackgroundTasks ?? [])) return "waiting";
   if (
-    thread.runtime !== null &&
-    ["queued", "starting", "running", "waiting"].includes(thread.runtime.status)
-  ) {
-    return "working";
-  }
-  if (thread.runtime?.status === "idle") {
-    return "waiting";
-  }
-  if (thread.remoteWorking) return "working";
-  if (thread.runtime?.status === "failed") {
-    return thread.runtime.lastErrorClass === "usage_limit" ? "limited" : "failed";
-  }
+    isSidebarThreadWoke({
+      wokeAt,
+      lastVisitedAt: thread.lastVisitedAt,
+      settledOverride: thread.settledOverride,
+    })
+  )
+    return "woke";
+  if (hasUnseenCompletion(thread)) return "done";
   return "ready";
-}
-
-/** Sidebar row status: a failure the user has already opened settles to ready, like Done. */
-export function resolveSidebarRowStatus(
-  thread: ThreadStatusInput & SidebarThreadStatusInput,
-): SidebarThreadStatus {
-  const status = resolveSidebarThreadStatus(thread);
-  // A runtime failure without a failed run has nothing to date it, so it stays.
-  if (status !== "failed" || thread.latestRun?.status !== "failed") return status;
-  return hasUnseenRunFailure(thread) ? status : "ready";
 }
 
 /** What the window title says the open thread is doing, in the words its announcer uses. */
@@ -1323,6 +1247,8 @@ export function resolveWindowTitleThreadStatus(
       return resolve(THREAD_STATUS_TEXT.approval);
     case "input":
       return resolve(THREAD_STATUS_TEXT.input);
+    case "action":
+      return resolve(msg("Needs you"));
     case "preparing":
     case "working":
       return resolve(THREAD_STATUS_TEXT.working);
@@ -1339,18 +1265,20 @@ export function resolveWindowTitleThreadStatus(
  * hidden threads. Waiting threads stay quiet, like their rows.
  */
 export function resolveSidebarFolderDot(
-  threads: ReadonlyArray<ThreadStatusInput & SidebarThreadStatusInput>,
+  threads: ReadonlyArray<ThreadStatusInput>,
 ): "attention" | "failed" | "unread" | "working" | null {
-  const statuses = new Set(threads.map(resolveSidebarRowStatus));
-  if (statuses.has("input") || statuses.has("approval") || statuses.has("limited")) {
+  const statuses = new Set(threads.map((thread) => resolveSidebarRowStatus(thread)));
+  if (
+    statuses.has("input") ||
+    statuses.has("action") ||
+    statuses.has("approval") ||
+    statuses.has("limited")
+  ) {
     return "attention";
   }
   if (statuses.has("failed")) return "failed";
-  // Rows show Done only for ready threads, so the dot follows the same rule.
-  const hasUnread = threads.some(
-    (thread) => resolveSidebarRowStatus(thread) === "ready" && hasUnseenCompletion(thread),
-  );
-  if (hasUnread) return "unread";
+  if (statuses.has("plan")) return "attention";
+  if (statuses.has("done")) return "unread";
   if (statuses.has("working") || statuses.has("preparing")) return "working";
   return null;
 }
@@ -1418,7 +1346,7 @@ export type SidebarTopStatusKind =
 function isSidebarThreadWoke(input: {
   readonly wokeAt: string | null;
   readonly lastVisitedAt: string | null | undefined;
-  readonly settledOverride: SidebarThreadSummary["settledOverride"];
+  readonly settledOverride: SidebarThreadSummary["settledOverride"] | undefined;
 }): boolean {
   if (input.wokeAt === null || input.settledOverride === "settled") return false;
   const wokeAt = Date.parse(input.wokeAt);
@@ -1427,9 +1355,7 @@ function isSidebarThreadWoke(input: {
   return Number.isNaN(lastVisitedAt) || lastVisitedAt < wokeAt;
 }
 
-type SidebarReadStateInput = ThreadStatusInput &
-  SidebarThreadStatusInput &
-  Pick<SidebarThreadSummary, "settledOverride">;
+type SidebarReadStateInput = ThreadStatusInput & Pick<SidebarThreadSummary, "settledOverride">;
 
 /** What Mark read clears: an unseen completion or failure, or an unacknowledged wake. */
 export function isSidebarThreadUnread(
@@ -1456,17 +1382,28 @@ const SIDEBAR_NEEDS_YOU_TIER_RANK: Record<SidebarNeedsYouTier, number> = {
   unread: 3,
 };
 
-// working and waiting rows recede in the row too, so they never count as waiting on the user
 export function resolveSidebarNeedsYouTier(
   thread: SidebarReadStateInput,
   wokeAt: string | null,
 ): SidebarNeedsYouTier | null {
-  const status = resolveSidebarThreadStatus(thread);
-  if (status === "approval" || status === "input") return "request";
-  if (status === "working" || status === "waiting") return null;
-  if (hasUnseenRunFailure(thread)) return "failed";
-  if (hasPlanReadyPrompt(thread)) return "plan";
-  return isSidebarThreadUnread(thread, wokeAt) ? "unread" : null;
+  switch (resolveSidebarRowStatus(thread, wokeAt)) {
+    case "approval":
+    case "input":
+    case "action":
+      return "request";
+    case "limited":
+    case "failed":
+      // the row keeps its icon, but a failure someone has opened no longer needs them
+      if (hasUnseenRunFailure(thread)) return "failed";
+      return isSidebarThreadUnread(thread, wokeAt) ? "unread" : null;
+    case "plan":
+      return "plan";
+    case "done":
+    case "woke":
+      return "unread";
+    default:
+      return null;
+  }
 }
 
 /** Splits inbox threads already in return order, keeping that order within each tier. */
@@ -1536,125 +1473,71 @@ export function resolveWorkingStartedAt(
   return resolveThreadWorkingStartedAt(thread);
 }
 
-// the fincke-ocean variants recolor statuses to the material palette; other themes keep these
+// mix in sidebar ink where tinted selections would otherwise drop below 3:1
+export const SIDEBAR_MUTED_STATUS_CLASS =
+  "text-[color:var(--fincke-muted,color-mix(in_srgb,var(--sidebar-muted-foreground)_85%,var(--sidebar-foreground)))]";
+
+const STATUS_COLOR = {
+  approval: "text-[color:var(--fincke-yellow,var(--warning-foreground))]",
+  input:
+    "text-[color:var(--fincke-blue,color-mix(in_srgb,var(--info-foreground)_80%,var(--sidebar-foreground)))]",
+  working:
+    "text-[color:var(--fincke-teal,color-mix(in_srgb,var(--info-foreground)_55%,var(--success-foreground)))]",
+  done: "text-[color:var(--fincke-green,var(--success-foreground))]",
+  failed:
+    "text-[color:var(--fincke-red,color-mix(in_srgb,var(--error-foreground)_80%,var(--sidebar-foreground)))]",
+  plan: "text-violet-700 dark:text-[color:var(--fincke-purple,var(--color-violet-300))]",
+  limited: "text-[color:var(--fincke-orange,var(--warning-foreground))]",
+  connection: SIDEBAR_MUTED_STATUS_CLASS,
+};
+
+function threadStatusPill(label: string, colorClass: string, pulse = false): ThreadStatusPill {
+  return { label, colorClass, dotClass: "bg-current", pulse };
+}
+
 export function resolveThreadStatusPill(input: {
   thread: ThreadStatusInput;
+  wokeAt?: string | null;
 }): ThreadStatusPill | null {
   const { thread } = input;
-
-  if (thread.hasPendingApprovals || thread.pendingSubagentRequest === "approval") {
-    return {
-      label: msg("Pending Approval"),
-      colorClass:
-        "text-amber-600 dark:text-amber-300/90 [html[data-theme-id=fincke-ocean]_&]:text-(--fincke-yellow)",
-      dotClass:
-        "bg-amber-500 dark:bg-amber-300/90 [html[data-theme-id=fincke-ocean]_&]:bg-(--fincke-yellow)",
-      pulse: false,
-    };
-  }
-
-  if (thread.hasPendingUserInput || thread.pendingSubagentRequest === "user_input") {
-    return {
-      label: waitsOnlyOnUserAction(thread) ? msg("Needs you") : msg("Awaiting Input"),
-      colorClass:
-        "text-indigo-600 dark:text-indigo-300/90 [html[data-theme-id=fincke-ocean]_&]:text-(--fincke-yellow)",
-      dotClass:
-        "bg-indigo-500 dark:bg-indigo-300/90 [html[data-theme-id=fincke-ocean]_&]:bg-(--fincke-yellow)",
-      pulse: false,
-    };
-  }
-
-  const connectionStatus = resolveThreadConnectionStatus(thread);
-  if (connectionStatus !== null) {
-    return {
-      label:
-        connectionStatus === "connecting"
+  switch (resolveSidebarRowStatus(thread, input.wokeAt)) {
+    case "approval":
+      return threadStatusPill(msg("Pending Approval"), STATUS_COLOR.approval);
+    case "input":
+      return threadStatusPill(msg("Awaiting Input"), STATUS_COLOR.input);
+    case "action":
+      return threadStatusPill(msg("Needs you"), STATUS_COLOR.input);
+    case "connecting":
+      return threadStatusPill(msg("Connecting"), STATUS_COLOR.connection);
+    case "reconnecting":
+      return threadStatusPill(msg("Reconnecting"), STATUS_COLOR.connection);
+    case "offline":
+      return threadStatusPill(msg("Offline"), STATUS_COLOR.connection);
+    case "preparing":
+      return threadStatusPill(msg("Connecting"), STATUS_COLOR.working, true);
+    case "working":
+      return threadStatusPill(
+        thread.runtime?.status === "queued" || thread.runtime?.status === "starting"
           ? msg("Connecting")
-          : connectionStatus === "reconnecting"
-            ? msg("Reconnecting")
-            : msg("Offline"),
-      colorClass: "text-sidebar-muted-foreground",
-      dotClass: "bg-sidebar-muted-foreground",
-      pulse: false,
-    };
+          : msg("Working"),
+        STATUS_COLOR.working,
+        true,
+      );
+    case "waiting":
+      return threadStatusPill(msg("Waiting"), STATUS_COLOR.working);
+    case "limited":
+      return threadStatusPill(msg("Limited"), STATUS_COLOR.limited);
+    case "failed":
+      return threadStatusPill(msg("Failed"), STATUS_COLOR.failed);
+    case "plan":
+      return threadStatusPill(msg("Plan Ready"), STATUS_COLOR.plan);
+    case "done":
+      return threadStatusPill(msg("Completed"), STATUS_COLOR.done);
+    case "woke":
+      return threadStatusPill(msg("Woke"), STATUS_COLOR.approval);
+    case "ready":
+      return null;
   }
-
-  if (
-    thread.remoteWorking ||
-    (thread.runtime?.status === "running" && thread.blockedOnThreadWait !== true) ||
-    thread.runtime?.status === "waiting"
-  ) {
-    return {
-      label: msg("Working"),
-      colorClass:
-        "text-sky-600 dark:text-sky-300/80 [html[data-theme-id=fincke-ocean]_&]:text-(--fincke-teal)",
-      dotClass:
-        "bg-sky-500 dark:bg-sky-300/80 [html[data-theme-id=fincke-ocean]_&]:bg-(--fincke-teal)",
-      pulse: true,
-    };
-  }
-
-  if (
-    thread.runtime?.status === "preparing" ||
-    thread.runtime?.status === "starting" ||
-    thread.runtime?.status === "queued"
-  ) {
-    return {
-      label: msg("Connecting"),
-      colorClass:
-        "text-sky-600 dark:text-sky-300/80 [html[data-theme-id=fincke-ocean]_&]:text-(--fincke-teal)",
-      dotClass:
-        "bg-sky-500 dark:bg-sky-300/80 [html[data-theme-id=fincke-ocean]_&]:bg-(--fincke-teal)",
-      pulse: true,
-    };
-  }
-
-  const waiting = {
-    label: msg("Waiting"),
-    colorClass:
-      "text-sidebar-muted-foreground [html[data-theme-id=fincke-ocean]_&]:text-(--fincke-teal)",
-    dotClass: "bg-sidebar-muted-foreground [html[data-theme-id=fincke-ocean]_&]:bg-(--fincke-teal)",
-    pulse: false,
-  };
-  if (thread.runtime?.status === "running" && thread.blockedOnThreadWait === true) return waiting;
-
-  // A failed run goes to the inbox even while background work holds the thread.
-  if (hasUnseenRunFailure(thread)) {
-    return {
-      label: msg("Failed"),
-      colorClass:
-        "text-red-600 dark:text-red-300/90 [html[data-theme-id=fincke-ocean]_&]:text-(--fincke-red)",
-      dotClass:
-        "bg-red-500 dark:bg-red-300/90 [html[data-theme-id=fincke-ocean]_&]:bg-(--fincke-red)",
-      pulse: false,
-    };
-  }
-
-  if (backgroundWorkHoldsCompletion(thread.pendingBackgroundTasks ?? [])) return waiting;
-
-  if (hasPlanReadyPrompt(thread)) {
-    return {
-      label: msg("Plan Ready"),
-      colorClass:
-        "text-violet-600 dark:text-violet-300/90 [html[data-theme-id=fincke-ocean]_&]:text-(--fincke-purple)",
-      dotClass:
-        "bg-violet-500 dark:bg-violet-300/90 [html[data-theme-id=fincke-ocean]_&]:bg-(--fincke-purple)",
-      pulse: false,
-    };
-  }
-
-  if (hasUnseenCompletion(thread)) {
-    return {
-      label: msg("Completed"),
-      colorClass:
-        "text-emerald-600 dark:text-emerald-300/90 [html[data-theme-id=fincke-ocean]_&]:text-(--fincke-blue)",
-      dotClass:
-        "bg-emerald-500 dark:bg-emerald-300/90 [html[data-theme-id=fincke-ocean]_&]:bg-(--fincke-blue)",
-      pulse: false,
-    };
-  }
-
-  return null;
 }
 
 export function getFallbackThreadIdAfterDelete<
@@ -1823,11 +1706,13 @@ const THREAD_STATUS_PRIORITY: Record<ThreadStatusPill["label"], number> = {
   "Pending Approval": 5,
   "Awaiting Input": 4,
   "Needs you": 4,
+  Limited: 3.5,
   Failed: 3.5,
   Working: 3,
   Connecting: 3,
   Waiting: 2.5,
   "Plan Ready": 2,
+  Woke: 1,
   Completed: 1,
 };
 

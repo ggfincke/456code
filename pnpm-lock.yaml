@@ -1063,9 +1063,6 @@ importers:
       '@fontsource-variable/jetbrains-mono':
         specifier: ^5.3.1
         version: 5.3.1
-      '@formkit/auto-animate':
-        specifier: ^0.11.0
-        version: 0.11.0
       '@hugeicons/core-free-icons':
         specifier: 4.5.1
         version: 4.5.1
@@ -3553,9 +3550,6 @@ packages:
 
   '@formatjs/intl-relativetimeformat@11.4.13':
     resolution: {integrity: sha512-fNs6cpz9zIUEgTlE3kPSEyRfslxeMG19dT7sLz2C6U7Jxkx8xK/IH1ImZzCeqd6JlqE81O7uNW4oZTb1pz8lUw==}
-
-  '@formkit/auto-animate@0.11.0':
-    resolution: {integrity: sha512-UgxBCHi9eh+PvDbuh+E8tLuqIjhewypZ6ueDFSu8cf3BjdGmTUcrt0AGQzKzoZ/TADlX0vS1xQftZpKx084Wpw==}
 
   '@generaltranslation/api@12.0.0':
     resolution: {integrity: sha512-eVzApw3dZxCErBjck84l+t6UqYbub8GeRDpOhO380TbFllISiVIllC/fcvMRq1wr1y+zdFzBYzEhanBJAwD5FQ==}
@@ -12834,8 +12828,6 @@ snapshots:
       '@formatjs/ecma402-abstract': 2.3.6
       '@formatjs/intl-localematcher': 0.6.2
       tslib: 2.9.1
-
-  '@formkit/auto-animate@0.11.0': {}
 
   '@generaltranslation/api@12.0.0': {}
 

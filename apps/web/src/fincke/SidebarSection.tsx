@@ -1,0 +1,50 @@
+// apps/web/src/fincke/SidebarSection.tsx
+// a sidebar group: one header line w/ a chevron, a name & a count or short note, then its rows
+import { ChevronRightIcon } from "lucide-react";
+import type { ReactNode } from "react";
+
+import { cn } from "../lib/utils";
+
+export function SidebarSectionCount({ children }: { children: ReactNode }) {
+  return (
+    <span className="shrink-0 rounded-full bg-sidebar-foreground/10 px-1.5 font-mono text-3xs leading-4 font-medium text-sidebar-foreground tabular-nums">
+      {children}
+    </span>
+  );
+}
+
+export function SidebarSection(props: {
+  /** This header's id for arrow-key navigation, e.g. `section:needs-you`. */
+  rowKey: string;
+  label: string;
+  expanded: boolean;
+  onToggle: () => void;
+  trailing?: ReactNode;
+  children?: ReactNode;
+}) {
+  return (
+    <section
+      aria-label={props.label}
+      className="min-w-0 border-t border-(--frame-border) group-data-[collapsible=icon]:hidden"
+    >
+      <h3>
+        <button
+          type="button"
+          data-sidebar-row={props.rowKey}
+          data-thread-selection-safe
+          aria-expanded={props.expanded}
+          onClick={props.onToggle}
+          className="flex h-7 w-full min-w-0 cursor-pointer items-center gap-2 px-3 text-left text-xs font-semibold text-sidebar-foreground outline-hidden hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset pointer-coarse:h-11"
+        >
+          <ChevronRightIcon
+            aria-hidden
+            className={cn("size-3.5 shrink-0 text-icon-muted", props.expanded && "rotate-90")}
+          />
+          <span className="flex-1 whitespace-nowrap">{props.label}</span>
+          {props.trailing}
+        </button>
+      </h3>
+      {props.expanded ? props.children : null}
+    </section>
+  );
+}

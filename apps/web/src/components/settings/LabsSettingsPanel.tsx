@@ -7,6 +7,7 @@ import {
   updateClientSettings,
   useClientSettings,
   useClientSettingsHydrationStatus,
+  useLegacySidebarEnabled,
 } from "~/hooks/useSettings";
 import { isMacPlatform } from "~/lib/utils";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "../ui/alert";
@@ -25,12 +26,24 @@ import { useNotificationMode } from "./useNotificationMode";
 /** Features still settling in, plus the plan mode and projects sidebar switches. */
 export function LabsSettingsPanel() {
   const gt = useGT();
+  const projectsView = useLegacySidebarEnabled();
   return (
-    <SettingsPageContainer banner={<LabsNotice />}>
+    <SettingsPageContainer
+      banner={<LabsNotice />}
+      searchTargetFallbacks={
+        projectsView
+          ? {
+              "boring-sidebar": "legacy-sidebar",
+              "boring-sidebar-multiline": "legacy-sidebar",
+              "thread-group-tint": "legacy-sidebar",
+            }
+          : {}
+      }
+    >
       <SettingsSection id="beta" title={gt`Beta`}>
-        <BoringSidebarRow />
+        {projectsView ? null : <BoringSidebarRow />}
         <ThreadGroupsRow />
-        <ThreadGroupTintRow />
+        {projectsView ? null : <ThreadGroupTintRow />}
         <BroadcastModeRow />
         {threadPopoutsSupported ? <ThreadPopoutWindowsRow /> : null}
         <BackgroundCompactionRow />
@@ -80,7 +93,7 @@ function BoringSidebarRow() {
     <SettingsRow
       {...searchableSetting("boring-sidebar")}
       devicePreference
-      description={gt`Group sidebar threads into project folders. Pinned threads stay on top, and Snoozed and Archived stay below the folders.`}
+      description={gt`Group active threads into project folders and hide the Working section. Pinned threads stay above the folders, Snoozed and Archived below.`}
       control={
         <Switch
           checked={settings.boringSidebarEnabled}
@@ -108,7 +121,7 @@ function ThreadGroupsRow() {
       serverScoped
       {...searchableSetting("thread-groups")}
       settingKeys={["threadGroupsEnabled"]}
-      description={gt`In the sidebar, choose Add to group… or Move to group… (under Organize if shown). Forks and agent-started threads join automatically. Subagents stay separate.`}
+      description={gt`In Activity view, choose Add to group… or Move to group… (under Organize if shown). Forks and agent-started threads join automatically. Subagents stay separate.`}
       control={
         <ScopedSwitch
           settingKeys={["threadGroupsEnabled"]}
@@ -154,7 +167,7 @@ function BoringSidebarMultilineRow() {
       {...searchableSetting("boring-sidebar-multiline")}
       devicePreference
       className="px-0 py-2 sm:px-0"
-      description={gt`Show folder threads on two lines: the title, then the items you place on the sidebar thread card in Appearance.`}
+      description={gt`Show details like the environment and pull request below each thread title.`}
       control={
         <Switch
           checked={settings.boringSidebarMultilineRows}

@@ -160,12 +160,13 @@ export function installChatRouteCommands(router: AnyRouter, m: M = mSource): () 
         void scratch.startScratchThread(environmentId);
       },
       "chat.new": (event) => {
+        const settings = getClientSettings();
+        // The Projects view doesn't show Activity's saved filters, so they must not pick for it.
+        if (settings.legacySidebarEnabled) return startNewLocal(event);
         const { sidebarExcludedEnvironmentIds, sidebarProjectScopeKeys } =
           useUiStateStore.getState();
         const excludedEnvironmentIds = new Set(sidebarExcludedEnvironmentIds);
         const groups = readProjectGroups(excludedEnvironmentIds);
-        const settings = getClientSettings();
-        const { legacySidebarEnabled } = settings;
         const scopeKeys = resolveSidebarProjectScopeKeys({
           groups,
           keys: sidebarProjectScopeKeys,
@@ -190,7 +191,6 @@ export function installChatRouteCommands(router: AnyRouter, m: M = mSource): () 
           return;
         }
         if (
-          !legacySidebarEnabled &&
           !shouldCreateNewThreadInCurrentProject(
             hasEnvironmentFilter,
             visibleGroups.length,

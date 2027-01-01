@@ -19,7 +19,6 @@ import {
   hasQueuedTurnStart,
   QUEUED_TURN_START_GRACE_MS,
 } from "@456code/client-runtime/state/thread-settled";
-import { waitsOnlyOnUserAction } from "@456code/client-runtime/state/thread-status";
 import { formatDiffCount } from "@456code/client-runtime/diff-count";
 import {
   resolveSettledThreadTimestamp,
@@ -79,7 +78,6 @@ import {
 } from "../state/session";
 import { formatCompactRelativeTime } from "@456code/client-runtime/relative-time";
 import { useMessages } from "gt-react";
-import { parseTimestampDate } from "../timestampFormat";
 import type { SidebarThreadSummary } from "../types";
 import type { EnvironmentProject } from "@456code/client-runtime/state/shell";
 import { cn } from "~/lib/utils";
@@ -87,11 +85,11 @@ import { textDirection } from "~/textDirection";
 import { EnvironmentMachineIcon } from "../components/EnvironmentMachineIcon";
 import {
   animateSidebarLayoutChanges,
-  hasUnseenCompletion,
   resolveSidebarRowAccessibility,
   type SidebarDropVerb,
   type SidebarSection,
-  resolveSidebarRowStatus,
+  resolveSidebarThreadStatus,
+  resolveThreadStatusPill,
   resolveThreadLastVisitedAt,
   shouldRecedeSidebarThread,
   resolveWorkingStartedAt,
@@ -148,7 +146,7 @@ import {
 import {
   SIDEBAR_WAIT_LABELS,
   SidebarStatusGlyph,
-  type SidebarStatusKind,
+  sidebarStatusKindForPill,
 } from "./SidebarStatusIcon";
 
 // Subscribes to the minute tick itself, so only the label re-renders each
@@ -767,108 +765,39 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
     ? resolveThreadCurrentPullRequestLink(thread.pullRequests)
     : null;
 
-  const isUnread = hasUnseenCompletion({ ...thread, lastVisitedAt });
-  const status = resolveSidebarRowStatus({ ...thread, lastVisitedAt });
-  const lastVisitedDate = lastVisitedAt === undefined ? null : parseTimestampDate(lastVisitedAt);
-  const wokeAtDate = props.wokeAt === null ? null : parseTimestampDate(props.wokeAt);
-  const isWoke =
-    wokeAtDate !== null &&
-    (lastVisitedDate === null || lastVisitedDate < wokeAtDate) &&
-    thread.settledOverride !== "settled";
+  const status = resolveSidebarThreadStatus(thread);
+  const pill = resolveThreadStatusPill({
+    thread: { ...thread, lastVisitedAt },
+    wokeAt: props.wokeAt,
+  });
+  const kind = pill ? sidebarStatusKindForPill(pill.label) : "idle";
+  const isUnread = kind === "done";
+  const isWoke = kind === "woke";
+  const asksUser = kind === "approval" || kind === "question" || kind === "action";
+  const statusLabel = asksUser
+    ? m(SIDEBAR_WAIT_LABELS[kind])
+    : kind === "done"
+      ? "Done"
+      : status === "preparing"
+        ? "Setting up"
+        : status === "working" && thread.goal?.status === "active"
+          ? "Goal"
+          : pill
+            ? m(pill.label)
+            : null;
+  const statusGlyph = (
+    <SidebarStatusGlyph kind={kind} label={statusLabel ?? ""} colorClass={pill?.colorClass ?? ""} />
+  );
   const shouldRecede =
     !props.needsYou &&
+    kind !== "plan" &&
     shouldRecedeSidebarThread({
-      status,
+      status: kind === "idle" ? "ready" : status,
       isUnread,
       isWoke,
       isActive: props.isActive,
       isSelected,
     });
-  // fincke: the scoped classes recolor statuses to the material palette
-  const runStatus =
-    status === "preparing" || status === "working"
-      ? {
-          label:
-            status === "preparing"
-              ? "Setting up"
-              : thread.goal?.status === "active"
-                ? "Goal"
-                : "Working",
-          icon: "working" as const,
-          className:
-            "text-info-foreground [html[data-theme-id=fincke-ocean]_&]:text-(--fincke-teal)",
-        }
-      : status === "waiting"
-        ? {
-            label: "Waiting",
-            icon: "waiting" as const,
-            className:
-              "text-muted-foreground [html[data-theme-id=fincke-ocean]_&]:text-(--fincke-teal)",
-          }
-        : status === "approval"
-          ? {
-              label: m(SIDEBAR_WAIT_LABELS.approval),
-              icon: "approval" as const,
-              className:
-                "text-warning-foreground [html[data-theme-id=fincke-ocean]_&]:text-(--fincke-yellow)",
-            }
-          : status === "input"
-            ? {
-                ...(waitsOnlyOnUserAction(thread)
-                  ? { label: m(SIDEBAR_WAIT_LABELS.action), icon: "action" as const }
-                  : { label: m(SIDEBAR_WAIT_LABELS.question), icon: "question" as const }),
-                className:
-                  "text-indigo-600 dark:text-indigo-300 [html[data-theme-id=fincke-ocean]_&]:text-(--fincke-yellow)",
-              }
-            : status === "limited"
-              ? {
-                  label: "Limited",
-                  icon: "failed" as const,
-                  className:
-                    "text-warning-foreground [html[data-theme-id=fincke-ocean]_&]:text-(--fincke-orange)",
-                }
-              : status === "failed"
-                ? {
-                    label: "Failed",
-                    icon: "failed" as const,
-                    className:
-                      "text-error-foreground [html[data-theme-id=fincke-ocean]_&]:text-(--fincke-red)",
-                  }
-                : isWoke
-                  ? {
-                      label: "Woke",
-                      icon: "woke" as const,
-                      className: "text-warning-foreground",
-                    }
-                  : isUnread
-                    ? {
-                        label: "Done",
-                        icon: "done" as const,
-                        className:
-                          "text-success-foreground [html[data-theme-id=fincke-ocean]_&]:text-(--fincke-blue)",
-                      }
-                    : null;
-  const topStatus =
-    status === "connecting" || status === "reconnecting" || status === "offline"
-      ? {
-          label:
-            status === "connecting"
-              ? "Connecting"
-              : status === "reconnecting"
-                ? "Reconnecting"
-                : "Offline",
-          icon: "connection" as const,
-          className: "text-muted-foreground",
-        }
-      : runStatus;
-  const isWokeStatus = topStatus?.icon === "woke";
-  const asksUser = status === "approval" || status === "input";
-  const statusGlyphKind: SidebarStatusKind =
-    topStatus === null || topStatus.icon === "woke" || topStatus.icon === "done"
-      ? "unread"
-      : topStatus.icon === "waiting"
-        ? "working"
-        : topStatus.icon;
 
   const branchMismatch = resolveLocalCheckoutBranchMismatch({
     effectiveEnvMode: thread.worktreePath === null ? "local" : "worktree",
@@ -1032,7 +961,7 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
     "group/sidebar-row relative w-full cursor-pointer overflow-hidden rounded-md text-left outline-none select-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
     variantAction === "unsettle" &&
       !props.isActive &&
-      status !== "approval" &&
+      kind === "idle" &&
       "[&:not(:hover):not(:focus-within)_*:not(.live-activity-focus_*)]:text-secondary-label/70 redesign:[&:not(:hover):not(:focus-within)_*:not(.live-activity-focus_*)]:text-secondary-label",
     // fincke: the open thread gets an accent bar on every theme; under fincke ocean
     // the bar is teal over a faint wash instead of the row-active fill
@@ -1045,9 +974,6 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
           : shouldRecede
             ? "text-sidebar-muted-foreground/75 hover:bg-sidebar-row-hover hover:text-sidebar-foreground"
             : "bg-transparent text-sidebar-foreground hover:bg-sidebar-row-hover",
-    shouldRecede &&
-      (status === "preparing" || status === "working") &&
-      "opacity-70 transition-opacity hover:opacity-100 focus-within:opacity-100 motion-reduce:transition-none",
     isFileDragOver && "ring-1 ring-inset ring-primary/70",
     isFileDragOver && !props.isActive && !isSelected && "bg-sidebar-row-hover",
     props.sortable?.isDragging &&
@@ -1089,7 +1015,7 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
 
   const accessibility = resolveSidebarRowAccessibility({
     title: thread.title,
-    statusLabel: pendingSync ? "Pending" : (topStatus?.label ?? null),
+    statusLabel: pendingSync && !asksUser ? "Pending" : statusLabel,
     projectDisplayName: props.projectDisplayName,
     isActive: props.isActive,
   });
@@ -1120,7 +1046,7 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
                     ? "text-secondary-label redesign:text-sidebar-foreground/75 redesign:group-hover/sidebar-row:text-sidebar-foreground redesign:group-focus-visible/sidebar-row:text-sidebar-foreground"
                     : isUnread || isWoke || asksUser
                       ? "text-sidebar-foreground [html[data-theme-id=fincke-ocean]_&]:text-white"
-                      : status === "failed"
+                      : kind === "failed"
                         ? "text-sidebar-foreground/95"
                         : "text-sidebar-foreground/90 redesign:text-sidebar-foreground",
               )
@@ -1339,18 +1265,11 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
               >
                 <span
                   className={cn(
-                    "inline-flex justify-end tabular-nums text-secondary-label transition-opacity",
+                    "inline-flex items-center justify-end gap-1 tabular-nums text-secondary-label transition-opacity",
                     !isWoke && "group-any-hover/sidebar-row:opacity-0",
-                    asksUser && "items-center gap-1",
                   )}
                 >
-                  {asksUser && topStatus && !pendingSync ? (
-                    <SidebarStatusGlyph
-                      kind={statusGlyphKind}
-                      label={topStatus.label}
-                      colorClass={topStatus.className}
-                    />
-                  ) : null}
+                  {!isWoke && (!pendingSync || asksUser) ? statusGlyph : null}
                   {pendingSync ? (
                     <span className="text-xs">
                       <PendingSyncLabel />
@@ -1371,8 +1290,8 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
                             onClick={handleAcknowledgeWokeClick}
                             className="inline-flex cursor-pointer items-center gap-1 rounded-sm text-xs font-medium text-warning-foreground outline-none hover:underline focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                           >
-                            <AlarmClockIcon aria-hidden className="size-3" />
-                            <span role="status">Woke</span>
+                            {statusGlyph}
+                            <span role="status">{statusLabel}</span>
                           </button>
                         }
                       />
@@ -1531,25 +1450,26 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
                     {pendingSync ? (
                       <span
                         className={cn(
-                          "flex items-center self-center justify-self-end text-muted-foreground",
+                          "flex items-center self-center justify-self-end gap-1 text-muted-foreground",
                           hasStatusSlotControls && statusHoverSwapClassName,
                           snoozeMenuOpen && "absolute right-0 opacity-0",
                         )}
                       >
+                        {asksUser ? statusGlyph : null}
                         <PendingSyncLabel />
                       </span>
-                    ) : topStatus ? (
+                    ) : (
                       <span
                         className={cn(
                           // w/ no controls to swap in, the glyph stays put on hover
-                          isWokeStatus
+                          isWoke
                             ? "pointer-events-auto"
                             : hasStatusSlotControls && statusHoverSwapClassName,
                           "flex items-center self-center justify-self-end",
                           snoozeMenuOpen && "pointer-events-none absolute right-0 opacity-0",
                         )}
                       >
-                        {isWokeStatus ? (
+                        {isWoke ? (
                           <Tooltip>
                             <TooltipTrigger
                               render={
@@ -1559,25 +1479,21 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
                                   onClick={handleAcknowledgeWokeClick}
                                   className={cn(
                                     "inline-flex cursor-pointer items-center gap-1 rounded-sm font-medium outline-none hover:underline focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-                                    topStatus.className,
+                                    pill?.colorClass,
                                   )}
                                 >
-                                  <AlarmClockIcon aria-hidden className="size-4 shrink-0" />
-                                  <span role="status">{topStatus.label}</span>
+                                  {statusGlyph}
+                                  <span role="status">{statusLabel}</span>
                                 </button>
                               }
                             />
                             <TooltipPopup side="top">Dismiss Woke notification</TooltipPopup>
                           </Tooltip>
                         ) : (
-                          <SidebarStatusGlyph
-                            kind={statusGlyphKind}
-                            label={topStatus.label}
-                            colorClass={topStatus.className}
-                          />
+                          statusGlyph
                         )}
                       </span>
-                    ) : null}
+                    )}
                     {hasStatusSlotControls ? (
                       <span
                         className={cn(

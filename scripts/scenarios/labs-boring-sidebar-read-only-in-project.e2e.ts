@@ -7,7 +7,7 @@ test(
   WEB,
   async ({ t3, app, browser, screen }) => {
     await t3.project("demo");
-    await t3.open("/settings/labs");
+    await t3.open("/settings/labs", { legacySidebarEnabled: false });
 
     await screen.getByRole("switch", "Boring sidebar (group by project)").check();
     await expect(screen.getByRole("switch", "Two-line folder rows")).toBeVisible();

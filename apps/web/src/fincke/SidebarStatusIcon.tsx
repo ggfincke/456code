@@ -1,13 +1,20 @@
 // apps/web/src/fincke/SidebarStatusIcon.tsx
 // static status glyphs for the compact sidebar rows
 import { msg, useMessages } from "gt-react";
-import { UnplugIcon } from "lucide-react";
+import {
+  AlarmClockIcon,
+  CheckIcon,
+  ClipboardListIcon,
+  GaugeIcon,
+  UnplugIcon,
+  XIcon,
+} from "lucide-react";
 import {
   CircleHelpFilledIcon,
   ShieldAlertFilledIcon,
   UserAlertFilledIcon,
 } from "../components/Icons";
-import type { ThreadStatusPill } from "../components/Sidebar.logic";
+import { SIDEBAR_MUTED_STATUS_CLASS, type ThreadStatusPill } from "../components/Sidebar.logic";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../components/ui/tooltip";
 import { cn } from "../lib/utils";
 
@@ -18,6 +25,10 @@ export type SidebarStatusKind =
   | "action"
   | "failed"
   | "unread"
+  | "done"
+  | "idle"
+  | "limited"
+  | "woke"
   | "plan"
   | "connection";
 
@@ -48,6 +59,11 @@ export function sidebarStatusKindForPill(label: ThreadStatusPill["label"]): Side
     case "Plan Ready":
       return "plan";
     case "Completed":
+      return "done";
+    case "Limited":
+      return "limited";
+    case "Woke":
+      return "woke";
     default:
       return "unread";
   }
@@ -60,7 +76,7 @@ function StatusGlyph({ kind }: { kind: SidebarStatusKind }) {
   switch (kind) {
     case "working":
       return (
-        <svg viewBox="0 0 16 16" fill="none" aria-hidden className="size-[13px]">
+        <svg viewBox="0 0 16 16" fill="none" aria-hidden className="size-3.5">
           <circle
             cx="8"
             cy="8"
@@ -84,26 +100,33 @@ function StatusGlyph({ kind }: { kind: SidebarStatusKind }) {
     case "action":
       return <UserAlertFilledIcon aria-hidden className="size-3.5" />;
     case "failed":
-      return (
-        <svg viewBox="0 0 16 16" fill="none" aria-hidden className="size-[13px]">
-          <circle cx="8" cy="8" r="6" fill="currentColor" fillOpacity="0.15" />
-          <path
-            d="m5.8 5.8 4.4 4.4m0-4.4-4.4 4.4"
-            stroke="currentColor"
-            strokeWidth="1.7"
-            strokeLinecap="round"
-          />
-        </svg>
-      );
+      return <XIcon aria-hidden className="size-3.5" />;
     case "connection":
       return <UnplugIcon aria-hidden className="size-3.5" />;
-    case "unread":
+    case "limited":
+      return <GaugeIcon aria-hidden className="size-3.5" />;
+    case "woke":
+      return <AlarmClockIcon aria-hidden className="size-3.5" />;
+    case "done":
+      return <CheckIcon aria-hidden className="size-3.5" />;
     case "plan":
+      return <ClipboardListIcon aria-hidden className="size-3.5" />;
+    case "idle":
+      return <span aria-hidden className="size-[5px] rounded-full bg-current" />;
+    case "unread":
       return <span aria-hidden className="size-1.5 rounded-full bg-current" />;
   }
 }
 
-const STATUS_SLOT_CLASS = "inline-flex size-3.5 shrink-0 items-center justify-center";
+const STATUS_SLOT_CLASS = "inline-flex size-4 shrink-0 items-center justify-center";
+
+function IdleDot() {
+  return (
+    <span aria-hidden className={cn(STATUS_SLOT_CLASS, SIDEBAR_MUTED_STATUS_CLASS)}>
+      <StatusGlyph kind="idle" />
+    </span>
+  );
+}
 
 // for rows that already explain status in their own hover card
 export function SidebarStatusGlyph({
@@ -115,6 +138,7 @@ export function SidebarStatusGlyph({
   label: string;
   colorClass: string;
 }) {
+  if (kind === "idle") return <IdleDot />;
   return (
     <span role="img" aria-label={label} className={cn(STATUS_SLOT_CLASS, colorClass)}>
       <StatusGlyph kind={kind} />
@@ -132,6 +156,7 @@ export function SidebarStatusIcon({
   colorClass: string;
 }) {
   const m = useMessages();
+  if (kind === "idle") return <IdleDot />;
   const name =
     kind === "approval" || kind === "question" || kind === "action"
       ? m(SIDEBAR_WAIT_LABELS[kind])
