@@ -21,7 +21,14 @@ import { useContentTopInset } from "../../components/ui/useBarInset";
 import { StackActions, useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import { useAtomMount } from "@effect/atom-react";
 import { type M, msg, T, useGT, useMessages } from "gt-react-native";
-import { useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import {
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import {
   findNodeHandle,
   Platform,
@@ -540,12 +547,11 @@ function containsNativeTag(element: ViewInstance["children"][number], tag: numbe
  * The keyboard as the terminal's body sees it. Beside the chat, the body can end above the
  * window's bottom edge, and the keyboard can belong to the message box.
  */
-function useTerminalKeyboard(besideChat: boolean) {
+function useTerminalKeyboard(besideChat: boolean, bodyRef: RefObject<ViewInstance | null>) {
   const isVisible = useKeyboardState((state) => state.isVisible);
   const height = useKeyboardState((state) => state.height);
   const windowHeight = useWindowDimensions().height;
   const { input } = useReanimatedFocusedInput();
-  const bodyRef = useRef<ViewInstance>(null);
   const focusedTagRef = useRef<number | null>(null);
   const [bodyBottom, setBodyBottom] = useState<number | null>(null);
   const [focusedElsewhere, setFocusedElsewhere] = useState(false);
@@ -583,7 +589,6 @@ function useTerminalKeyboard(besideChat: boolean) {
   const roomBelow = besideChat && bodyBottom !== null ? Math.max(0, windowHeight - bodyBottom) : 0;
   const overlap = isVisible ? Math.max(0, height - roomBelow) : 0;
   return {
-    bodyRef,
     onBodyLayout: readBody,
     isVisible,
     /** How much of the body's bottom the keyboard covers. */
@@ -828,7 +833,8 @@ export function ThreadTerminal(props: {
       { kind: "send", key: "dash", label: "-", data: "-" },
     ];
   }, [hostPlatform]);
-  const keyboard = useTerminalKeyboard(props.besideChat ?? false);
+  const bodyRef = useRef<ViewInstance>(null);
+  const keyboard = useTerminalKeyboard(props.besideChat ?? false, bodyRef);
   const isKeyboardVisible = keyboard.isVisible;
   const keyboardShowEpoch = useSyncExternalStore(subscribeKeyboardShowing, getKeyboardShowEpoch);
   // The accessory follows the keyboard, except that the dismiss and show
@@ -1121,7 +1127,7 @@ export function ThreadTerminal(props: {
 
       <ScreenContent>
         <View
-          ref={keyboard.bodyRef}
+          ref={bodyRef}
           collapsable={false}
           onLayout={keyboard.onBodyLayout}
           className="flex-1"
