@@ -22,6 +22,11 @@ import {
   missingProviderProgram,
   signInKeyText,
 } from "@456code/client-runtime/provider-instance-settings";
+import {
+  isAtomCommandInterrupted,
+  squashAtomCommandFailure,
+} from "@456code/client-runtime/state/runtime";
+import { providerFinishingNotice } from "@456code/client-runtime/provider-update";
 import { providerModelsForDisplay } from "@456code/client-runtime/provider-models";
 import type { AcpRegistryUrlAuthAction } from "@456code/contracts/acpRegistry";
 import type { EnvironmentId, ProjectId } from "@456code/contracts/baseSchemas";
@@ -53,6 +58,8 @@ import { useStableCallback } from "../../hooks/useStableCallback";
 import { cn } from "../../lib/utils";
 import { normalizeProviderAccentColor } from "../../providerInstances";
 import { useManagedPolicy } from "../../state/managedPolicy";
+import { serverEnvironment } from "../../state/server";
+import { useAtomCommand } from "../../state/use-atom-command";
 import { ManagedControl, ManagedNotice } from "../ManagedPolicy";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "../ui/alert";
 import { Badge } from "../ui/badge";
@@ -155,6 +162,68 @@ function ManualCommand({
         }
         label={gt`Copy command`}
       />
+    </div>
+  );
+}
+
+function ProviderFinishingNotice({
+  environmentId,
+  provider,
+  name,
+  readOnly,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly provider: ServerProvider;
+  readonly name: string;
+  readonly readOnly: boolean;
+}) {
+  const gt = useGT();
+  const m = useMessages();
+  const stopFinishing = useAtomCommand(serverEnvironment.stopFinishingThreads, {
+    reportFailure: false,
+  });
+  const [stopping, setStopping] = useState(false);
+  const notice = providerFinishingNotice(provider, name, m);
+  const restart = async () => {
+    setStopping(true);
+    const result = await stopFinishing({
+      environmentId,
+      input: { instanceId: provider.instanceId },
+    });
+    setStopping(false);
+    if (result._tag === "Success" || isAtomCommandInterrupted(result)) return;
+    const error = squashAtomCommandFailure(result);
+    toastManager.add(
+      stackedThreadToast({
+        type: "error",
+        title: gt`Could not restart ${{ provider: name }}`,
+        description: thrownErrorMessage(error, m),
+      }),
+    );
+  };
+  // Mounted while empty, so a screen reader announces the line when a save adds it.
+  return (
+    <div role="status" className="empty:hidden">
+      {notice === null ? null : (
+        <div className="flex flex-wrap items-center justify-end gap-2 px-3 py-3 sm:px-4">
+          <p className="min-w-48 flex-1 text-xs text-muted-foreground">{notice}</p>
+          {readOnly ? null : (
+            <SharedTooltipTrigger
+              render={
+                <Button
+                  size="xs"
+                  variant="outline"
+                  disabled={stopping}
+                  onClick={() => void restart()}
+                >
+                  <T>Restart now</T>
+                </Button>
+              }
+              label={gt`Stops what is still running`}
+            />
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -700,6 +769,14 @@ export function ProviderInstanceDetail({
             />
           </div>
         </div>
+        {provider ? (
+          <ProviderFinishingNotice
+            environmentId={environmentId}
+            provider={provider}
+            name={name}
+            readOnly={readOnly}
+          />
+        ) : null}
       </SettingsSection>
 
       <SettingsSection title={gt`Appearance`}>

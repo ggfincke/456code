@@ -2405,6 +2405,8 @@ it.layer(
                       reloadSecrets: () => Effect.void,
                       rebuild: (ids) => Effect.sync(() => void rebuilt.push(ids)),
                       applySecret: () => Effect.succeed([]),
+                      finishing: Stream.empty,
+                      stopFinishing: () => Effect.void,
                     }),
                   ),
                 ),

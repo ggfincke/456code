@@ -40,6 +40,12 @@ follow-ups from delegated tasks. A turn already running when the switch flips fi
 task's result still lands in its parent thread, which sees it on its next turn. Reset returns the project to the
 machine's setting. Every other provider setting stays per machine.
 
+Changing a provider's launch settings or environment variables does not stop running threads. They
+finish on the old settings, and the provider's page offers **Restart now** to stop them instead.
+Codex threads share one process, so a message sent while any of them is running also uses the old
+settings.
+Turning a provider off or removing it stops its threads right away.
+
 On mobile, open **Settings → Models & agents → New threads** for defaults. Use the filter in its header to choose connected environments
 and a project. The filter stays available in server-setting pages. With **All projects** selected,
 the server-setting pages, such as New threads (with its auto-archive controls), Source control &

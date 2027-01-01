@@ -1,7 +1,10 @@
 import { errorDisplayMessage } from "@456code/client-runtime/errors";
 import { hasManagedProgram, providerProgram } from "@456code/client-runtime/provider-install";
 import { providerVersionRow } from "@456code/client-runtime/provider-page-text";
-import { providerVersionState } from "@456code/client-runtime/provider-update";
+import {
+  providerFinishingNotice,
+  providerVersionState,
+} from "@456code/client-runtime/provider-update";
 import {
   type AtomCommandResult,
   isAtomCommandInterrupted,
@@ -110,6 +113,46 @@ export function ProviderVersionSection({
         loading={row.isUpdating}
         problem={failure === null || does.kind !== "update" ? undefined : gt`Update failed`}
         onPress={press}
+      />
+    </SettingsSection>
+  );
+}
+
+/** Shows while threads still run on the launch settings a save replaced. */
+export function ProviderFinishingSection({
+  environment,
+  provider,
+  name,
+  locked,
+}: {
+  readonly environment: Environment;
+  readonly provider: ServerProvider;
+  readonly name: string;
+  readonly locked: boolean;
+}) {
+  const gt = useGT();
+  const m = useMessages();
+  const stopFinishing = useAtomCommand(serverEnvironment.stopFinishingThreads, COMMAND_OPTIONS);
+  const { pending, error, run } = useCommandRunner(gt`The provider could not be restarted.`);
+  const notice = providerFinishingNotice(provider, name, m);
+  if (notice === null) return null;
+  return (
+    <SettingsSection footer={notice}>
+      <ListActionRow
+        icon="arrow.clockwise"
+        label={gt`Restart now`}
+        description={gt`Stops what is still running`}
+        loading={pending}
+        disabled={locked}
+        problem={error ?? undefined}
+        onPress={() =>
+          void run(() =>
+            stopFinishing({
+              environmentId: environment.environmentId,
+              input: { instanceId: provider.instanceId },
+            }),
+          )
+        }
       />
     </SettingsSection>
   );

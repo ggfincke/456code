@@ -26,6 +26,7 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   "cartographer.source": AuthOrchestrationReadScope,
   "cartographer.dependencies": AuthOrchestrationReadScope,
   [WS_METHODS.providerAuthRemoveMethod]: AuthProvidersManageScope,
+  [WS_METHODS.providerStopFinishingThreads]: AuthProvidersManageScope,
   // An MCP sign-in stores a credential for the agent, as an account sign-in does.
   [WS_METHODS.providerMcpSignInStart]: AuthProvidersManageScope,
   [WS_METHODS.mcpGatewaySignInStart]: AuthProvidersManageScope,

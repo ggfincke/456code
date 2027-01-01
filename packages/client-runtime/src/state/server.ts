@@ -1821,6 +1821,10 @@ export function createServerEnvironmentAtoms<R, E>(
         key: ({ environmentId, input }) => JSON.stringify([environmentId, input]),
       },
     }),
+    stopFinishingThreads: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:stop-finishing-threads",
+      tag: WS_METHODS.providerStopFinishingThreads,
+    }),
     refreshProviders: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:refresh-providers",
       tag: WS_METHODS.serverRefreshProviders,

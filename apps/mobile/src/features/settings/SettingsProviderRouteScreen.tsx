@@ -73,7 +73,11 @@ import { ProviderSecretSheet, ProviderVariableSheet } from "./ProviderSecretShee
 import { useSettingsEnvironmentFilter, type SettingsTarget } from "./settings-environment-filter";
 import { leaveSettingsPage, pushSettingsPage } from "./settings-navigation";
 import { ProviderAccount } from "./ProviderAccount";
-import { ProviderProgramSection, ProviderVersionSection } from "./ProviderProgram";
+import {
+  ProviderFinishingSection,
+  ProviderProgramSection,
+  ProviderVersionSection,
+} from "./ProviderProgram";
 import { ProviderUsageAccess } from "./ProviderUsageAccess";
 import { useProviderInstanceEditor } from "./useProviderInstanceEditor";
 
@@ -515,6 +519,14 @@ function ProviderDetail(props: {
           disabled={disabled}
           onOpenVariable={(variable) => setSheet({ kind: "variable", name: variable })}
         />
+        {provider ? (
+          <ProviderFinishingSection
+            environment={environment}
+            provider={provider}
+            name={name}
+            locked={locked}
+          />
+        ) : null}
         <View onLayout={({ nativeEvent }) => placeSection("accentColor", nativeEvent.layout.y)}>
           <SettingsSection
             title={gt`Appearance`}

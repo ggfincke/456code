@@ -417,6 +417,7 @@ interface LiveSessionEntry {
   readonly openGeneration: number;
   readonly requestIdleRelease: Deferred.Deferred<void> | undefined;
   readonly superseded: Deferred.Deferred<void> | undefined;
+  readonly reportRunningThreads: ProviderAdapter.ProviderAdapter["Service"]["reportRunningThreads"];
   readonly busyTurns: ReadonlySet<string>;
   readonly idleFiber: Fiber.Fiber<unknown, unknown> | null;
   readonly pinnedSinceMs: number | null;
@@ -1868,6 +1869,20 @@ export const layerWithOptions = (
             ),
           );
 
+      // Reads the entry again, so the last of several overlapping reports is the current count.
+      const reportRunningThreads = (entry: LiveSessionEntry) => {
+        const { reportRunningThreads: report, runtime } = entry;
+        if (report === undefined) return Effect.void;
+        return Ref.get(sessions).pipe(
+          Effect.flatMap((current) => {
+            const latest = current.get(sessionKey(runtime.providerSessionId));
+            const busyTurns = latest?.runtime === runtime ? [...latest.busyTurns] : [];
+            const threads = new Set(busyTurns.map((key) => key.slice(0, key.lastIndexOf("#"))));
+            return report(runtime.providerSessionId, threads.size);
+          }),
+        );
+      };
+
       // A request the event pump is persisting for this runtime lands before
       // the cutoff, and once the entry is gone the pump persists no more for
       // it.
@@ -1925,6 +1940,7 @@ export const layerWithOptions = (
             candidate.requestEventPermit.withPermits(1),
           );
           if (outcome === "changed") return yield* removeLiveEntry(input);
+          yield* reportRunningThreads(candidate);
           return [
             outcome === "removed" ? Option.some(candidate) : Option.none<LiveSessionEntry>(),
             releasedAt,
@@ -2543,9 +2559,10 @@ export const layerWithOptions = (
                 idleFiber: null,
                 pinnedSinceMs: null,
               });
-              return [{ idleFiber: entry.idleFiber }, updated] as const;
+              return [entry, updated] as const;
             });
             if (marked === undefined) return false;
+            yield* reportRunningThreads(marked);
             yield* cancelIdleFiber(marked.idleFiber);
             return true;
           }),
@@ -2564,7 +2581,7 @@ export const layerWithOptions = (
             const matched = yield* Ref.modify(sessions, (current) => {
               const entry = current.get(key);
               if (entry === undefined || entry.runtime !== runtime) {
-                return [false, current] as const;
+                return [undefined, current] as const;
               }
               const busyTurns = new Set(entry.busyTurns);
               busyTurns.delete(busyTurnKey(providerThreadId, runOrdinal));
@@ -2573,9 +2590,10 @@ export const layerWithOptions = (
                 ...entry,
                 busyTurns,
               });
-              return [true, updated] as const;
+              return [entry, updated] as const;
             });
-            if (!matched) return;
+            if (matched === undefined) return;
+            yield* reportRunningThreads(matched);
             yield* scheduleIdleReleaseInternal(providerSessionId);
             yield* scheduleThreadUnload(providerSessionId, providerThreadId);
           }),
@@ -4271,6 +4289,7 @@ export const layerWithOptions = (
                 openGeneration: yield* Ref.updateAndGet(openGenerations, (last) => last + 1),
                 requestIdleRelease,
                 superseded,
+                reportRunningThreads: adapter.reportRunningThreads,
                 busyTurns: new Set(),
                 idleFiber: null,
                 pinnedSinceMs: null,

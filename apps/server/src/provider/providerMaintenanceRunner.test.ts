@@ -247,6 +247,7 @@ function makeRegistry(
       getProviderMaintenanceCapabilitiesForInstance: (_instanceId, provider) =>
         Effect.succeed(lifecycleFor(provider)),
       setProviderMaintenanceActionState,
+      stopFinishingThreads: () => Effect.void,
       streamChanges: Stream.empty,
     };
 
