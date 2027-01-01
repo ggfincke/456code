@@ -1,5 +1,6 @@
 import * as Cause from "effect/Cause";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import { PULL_REQUEST_ACTIVITY_STALE_TIME_MS } from "@456code/client-runtime/state/pull-requests";
 import { scopedProjectKey } from "@456code/client-runtime/environment";
 import {
@@ -7,8 +8,11 @@ import {
   AuthSourceControlWriteScope,
 } from "@456code/contracts/auth";
 import { EnvironmentId, ProjectId, ThreadId } from "@456code/contracts/baseSchemas";
+import type { VcsListRefsResult } from "@456code/contracts/git";
 import type { PullRequestDetailView } from "@456code/contracts/pullRequest";
 import { SourceControlProviderKind } from "@456code/contracts/sourceControl";
+// the handoff dialog sits above its backdrop only with the app's styles.
+import "~/index.css";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 import { ToastProvider } from "~/components/ui/toast";
@@ -16,17 +20,19 @@ import { DraftId, useComposerDraftStore } from "~/composerDraftStore";
 import { readPendingWorkspaceDefault } from "~/lib/draftWorkspaceDefaults";
 import { act, render } from "../../../test/render";
 
-const { command, executeQuery, newThread, permissions, prepareThread, reads, shown } = vi.hoisted(
-  () => ({
+const { command, executeQuery, localRefs, newThread, permissions, prepareThread, reads, shown } =
+  vi.hoisted(() => ({
     command: vi.fn(),
     executeQuery: vi.fn(),
+    localRefs: {
+      atom: null as Atom.Atom<AsyncResult.AsyncResult<VcsListRefsResult>> | null,
+    },
     newThread: vi.fn(),
     permissions: { checkout: true, operate: true },
     prepareThread: vi.fn(),
     reads: { diff: [] as unknown[] },
     shown: { detail: null as PullRequestDetailView | null },
-  }),
-);
+  }));
 
 vi.mock(import("@456code/client-runtime/state/runtime"), async (original) => ({
   ...(await original()),
@@ -83,6 +89,19 @@ vi.mock(import("~/state/pullRequests"), async (original) => {
         reads.diff.push(target);
         return actual.pullRequestEnvironment.diff(target as never);
       }) as never,
+    },
+  };
+});
+vi.mock(import("~/state/vcs"), async (original) => {
+  const actual = await original();
+  return {
+    ...actual,
+    vcsEnvironment: {
+      ...actual.vcsEnvironment,
+      listRefs: ((target: Parameters<typeof actual.vcsEnvironment.listRefs>[0]) =>
+        localRefs.atom !== null && target.input.refKind === "local"
+          ? localRefs.atom
+          : actual.vcsEnvironment.listRefs(target)) as never,
     },
   };
 });
@@ -179,6 +198,7 @@ const panel = (
 function setup() {
   permissions.checkout = true;
   permissions.operate = true;
+  localRefs.atom = null;
   reads.diff = [];
   shown.detail = detail;
   command.mockReset();
@@ -191,6 +211,13 @@ function setup() {
   );
   useComposerDraftStore.setState({ draftsByThreadKey: {} });
   useGuideRunStore.setState(useGuideRunStore.getInitialState());
+}
+
+async function confirmHandoff(name: string) {
+  const confirm = page.getByRole("button", { name, exact: true });
+  await expect.element(confirm).toBeEnabled();
+  await userEvent.click(confirm);
+  await expect.element(confirm).not.toBeInTheDocument();
 }
 
 it.each([AuthSourceControlWriteScope, AuthOrchestrationOperateScope])(
@@ -265,6 +292,15 @@ it("keeps a merge and a review on the head the reader was shown until they load 
 
 it("stops a detail-panel checkout handoff when its loading toast is dismissed", async () => {
   setup();
+  localRefs.atom = Atom.make(
+    AsyncResult.success<VcsListRefsResult>({
+      refs: [],
+      isRepo: true,
+      hasPrimaryRemote: false,
+      nextCursor: null,
+      totalCount: 0,
+    }),
+  );
   const checkoutDraftId = DraftId.make("detail-dismiss-draft");
   const checkoutThreadId = ThreadId.make("detail-dismiss-thread");
   const prepared = Promise.withResolvers<{
@@ -289,6 +325,7 @@ it("stops a detail-panel checkout handoff when its loading toast is dismissed", 
   await using screen = await render(<ToastProvider>{panel()}</ToastProvider>);
   const resolve = screen.getByRole("button", { name: "Resolve conflicts" });
   await userEvent.click(resolve);
+  await confirmHandoff("Check out and start the thread");
   const toast = page.getByRole("dialog", { name: "Preparing the pull request checkout..." });
   await expect.element(toast).toBeVisible();
   await vi.waitFor(() => {
@@ -408,6 +445,7 @@ it("surfaces activity load failure on Fix findings, refreshes expired cached act
   // First click: activity fetch fails -> error toast shown, no empty handoff written, action stays retryable.
   await openActions();
   await page.getByRole("menuitem", { name: "Fix findings in this thread" }).click();
+  await confirmHandoff("Add to the message box");
   await expect.element(page.getByText("Could not load pull request activity")).toBeVisible();
   await expect.element(page.getByText("Host rate limited")).toBeVisible();
   expect(useComposerDraftStore.getState().getComposerDraft(draftId)?.prompt ?? "").toBe("");
@@ -421,6 +459,7 @@ it("surfaces activity load failure on Fix findings, refreshes expired cached act
   const retryItem = page.getByRole("menuitem", { name: "Fix findings in this thread" });
   await expect.element(retryItem).toBeVisible();
   await retryItem.click();
+  await confirmHandoff("Add to the message box");
   await vi.waitFor(() => {
     const draft = useComposerDraftStore.getState().getComposerDraft(draftId);
     expect(draft?.prompt).toContain(detail.url);
@@ -450,6 +489,7 @@ it("surfaces activity load failure on Fix findings, refreshes expired cached act
   useComposerDraftStore.setState({ draftsByThreadKey: {} });
   await openActions();
   await page.getByRole("menuitem", { name: "Fix findings in this thread" }).click();
+  await confirmHandoff("Add to the message box");
   await vi.waitFor(() => {
     const draft = useComposerDraftStore.getState().getComposerDraft(draftId);
     expect(draft?.prompt).toContain(detail.url);

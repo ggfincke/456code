@@ -9,9 +9,10 @@ import {
   MessageId,
   RunId,
 } from "@456code/contracts/baseSchemas";
-import type {
-  OrchestrationV2ProjectedTurnItem,
-  OrchestrationV2TurnItem,
+import {
+  RUN_STOPPED_BY_USER_REASON,
+  type OrchestrationV2ProjectedTurnItem,
+  type OrchestrationV2TurnItem,
 } from "@456code/contracts/orchestrationV2";
 import { ProviderDriverKind, ProviderInstanceId } from "@456code/contracts/providerInstance";
 import type { WorktreeSetupSnapshot } from "@456code/contracts/worktreeSetup";
@@ -2136,7 +2137,7 @@ describe("v2 run and attempt history", () => {
             completedAt: null,
             updatedAt: {},
             type,
-            message: "Stopped",
+            message: RUN_STOPPED_BY_USER_REASON,
           },
         } as never,
       });

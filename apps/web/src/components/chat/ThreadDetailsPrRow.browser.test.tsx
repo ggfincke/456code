@@ -1,4 +1,8 @@
 import type { EnvironmentProject } from "@456code/client-runtime/state/shell";
+import {
+  AuthOrchestrationOperateScope,
+  AuthSourceControlWriteScope,
+} from "@456code/contracts/auth";
 import { EnvironmentId, ProjectId, ThreadId } from "@456code/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@456code/contracts/environment";
 import type { PullRequestCheck } from "@456code/contracts/pullRequest";
@@ -50,6 +54,23 @@ vi.mock(import("~/state/entities"), async (importOriginal) => ({
     ref === null ? null : { branch: null, pullRequests: state.pullRequests }) as never,
 }));
 vi.mock(import("~/state/issues"), () => ({ useLinkedIssueDetail: () => null }));
+vi.mock(import("~/state/session"), async (importOriginal) => ({
+  ...(await importOriginal()),
+  useEnvironmentScope: (_environmentId, scope) =>
+    scope === AuthOrchestrationOperateScope || scope === AuthSourceControlWriteScope,
+}));
+
+// a new object per read would look like a new answer on every render.
+const { changeBreakdown, localRefs } = vi.hoisted(() => ({
+  changeBreakdown: {
+    code: { additions: 1, deletions: 0 },
+    tests: { additions: 0, deletions: 0 },
+    mocks: { additions: 0, deletions: 0 },
+    generated: { additions: 0, deletions: 0 },
+    docs: { additions: 7, deletions: 3 },
+  },
+  localRefs: { refs: [], isRepo: true, hasPrimaryRemote: true, nextCursor: null, totalCount: 0 },
+}));
 
 const queryData = () => ({
   projectId: ProjectId.make("project"),
@@ -87,14 +108,11 @@ vi.mock(import("~/state/query"), async (importOriginal) => ({
     select(AsyncResult.success(queryData()))) as never,
   useEnvironmentQueryIsNewer: () => true,
   useEnvironmentQueryRefresh: () => ({ refresh: vi.fn(), isPending: () => false }),
-  useEnvironmentQuery: (() => ({
-    data: {
-      code: { additions: 1, deletions: 0 },
-      tests: { additions: 0, deletions: 0 },
-      mocks: { additions: 0, deletions: 0 },
-      generated: { additions: 0, deletions: 0 },
-      docs: { additions: 7, deletions: 3 },
-    },
+  useEnvironmentQuery: ((atom: { readonly label?: readonly [string, string] } | null) => ({
+    data: atom?.label?.[0]?.startsWith("environment-data:vcs:list-refs:")
+      ? localRefs
+      : changeBreakdown,
+    error: null,
     isPending: false,
   })) as never,
 }));
@@ -289,11 +307,19 @@ it("adds the failing checks to a given composer instead of opening a new thread"
     );
   });
   await clickButton(screen.container, "Fix");
+  const confirm = page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Add to the message box", exact: true });
+  await expect.element(confirm).toBeVisible();
+  expect(useComposerDraftStore.getState().getComposerDraft(threadRef)?.prompt ?? "").toBe("");
+  await confirm.click();
+  await vi.waitFor(() => {
+    expect(useComposerDraftStore.getState().getComposerDraft(threadRef)?.prompt).toContain(
+      "https://github.com/owner/repo/pull/1",
+    );
+  });
   expect(state.newThread).not.toHaveBeenCalled();
   expect(state.prepareThread).not.toHaveBeenCalled();
-  expect(useComposerDraftStore.getState().getComposerDraft(threadRef)?.prompt).toContain(
-    "https://github.com/owner/repo/pull/1",
-  );
 });
 
 const repositoryClone = {

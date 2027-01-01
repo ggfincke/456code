@@ -18,6 +18,9 @@ vi.mock("react-native", () => ({
 vi.mock("@react-navigation/native", () => ({
   useNavigation: () => ({ goBack: () => {} }),
 }));
+vi.mock("../../../components/ui/AppText", () => ({
+  AppText: ({ children }: { readonly children?: ReactNode }) => <span>{children}</span>,
+}));
 vi.mock("../../../components/ui/SheetHeader", () => ({ SheetHeader: () => null }));
 vi.mock("../../../components/ui/FitSheet", () => ({
   FitSheet: ({ children }: { children: ReactNode }) => children,
@@ -29,18 +32,44 @@ vi.mock("../../../components/ui/SheetIntro", () => ({
   },
 }));
 vi.mock("../../../state/query", () => ({
-  useEnvironmentQuery: () => ({
-    data: state.refName === null ? undefined : { refName: state.refName },
-  }),
+  useEnvironmentQuery: (
+    target: {
+      readonly kind: "status" | "listRefs";
+      readonly omitWorkingTreeFiles?: boolean;
+    } | null,
+  ) =>
+    target?.kind === "status" && state.refName !== null
+      ? {
+          data: {
+            isRepo: true,
+            isDefaultRef: true,
+            hasPrimaryRemote: true,
+            refName: state.refName,
+            behindCount: 0,
+            workingTree:
+              target.omitWorkingTreeFiles === false
+                ? { files: [{ path: "changed.ts", insertions: 1, deletions: 0 }] }
+                : { files: [], filesOmitted: true },
+          },
+          error: null,
+          isPending: false,
+        }
+      : { data: null, error: null, isPending: false },
 }));
 vi.mock("../../../state/use-thread-selection", () => ({
   useThreadSelection: () => ({
-    selectedThread: { environmentId: "environment" },
+    selectedThread: { id: "thread", environmentId: "environment" },
     selectedThreadProject: null,
   }),
 }));
 vi.mock("../../../state/use-selected-thread-worktree", () => ({
   useSelectedThreadWorktree: () => ({ selectedThreadCwd: "/repo" }),
+}));
+vi.mock("../../../state/use-selected-thread-git-state", () => ({
+  useSelectedThreadGitState: () => ({
+    gitOperationLabel: null,
+    selectedThreadBranches: [],
+  }),
 }));
 vi.mock("../../../state/use-selected-thread-git-actions", () => ({
   useSelectedThreadGitActions: () => ({
@@ -57,13 +86,30 @@ vi.mock("../../../state/use-selected-thread-git-actions", () => ({
     },
   }),
 }));
-vi.mock("../../../state/vcs", () => ({ vcsEnvironment: { status: () => null } }));
+vi.mock("../../../state/vcs", () => ({
+  vcsEnvironment: {
+    status: (target: { readonly input?: { readonly omitWorkingTreeFiles?: boolean } }) => ({
+      kind: "status" as const,
+      omitWorkingTreeFiles: target.input?.omitWorkingTreeFiles,
+    }),
+    listRefs: () => ({ kind: "listRefs" as const }),
+  },
+}));
 vi.mock("../thread-inspector-navigation", () => ({ useReturnToThread: () => () => {} }));
 vi.mock("./gitSheetComponents", () => ({
   SheetActionButton: (props: ActionProps) => {
     state.actions.push(props);
     return null;
   },
+}));
+vi.mock("./GitPublishFiles", () => ({
+  GitPublishFiles: () => null,
+  useGitBranchFiles: () => ({
+    pending: false,
+    error: null,
+    title: "",
+    files: null,
+  }),
 }));
 
 import { GitConfirmSheet } from "./GitConfirmSheet";
@@ -94,22 +140,36 @@ function setup(refName: string | null, params: Record<string, string>) {
 }
 
 it("describes the action it runs on the branch that is checked out", async () => {
-  using screen = setup("main", {
+  const params = {
     confirmAction: "commit_push",
     branchName: "docs",
     includesCommit: "false",
     commitMessage: "from the route",
     filePaths: "a.ts,b.ts",
-  });
-  expect(state.intro).toMatchObject({
-    title: "Commit & push to default branch?",
-    description: expect.stringContaining('commit and push changes on "main"'),
-  });
-  expect(screen.continueButton.label).toBe("Commit & push to main");
-  await act(async () => screen.continueButton.onPress());
-  await act(async () => screen.featureBranchButton.onPress());
-  expect(state.ran).toEqual([
-    { action: "commit_push", expectedBranch: "main" },
-    { action: "commit_push", featureBranch: true },
-  ]);
+  };
+  {
+    using screen = setup("main", params);
+    expect(state.intro).toMatchObject({
+      title: "Commit & push to default branch?",
+      description: expect.stringContaining('commit and push changes on "main"'),
+    });
+    expect(screen.continueButton.label).toBe("Commit & push to main");
+    await act(async () => screen.continueButton.onPress());
+    await act(async () => screen.featureBranchButton.onPress());
+    expect(state.ran).toEqual([
+      { action: "commit_push", expectedBranch: "main", filePaths: ["changed.ts"] },
+    ]);
+  }
+  {
+    using screen = setup("main", params);
+    await act(async () => screen.featureBranchButton.onPress());
+    expect(state.ran).toEqual([
+      {
+        action: "commit_push",
+        expectedBranch: "main",
+        featureBranch: true,
+        filePaths: ["changed.ts"],
+      },
+    ]);
+  }
 });

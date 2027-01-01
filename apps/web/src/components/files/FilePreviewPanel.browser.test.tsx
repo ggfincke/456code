@@ -217,6 +217,7 @@ vi.mock(import("./projectFilesQueryState"), async (original) => ({
 }));
 
 import { __resetClientSettingsPersistenceForTests } from "~/hooks/useSettings";
+import { useAnnotationDraftStore } from "~/components/diffs/annotationDrafts";
 import { useComposerDraftStore } from "~/composerDraftStore";
 import { buildFileReviewComment } from "~/reviewCommentContext";
 import { shouldTypeToFocusComposer } from "~/components/chat/composerFocusRedirect";
@@ -229,6 +230,7 @@ function setup() {
   const previous = keys.map((key) => localStorage.getItem(key));
   localStorage.setItem(keys[0]!, "false");
   localStorage.setItem(keys[1]!, "true");
+  useAnnotationDraftStore.setState({ drafts: {}, texts: {} });
   state.file = null;
   state.readError = null;
   state.fileRefresh.mockReset();
@@ -1550,7 +1552,7 @@ describe("source file highlight quoting", () => {
       });
       await userEvent.click(lineTwo);
       await screen.getByRole("textbox", { name: "Comment on lines L2" }).fill("Rename this");
-      await userEvent.click(screen.getByRole("button", { name: "Comment", exact: true }));
+      await userEvent.click(screen.getByRole("button", { name: "Add to message", exact: true }));
 
       // The composer is empty from sending until the send fails; the file changes meanwhile.
       const sent = await vi.waitFor(() => {
@@ -1661,9 +1663,9 @@ it("saves every file selected in the explorer and carries on past one that fails
     saved.push(this.download);
   });
 
-  await expect.element(screen.getByRole("button", { name: "Save file" })).toBeVisible();
+  await expect.element(screen.getByRole("button", { name: "Download file" })).toBeVisible();
   await userEvent.click(screen.getByRole("button", { name: "Select three files" }));
-  const save = screen.getByRole("button", { name: "Save 3 files" });
+  const save = screen.getByRole("button", { name: "Download 3 files" });
   await userEvent.dblClick(save);
   await vi.waitFor(() => expect(saved).toContain("c.txt"));
   await expect.element(save).not.toHaveAttribute("aria-disabled");

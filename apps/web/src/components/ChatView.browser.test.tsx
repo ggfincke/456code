@@ -1255,11 +1255,11 @@ it("opening the right panel keeps the chat on screen", async () => {
   await using _app = await openApp(`/${ENVIRONMENT_ID}/${thread.id}`);
   await expect.element(page.getByTestId("composer-editor")).toBeVisible();
 
-  act(() => useRightPanelStore.getState().open(scopeThreadRef(ENVIRONMENT_ID, thread.id), "diff"));
+  act(() => useRightPanelStore.getState().open(scopeThreadRef(ENVIRONMENT_ID, thread.id), "files"));
 
   // The chat once rendered forever here, and the app's error screen replaced both.
   await vi.waitFor(() =>
-    expect(document.querySelector("[data-active-tab='true']")).toHaveTextContent("Diff"),
+    expect(document.querySelector("[data-active-tab='true']")).toHaveTextContent("Files"),
   );
   await expect.element(page.getByTestId("composer-editor")).toBeVisible();
 });
