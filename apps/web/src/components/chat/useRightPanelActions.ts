@@ -25,6 +25,7 @@ import {
 } from "@456code/client-runtime/state/runtime";
 import { useDiffPanelStore } from "../../diffPanelStore";
 import {
+  selectPreviousRightPanelSurface,
   selectSelectedRightPanelSurface,
   selectThreadRightPanelState,
   type FileTabMode,
@@ -307,6 +308,22 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
       useRightPanelStore.getState().open(activeThreadRef, "details");
   };
   const addDetailsSurfaceStable = useStableCallback(addDetailsSurface);
+  const returnToPreviousOrClosePanel = () => {
+    if (!activeThreadRef) return;
+    const previous = selectPreviousRightPanelSurface(
+      useRightPanelStore.getState(),
+      activeThreadRef,
+      { conversations: view !== window, details: placement === "popup" },
+    );
+    if (previous) {
+      activateRightPanelSurface(previous);
+      return;
+    }
+    const focused = view.document.activeElement?.closest('[data-workspace-area="panel"]');
+    closePreviewPanel();
+    if (focused) requestWorkspaceContentFocus(view.document);
+  };
+  const returnToPreviousOrClosePanelStable = useStableCallback(returnToPreviousOrClosePanel);
   const toggleThreadPanel = () => {
     if (!activeThreadRef || embedded) return;
     const store = useRightPanelStore.getState();
@@ -315,9 +332,7 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
       return;
     }
     if (activeRightPanelSurface?.kind !== "details") return addDetailsSurface();
-    const focused = view.document.activeElement?.closest('[data-workspace-area="panel"]');
-    store.close(activeThreadRef);
-    if (focused) requestWorkspaceContentFocus(view.document);
+    returnToPreviousOrClosePanel();
   };
   const toggleThreadPanelStable = useStableCallback(toggleThreadPanel);
   const toggleRightPanelMaximized = () => {
@@ -412,6 +427,7 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
     openChangedFileStable,
     openChangesFromThreadPanelStable,
     openFileSurfaceStable,
+    returnToPreviousOrClosePanelStable,
     togglePreviewPanelStable,
     toggleRightPanelMaximizedStable,
     toggleRightPanelStable,

@@ -140,7 +140,7 @@ const ARCHITECTURE_CANVAS_MIN_HEIGHT = 540;
 const ARCHITECTURE_CAMERA_MIN_SCALE = 0.12;
 const ARCHITECTURE_CAMERA_MAX_SCALE = 1.6;
 const ARCHITECTURE_CAMERA_FIT_MAX_SCALE = 1;
-const ARCHITECTURE_CAMERA_READABLE_MIN_SCALE = 0.75;
+const ARCHITECTURE_CAMERA_READABLE_MIN_SCALE = 1;
 const ARCHITECTURE_CAMERA_MARGIN = 40;
 const ARCHITECTURE_CAMERA_ZOOM_STEP = 0.1;
 const ARCHITECTURE_MINIMAP_WIDTH = 168;
@@ -1077,11 +1077,11 @@ export function ArchitectureGraphCanvas(props: ArchitectureGraphCanvasProps) {
             >
               <span className="flex min-w-0 items-center justify-between gap-3">
                 <span className="truncate text-[13px] font-semibold">{point.node.label}</span>
-                <span className="shrink-0 rounded-full border border-[var(--architecture-node-edge)] bg-[var(--architecture-page)]/40 px-1.5 py-0.5 font-mono text-[9px] tabular-nums text-[var(--architecture-text-secondary)]">
+                <span className="shrink-0 rounded-full border border-[var(--architecture-node-edge)] bg-[var(--architecture-page)]/40 px-1.5 py-0.5 font-mono text-3xs tabular-nums text-[var(--architecture-text-secondary)]">
                   {point.node.badgeLabel}
                 </span>
               </span>
-              <span className="mt-1 line-clamp-2 min-h-7 text-[10.5px] leading-[1.35] text-[var(--architecture-text-muted)]">
+              <span className="mt-1 line-clamp-2 min-h-7 text-2xs text-[var(--architecture-text-muted)]">
                 {point.node.description}
               </span>
               <span className="mt-auto flex items-center gap-2 font-mono text-[9px] tabular-nums text-[var(--architecture-text-faint)]">

@@ -4,6 +4,7 @@ import {
   useState,
   type ComponentProps,
   type MouseEvent,
+  type PointerEvent,
   type Ref,
   type SyntheticEvent,
 } from "react";
@@ -42,6 +43,7 @@ function onMouseButtonsReleased(target: HTMLElement, onRelease: () => void): () 
 }
 
 type MinimapControl = "rail" | "previous" | "next";
+const BOX_DRAG_THRESHOLD_PX = 4;
 
 export interface TimelineMinimapHandle {
   setCurrentIndex(index: number | null): void;
@@ -59,8 +61,12 @@ export function TimelineMinimap({
   marks,
   rowCount,
   sinceRowIndex = null,
+  hasOlderHistory = false,
+  loadingOlderHistory = false,
   resolvePreview,
   onSelect,
+  onPrevious,
+  onScrub,
 }: {
   ref: Ref<TimelineMinimapHandle>;
   scrollNode: HTMLElement;
@@ -71,9 +77,14 @@ export function TimelineMinimap({
   marks: ReadonlyArray<ThreadMapMark>;
   rowCount: number;
   sinceRowIndex?: number | null;
+  hasOlderHistory?: boolean;
+  loadingOlderHistory?: boolean;
   /** Read once per highlighted mark, so previews cost nothing until one shows. */
   resolvePreview: (mark: ThreadMapMark) => ThreadMapPreview;
   onSelect: (mark: ThreadMapMark) => void;
+  onPrevious?: () => void;
+  /** Runs once when a box drag starts moving the thread. */
+  onScrub?: () => void;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -85,13 +96,36 @@ export function TimelineMinimap({
   const [currentIndex, setCurrentIndex] = useState<number | null>(null);
   const [atEnd, setAtEnd] = useState(false);
 
+  const dragRef = useRef<{
+    readonly pointerId: number;
+    readonly startY: number;
+    readonly grabOffsetY: number;
+    readonly boxHeight: number;
+    active: boolean;
+    lastY: number;
+  } | null>(null);
+  const dragFrameRef = useRef<number | null>(null);
+  const suppressClickRef = useRef(false);
+  const [dragging, setDragging] = useState(false);
+  const [overBox, setOverBox] = useState(false);
+  const cancelDragFrame = () => {
+    if (dragFrameRef.current === null) return;
+    const view = scrollNode.ownerDocument.defaultView ?? window;
+    view.cancelAnimationFrame(dragFrameRef.current);
+    dragFrameRef.current = null;
+  };
+
   const [railHeight, setRailHeight] = useState(0);
   const railRef = (node: HTMLDivElement | null) => {
     if (!node) return;
     setRailHeight(node.getBoundingClientRect().height);
-    return observeResize(node, ([entry]) => {
+    const stopResize = observeResize(node, ([entry]) => {
       if (entry) setRailHeight(entry.contentRect.height);
     });
+    return () => {
+      stopResize();
+      cancelDragFrame();
+    };
   };
 
   const boxRef = useRef<HTMLSpanElement | null>(null);
@@ -134,6 +168,7 @@ export function TimelineMinimap({
   const userMarks = marks.filter((mark) => mark.kind === "user");
   const currentMark = currentIndex === null ? null : (userMarks[currentIndex] ?? null);
   const previousMark = currentIndex === null ? null : (userMarks[currentIndex - 1] ?? null);
+  const canStepPrevious = previousMark !== null || (hasOlderHistory && !loadingOlderHistory);
   const nextMark = currentIndex === null || atEnd ? null : (userMarks[currentIndex + 1] ?? null);
   // A mark keeps its highlight when rows above it load, and loses it when its row goes away.
   const activeMark = active === null ? null : marks.find(({ id }) => id === active.mark.id);
@@ -144,7 +179,7 @@ export function TimelineMinimap({
   };
   // A focused button that becomes disabled loses focus without a blur event.
   if (
-    (focus?.control === "previous" && previousMark === null) ||
+    (focus?.control === "previous" && !canStepPrevious) ||
     (focus?.control === "next" && nextMark === null)
   ) {
     setFocus(null);
@@ -202,6 +237,24 @@ export function TimelineMinimap({
     width,
   };
 
+  const isClientYInBox = (clientY: number) => {
+    const box = boxRef.current;
+    if (!box || visibleRowsRef.current === null) return false;
+    const rect = box.getBoundingClientRect();
+    return rect.height > 0 && clientY >= rect.top && clientY <= rect.bottom;
+  };
+  const endBoxDrag = (event: PointerEvent<HTMLButtonElement>, suppressClick: boolean) => {
+    const drag = dragRef.current;
+    if (drag === null || drag.pointerId !== event.pointerId) return;
+    cancelDragFrame();
+    if (drag.active && suppressClick) suppressClickRef.current = true;
+    dragRef.current = null;
+    if (drag.active) setDragging(false);
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+  };
+
   const railControl = trackControl("rail");
   const hitArea = (
     <div
@@ -238,27 +291,39 @@ export function TimelineMinimap({
         >
           <TimelineMinimapNavigationButton
             direction="previous"
-            disabled={previousMark === null}
+            disabled={!canStepPrevious}
+            loading={loadingOlderHistory && previousMark === null}
             controlProps={trackControl("previous")}
             interactive={!passThrough}
             onClick={() => {
-              if (previousMark) onSelect(previousMark);
+              if (onPrevious) onPrevious();
+              else if (previousMark) onSelect(previousMark);
             }}
           />
           <button
             aria-label={activeLabel}
-            className="absolute inset-y-0 left-0 w-full cursor-pointer bg-transparent before:absolute before:inset-x-0 before:-inset-y-1 before:content-[''] focus-visible:outline-none"
+            className={cn(
+              "absolute inset-y-0 left-0 w-full bg-transparent before:absolute before:inset-x-0 before:-inset-y-1 before:content-[''] focus-visible:outline-none",
+              dragging ? "cursor-grabbing" : overBox ? "cursor-grab" : "cursor-pointer",
+            )}
             onBlur={() => {
               railControl.onBlur();
               setActive(null);
             }}
             onClick={(event) => {
+              if (suppressClickRef.current) {
+                suppressClickRef.current = false;
+                return;
+              }
               const withoutPointer = event.detail === 0;
               const mark = withoutPointer
                 ? (shown?.mark ?? currentMark ?? marks[0])
                 : markAtPointer(event);
               if (mark) onSelect(mark);
-              if (!withoutPointer) event.currentTarget.blur();
+              if (!withoutPointer) {
+                setActive(null);
+                event.currentTarget.blur();
+              }
             }}
             onFocus={(event) => {
               railControl.onFocus(event);
@@ -287,16 +352,64 @@ export function TimelineMinimap({
                 activate(marks.at(-1));
               }
             }}
+            onLostPointerCapture={(event) => endBoxDrag(event, false)}
             onMouseEnter={railControl.onMouseEnter}
             onMouseLeave={() => {
               railControl.onMouseLeave();
+              setOverBox(false);
               setActive(null);
             }}
             onMouseMove={(event) => {
+              if (dragRef.current?.active) return;
               if (event.buttons !== 0 && !pressedOnStripRef.current) return;
+              setOverBox(isClientYInBox(event.clientY));
               activate(markAtPointer(event));
             }}
             onMouseDown={(event) => event.preventDefault()}
+            onPointerCancel={(event) => endBoxDrag(event, false)}
+            onPointerDown={(event) => {
+              suppressClickRef.current = false;
+              if (event.button !== 0 || !isClientYInBox(event.clientY)) return;
+              const box = boxRef.current;
+              if (!box) return;
+              const boxRect = box.getBoundingClientRect();
+              dragRef.current = {
+                pointerId: event.pointerId,
+                startY: event.clientY,
+                grabOffsetY: event.clientY - boxRect.top,
+                boxHeight: boxRect.height,
+                active: false,
+                lastY: event.clientY,
+              };
+              event.currentTarget.setPointerCapture(event.pointerId);
+            }}
+            onPointerMove={(event) => {
+              const drag = dragRef.current;
+              if (drag === null || drag.pointerId !== event.pointerId) return;
+              drag.lastY = event.clientY;
+              if (!drag.active) {
+                if (Math.abs(event.clientY - drag.startY) < BOX_DRAG_THRESHOLD_PX) return;
+                drag.active = true;
+                onScrub?.();
+                setDragging(true);
+                setActive(null);
+              }
+              if (dragFrameRef.current !== null) return;
+              const target = event.currentTarget;
+              const view = scrollNode.ownerDocument.defaultView ?? window;
+              dragFrameRef.current = view.requestAnimationFrame(() => {
+                dragFrameRef.current = null;
+                const current = dragRef.current;
+                if (!current?.active) return;
+                const railRect = target.getBoundingClientRect();
+                const maxBoxTop = Math.max(0, railRect.height - current.boxHeight);
+                const boxTop = current.lastY - railRect.top - current.grabOffsetY;
+                const fraction = maxBoxTop > 0 ? Math.max(0, Math.min(1, boxTop / maxBoxTop)) : 0;
+                const maxScrollTop = Math.max(0, scrollNode.scrollHeight - scrollNode.clientHeight);
+                scrollNode.scrollTop = fraction * maxScrollTop;
+              });
+            }}
+            onPointerUp={(event) => endBoxDrag(event, true)}
             type="button"
           />
           <TimelineMinimapNavigationButton
@@ -325,18 +438,45 @@ export function TimelineMinimap({
       )}
       {/* Everything visible is painted outside the scroller, or macOS scroll bounce drags it with the messages. */}
       <div
-        className="pointer-events-none absolute right-[calc(var(--chat-lane-inset-end,0px)+6px)] z-40 border-l border-border/60 select-none"
+        className="pointer-events-none absolute right-[calc(var(--chat-lane-inset-end,0px)+6px)] z-40 select-none"
         style={areaStyle}
       >
-        <div className="absolute inset-x-0 top-0" style={{ height: threadMapHeight(rowCount) }}>
+        <div
+          className="absolute inset-x-0 top-0 border-l border-border/60"
+          style={{ height: threadMapHeight(rowCount) }}
+        >
           {focus?.control === "rail" && focus.visible ? (
             <span className="absolute inset-0 ring-2 ring-inset ring-ring/70" />
+          ) : null}
+          {hasOlderHistory ? (
+            <span
+              aria-hidden="true"
+              data-thread-map-older-history=""
+              className={cn(
+                "absolute bottom-[calc(100%+4px)] left-1/2 -translate-x-1/2 text-muted-foreground/75 transition-opacity duration-150",
+                hoveredControl === "previous" || focus?.control === "previous"
+                  ? "opacity-0"
+                  : loadingOlderHistory
+                    ? "opacity-40"
+                    : "opacity-100",
+              )}
+            >
+              <svg viewBox="0 0 8 10" className="h-2.5 w-2" fill="none">
+                <path
+                  d="M1.5 5 4 2.5 6.5 5M1.5 8.5 4 6 6.5 8.5"
+                  stroke="currentColor"
+                  strokeWidth="1.25"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </span>
           ) : null}
           {(["previous", "next"] as const).map((direction) => (
             <TimelineMinimapNavigationIcon
               key={direction}
               direction={direction}
-              disabled={(direction === "previous" ? previousMark : nextMark) === null}
+              disabled={direction === "previous" ? !canStepPrevious : nextMark === null}
               hovered={hoveredControl === direction}
               focused={focus?.control === direction}
               focusVisible={focus?.control === direction && focus.visible}
@@ -348,6 +488,7 @@ export function TimelineMinimap({
             rowCount={rowCount}
             sinceRowIndex={sinceRowIndex}
             active={shown}
+            dragging={dragging}
           />
         </div>
       </div>
@@ -364,12 +505,14 @@ const NAVIGATION_PLACEMENT = {
 function TimelineMinimapNavigationButton({
   direction,
   disabled,
+  loading = false,
   interactive,
   controlProps,
   onClick,
 }: {
   direction: "previous" | "next";
   disabled: boolean;
+  loading?: boolean;
   interactive: boolean;
   controlProps: ComponentProps<"span">;
   onClick: () => void;
@@ -377,6 +520,7 @@ function TimelineMinimapNavigationButton({
   const gt = useGT();
   const previous = direction === "previous";
   const label = previous ? gt`Previous turn` : gt`Next turn`;
+  const tooltip = loading ? gt`Loading older turns…` : label;
 
   return (
     <Tooltip>
@@ -393,6 +537,7 @@ function TimelineMinimapNavigationButton({
         }
       >
         <Button
+          aria-busy={loading || undefined}
           aria-label={label}
           disabled={disabled}
           onClick={onClick}
@@ -401,7 +546,7 @@ function TimelineMinimapNavigationButton({
           variant="ghost-muted"
         />
       </TooltipTrigger>
-      <TooltipPopup side={previous ? "top" : "bottom"}>{label}</TooltipPopup>
+      <TooltipPopup side={previous ? "top" : "bottom"}>{tooltip}</TooltipPopup>
     </Tooltip>
   );
 }

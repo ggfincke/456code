@@ -13,7 +13,7 @@ import {
 import { resolveThreadListSection } from "@456code/client-runtime/state/thread-list";
 import { useAtomValue } from "@effect/atom-react";
 import * as Atom from "effect/reactivity/Atom";
-import { useLayoutEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useState, useSyncExternalStore } from "react";
 import { create } from "zustand";
 
 import {
@@ -335,6 +335,25 @@ export function usePublishNeedsYou(threads: readonly EnvironmentThreadShell[]) {
     useShownNeedsYouStore.setState({ threads });
     return () => useShownNeedsYouStore.setState({ threads: null });
   }, [threads]);
+}
+
+const useNeedsYouRevealStore = create<{ readonly pending: boolean }>()(() => ({ pending: false }));
+
+/** Asks the sidebar view on screen, or the next one to mount, to bring Needs you into view. */
+export function requestNeedsYouReveal() {
+  useNeedsYouRevealStore.setState({ pending: true });
+}
+
+/** Each sidebar view answers the request once, by expanding & scrolling to its Needs you. */
+export function useNeedsYouReveal(reveal: () => void) {
+  const pending = useNeedsYouRevealStore((state) => state.pending);
+  const onReveal = useEffectEvent(reveal);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- scrolls the list for a request that can arrive before this view mounts, as when a phone's sheet opens
+  useEffect(() => {
+    if (!pending) return;
+    useNeedsYouRevealStore.setState({ pending: false });
+    onReveal();
+  }, [pending]);
 }
 
 const NO_THREADS: readonly EnvironmentThreadShell[] = [];

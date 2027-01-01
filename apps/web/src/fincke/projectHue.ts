@@ -9,6 +9,6 @@ export function projectHueStyle(
 ): CSSProperties | undefined {
   if (!project || project.isScratch) return undefined;
   return {
-    "--project-hue": `var(--fincke-${finckeFolderTint(project.id).token})`,
+    "--project-hue": `var(--hue-${finckeFolderTint(project.id).token})`,
   } as CSSProperties;
 }

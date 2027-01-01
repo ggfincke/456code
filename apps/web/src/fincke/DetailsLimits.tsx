@@ -33,7 +33,7 @@ import {
   privateLabel,
   sameLimitInputs,
 } from "./details-limits.logic";
-import { tightestWindow } from "./providerLimits";
+import { limitBarColor, tightestWindow } from "./providerLimits";
 
 const connectedLimitsAtom = Atom.map(
   environmentPresentations.presentationsWithProvidersAtom,
@@ -237,11 +237,11 @@ function AccountLimits({
             className="h-1 overflow-hidden rounded-full bg-muted-foreground/20 forced-colors:outline"
           >
             <span
-              className={cn(
-                "block h-full rounded-full forced-colors:bg-[Highlight]",
-                tone === "error" ? "bg-error" : tone === "warning" ? "bg-warning" : "bg-success",
-              )}
-              style={{ width: `${displayed}%` }}
+              className="block h-full rounded-full forced-colors:bg-[Highlight]"
+              style={{
+                width: `${displayed}%`,
+                backgroundColor: limitBarColor(tone === "error" ? "critical" : tone),
+              }}
             />
           </span>
         </Link>

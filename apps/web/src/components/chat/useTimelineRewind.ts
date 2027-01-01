@@ -36,7 +36,10 @@ interface TimelineRewindInput {
   readonly routeThreadRef: ScopedThreadRef;
   readonly routeThreadKey: string;
   readonly currentRouteThreadKeyRef: { readonly current: string | null };
-  readonly serverProjection: Pick<ThreadStructure, "checkpoints" | "checkpointScopes"> | null;
+  readonly serverProjection: Pick<
+    ThreadStructure,
+    "checkpoints" | "checkpointScopes" | "runs"
+  > | null;
   readonly activeThread: EnvironmentThreadShell | undefined;
   readonly timelineMessages: ReadonlyArray<ChatMessage>;
   readonly phase: SessionPhase;
@@ -93,7 +96,7 @@ export function useTimelineRewind(input: TimelineRewindInput) {
   const onRevertToTurnCount = async (
     turnCount: number,
     messageId: MessageId,
-    restoreFiles?: boolean,
+    confirmed?: { readonly restoreFiles: boolean; readonly laterTurnCount: number },
   ) => {
     const localApi = readLocalApi();
     if (
@@ -133,8 +136,19 @@ export function useTimelineRewind(input: TimelineRewindInput) {
       );
       return;
     }
-    if (restoreFiles === undefined) {
-      openRevertConfirm(routeThreadKey, { turnCount, messageId });
+    const removedRunCount =
+      serverProjection?.runs.filter(
+        (run) => run.status !== "queued" && run.status !== "rolled_back" && run.ordinal > turnCount,
+      ).length ?? 0;
+    const laterTurnCount = Math.max(0, removedRunCount - 1);
+    // Another client can add a turn while the question is open, so a changed count asks again.
+    if (confirmed?.laterTurnCount !== laterTurnCount) {
+      openRevertConfirm(routeThreadKey, {
+        turnCount,
+        messageId,
+        messageText: message.text,
+        laterTurnCount,
+      });
       return;
     }
 
@@ -148,7 +162,7 @@ export function useTimelineRewind(input: TimelineRewindInput) {
       routeThreadRef,
       threadId: activeThread.id,
       turnCount,
-      restoreFiles,
+      restoreFiles: confirmed.restoreFiles,
       // Keep the live checkpoint identity when command context refetches a bounded window.
       checkpoint: findRevertCheckpoint(serverProjection, turnCount),
       draftTarget: composerDraftTarget,
@@ -175,8 +189,12 @@ export function useTimelineRewind(input: TimelineRewindInput) {
     }
   };
   const onRevertToTurnCountStable = useStableCallback(onRevertToTurnCount);
-  const onConfirmRevert = (turnCount: number, messageId: MessageId, restoreFiles: boolean) => {
-    void onRevertToTurnCount(turnCount, messageId, restoreFiles);
+  const onConfirmRevert = (
+    turnCount: number,
+    messageId: MessageId,
+    confirmed: { readonly restoreFiles: boolean; readonly laterTurnCount: number },
+  ) => {
+    void onRevertToTurnCount(turnCount, messageId, confirmed);
   };
   const onConfirmRevertStable = useStableCallback(onConfirmRevert);
 

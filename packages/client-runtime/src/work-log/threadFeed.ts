@@ -2723,9 +2723,7 @@ export interface ThreadFeedDisplay {
 const NO_APPROVALS: ReadonlyArray<ThreadPendingApproval> = [];
 
 const waitingLabel = (waitingFor: WaitingFor, resolve: M) =>
-  waitingFor === "approval"
-    ? resolve(msg("Waiting for approval"))
-    : resolve(msg("Waiting for your answer"));
+  waitingFor === "approval" ? resolve(msg("Needs approval")) : resolve(msg("Needs answer"));
 
 const DEFAULT_THREAD_FEED_DISPLAY: ThreadFeedDisplay = {
   toolCallVisibility: "showAll",
@@ -3783,7 +3781,7 @@ function approvalWaitSummary(
   const command = gated ? activity.workEntry.command?.trim() : undefined;
   const program = command ? commandProgramName(command, windowsHost) : null;
   return program
-    ? resolve(msg`Awaiting approval to run ${{ program }}`)
+    ? resolve(msg`Needs approval to run ${{ program }}`)
     : waitingLabel("approval", resolve);
 }
 

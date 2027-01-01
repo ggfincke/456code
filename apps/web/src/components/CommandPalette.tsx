@@ -55,10 +55,11 @@ import type { EnvironmentId } from "@456code/contracts/baseSchemas";
 import type { ScopedProjectRef } from "@456code/contracts/environment";
 import type { FilesystemBrowseResult } from "@456code/contracts/filesystem";
 import { type DesktopWslState, PRIMARY_LOCAL_ENVIRONMENT_ID } from "@456code/contracts/ipc";
+import type { OrchestrationV2Run } from "@456code/contracts/orchestrationV2";
 import type { Project } from "@456code/contracts/project";
 import { resolveEnvironmentMachineKind } from "@456code/contracts/server";
 import { SourceControlProviderKind } from "@456code/contracts/sourceControl";
-import type { EnvironmentProject } from "@456code/client-runtime/state/shell";
+import type { EnvironmentProject, ThreadStructure } from "@456code/client-runtime/state/shell";
 import { useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 import {
   AppWindowIcon,
@@ -165,6 +166,7 @@ import {
   useProjects,
   useServerConfigs,
   useThreadHasSubagents,
+  useThreadStructureValue,
   waitForProject,
 } from "../state/entities";
 import { visibleLinkedThreads } from "@456code/client-runtime/state/threads";
@@ -312,12 +314,19 @@ import { IssueGlyph } from "~/components/issue/issuePresentation";
 import { useIssueThreadStarts } from "~/fincke/StartIssueThread";
 import { threadRecentUse } from "@456code/shared/paletteSearch";
 import { openThreadDetails } from "../fincke/details-placement";
+import {
+  crossCheckUnavailableReason,
+  crossCheckUnavailableText,
+} from "../fincke/crossCheckAvailability";
 import { toggleSidebarView } from "../fincke/sidebarView";
 import { useWorkbenchTools, type WorkbenchTool } from "../fincke/workbench-tools";
 import { threadPopoutWindow } from "../threadPopoutStore";
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";
 
 const EMPTY_BROWSE_ENTRIES: FilesystemBrowseResult["entries"] = [];
+const EMPTY_THREAD_RUNS: ReadonlyArray<OrchestrationV2Run> = [];
+const selectActiveThreadRuns = (structure: ThreadStructure | null) =>
+  structure?.runs ?? EMPTY_THREAD_RUNS;
 const ADD_PROJECT_ENTRY_GROUP = "add-project";
 const NEW_THREAD_IN_GROUP = "projects";
 const latestProjectOpen = new Map<DraftId | null, symbol>();
@@ -380,7 +389,9 @@ export function CommandPalette({ children }: { children: ReactNode }) {
             return;
           }
           if (!open && eventDetails.reason === "escape-key" && state.mode !== "command") {
-            eventDetails.cancel();
+            if (state.parentSearch) {
+              eventDetails.cancel();
+            }
             dispatchCommandPalette({ _tag: "BackToCommand" });
             return;
           }
@@ -400,6 +411,7 @@ export function CommandPalette({ children }: { children: ReactNode }) {
           {children}
         </div>
         <CommandPaletteDialog
+          canGoBack={state.parentSearch !== undefined}
           mode={state.mode}
           session={state.session}
           openIntent={state.openIntent}
@@ -419,6 +431,7 @@ function CommandPalettePopupMountMarker() {
 }
 
 function CommandPaletteDialog(props: {
+  readonly canGoBack: boolean;
   readonly mode: SearchOverlayMode;
   readonly session: number;
   readonly openIntent: CommandPaletteOpenIntent | null;
@@ -450,6 +463,22 @@ function CommandPaletteDialog(props: {
         if (restoreWorkspaceFocusFromPalette()) return false;
         const returnFocus = getCommandPaletteReturnFocus();
         if (returnFocus === false) return false;
+        // Returning a tabIndex=-1 page to Base UI makes it substitute the first tabbable child (Close), popping its tooltip.
+        if (returnFocus instanceof HTMLElement && returnFocus.matches("[data-app-modal]")) {
+          queueMicrotask(() => {
+            const active = returnFocus.ownerDocument.activeElement;
+            if (
+              returnFocus.isConnected &&
+              !returnFocus.closest("[inert]") &&
+              (!active ||
+                active === returnFocus.ownerDocument.body ||
+                active.closest("[data-command-palette]") !== null)
+            ) {
+              returnFocus.focus({ preventScroll: true });
+            }
+          });
+          return false;
+        }
         const composer = composerHandleRef?.current;
         // Behind the Settings modal the composer is inert and cannot take focus.
         if (!composer || document.querySelector("[data-app-modal]")) return returnFocus;
@@ -462,9 +491,9 @@ function CommandPaletteDialog(props: {
     >
       <CommandPalettePopupMountMarker />
       {props.mode === "files" ? (
-        <ProjectFilePicker setOpen={props.setOpen} />
+        <ProjectFilePicker canGoBack={props.canGoBack} setOpen={props.setOpen} />
       ) : props.mode === "content" ? (
-        <ProjectContentSearchDialog onOpenChange={props.setOpen} />
+        <ProjectContentSearchDialog canGoBack={props.canGoBack} onOpenChange={props.setOpen} />
       ) : (
         <OpenCommandPaletteDialog
           key={props.session}
@@ -723,10 +752,17 @@ function OpenCommandPaletteDialog(props: {
       )
     : null;
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
-  const activeThreadHasSubagents = useThreadHasSubagents(
-    activeThread ? scopeThreadRef(activeThread.environmentId, activeThread.id) : null,
+  const activeThreadRef = activeThread
+    ? scopeThreadRef(activeThread.environmentId, activeThread.id)
+    : null;
+  const activeThreadHasSubagents = useThreadHasSubagents(activeThreadRef);
+  const activeThreadRuns = useThreadStructureValue(activeThreadRef, selectActiveThreadRuns);
+  const canOperateActiveThread = useEnvironmentScope(
+    activeThread?.environmentId ?? null,
+    AuthOrchestrationOperateScope,
   );
-  const { changeThemeItem, changeAppearanceItem, themeEditorItem } = useCommandPaletteThemeItems();
+  const { changeThemeItem, changeAppearanceItem, themeEditorItem, currentThemeItemValue } =
+    useCommandPaletteThemeItems();
   const portForwardItem = useCommandPalettePortForwardItem({
     activeThread: activeThread ?? null,
     query: deferredQuery,
@@ -1900,18 +1936,32 @@ function OpenCommandPaletteDialog(props: {
     activeThread.lineage.relationshipToParent !== "subagent" &&
     activeThreadServerConfig?.environment.capabilities.crossCheck === true
   ) {
+    const crossCheckReason = crossCheckUnavailableReason({
+      canOperateThread: canOperateActiveThread,
+      isServerThread: true,
+      isSideChat: false,
+      isSubagent: false,
+      supportsCrossCheck: true,
+      worktreePath: activeThread.worktreePath ?? null,
+      runs: activeThreadRuns,
+    });
+    const crossCheckReasonText =
+      crossCheckReason === null ? null : crossCheckUnavailableText(crossCheckReason, messages);
     actionItems.push({
       kind: "action",
       value: "action:cross-check",
       searchTerms: ["cross-check", "crosscheck", "check", "verify", "review", "model", "fork"],
       title: gt`Cross-check this thread`,
+      ...(crossCheckReasonText !== null
+        ? { disabled: true, description: crossCheckReasonText }
+        : {}),
       icon: <SearchCheckIcon className={ITEM_ICON_CLASS} />,
       run: async () => {
         if (openCrossCheck()) return;
         toastManager.add({
           type: "warning",
           title: gt`Cross-check not started`,
-          description: gt`A cross-check needs a thread with a finished turn.`,
+          description: crossCheckUnavailableText("no-finished-turn", messages),
         });
       },
     });
@@ -2300,6 +2350,22 @@ function OpenCommandPaletteDialog(props: {
     });
   }
 
+  const themeSubmenuGroups =
+    deferredQuery.trim().length === 0
+      ? changeThemeItem.groups.map((group) => {
+          const index = group.items.findIndex((item) => item.value === currentThemeItemValue);
+          if (index <= 0) return group;
+          return {
+            ...group,
+            items: [
+              group.items[index]!,
+              ...group.items.slice(0, index),
+              ...group.items.slice(index + 1),
+            ],
+          };
+        })
+      : changeThemeItem.groups;
+
   const rootGroups = buildRootGroups({ actionItems, recentThreadItems }, messages);
   const sourceSelectionViewValue =
     addProjectEnvironmentId === null ? null : `sources:${addProjectEnvironmentId}`;
@@ -2327,7 +2393,7 @@ function OpenCommandPaletteDialog(props: {
             : currentView?.groups[0]?.value.startsWith(PORT_FORWARD_GROUP_PREFIX) && portForwardItem
               ? portForwardItem.groups
               : currentView?.groups[0]?.value === "themes"
-                ? changeThemeItem.groups
+                ? themeSubmenuGroups
                 : currentView?.groups[0]?.value === "appearance"
                   ? changeAppearanceItem.groups
                   : (currentView?.groups ?? rootGroups);
@@ -3191,8 +3257,10 @@ function OpenCommandPaletteDialog(props: {
         : (remoteProjectInputPlaceholder(addProjectCloneFlow, messages) ??
           getCommandPaletteInputPlaceholder(paletteMode, messages));
   const isSubmenu = paletteMode === "submenu" || paletteMode === "submenu-browse";
+  const isDirectThemeSession = !props.initialContext && props.openIntent?.kind === "change-theme";
+  const canGoBack = isSubmenu && !(isDirectThemeSession && viewStack.length <= 1);
   const handleSubmenuEscape = useStableCallback((): boolean => {
-    if (!isSubmenu) return false;
+    if (!canGoBack) return false;
     popView();
     return true;
   });
@@ -3422,7 +3490,7 @@ function OpenCommandPaletteDialog(props: {
     if (
       event.key === "Backspace" &&
       query === "" &&
-      isSubmenu &&
+      canGoBack &&
       !event.repeat &&
       !event.nativeEvent.isComposing &&
       event.keyCode !== 229
@@ -3777,7 +3845,7 @@ function OpenCommandPaletteDialog(props: {
         placeholder: inputPlaceholder,
         "aria-describedby": inputAccessory ? submitButtonId : undefined,
         ...(isBrowsing ? { dir: "ltr" } : {}),
-        ...(isSubmenu
+        ...(canGoBack
           ? {
               startAddon: (
                 <button
@@ -3816,8 +3884,8 @@ function OpenCommandPaletteDialog(props: {
       }}
       onValueChange={(nextQuery, { event }) => handleQueryChange(nextQuery, event.target)}
       pendingSelectionRef={remountSelectionRef}
-      escapeLabel={isSubmenu ? gt`Back` : undefined}
-      showBackHint={isSubmenu}
+      escapeLabel={canGoBack ? gt`Back` : undefined}
+      showBackHint={canGoBack && query === ""}
       value={query}
     >
       {newProjectPathPreview !== null ? (

@@ -52,8 +52,8 @@ export function installCommandPaletteCommands(
   const m = options.messages ?? mSource;
   const readRouteTarget = () => resolveThreadRouteTarget(router.state.matches.at(-1)?.params ?? {});
 
-  // A child search (files, contents) goes back to the palette on Escape before
-  // its own widgets or the dialog can treat the key as a close.
+  // A nested search (files, contents) returns to the palette on Escape before its own
+  // widgets or the dialog close it; a direct search closes via the same reducer action.
   const disposeEscape = registerCommands(
     {},
     {

@@ -22,10 +22,13 @@ import { BackgroundThreadContext } from "./backgroundThread";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { type PendingUserInput } from "../../session-logic";
 import {
+  normalizeSelectedOptionValues,
   resolvePendingUserInputAnswer,
   type PendingUserInputDraftAnswer,
 } from "@456code/client-runtime/state/pending-user-input";
 import { derivePendingUserInputProgress } from "../../pendingUserInput";
+import { CircleHelpFilledIcon } from "../Icons";
+import { STATUS_COLOR } from "../Sidebar.logic";
 import { Button, InlineButton } from "../ui/button";
 import { CheckboxMark } from "../ui/checkbox";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
@@ -137,6 +140,18 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
   // Keep question identity stable for its shortcut listener.
   const progress = derivePendingUserInputProgress(prompt.questions, answers, questionIndex);
   const activeQuestion = progress.activeQuestion;
+  const [lastActiveQuestionId, setLastActiveQuestionId] = useState<string | null>(
+    () => activeQuestion?.id ?? null,
+  );
+  const [leftQuestionIds, setLeftQuestionIds] = useState<ReadonlySet<string>>(() => new Set());
+  if (activeQuestion && lastActiveQuestionId !== activeQuestion.id) {
+    if (lastActiveQuestionId !== null && !leftQuestionIds.has(lastActiveQuestionId)) {
+      const next = new Set(leftQuestionIds);
+      next.add(lastActiveQuestionId);
+      setLeftQuestionIds(next);
+    }
+    setLastActiveQuestionId(activeQuestion.id);
+  }
   const customAnswerActive = progress.usingCustomAnswer;
   // Read before later hooks to preserve the question's compiler cache.
   const draftSelectedOptions = activeQuestion?.options.map(
@@ -391,19 +406,26 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
       data-pending-user-input-options={shortcutOptionCount > 0 ? shortcutOptionCount : undefined}
       onKeyDown={handleCardKeyDown}
     >
-      <ComposerBanner.Row className="px-4 pt-1.5">
+      <ComposerBanner.Row>
+        <ComposerBanner.Icon
+          className={cn("h-(--composer-banner-icon-column) self-start", STATUS_COLOR.input)}
+        >
+          <CircleHelpFilledIcon />
+        </ComposerBanner.Icon>
         <ComposerBanner.Content>
           {prompt.questions.length > 1 ? (
             <span role="list" aria-label={gt`Questions`} className="flex min-w-0 flex-wrap gap-1">
               {prompt.questions.map((question, index) => {
+                const draft = answers[question.id];
                 const answered =
-                  resolvePendingUserInputAnswer(question, answers[question.id]) !== null;
+                  resolvePendingUserInputAnswer(question, draft) !== null &&
+                  (leftQuestionIds.has(question.id) || hasExplicitQuestionAnswer(question, draft));
                 const current = index === highlightedStepIndex;
                 return (
                   <span role="listitem" key={question.id}>
                     <Button
                       size="xs"
-                      variant={current ? "secondary" : "ghost-muted"}
+                      variant={current ? "outline" : "ghost-muted"}
                       aria-current={current ? "step" : undefined}
                       aria-label={
                         answered ? gt`${{ header: question.header }}, answered` : question.header
@@ -477,7 +499,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
       {sendSkipsQuestion ? (
         <p
           role="status"
-          className="px-4 pt-0.5 pb-1 text-xs text-warning-foreground sm:ps-5.5 [&_[data-slot=inline-button]]:underline"
+          className="ps-8 pe-2 pt-0.5 pb-1 text-xs text-warning-foreground sm:ps-7 [&_[data-slot=inline-button]]:underline"
         >
           <T>Sending skips this question.</T>
           {onQueueInstead ? (
@@ -493,7 +515,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
       <CollapsiblePanel>
         {/* A new question starts at the top, not at the previous question's scroll offset. */}
         <ComposerBanner.Scroll key={activeQuestion.id}>
-          <ComposerBanner.Body className="ps-6 pe-4 pb-1 wrap-anywhere sm:ps-5.5">
+          <ComposerBanner.Body className="pe-2 pb-1 wrap-anywhere">
             <div id={questionTextId}>
               <ChatMarkdown
                 text={activeQuestion.question}
@@ -552,7 +574,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
                         ) : null}
                       </div>
                       {index < 9 ? (
-                        <span className="flex h-5 min-w-7 shrink-0 items-center justify-end sm:min-w-6">
+                        <span className="flex h-5 min-w-7 shrink-0 items-center justify-end pointer-coarse:hidden sm:min-w-6">
                           <Kbd>{`${shortcutBadgePrefix}${index + 1}`}</Kbd>
                         </span>
                       ) : null}
@@ -595,7 +617,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
                     )}
                   </span>
                   {customAnswerIndex < 9 ? (
-                    <span className="flex h-7 min-w-7 shrink-0 items-center justify-end sm:min-w-6">
+                    <span className="flex h-7 min-w-7 shrink-0 items-center justify-end pointer-coarse:hidden sm:min-w-6">
                       <Kbd>{`${shortcutBadgePrefix}${customAnswerIndex + 1}`}</Kbd>
                     </span>
                   ) : null}
@@ -604,7 +626,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
             </div>
           </ComposerBanner.Body>
         </ComposerBanner.Scroll>
-        <div className="flex flex-wrap items-center justify-end gap-2 ps-6 pe-4 pt-1.5 pb-1 sm:ps-5.5">
+        <div className="flex flex-wrap items-center justify-end gap-2 ps-8 pe-2 pt-1.5 pb-1 sm:ps-7">
           <span
             id={responseHintId}
             role="status"
@@ -691,4 +713,22 @@ function typingShortcutDigit(event: globalThis.KeyboardEvent): number {
   if (optionDigit && isMac && /^[!-/:-~]$/.test(event.key)) return Number.NaN;
   const match = /^Digit([1-9])$/.exec(event.code);
   return match ? Number(match[1]) : Number.NaN;
+}
+
+function hasExplicitQuestionAnswer(
+  question: PendingUserInput["questions"][number],
+  draft: PendingUserInputDraftAnswer | undefined,
+): boolean {
+  if (!draft) return false;
+  if (normalizeSelectedOptionValues(question, draft.selectedOptionValues).length > 0) {
+    return true;
+  }
+  if (question.allowCustomAnswer !== false) {
+    const customAnswer = draft.customAnswer ?? "";
+    if ((question.initialAnswer !== undefined ? customAnswer : customAnswer.trim()).length > 0) {
+      return true;
+    }
+    if ((draft.attachmentCount ?? 0) > 0) return true;
+  }
+  return false;
 }

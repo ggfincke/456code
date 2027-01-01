@@ -761,7 +761,7 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
   const statusLabel = asksUser
     ? m(SIDEBAR_WAIT_LABELS[kind])
     : kind === "done"
-      ? "Done"
+      ? "Finished"
       : status === "preparing"
         ? "Setting up"
         : status === "working" && thread.goal?.status === "active"
@@ -1369,7 +1369,7 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
   const projectNameClassName = cn(
     !(props.isActive || isSelected) && "text-secondary-label",
     projectHue
-      ? "[html[data-theme-id=fincke-ocean]_&]:text-(--project-hue)"
+      ? "text-(--project-hue)"
       : !(props.isActive || isSelected) &&
           "[html[data-theme-id=fincke-ocean]_&]:text-(--fincke-muted)",
   );

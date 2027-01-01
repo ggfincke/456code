@@ -59,21 +59,37 @@ export function useChatWorkbenchTools(chat: ChatWorkbenchTools): void {
     };
   };
   const needsProject = chat.hasProject ? null : gt`Available when a project is open.`;
+  const rightTerminalActive = shown?.kind === "terminal";
   const tools: readonly WorkbenchTool[] = [
     panelTool("files", ["files", "file"], needsProject, chat.openFiles),
     {
       id: "terminal",
-      active: chat.terminalOpen,
+      active: chat.terminalOpen || rightTerminalActive,
       disabledReason:
         needsProject ??
         (chat.canOperateTerminal ? null : gt`You can't use terminals on this host.`),
-      run: chat.openTerminal,
+      run: () => {
+        if (chat.terminalOpen) return chat.openTerminal();
+        if (rightTerminalActive) return chat.close();
+        if (threadRef !== null) {
+          const { surfaces } = selectThreadRightPanelState(
+            useRightPanelStore.getState().byThreadKey,
+            threadRef,
+          );
+          const existing = surfaces.findLast((surface) => surface.kind === "terminal");
+          if (existing) return chat.activate(existing);
+        }
+        chat.openTerminal();
+      },
     },
     {
       id: "browser",
       active: shown?.kind === "preview",
       disabledReason: chat.browserAvailable ? null : gt`Only available in the desktop app.`,
-      run: chat.toggleBrowser,
+      run: () => {
+        if (shown?.kind === "preview") return chat.close();
+        chat.toggleBrowser();
+      },
     },
     panelTool(
       "device",

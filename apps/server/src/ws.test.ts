@@ -1905,7 +1905,7 @@ it.effect.each([
       assert.deepEqual(snapshot.config.keybindings, omitKeybindings ? [] : initialKeybindings);
       const duringDiscovery = yield* settings.updateSettings({ defaultAutoPull: true });
       const duringAck = yield* keybindings.upsertKeybindingRule({
-        key: "mod+alt+y",
+        key: "mod+alt+k",
         command: "terminal.toggle",
       });
       yield* acknowledge;
@@ -4613,7 +4613,7 @@ it.effect(
         id: RpcMessage.RequestId("upsert-mismatched-digest"),
         tag: WS_METHODS.serverUpsertKeybinding,
         payload: {
-          key: "mod+alt+y",
+          key: "mod+alt+k",
           command: "terminal.toggle",
           replace: { key: "mod+j", command: "terminal.toggle" },
           overridesOnly: true,

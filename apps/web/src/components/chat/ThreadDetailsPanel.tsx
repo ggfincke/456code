@@ -113,12 +113,12 @@ const scratchWorkspaceRootAtomFamily = Atom.family((environmentId: EnvironmentId
   }).pipe(Atom.withLabel(`web-scratch-workspace-root:${environmentId}`)),
 );
 
-function showsChanges(props: ThreadDetailsContentProps, visible: boolean) {
-  // Until its new worktree exists, `gitCwd` is the project's checkout, whose changes it won't get.
-  const awaitsNewWorktree =
+function awaitsNewWorktree(props: ThreadDetailsContentProps) {
+  // Until its new worktree exists, `gitCwd` is the project's checkout, whose state and actions it must not use.
+  return (
     props.offersWorkspaceModes &&
-    (props.forceNewWorktree || (props.envMode === "worktree" && props.worktreePath === null));
-  return visible && !awaitsNewWorktree;
+    (props.forceNewWorktree || (props.envMode === "worktree" && props.worktreePath === null))
+  );
 }
 
 export function ThreadDetailsPanel(
@@ -130,7 +130,7 @@ export function ThreadDetailsPanel(
     const order = resolveThreadDetailsOrder(settings);
     return `${order.join()}:${THREAD_DETAILS_ITEMS.filter((item) => visible[item.id])
       .map((item) => item.id)
-      .join()}:${showsChanges(props, visible.changes)}`;
+      .join()}:${!awaitsNewWorktree(props)}`;
   });
   return (
     <ThreadDetailsCard
@@ -220,7 +220,9 @@ function ThreadDetailsContent(
     scratchWorkspaceRoot !== undefined &&
     project !== null &&
     !isScratchProject(project, scratchWorkspaceRoot);
-  const showChanges = showsChanges(props, visible.changes);
+  const awaitingNewWorktree = awaitsNewWorktree(props);
+  const showChanges = visible.changes && !awaitingNewWorktree;
+  const showGitActions = visible.gitActions && !awaitingNewWorktree;
   const branchToolbarProps = {
     showGitControls: folderIsRepo,
     environmentId: props.environmentId,
@@ -263,7 +265,7 @@ function ThreadDetailsContent(
       offersGit &&
       props.activeProjectName !== undefined &&
       (folderIsRepo || (!tracksFolders && taskFolder === null)) &&
-      (visible.gitActions || (showChanges && folderIsRepo)),
+      (showGitActions || (showChanges && folderIsRepo)),
     // Also for a project that tracks nothing: a thread can change a submodule.
     repositories: offersGit && density !== "essential" && visible.repositories,
   };
@@ -342,7 +344,7 @@ function ThreadDetailsContent(
       show.git && props.gitCwd ? (
         <GitActionsControl
           compact={density !== "full"}
-          showActions={visible.gitActions}
+          showActions={showGitActions}
           showChanges={showChanges}
           gitCwd={props.gitCwd}
           name={props.activeProjectName ?? ""}
@@ -365,7 +367,7 @@ function ThreadDetailsContent(
         reachesTracked={props.worktreePath === null ? tracksFolders : taskFolder !== null}
         onTaskFolderChange={taskFolderQuery.refresh}
         explainsEmpty={!folderIsRepo}
-        showActions={visible.gitActions}
+        showActions={showGitActions}
       />
     ) : null,
     servers:

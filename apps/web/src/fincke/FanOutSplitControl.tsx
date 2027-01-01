@@ -9,6 +9,7 @@ import { T, useGT } from "gt-react";
 import { Button } from "../components/ui/button";
 import { Toggle, ToggleGroup } from "../components/ui/toggle-group";
 import { useCommitOnBlur } from "../hooks/useCommitOnBlur";
+import { cn } from "../lib/utils";
 
 const CUSTOM = "custom";
 const EVEN = "even";
@@ -57,6 +58,7 @@ export function FanOutSplitControl({
   busy = false,
   canWeight,
   weights,
+  blocked = [],
   onChange,
 }: {
   /** The working models. */
@@ -65,6 +67,8 @@ export function FanOutSplitControl({
   /** False on older servers, or while a run has an unavailable worker. Offers Mostly instead. */
   readonly canWeight: boolean;
   readonly weights: readonly number[] | undefined;
+  /** Working models that cannot run now. They keep their share for when they can. */
+  blocked?: ReadonlyArray<ModelSelection>;
   mostly: ModelSelection | null;
   busy?: boolean;
   onChange: (mostly: ModelSelection | null, weights?: readonly number[]) => void;
@@ -112,13 +116,23 @@ export function FanOutSplitControl({
             const selection = models[index];
             if (!selection) return null;
             const model = nameOf(selection);
+            const stopped = blocked.some((other) => sameFanOutModel(other, selection));
             return (
               <div
                 className="flex items-center gap-2 text-xs tabular-nums"
                 key={splitKey(selection)}
               >
-                <span className="flex-1 truncate">{model}</span>
-                <span className="text-muted-foreground">{percent}%</span>
+                <span className={cn("flex-1 truncate", stopped && "text-muted-foreground")}>
+                  {model}
+                </span>
+                {stopped ? (
+                  <span className="text-muted-foreground">
+                    <T context="a model that cannot take units right now">Not running</T>
+                  </span>
+                ) : null}
+                <span className={cn("text-muted-foreground", stopped && "opacity-64")}>
+                  {percent}%
+                </span>
                 <Button
                   type="button"
                   variant="ghost-muted"

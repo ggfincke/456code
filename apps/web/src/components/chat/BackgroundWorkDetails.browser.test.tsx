@@ -229,7 +229,7 @@ it("keeps the ticking timer out of the alert that says a task waits on you", asy
     />,
   );
   await expect
-    .element(page.getByRole("alert").getByText("Waiting on you", { exact: false }))
+    .element(page.getByRole("alert").getByText("Needs you", { exact: false }))
     .toBeVisible();
   const details = screen.getByRole("button", { name: "Details", exact: true });
   expect(details.element().closest('[role="alert"]')).toBeNull();

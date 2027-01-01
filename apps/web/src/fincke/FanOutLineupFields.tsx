@@ -185,6 +185,7 @@ export function FanOutLineupFields({
             {picksMode ? (
               <ToggleGroup
                 aria-label={roleLabel}
+                className="max-w-full flex-wrap"
                 value={[mode]}
                 onValueChange={(values) => {
                   const next = CROSS_CHECK_CHOICES.find((choice) => choice === values[0]);
@@ -267,6 +268,13 @@ export function FanOutLineupFields({
               models={working}
               canWeight={canWeight}
               weights={lineup.sharing?.weights}
+              blocked={
+                readiness.staffing === "unknown"
+                  ? []
+                  : readiness.models
+                      .filter(({ state }) => state === "blocked")
+                      .map(({ selection }) => selection)
+              }
               nameOf={(selection) => catalog.describe(selection).shortName}
               mostly={mostlyFanOutModel(lineup)}
               onChange={(mostly, weights) => onChange(withFanOutSplit(lineup, mostly, weights))}
@@ -288,6 +296,7 @@ export function FanOutLineupFields({
         control={
           <ToggleGroup
             aria-label={aggressionLabel}
+            className="max-w-full flex-wrap"
             value={[lineup.aggression]}
             onValueChange={(values) => {
               // pressing the current level again reports no value, which keeps it selected

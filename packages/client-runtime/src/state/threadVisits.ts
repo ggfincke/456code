@@ -231,6 +231,7 @@ function trackWindow(
   const { registry } = get;
   const key = threadKey(ref);
   const status = details.statusAtom(ref);
+  const state = details.stateAtom(ref);
   let previous: PreviousView | undefined;
   let current: ThreadVisitWindow | null = null;
   let before: BeforeVisit | undefined;
@@ -246,8 +247,19 @@ function trackWindow(
   };
   const freeze = () => {
     if (frozen || !visible || !before || registry.get(status) !== "live") return;
-    const projection = Option.getOrNull(registry.get(details.stateAtom(ref)).data);
+    const projection = Option.getOrNull(registry.get(state).data);
     if (!projection) return;
+    const shellUpdatedAtMs = seenThrough ? Date.parse(seenThrough) : NaN;
+    const baseline = Math.max(previous?.seenThrough ?? 0, before.seenAtMs ?? 0);
+    if (
+      !reuse &&
+      baseline > 0 &&
+      !Number.isNaN(shellUpdatedAtMs) &&
+      shellUpdatedAtMs > baseline &&
+      DateTime.toEpochMillis(projection.updatedAt) <= baseline
+    ) {
+      return;
+    }
     frozen = true;
     publish(reuse && previous ? previous.window : liveWindow(before, projection, previous, now()));
   };
@@ -269,6 +281,7 @@ function trackWindow(
     frozen = false;
   };
   get.subscribe(status, freeze);
+  get.subscribe(state, freeze);
   get.addFinalizer(leave);
   return {
     update(viewing: boolean, shell: VisitedShell | null) {
@@ -295,6 +308,9 @@ function trackWindow(
       if (!shell) return;
       seenThrough = shell.updatedAt;
       if (frozen) return;
+      // A view that showed no line says nothing about activity since it closed.
+      if (reuse && previous?.window === null && Date.parse(shell.updatedAt) > previous.seenThrough)
+        reuse = false;
       before ??= beforeVisit();
       noteShell(before, shell, now());
       freeze();

@@ -20,6 +20,7 @@ import {
   ArrowRightIcon,
   CheckIcon,
   ChevronDownIcon,
+  CloudIcon,
   EllipsisIcon,
   FlaskConicalOffIcon,
   FolderTreeIcon,
@@ -104,11 +105,12 @@ import { SavedAnnotationDrafts } from "./diffs/AnnotationDraftForm";
 import { useAnnotationDraftOwner } from "./diffs/annotationDrafts";
 import { AnnotatableCodeView, type AnnotatableCodeViewHandle } from "./diffs/AnnotatableCodeView";
 import { DiffFileTree } from "./diffs/DiffFileTree";
+import { DiffViewedToggle } from "./diffs/DiffViewedToggle";
 import { FileExplorerPane } from "./files/FileExplorerPane";
 import { diffFileTreeEntries } from "./diffs/diffFileTree.logic";
 import { getDiffHeaderClickAction, getDiffHeaderTitle } from "./diffs/diffHeaderClick";
+import { getFileViewedRange } from "./pullRequest/pullRequestDiff.logic";
 import { Button, InlineButton } from "./ui/button";
-import { Popover, PopoverPopup, PopoverTrigger } from "./ui/popover";
 import { ToggleGroup, Toggle } from "./ui/toggle-group";
 import { Switch } from "./ui/switch";
 import {
@@ -122,10 +124,14 @@ import {
 } from "./ui/combobox";
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
+  DropdownMenuSeparator,
   DropdownMenuSub,
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
@@ -250,6 +256,30 @@ const DiffFileHeaderSuffix = memo(function DiffFileHeaderSuffix({
         <DiffFileStatus error={error} retry={() => onRetry(filePath)} />
       ) : null}
     </>
+  );
+});
+
+const DiffFileHeaderMetadata = memo(function DiffFileHeaderMetadata({
+  fileKey,
+  viewed,
+  pending,
+  stat,
+  onViewedChange,
+}: {
+  fileKey: string;
+  viewed: boolean;
+  pending: boolean;
+  stat?: { readonly additions: number; readonly deletions: number } | undefined;
+  onViewedChange: (fileKey: string, viewed: boolean, extendRange: boolean) => void;
+}) {
+  if (pending) {
+    return stat ? <DiffStatLabel additions={stat.additions} deletions={stat.deletions} /> : null;
+  }
+  return (
+    <span className="flex items-center gap-3">
+      {stat ? <DiffStatLabel additions={stat.additions} deletions={stat.deletions} /> : null}
+      <DiffViewedToggle fileKey={fileKey} viewed={viewed} onViewedChange={onViewedChange} />
+    </span>
   );
 });
 
@@ -777,7 +807,7 @@ export default function DiffPanel({
       : selectedGitScopeLabel;
   const branchDescription = gt`Compare this checkout with the base, including uncommitted work.`;
   const workingTreeDescription = gt`Staged, unstaged and untracked changes since HEAD.`;
-  const turnDescription = gt`Only changes recorded during this agent turn.`;
+  const turnDescription = gt`Changes recorded in this folder during the turn may include edits by others.`;
   const scopeDescription = selectedTurn
     ? turnDescription
     : !isGitSelection || selectedCommitSha !== null
@@ -871,6 +901,18 @@ export default function DiffPanel({
           ? gt`Loading commit...`
           : gt`Loading changes...`;
   const hasResolvedPatch = typeof selectedPatch === "string";
+  const branchShowsOnlyUncommitted =
+    isGitSelection &&
+    selectedGitScope === "branch" &&
+    selectedBaseRef === null &&
+    selectedGitSource?.kind === "branch-range" &&
+    selectedGitSource.baseRef === null &&
+    !isLoadingSelectedPatch;
+  // The server names HEAD as the head only when no branch is checked out.
+  const onlyUncommittedReason =
+    selectedGitSource?.headRef === "HEAD"
+      ? gt`No branch is checked out, so only uncommitted changes are shown.`
+      : gt`No base branch was found, so only uncommitted changes are shown.`;
   const hasNoNetChanges =
     hasResolvedPatch &&
     selectedPatch.trim().length === 0 &&
@@ -1083,6 +1125,15 @@ export default function DiffPanel({
   const knownDiffFileKeys = useDiffPanelSessionStore((state) =>
     collapseScopeKey ? state.knownFileKeysByScopeKey[collapseScopeKey] : undefined,
   );
+  const viewedFileVersions = useDiffPanelSessionStore((state) =>
+    collapseScopeKey ? state.viewedFileVersionsByScopeKey[collapseScopeKey] : undefined,
+  );
+  const [lastViewedAnchor, setLastViewedAnchor] = useState<{
+    scope: string;
+    fileKey: string;
+  } | null>(null);
+  const lastViewedFileKey =
+    lastViewedAnchor?.scope === codeViewMountKey ? lastViewedAnchor.fileKey : null;
   const collapsedDiffFileKeys = withNewFilesFolded(
     storedCollapsedDiffFileKeys,
     knownDiffFileKeys,
@@ -1101,6 +1152,43 @@ export default function DiffPanel({
         update,
       );
   };
+  const isPendingFile = (fileDiff: FileDiffMetadata) =>
+    fileDiff.cacheKey?.endsWith(":pending") === true;
+  const isFileViewed = (entry: (typeof shownFileEntries)[number]) =>
+    !isPendingFile(entry.fileDiff) && viewedFileVersions?.get(entry.fileKey) === entry.fileVersion;
+  const viewedByFileKey = new Map(
+    shownFileEntries.map((entry) => [entry.fileKey, isFileViewed(entry)] as const),
+  );
+  const viewedFileCount = shownFileEntries.filter(isFileViewed).length;
+  const setFileViewed = useStableCallback(
+    (fileKey: string, viewed: boolean, extendRange: boolean) => {
+      if (!collapseScopeKey) return;
+      const range = getFileViewedRange(
+        shownFileEntries,
+        fileKey,
+        extendRange ? lastViewedFileKey : null,
+      ).filter((entry) => !isPendingFile(entry.fileDiff));
+      if (range.length === 0) return;
+      setLastViewedAnchor({ scope: codeViewMountKey, fileKey });
+      useDiffPanelSessionStore.getState().setFilesViewed(collapseScopeKey, range, viewed);
+      updateCollapsedDiffFiles((current) => {
+        const next = new Set(current);
+        let changed = false;
+        for (const entry of range) {
+          if (viewed) {
+            if (!next.has(entry.fileKey)) {
+              next.add(entry.fileKey);
+              changed = true;
+            }
+          } else if (next.has(entry.fileKey)) {
+            next.delete(entry.fileKey);
+            changed = true;
+          }
+        }
+        return changed ? next : current;
+      });
+    },
+  );
   const renderLoadingBoundary = () =>
     remainingFileCount > 0 ? (
       <DiffFileLoadingBoundary load={loadNextFiles} count={remainingFileCount} />
@@ -1110,8 +1198,8 @@ export default function DiffPanel({
     filePath: resolveFileDiffPath(fileDiff),
     fileKey,
     fileVersion,
-    collapsed:
-      collapsedDiffFileKeys.has(fileKey) || fileDiff.cacheKey?.endsWith(":pending") === true,
+    collapsed: collapsedDiffFileKeys.has(fileKey) || isPendingFile(fileDiff),
+    viewed: viewedByFileKey.get(fileKey) === true,
   }));
   const pendingFiles = renderableFiles.filter(
     (file) => file.cacheKey?.endsWith(":pending") && isFileShown(file),
@@ -1491,18 +1579,24 @@ export default function DiffPanel({
         layout="inline"
       />
     ) : null;
+  const viewedSummary =
+    shownFileEntries.length > 0 ? (
+      <span className="mr-1 shrink-0 text-2xs tabular-nums text-muted-foreground">
+        {gt`${{ viewed: viewedFileCount }} / ${{ total: shownFileEntries.length }} viewed`}
+      </span>
+    ) : null;
+  const handleLayoutChange = (next: string | undefined) => {
+    if (center && next === "auto") setCenterLayout(next);
+    if (next !== "stacked" && next !== "split") return;
+    if (center) setCenterLayout(next);
+    else updateClientSettings({ diffLayout: next });
+  };
   const layoutPicker = (
     <ToggleGroup
       aria-label={gt`Diff layout`}
       variant="segmented"
       value={[layoutPreference]}
-      onValueChange={(value) => {
-        const next = value[0];
-        if (center && next === "auto") setCenterLayout(next);
-        if (next !== "stacked" && next !== "split") return;
-        if (center) setCenterLayout(next);
-        else updateClientSettings({ diffLayout: next });
-      }}
+      onValueChange={(value) => handleLayoutChange(value[0])}
     >
       {center && (
         <Toggle
@@ -1522,6 +1616,10 @@ export default function DiffPanel({
   );
   const collapseLabel = allDiffFilesCollapsed ? gt`Expand all files` : gt`Collapse all files`;
   const refreshLabel = isRefreshingDiff ? gt`Refreshing diff` : gt`Refresh diff`;
+  const hasOverflowCommandRows =
+    (canRefreshGitDiff && canReadFiles) ||
+    shownFileKeys.length > 0 ||
+    Boolean(threadRef && impactComparison && cartographerEnabled);
   const secondaryActions = (
     <>
       {canRefreshGitDiff && canReadFiles && (
@@ -1529,7 +1627,7 @@ export default function DiffPanel({
           label={refreshLabel}
           render={
             <Button
-              size={overflow ? "sm" : "icon-sm"}
+              size="icon-sm"
               variant="ghost"
               aria-label={refreshLabel}
               onClick={refreshDiffFromUserAction}
@@ -1537,7 +1635,6 @@ export default function DiffPanel({
           }
         >
           <RefreshIcon size="sm" refreshing={isRefreshingDiff} />
-          {overflow && refreshLabel}
         </SharedTooltipTrigger>
       )}
       {shownFileKeys.length > 0 && (
@@ -1545,7 +1642,7 @@ export default function DiffPanel({
           label={collapseLabel}
           render={
             <Button
-              size={overflow ? "sm" : "icon-sm"}
+              size="icon-sm"
               variant="ghost"
               aria-label={collapseLabel}
               onClick={toggleDiffFileCollapse}
@@ -1557,7 +1654,6 @@ export default function DiffPanel({
           ) : (
             <ChevronsDownUpIcon className="size-3.5" />
           )}
-          {overflow && collapseLabel}
         </SharedTooltipTrigger>
       )}
       <SharedTooltipTrigger
@@ -1573,7 +1669,6 @@ export default function DiffPanel({
         label={wordWrap ? gt`Disable line wrapping` : gt`Enable line wrapping`}
       >
         <TextWrapIcon className="size-3.5" />
-        {overflow && <T>Wrap lines</T>}
       </SharedTooltipTrigger>
       <SharedTooltipTrigger
         render={
@@ -1592,7 +1687,6 @@ export default function DiffPanel({
         label={diffIgnoreWhitespace ? gt`Show whitespace changes` : gt`Hide whitespace changes`}
       >
         <PilcrowIcon className="size-3.5" />
-        {overflow && <T>Hide whitespace changes</T>}
       </SharedTooltipTrigger>
       {testFileCount > 0 && (
         <SharedTooltipTrigger
@@ -1614,7 +1708,6 @@ export default function DiffPanel({
           label={hideTestFiles ? gt`Show test files` : gt`Hide test files`}
         >
           <FlaskConicalOffIcon className="size-3.5" />
-          {overflow && <T>Hide test files</T>}
         </SharedTooltipTrigger>
       )}
       {threadRef && impactComparison && cartographerEnabled && (
@@ -1973,6 +2066,7 @@ export default function DiffPanel({
               items={baseRefItems}
               filteredItems={filteredBaseRefItems}
               value={selectedBaseRef ?? AUTOMATIC_BASE_REF}
+              open={baseRefPickerOpen}
               onOpenChange={(open) => {
                 setBaseRefPickerOpen(open);
                 if (!open) setBaseRefQuery("");
@@ -1999,7 +2093,7 @@ export default function DiffPanel({
               >
                 <ComboboxSearchInput
                   dir="ltr"
-                  placeholder={gt`Search refs...`}
+                  placeholder={gt`Search branches…`}
                   value={baseRefQuery}
                   onChange={(event) => setBaseRefQuery(event.target.value)}
                 />
@@ -2015,18 +2109,25 @@ export default function DiffPanel({
                   </div>
                 </div>
                 <ComboboxEmpty>
-                  <T>No matching refs.</T>
+                  <T>No matching branches.</T>
                 </ComboboxEmpty>
                 <ComboboxList className="min-w-0 overflow-x-hidden" scrollAreaClassName="max-h-64">
                   {(item: string) => {
                     if (item === AUTOMATIC_BASE_REF) {
+                      const isSelected = selectedBaseRef === null;
                       return (
                         <ComboboxItem
                           key={AUTOMATIC_BASE_REF}
-                          className="w-full min-w-0 grid-cols-[1rem_minmax(0,1fr)]"
+                          className="w-full min-w-0"
                           value={AUTOMATIC_BASE_REF}
                         >
-                          <span className="block min-w-0 truncate">
+                          <span
+                            className="flex size-4 shrink-0 items-center justify-center"
+                            aria-hidden="true"
+                          >
+                            {isSelected ? <CheckIcon className="size-3.5 text-foreground" /> : null}
+                          </span>
+                          <span className="block min-w-0 flex-1 truncate">
                             <T context="compare against the default base ref">Automatic</T>
                           </span>
                         </ComboboxItem>
@@ -2036,13 +2137,16 @@ export default function DiffPanel({
                     if (!choice) return null;
                     const hasBoth = choice.local !== null && choice.remote !== null;
                     const useRemote = choice.remote?.name === item;
+                    const isSelected = selectedBaseRef === item;
                     return (
-                      <ComboboxItem
-                        key={choice.id}
-                        className="w-full min-w-0 grid-cols-[1rem_minmax(0,1fr)]"
-                        value={item}
-                      >
-                        <div className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)_2rem] items-center overflow-hidden">
+                      <ComboboxItem key={choice.id} className="w-full min-w-0" value={item}>
+                        <span
+                          className="flex size-4 shrink-0 items-center justify-center"
+                          aria-hidden="true"
+                        >
+                          {isSelected ? <CheckIcon className="size-3.5 text-foreground" /> : null}
+                        </span>
+                        <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_2rem] items-center overflow-hidden">
                           <span dir="ltr" className="block min-w-0 truncate pe-2">
                             {choice.label}
                           </span>
@@ -2068,10 +2172,10 @@ export default function DiffPanel({
                             <SharedTooltipTrigger
                               render={
                                 <span className="flex justify-end text-muted-foreground">
-                                  <CheckIcon
+                                  <CloudIcon
                                     role="img"
                                     aria-label={gt`Remote only`}
-                                    className="size-3"
+                                    className="size-3.5"
                                   />
                                 </span>
                               }
@@ -2103,6 +2207,7 @@ export default function DiffPanel({
         }}
         className="flex shrink-0 items-center gap-1 [-webkit-app-region:no-drag]"
       >
+        {!compact && viewedSummary}
         {!compact && stats}
         {!compact && layoutPicker}
         {shownFileKeys.length > 0 && (
@@ -2122,27 +2227,104 @@ export default function DiffPanel({
           </SharedTooltipTrigger>
         )}
         {overflow ? (
-          <Popover>
-            <PopoverTrigger
+          <DropdownMenu>
+            <DropdownMenuTrigger
               render={<Button size="icon-sm" variant="ghost" />}
               aria-label={gt`More diff actions`}
             >
               <EllipsisIcon className="size-4" />
-            </PopoverTrigger>
-            <PopoverPopup
-              align="end"
-              width="sm"
-              padding="compact"
-              contentResizes
-              aria-label={gt`Diff actions`}
-            >
-              <div className="flex flex-col items-start gap-1">
-                {compact && stats}
-                {compact && layoutPicker}
-                {secondaryActions}
-              </div>
-            </PopoverPopup>
-          </Popover>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="min-w-52" aria-label={gt`Diff actions`}>
+              {compact && (stats || viewedSummary) && (
+                <>
+                  <div className="flex items-center justify-between gap-2 px-2 py-1">
+                    {viewedSummary}
+                    {stats}
+                  </div>
+                  <DropdownMenuSeparator />
+                </>
+              )}
+              {canRefreshGitDiff && canReadFiles && (
+                <DropdownMenuItem onClick={refreshDiffFromUserAction}>
+                  <RefreshIcon size="sm" refreshing={isRefreshingDiff} />
+                  <span>{refreshLabel}</span>
+                </DropdownMenuItem>
+              )}
+              {shownFileKeys.length > 0 && (
+                <DropdownMenuItem onClick={toggleDiffFileCollapse}>
+                  {allDiffFilesCollapsed ? (
+                    <ChevronsUpDownIcon className="size-3.5" />
+                  ) : (
+                    <ChevronsDownUpIcon className="size-3.5" />
+                  )}
+                  <span>{collapseLabel}</span>
+                </DropdownMenuItem>
+              )}
+              {threadRef && impactComparison && cartographerEnabled && (
+                <AnalyzeImpactButton
+                  threadRef={threadRef}
+                  comparison={impactComparison}
+                  variant="menu-item"
+                />
+              )}
+              {hasOverflowCommandRows && <DropdownMenuSeparator />}
+              <DropdownMenuCheckboxItem
+                checked={wordWrap}
+                onCheckedChange={(checked) => setWordWrapOverride(Boolean(checked))}
+              >
+                <T>Wrap lines</T>
+              </DropdownMenuCheckboxItem>
+              <DropdownMenuCheckboxItem
+                checked={diffIgnoreWhitespace}
+                onCheckedChange={(checked) => {
+                  useDiffPanelSessionStore.getState().setIgnoreWhitespace(Boolean(checked));
+                }}
+              >
+                <T>Hide whitespace changes</T>
+              </DropdownMenuCheckboxItem>
+              {testFileCount > 0 && (
+                <DropdownMenuCheckboxItem
+                  checked={hideTestFiles}
+                  onCheckedChange={(checked) => {
+                    const pressed = Boolean(checked);
+                    if (pressed && selection && isTestChangedFile(selection.path)) {
+                      codeViewReveal.cancel();
+                      setTreeSelection(null);
+                    }
+                    setHideTestFiles(pressed);
+                  }}
+                >
+                  <T>Hide test files</T>
+                </DropdownMenuCheckboxItem>
+              )}
+              {compact && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuGroup>
+                    <DropdownMenuLabel>
+                      <T>Layout</T>
+                    </DropdownMenuLabel>
+                    <DropdownMenuRadioGroup
+                      value={layoutPreference}
+                      onValueChange={handleLayoutChange}
+                    >
+                      {center && (
+                        <DropdownMenuRadioItem value="auto" closeOnClick>
+                          <T context="diff layout">Auto</T>
+                        </DropdownMenuRadioItem>
+                      )}
+                      <DropdownMenuRadioItem value="stacked" closeOnClick>
+                        <T context="diff layout">Unified</T>
+                      </DropdownMenuRadioItem>
+                      <DropdownMenuRadioItem value="split" closeOnClick>
+                        <T context="diff layout">Split</T>
+                      </DropdownMenuRadioItem>
+                    </DropdownMenuRadioGroup>
+                  </DropdownMenuGroup>
+                </>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
         ) : (
           secondaryActions
         )}
@@ -2182,6 +2364,21 @@ export default function DiffPanel({
                 message={gt`These comments are saved. Reopen the changed lines to attach them.`}
               />
             ) : null}
+            {selectedTurn && !toolCallSelection && (
+              <p className="shrink-0 border-b border-border/70 bg-muted/40 px-3 py-1.5 text-2xs text-muted-foreground">
+                {turnDescription}
+              </p>
+            )}
+            {branchShowsOnlyUncommitted && (Boolean(renderablePatch) || Boolean(lazySource)) && (
+              <p className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-border/70 bg-muted/40 px-3 py-1.5 text-2xs text-muted-foreground">
+                <span>{onlyUncommittedReason}</span>
+                {canSelectBranchBase ? (
+                  <InlineButton onClick={() => setBaseRefPickerOpen(true)}>
+                    {gt`Choose a base branch`}
+                  </InlineButton>
+                ) : null}
+              </p>
+            )}
             {preview?.incomplete && (selectedPatchError || !isLoadingSelectedPatch) && (
               <p className="shrink-0 border-b border-border/70 bg-muted/40 px-3 py-1.5 text-2xs text-muted-foreground">
                 {selectedPatchError
@@ -2229,12 +2426,20 @@ export default function DiffPanel({
               isLoadingSelectedPatch ? (
                 <DiffPanelLoadingState label={selectedPatchLoadingLabel} />
               ) : (
-                <div className="flex h-full items-center justify-center px-3 py-2 text-xs text-muted-foreground/70">
+                <div className="flex h-full flex-col items-center justify-center gap-1.5 px-3 py-2 text-center text-xs text-muted-foreground/70">
                   <p>
-                    {hasNoNetChanges
-                      ? gt`No net changes in this selection.`
-                      : gt`No patch available for this selection.`}
+                    {branchShowsOnlyUncommitted
+                      ? gt`No uncommitted changes.`
+                      : hasNoNetChanges
+                        ? gt`No net changes in this selection.`
+                        : gt`No patch available for this selection.`}
                   </p>
+                  {branchShowsOnlyUncommitted ? <p>{onlyUncommittedReason}</p> : null}
+                  {branchShowsOnlyUncommitted && canSelectBranchBase ? (
+                    <InlineButton onClick={() => setBaseRefPickerOpen(true)}>
+                      {gt`Choose a base branch`}
+                    </InlineButton>
+                  ) : null}
                 </div>
               )
             ) : shownFileEntries.length === 0 && testFileCount > 0 ? (
@@ -2303,7 +2508,7 @@ export default function DiffPanel({
                     viewerRef={attachCodeView}
                     onScroll={codeViewScroll.onScroll}
                     codeViewKey={codeViewMountKey}
-                    className="h-full min-h-0 overflow-auto"
+                    className="@container h-full min-h-0 overflow-auto"
                     files={codeViewFiles}
                     pendingFiles={pendingFiles}
                     renderCodeViewFooter={renderLoadingBoundary}
@@ -2336,20 +2541,24 @@ export default function DiffPanel({
                       ? {
                           unsafeCSSExtra:
                             "[data-additions-count], [data-deletions-count] { display: none; }",
-                          renderHeaderMetadata: (fileDiff: FileDiffMetadata) => {
-                            const path = resolveFileDiffPath(fileDiff);
-                            const stat = repeatedStatPaths.has(path)
-                              ? undefined
-                              : fileStats.get(path);
-                            return stat ? (
-                              <DiffStatLabel
-                                additions={stat.additions}
-                                deletions={stat.deletions}
-                              />
-                            ) : null;
-                          },
                         }
                       : {})}
+                    renderHeaderMetadata={(fileDiff, fileKey) => {
+                      const path = resolveFileDiffPath(fileDiff);
+                      const stat =
+                        lazySource && !repeatedStatPaths.has(path)
+                          ? fileStats.get(path)
+                          : undefined;
+                      return (
+                        <DiffFileHeaderMetadata
+                          fileKey={fileKey}
+                          viewed={viewedByFileKey.get(fileKey) === true}
+                          pending={isPendingFile(fileDiff)}
+                          stat={stat}
+                          onViewedChange={setFileViewed}
+                        />
+                      );
+                    }}
                     onFileCollapsedChange={setDiffFileCollapsed}
                     imagePreviewPath={imagePreviewPath}
                     renderImagePreview={renderImagePreview}
@@ -2386,7 +2595,7 @@ export default function DiffPanel({
                     resizable
                     side={center ? "left" : "right"}
                     storageKey="t3code:diff-file-tree-width"
-                    defaultWidthFraction={center ? 0.23 : 0.4}
+                    defaultWidthFraction={center ? 0.3 : 0.4}
                     resizeLabel={gt`Resize Changes files`}
                   >
                     <DiffFileTree

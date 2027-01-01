@@ -42,7 +42,7 @@ export function SidebarSection(props: {
       aria-label={props.label}
       className="min-w-0 border-t border-(--frame-border) group-data-[collapsible=icon]:hidden"
     >
-      <h3>
+      <h2>
         <button
           type="button"
           data-sidebar-row={props.rowKey}
@@ -61,7 +61,7 @@ export function SidebarSection(props: {
           <span className="flex-1 whitespace-nowrap">{props.label}</span>
           {props.trailing}
         </button>
-      </h3>
+      </h2>
       {props.expanded ? props.children : null}
     </section>
   );

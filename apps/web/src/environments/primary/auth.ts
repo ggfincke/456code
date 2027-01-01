@@ -94,7 +94,9 @@ export class PrimaryEnvironmentPairingCredentialRejectedError extends Schema.Tag
   }
 
   get i18nMessage(): MarkedText {
-    return [msg("Invalid pairing token. Check the token and try again.")];
+    return [
+      msg("This pairing token is wrong, expired or already used. Check it, or create a new one."),
+    ];
   }
 }
 

@@ -7,7 +7,7 @@ import { Fragment, useState } from "react";
 
 import { ProviderInstanceIcon } from "../components/chat/ProviderInstanceIcon";
 import type { ProviderInstanceEntry } from "../providerInstances";
-import { compactResetsIn, limitToneColor, useProviderLimits } from "./providerLimits";
+import { compactResetsIn, limitBarColor, useProviderLimits } from "./providerLimits";
 
 const DIM_TEXT = { color: "var(--fincke-dim, var(--muted-foreground))" };
 
@@ -20,10 +20,9 @@ function LimitWindowItem({
   readonly shortName?: string;
   readonly now: number;
 }) {
-  const { window, remaining, runsOutAt, severity } = reading;
+  const { window, remaining, severity } = reading;
   const resetsIn = compactResetsIn(window, now);
-  // a limit that reset since it was read keeps its old number but has nothing to warn about
-  const color = limitToneColor(severity === null ? 100 : remaining, runsOutAt);
+  const color = limitBarColor(severity);
   return (
     <span className="inline-flex items-center gap-1 whitespace-nowrap">
       {shortName === undefined ? (

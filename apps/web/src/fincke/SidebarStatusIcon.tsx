@@ -51,22 +51,24 @@ export function sidebarStatusKindForPill(label: ThreadStatusPill["label"]): Side
     case "Reconnecting":
     case "Offline":
       return "connection";
-    case "Pending Approval":
+    case "Needs approval":
       return "approval";
-    case "Awaiting Input":
+    case "Needs answer":
       return "question";
     case "Needs you":
       return "action";
     case "Failed":
       return "failed";
-    case "Plan Ready":
+    case "Plan ready":
       return "plan";
-    case "Completed":
+    case "Finished":
       return "done";
     case "Limited":
       return "limited";
     case "Woke":
       return "woke";
+    case "Interrupted":
+      return "interrupted";
     default:
       return "unread";
   }

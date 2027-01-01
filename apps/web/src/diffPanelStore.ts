@@ -330,6 +330,12 @@ interface DiffPanelSessionStoreState {
     defaults: ReadonlySet<string>,
     update: (current: ReadonlySet<string>) => ReadonlySet<string>,
   ) => void;
+  viewedFileVersionsByScopeKey: Record<string, ReadonlyMap<string, number>>;
+  setFilesViewed: (
+    scopeKey: string,
+    entries: ReadonlyArray<{ readonly fileKey: string; readonly fileVersion: number }>,
+    viewed: boolean,
+  ) => void;
   // Null follows the diffIgnoreWhitespace setting until the panel toggle is used.
   ignoreWhitespace: boolean | null;
   setIgnoreWhitespace: (ignoreWhitespace: boolean) => void;
@@ -355,6 +361,31 @@ export const useDiffPanelSessionStore = create<DiffPanelSessionStoreState>()((se
         knownFileKeysByScopeKey: {
           ...state.knownFileKeysByScopeKey,
           [scopeKey]: new Set([...known, ...fileKeys]),
+        },
+      };
+    }),
+  viewedFileVersionsByScopeKey: {},
+  setFilesViewed: (scopeKey, entries, viewed) =>
+    set((state) => {
+      if (entries.length === 0) return state;
+      const current = state.viewedFileVersionsByScopeKey[scopeKey];
+      let next: Map<string, number> | null = null;
+      for (const { fileKey, fileVersion } of entries) {
+        if (viewed) {
+          if ((next ?? current)?.get(fileKey) === fileVersion) continue;
+          next ??= new Map(current);
+          next.set(fileKey, fileVersion);
+        } else {
+          if (!(next ?? current)?.has(fileKey)) continue;
+          next ??= new Map(current);
+          next.delete(fileKey);
+        }
+      }
+      if (next === null) return state;
+      return {
+        viewedFileVersionsByScopeKey: {
+          ...state.viewedFileVersionsByScopeKey,
+          [scopeKey]: next,
         },
       };
     }),

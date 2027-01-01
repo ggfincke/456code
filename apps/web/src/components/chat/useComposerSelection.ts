@@ -171,7 +171,7 @@ export function useComposerSelection(input: ComposerSelectionInput) {
   const onProviderModelSelect = (
     instanceId: ProviderInstanceId,
     model: string,
-    options?: { focusComposer?: boolean },
+    options?: { focusComposer?: boolean; modelOptions?: ModelSelection["options"] },
   ) => {
     if (!activeThread) return;
     cancelHeldComposerSend(composerTargetKey(composerDraftTarget));
@@ -227,9 +227,11 @@ export function useComposerSelection(input: ComposerSelectionInput) {
       activeThread.modelSelection.instanceId;
     const shownSelection =
       draft?.modelSelectionByProvider[shownInstanceId] ?? activeThread.modelSelection;
+    const hasExplicitOptions = options !== undefined && "modelOptions" in options;
     if (
       !resolvedModel ||
-      (instanceId === shownInstanceId &&
+      (!hasExplicitOptions &&
+        instanceId === shownInstanceId &&
         shownSelection.instanceId === instanceId &&
         shownSelection.model === resolvedModel)
     ) {
@@ -241,7 +243,13 @@ export function useComposerSelection(input: ComposerSelectionInput) {
     const threadSelection = activeThread.modelSelection;
     let pickOptions: ModelSelection["options"];
     let explicitEmptyCoralReset = false;
-    if (resolvedDriverKind === "coral") {
+    if (hasExplicitOptions) {
+      pickOptions =
+        resolvedDriverKind === "coral"
+          ? canonicalizeCoralOptionSelections(options.modelOptions)
+          : options.modelOptions;
+      explicitEmptyCoralReset = resolvedDriverKind === "coral" && pickOptions === undefined;
+    } else if (resolvedDriverKind === "coral") {
       // Coral options are strictly scoped to thread + providerInstanceId + exact model.
       const draftOptionsByProvider = storedDraft?.modelOptionsByModelByProvider;
       const draftByModel =

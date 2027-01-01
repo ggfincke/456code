@@ -26,7 +26,7 @@ export function ProjectFolderIcon({
 }) {
   const tinted = useClientSettings((settings) => settings.sidebarProjectFolderTint);
   const hue = finckeFolderTint(project.id);
-  const tint = tinted ? `var(--fincke-${hue.token}, ${hue.color})` : null;
+  const tint = tinted ? `var(--hue-${hue.token})` : null;
   const style = {
     "--project-folder-tint": tint ?? "var(--fincke-sidebar-folder)",
     "--project-folder-fill": tint ? `color-mix(in srgb, ${tint} 80%, transparent)` : "none",

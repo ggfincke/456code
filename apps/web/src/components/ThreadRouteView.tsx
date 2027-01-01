@@ -344,7 +344,7 @@ function UnreachableEnvironmentState() {
       </EmptyHeader>
       <EmptyContent>
         <Button render={<Link to="/settings/connections" />} size="sm">
-          <T>Open Environments</T>
+          <T>Open Hosts & devices</T>
         </Button>
       </EmptyContent>
     </Empty>

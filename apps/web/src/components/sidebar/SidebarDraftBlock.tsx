@@ -17,6 +17,7 @@ import type { EnvironmentProject } from "@456code/client-runtime/state/shell";
 import { useShallow } from "zustand/react/shallow";
 import { terminalContextDisplayLabels } from "~/lib/terminalContext";
 import { cn } from "~/lib/utils";
+import type { MessageResolver } from "~/i18n/messages";
 import { markdownProseDirection, textDirection } from "~/textDirection";
 import { useTerminalLabelsByThreadKey } from "~/state/terminalSessions";
 import { resolveSidebarRowAccessibility, setFileDragActive } from "../Sidebar.logic";
@@ -94,6 +95,32 @@ export function draftTerminalLabel(
   return terminalLabels.get(`${session.environmentId}:${session.threadId}`) ?? null;
 }
 
+/** The first line of a draft's message as plain text, or "" without one. */
+export function draftPromptPreview(
+  composer: {
+    readonly prompt: string;
+    readonly terminalContexts: Readonly<ComposerThreadDraftState["terminalContexts"]>;
+  },
+  resolve: MessageResolver,
+): string {
+  const terminalLabels = terminalContextDisplayLabels(composer.terminalContexts, resolve);
+  return (
+    assistantCitationsToPlainText(
+      composerFileLinksToPlainText(
+        replaceComposerContextReferences(
+          composer.prompt,
+          (occurrence) =>
+            (occurrence.kind === "terminal"
+              ? terminalLabels.get(occurrence.contextId)
+              : undefined) ?? occurrence.label,
+        ),
+      ),
+    )
+      .trim()
+      .split("\n", 1)[0] ?? ""
+  );
+}
+
 const SidebarDraftRow = memo(function SidebarDraftRow(props: {
   draftId: DraftId;
   composer: ComposerThreadDraftState | null;
@@ -116,21 +143,7 @@ const SidebarDraftRow = memo(function SidebarDraftRow(props: {
   const composer = props.composer ?? EMPTY_COMPOSER_PARTS;
   const gt = useGT();
   const resolve = useMessages();
-  const terminalLabels = terminalContextDisplayLabels(composer.terminalContexts, resolve);
-  const promptPreview =
-    assistantCitationsToPlainText(
-      composerFileLinksToPlainText(
-        replaceComposerContextReferences(
-          composer.prompt,
-          (occurrence) =>
-            (occurrence.kind === "terminal"
-              ? terminalLabels.get(occurrence.contextId)
-              : undefined) ?? occurrence.label,
-        ),
-      ),
-    )
-      .trim()
-      .split("\n", 1)[0] ?? "";
+  const promptPreview = draftPromptPreview(composer, resolve);
   // images mirrors persistedAttachments once rehydration finishes; before
   // that only the persisted list is populated, hence max not sum.
   const attachmentCount =

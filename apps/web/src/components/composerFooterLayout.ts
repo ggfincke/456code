@@ -100,6 +100,8 @@ export function resolveRestingComposerControlsLayout(
 /** What the Fan-out and Depth buttons show: 0 labels and values, 1 labels, 2 icons alone. */
 export type WorkControlsStep = 0 | 1 | 2;
 
+export const READABLE_MODEL_WIDTH_PX = 120;
+
 const WORK_CONTROLS_SLACK_PX = 2;
 
 /** The model controls keep their full width until the Fan-out and Depth buttons are icons. */
@@ -109,8 +111,9 @@ export function resolveWorkControlsStep(input: {
   workWidths: readonly [number, number, number];
   rowWidth: number;
   previous: WorkControlsStep;
+  fixedWidth?: number;
 }): WorkControlsStep {
-  const controlsWidth = restingComposerControlsWidth(input.controls, 0);
+  const controlsWidth = restingComposerControlsWidth(input.controls, 0, input.fixedWidth);
   const fits = (step: 0 | 1) =>
     controlsWidth + input.workWidths[step] <=
     input.rowWidth - (step < input.previous ? WORK_CONTROLS_SLACK_PX : 0);

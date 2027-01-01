@@ -226,18 +226,12 @@ export function latestUnheldRun(
   return latest;
 }
 
-// Steering a queued message cancels its run before it starts and hands the message to the
-// earlier run, which outlives the cancellation; that earlier run then presents as latest.
+// A queued message steered or removed before it started never ran, so an earlier
+// non-queued run stays latest.
 function outlivedBeforeStart(
   run: OrchestrationV2Run,
   runs: ReadonlyArray<OrchestrationV2Run>,
 ): boolean {
   if (run.status !== "cancelled" || run.startedAt !== null || !run.completedAt) return false;
-  const cancelledAt = DateTime.toEpochMillis(run.completedAt);
-  return runs.some(
-    (earlier) =>
-      earlier.ordinal < run.ordinal &&
-      earlier.status !== "queued" &&
-      (!earlier.completedAt || DateTime.toEpochMillis(earlier.completedAt) >= cancelledAt),
-  );
+  return runs.some((earlier) => earlier.ordinal < run.ordinal && earlier.status !== "queued");
 }

@@ -95,6 +95,7 @@ function LevelToggle<Level extends string>({
   return (
     <ToggleGroup
       aria-label={title}
+      className="max-w-full flex-wrap"
       value={[value]}
       onValueChange={(values) => {
         // pressing the current level again reports no value, which keeps it selected

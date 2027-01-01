@@ -714,6 +714,17 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
       yield* (yield* OrchestrationMilestones.OrchestrationMilestones).start();
     }),
   ).pipe(Layer.provide(OrchestrationMilestones.layer), Layer.provide(ProjectionStoreV2.layer)),
+  // Git status needs setup scripts, which need terminals, so terminals cannot depend on it.
+  Layer.effectDiscard(
+    Effect.gen(function* () {
+      const terminals = yield* TerminalManager.TerminalManager;
+      const vcsStatus = yield* VcsStatusBroadcaster.VcsStatusBroadcaster;
+      yield* Effect.acquireRelease(
+        terminals.subscribeCommandSettled(vcsStatus.refreshLocalStatusIfSubscribed),
+        (unsubscribe) => Effect.sync(unsubscribe),
+      );
+    }),
+  ),
   ProviderUsageLimitsIngestion.layer,
   layerProviderInstallationRefresh,
   ProviderInstallation.layer,

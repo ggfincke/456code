@@ -245,7 +245,7 @@ describe("applyServerConfigProjection compact wire events", () => {
     expect(afterPatch.config.settings).toEqual(nextSettings);
 
     const overrideRule = compileResolvedKeybindingsConfig([
-      { key: "mod+alt+y", command: "terminal.toggle" },
+      { key: "mod+alt+k", command: "terminal.toggle" },
     ]);
     const afterKeybindings = applyServerConfigProjection(patched, {
       version: 1,

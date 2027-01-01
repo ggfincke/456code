@@ -62,6 +62,8 @@ export interface ApprovalDockProps {
   ) => Promise<unknown>;
   /** Takes focus back when the last request was answered from the card. */
   readonly onFocusComposer: () => void;
+  readonly approveShortcut?: string | null | undefined;
+  readonly declineShortcut?: string | null | undefined;
 }
 
 export function ApprovalDock(props: ApprovalDockProps) {
@@ -126,7 +128,7 @@ function ApprovalCard(
       }}
     >
       {/* Bleeds through the banner's own padding, and stays square under another banner. */}
-      <div className="-mx-3 -mt-(--composer-banner-padding-block) flex min-h-10 min-w-0 items-center gap-2 rounded-t-2xl border-b border-warning/25 bg-warning/10 px-3 py-1.5 in-[[data-slot=composer-banner-attachment]+[data-slot=composer-banner-attachment]]:rounded-t-none">
+      <div className="-mx-3 -mt-(--composer-banner-padding-block) flex min-h-10 min-w-0 items-center gap-2 rounded-t-2xl border-b border-warning/25 bg-warning/10 [html[data-theme-id=pink-ocean]_&]:bg-warning-surface px-3 py-1.5 in-[[data-slot=composer-banner-attachment]+[data-slot=composer-banner-attachment]]:rounded-t-none">
         <ShieldAlertFilledIcon aria-hidden className="size-4 shrink-0 text-warning" />
         <span className="min-w-0 flex-1 text-sm font-semibold text-foreground wrap-anywhere">
           {title}
@@ -201,6 +203,8 @@ function ApprovalCard(
               disabled={props.blocked !== null}
               options={approval.options}
               focusAfterAnswer={cardRef}
+              approveShortcut={props.approveShortcut}
+              declineShortcut={props.declineShortcut}
               onRespondToApproval={props.onRespondToApproval}
             />
           </div>

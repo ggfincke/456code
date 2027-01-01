@@ -485,7 +485,7 @@ describe("v2 thread shell lists", () => {
 
     withRequest("user_input");
     expect(registry.get(parent)?.pendingSubagentRequest).toBe("user_input");
-    expect(childThreadInputsTitle(registry.get(inputs))).toBe("Side chat needs input");
+    expect(childThreadInputsTitle(registry.get(inputs))).toBe("Side chat needs an answer");
     expect(registry.get(threads.navigationThreadShellsAtom).map((thread) => thread.id)).toEqual([
       root.id,
     ]);

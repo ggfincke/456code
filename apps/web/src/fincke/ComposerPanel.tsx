@@ -19,7 +19,7 @@ export function ComposerPanelPopup({
       {...popup}
       align="start"
       side="top"
-      collisionAvoidance={{ side: "flip", align: "shift" }}
+      collisionAvoidance={{ side: "flip", align: "shift", fallbackAxisSide: "none" }}
       className="w-100 max-w-[calc(100vw-2rem)] before:hidden"
       padding="none"
       contentResizes

@@ -124,6 +124,7 @@ function usageLimitRecoveryBannerItem(
       icon: <GaugeIcon />,
       title: resolve(msg("Usage limit reached")),
       description: resetDescription,
+      wrapDescriptionOnNarrow: true,
       actions: recoveryActions,
     };
   }
@@ -139,6 +140,7 @@ function usageLimitRecoveryBannerItem(
           msg("You've reached your workspace's limit for using your ChatGPT plan in other apps."),
         )
       : resetDescription,
+    wrapDescriptionOnNarrow: !workspaceLimit,
     actions: (
       <>
         {workspaceLimit && props.isRetry && resumes ? (

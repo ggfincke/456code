@@ -288,9 +288,15 @@ export function liveWorkEntryLabel(
   if (entry.awaitingApproval) {
     const heldCommand = entry.command?.trim();
     const program = heldCommand ? commandProgramName(heldCommand, windowsHost) : null;
-    return program == null
-      ? resolve(msg("Awaiting approval"))
-      : resolve(msg`Awaiting approval to run ${{ program }}`);
+    if (program != null) {
+      return resolve(msg`Needs approval to run ${{ program }}`);
+    }
+    const [firstChangedPath] = entry.changedFiles ?? [];
+    if (firstChangedPath?.trim()) {
+      const path = formatWorkspaceRelativePath(firstChangedPath.trim(), workspaceRoot);
+      return resolve(msg`Needs approval to edit ${{ path }}`);
+    }
+    return resolve(msg("Needs approval"));
   }
   const status = liveActivityToolStatus(entry.toolLifecycleStatus, active);
   if (entry.itemType === "reasoning") {
@@ -1355,7 +1361,11 @@ function deriveTurnFolds(input: {
   liveSubagentEntryIds: ReadonlySet<string>;
   retainedAssistantReplyEntryIds: ReadonlySet<string>;
   resolve: MessageResolver;
-  statsFor?: (runIds: ReadonlyArray<RunId>, durationMs: number | null) => TurnStats | undefined;
+  statsFor?: (
+    runIds: ReadonlyArray<RunId>,
+    durationMs: number | null,
+    steerId?: string,
+  ) => TurnStats | undefined;
 }): ReadonlyMap<string, TurnFold> {
   const interruptedRunIds = new Set<RunId>();
   const userStopRequests = new Set<RunId>();
@@ -1562,6 +1572,11 @@ function deriveTurnFolds(input: {
             index === group.steerSegments.length - 1 ? stoppedAt : null,
           ) ?? steer.createdAt,
       );
+      const segmentStats = input.statsFor?.(
+        runSpans.map((span) => span.runId),
+        segmentMs,
+        steer.id,
+      );
       foldsByAnchorEntryId.set(anchorEntry.id, {
         runId: RunId.make(`${runId}:steer:${steer.id}`),
         anchorEntryId: anchorEntry.id,
@@ -1574,6 +1589,7 @@ function deriveTurnFolds(input: {
                 msg`Continued for ${{ duration: formatWholeSecondsDuration(segmentMs, resolve) }}`,
               )
             : resolve(msg("Continued")),
+        ...(segmentStats ? { stats: segmentStats } : {}),
       });
     }
   }
@@ -1668,14 +1684,36 @@ function createTurnStatsReader(input: {
     (summary) => summary.runId,
   );
   const partlyLoaded = partlyLoadedRunIds(input);
-  return (runIds: ReadonlyArray<RunId>, durationMs: number | null): TurnStats | undefined => {
+  return (
+    runIds: ReadonlyArray<RunId>,
+    durationMs: number | null,
+    steerId?: string,
+  ): TurnStats | undefined => {
     const [runId] = runIds;
     const group = runId === undefined ? undefined : input.turnGroups.groupsByRunId.get(runId);
     if (runId === undefined || group === undefined) return undefined;
     // Even the changed files can be short then: a later run of the turn may be in the gap.
     if (runIds.some((id) => partlyLoaded.has(id))) return undefined;
+    if (steerId !== undefined) {
+      const segmentIndex = group.steerSegments.findIndex((segment) => segment.steer.id === steerId);
+      const segment = segmentIndex === -1 ? undefined : group.steerSegments[segmentIndex];
+      if (segment === undefined) return undefined;
+      const entries = group.entries.slice(
+        segment.startIndex,
+        group.steerSegments[segmentIndex + 1]?.startIndex,
+      );
+      return turnStats({
+        entries: stableTurnEntries(entries),
+        durationMs,
+        worktreePath: null,
+      });
+    }
+    const firstSegment =
+      group.steerSegments.length > 0
+        ? group.entries.slice(0, group.steerSegments[0]!.startIndex)
+        : group.entries;
     return turnStats({
-      entries: stableTurnEntries(group.entries),
+      entries: stableTurnEntries(firstSegment),
       durationMs,
       worktreePath: input.worktreePath ?? null,
       changes: runIds.flatMap((id) => summariesByRunId.get(id) ?? []),

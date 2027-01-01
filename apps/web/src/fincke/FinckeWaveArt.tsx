@@ -31,7 +31,6 @@ export function FinckeWaveBackdrop() {
     <div
       aria-hidden
       className={cn(
-        // oxlint-disable-next-line shadcn/no-unknown-classes -- sidebarTokens.css selects on it
         "fincke-wave-backdrop pointer-events-none absolute inset-0 z-0 select-none",
         BACK_COLOR,
       )}

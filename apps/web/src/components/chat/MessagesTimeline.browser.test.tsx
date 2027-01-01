@@ -348,9 +348,12 @@ it("opens Edit on the first destination prompt and only offers a conversation re
   const edits = screen.getByRole("button", { name: "Edit from here" });
   await expect.element(edits.nth(1)).toBeEnabled();
   await edits.first().click();
-  await expect.element(page.getByRole("button", { name: "Revert files too" })).toBeDisabled();
-  await page.getByRole("button", { name: "Revert and keep changes" }).click();
-  expect(onConfirm).toHaveBeenCalledWith(1, MessageId.make("destination"), false);
+  await expect.element(page.getByRole("button", { name: "Edit and restore files" })).toBeDisabled();
+  await page.getByRole("button", { name: "Edit and keep files" }).click();
+  expect(onConfirm).toHaveBeenCalledWith(1, MessageId.make("destination"), {
+    restoreFiles: false,
+    laterTurnCount: 0,
+  });
 });
 
 describe("MessagesTimeline work rows", () => {
@@ -2783,7 +2786,7 @@ it("keeps concurrent approvals actionable outside collapsed work and restores se
   await expect
     .element(screen.getByRole("group", { name: "Command approval" }))
     .not.toBeInTheDocument();
-  await vi.waitFor(() => expect(screen.text()).not.toContain("Waiting for approval"));
+  await vi.waitFor(() => expect(screen.text()).not.toContain("Needs approval"));
   await screen.getByRole("button", { expanded: false }).click();
   await expect
     .element(screen.getByRole("button", { name: approvals[0]!.detail!, exact: true }))

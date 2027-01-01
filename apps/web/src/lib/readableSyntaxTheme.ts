@@ -3,6 +3,11 @@ import { getResolvedOrResolveTheme, registerCustomTheme, type DiffsTheme } from 
 /** pierre-light with every syntax color darkened until it reads on every light code surface. */
 export const READABLE_LIGHT_THEME_NAME = "t3-light";
 
+/** pierre-dark with comments brightened so they stay readable on dark diff highlights. */
+export const READABLE_DARK_THEME_NAME = "t3-dark";
+
+const READABLE_DARK_COMMENT_COLOR = "#B0B0B0";
+
 const MIN_CONTRAST = 4.5;
 // The darkest light code surface is a changed word on a deleted line (#f8d3d4, luminance
 // 0.71), rounded down for margin.
@@ -71,6 +76,30 @@ registerCustomTheme(
     const base = await getResolvedOrResolveTheme("pierre-light", "highlights");
     if (!base.zed) throw new Error("pierre-light has no Highlights palette");
     return withReadableSyntax(base.zed);
+  },
+  "zed",
+);
+
+function withReadableDarkComments(theme: ZedTheme): ZedTheme {
+  const syntax = Object.fromEntries(
+    Object.entries(theme.style.syntax ?? {}).map(([scope, style]) => [
+      scope,
+      scope === "comment" || scope.startsWith("comment.")
+        ? typeof style === "string"
+          ? READABLE_DARK_COMMENT_COLOR
+          : { ...style, color: READABLE_DARK_COMMENT_COLOR }
+        : style,
+    ]),
+  );
+  return { ...theme, name: READABLE_DARK_THEME_NAME, style: { ...theme.style, syntax } };
+}
+
+registerCustomTheme(
+  READABLE_DARK_THEME_NAME,
+  async () => {
+    const base = await getResolvedOrResolveTheme("pierre-dark", "highlights");
+    if (!base.zed) throw new Error("pierre-dark has no Highlights palette");
+    return withReadableDarkComments(base.zed);
   },
   "zed",
 );

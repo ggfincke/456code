@@ -8,10 +8,12 @@ import { BotIcon, PencilRulerIcon } from "lucide-react";
 import { T, useGT, useMessages } from "gt-react";
 import { type ComponentProps, memo, use, useId, useRef, useState } from "react";
 
+import { EffortPicker } from "../../fincke/EffortPicker";
 import type { PlanFanOut } from "../../fincke/PlanImplementButtons";
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
 import { Menu, MenuPopup, MenuTrigger } from "../ui/menu";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { cn } from "~/lib/utils";
 import { ComposerControl, ComposerControlIcon } from "./ComposerControl";
 import { focusRequestedPermission, useComposerMenuProps } from "./composerEventScope";
 import { ComposerPrimaryActions, type ComposerStopHandle } from "./ComposerPrimaryActions";
@@ -70,21 +72,45 @@ export const ComposerFooterModeControls = memo(function ComposerFooterModeContro
           />
         }
       >
-        {props.interactionMode === "plan" ? (
-          <ComposerControlIcon
-            icon={PencilRulerIcon}
-            size={size}
-            className="text-current opacity-100"
-          />
-        ) : (
-          <ComposerControlIcon
-            icon={BotIcon}
-            size={size}
-            opticalSize={size === "xs" ? "default" : "large"}
-          />
-        )}
-        <span data-composer-control-label>
-          {props.interactionMode === "plan" ? gt`Plan` : gt`Build`}
+        <span
+          className={cn(
+            "inline-flex shrink-0 items-center justify-center",
+            size === "xs" ? "size-4 sm:size-3" : "size-4 sm:size-4.5",
+          )}
+        >
+          {props.interactionMode === "plan" ? (
+            <ComposerControlIcon
+              icon={PencilRulerIcon}
+              size={size}
+              className="text-current opacity-100"
+            />
+          ) : (
+            <ComposerControlIcon
+              icon={BotIcon}
+              size={size}
+              opticalSize={size === "xs" ? "default" : "large"}
+            />
+          )}
+        </span>
+        <span data-composer-control-label className="inline-grid text-start">
+          <span
+            className={cn(
+              "col-start-1 row-start-1",
+              props.interactionMode !== "plan" && "invisible",
+            )}
+            aria-hidden={props.interactionMode !== "plan" || undefined}
+          >
+            {gt`Plan`}
+          </span>
+          <span
+            className={cn(
+              "col-start-1 row-start-1",
+              props.interactionMode === "plan" && "invisible",
+            )}
+            aria-hidden={props.interactionMode === "plan" || undefined}
+          >
+            {gt`Build`}
+          </span>
         </span>
       </TooltipTrigger>
       <TooltipPopup side="top">{interactionModeTooltip}</TooltipPopup>
@@ -184,7 +210,7 @@ export function ComposerPermissionsSection(props: {
         onValueChange={(value: RuntimeMode) => {
           if (value !== props.runtimeMode) props.onRuntimeModeChange(value);
         }}
-        className="flex rounded-lg bg-input/40 p-0.5"
+        className="flex rounded-lg bg-input/40 p-0.5 pointer-coarse:grid pointer-coarse:grid-cols-2 pointer-coarse:gap-1 pointer-coarse:p-1"
         // Menus navigate with Up/Down only; the row reads horizontally, so Left/Right move too.
         onKeyDown={(event) => {
           if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
@@ -216,9 +242,12 @@ export function ComposerPermissionsSection(props: {
               onPointerLeave={() => setPreviewMode(null)}
               onFocus={() => setPreviewMode(option.mode)}
               onBlur={() => setPreviewMode(null)}
-              className="flex h-6 flex-1 cursor-pointer items-center justify-center text-muted-foreground outline-none first:rounded-l-md last:rounded-r-md data-disabled:cursor-not-allowed data-disabled:opacity-40 data-checked:bg-input/72 data-checked:text-foreground data-highlighted:text-foreground not-data-checked:data-highlighted:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset forced-colors:data-checked:outline-2 forced-colors:data-checked:outline-solid forced-colors:data-checked:-outline-offset-2"
+              className="flex h-6 flex-1 cursor-pointer items-center justify-center text-muted-foreground outline-none first:rounded-l-md last:rounded-r-md pointer-coarse:h-auto pointer-coarse:min-h-9 pointer-coarse:justify-start pointer-coarse:gap-1.5 pointer-coarse:rounded-md pointer-coarse:px-2 pointer-coarse:py-1.5 data-disabled:cursor-not-allowed data-disabled:opacity-40 data-checked:bg-input/72 data-checked:text-foreground data-highlighted:text-foreground not-data-checked:data-highlighted:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset forced-colors:data-checked:outline-2 forced-colors:data-checked:outline-solid forced-colors:data-checked:-outline-offset-2"
             >
-              <OptionIcon aria-hidden="true" className="size-3.5" />
+              <OptionIcon aria-hidden="true" className="size-3.5 shrink-0" />
+              <span className="hidden truncate text-xs font-medium pointer-coarse:inline">
+                {option.label}
+              </span>
             </MenuPrimitive.RadioItem>
           );
         })}
@@ -331,10 +360,11 @@ export function ComposerModelPicker({
   onMultipleModelSelectionsChange,
   selectedModelSelection,
   onProviderModelSelect,
+  planModeEnabled = false,
   ...pickerProps
 }: Omit<
   ComponentProps<typeof ProviderModelPicker>,
-  "selectedModels" | "onToggleModel" | "onInstanceModelChange"
+  "selectedModels" | "onToggleModel" | "onInstanceModelChange" | "renderModelTrailing"
 > & {
   readonly multipleModelsEnabled: boolean;
   readonly multipleModelSelections: ReadonlyArray<ModelSelection> | null;
@@ -342,25 +372,30 @@ export function ComposerModelPicker({
     selections: ReadonlyArray<ModelSelection> | null,
   ) => void;
   readonly selectedModelSelection: ModelSelection;
+  readonly planModeEnabled?: boolean;
   readonly onProviderModelSelect: (
     instanceId: ProviderInstanceId,
     model: string,
-    options?: { focusComposer?: boolean },
+    options?: { focusComposer?: boolean; modelOptions?: ModelSelection["options"] },
   ) => void;
 }) {
   const { instanceEntries, modelOptionsByInstance } = pickerProps;
+  const resolveSelectionSlug = (selection: ModelSelection) => {
+    const entry = instanceEntries.find(
+      (candidate) => candidate.instanceId === selection.instanceId,
+    );
+    const resolvedModel = resolveModelPickerSelectedModel({
+      driverKind: entry?.driverKind,
+      model: selection.model,
+      options: modelOptionsByInstance?.get(selection.instanceId) ?? [],
+    });
+    return resolvedModel?.slug ?? selection.model;
+  };
   const toggleModel = (instanceId: ProviderInstanceId, model: string) => {
     const current = multipleModelSelections ?? [selectedModelSelection];
-    const entry = instanceEntries.find((entry) => entry.instanceId === instanceId);
-    const matchesModel = (selection: ModelSelection) => {
-      if (selection.instanceId !== instanceId) return false;
-      const resolvedModel = resolveModelPickerSelectedModel({
-        driverKind: entry?.driverKind,
-        model: selection.model,
-        options: modelOptionsByInstance?.get(selection.instanceId) ?? [],
-      });
-      return (resolvedModel?.slug ?? selection.model) === model;
-    };
+    const entry = instanceEntries.find((candidate) => candidate.instanceId === instanceId);
+    const matchesModel = (selection: ModelSelection) =>
+      selection.instanceId === instanceId && resolveSelectionSlug(selection) === model;
     const exists = current.some(matchesModel);
     const next = exists
       ? current.filter((selection) => !matchesModel(selection))
@@ -379,9 +414,55 @@ export function ComposerModelPicker({
       const remaining = next[0] ?? selectedModelSelection;
       onProviderModelSelect(remaining.instanceId, remaining.model, {
         focusComposer: false,
+        modelOptions: remaining.options,
       });
     }
   };
+  const renderModelTrailing =
+    multipleModelsEnabled && multipleModelSelections !== null && multipleModelSelections.length > 1
+      ? (instanceId: ProviderInstanceId, slug: string) => {
+          const pick = multipleModelSelections.find(
+            (selection) =>
+              selection.instanceId === instanceId && resolveSelectionSlug(selection) === slug,
+          );
+          const entry = instanceEntries.find((candidate) => candidate.instanceId === instanceId);
+          if (!pick || !entry) return null;
+          return (
+            <EffortPicker
+              provider={entry.driverKind}
+              instanceId={instanceId}
+              models={entry.models}
+              model={pick.model}
+              promptUltrathink="none"
+              allowPromptInjectedEffort={false}
+              modelOptions={pick.options}
+              onModelOptionsChange={(nextOptions) => {
+                const updatedPick = normalizeSelectionOptions(
+                  createModelSelection(pick.instanceId, pick.model, nextOptions),
+                  entry.driverKind,
+                  entry.models.find((candidate) => candidate.slug === pick.model)?.capabilities,
+                );
+                onMultipleModelSelectionsChange(
+                  multipleModelSelections.map((selection) =>
+                    selection === pick ? updatedPick : selection,
+                  ),
+                );
+                if (
+                  pick.instanceId === selectedModelSelection.instanceId &&
+                  resolveSelectionSlug(pick) === resolveSelectionSlug(selectedModelSelection)
+                ) {
+                  onProviderModelSelect(pick.instanceId, pick.model, {
+                    focusComposer: false,
+                    modelOptions: updatedPick.options,
+                  });
+                }
+              }}
+              planModeEnabled={planModeEnabled}
+              popupAlign="end"
+            />
+          );
+        }
+      : undefined;
   return (
     <ProviderModelPicker
       {...pickerProps}
@@ -390,6 +471,7 @@ export function ComposerModelPicker({
             ...(multipleModelSelections !== null
               ? { selectedModels: multipleModelSelections }
               : {}),
+            ...(renderModelTrailing ? { renderModelTrailing } : {}),
             onToggleModel: toggleModel,
           }
         : {})}

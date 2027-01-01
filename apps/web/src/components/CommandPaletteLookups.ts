@@ -85,9 +85,8 @@ export function useEnvironmentLookups() {
           source.environmentId,
           {
             kind: source.isLocal ? "local" : "remote",
-            label: source.isPrimary
-              ? gt({ context: "machine location" })`Local`
-              : source.isLocal
+            label:
+              source.isLocal && !source.isPrimary
                 ? gt`${{ label: source.label }} (Local)`
                 : source.label,
             machine: source.machine,

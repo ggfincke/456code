@@ -11,6 +11,7 @@ import type { ThreadPullRequestLink } from "@456code/contracts/threadPullRequest
 import * as Predicate from "effect/Predicate";
 
 import { resolveT3McpToolId } from "./t3McpToolPresentation.ts";
+import { GENERIC_COMMAND_TITLES } from "./toolActivity.ts";
 
 const BACKGROUND_TURN_ITEM_TYPES = new Set<OrchestrationV2TurnItem["type"]>([
   "command_execution",
@@ -192,12 +193,19 @@ function isPersistentDynamicToolInput(input: unknown): boolean {
 }
 
 function descriptionFromTurnItem(item: PendingBackgroundWorkTurnItem): string | undefined {
-  if (typeof item.title === "string" && item.title.trim().length > 0) {
-    return item.title.trim();
+  const title = typeof item.title === "string" ? item.title.trim() : "";
+  if (
+    title.length > 0 &&
+    !(item.type === "command_execution" && GENERIC_COMMAND_TITLES.has(title))
+  ) {
+    return title;
   }
   if (item.type === "command_execution" && typeof item.input === "string") {
     const command = item.input.trim();
-    return command.length > 0 ? command : undefined;
+    if (command.length > 0) return command;
+  }
+  if (title.length > 0) {
+    return title;
   }
   if (item.type === "dynamic_tool") {
     const toolName = Reflect.get(item, "toolName");

@@ -112,7 +112,7 @@ const statsByEntries = new WeakMap<
   }
 >();
 
-/** Attach once to the primary fold, never to the continuation folds. */
+/** Count tools and failures per fold segment; keep whole-turn file changes on the primary fold. */
 export function turnStats(input: TurnStatsInput): TurnStats {
   const previous = statsByEntries.get(input.entries);
   if (

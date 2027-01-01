@@ -187,13 +187,14 @@ export const ProposedPlanCard = memo(function ProposedPlanCard({
 
   return (
     <div className="rounded-2xl border border-border/80 bg-card/70 p-4 sm:p-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-2">
-          <Badge variant="secondary">{gt({ context: "badge, noun" })`Plan`}</Badge>
-          {}
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex min-w-0 flex-1 items-start gap-2">
+          <Badge variant="secondary" className="shrink-0">
+            {gt({ context: "badge, noun" })`Plan`}
+          </Badge>
           <h3
             data-thread-find-text="true"
-            className="truncate text-sm font-medium text-foreground"
+            className="min-w-0 text-sm font-medium text-foreground wrap-anywhere"
             dir={textDirection(title)}
           >
             {title}
@@ -201,7 +202,14 @@ export const ProposedPlanCard = memo(function ProposedPlanCard({
         </div>
         <Menu>
           <MenuTrigger
-            render={<Button aria-label={gt`Plan actions`} size="icon-xs" variant="outline" />}
+            render={
+              <Button
+                aria-label={gt`Plan actions`}
+                size="icon-xs"
+                variant="outline"
+                className="shrink-0"
+              />
+            }
           >
             <EllipsisIcon aria-hidden="true" className="size-4" />
           </MenuTrigger>

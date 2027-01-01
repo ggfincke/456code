@@ -3,7 +3,7 @@
 import { useClosePage } from "./AppRoutePage";
 import { useAtomValue } from "@effect/atom-react";
 import { useLocation, useRouter } from "@tanstack/react-router";
-import { useGT } from "gt-react";
+import { part, plural, useGT } from "gt-react";
 import {
   ChartNoAxesColumnIcon,
   ClockIcon,
@@ -33,6 +33,7 @@ import { hasMcpFailuresAtom } from "../state/presentation";
 import { primaryServerKeybindingsAtom } from "../state/server";
 import { useWrappedUnopened } from "../state/wrappedNotice";
 import { usePullRequestNeedsYouCount } from "./pull-request-count";
+import { requestNeedsYouReveal } from "./useSidebarAttention";
 
 export interface WorkbenchNavigationEntry {
   readonly id:
@@ -115,18 +116,31 @@ export function useWorkbenchNavigation(needsYouCount = 0) {
     },
   });
 
+  const needYou = (count: number) =>
+    gt`${plural(
+      { count },
+      {
+        one: part`${{ count }} needs you`,
+        other: part`${{ count }} need you`,
+      },
+    )}`;
+  const showThreads = () => {
+    setOpen(true);
+    if (needsYouCount > 0) requestNeedsYouReveal();
+  };
+
   const threads: WorkbenchNavigationEntry = {
     id: "threads",
     Icon: MessagesSquareIcon,
     label: isOnUtilityPage || modal ? gt`Back to Threads` : gt`Threads`,
     active: !isOnUtilityPage && !modal,
-    onClick: isOnUtilityPage || modal ? backToThreads : () => setOpen(true),
+    onClick: isOnUtilityPage || modal ? backToThreads : showThreads,
     ...(needsYouCount > 0
       ? {
           badge: {
             count: needsYouCount,
             attention: true,
-            description: gt`Needs you (${{ count: needsYouCount }})`,
+            description: needYou(needsYouCount),
           },
         }
       : {}),
@@ -143,7 +157,7 @@ export function useWorkbenchNavigation(needsYouCount = 0) {
             badge: {
               count: pullRequestCount,
               attention: false,
-              description: gt`Needs you (${{ count: pullRequestCount }})`,
+              description: needYou(pullRequestCount),
             },
           }
         : {}),
@@ -182,18 +196,21 @@ export function useWorkbenchNavigation(needsYouCount = 0) {
       ...link("/wrapped"),
     });
   }
+  const settingsLink = link("/settings");
+  const inSettings = pathname === "/settings" || (pathname.startsWith("/settings/") && !scheduled);
   const settings: WorkbenchNavigationEntry = {
     id: "settings",
     Icon: SettingsIcon,
     label: gt`Settings`,
     shortcut: isElectron ? (isMacPlatform(navigator.platform) ? "⌘," : "Ctrl+,") : null,
     ...(hasMcpFailures ? { dot: "warning" } : {}),
-    ...link("/settings"),
-    active: pathname === "/settings" || (pathname.startsWith("/settings/") && !scheduled),
+    ...settingsLink,
+    active: inSettings,
+    onClick: inSettings ? closeSheet : settingsLink.onClick,
   };
   return {
     entries: [threads, ...lists, tasks, ...extras, settings],
-    footerEntries: [settings, ...lists, ...extras],
+    footerEntries: [settings, ...lists, ...extras, tasks],
     isOnUtilityPage,
     back,
   };

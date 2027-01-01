@@ -10,14 +10,16 @@ import {
   ArchiveRestoreIcon,
   EllipsisIcon,
   Globe2Icon,
+  PinIcon,
 } from "lucide-react";
 import {
-  ChangeRequestStatusIcon,
   prStatusIndicator,
   PrStatusTooltipContent,
+  resolveThreadPullRequestBadgePresentation,
   ThreadTerminalStatusButton,
   useLinkedThreadPullRequest,
 } from "../components/ThreadStatusIndicators";
+import { useSharedThreadPullRequestBadge } from "~/state/pullRequests";
 import { ThreadWorktreeIndicator } from "./ThreadWorktreeIndicator";
 import { useSidebarLinkedIssueState } from "../state/issues";
 import { ThreadDetailsIssueRows } from "../components/chat/ThreadDetailsIssueRows";
@@ -81,7 +83,6 @@ import {
 } from "../components/Sidebar.logic";
 import { useIsMobile } from "~/hooks/useMediaQuery";
 import type { SidebarThreadSummary } from "../types";
-import { PullRequestGlyph } from "~/components/pullRequest/pullRequestIcons";
 
 export const SIDEBAR_ICON_ACTION_BUTTON_CLASS =
   "inline-flex h-6 min-w-6 cursor-pointer items-center justify-center rounded-md px-0.75 text-icon-muted hover:text-foreground focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring";
@@ -272,6 +273,13 @@ export const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThr
   );
   const pr = linkedPullRequestStatus?.pr ?? null;
   const supportsMultiplePullRequests = useSupportsMultiplePullRequests(thread.environmentId);
+  const prBadgeShape = useSharedThreadPullRequestBadge(
+    thread.environmentId,
+    thread.projectId,
+    supportsMultiplePullRequests && (thread.pullRequests?.length ?? 0) >= 2
+      ? thread.pullRequests
+      : undefined,
+  );
   const issueState = useSidebarLinkedIssueState(
     thread.environmentId,
     leaseLiveStatus ? thread.issues : undefined,
@@ -317,7 +325,18 @@ export const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThr
   const currentLinkedPr = supportsMultiplePullRequests
     ? resolveThreadCurrentPullRequestLink(thread.pullRequests)
     : null;
-  const prStatus = prStatusIndicator(pr, linkedPullRequestStatus?.sourceControlProvider);
+  const prStatus = prStatusIndicator(pr, linkedPullRequestStatus?.sourceControlProvider, m);
+  const prBadgePresentation = resolveThreadPullRequestBadgePresentation(
+    {
+      badge: prBadgeShape,
+      number: pr?.number ?? currentLinkedPr?.number,
+      url: pr?.url ?? currentLinkedPr?.url,
+      status: prStatus,
+    },
+    m,
+  );
+  const prOpensList =
+    prBadgeShape !== null && (prBadgeShape.kind === "stack" || prBadgeShape.others > 0);
   const firstIssue = thread.issues?.[0];
   const issueCount = thread.issues?.length ?? 0;
   const issueStatus = issueState === null ? null : issueStatePresentation(issueState);
@@ -484,6 +503,12 @@ export const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThr
   };
   const restoreLabel = parked === "snoozed" ? gt`Wake thread now` : gt`Unarchive thread`;
   const RestoreIcon = parked === "snoozed" ? AlarmClockOffIcon : ArchiveRestoreIcon;
+  const hasTrailingContent =
+    !promoted ||
+    isConfirmingArchive ||
+    Boolean(jumpLabel) ||
+    (isRemoteThread && !isDesktopLocalThread);
+  const hasHoverTrailingAction = canArchive || canRestore;
 
   return (
     <SidebarMenuSubItem
@@ -561,44 +586,68 @@ export const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThr
             </Tooltip>
           )}
           <div className="ml-auto flex min-w-0 items-center gap-1.5 overflow-clip empty:hidden">
-            {prStatus && pr && (
-              <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <a
-                      href={prStatus.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      aria-label={prStatus.tooltip}
-                      className={`inline-flex shrink-0 items-center justify-center ${prStatus.colorClass} cursor-pointer rounded-sm outline-hidden focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring`}
-                      onPointerDown={(event) => event.stopPropagation()}
-                      onClick={handlePrClick}
-                    >
-                      <ChangeRequestStatusIcon
-                        state={pr.state}
-                        isDraft={pr.isDraft}
-                        className="size-3"
+            {prBadgePresentation !== null ? (
+              prOpensList ? (
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <button
+                        type="button"
+                        aria-label={prBadgePresentation.label}
+                        className={cn(
+                          "inline-flex shrink-0 cursor-pointer items-center justify-center rounded-sm outline-hidden focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring",
+                          prBadgePresentation.toneClassName,
+                        )}
+                        onPointerDown={(event) => event.stopPropagation()}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          useRightPanelStore.getState().open(threadRef, "pull-requests");
+                          showThread(threadRef);
+                        }}
                       />
-                    </a>
-                  }
-                />
-                <TooltipPopup side="top">
-                  <PrStatusTooltipContent status={prStatus} />
-                </TooltipPopup>
-              </Tooltip>
-            )}
-            {!pr && currentLinkedPr ? (
-              <a
-                href={currentLinkedPr.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                onPointerDown={(event) => event.stopPropagation()}
-                onClick={handlePrClick}
-                className="shrink-0 text-muted-foreground"
-                aria-label={`PR #${currentLinkedPr.number}, status pending`}
-              >
-                <PullRequestGlyph.pullRequest className="size-3" />
-              </a>
+                    }
+                  >
+                    <prBadgePresentation.Icon aria-hidden className="size-3" />
+                  </TooltipTrigger>
+                  <TooltipPopup side="top">{prBadgePresentation.label}</TooltipPopup>
+                </Tooltip>
+              ) : prStatus && pr ? (
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <a
+                        href={prStatus.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label={prBadgePresentation.label}
+                        className={cn(
+                          "inline-flex shrink-0 cursor-pointer items-center justify-center rounded-sm outline-hidden focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring",
+                          prBadgePresentation.toneClassName,
+                        )}
+                        onPointerDown={(event) => event.stopPropagation()}
+                        onClick={handlePrClick}
+                      >
+                        <prBadgePresentation.Icon aria-hidden className="size-3" />
+                      </a>
+                    }
+                  />
+                  <TooltipPopup side="top">
+                    <PrStatusTooltipContent status={prStatus} />
+                  </TooltipPopup>
+                </Tooltip>
+              ) : currentLinkedPr ? (
+                <a
+                  href={currentLinkedPr.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onPointerDown={(event) => event.stopPropagation()}
+                  onClick={handlePrClick}
+                  className={cn("shrink-0", prBadgePresentation.toneClassName)}
+                  aria-label={prBadgePresentation.label}
+                >
+                  <prBadgePresentation.Icon aria-hidden className="size-3" />
+                </a>
+              ) : null
             ) : null}
             {firstIssue ? (
               <Tooltip>
@@ -667,8 +716,33 @@ export const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThr
               terminalIds={runningTerminalIds}
               onThreadActivate={navigateToThread}
             />
+            {thread.pinnedAt != null && (
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <span
+                      role="img"
+                      aria-label="Pinned"
+                      data-testid={`project-thread-pin-${thread.id}`}
+                      className={cn("inline-flex shrink-0 items-center justify-center", metaColor)}
+                    />
+                  }
+                >
+                  <PinIcon aria-hidden className="size-3" />
+                </TooltipTrigger>
+                <TooltipPopup side="top">Pinned</TooltipPopup>
+              </Tooltip>
+            )}
           </div>
-          <div className="flex shrink-0 items-center gap-1.5">
+          <div
+            className={cn(
+              "flex shrink-0 items-center gap-1.5",
+              !hasTrailingContent &&
+                (hasHoverTrailingAction
+                  ? "pointer-fine:-ml-2 pointer-fine:group-hover/menu-sub-item:ml-0 pointer-fine:group-focus-within/menu-sub-item:ml-0"
+                  : "pointer-fine:-ml-2"),
+            )}
+          >
             <button
               type="button"
               data-thread-selection-safe
@@ -680,7 +754,15 @@ export const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThr
             >
               <EllipsisIcon aria-hidden className="size-4" />
             </button>
-            <div className="relative flex min-w-[22px] items-center justify-end">
+            <div
+              className={cn(
+                "relative flex items-center justify-end",
+                hasTrailingContent
+                  ? "min-w-5.5"
+                  : hasHoverTrailingAction &&
+                      "pointer-fine:group-hover/menu-sub-item:min-w-5.5 pointer-fine:group-focus-within/menu-sub-item:min-w-5.5",
+              )}
+            >
               {isConfirmingArchive ? (
                 <button
                   ref={handleConfirmArchiveRef}

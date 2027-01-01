@@ -67,6 +67,8 @@ export function EffortSegments(props: {
   // the popover focuses the current level on open, so the caller owns this ref
   currentRef: RefObject<HTMLButtonElement | null>;
   onCommit: (index: number) => void;
+  // an open level tooltip takes Escape first, so the card never hears it
+  onEscape: () => void;
 }) {
   const current = props.levels[props.index];
 
@@ -84,7 +86,12 @@ export function EffortSegments(props: {
       }}
     >
       {props.levels.map((level, levelIndex) => (
-        <Tooltip key={level.id}>
+        <Tooltip
+          key={level.id}
+          onOpenChange={(open, { reason }) => {
+            if (!open && reason === "escape-key") props.onEscape();
+          }}
+        >
           <TooltipTrigger
             render={
               <Toggle

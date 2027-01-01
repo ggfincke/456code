@@ -50,6 +50,7 @@ export const ModelListRow = memo(function ModelListRow(props: {
   onToggleFavorite: (instanceId: ProviderInstanceId, slug: string) => void;
 }) {
   const gt = useGT();
+  const noteBelowName = Boolean(props.note && props.trailing);
   const model = {
     slug: props.slug,
     name: props.name,
@@ -64,7 +65,7 @@ export const ModelListRow = memo(function ModelListRow(props: {
       value={modelPickerModelKey(props.instanceId, props.slug)}
       disabled={Boolean(props.disabledReason)}
       className={cn(
-        "group relative w-full !min-w-0 max-w-full cursor-pointer",
+        "group relative w-full !min-w-0 max-w-full cursor-pointer pointer-coarse:min-h-11",
         props.disabledReason &&
           "data-disabled:pointer-events-auto data-disabled:cursor-not-allowed",
       )}
@@ -119,6 +120,9 @@ export const ModelListRow = memo(function ModelListRow(props: {
             </Badge>
           ) : null}
         </div>
+        {noteBelowName ? (
+          <div className="truncate text-2xs text-muted-foreground">{props.note}</div>
+        ) : null}
         {props.notice ? (
           <div
             className="mt-1 text-xs font-normal leading-snug text-muted-foreground wrap-break-word"
@@ -131,7 +135,9 @@ export const ModelListRow = memo(function ModelListRow(props: {
 
       <div className="flex shrink-0 items-center gap-1.5">
         {props.coral ? <CoralModelRowDecoration slug={props.slug} coral={props.coral} /> : null}
-        {props.note ? <span className="text-2xs text-muted-foreground">{props.note}</span> : null}
+        {props.note && !noteBelowName ? (
+          <span className="text-2xs text-muted-foreground">{props.note}</span>
+        ) : null}
         {props.trailing ? (
           <span
             data-model-row-control

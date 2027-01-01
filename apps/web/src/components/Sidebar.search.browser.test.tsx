@@ -175,7 +175,11 @@ it("widens the header icon buttons' touch targets without covering each other", 
   const newThread = page.getByRole("button", { name: "New thread" }).element();
   const hit = (x: number, y: number) => document.elementFromPoint(x, y)?.closest("button");
   const box = newThread.getBoundingClientRect();
-  expect(hit(box.left + box.width / 2, box.bottom + 8)).toBe(newThread);
+  expect(box.width).toBeGreaterThanOrEqual(44);
+  expect(box.height).toBeGreaterThanOrEqual(44);
+  expect(hit(box.left + 2, box.top + box.height / 2)).toBe(newThread);
   const edge = projects.getBoundingClientRect();
+  expect(edge.width).toBeGreaterThanOrEqual(44);
+  expect(edge.height).toBeGreaterThanOrEqual(44);
   expect(hit(edge.right - 2, edge.top + edge.height / 2)).toBe(projects);
 });

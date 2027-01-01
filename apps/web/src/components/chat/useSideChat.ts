@@ -28,7 +28,7 @@ import { requestConfirmDialog } from "../../confirmDialog";
 import { useComposerDraftStore } from "../../composerDraftStore";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { startPanelOpen, useRightPanelStore } from "../../rightPanelStore";
-import { readThreadShell, waitForThreadShell } from "../../state/entities";
+import { readThreadShell, readThreadShells, waitForThreadShell } from "../../state/entities";
 import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
@@ -91,6 +91,37 @@ export function useSideChat(input: {
     const { runtimeMode, modelSelection } = input.readSettings();
     const readShell = (targetThreadId: ThreadId) =>
       readThreadShell(scopeThreadRef(threadRef.environmentId, targetThreadId));
+    if (message === undefined && draft === undefined) {
+      const parent = readShell(threadRef.threadId);
+      if (parent !== null) {
+        const parentRunId = parent.runtime?.activeRunId ?? parent.latestRun?.runId ?? null;
+        const existing = readThreadShells().find((shell) => {
+          if (
+            shell.environmentId !== threadRef.environmentId ||
+            shell.archivedAt !== null ||
+            shell.lineage.sideChat !== true ||
+            sideChatHasStarted(shell)
+          ) {
+            return false;
+          }
+          if (shell.forkedFrom?.type === "run") {
+            return (
+              shell.forkedFrom.threadId === threadRef.threadId &&
+              shell.forkedFrom.runId === parentRunId
+            );
+          }
+          return (
+            shell.forkedFrom === null &&
+            shell.lineage.parentThreadId === threadRef.threadId &&
+            parentRunId === null
+          );
+        });
+        if (existing) {
+          openPanel(() => useRightPanelStore.getState().openThread(threadRef, existing.id));
+          return true;
+        }
+      }
+    }
     const turnKey = message === undefined ? undefined : sideChatTurnKey(message);
     const reused = reuseUnconfirmed
       ? unconfirmedForks.readReusable(threadRef, readShell, turnKey)

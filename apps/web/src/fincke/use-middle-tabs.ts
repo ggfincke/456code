@@ -582,6 +582,114 @@ function knownKeysForThread(state: MiddleTabsState, refs: ReadonlySet<string>) {
   );
 }
 
+/** Goes to what a tab shows, or to the start page for null. */
+export function openTabTarget(
+  router: ReturnType<typeof useRouter>,
+  target: MiddleTabTarget | null,
+  options: { readonly replace: boolean; readonly state?: HistoryState },
+): Promise<void> {
+  const onPage = (pathname: string) => router.state.location.pathname === pathname;
+  const state =
+    target && "resource" in target
+      ? { ...options.state, middleTool: target }
+      : target && "diff" in target && target.diff
+        ? { ...options.state, middleDiff: true as const }
+        : (options.state ?? {});
+  switch (target?.kind) {
+    case undefined:
+      return router.navigate({ to: "/", ...options });
+    case "thread":
+      if (target.viaEnvironmentId !== undefined) {
+        return router.navigate({
+          to: "/linked/$viaEnvironmentId/$linkedEnvironmentId/$linkedThreadId",
+          params: linkedThreadRouteParams({
+            ...target,
+            viaEnvironmentId: target.viaEnvironmentId,
+          }),
+          search: target.connect ? { connect: true } : {},
+          ...options,
+          state,
+        });
+      }
+      return router.navigate({
+        to: "/$environmentId/$threadId",
+        params: buildThreadRouteParams(target),
+        ...options,
+        state,
+      });
+    case "draft":
+      return router.navigate({
+        to: "/draft/$draftId",
+        params: buildDraftThreadRouteParams(target.draftId),
+        ...options,
+        state,
+      });
+    case "pull-request": {
+      const selection = {
+        selectedUrl: undefined,
+        // an unrelated list filter would become the host of a hostless selection
+        ...(target.host === undefined ? { host: undefined } : {}),
+        repository: target.repository,
+        number: target.number,
+        selectedProjectId: target.projectId,
+        selectedHost: target.host,
+        selectedEnvironmentId: target.environmentId,
+      };
+      // on the page already, its filters stay as they are
+      return router.navigate({
+        to: "/pull-requests",
+        search: (current) => ({
+          ...(onPage("/pull-requests")
+            ? (current as PullRequestsSearch)
+            : readPullRequestListPreferences()),
+          ...selection,
+        }),
+        ...options,
+      });
+    }
+    case "issue": {
+      const { environmentId, projectId, host, tracker, scope, key } = target;
+      return router.navigate({
+        to: "/issues",
+        search: (current) => ({
+          ...(onPage("/issues") ? (current as IssuesSearch) : readIssueListPreferences()),
+          selectedEnvironmentId: environmentId,
+          selectedProjectId: projectId,
+          selectedHost: host,
+          tracker,
+          scope,
+          key,
+        }),
+        ...options,
+      });
+    }
+  }
+}
+
+/**
+ * Where deleting the open thread leaves the user: the neighbor closing its tab gives, without the
+ * thread's own tools & the threads in `alsoDeleted`. Read it before the delete, which drops the tab.
+ */
+export function tabAfterDeletingThread(
+  ref: ScopedThreadRef,
+  alsoDeleted: ReadonlySet<string>,
+): MiddleTab | null {
+  const deletedKey = scopedThreadKey(ref);
+  const tabKey = middleTabKey(threadTabTarget(ref));
+  const { tabs } = useMiddleTabsStore.getState();
+  const closing = tabs.find((tab) => tab.key === tabKey);
+  if (closing === undefined) return null;
+  const shown = withoutConcealed(tabs, (tab) => tab);
+  const left = tabs.filter((tab) => {
+    if (tab === closing) return true;
+    if (!shown.includes(tab)) return false;
+    if (tab.target.kind !== "thread") return true;
+    const key = scopedThreadKey(tab.target);
+    return key !== deletedKey && !alsoDeleted.has(key);
+  });
+  return middleTabAfterClosing(left, tabKey);
+}
+
 /** Closes, reopens & switches tabs without reading any thread, for shortcuts & the palette. */
 export function useMiddleTabActions() {
   const router = useRouter();
@@ -595,84 +703,7 @@ export function useMiddleTabActions() {
   const go = (
     target: MiddleTabTarget | null,
     options: { readonly replace: boolean; readonly state?: HistoryState },
-  ): Promise<void> => {
-    const onPage = (pathname: string) => router.state.location.pathname === pathname;
-    const state =
-      target && "resource" in target
-        ? { ...options.state, middleTool: target }
-        : target && "diff" in target && target.diff
-          ? { ...options.state, middleDiff: true as const }
-          : (options.state ?? {});
-    switch (target?.kind) {
-      case undefined:
-        return router.navigate({ to: "/", ...options });
-      case "thread":
-        if (target.viaEnvironmentId !== undefined) {
-          return router.navigate({
-            to: "/linked/$viaEnvironmentId/$linkedEnvironmentId/$linkedThreadId",
-            params: linkedThreadRouteParams({
-              ...target,
-              viaEnvironmentId: target.viaEnvironmentId,
-            }),
-            search: target.connect ? { connect: true } : {},
-            ...options,
-            state,
-          });
-        }
-        return router.navigate({
-          to: "/$environmentId/$threadId",
-          params: buildThreadRouteParams(target),
-          ...options,
-          state,
-        });
-      case "draft":
-        return router.navigate({
-          to: "/draft/$draftId",
-          params: buildDraftThreadRouteParams(target.draftId),
-          ...options,
-          state,
-        });
-      case "pull-request": {
-        const selection = {
-          selectedUrl: undefined,
-          // an unrelated list filter would become the host of a hostless selection
-          ...(target.host === undefined ? { host: undefined } : {}),
-          repository: target.repository,
-          number: target.number,
-          selectedProjectId: target.projectId,
-          selectedHost: target.host,
-          selectedEnvironmentId: target.environmentId,
-        };
-        // on the page already, its filters stay as they are
-        return router.navigate({
-          to: "/pull-requests",
-          search: (current) => ({
-            ...(onPage("/pull-requests")
-              ? (current as PullRequestsSearch)
-              : readPullRequestListPreferences()),
-            ...selection,
-          }),
-          ...options,
-        });
-      }
-      case "issue": {
-        const { environmentId, projectId, host, tracker, scope, key } = target;
-        return router.navigate({
-          to: "/issues",
-          search: (current) => ({
-            ...(onPage("/issues") ? (current as IssuesSearch) : readIssueListPreferences()),
-            selectedEnvironmentId: environmentId,
-            selectedProjectId: projectId,
-            selectedHost: host,
-            tracker,
-            scope,
-            key,
-          }),
-          ...options,
-        });
-      }
-    }
-  };
+  ) => openTabTarget(router, target, options);
 
   const readShownTabs = () => withoutConcealed(useMiddleTabsStore.getState().tabs, (tab) => tab);
 

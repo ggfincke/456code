@@ -816,7 +816,7 @@ function SidebarInset({
             ? "contents"
             : cn(
                 WORKBENCH_PANEL_CLASS,
-                "relative flex min-h-0 min-w-0 flex-1 flex-col bg-background surface-grain",
+                "relative flex min-h-0 min-w-0 flex-1 flex-col bg-background",
               )
         }
       >

@@ -67,9 +67,9 @@ function LinkedThreadComposer(props: {
                   />
                 )}
                 {props.waitingFor === "approval"
-                  ? gt`On ${{ label }} via ${{ via }} · Waiting for approval`
+                  ? gt`On ${{ label }} via ${{ via }} · Needs approval`
                   : props.waitingFor === "question"
-                    ? gt`On ${{ label }} via ${{ via }} · Waiting for your answer`
+                    ? gt`On ${{ label }} via ${{ via }} · Needs answer`
                     : props.working
                       ? gt`On ${{ label }} via ${{ via }} · Working`
                       : gt`On ${{ label }} via ${{ via }}`}

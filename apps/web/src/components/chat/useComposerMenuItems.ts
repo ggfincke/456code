@@ -89,6 +89,7 @@ export function useComposerMenuItems({
   sideChatAvailable,
   sideChatDisabledReason,
   crossCheckAvailable,
+  crossCheckDisabledReason,
   consultationsAvailable,
   fanOutAvailable,
   freshSessionAvailable,
@@ -116,6 +117,7 @@ export function useComposerMenuItems({
   readonly sideChatAvailable: boolean;
   readonly sideChatDisabledReason: string | null;
   readonly crossCheckAvailable: boolean;
+  readonly crossCheckDisabledReason: string | null;
   /** Offers native `/consult` & `/debate`; provider commands & skills of those names never show. */
   readonly consultationsAvailable: boolean;
   /** Offers native `/fan-out` where the menu shows no skill or provider command of that name. */
@@ -365,14 +367,15 @@ export function useComposerMenuItems({
               },
             ] as const)
           : []),
-        ...(crossCheckAvailable
+        ...(crossCheckAvailable || crossCheckDisabledReason !== null
           ? ([
               {
                 id: "slash:crosscheck",
                 type: "slash-command",
                 command: "crosscheck",
                 label: "/crosscheck",
-                description: gt`Fork this thread and have another model check it`,
+                description:
+                  crossCheckDisabledReason ?? gt`Fork this thread and have another model check it`,
               },
             ] as const)
           : []),

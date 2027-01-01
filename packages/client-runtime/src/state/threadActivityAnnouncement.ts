@@ -13,8 +13,8 @@ export type ThreadActivityStatus = "working" | "approval" | "input" | "idle";
 export const THREAD_STATUS_TEXT = {
   working: msg("Working"),
   approval: msg("Needs approval"),
-  input: msg("Needs your input"),
-  done: msg("Done"),
+  input: msg("Needs answer"),
+  done: msg("Finished"),
   failed: msg("Failed"),
   stopped: msg("Stopped"),
 } as const;

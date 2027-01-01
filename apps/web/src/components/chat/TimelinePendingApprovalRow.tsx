@@ -117,7 +117,7 @@ export const TimelinePendingApprovalRow = memo(function TimelinePendingApprovalR
         </p>
       ) : !canOperateThread || !onRespondToApproval ? (
         <p role="status" className="text-muted-foreground">
-          <T>Awaiting approval. You can only view this request here.</T>
+          <T>Needs approval. You can only view this request here.</T>
         </p>
       ) : null}
       {canRespond && onRespondToApproval ? (
@@ -125,7 +125,7 @@ export const TimelinePendingApprovalRow = memo(function TimelinePendingApprovalR
           <ComposerPendingApprovalActions
             environmentId={activeThreadEnvironmentId}
             requestId={approval.requestId}
-            pendingLabel={gt`Awaiting approval`}
+            pendingLabel={gt`Needs approval`}
             disabled={!canOperateThread || !connected}
             isResponding={respondingRequestIds.includes(approval.requestId)}
             canRespond={canRespond}

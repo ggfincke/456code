@@ -1,4 +1,5 @@
 import { useClientSettings } from "../../hooks/useSettings";
+import { SidebarSectionAttentionCount } from "~/fincke/SidebarSection";
 import { CollapsibleSectionHeader } from "../ui/collapsible-section-header";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
@@ -139,17 +140,23 @@ export function SidebarSectionHeader(props: {
 }) {
   const shelf = props.marker.slice(0, -"-header".length);
   const redesign = useClientSettings((s) => s.redesignEnabled);
-  const countBadge = (count: number) => (
-    <span
-      className={cn(
-        "font-normal tabular-nums",
-        props.prominent &&
-          "rounded-full bg-(--fincke-sidebar-accent-wash) px-1.5 text-xs leading-4",
-      )}
-    >
-      {count}
-    </span>
-  );
+  const countBadge = (count: number) =>
+    props.marker === "needs-you-header" ? (
+      <>
+        <span className="sr-only">{count}</span>
+        <SidebarSectionAttentionCount count={count} />
+      </>
+    ) : (
+      <span
+        className={cn(
+          "font-normal tabular-nums",
+          props.prominent &&
+            "rounded-full bg-(--fincke-sidebar-accent-wash) px-1.5 text-xs leading-4",
+        )}
+      >
+        {count}
+      </span>
+    );
   if (props.toggle === undefined) {
     return (
       <SortableSidebarMarker

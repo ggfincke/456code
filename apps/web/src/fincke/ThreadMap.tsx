@@ -62,13 +62,27 @@ function MarkGlyph({ kind }: { readonly kind: ThreadMapMark["kind"] }) {
 }
 
 /** Moves only when the caller sets its variables, so scrolling never renders React. */
-function OnScreenBox({ ref, rowCount }: { ref: Ref<HTMLSpanElement>; rowCount: number }) {
+function OnScreenBox({
+  ref,
+  rowCount,
+  dragging,
+}: {
+  ref: Ref<HTMLSpanElement>;
+  rowCount: number;
+  dragging: boolean;
+}) {
   return (
     <span
       ref={ref}
       aria-hidden
       data-thread-map-box
-      className="absolute inset-x-0 min-h-2 rounded-sm border border-muted-foreground/70 bg-foreground/5"
+      data-dragging={dragging ? "" : undefined}
+      className={cn(
+        "absolute inset-x-0 min-h-2 rounded-sm border",
+        dragging
+          ? "border-foreground/70 bg-foreground/15"
+          : "border-muted-foreground/70 bg-foreground/5",
+      )}
       style={{
         visibility: "var(--map-box, hidden)" as "hidden",
         top: `min(calc(var(--map-start, 0) / ${rowCount} * 100%), calc(100% - 0.5rem))`,
@@ -84,18 +98,20 @@ export function ThreadMap({
   rowCount,
   sinceRowIndex,
   active,
+  dragging = false,
 }: {
   readonly boxRef: Ref<HTMLSpanElement>;
   readonly painted: ReadonlyArray<PaintedThreadMark>;
   readonly rowCount: number;
   readonly sinceRowIndex: number | null;
   readonly active: { readonly mark: ThreadMapMark; readonly preview: ThreadMapPreview } | null;
+  readonly dragging?: boolean;
 }) {
   const m = useMessages();
   const activeTop = active ? threadMapFraction(active.mark.rowIndex, rowCount) * 100 : 0;
   return (
     <>
-      <OnScreenBox ref={boxRef} rowCount={rowCount} />
+      <OnScreenBox ref={boxRef} rowCount={rowCount} dragging={dragging} />
       {painted.map(({ mark, y }) => (
         <span
           key={mark.id}

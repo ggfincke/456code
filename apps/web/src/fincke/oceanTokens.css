@@ -1,5 +1,5 @@
 /* apps/web/src/fincke/oceanTokens.css */
-/* material ocean high contrast accents, active only while fincke ocean is the theme */
+/* material ocean high contrast accents for fincke ocean, & the tool & effort hues every theme shares */
 @import "./threadPane.css";
 
 /* values come from the vs code theme (t3dotgg material theme, ocean high contrast).
@@ -40,40 +40,29 @@ html[data-theme-id="fincke-ocean"]
 
 /* work-log icons take a color per tool kind, the way vs code colors file icons.
    lucide names its svgs, and a failed call keeps its error tint */
-html[data-theme-id="fincke-ocean"]
-  [data-slot="work-log-icon"]
-  .lucide-terminal:not([class*="tool-error-icon"] *) {
-  color: var(--fincke-green);
+[data-slot="work-log-icon"] .lucide-terminal:not([class*="tool-error-icon"] *) {
+  color: var(--hue-green);
 }
 
-html[data-theme-id="fincke-ocean"]
-  [data-slot="work-log-icon"]
-  .lucide-square-pen:not([class*="tool-error-icon"] *) {
-  color: var(--fincke-blue);
+[data-slot="work-log-icon"] .lucide-square-pen:not([class*="tool-error-icon"] *) {
+  color: var(--hue-blue);
 }
 
-html[data-theme-id="fincke-ocean"]
-  [data-slot="work-log-icon"]
-  :is(.lucide-search, .lucide-eye):not([class*="tool-error-icon"] *) {
-  color: var(--fincke-purple);
+[data-slot="work-log-icon"] :is(.lucide-search, .lucide-eye):not([class*="tool-error-icon"] *) {
+  color: var(--hue-purple);
 }
 
-html[data-theme-id="fincke-ocean"]
-  [data-slot="work-log-icon"]
-  .lucide-globe:not([class*="tool-error-icon"] *) {
-  color: var(--fincke-cyan);
+[data-slot="work-log-icon"] .lucide-globe:not([class*="tool-error-icon"] *) {
+  color: var(--hue-cyan);
 }
 
-html[data-theme-id="fincke-ocean"]
-  [data-slot="work-log-icon"]
+[data-slot="work-log-icon"]
   :is(.lucide-wrench, .lucide-hammer, .lucide-zap):not([class*="tool-error-icon"] *) {
-  color: var(--fincke-yellow);
+  color: var(--hue-yellow);
 }
 
-html[data-theme-id="fincke-ocean"]
-  [data-slot="work-log-icon"]
-  .lucide-bot:not([class*="tool-error-icon"] *) {
-  color: var(--fincke-teal);
+[data-slot="work-log-icon"] .lucide-bot:not([class*="tool-error-icon"] *) {
+  color: var(--hue-teal);
 }
 
 /* the new design keeps the composer outline neutral on focus, so the teal edge is classic-only */
@@ -116,40 +105,38 @@ html[data-theme-id="fincke-ocean"] .lucide-git-branch {
 }
 
 /* the same level tint follows the selection from the strip to the composer */
-html[data-theme-id="fincke-ocean"] {
-  [data-effort-level] {
-    --fincke-effort-tint: var(--fincke-teal);
-  }
+[data-effort-level] {
+  --fincke-effort-tint: var(--hue-teal);
+}
 
-  [data-effort-level="medium"] {
-    --fincke-effort-tint: var(--fincke-blue);
-  }
+[data-effort-level="medium"] {
+  --fincke-effort-tint: var(--hue-blue);
+}
 
-  [data-effort-level="high"] {
-    --fincke-effort-tint: var(--fincke-orange);
-  }
+[data-effort-level="high"] {
+  --fincke-effort-tint: var(--hue-orange);
+}
 
-  [data-effort-level="xhigh"] {
-    --fincke-effort-tint: var(--fincke-red);
-  }
+[data-effort-level="xhigh"] {
+  --fincke-effort-tint: var(--hue-red);
+}
 
-  [data-effort-level="max"] {
-    --fincke-effort-tint: #ee80a5;
-  }
+[data-effort-level="max"] {
+  --fincke-effort-tint: var(--hue-pink);
+}
 
-  :is(
-    [data-effort-level="ultra"],
-    [data-effort-level="ultracode"],
-    [data-effort-level="ultrathink"]
-  ) {
-    --fincke-effort-tint: var(--fincke-purple);
-  }
+:is(
+  [data-effort-level="ultra"],
+  [data-effort-level="ultracode"],
+  [data-effort-level="ultrathink"]
+) {
+  --fincke-effort-tint: var(--hue-purple);
+}
 
-  [data-effort-level="persistent"] {
-    --fincke-effort-tint: var(--fincke-cyan);
-  }
+[data-effort-level="persistent"] {
+  --fincke-effort-tint: var(--hue-cyan);
+}
 
-  [data-effort-level] svg.text-current {
-    color: var(--fincke-effort-tint);
-  }
+[data-effort-level] svg.text-current {
+  color: var(--fincke-effort-tint);
 }

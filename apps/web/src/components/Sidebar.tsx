@@ -303,6 +303,7 @@ import {
   resolvePinnedPlace,
   restoreLiftedPins,
   useNeedsYouHold,
+  useNeedsYouReveal,
   usePublishNeedsYou,
 } from "../fincke/useSidebarAttention";
 import { threadRuntimeCanArchive } from "@456code/client-runtime/state/models";
@@ -1861,6 +1862,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     setSearchFocused(false);
     threadSearchInputRef.current?.blur();
   };
+  useNeedsYouReveal(() => {
+    if (!showThreadList) closeThreadSearch();
+    requestAnimationFrame(() => {
+      threadListRef.current
+        ?.querySelector<HTMLElement>('[data-testid="sidebar-needs-you-header"]')
+        ?.scrollIntoView({ block: "start" });
+    });
+  });
   const selectThreadSearchResult = useStableCallback((thread: EnvironmentThreadShell) => {
     useSearchQueryHistoryStore.getState().remember(threadSearchQuery);
     const ref = scopeThreadRef(thread.environmentId, thread.id);
@@ -2131,7 +2140,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     threadListRef.current = node;
     const motion = createSidebarListMotion(node);
     listMotionRef.current = motion;
-    motion.update(false);
+    motion.update();
     const shiftGuard = createSidebarShiftGuard(node);
     shiftGuardRef.current = shiftGuard;
     return () => {
@@ -2698,7 +2707,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       cancelThreadDrag();
     }
   }, [cancelThreadDrag, dragState, sidebarListItems]);
-  // Only order, section, or draft changes need layout reads and motion.
+  // Only order, section, shelf, drag, or draft changes need layout reads and motion.
   const listMotionLayoutKey = [
     sidebarListItemsKey,
     projectFolders
@@ -2708,25 +2717,20 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       )
       .join("\n") ?? "",
     draftIds.join("\n"),
-  ].join("\0");
-  const listMotionAnimate = dragState === null && sidebarListItems.length + draftIds.length > 0;
-  // Cache on both fields so layout-key changes trigger the effect even when animate is unchanged.
-  const listMotionPass = { layoutKey: listMotionLayoutKey, animate: listMotionAnimate };
-  const shelfLayoutKey = [
+    dragState !== null,
     workingShelfExpanded,
     snoozedShelfExpanded,
     settledShelfExpanded,
     showEmptyState,
-  ].join(":");
-  const previousShelfLayoutKeyRef = useRef(shelfLayoutKey);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- records moved rows and updates list motion after each layout-affecting commit
+  ].join("\0");
+  const measuredLayoutKeyRef = useRef<string | null>(null);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- updates the shift guard and drag-release motion after each layout-affecting commit
   useLayoutEffect(() => {
+    if (measuredLayoutKeyRef.current === listMotionLayoutKey) return;
+    measuredLayoutKeyRef.current = listMotionLayoutKey;
     shiftGuardRef.current?.update();
-    // Expanding a shelf or hiding the empty state shifts offsets even for stationary rows.
-    const shelvesUnchanged = previousShelfLayoutKeyRef.current === shelfLayoutKey;
-    previousShelfLayoutKeyRef.current = shelfLayoutKey;
-    listMotionRef.current?.update(listMotionPass.animate && shelvesUnchanged);
-  }, [listMotionPass, shelfLayoutKey]);
+    listMotionRef.current?.update();
+  }, [listMotionLayoutKey]);
   const handleThreadDragOver = (event: DragOverEvent) => {
     const target = event.over
       ? resolveSidebarDropTarget(sidebarListItems, String(event.active.id), String(event.over.id))

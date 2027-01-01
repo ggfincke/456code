@@ -323,7 +323,7 @@ export function usePaginatedBranches(target: VcsRefTarget, providedResolve?: Mes
           const cause = Cause.squash(failed.cause);
           return (
             (cause instanceof Error ? errorDisplayMessage(cause, resolve) : null) ??
-            resolve(msg("Failed to load refs."))
+            resolve(msg("Failed to load branches."))
           );
         })()
       : null;

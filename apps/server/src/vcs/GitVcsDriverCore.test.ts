@@ -7260,7 +7260,7 @@ it.layer(layerTest)("GitVcsDriver core integration", (it) => {
         const status = yield* driver.statusDetails(nestedCwd);
 
         assert.deepEqual(status.workingTree.files, [
-          { path: "nested/new.txt", insertions: 0, deletions: 0 },
+          { path: "nested/new.txt", insertions: 1, deletions: 0 },
           { path: "nested/tracked.txt", insertions: 1, deletions: 0 },
           { path: "README.md", insertions: 1, deletions: 0 },
         ]);
@@ -12473,7 +12473,7 @@ it.layer(layerTest)("branch change totals after a failed read", (it) => {
       assert.strictEqual((yield* Fiber.join(first)).branchChanges, undefined);
 
       const status = yield* read;
-      assert.strictEqual(listings, 2, "the returning folder is listed again");
+      assert.strictEqual(listings, 3, "the returning folder is listed again");
       assert.deepStrictEqual(status.branchChanges, { baseRef: null, insertions: 3, deletions: 0 });
     }),
   );

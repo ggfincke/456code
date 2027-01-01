@@ -1,4 +1,4 @@
-import { CircleAlertIcon, RefreshCwIcon } from "lucide-react";
+import { CircleAlertIcon, RefreshCwIcon, WifiOffIcon } from "lucide-react";
 import {
   createContext,
   use,
@@ -141,6 +141,16 @@ export function ThreadSyncStatus({
           </span>
         </span>
       )}
+    </div>
+  );
+}
+
+export function ThreadOfflineStatus({ host }: { readonly host: string }) {
+  const gt = useGT();
+  return (
+    <div className={cn(lineClassName, "pb-0")} role="status" data-composer-sync-status="offline">
+      <WifiOffIcon aria-hidden />
+      <span className="truncate">{gt`Messages load when ${{ host }} reconnects.`}</span>
     </div>
   );
 }

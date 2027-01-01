@@ -161,36 +161,38 @@ export function DiffCommentAnnotation({
           }
         }}
       />
-      <div className="mt-1.5 flex flex-wrap items-center gap-1">
-        <span className="mr-auto text-3xs text-muted-foreground/70">
+      <div className="@container mt-1.5 flex flex-wrap items-center justify-end gap-x-2 gap-y-1">
+        <span className="mr-auto text-3xs text-muted-foreground/70 @max-xs:hidden">
           {submitBlocked
             ? null
             : submitLabel === undefined
               ? gt`${{ shortcut }} to add to message`
               : shortcut}
         </span>
-        <Button variant="ghost-muted" size="xs" onClick={onCancel}>
-          <T>Cancel</T>
-        </Button>
-        {secondaryAction ? (
+        <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-1">
+          <Button variant="ghost-muted" size="xs" onClick={onCancel}>
+            <T>Cancel</T>
+          </Button>
+          {secondaryAction ? (
+            <Button
+              size="xs"
+              variant="outline"
+              disabled={pending || (!secondaryAction.allowEmpty && !trimmedText)}
+              onClick={() => submit(secondaryAction.onAction, secondaryAction.allowEmpty)}
+            >
+              {secondaryAction.icon}
+              {secondaryAction.label}
+            </Button>
+          ) : null}
           <Button
             size="xs"
-            variant="outline"
-            disabled={pending || (!secondaryAction.allowEmpty && !trimmedText)}
-            onClick={() => submit(secondaryAction.onAction, secondaryAction.allowEmpty)}
+            disabled={pending || submitBlocked || !trimmedText}
+            onClick={() => submit(onComment)}
           >
-            {secondaryAction.icon}
-            {secondaryAction.label}
+            {submitLabel ??
+              gt({ context: "verb, adds a code comment to the prompt" })`Add to message`}
           </Button>
-        ) : null}
-        <Button
-          size="xs"
-          disabled={pending || submitBlocked || !trimmedText}
-          onClick={() => submit(onComment)}
-        >
-          {submitLabel ??
-            gt({ context: "verb, adds a code comment to the prompt" })`Add to message`}
-        </Button>
+        </div>
       </div>
     </div>
   );

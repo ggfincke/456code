@@ -74,6 +74,7 @@ import { MediaVideoPlayer } from "~/components/media/MediaVideoPlayer";
 import { MediaActions, type MediaActionSource } from "~/components/media/MediaActions";
 import { useRemoteOpenState } from "~/remoteOpen";
 import { useClientSettings } from "~/hooks/useSettings";
+import { useIsMobile } from "~/hooks/useMediaQuery";
 import { useTheme } from "~/hooks/useTheme";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { getLocalStorageItem, setLocalStorageItem, useLocalStorage } from "~/hooks/useLocalStorage";
@@ -1757,9 +1758,12 @@ function FilePreviewPanelContent({
   });
   // Everything preview-related keys off previewPath; a folder has no preview.
   const previewPath = isFolder ? null : relativePath;
-  const [explorerOpen, setExplorerOpen] = useState(
+  const isMobile = useIsMobile();
+  const [desktopExplorerOpen, setDesktopExplorerOpen] = useState(
     () => !dialog && !center && initialExplorerOpen(),
   );
+  const [mobileExplorerOpen, setMobileExplorerOpen] = useState(false);
+  const explorerOpen = isMobile ? mobileExplorerOpen : desktopExplorerOpen;
   const [selectedFiles, setSelectedFiles] = useState<readonly string[]>([]);
   const [savingFiles, setSavingFiles] = useState<readonly string[] | null>(null);
   const [documentActionsSlot, setDocumentActionsSlot] = useState<HTMLElement | null>(null);
@@ -2012,7 +2016,11 @@ function FilePreviewPanelContent({
   }, [breadcrumbPath, breadcrumbTrail, canReadFiles]);
 
   const toggleExplorer = () => {
-    setExplorerOpen((current) => {
+    if (isMobile) {
+      setMobileExplorerOpen((current) => !current);
+      return;
+    }
+    setDesktopExplorerOpen((current) => {
       const next = !current;
       if (dialog) return next;
       try {
@@ -2022,6 +2030,11 @@ function FilePreviewPanelContent({
       }
       return next;
     });
+  };
+
+  const openExplorerFile = (path: string, tabMode?: FileTabMode) => {
+    if (isMobile) setMobileExplorerOpen(false);
+    onOpenFile(path, tabMode);
   };
 
   const handleOpenInBrowser = () => {
@@ -2553,10 +2566,10 @@ function FilePreviewPanelContent({
                     : trailChildOf(hostFolderPath, breadcrumbTrail ?? hostFolderPath)
                 }
                 selectedPathRevealId={revealRequestId}
-                onOpenFile={onOpenFile}
+                onOpenFile={openExplorerFile}
                 onOpenFilePreview={(path) => {
                   setRenderMarkdownPreferred(true);
-                  onOpenFile(path);
+                  openExplorerFile(path);
                 }}
                 onSelectedFilesChange={setSelectedFiles}
                 answersPanelFind={!previewPath}

@@ -8906,7 +8906,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           }
         }
       }
-      // Removing a message after the earlier run ended leaves the cancelled run as the latest.
+      // Removing a message that never started keeps the earlier run as the latest, even once it ended.
       yield* projectionStore.apply({
         id: EventId.make("event:clock:ended-before-cancel"),
         type: "run.updated",
@@ -8919,7 +8919,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         (yield* projectionStore.getShellSnapshot()).threads.find((row) => row.id === threadId)!,
         ProjectionStore.threadShellFromProjection(endedBeforeCancelProjection),
       ]) {
-        assert.equal(shell.latestRunId, "run:clock:newer");
+        assert.equal(shell.latestRunId, runId);
       }
 
       yield* projectionStore.apply(

@@ -54,9 +54,7 @@ export function subagentRequestLabel(
   request: PendingSubagentRequest,
   resolve: M = mSource,
 ): string {
-  return request === "approval"
-    ? resolve(msg("Waiting for approval"))
-    : resolve(msg("Waiting for you"));
+  return request === "approval" ? resolve(msg("Needs approval")) : resolve(msg("Needs you"));
 }
 
 const SUBAGENT_STATUS_COUNTS = {
