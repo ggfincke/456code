@@ -1138,6 +1138,59 @@ export default function DiffPanel({
     }
   }, [collapseScopeKey, selectedFilePath, selectedFileRevealRequestId, revealDiffFile]);
 
+  // The panel unmounts behind another tab, so a file left in the store would jump on every return.
+  // Taking it ties the wait for the file to this mount and to the diff it was asked of.
+  const branchFileRef = useRef<{ filePath: string; diffKey: string } | null>(null);
+  const requestedBranchFile =
+    storedDiffSelection.kind === "branch" ? storedDiffSelection.filePath : undefined;
+  const branchFileDiffKey =
+    visible && diffSelection.kind === "branch" && threadFolderIsRepo && gitRepositoryPath === null
+      ? JSON.stringify([collapseScopeKey, diffSelection.baseRef])
+      : null;
+  // Untracked files are listed last, while the preview is still marked incomplete.
+  const branchFilesListed =
+    !branchDiffPreview.isPending &&
+    (branchDiffPreview.error !== null || (preview !== null && !preview.incomplete));
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reveals a file requested through the store in the diff viewer once the diff lists it
+  useEffect(() => {
+    if (visible && panelThreadRef && requestedBranchFile !== undefined) {
+      const filePath = useDiffPanelStore.getState().takeBranchFile(panelThreadRef);
+      if (filePath !== null && branchFileDiffKey !== null) {
+        branchFileRef.current = { filePath, diffKey: branchFileDiffKey };
+      }
+    }
+    const request = branchFileRef.current;
+    if (request === null) return;
+    if (request.diffKey !== branchFileDiffKey) {
+      branchFileRef.current = null;
+      return;
+    }
+    const isListed = shownFileEntries.some(
+      ({ fileDiff }) => resolveFileDiffPath(fileDiff) === request.filePath,
+    );
+    if (isListed && revealDiffFile(request.filePath)) {
+      branchFileRef.current = null;
+      return;
+    }
+    if (!branchFilesListed) return;
+    // A cached list that is out of date starts its refetch only after this render's effects.
+    const giveUp = setTimeout(() => {
+      if (!branchDiffPreviewIsPending() && branchFileRef.current === request) {
+        branchFileRef.current = null;
+      }
+    }, 0);
+    return () => clearTimeout(giveUp);
+  }, [
+    visible,
+    panelThreadRef,
+    requestedBranchFile,
+    branchFileDiffKey,
+    branchFilesListed,
+    shownFileEntries,
+    revealDiffFile,
+    branchDiffPreviewIsPending,
+  ]);
+
   // A tracked repository's file is named from the thread's folder; on disk it belongs to the
   // repository's own folder, which may sit outside the thread's.
   const repositoryFileTarget = (filePath: string) => {

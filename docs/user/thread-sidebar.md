@@ -385,6 +385,10 @@ until you close it, and each thread remembers that. Bring it back from the
 panel's **+** menu or with `mod+shift+b`. When the window is too narrow for the
 right side to fit beside the chat, Details opens as a pop-up instead.
 
+The files that differ from the branch you compare against sit under **Changes**.
+Select one to open the diff at that file. The commit and pull request buttons
+are right below the list, with the other Git actions behind the arrow.
+
 Details lists the local servers that the thread's terminals or its Claude agent
 started, with their ports. Not every one serves a web page. A server the agent
 started stays listed after the agent's turn ends.

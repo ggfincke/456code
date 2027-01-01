@@ -22,7 +22,13 @@ export interface ToolCallDiffTarget {
 
 export type DiffPanelSelection =
   | ({ kind: "tool-call" } & ToolCallDiffTarget)
-  | { kind: "branch"; baseRef: string | null }
+  | {
+      kind: "branch";
+      baseRef: string | null;
+      /** A file still to jump to. The panel takes it once, and it is never saved. */
+      filePath?: string;
+      revealRequestId?: number;
+    }
   | { kind: "unstaged" }
   /** Follows the thread's newest turn, falling back to the branch while it has none. */
   | { kind: "latest-turn" }
@@ -56,6 +62,10 @@ interface DiffPanelStoreState {
   selectDefaultScope: (ref: ScopedThreadRef) => void;
   setDefaultScope: (scope: DiffPanelDefaultScope) => void;
   selectBranchBaseRef: (ref: ScopedThreadRef, baseRef: string | null) => void;
+  /** Shows the branch diff of the thread's own folder at one file. Keeps the thread's compare base. */
+  selectBranchFile: (ref: ScopedThreadRef, filePath: string) => void;
+  /** Hands over the file `selectBranchFile` asked for and forgets it, so no later visit jumps again. */
+  takeBranchFile: (ref: ScopedThreadRef) => string | null;
   selectToolCall: (ref: ScopedThreadRef, target: ToolCallDiffTarget) => void;
   selectTurn: (ref: ScopedThreadRef, turnId: RunId, filePath?: string) => void;
   selectTurnRepository: (ref: ScopedThreadRef, turnId: RunId, repository: string | null) => void;
@@ -112,6 +122,20 @@ function withScope(
   };
 }
 
+// Outside the selection, which a new base or scope replaces.
+let lastBranchRevealRequestId = 0;
+
+function withoutBranchFiles(
+  byThreadKey: Record<string, DiffPanelSelection>,
+): Record<string, DiffPanelSelection> {
+  return Object.fromEntries(
+    Object.entries(byThreadKey).map(([threadKey, selection]) => [
+      threadKey,
+      selection.kind === "branch" ? { kind: "branch", baseRef: selection.baseRef } : selection,
+    ]),
+  );
+}
+
 export const useDiffPanelStore = create<DiffPanelStoreState>()(
   persist(
     (set, get) => ({
@@ -137,6 +161,39 @@ export const useDiffPanelStore = create<DiffPanelStoreState>()(
             },
           };
         }),
+      selectBranchFile: (ref, filePath) => {
+        lastBranchRevealRequestId += 1;
+        const revealRequestId = lastBranchRevealRequestId;
+        set((state) => {
+          const threadKey = scopedThreadKey(ref);
+          const baseRef = branchBaseRef(state, threadKey);
+          return {
+            byThreadKey: {
+              ...state.byThreadKey,
+              [threadKey]: { kind: "branch", baseRef, filePath, revealRequestId },
+            },
+            branchBaseRefByThreadKey: { ...state.branchBaseRefByThreadKey, [threadKey]: baseRef },
+            gitRepositoryPathByThreadKey: withGitRepositoryPath(
+              state.gitRepositoryPathByThreadKey,
+              threadKey,
+              null,
+            ),
+          };
+        });
+      },
+      takeBranchFile: (ref) => {
+        const { byThreadKey } = get();
+        const threadKey = scopedThreadKey(ref);
+        const selection = byThreadKey[threadKey];
+        if (selection?.kind !== "branch" || selection.filePath === undefined) return null;
+        set({
+          byThreadKey: {
+            ...byThreadKey,
+            [threadKey]: { kind: "branch", baseRef: selection.baseRef },
+          },
+        });
+        return selection.filePath;
+      },
       selectToolCall: (ref, target) =>
         set((state) => ({
           byThreadKey: {
@@ -252,7 +309,7 @@ export const useDiffPanelStore = create<DiffPanelStoreState>()(
         resolveStorage(typeof window !== "undefined" ? window.localStorage : undefined),
       ),
       partialize: (state) => ({
-        byThreadKey: state.byThreadKey,
+        byThreadKey: withoutBranchFiles(state.byThreadKey),
         defaultScope: state.defaultScope,
         branchBaseRefByThreadKey: state.branchBaseRefByThreadKey,
         gitRepositoryPathByThreadKey: state.gitRepositoryPathByThreadKey,

@@ -2978,6 +2978,7 @@ export default function ChatView(props: ChatViewProps) {
     keepFileSurfaceStable,
     moveRightPanelSurfacesStable,
     onOpenToolDiffStable,
+    openChangedFileStable,
     openChangesFromThreadPanelStable,
     openFileSurfaceStable,
     toggleRightPanelMaximizedStable,
@@ -4284,7 +4285,12 @@ export default function ChatView(props: ChatViewProps) {
           ? { onCheckoutPullRequestRequest: openPullRequestDialogStable }
           : {}),
         onComposerFocusRequest: scheduleComposerFocusStable,
-        ...(isGitRepo ? { onOpenChanges: openChangesFromThreadPanelStable } : {}),
+        ...(isGitRepo
+          ? {
+              onOpenChanges: openChangesFromThreadPanelStable,
+              onOpenChangedFile: openChangedFileStable,
+            }
+          : {}),
         onRunProjectScript: runProjectScriptStable,
         onAddProjectScript: saveProjectScriptStable,
         onUpdateProjectScript: updateProjectScriptStable,
