@@ -2716,13 +2716,18 @@ export const PALETTE_MESSAGE_LIMIT = 10;
 /** Next to matching threads, other groups show only their best few rows. */
 export const PALETTE_SECONDARY_LIMIT = 3;
 
-export function isWholeNameMatch(quality: number): boolean {
+function isWholeNameMatch(quality: number): boolean {
   return quality >= WHOLE_NAME;
+}
+
+/** Matches from the start of words in the name, or better. */
+export function isWordMatch(quality: number): boolean {
+  return quality >= 0.7;
 }
 
 // Whole words and prefixes share a class so "Compact" does not lift settings over "Compaction".
 function matchClass(quality: number): number {
-  return isWholeNameMatch(quality) ? 3 : quality >= 0.7 ? 2 : quality >= 0.4 ? 1 : 0;
+  return isWholeNameMatch(quality) ? 3 : isWordMatch(quality) ? 2 : quality >= 0.4 ? 1 : 0;
 }
 
 export interface RankedSearchItem<T, M> {

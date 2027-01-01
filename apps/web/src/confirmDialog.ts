@@ -1,4 +1,9 @@
-import type { ConfirmDialogOptions, ConfirmDialogVariant } from "@456code/contracts/ipc";
+import type {
+  ChoiceDialogAnswer,
+  ChoiceDialogOptions,
+  ConfirmDialogOptions,
+  ConfirmDialogVariant,
+} from "@456code/contracts/ipc";
 import type { ReactNode } from "react";
 
 import { useThreadPopoutStore } from "./threadPopoutStore";
@@ -12,6 +17,8 @@ type Confirmation = {
   readonly message: string;
   readonly variant: ConfirmDialogVariant;
   readonly initialFocus: ConfirmDialogOptions["initialFocus"];
+  readonly confirmLabel: string | undefined;
+  readonly alternativeLabel: string | undefined;
   readonly details: ReactNode;
 };
 
@@ -23,7 +30,7 @@ const idleState: ConfirmDialogState = { status: "idle" };
 
 function createConfirmDialogQueue() {
   let state: ConfirmDialogState = idleState;
-  const pending: Array<Confirmation & { resolve: (confirmed: boolean) => void }> = [];
+  const pending: Array<Confirmation & { resolve: (answer: ChoiceDialogAnswer) => void }> = [];
   const listeners = new Set<() => void>();
 
   function publish(next: ConfirmDialogState) {
@@ -34,8 +41,8 @@ function createConfirmDialogQueue() {
   function showNext() {
     const next = pending[0];
     if (!next) return publish(idleState);
-    const { message, variant, initialFocus, details } = next;
-    publish({ status: "confirming", message, variant, initialFocus, details });
+    const { resolve: _, ...confirmation } = next;
+    publish({ status: "confirming", ...confirmation });
   }
 
   function reset() {
@@ -52,13 +59,15 @@ function createConfirmDialogQueue() {
         if (listeners.delete(listener) && listeners.size === 0) reset();
       };
     },
-    request(message: string, options?: ConfirmDialogRequestOptions) {
+    request(message: string, options?: ConfirmDialogRequestOptions & Partial<ChoiceDialogOptions>) {
       if (listeners.size === 0) return undefined;
-      return new Promise<boolean>((resolve) => {
+      return new Promise<ChoiceDialogAnswer>((resolve) => {
         pending.push({
           message,
           variant: options?.variant ?? "default",
           initialFocus: options?.initialFocus,
+          confirmLabel: options?.confirmLabel,
+          alternativeLabel: options?.alternativeLabel,
           details: options?.details,
           resolve,
         });
@@ -66,9 +75,9 @@ function createConfirmDialogQueue() {
       });
     },
     // A late click or animation callback must never answer the next question.
-    respond(shown: ConfirmDialogState, confirmed: boolean) {
+    respond(shown: ConfirmDialogState, answer: ChoiceDialogAnswer) {
       if (state !== shown || state.status !== "confirming") return;
-      pending.shift()?.resolve(confirmed);
+      pending.shift()?.resolve(answer);
       publish({ ...state, status: "closing" });
     },
     completeClose(shown: ConfirmDialogState) {
@@ -103,6 +112,18 @@ export function requestConfirmDialog(
   options?: ConfirmDialogRequestOptions,
   view = workingWindow(),
 ): Promise<boolean> | undefined {
+  if (view?.closed) return undefined;
+  return confirmDialogsFor(view)
+    .request(message, options)
+    ?.then((answer) => answer === true);
+}
+
+/** Undefined means no themed host is available. */
+export function requestChoiceDialog(
+  message: string,
+  options: ChoiceDialogOptions,
+): Promise<ChoiceDialogAnswer> | undefined {
+  const view = workingWindow();
   if (view?.closed) return undefined;
   return confirmDialogsFor(view).request(message, options);
 }

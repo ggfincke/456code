@@ -439,6 +439,17 @@ interface DraftAnchor {
 
 // The viewer remounts a file's annotations when a refresh re-keys it, so draft text lives outside.
 const draftCommentTexts = new WeakMap<DraftAnchor, string>();
+// Session-only, like the folds: another pull request, commit or thread leaves the comment here.
+const draftsByScopeKey = new Map<string, DraftAnchor>();
+// A comment that came back unasked must not take focus from where the developer is.
+const restoredDrafts = new WeakSet<DraftAnchor>();
+
+function restoreDraft(scopeKey: string): DraftAnchor | null {
+  const draft = draftsByScopeKey.get(scopeKey);
+  if (draft === undefined || !draftCommentTexts.get(draft)?.trim()) return null;
+  restoredDrafts.add(draft);
+  return draft;
+}
 
 function PullRequestDraftCommentAnnotation({
   draft,
@@ -447,13 +458,16 @@ function PullRequestDraftCommentAnnotation({
   readonly draft: DraftAnchor;
 }) {
   const [text, setText] = useState(() => draftCommentTexts.get(draft) ?? "");
+  const [focusOnMount] = useState(() => !restoredDrafts.has(draft));
   return (
     <DiffCommentAnnotation
       {...props}
       text={text}
+      focusOnMount={focusOnMount}
       onTextChange={(next) => {
         setText(next);
         draftCommentTexts.set(draft, next);
+        restoredDrafts.delete(draft);
       }}
     />
   );
@@ -557,7 +571,6 @@ function PullRequestCodeTab({
     id: string;
     range: SelectedLineRange;
   } | null>(null);
-  const [draft, setDraft] = useState<DraftAnchor | null>(null);
   const [threadPending, setThreadPending] = useState(false);
   const [orphansOpen, setOrphansOpen] = useState(false);
   // Scope slices before reset to prevent using a previous pull request's data or cursor.
@@ -576,6 +589,12 @@ function PullRequestCodeTab({
   // The panel keeps this mounted across pull requests, so an open composer would otherwise
   // survive the switch and attach its comment to whichever one is on screen when it is sent.
   const [stateScopeKey, setStateScopeKey] = useState(scopeKey);
+  const [draft, setDraftState] = useState(() => restoreDraft(scopeKey));
+  const setDraft = (next: DraftAnchor | null) => {
+    setDraftState(next);
+    if (next === null) draftsByScopeKey.delete(scopeKey);
+    else draftsByScopeKey.set(scopeKey, next);
+  };
   const [folds, setFoldsState] = useState(
     () => foldsByScopeKey.get(scopeKey) ?? EMPTY_PULL_REQUEST_DIFF_FOLDS,
   );
@@ -598,7 +617,7 @@ function PullRequestCodeTab({
   if (stateScopeKey !== scopeKey) {
     setStateScopeKey(scopeKey);
     setLastViewedFileKey(null);
-    setDraft(null);
+    setDraftState(restoreDraft(scopeKey));
     setSelectedLines(null);
     setFoldsState(foldsByScopeKey.get(scopeKey) ?? EMPTY_PULL_REQUEST_DIFF_FOLDS);
     setVisibleCommitCount(COMMIT_PAGE_SIZE);
@@ -881,7 +900,7 @@ function PullRequestCodeTab({
   if (draft !== null && draftFileKey === null) {
     // Never attach the draft to lines of a changed file; one missing mid-refresh may come back.
     if (draftFile !== undefined || (loadedSlices.length > 0 && nextCursor === null)) {
-      setDraft(null);
+      setDraftState(null);
       setSelectedLines(null);
     }
   }
@@ -1245,7 +1264,11 @@ function PullRequestCodeTab({
             text,
           });
     const close = () => {
-      setDraft((current) => (current === anchor ? null : current));
+      // Sending can finish after the developer opened another pull request or comment.
+      for (const [key, kept] of draftsByScopeKey) {
+        if (kept === anchor) draftsByScopeKey.delete(key);
+      }
+      setDraftState((current) => (current === anchor ? null : current));
       setSelectedLines(null);
     };
     if (comment === null) close();

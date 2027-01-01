@@ -57,6 +57,7 @@ export function PullRequestListEmptyState({
   searching,
   searchErrors,
   hasProjects,
+  incomplete,
   canLoadMore,
   loadingMore,
   refreshing,
@@ -69,6 +70,8 @@ export function PullRequestListEmptyState({
   searching: boolean;
   searchErrors: ReadonlyArray<{ readonly message: string }>;
   hasProjects: boolean;
+  /** Some repositories did not load, so an empty list proves nothing about them. */
+  incomplete: boolean;
   canLoadMore: boolean;
   loadingMore: boolean;
   refreshing: boolean;
@@ -177,11 +180,19 @@ export function PullRequestListEmptyState({
     <Empty>
       <BranchMark joined={false} />
       <EmptyHeader>
-        <EmptyTitle>{filtered ? gt`Nothing under these filters` : gt`No pull requests`}</EmptyTitle>
-        <EmptyDescription>
+        <EmptyTitle>
           {filtered
-            ? gt`Widen the state, involvement or project filter to see more.`
-            : gt`Pull requests from every project in this workspace appear here.`}
+            ? gt`Nothing under these filters`
+            : incomplete
+              ? gt`No pull requests in what loaded`
+              : gt`No pull requests`}
+        </EmptyTitle>
+        <EmptyDescription>
+          {incomplete
+            ? gt`Some repositories didn't load, so theirs are missing here.`
+            : filtered
+              ? gt`Widen the state, involvement or project filter to see more.`
+              : gt`Pull requests from every project in this workspace appear here.`}
         </EmptyDescription>
       </EmptyHeader>
       <div className="flex flex-wrap justify-center gap-2">

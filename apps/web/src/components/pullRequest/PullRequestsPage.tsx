@@ -5,6 +5,7 @@ import {
   pullRequestBulkCloseKey,
   pullRequestListCountIsPartial,
 } from "@456code/client-runtime/pull-request-list";
+import { formatConjunctionList } from "@456code/client-runtime/list-format";
 import * as Schema from "effect/Schema";
 import { usePublishPullRequestNeedsYouCount } from "~/fincke/pull-request-count";
 import { SidebarPageSlot } from "~/fincke/SidebarPageSlot";
@@ -54,7 +55,7 @@ import { resolveEnvironmentMachineKind } from "@456code/contracts/server";
 import { useAtomValue } from "@effect/atom-react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { ArrowDownUpIcon, LayersIcon, Plug2Icon } from "lucide-react";
-import { T, useGT, useMessages } from "gt-react";
+import { part, plural, T, useGT, useLocale, useMessages } from "gt-react";
 
 import {
   useEffect,
@@ -153,6 +154,7 @@ import { isRightPanelShortcutBlockedByContextMenu } from "~/shortcuts/rightPanel
 import { isTerminalFocused } from "~/lib/terminalFocus";
 import { PanelLayoutControls, RightPanelMaximizeControl } from "../chat/PanelLayoutControls";
 import { Button } from "../ui/button";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { SidebarInset, useMobileSidebarSheetMounted } from "../ui/sidebar";
 import { useLiveRefresh } from "~/hooks/useLiveRefresh";
 import { useIsMobile } from "~/hooks/useMediaQuery";
@@ -260,6 +262,7 @@ const foldedGroupsSchema = Schema.Array(
 export function PullRequestsPage() {
   const gt = useGT();
   const resolve = useMessages();
+  const locale = useLocale();
   const isMobile = useIsMobile();
   const search = useSearch({ from: "/_chat/pull-requests" });
   const sort = pullRequestListSort(search);
@@ -1540,8 +1543,42 @@ export function PullRequestsPage() {
     shownCount === 0 &&
     typedQuery.length === 0 &&
     (!querySettled || (showingCarried && listQuery.isPending));
+  const unreadProjects = [...new Set(listErrors.map((error) => error.projectTitle))];
+  // A search that finds nothing names its own failures, and a failed list replaces the rows.
+  const showsUnread =
+    unreadProjects.length > 0 &&
+    !firstLoad &&
+    listError === null &&
+    (shownCount > 0 || typedQuery.length === 0);
   const listBody = (
     <>
+      {showsUnread ? (
+        <div
+          role="status"
+          className="flex items-center justify-between gap-3 rounded-lg border border-warning/30 bg-warning-surface px-3 py-2 text-xs"
+        >
+          <SharedTooltipTrigger
+            render={<span className="min-w-0 wrap-anywhere" />}
+            label={listErrors.map((error) => error.message).join("\n")}
+          >
+            {gt`${plural(
+              { count: unreadProjects.length },
+              {
+                one: part`${{ count: unreadProjects.length }} repository didn't load`,
+                other: part`${{ count: unreadProjects.length }} repositories didn't load`,
+              },
+            )}: ${{ names: formatConjunctionList(unreadProjects, locale, resolve) }}`}
+          </SharedTooltipTrigger>
+          <Button
+            size="xs"
+            variant="outline"
+            disabled={refreshing}
+            onClick={() => void refreshFromHost()}
+          >
+            <T>Retry</T>
+          </Button>
+        </div>
+      ) : null}
       {!capabilityKnown ? (
         <PullRequestListGhost rows={7} caption={gt`Loading pull requests…`} />
       ) : !pullRequestsSupported ? (
@@ -1563,6 +1600,7 @@ export function PullRequestsPage() {
       ) : shownCount === 0 ? (
         <PullRequestListEmptyState
           hasProjects={!projectsKnown || projects.length > 0}
+          incomplete={showsUnread}
           refreshing={refreshing}
           onRefresh={() => void refreshFromHost()}
           query={typedQuery}

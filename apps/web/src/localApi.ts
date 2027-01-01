@@ -1,4 +1,5 @@
 import type {
+  ChoiceDialogOptions,
   ConfirmDialogOptions,
   ContextMenuItem,
   ContextMenuSource,
@@ -7,7 +8,7 @@ import type {
 import { getMessages, msg } from "gt-react";
 
 import { isWebUrl } from "@456code/shared/url";
-import { requestConfirmDialog } from "./confirmDialog";
+import { requestChoiceDialog, requestConfirmDialog } from "./confirmDialog";
 import { dismissContextMenu, showContextMenuFallback } from "./contextMenuFallback";
 import { readBrowserClientSettings, writeBrowserClientSettings } from "./clientPersistenceStorage";
 
@@ -22,6 +23,9 @@ export function createLocalApi(): LocalApi {
       },
       confirm: async (message, options?: ConfirmDialogOptions) => {
         return requestConfirmDialog(message, options) ?? false;
+      },
+      choose: async (message, options: ChoiceDialogOptions) => {
+        return requestChoiceDialog(message, options) ?? false;
       },
     },
     shell: {

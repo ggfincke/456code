@@ -136,7 +136,12 @@ export function GitConfirmSheet(props: GitConfirmSheetProps) {
         : (slim.error ??
           full.error ??
           gitOperationLabel ??
-          (!status || slim.isPending || full.isPending || comparison.pending || reviewRefs.isPending
+          (!status ||
+          slim.isPending ||
+          full.isPending ||
+          comparison.pending ||
+          // the ref list stays subscribed, so it is pending even once it has answered
+          (reviewRefs.isPending && reviewRefs.data === null)
             ? gt`Checking the checkout…`
             : !branch ||
                 !status.isRepo ||

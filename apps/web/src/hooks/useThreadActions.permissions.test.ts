@@ -215,7 +215,7 @@ vi.mock("../lib/composerDraftUploads", () => ({
     state.localEffects.push(`release-uploads:${ref.threadId}`),
 }));
 vi.mock("../localApi", () => ({
-  readLocalApi: () => ({ dialogs: { confirm: state.confirm } }),
+  readLocalApi: () => ({ dialogs: { confirm: state.confirm, choose: state.confirm } }),
 }));
 vi.mock("../threadRoutes", () => ({
   resolveThreadRouteRef: () => null,
@@ -568,7 +568,7 @@ describe("thread action permissions", () => {
     expect(state.confirm).toHaveBeenNthCalledWith(
       2,
       expect.stringContaining("Delete the worktree too?"),
-      { variant: "destructive" },
+      expect.objectContaining({ variant: "destructive" }),
     );
     expect(state.requests.map((request) => request.action)).toEqual([
       "delete",

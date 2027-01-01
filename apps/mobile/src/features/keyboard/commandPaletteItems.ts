@@ -3,7 +3,7 @@ import { insertLead } from "@456code/client-runtime/state/thread-search";
 import {
   foldSearchQuery,
   isMessagePhraseMatch,
-  isWholeNameMatch,
+  isWordMatch,
   PALETTE_SECONDARY_LIMIT,
   PALETTE_THREAD_LIMIT,
   rankSearchGroups,
@@ -87,7 +87,7 @@ export function filterCommandPaletteItems(
         )
       : [],
   );
-  const wholeNames: CommandPaletteResult[] = [];
+  const wordMatches: CommandPaletteResult[] = [];
   const ranked: CommandPaletteResult[] = [];
   for (const { group, ranked: entries } of groups) {
     const limit =
@@ -101,8 +101,9 @@ export function filterCommandPaletteItems(
       (left, right) => Number(left.item.secondary ?? false) - Number(right.item.secondary ?? false),
     )) {
       if (remaining === 0) break;
-      const wholeName = !item.secondary && phraseKeys.size > 0 && isWholeNameMatch(match.quality);
-      if (!wholeName && phraseKeys.has(item.key)) continue;
+      const wordMatch =
+        !item.secondary && !match.contextOnly && phraseKeys.size > 0 && isWordMatch(match.quality);
+      if (!wordMatch && phraseKeys.has(item.key)) continue;
       const matchHint = match.explain?.();
       const result = {
         ...item,
@@ -110,13 +111,13 @@ export function filterCommandPaletteItems(
         ...(matchHint ? { matchHint } : {}),
         ...(match.contextOnly ? { contextOnly: true } : {}),
       };
-      (wholeName ? wholeNames : ranked).push(result);
+      (wordMatch ? wordMatches : ranked).push(result);
       remaining -= 1;
     }
   }
   if (actionsOnly || messageMatchKeys.length === 0) return ranked;
 
-  const listed = new Set([...wholeNames, ...ranked].map((item) => item.key));
+  const listed = new Set([...wordMatches, ...ranked].map((item) => item.key));
   const threadByKey = new Map(
     items.filter((item) => item.kind === "thread").map((item) => [item.key, item]),
   );
@@ -132,9 +133,9 @@ export function filterCommandPaletteItems(
   const lead = ranked.some((item) => item.contextOnly)
     ? fromMessages.find((item) => item.key === leadKey)
     : undefined;
-  if (lead === undefined) return [...wholeNames, ...phrases, ...ranked, ...fromMessages];
+  if (lead === undefined) return [...wordMatches, ...phrases, ...ranked, ...fromMessages];
   return [
-    ...wholeNames,
+    ...wordMatches,
     ...phrases,
     ...insertLead(ranked, { ...lead, leads: true }, (item) => item.contextOnly === true),
     ...fromMessages.filter((item) => item !== lead),

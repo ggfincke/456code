@@ -576,6 +576,8 @@ export interface ChatComposerProps {
   maxFileAttachmentBytes: number | null;
   indirectUploadRoute: IndirectUploadRoute | null;
   routeKind: "server" | "draft";
+  /** False as soon as a draft's first message is sent, before the route moves to its thread. */
+  isUnsentDraft: boolean;
   routeThreadRef: ScopedThreadRef;
   draftId: DraftId | null;
   multipleModelSelections: ReadonlyArray<ModelSelection> | null;
@@ -776,6 +778,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     maxFileAttachmentBytes,
     indirectUploadRoute,
     routeKind,
+    isUnsentDraft,
     routeThreadRef,
     draftId,
     multipleModelSelections,
@@ -2741,13 +2744,16 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       context: () => getShortcutContext(event.target),
       isSoftwareKeyboardOpen,
       hasSoftwareKeyboard,
-      isDraftThread: routeKind === "draft",
+      isDraftThread: isUnsentDraft,
       sendShortcut: settings.sendShortcut,
       prompt: promptRef.current,
     });
+    const firstTurnStarting = routeKind === "draft" && !isUnsentDraft;
     return {
       sendsQueuedMessage,
-      staysInThread: followsUp && (isFollowUpDraft(composerDraftTarget) || threadOwesWork()),
+      staysInThread:
+        followsUp &&
+        (firstTurnStarting || isFollowUpDraft(composerDraftTarget) || threadOwesWork()),
     };
   };
   const submitComposer = (
@@ -3010,7 +3016,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       getShortcutContext,
       sendShortcut: settings.sendShortcut,
       composerRichTextEnabled: settings.composerRichTextEnabled,
-      routeKind,
+      isDraftThread: isUnsentDraft,
       phase,
       canSteer,
       followUpBehavior,
@@ -3293,6 +3299,23 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       parseConsultationCommand(prompt) === null
     );
   };
+  const sendQueues = () =>
+    resolveSendDispatch({
+      dispatchMode: resolveComposerDispatchMode({
+        running: turnActive,
+        alternateModifier: false,
+        activeTurnDefault: followUpBehavior,
+        canSteer,
+      }),
+      phase,
+      provider: selectedProvider,
+      canSteer,
+      sendQueuesBehindSetup,
+      message: {
+        text: prompt,
+        attachments: [...composerDraft.images, ...composerDraft.files],
+      },
+    }).queues;
   // Read by the card's line and the Send button; the send works it out from the same inputs.
   const approvalEffect: ApprovalSendEffect =
     !isComposerApprovalState || sendLeavesRequestsAlone()
@@ -3301,22 +3324,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           approvals: pendingApprovals,
           heldRequestIds,
           shownRequestId: shownApproval.requestId,
-          queues: resolveSendDispatch({
-            dispatchMode: resolveComposerDispatchMode({
-              running: turnActive,
-              alternateModifier: false,
-              activeTurnDefault: followUpBehavior,
-              canSteer,
-            }),
-            phase,
-            provider: selectedProvider,
-            canSteer,
-            sendQueuesBehindSetup,
-            message: {
-              text: prompt,
-              attachments: [...composerDraft.images, ...composerDraft.files],
-            },
-          }).queues,
+          queues: sendQueues(),
           hasAttachments: messageHoldsMoreThanText || parseConsultationCommand(prompt) !== null,
         });
   const sendState = approvalSendState(approvalEffect);
@@ -3346,8 +3354,18 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     approvalBlock === null || (approvalBlock.brief && approvalEffect.kind === "queue")
       ? approvalSendLine(approvalEffect, draftHoldsMessage, m)
       : null;
+  // The agent is blocked on a live question, so a message sent now interrupts it and drops the
+  // answer picked so far. A question answered by message outlives the turn.
+  const sendSkipsQuestion =
+    approvalBlock === null &&
+    approvalLine === null &&
+    draftHoldsMessage &&
+    !isEditingQueuedMessage &&
+    activePendingUserInput?.responseCapability === "live" &&
+    !sendLeavesRequestsAlone() &&
+    !sendQueues();
   const canQueueInstead =
-    sendAnswersRequests &&
+    (sendAnswersRequests || sendSkipsQuestion) &&
     turnActive &&
     draftHoldsMessage &&
     !submissionBlocked &&
@@ -4912,7 +4930,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     {
       context: {
         composerFocus: true,
-        draftThreadRoute: routeKind === "draft",
+        draftThreadRoute: isUnsentDraft,
         turnRunning: true,
         composerRequiresModifier: composerRequiresModifier(settings.sendShortcut, prompt),
       },
@@ -5078,6 +5096,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     answers={activePendingDraftAnswers}
                     questionIndex={activePendingQuestionIndex}
                     attachmentBlockReason={attachmentBlockReason}
+                    sendSkipsQuestion={sendSkipsQuestion}
+                    onQueueInstead={canQueueInstead ? queueInstead : null}
                     onToggleOption={onSelectActivePendingUserInputOption}
                     onChangeCustomAnswer={onChangeActivePendingUserInputCustomAnswer}
                     onPasteFiles={addQuestionAttachmentsStable}

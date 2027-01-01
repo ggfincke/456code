@@ -169,6 +169,11 @@ export function createWorkspaceFocusController(doc: Document) {
       !element.matches(":disabled") &&
       (!keepScroll || element === area || isInScrollView(element));
     const belongs = (element: HTMLElement) => workspaceArea(element) === area && usable(element);
+    // A drag handle takes typing as a pick-up, so focus lands on one only when the user puts it there.
+    const startsHere = (element: HTMLElement) =>
+      element.tabIndex >= 0 &&
+      !element.hasAttribute("data-workspace-focus-skip") &&
+      belongs(element);
     // A side chat's message input sits in its own area inside the panel. Opening the
     // panel focuses it, but F6 visits that area on its own, so it moves past it here.
     // A nested timeline stands in only for its own area, never ahead of that input.
@@ -180,7 +185,7 @@ export function createWorkspaceFocusController(doc: Document) {
       nested && !standsInFor(element, area) ? usable(element) : belongs(element),
     );
     const fallback = Array.from(area.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).find(
-      (element) => element.tabIndex >= 0 && belongs(element),
+      startsHere,
     );
     // Panel surfaces may unmount when hidden. Recover the same named control when
     // it mounts again, without sharing focus history between different surface tabs.
@@ -200,9 +205,7 @@ export function createWorkspaceFocusController(doc: Document) {
         : undefined;
     const surface = area.querySelector<HTMLElement>("[data-right-panel-surface-content]");
     const surfaceControl = surface
-      ? Array.from(surface.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).find(
-          (element) => belongs(element) && element.tabIndex >= 0,
-        )
+      ? Array.from(surface.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).find(startsHere)
       : undefined;
     // Moving the timeline to an old control would also stop it following a running turn,
     // so the conversation reuses a control only while it is still in view. A remembered
@@ -546,6 +549,12 @@ export function startWorkspaceFocus(router: AnyRouter): () => void {
         const view = threadRef ? threadPopoutWindow(threadRef) : undefined;
         // A window without room for the Details tab shows no panel to focus.
         if (next.activeSurfaceId === "details" && readRightPanelLayout(view ?? window) !== "beside")
+          continue;
+        // Details is for reading beside the chat, so it never takes the keyboard mid-message.
+        if (
+          next.activeSurfaceId === "details" &&
+          (view?.document ?? document).activeElement?.closest('[data-workspace-area="composer"]')
+        )
           continue;
         requestWorkspaceFocus({ area: "panel" }, view?.document);
       }

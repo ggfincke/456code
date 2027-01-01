@@ -257,6 +257,7 @@ const BlockGrip = memo(function BlockGrip(props: {
           setNodeRef(node?.parentElement ?? null);
         }}
         data-dragging={isDragging || undefined}
+        data-workspace-focus-skip
         // Inline: the grip must stay out of flow even without styles, or it skews the card's measured height.
         style={{ position: "absolute" }}
         {...attributes}

@@ -192,7 +192,6 @@ import { sortThreads } from "@456code/client-runtime/state/thread-sort";
 import { SidebarChromeFooter, SidebarChromeHeader } from "../components/sidebar/SidebarChrome";
 import { SidebarFolderDrop } from "../components/sidebar/SidebarFolderDrop";
 import { SidebarHeaderIconButton } from "../components/sidebar/SidebarThreadHeader";
-import { CommandDialogTrigger } from "../components/ui/command";
 import { useClientSettings, updateClientSettings } from "~/hooks/useSettings";
 import { primaryServerKeybindingsAtom } from "../state/server";
 import {
@@ -1781,6 +1780,11 @@ function SidebarNewThreadButton({
 const SidebarProjectsContent = memo(function SidebarProjectsContent(
   props: SidebarProjectsContentProps,
 ) {
+  const { isMobile, setOpenMobile } = useSidebar();
+  const openSearch = () => {
+    if (isMobile) setOpenMobile(false);
+    openCommandPalette();
+  };
   const {
     showArm64IntelBuildWarning,
     arm64IntelBuildWarningDescription,
@@ -1861,12 +1865,15 @@ const SidebarProjectsContent = memo(function SidebarProjectsContent(
           <div className="flex items-center gap-1">
             <SidebarMenu className="min-w-0 flex-1">
               <SidebarMenuItem>
-                <CommandDialogTrigger
-                  render={<SidebarMenuButton data-testid="command-palette-trigger" />}
+                {/* A dialog trigger here would belong to the phone's sidebar sheet, and close it. */}
+                <SidebarMenuButton
+                  data-testid="command-palette-trigger"
+                  aria-haspopup="dialog"
+                  onClick={openSearch}
                 >
                   <SearchIcon />
                   <span className="flex-1 truncate">Search</span>
-                </CommandDialogTrigger>
+                </SidebarMenuButton>
               </SidebarMenuItem>
             </SidebarMenu>
             <div className="flex shrink-0 items-center">

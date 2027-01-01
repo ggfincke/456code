@@ -3,7 +3,7 @@ import { resolveThreadActivityTimestamp } from "@456code/client-runtime/state/th
 import {
   foldSearchQuery,
   isMessagePhraseMatch,
-  isWholeNameMatch,
+  isWordMatch,
   PALETTE_SECONDARY_LIMIT,
   PALETTE_THREAD_LIMIT,
   projectSearchPathTerm,
@@ -607,7 +607,8 @@ function scorePaletteItem(
 
 /**
  * Equal match classes put commands before threads, so "new" runs "New thread".
- * Exact message phrases go after whole names and before weaker matches. The leading message match
+ * Exact message phrases load last, so they go after every name that matches by word and never
+ * take a row the developer is about to open. The leading message match
  * joins the threads, above those matched only by project or environment name.
  */
 export function filterCommandPaletteGroups(
@@ -723,7 +724,7 @@ export function filterCommandPaletteGroups(
     (item, options) => rankPaletteItem(item, normalizedQuery, now, options),
   );
   const threadsMatch = ranked.some(({ group }) => group.value === "threads-search");
-  const wholeNames: CommandPaletteGroup[] = [];
+  const wordMatches: CommandPaletteGroup[] = [];
   const groups: CommandPaletteGroup[] = [];
   const contextOnly = new Set<string>();
   for (const { group, ranked: entries } of ranked) {
@@ -735,28 +736,32 @@ export function filterCommandPaletteGroups(
           ? PALETTE_SECONDARY_LIMIT
           : entries.length;
     // Hints are built only for the rows shown.
-    const exactItems: Array<CommandPaletteActionItem | CommandPaletteSubmenuItem> = [];
+    const wordItems: Array<CommandPaletteActionItem | CommandPaletteSubmenuItem> = [];
     const items: Array<CommandPaletteActionItem | CommandPaletteSubmenuItem> = [];
     for (const { item, match } of entries.toSorted(
       (left, right) => Number(left.item.secondary ?? false) - Number(right.item.secondary ?? false),
     )) {
-      if (exactItems.length + items.length >= limit) break;
-      const wholeName = !item.secondary && phraseValues.size > 0 && isWholeNameMatch(match.quality);
-      if (!wholeName && phraseValues.has(item.value)) continue;
+      if (wordItems.length + items.length >= limit) break;
+      const wordMatch =
+        !item.secondary &&
+        !match.contextOnly &&
+        phraseValues.size > 0 &&
+        isWordMatch(match.quality);
+      if (!wordMatch && phraseValues.has(item.value)) continue;
       const matchHint = match.ranges.length === 0 ? match.explain?.() : undefined;
       const result = matchHint ? { ...item, matchHint } : item;
-      (wholeName ? exactItems : items).push(result);
+      (wordMatch ? wordItems : items).push(result);
       if (match.contextOnly) contextOnly.add(item.value);
     }
-    if (exactItems.length > 0) {
-      wholeNames.push({ ...group, value: `${group.value}-exact`, items: exactItems });
+    if (wordItems.length > 0) {
+      wordMatches.push({ ...group, value: `${group.value}-words`, items: wordItems });
     }
     if (items.length > 0) groups.push({ ...group, items });
   }
 
   if (messageItems.length === 0) return groups;
   const listed = new Set(
-    [...wholeNames, ...groups].flatMap((group) => group.items.map((item) => item.value)),
+    [...wordMatches, ...groups].flatMap((group) => group.items.map((item) => item.value)),
   );
   const phrases = phraseItems.filter((item) => !listed.has(item.value));
   const unlistedMessages = messageItems.filter(
@@ -769,7 +774,7 @@ export function filterCommandPaletteGroups(
   const otherMessages = unlistedMessages.filter((item) => item !== lead);
   const label = resolve(msg("In messages"));
   return [
-    ...wholeNames,
+    ...wordMatches,
     ...(phrases.length > 0 ? [{ value: "threads-message-phrases", label, items: phrases }] : []),
     ...groups.map((group) =>
       lead === undefined || group.value !== "threads-search"

@@ -47,7 +47,7 @@ export function composerCommandKeyHandler(input: {
   readonly getShortcutContext: ChatComposerProps["getShortcutContext"];
   readonly sendShortcut: ChatComposerProps["settings"]["sendShortcut"];
   readonly composerRichTextEnabled: ChatComposerProps["settings"]["composerRichTextEnabled"];
-  readonly routeKind: ChatComposerProps["routeKind"];
+  readonly isDraftThread: ChatComposerProps["isUnsentDraft"];
   readonly phase: ChatComposerProps["phase"];
   readonly canSteer: boolean;
   readonly followUpBehavior: ChatComposerProps["settings"]["followUpBehavior"];
@@ -108,7 +108,7 @@ export function composerCommandKeyHandler(input: {
     getShortcutContext,
     sendShortcut,
     composerRichTextEnabled,
-    routeKind,
+    isDraftThread,
     phase,
     canSteer,
     followUpBehavior,
@@ -250,7 +250,7 @@ export function composerCommandKeyHandler(input: {
       context: () => getShortcutContext(event.target),
       isSoftwareKeyboardOpen,
       hasSoftwareKeyboard,
-      isDraftThread: routeKind === "draft",
+      isDraftThread,
       isRunning: phase === "running" || phase === "connecting",
       sendShortcut,
       prompt: promptRef.current,

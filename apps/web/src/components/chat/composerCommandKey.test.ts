@@ -19,7 +19,7 @@ function setup(prompt: string, composerRichTextEnabled: boolean) {
     }),
     sendShortcut: "enter",
     composerRichTextEnabled,
-    routeKind: "draft",
+    isDraftThread: true,
     phase: "ready",
     canSteer: true,
     followUpBehavior: "queue",
@@ -222,7 +222,7 @@ describe("composer menu arrows", () => {
     (modifier) => {
       const { onKey, onSelectComposerItem, submitComposer } = setupOpenMenu({
         sendShortcut: "mod-enter",
-        routeKind: "server",
+        isDraftThread: false,
       });
       expect(onKey("Enter", { ...keyEvent("Enter", false), [modifier]: true })).toBe(true);
       expect(onSelectComposerItem).not.toHaveBeenCalled();

@@ -112,7 +112,10 @@ test(
     const fileExists = () =>
       runPromise(Effect.flatMap(FileSystem.FileSystem, (fs) => fs.exists(untracked)));
     if (offered) {
-      await screen.getByRole("alertdialog").getByRole("button", "Confirm", { exact: true }).tap();
+      await screen
+        .getByRole("alertdialog")
+        .getByRole("button", "Delete both", { exact: true })
+        .tap();
       await expect.poll(fileExists).toBe(false);
       await app.screenshot("after-accepting-the-worktree-removal");
     }
