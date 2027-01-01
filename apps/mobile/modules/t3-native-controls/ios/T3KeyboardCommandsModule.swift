@@ -93,9 +93,12 @@ public final class T3KeyboardCommandsView: ExpoView {
       }
       guard !commands.contains(where: { $0.input == input && $0.modifierFlags == flags }) else { continue }
       let fanOut = name == "composer.fanOut"
-      commands.append(command(input, modifiers: flags,
+      commands.append(command(
+        input,
+        modifiers: flags,
         action: fanOut ? #selector(openFanOut) : #selector(openDepth),
-        title: fanOut ? "Fan-out" : "Depth"))
+        title: fanOut ? "Fan-out" : "Depth"
+      ))
     }
     return commands
   }
