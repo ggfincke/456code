@@ -13,6 +13,6 @@ test(
     await browser.keyboard.press("Escape");
 
     await app.screenshot("after-escape-from-saved-font");
-    await expect(screen.getByRole("dialog", "Settings", { exact: true })).toBeHidden();
+    await expect(screen.getByRole("main", "Settings", { exact: true })).toBeHidden();
   },
 );

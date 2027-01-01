@@ -50,6 +50,7 @@ const reads = new Set<string>([
 const writes = new Set<string>([
   WS_METHODS.pullRequestsSetFilesViewed,
   WS_METHODS.pullRequestsRunAction,
+  WS_METHODS.pullRequestsRerunChecks,
   WS_METHODS.pullRequestsUpdate,
   WS_METHODS.pullRequestsComment,
   WS_METHODS.pullRequestsUpdateComment,
@@ -59,6 +60,11 @@ const writes = new Set<string>([
   WS_METHODS.pullRequestsSetThreadResolution,
   WS_METHODS.pullRequestsRequestReviewers,
   WS_METHODS.pullRequestsSetLabels,
+]);
+/** Calls an older server does not know. It is skipped instead of asked. */
+const requiredCapabilities = new Map<string, "pullRequestChecks" | "pullRequestCheckReruns">([
+  [WS_METHODS.pullRequestsChecks, "pullRequestChecks"],
+  [WS_METHODS.pullRequestsRerunChecks, "pullRequestCheckReruns"],
 ]);
 const isRef = Schema.is(PullRequestRef);
 const hasState = Schema.is(
@@ -130,6 +136,29 @@ const connectedSession = (
       ),
     )
     .pipe(Effect.orElseSucceed(() => Option.none()));
+
+const sessionSupports = (
+  session: RpcSession,
+  capability: "pullRequestChecks" | "pullRequestCheckReruns",
+) =>
+  session.initialConfig.pipe(
+    Effect.map((config) => config.environment.capabilities[capability] === true),
+    Effect.timeout("2 seconds"),
+    Effect.catchCause((cause) =>
+      Cause.hasInterrupts(cause) ? Effect.interrupt : Effect.succeed(false),
+    ),
+  );
+
+const requireCheckReruns = Effect.gen(function* () {
+  const supervisor = yield* EnvironmentSupervisor.EnvironmentSupervisor;
+  const session = yield* SubscriptionRef.get(supervisor.session);
+  if (Option.isNone(session) || (yield* sessionSupports(session.value, "pullRequestCheckReruns")))
+    return;
+  return yield* new EnvironmentRpcUnavailableError({
+    environmentId: supervisor.target.environmentId,
+    ...translatableMessage(msg("Update this environment to run checks again from here.")),
+  });
+});
 
 function shareMetadataRead<A, R>(
   pending: PendingMetadata<A>,
@@ -305,7 +334,11 @@ export function createPullRequestRouter(options?: PullRequestRouterOptions) {
     sourceRead?: ReturnType<typeof request<T>>,
     unroutedSource?: ReturnType<typeof request<T>>,
   ) {
-    const source = sourceRead ?? request(tag, input);
+    const askSource = (payload: EnvironmentRpcInput<T>): ReturnType<typeof request<T>> =>
+      tag === WS_METHODS.pullRequestsRerunChecks
+        ? requireCheckReruns.pipe(Effect.andThen(request(tag, payload)))
+        : request(tag, payload);
+    const source = sourceRead ?? askSource(input);
     const fallbackSource = unroutedSource ?? source;
     if (tag === WS_METHODS.pullRequestsInvalidate && isInvalidation(input)) {
       const result = yield* request(tag, input);
@@ -376,9 +409,10 @@ export function createPullRequestRouter(options?: PullRequestRouterOptions) {
         { concurrency: 4, discard: true },
       );
     });
-    // A failed viewed-files batch may have applied some paths. Other writes invalidate on success.
+    // A failed viewed-files batch or rerun may have applied in part. Other writes invalidate on
+    // success.
     const finish = (operation: ReturnType<typeof request<T>>) =>
-      tag === WS_METHODS.pullRequestsSetFilesViewed
+      tag === WS_METHODS.pullRequestsSetFilesViewed || tag === WS_METHODS.pullRequestsRerunChecks
         ? operation.pipe(Effect.ensuring(invalidateReaders))
         : operation.pipe(Effect.tap(() => invalidateReaders));
     const alternatives = [];
@@ -388,16 +422,9 @@ export function createPullRequestRouter(options?: PullRequestRouterOptions) {
         continue;
       const connected = yield* connectedSession(registry, id);
       if (Option.isNone(connected)) continue;
-      if (tag === WS_METHODS.pullRequestsChecks) {
-        const supported = yield* connected.value.initialConfig.pipe(
-          Effect.map((config) => config.environment.capabilities.pullRequestChecks === true),
-          Effect.timeout("2 seconds"),
-          Effect.catchCause((cause) =>
-            Cause.hasInterrupts(cause) ? Effect.interrupt : Effect.succeed(false),
-          ),
-        );
-        if (!supported) continue;
-      }
+      const capability = requiredCapabilities.get(tag);
+      if (capability !== undefined && !(yield* sessionSupports(connected.value, capability)))
+        continue;
       alternatives.push({ id, local: isLocal(entry) });
     }
     if (alternatives.length === 0) return yield* finish(fallbackSource);
@@ -428,7 +455,7 @@ export function createPullRequestRouter(options?: PullRequestRouterOptions) {
       host: identity.host,
       expectedAccountId: identity.accountId,
     };
-    const guardedSource = sourceRead ?? (yield* Effect.cached(request(tag, routedInput)));
+    const guardedSource = sourceRead ?? (yield* Effect.cached(askSource(routedInput)));
     const local = alternatives.filter((entry) => entry.local);
     const remote = alternatives.filter((entry) => !entry.local);
     const sourceLocal = sourceEntry !== undefined && isLocal(sourceEntry);

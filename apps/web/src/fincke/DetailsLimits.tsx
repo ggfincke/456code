@@ -160,7 +160,7 @@ function AccountLimits({
   );
   const summary = tightestWindow(weekly.length ? weekly : group.windows);
   if (!summary) return null;
-  const { displayed, tone, ahead } = limitReading(summary, now, showUsed);
+  const { displayed, tone, ahead } = limitReading(summary, now, showUsed, group);
   const provider = privateLabel(
     group.driver ? (providerClients.get(group.driver)?.label ?? group.driver) : group.source,
   );
@@ -264,6 +264,7 @@ function AccountLimits({
                 { ...window, label: privateLabel(window.label) },
                 now,
                 showUsed,
+                group,
               )}
               accountLabel={account}
               now={now}

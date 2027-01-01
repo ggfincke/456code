@@ -8,6 +8,7 @@ import { useClientSettings } from "../hooks/useSettings";
 import { shortcutContextForCommand } from "../keybindings";
 import { primaryServerKeybindingsAtom } from "../state/server";
 import { ITEM_ICON_CLASS, type CommandPaletteActionItem } from "./CommandPalette.logic";
+import { isAppModalPage } from "./sidebar/mainAppLocation";
 import {
   settingsForThisPlatform,
   SETTINGS_NAV_LABELS,
@@ -61,7 +62,7 @@ export function useCommandPaletteSettingsItems(
       await navigate({
         to: item.to,
         hash: item.targetId ?? item.id,
-        replace: pathname === item.to,
+        replace: isAppModalPage(pathname),
         hashScrollIntoView: false,
       });
     },

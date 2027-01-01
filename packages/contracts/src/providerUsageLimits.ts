@@ -22,6 +22,8 @@ export const ServerProviderUsageWindow = Schema.Struct({
   /** The account keeps working past this limit, at extra cost. */
   overageAllowed: Schema.optional(Schema.Boolean),
   windowDurationMins: Schema.optional(NonNegativeInt),
+  /** When this window was read, if that was before the snapshot's `checkedAt`. */
+  readAt: Schema.optional(IsoDateTime),
 });
 export type ServerProviderUsageWindow = typeof ServerProviderUsageWindow.Type;
 
@@ -64,6 +66,17 @@ export const ServerProviderUsageLimits = Schema.Struct({
   unavailable: Schema.optional(
     Schema.Struct({
       reason: Schema.Literals(["unsupported", "probeFailed"]),
+      message: Schema.optional(TrimmedNonEmptyString),
+    }),
+  ),
+  /**
+   * The windows are the last good reading and reads have failed since. `at` is the first of those
+   * failures and stays put while they repeat, so clients get one update, not one per retry. It
+   * moves only when a window was read in between.
+   */
+  failedRead: Schema.optional(
+    Schema.Struct({
+      at: IsoDateTime,
       message: Schema.optional(TrimmedNonEmptyString),
     }),
   ),

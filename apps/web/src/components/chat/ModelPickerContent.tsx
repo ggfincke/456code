@@ -1256,6 +1256,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
               <ModelPickerLimitsLine
                 environmentId={props.environmentId}
                 entry={selectedEntry}
+                model={selectedEntry.instanceId === props.activeInstanceId ? props.model : null}
                 instanceEntries={instanceEntries}
               />
             ) : null}

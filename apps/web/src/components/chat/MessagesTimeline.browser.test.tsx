@@ -43,7 +43,7 @@ import { findAssistantCitationSourceAnchor } from "~/lib/assistantTextSelection"
 import { RevertConfirmHost, openRevertConfirm } from "./ChatOverlayHosts";
 import { MessagesTimeline } from "./MessagesTimeline";
 import { SecretRequestCard, fillPendingSecretRequest } from "./SecretRequestCard";
-import { TimelineMinimap } from "./TimelineMinimap";
+import { TimelineMinimap, type TimelineMinimapHandle } from "./TimelineMinimap";
 import { OwnerWindowContext } from "../../lib/ownerWindow";
 import { PortalContainerContext } from "../ui/portal-container";
 import { SharedTooltipProvider } from "../ui/shared-tooltip";
@@ -1581,7 +1581,7 @@ describe("MessagesTimeline citations", () => {
       setTimelineAnchor,
     });
     return (
-      <div className="relative flex h-80 w-[640px] flex-col">
+      <div className="relative flex h-80 w-[860px] flex-col">
         <MessagesTimeline
           {...staticProps}
           listRef={listRef}
@@ -1620,7 +1620,10 @@ describe("MessagesTimeline citations", () => {
       />,
     );
     const viewport = screen.container.querySelector<HTMLElement>(".messages-timeline-scroll")!;
-    await vi.waitFor(() => expect(viewport.scrollTop).toBeGreaterThan(0));
+    await vi.waitFor(() => {
+      expect(viewport.scrollTop).toBeGreaterThan(0);
+      expect(screen.buttons(/^Jump to message/)).toHaveLength(1);
+    });
     const start = viewport.scrollTop;
     const reached: WheelEvent[] = [];
     const record = (event: WheelEvent) => reached.push(event);
@@ -2280,7 +2283,7 @@ describe("MessagesTimeline thread find", () => {
     );
     const onLoadEarlier = vi.fn();
     await using screen = await renderElement(
-      <div style={{ height: 480, width: 720 }}>
+      <div style={{ height: 480, width: 860 }}>
         <MessagesTimeline
           {...baseProps()}
           routeThreadKey="environment-local:thread-auto-top"
@@ -2298,7 +2301,7 @@ describe("MessagesTimeline thread find", () => {
       const node = screen.container.querySelector<HTMLElement>(".messages-timeline-scroll");
       expect(node).not.toBeNull();
       expect(node!.scrollTop).toBeGreaterThan(200);
-      expect(screen.container.querySelector('[data-in-view="true"]')).not.toBeNull();
+      expect(screen.container.querySelector("[data-thread-map-box]")).toBeVisible();
       return node!;
     });
     expect(onLoadEarlier).not.toHaveBeenCalled();
@@ -2344,7 +2347,7 @@ describe("MessagesTimeline thread find", () => {
     const onIsAtEndChange = vi.fn();
     const listRef = createRef<LegendListRef | null>();
     await using screen = await renderElement(
-      <div style={{ height: 480, width: 720 }}>
+      <div style={{ height: 480, width: 860 }}>
         <MessagesTimeline
           {...baseProps()}
           listRef={listRef}
@@ -2372,7 +2375,7 @@ describe("MessagesTimeline thread find", () => {
       expect(
         Math.abs(row!.getBoundingClientRect().top - node!.getBoundingClientRect().top),
       ).toBeLessThanOrEqual(2);
-      expect(screen.container.querySelector('[data-in-view="true"]')).not.toBeNull();
+      expect(screen.container.querySelector("[data-thread-map-box]")).toBeVisible();
       expect(measuredGapOffset).toBeGreaterThan(node!.scrollTop + node!.clientHeight);
       return { scroller: node!, gapOffset: measuredGapOffset! };
     });
@@ -2937,27 +2940,28 @@ it("renders lone in-progress tools on settled failed turns in WorkGroupSection",
   });
 });
 
+const userMarks = (count: number) =>
+  Array.from({ length: count }, (_, rowIndex) => ({
+    id: `turn-${rowIndex}`,
+    kind: "user" as const,
+    rowId: `turn-${rowIndex}`,
+    rowIndex,
+    sourceId: `turn-${rowIndex}`,
+  }));
+
 it("keeps the selected minimap turn on assistive activation without pointer coordinates", async () => {
   const onSelect = vi.fn();
-  const items = Array.from({ length: 4 }, (_, index) => ({
-    id: `turn-${index}`,
-    rowIndex: index,
-    userText: `Prompt ${index + 1}`,
-    assistantText: null,
-  }));
-  const ref = createRef<{
-    setCurrentIndex(index: number | null): void;
-    setAtEnd(atEnd: boolean): void;
-    step(direction: "previous" | "next"): boolean;
-  }>();
+  const marks = userMarks(4);
+  const ref = createRef<TimelineMinimapHandle>();
   await using _screen = await render(
     <div style={{ position: "relative", height: "240px", width: "200px" }}>
       <TimelineMinimap
         ref={ref}
-        hasPersistentGutter
-        hitStrip={{ left: 0, width: 24 }}
-        items={items}
-        stripMap={new Map()}
+        width={24}
+        bottomInset={0}
+        marks={marks}
+        rowCount={marks.length}
+        resolvePreview={() => ({ userText: "Prompt", assistantText: null })}
         scrollNode={document.body}
         onSelect={onSelect}
       />
@@ -2971,14 +2975,14 @@ it("keeps the selected minimap turn on assistive activation without pointer coor
   await act(() => button.focus());
   // The accessibility API dispatches activation with no pointer coordinates.
   await act(() => button.click());
-  expect(onSelect).toHaveBeenLastCalledWith(items[2]);
+  expect(onSelect).toHaveBeenLastCalledWith(marks[2]);
   expect(document.activeElement).toBe(button);
   // Escape clears the preview but leaves focus here, so Enter and Space still pick a turn.
   for (const key of ["{Enter}", " "]) {
     onSelect.mockClear();
     await userEvent.keyboard("{Escape}");
     await userEvent.keyboard(key);
-    expect(onSelect).toHaveBeenLastCalledWith(items[2]);
+    expect(onSelect).toHaveBeenLastCalledWith(marks[2]);
   }
 });
 
@@ -2986,12 +2990,7 @@ it("restores timeline minimap interactivity after mouse release in a thread pop-
   const popoutWindow = window.open("about:blank", "", "popup,width=480,height=320");
   if (popoutWindow === null) throw new Error("expected pop-out window to open");
   using _popout = { [Symbol.dispose]: () => popoutWindow.close() };
-  const items = Array.from({ length: 4 }, (_, index) => ({
-    id: `turn-${index}`,
-    rowIndex: index,
-    userText: `Prompt ${index + 1}`,
-    assistantText: `Reply ${index + 1}`,
-  }));
+  const marks = userMarks(4);
   await using _screen = await render(
     createPortal(
       <OwnerWindowContext value={popoutWindow}>
@@ -2999,10 +2998,11 @@ it("restores timeline minimap interactivity after mouse release in a thread pop-
           <div style={{ position: "relative", height: "240px", width: "200px" }}>
             <TimelineMinimap
               ref={createRef()}
-              hasPersistentGutter
-              hitStrip={{ left: 0, width: 24 }}
-              items={items}
-              stripMap={new Map()}
+              width={24}
+              bottomInset={0}
+              marks={marks}
+              rowCount={marks.length}
+              resolvePreview={() => ({ userText: "Prompt", assistantText: null })}
               scrollNode={popoutWindow.document.body}
               onSelect={vi.fn()}
             />

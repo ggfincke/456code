@@ -5,10 +5,13 @@ import {
   PullRequestListState,
   resolvePullRequestAuthorFilter,
   type PullRequestListEntry,
+  type PullRequestListMergeFields,
   type PullRequestListResult,
+  type PullRequestSummary,
 } from "@456code/contracts/pullRequest";
 import { foldPullRequestCompletionSearch } from "@456code/shared/pullRequestComposerTrigger";
 import * as Schema from "effect/Schema";
+import { msg, type Msg } from "gt-i18n";
 
 import { pullRequestFilterProjects } from "./pullRequestProjectFilter.ts";
 import { combinePullRequestFilters, parsePullRequestQuery } from "./pullRequestQuery.ts";
@@ -32,7 +35,10 @@ export const PullRequestListControls = Schema.Struct({
   filters: PullRequestListFilters,
   projectId: Schema.optional(Schema.String),
   projectEnvironmentId: Schema.optional(Schema.String),
-  sort: Schema.Literals(["updated", "created", "oldest"]),
+  sort: Schema.Union([
+    Schema.Literals(["updated", "created", "oldest"]),
+    Schema.Literals(["ready", "blocked"]).transform(["updated", "updated"]),
+  ]),
 });
 export type PullRequestListControls = typeof PullRequestListControls.Type;
 
@@ -99,6 +105,229 @@ export function pullRequestListKey(
   item: Pick<PullRequestListEntry, "host" | "repository" | "number">,
 ) {
   return `${item.host.toLowerCase()}:${item.repository.toLowerCase()}:${item.number}`;
+}
+
+export const PULL_REQUEST_GROUP_ORDER = ["needs-you", "ready", "waiting", "drafts"] as const;
+export type PullRequestListGroup = (typeof PULL_REQUEST_GROUP_ORDER)[number];
+const PULL_REQUEST_GROUP_LABELS = {
+  "needs-you": msg("Needs you"),
+  ready: msg("Ready to merge"),
+  waiting: msg("Waiting"),
+  drafts: msg("Drafts"),
+} satisfies Record<PullRequestListGroup, string>;
+
+type ScopedEntry = PullRequestListEntry & { readonly environmentId?: string };
+
+export function pullRequestEntryViewer(
+  entry: ScopedEntry,
+  viewers: PullRequestListResult["viewers"],
+) {
+  const key = entry.environmentId ? `${entry.environmentId} ${entry.host}` : entry.host;
+  return (entry.viewer ?? viewers[key])?.trim().toLowerCase() || null;
+}
+
+type GroupRow = Pick<
+  PullRequestSummary,
+  | "author"
+  | "state"
+  | "isDraft"
+  | "baseBranch"
+  | "mergeability"
+  | "checksState"
+  | "reviewDecision"
+  | "rebaseRequired"
+> &
+  PullRequestListMergeFields & {
+    readonly viewer?: string | undefined;
+    readonly viewerReviewRequested?: boolean;
+    readonly stack?: { readonly base: string } | null | undefined;
+  };
+
+export function pullRequestOwnerGroup(entry: GroupRow, viewer: string | null) {
+  const login = (entry.viewer ?? viewer)?.trim().toLowerCase();
+  if (login && login === entry.author?.login.toLowerCase()) return "authored";
+  return entry.viewerReviewRequested ? "reviewRequested" : "others";
+}
+
+/** Only start or extend a close sweep for the same non-null key. */
+export function pullRequestBulkCloseKey(entry: ScopedEntry, viewer: string | null) {
+  if (entry.state !== "open" || pullRequestOwnerGroup(entry, viewer) !== "authored") return null;
+  return JSON.stringify([
+    entry.environmentId,
+    entry.host.toLowerCase(),
+    entry.author?.login.toLowerCase(),
+  ]);
+}
+
+/** What a row's reason is about, for its color and icon. Absent when the reason is neutral. */
+export type PullRequestListCause =
+  | "review-requested"
+  | "checks-failed"
+  | "conflicts"
+  | "changes-requested"
+  | "checks-running"
+  | "ready";
+
+/** A list rollup says only that something failed. A watch or detail read can supply the count. */
+export function pullRequestListGroup(
+  entry: GroupRow,
+  viewer: string | null,
+  failedCheckCount = 0,
+): { group: PullRequestListGroup; reason: string | Msg; cause?: PullRequestListCause } | null {
+  if (entry.state !== "open") return null;
+  const owner = pullRequestOwnerGroup(entry, viewer);
+  if (!entry.isDraft && owner === "reviewRequested")
+    return { group: "needs-you", reason: msg("Review requested"), cause: "review-requested" };
+  const action = owner === "authored" ? "needs-you" : "waiting";
+  const queue = entry.autoMergeEnabled === false ? undefined : entry.mergeQueue;
+  const problem = entry.isDraft ? "drafts" : action;
+  if (entry.checksState === "failing")
+    return {
+      group: problem,
+      cause: "checks-failed",
+      reason:
+        failedCheckCount > 0 ? msg`${{ count: failedCheckCount }} failed` : msg("Checks failed"),
+    };
+  if (entry.mergeability === "conflicting")
+    return { group: problem, reason: msg("Conflicts"), cause: "conflicts" };
+  if (entry.isDraft) return { group: "drafts", reason: msg("Draft") };
+  if (entry.reviewDecision === "changes-requested")
+    return { group: action, reason: msg("Changes requested"), cause: "changes-requested" };
+  if (queue?.state === "unmergeable") return { group: action, reason: msg("Cannot merge") };
+  if (queue) return { group: "waiting", reason: msg("Queued") };
+  if (entry.checksState === "pending")
+    return { group: "waiting", reason: msg("Running"), cause: "checks-running" };
+  if (entry.viewerCanMerge === false)
+    return { group: "waiting", reason: msg("Waiting on maintainer") };
+  if (entry.mergeState === "behind" || entry.rebaseRequired)
+    return { group: action, reason: msg("Behind") };
+  if (entry.reviewDecision === "review-required")
+    return { group: "waiting", reason: msg("Waiting on review") };
+  if (entry.mergeState === "blocked")
+    return { group: entry.checksState === "passing" ? action : "waiting", reason: msg("Blocked") };
+  if (entry.autoMergeEnabled) return { group: "waiting", reason: msg("Auto-merge on") };
+  if (entry.stack && entry.baseBranch !== entry.stack.base)
+    return { group: "waiting", reason: msg("Stacked") };
+  // older servers and other forges never send these, so there is no answer to wait for
+  if (
+    entry.viewerCanMerge === undefined ||
+    entry.mergeState === undefined ||
+    entry.autoMergeEnabled === undefined
+  )
+    return { group: "waiting", reason: msg("Open") };
+  if (
+    entry.viewerCanMerge !== true ||
+    entry.mergeability !== "mergeable" ||
+    entry.mergeState !== "clear" ||
+    entry.autoMergeEnabled !== false
+  )
+    return { group: "waiting", reason: msg("Checking") };
+  return {
+    group: "ready",
+    cause: "ready",
+    reason: entry.checksState === "passing" ? msg("All passed") : msg("No checks"),
+  };
+}
+
+const OWNER_RANK = { authored: 0, reviewRequested: 1, others: 2 };
+
+/** Prefer the author's account, then a requested reviewer, then the first environment.
+ * Only combine team review evidence from the same account. A newer copy from another server of
+ * that account updates the row, but the first server stays its identity and routing target.
+ */
+export function mergePullRequestGroupEntries<Entry extends ScopedEntry>(
+  entries: readonly Entry[],
+  viewerOf: (entry: Entry) => string | null,
+  reachable?: (entry: Entry) => boolean,
+): Entry[] {
+  const unique = new Map<string, Entry>();
+  for (const entry of entries) {
+    const key = pullRequestListKey(entry);
+    const held = unique.get(key);
+    if (!held || (reachable && !reachable(held) && reachable(entry))) {
+      unique.set(key, entry);
+      continue;
+    }
+    if (reachable && reachable(held) && !reachable(entry)) continue;
+    const viewer = (entry.viewer ?? viewerOf(entry))?.trim().toLowerCase();
+    const previous = (held.viewer ?? viewerOf(held))?.trim().toLowerCase();
+    if (viewer && viewer === previous) {
+      const newer = parseTimestamp(entry.updatedAt) - parseTimestamp(held.updatedAt);
+      // an older server's row lacks the merge fields, so it must not replace one that has them
+      const fuller =
+        Number(entry.viewerCanMerge !== undefined) - Number(held.viewerCanMerge !== undefined);
+      const newest =
+        newer > 0 ||
+        (newer === 0 &&
+          (fuller > 0 || (fuller === 0 && (entry.observedAt ?? 0) > (held.observedAt ?? 0))))
+          ? entry
+          : held;
+      const latest =
+        newest.environmentId === held.environmentId
+          ? newest
+          : {
+              ...newest,
+              environmentId: held.environmentId,
+              projectId: held.projectId,
+              projectTitle: held.projectTitle,
+              host: held.host,
+              repository: held.repository,
+            };
+      unique.set(
+        key,
+        !latest.viewerReviewRequested && (held.viewerReviewRequested || entry.viewerReviewRequested)
+          ? { ...latest, viewerReviewRequested: true }
+          : latest,
+      );
+    } else if (
+      OWNER_RANK[pullRequestOwnerGroup(entry, viewer ?? null)] <
+      OWNER_RANK[pullRequestOwnerGroup(held, previous ?? null)]
+    ) {
+      unique.set(key, entry);
+    }
+  }
+  return [...unique.values()];
+}
+
+export function groupPullRequestList<Entry extends ScopedEntry>(
+  entries: readonly Entry[],
+  viewerOf: (entry: Entry) => string | null,
+) {
+  const groups: Record<PullRequestListGroup, Entry[]> = {
+    "needs-you": [],
+    ready: [],
+    waiting: [],
+    drafts: [],
+  };
+  for (const entry of mergePullRequestGroupEntries(entries, viewerOf)) {
+    const result = pullRequestListGroup(entry, viewerOf(entry));
+    if (result) groups[result.group].push(entry);
+  }
+  return PULL_REQUEST_GROUP_ORDER.flatMap((key) =>
+    groups[key].length
+      ? [{ key, label: PULL_REQUEST_GROUP_LABELS[key], entries: groups[key] }]
+      : [],
+  );
+}
+
+/** Include a missing result for each expected host or partition still loading or unavailable. */
+export function pullRequestListCountIsPartial(
+  results: readonly (
+    | (Pick<PullRequestListResult, "truncated" | "errors" | "providers"> & {
+        readonly nextCursors: Readonly<Record<string, unknown>>;
+      })
+    | null
+    | undefined
+  )[],
+) {
+  return results.some(
+    (result) =>
+      !result ||
+      result.truncated ||
+      result.errors.length > 0 ||
+      Object.keys(result.nextCursors).length > 0 ||
+      result.providers.some((provider) => !provider.configured),
+  );
 }
 
 const FILTER_CHOICE_LIMIT = 100;
@@ -297,14 +526,21 @@ export function filterPullRequestList<
     (filters.excludedLabels !== undefined && filters.excludedLabels.length > 0);
   const included = filters.labels?.map((group) => group.map(normalize));
   const excluded = filters.excludedLabels?.map(normalize);
+  const viewerScoped =
+    controls.involvement === "authored" ||
+    controls.involvement === "reviewing" ||
+    (filters.author !== undefined && /^@?me$/i.test(filters.author.trim()));
+  const reachable = (entry: Entry) =>
+    !connectedEnvironmentIds ||
+    (entry.environmentId !== undefined && connectedEnvironmentIds.has(entry.environmentId));
+  const viewerOf = (entry: Entry) => pullRequestEntryViewer(entry, viewers);
   const filtered = entries.filter((entry) => {
     if (controls.state !== "all" && entry.state !== controls.state) return false;
     if (controls.projectId && entry.projectId !== controls.projectId) return false;
     if (controls.projectEnvironmentId && entry.environmentId !== controls.projectEnvironmentId)
       return false;
     const viewerKey = entry.environmentId ? `${entry.environmentId} ${entry.host}` : entry.host;
-    // A row read as another account on its host names that account.
-    const viewer = entry.viewer ?? viewers[viewerKey];
+    const viewer = viewerOf(entry);
     if (controls.involvement === "reviewing" && !entry.viewerReviewRequested) return false;
     if (
       controls.involvement === "authored" &&
@@ -332,37 +568,21 @@ export function filterPullRequestList<
       );
       if (!words.every((word) => text.includes(word))) return false;
     }
-    return true;
-  });
-  const viewerScoped =
-    controls.involvement === "authored" ||
-    controls.involvement === "reviewing" ||
-    (filters.author !== undefined && /^@?me$/i.test(filters.author.trim()));
-  const reachable = (entry: Entry) =>
-    !connectedEnvironmentIds ||
-    (entry.environmentId !== undefined && connectedEnvironmentIds.has(entry.environmentId));
-  const unique = new Map<string, Entry>();
-  for (const entry of filtered) {
     if (coveredRepositories && !reachable(entry)) {
       const coveredViewers = coveredRepositories.get(pullRequestListEntryRepositoryKey(entry));
-      if (coveredViewers !== undefined) {
-        if (!viewerScoped) continue;
-        const viewerKey = entry.environmentId ? `${entry.environmentId} ${entry.host}` : entry.host;
-        const entryViewer = (entry.viewer ?? viewers[viewerKey])?.trim().toLowerCase();
-        if (entryViewer && coveredViewers.has(entryViewer)) continue;
-      }
+      if (coveredViewers && (!viewerScoped || (viewer && coveredViewers.has(viewer)))) return false;
     }
-    const key = pullRequestListKey(entry);
-    const held = unique.get(key);
-    if (!held || (!reachable(held) && reachable(entry))) unique.set(key, entry);
-  }
-  if (unique.size < 2) return [...unique.values()];
+    return true;
+  });
+  const unique = mergePullRequestGroupEntries(filtered, viewerOf, reachable);
+  if (unique.length < 2) return unique;
   const sortByCreated = controls.sort === "created";
   const direction = controls.sort === "oldest" ? 1 : -1;
-  return Array.from(unique.values(), (entry) => ({
-    entry,
-    timestamp: parseTimestamp(sortByCreated ? entry.createdAt : entry.updatedAt),
-  }))
+  return unique
+    .map((entry) => ({
+      entry,
+      timestamp: parseTimestamp(sortByCreated ? entry.createdAt : entry.updatedAt),
+    }))
     .sort((a, b) => direction * (a.timestamp - b.timestamp))
     .map(({ entry }) => entry);
 }
@@ -415,6 +635,14 @@ export function pullRequestListRowsAreEqual(
       previous.visibility === next.visibility &&
       previous.isDraft === next.isDraft &&
       previous.mergeability === next.mergeability &&
+      previous.viewer === next.viewer &&
+      previous.viewerCanMerge === next.viewerCanMerge &&
+      previous.mergeState === next.mergeState &&
+      previous.autoMergeEnabled === next.autoMergeEnabled &&
+      previous.mergeQueue?.state === next.mergeQueue?.state &&
+      previous.mergeQueue?.position === next.mergeQueue?.position &&
+      previous.rebaseRequired === next.rebaseRequired &&
+      previous.stack?.base === next.stack?.base &&
       previous.baseBranch === next.baseBranch &&
       previous.updatedAt === next.updatedAt &&
       previous.additions === next.additions &&

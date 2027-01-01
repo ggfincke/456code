@@ -33,6 +33,7 @@ import {
   useRef,
   useState,
   type ReactNode,
+  type RefObject,
 } from "react";
 
 import { type MessageResolver } from "~/i18n/messages";
@@ -72,11 +73,13 @@ import {
   pullRequestReviewOutcomeRingClassName,
   pullRequestReviewOutcomeStaleLabel,
 } from "./pullRequestPresentation";
+import { FailedChecksCard, type FailedCheckFix } from "~/fincke/FailedChecksCard";
 import { PullRequestLabelPicker } from "./PullRequestLabelPicker";
 import { PullRequestReviewerPicker } from "./PullRequestReviewerPicker";
 import { PullRequestActivityUnavailableState } from "./PullRequestActivityUnavailableState";
 import {
   filterPullRequestConversationItems,
+  isFailedPullRequestCheck,
   latestPullRequestReviewOutcomes,
   orderPullRequestComments,
   pagePullRequestConversationItems,
@@ -522,6 +525,236 @@ const COMMENT_FILTER_STORAGE_KEY = "t3code:pull-request-comment-filter:v1";
 const CommentFilterSchema = Schema.Struct({ bots: Schema.Boolean, resolved: Schema.Boolean });
 const DEFAULT_COMMENT_FILTER: typeof CommentFilterSchema.Type = { bots: false, resolved: false };
 
+/** Opens a check on its host, and says so when that fails. */
+function useOpenCheck(threadRef: ScopedThreadRef | null) {
+  const resolve = useMessages();
+  const openLink = useOpenLink(threadRef);
+  return (url: string) => {
+    void openLink(url).catch((error: unknown) => {
+      console.error(error);
+      toastManager.add({ type: "error", title: resolve(msg("Unable to open check details")) });
+    });
+  };
+}
+
+/** Reviewers and labels, in the Summary or in the page's Details column. */
+export function PullRequestPeople({
+  environmentId,
+  reference,
+  detail,
+  activityPending,
+}: {
+  environmentId: EnvironmentId;
+  reference: PullRequestRef;
+  detail: PullRequestDetailView;
+  activityPending: boolean;
+}) {
+  const gt = useGT();
+  const resolve = useMessages();
+  // Verdicts outside the visible comment window still count.
+  const reviewOutcomes = latestPullRequestReviewOutcomes(detail);
+  // Host login casing varies; normalize to preserve verdicts and deduplicate reviewers.
+  const outcomeByLogin = new Map(
+    reviewOutcomes.flatMap((entry) =>
+      entry.actor ? [[reviewerKey(entry.actor.login), entry] as const] : [],
+    ),
+  );
+  // Hosts remove reviewed actors from requests; include submitted verdicts.
+  const reviewerEntries = [
+    ...detail.reviewers.map((actor) => ({
+      key: actor.login,
+      actor,
+      outcome: outcomeByLogin.get(reviewerKey(actor.login))?.outcome ?? null,
+      stale: outcomeByLogin.get(reviewerKey(actor.login))?.stale ?? false,
+    })),
+    ...reviewOutcomes
+      .filter(
+        (entry) =>
+          !detail.reviewers.some(
+            (actor) =>
+              entry.actor !== null && reviewerKey(actor.login) === reviewerKey(entry.actor.login),
+          ),
+      )
+      .map((entry) => ({
+        key: entry.key,
+        actor: entry.actor,
+        outcome: entry.outcome,
+        stale: entry.stale,
+      })),
+  ];
+  return (
+    <div className="space-y-2">
+      <PullRequestMetaRow icon={<UsersIcon className="size-3.5" />} label={gt`Reviewers`}>
+        <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+          {reviewerEntries.length === 0 && !detail.reviewDecision ? (
+            <span className="text-muted-foreground">
+              {activityPending ? "…" : <T context="no reviewers">None</T>}
+            </span>
+          ) : reviewerEntries.length > 0 ? (
+            <span className="flex items-center -space-x-1">
+              {reviewerEntries.map((entry) => {
+                const login = entry.actor?.login ?? "ghost";
+                const named =
+                  entry.actor?.name && entry.actor.name !== login
+                    ? `${entry.actor.name} (@${login})`
+                    : login;
+                return (
+                  <SharedTooltipTrigger
+                    key={entry.key}
+                    render={
+                      <span
+                        className={cn(
+                          "relative rounded-full hover:z-10",
+                          entry.outcome
+                            ? pullRequestReviewOutcomeRingClassName(entry.outcome, entry.stale)
+                            : undefined,
+                        )}
+                      />
+                    }
+                    label={
+                      entry.outcome
+                        ? `${named}: ${
+                            entry.stale
+                              ? pullRequestReviewOutcomeStaleLabel(entry.outcome, resolve)
+                              : pullRequestReviewOutcomeLabel(entry.outcome, resolve)
+                          }`
+                        : named
+                    }
+                    side="bottom"
+                  >
+                    <PullRequestActorLabel actor={entry.actor} tooltip={false} variant="avatar" />
+                    {entry.outcome ? (
+                      <>
+                        <PullRequestReviewOutcomeAvatarBadge
+                          outcome={entry.outcome}
+                          stale={entry.stale}
+                        />
+                        <span className="sr-only">
+                          {entry.stale
+                            ? pullRequestReviewOutcomeStaleLabel(entry.outcome, resolve)
+                            : pullRequestReviewOutcomeLabel(entry.outcome, resolve)}
+                        </span>
+                      </>
+                    ) : null}
+                  </SharedTooltipTrigger>
+                );
+              })}
+            </span>
+          ) : null}
+          {detail.reviewDecision ? (
+            <PullRequestReviewDecisionGlyph decision={detail.reviewDecision} labeled />
+          ) : null}
+          {/* Azure DevOps accepts reviewers but cannot list candidates. */}
+          {detail.capabilities.reviewers.request && detail.capabilities.reviewers.listCandidates ? (
+            <PullRequestReviewerPicker
+              searchable={detail.capabilities.reviewers.searchCandidates === true}
+              environmentId={environmentId}
+              reference={reference}
+              allowed={detail.viewerPermissions.requestReviewers}
+            />
+          ) : null}
+        </span>
+      </PullRequestMetaRow>
+      {detail.labels.length > 0 || detail.capabilities.labels === true ? (
+        <PullRequestMetaRow icon={<TagIcon className="size-3.5" />} label={gt`Labels`}>
+          <span className="flex min-w-0 flex-wrap items-center gap-1">
+            {detail.labels.length === 0 ? (
+              <span className="text-muted-foreground">
+                <T context="no labels">None</T>
+              </span>
+            ) : (
+              detail.labels.map((label) => (
+                <PullRequestLabelChip
+                  key={label.name}
+                  label={label}
+                  size="default"
+                  className="max-w-48"
+                  focusable
+                />
+              ))
+            )}
+            {detail.capabilities.labels === true ? (
+              <PullRequestLabelPicker
+                environmentId={environmentId}
+                reference={reference}
+                allowed={detail.viewerPermissions.labels !== false}
+              />
+            ) : null}
+          </span>
+        </PullRequestMetaRow>
+      ) : null}
+    </div>
+  );
+}
+
+/** Every check but the failed ones, which the card at the top of the Summary lists. */
+export function PullRequestChecksSection({
+  environmentId,
+  threadRef,
+  detail,
+  checksStale,
+  defaultOpen,
+  revealCount,
+  onRefreshChecks,
+}: {
+  environmentId: EnvironmentId;
+  threadRef: ScopedThreadRef | null;
+  detail: PullRequestDetailView;
+  checksStale: boolean;
+  defaultOpen: boolean;
+  revealCount: number;
+  onRefreshChecks: () => void;
+}) {
+  const gt = useGT();
+  const resolve = useMessages();
+  const openCheck = useOpenCheck(threadRef);
+  const otherChecks = detail.checks.filter((check) => !isFailedPullRequestCheck(check));
+  return (
+    <PullRequestSection
+      openKey={`${environmentId}:${detail.url}:checks`}
+      title={gt({ context: "CI checks section" })`Checks`}
+      name="checks"
+      defaultOpen={defaultOpen}
+      revealCount={revealCount}
+    >
+      {checksStale ? (
+        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+          <span>
+            <T>Check details are out of date.</T>
+          </span>
+          <Button size="xs" variant="ghost" onClick={onRefreshChecks}>
+            <T context="verb, button">Refresh</T>
+          </Button>
+        </div>
+      ) : otherChecks.length === 0 ? (
+        <p className="text-xs text-muted-foreground">
+          {detail.checks.length === 0 ? gt`No checks reported.` : gt`No other checks.`}
+        </p>
+      ) : (
+        otherChecks.map((check, index) => (
+          <button
+            // oxlint-disable-next-line react/no-array-index-key -- check names & URLs can repeat; these status rows have no local state
+            key={`${index}:${check.name}:${check.url ?? ""}`}
+            type="button"
+            disabled={!check.url}
+            onClick={() => check.url && openCheck(check.url)}
+            className={cn(
+              "flex w-full min-w-0 items-start gap-2 rounded-md px-2 py-2 text-left text-xs leading-5 hover:bg-accent/60 [&>svg]:mt-0.5",
+              check.url ? "cursor-pointer" : "cursor-default",
+            )}
+          >
+            <PullRequestCheckStatusIcon status={check.status} />
+            <span className="min-w-0 flex-1 wrap-anywhere">{check.name}</span>
+            <span className="shrink-0 text-muted-foreground">
+              {pullRequestCheckStatusLabel(check, resolve)}
+            </span>
+          </button>
+        ))
+      )}
+    </PullRequestSection>
+  );
+}
+
 // Memoized: it renders every comment, and the panel re-renders on each query state change.
 export const PullRequestSummaryTab = memo(function PullRequestSummaryTab({
   revealUrl,
@@ -537,7 +770,9 @@ export const PullRequestSummaryTab = memo(function PullRequestSummaryTab({
   activityError,
   pendingFinding,
   fixFindingLabel: requestedFixFindingLabel,
-  fixCheckLabel: requestedFixCheckLabel,
+  checkFix = null,
+  detailsBeside = false,
+  detailsColumnRef,
   onFixFinding,
   onAddToChat,
   onRefresh,
@@ -558,7 +793,14 @@ export const PullRequestSummaryTab = memo(function PullRequestSummaryTab({
   activityError: string | null;
   pendingFinding?: string | null;
   fixFindingLabel?: string;
-  fixCheckLabel?: string;
+  checkFix?: FailedCheckFix | null;
+  /**
+   * The page's Details column shows the people and the other checks instead. Null until the page
+   * is measured, which a link waits for: it could land on a section about to change columns.
+   */
+  detailsBeside?: boolean | null;
+  /** That column, which scrolls on its own, for links to the checks it shows. */
+  detailsColumnRef?: RefObject<HTMLElement | null>;
   onFixFinding?: (finding: PullRequestFinding) => void;
   /** Absent where there is no composer beside the panel to add a remark to. */
   onAddToChat?: (subject: PullRequestChatSubject) => void;
@@ -568,8 +810,6 @@ export const PullRequestSummaryTab = memo(function PullRequestSummaryTab({
   const gt = useGT();
   const resolve = useMessages();
   const fixFindingLabel = requestedFixFindingLabel ?? gt`Fix in a thread`;
-  const fixCheckLabel =
-    requestedFixCheckLabel ?? gt({ context: "verb, fix a review finding" })`Fix`;
   const terminology = sourceControlClients.get(detail.provider).changeRequest;
   const viewKey = `${environmentId}:${detail.url}`;
   const rememberView = (patch: Partial<SummaryView>) => {
@@ -635,45 +875,8 @@ export const PullRequestSummaryTab = memo(function PullRequestSummaryTab({
         )}`}
       </Button>
     ) : null;
-  // Verdicts outside the visible comment window still count.
-  const reviewOutcomes = latestPullRequestReviewOutcomes(detail);
-  // Host login casing varies; normalize to preserve verdicts and deduplicate reviewers.
-  const outcomeByLogin = new Map(
-    reviewOutcomes.flatMap((entry) =>
-      entry.actor ? [[reviewerKey(entry.actor.login), entry] as const] : [],
-    ),
-  );
-  // Hosts remove reviewed actors from requests; include submitted verdicts.
-  const reviewerEntries = [
-    ...detail.reviewers.map((actor) => ({
-      key: actor.login,
-      actor,
-      outcome: outcomeByLogin.get(reviewerKey(actor.login))?.outcome ?? null,
-      stale: outcomeByLogin.get(reviewerKey(actor.login))?.stale ?? false,
-    })),
-    ...reviewOutcomes
-      .filter(
-        (entry) =>
-          !detail.reviewers.some(
-            (actor) =>
-              entry.actor !== null && reviewerKey(actor.login) === reviewerKey(entry.actor.login),
-          ),
-      )
-      .map((entry) => ({
-        key: entry.key,
-        actor: entry.actor,
-        outcome: entry.outcome,
-        stale: entry.stale,
-      })),
-  ];
-
-  const openLink = useOpenLink(threadRef);
-  const openCheck = (url: string) => {
-    void openLink(url).catch((error: unknown) => {
-      console.error(error);
-      toastManager.add({ type: "error", title: resolve(msg("Unable to open check details")) });
-    });
-  };
+  const failedChecks = checksStale ? [] : detail.checks.filter(isFailedPullRequestCheck);
+  const openCheck = useOpenCheck(threadRef);
 
   const update = useAtomCommand(pullRequestEnvironment.update, { reportFailure: false });
   const updateComment = useAtomCommand(pullRequestEnvironment.updateComment, {
@@ -734,10 +937,17 @@ export const PullRequestSummaryTab = memo(function PullRequestSummaryTab({
   const restoringScroll = useRef(false);
   const revealSummary = useEffectEvent(() => {
     const root = scrollRef.current;
-    if (revealUrl === undefined || !root) return;
+    if (revealUrl === undefined || !root || detailsBeside === null) return;
+    let scroller: HTMLElement = root;
     let target: HTMLElement | null | undefined;
     if (location?.kind === "checks") {
-      target = root.querySelector<HTMLElement>('[data-pull-request-summary-section="checks"]');
+      target = root.querySelector<HTMLElement>("[data-failed-checks]");
+      if (!target) {
+        if (detailsBeside) scroller = detailsColumnRef?.current ?? root;
+        target = scroller.querySelector<HTMLElement>(
+          '[data-pull-request-summary-section="checks"]',
+        );
+      }
     } else if (location?.kind === "summary") {
       if (location.anchor === "top") {
         stopHolding.current?.();
@@ -758,17 +968,18 @@ export const PullRequestSummaryTab = memo(function PullRequestSummaryTab({
       : target.closest("[data-pull-request-summary-section]")?.firstElementChild;
     stopHolding.current = holdLinkedNodeInView(
       target,
-      root,
+      scroller,
       () => (heading?.getBoundingClientRect().height ?? 0) + (heading ? 8 : 0),
     );
     onRevealSettled?.(revealUrl);
   });
   const editingDescription = bodyScope?.url === detail.url;
+  const unmeasured = detailsBeside === null;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- scrolls to a linked section, description or heading once it renders
   useEffect(() => {
     revealSummary();
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- retries once the description markdown renders, including after its editor closes
-  }, [revealUrl, description, checksReveals, descriptionReveals, editingDescription]);
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- retries once the description markdown renders, including after its editor closes, and once a page is measured
+  }, [revealUrl, description, checksReveals, descriptionReveals, editingDescription, unmeasured]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- puts a remounted Summary back at the scroll position it left, before paint
   useLayoutEffect(() => {
     const scrollTop = summaryViewByScopeKey.get(viewKey)?.scrollTop ?? 0;
@@ -994,114 +1205,28 @@ export const PullRequestSummaryTab = memo(function PullRequestSummaryTab({
       className="h-full overflow-y-auto outline-none"
       data-pull-request-summary-scroll
     >
-      <section className="px-4 pt-2.5 pb-1">
-        <div className="space-y-2">
-          <PullRequestMetaRow icon={<UsersIcon className="size-3.5" />} label={gt`Reviewers`}>
-            <span className="flex min-w-0 flex-wrap items-center gap-1.5">
-              {reviewerEntries.length === 0 && !detail.reviewDecision ? (
-                <span className="text-muted-foreground">
-                  {activityPending ? "…" : <T context="no reviewers">None</T>}
-                </span>
-              ) : reviewerEntries.length > 0 ? (
-                <span className="flex items-center -space-x-1">
-                  {reviewerEntries.map((entry) => {
-                    const login = entry.actor?.login ?? "ghost";
-                    const named =
-                      entry.actor?.name && entry.actor.name !== login
-                        ? `${entry.actor.name} (@${login})`
-                        : login;
-                    return (
-                      <SharedTooltipTrigger
-                        key={entry.key}
-                        render={
-                          <span
-                            className={cn(
-                              "relative rounded-full hover:z-10",
-                              entry.outcome
-                                ? pullRequestReviewOutcomeRingClassName(entry.outcome, entry.stale)
-                                : undefined,
-                            )}
-                          />
-                        }
-                        label={
-                          entry.outcome
-                            ? `${named}: ${
-                                entry.stale
-                                  ? pullRequestReviewOutcomeStaleLabel(entry.outcome, resolve)
-                                  : pullRequestReviewOutcomeLabel(entry.outcome, resolve)
-                              }`
-                            : named
-                        }
-                        side="bottom"
-                      >
-                        <PullRequestActorLabel
-                          actor={entry.actor}
-                          tooltip={false}
-                          variant="avatar"
-                        />
-                        {entry.outcome ? (
-                          <>
-                            <PullRequestReviewOutcomeAvatarBadge
-                              outcome={entry.outcome}
-                              stale={entry.stale}
-                            />
-                            <span className="sr-only">
-                              {entry.stale
-                                ? pullRequestReviewOutcomeStaleLabel(entry.outcome, resolve)
-                                : pullRequestReviewOutcomeLabel(entry.outcome, resolve)}
-                            </span>
-                          </>
-                        ) : null}
-                      </SharedTooltipTrigger>
-                    );
-                  })}
-                </span>
-              ) : null}
-              {detail.reviewDecision ? (
-                <PullRequestReviewDecisionGlyph decision={detail.reviewDecision} labeled />
-              ) : null}
-              {/* Azure DevOps accepts reviewers but cannot list candidates. */}
-              {detail.capabilities.reviewers.request &&
-              detail.capabilities.reviewers.listCandidates ? (
-                <PullRequestReviewerPicker
-                  searchable={detail.capabilities.reviewers.searchCandidates === true}
-                  environmentId={environmentId}
-                  reference={reference}
-                  allowed={detail.viewerPermissions.requestReviewers}
-                />
-              ) : null}
-            </span>
-          </PullRequestMetaRow>
-          {detail.labels.length > 0 || detail.capabilities.labels === true ? (
-            <PullRequestMetaRow icon={<TagIcon className="size-3.5" />} label={gt`Labels`}>
-              <span className="flex min-w-0 flex-wrap items-center gap-1">
-                {detail.labels.length === 0 ? (
-                  <span className="text-muted-foreground">
-                    <T context="no labels">None</T>
-                  </span>
-                ) : (
-                  detail.labels.map((label) => (
-                    <PullRequestLabelChip
-                      key={label.name}
-                      label={label}
-                      size="default"
-                      className="max-w-48"
-                      focusable
-                    />
-                  ))
-                )}
-                {detail.capabilities.labels === true ? (
-                  <PullRequestLabelPicker
-                    environmentId={environmentId}
-                    reference={reference}
-                    allowed={detail.viewerPermissions.labels !== false}
-                  />
-                ) : null}
-              </span>
-            </PullRequestMetaRow>
-          ) : null}
-        </div>
-      </section>
+      <FailedChecksCard
+        key={`failed-checks:${detail.url}`}
+        checks={failedChecks}
+        environmentId={environmentId}
+        reference={reference}
+        pending={pendingFinding ?? null}
+        canRerun={detail.viewerPermissions.rerunChecks === true}
+        onOpenCheck={openCheck}
+        onEmptied={() => scrollRef.current?.focus({ preventScroll: true })}
+        fix={checkFix}
+      />
+
+      {detailsBeside ? null : (
+        <section className="px-4 pt-2.5 pb-1">
+          <PullRequestPeople
+            environmentId={environmentId}
+            reference={reference}
+            detail={detail}
+            activityPending={activityPending}
+          />
+        </section>
+      )}
 
       <PullRequestSection
         key={`description:${detail.url}`}
@@ -1160,75 +1285,18 @@ export const PullRequestSummaryTab = memo(function PullRequestSummaryTab({
         </div>
       </PullRequestSection>
 
-      <PullRequestSection
-        key={`checks:${detail.url}`}
-        openKey={`${viewKey}:checks`}
-        title={gt({ context: "CI checks section" })`Checks`}
-        name="checks"
-        defaultOpen={false}
-        revealCount={checksReveals}
-      >
-        {checksStale ? (
-          <div className="flex items-center gap-2 text-xs text-muted-foreground">
-            <span>
-              <T>Check details are out of date.</T>
-            </span>
-            <Button size="xs" variant="ghost" onClick={onRefreshChecks}>
-              <T context="verb, button">Refresh</T>
-            </Button>
-          </div>
-        ) : detail.checks.length === 0 ? (
-          <p className="text-xs text-muted-foreground">
-            <T>No checks reported.</T>
-          </p>
-        ) : (
-          detail.checks.map(
-            (
-              check,
-              index,
-            ) => /* oxlint-disable react/no-array-index-key -- Check names and URLs can repeat; these status rows have no local state. */ {
-                const finding = { kind: "check", check } as const;
-                const failing = check.status === "failure" || check.status === "cancelled";
-                return (
-                  <div
-                    key={`${index}:${check.name}:${check.url ?? ""}`}
-                    className="group flex items-center gap-2 rounded-md pr-1 hover:bg-accent/60"
-                  >
-                    <button
-                      type="button"
-                      disabled={!check.url}
-                      onClick={() => check.url && openCheck(check.url)}
-                      className={cn(
-                        "flex min-w-0 flex-1 items-start gap-2 rounded-md px-2 py-2 text-left text-xs leading-5 [&>svg]:mt-0.5",
-                        check.url ? "cursor-pointer" : "cursor-default",
-                      )}
-                    >
-                      <PullRequestCheckStatusIcon status={check.status} />
-                      <span className="min-w-0 flex-1 wrap-anywhere">{check.name}</span>
-                      <span className="shrink-0 text-muted-foreground">
-                        {pullRequestCheckStatusLabel(check, resolve)}
-                      </span>
-                    </button>
-                    {onFixFinding && failing ? (
-                      <Button
-                        size="xs"
-                        variant="ghost"
-                        className="shrink-0"
-                        disabled={pendingFinding !== null && pendingFinding !== undefined}
-                        onClick={() => onFixFinding(finding)}
-                      >
-                        <HammerIcon className="size-3" />
-                        {pendingFinding === pullRequestFindingKey(finding)
-                          ? gt`Preparing...`
-                          : fixCheckLabel}
-                      </Button>
-                    ) : null}
-                  </div>
-                );
-              } /* oxlint-enable react/no-array-index-key */,
-          )
-        )}
-      </PullRequestSection>
+      {detailsBeside ? null : (
+        <PullRequestChecksSection
+          key={`checks:${detail.url}`}
+          environmentId={environmentId}
+          threadRef={threadRef}
+          detail={detail}
+          checksStale={checksStale}
+          defaultOpen={false}
+          revealCount={checksReveals}
+          onRefreshChecks={onRefreshChecks}
+        />
+      )}
 
       <PullRequestSection
         key={`comments:${detail.url}`}

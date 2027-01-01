@@ -1,6 +1,6 @@
 // packages/shared/src/usageLimits.ts
 // collects account limits & derives their shared client presentation
-import type { EnvironmentId, ProjectId } from "@456code/contracts/baseSchemas";
+import { EnvironmentId, type ProjectId } from "@456code/contracts/baseSchemas";
 import { PROVIDER_DISPLAY_NAMES } from "@456code/contracts/model";
 import type { ModelSelection } from "@456code/contracts/modelSelection";
 import type { ProviderInstanceId } from "@456code/contracts/providerInstance";
@@ -56,6 +56,42 @@ export function windowLimitsModel(
   return model !== null && scopeToken(model).includes(window.id.slice(SCOPED_WINDOW_PREFIX.length));
 }
 
+/** Whether a window can stop this model. Some providers meter their models in separate pools. */
+function usageWindowAppliesToModel(
+  provider: Pick<ServerProvider, "driver" | "models">,
+  window: ServerProviderUsageWindow,
+  model: string,
+): boolean {
+  if (window.modelIds !== undefined && !window.modelIds.includes(model)) return false;
+  if (window.providerIds !== undefined && !window.providerIds.includes(model.split("/")[0] ?? "")) {
+    return false;
+  }
+  switch (provider.driver) {
+    case "claudeAgent":
+      return windowLimitsModel(window, model);
+    case "antigravity": {
+      // `agy usage` meters Gemini and Claude/GPT ("3p-") models in separate buckets.
+      // A saved default is an alias of the model the instance advertises as its default.
+      const slug = provider.models.find((entry) => entry.aliases?.includes(model))?.slug ?? model;
+      const family = slug.match(/^(gemini|claude|gpt)-/)?.[1];
+      const pool = window.id.match(/^(gemini|3p)-/)?.[1];
+      return (
+        pool === undefined || family === undefined || (pool === "gemini") === (family === "gemini")
+      );
+    }
+    case "opencode":
+      return !window.id.startsWith("go_") || model.startsWith("opencode-go/");
+    default:
+      return true;
+  }
+}
+
+/** Past its reset, a window's numbers describe an allowance that has already refilled. */
+function usageWindowHasReset(window: ServerProviderUsageWindow, now: number): boolean {
+  const resetsAt = resetMillis(window);
+  return resetsAt !== null && resetsAt <= now;
+}
+
 export function exhaustedUsageWindow(
   provider: ServerProvider | undefined,
   now: number,
@@ -71,13 +107,7 @@ export function exhaustedUsageWindow(
       !(hasClaudePlanWindows && window.id === "monthly_spend") &&
       window.overageAllowed !== true &&
       (window.usedPercent ?? 0) >= 100 &&
-      (model == null || window.modelIds === undefined || window.modelIds.includes(model)) &&
-      (model == null ||
-        window.providerIds === undefined ||
-        window.providerIds.includes(model.split("/")[0] ?? "")) &&
-      (!window.resetsAt ||
-        !Number.isFinite(Date.parse(window.resetsAt)) ||
-        Date.parse(window.resetsAt) > now),
+      !usageWindowHasReset(window, now),
   );
   if (model === undefined) return exhausted[0];
   // A null model asks when the first usable pool reopens for the account.
@@ -119,30 +149,7 @@ export function exhaustedUsageWindow(
         return limits[0];
     }
   }
-  switch (provider?.driver) {
-    case "claudeAgent":
-      return exhausted.find((window) => windowLimitsModel(window, model));
-    case "antigravity": {
-      // `agy usage` meters Gemini and Claude/GPT ("3p-") models in separate buckets.
-      // A saved default is an alias of the model the instance advertises as its default.
-      const slug = provider.models.find((entry) => entry.aliases?.includes(model))?.slug ?? model;
-      const family = slug.match(/^(gemini|claude|gpt)-/)?.[1];
-      return exhausted.find((window) => {
-        const pool = window.id.match(/^(gemini|3p)-/)?.[1];
-        return (
-          pool === undefined ||
-          family === undefined ||
-          (pool === "gemini") === (family === "gemini")
-        );
-      });
-    }
-    case "opencode":
-      return exhausted.find(
-        (window) => !window.id.startsWith("go_") || model.startsWith("opencode-go/"),
-      );
-    default:
-      return exhausted[0];
-  }
+  return provider && exhausted.find((window) => usageWindowAppliesToModel(provider, window, model));
 }
 
 export function resolveNewThreadModelSelection(input: {
@@ -815,6 +822,7 @@ function poolMember(account: LimitAccount, reported: ServerProviderUsageWindow, 
       ? account.limits.windows.find(
           (window) =>
             window.usedPercent >= 100 &&
+            !usageWindowHasReset(window, now) &&
             (account.driver === "claudeAgent"
               ? window.id === "seven_day"
               : account.driver === "codex" && window.kind === "weekly"),
@@ -1068,6 +1076,117 @@ function paceOfShares(usedPercent: number, elapsed: number): LimitPace {
   if (gap > 5) return "ahead";
   if (gap < -5) return "under";
   return "on";
+}
+
+export function usageWindowReadAt(
+  window: ServerProviderUsageWindow,
+  limits: Pick<ServerProviderUsageLimits, "checkedAt">,
+): number {
+  return Date.parse(window.readAt ?? limits.checkedAt);
+}
+
+/** A failed read covers the whole account, so only windows read since then are current. */
+export function usageWindowReadFailed(
+  window: ServerProviderUsageWindow,
+  limits: Pick<ServerProviderUsageLimits, "checkedAt" | "failedRead">,
+): boolean {
+  return (
+    limits.failedRead !== undefined &&
+    !(usageWindowReadAt(window, limits) > Date.parse(limits.failedRead.at))
+  );
+}
+
+/** A forecast from an older reading would describe a pace that may have ended. */
+const LIMIT_FORECAST_MAX_AGE = 15 * MINUTE;
+/** One burst at the start of a window is no pace yet: some time must pass, or real usage add up. */
+const LIMIT_FORECAST_MIN_ELAPSED = 0.1;
+const LIMIT_FORECAST_MIN_USED_PERCENT = 25;
+
+/**
+ * When a window runs out at the pace it was read at, or null when that is not known or not before
+ * its reset. Only one account's window has such a pace: a pool refills in between.
+ */
+export function limitRunsOutAt(
+  window: ServerProviderUsageWindow,
+  limits: Pick<ServerProviderUsageLimits, "checkedAt" | "failedRead" | "unavailable">,
+  now: number,
+): number | null {
+  if (limits.unavailable || window.overageAllowed || usageWindowReadFailed(window, limits)) {
+    return null;
+  }
+  const { usedPercent, windowDurationMins } = window;
+  const readAt = usageWindowReadAt(window, limits);
+  const resetsAt = resetMillis(window);
+  if (!(now - readAt <= LIMIT_FORECAST_MAX_AGE) || resetsAt === null || !windowDurationMins) {
+    return null;
+  }
+  if (usedPercent >= 100 || paceOf(window, readAt) !== "ahead") return null;
+  const length = windowDurationMins * MINUTE;
+  const elapsed = length - (resetsAt - readAt);
+  if (
+    elapsed < length * LIMIT_FORECAST_MIN_ELAPSED &&
+    usedPercent < LIMIT_FORECAST_MIN_USED_PERCENT
+  ) {
+    return null;
+  }
+  const runsOutAt = readAt + (elapsed * (100 - usedPercent)) / usedPercent;
+  return elapsed > 0 && runsOutAt > now && runsOutAt < resetsAt ? runsOutAt : null;
+}
+
+/** `limitRunsOutAt` for a pooled window, which only one account's pool can have. */
+export function poolLimitRunsOutAt(
+  pool: Pick<LimitPoolWindow, "members" | "columns">,
+  now: number,
+): number | null {
+  const [member] = pool.members;
+  return member && pool.columns.length === 1
+    ? limitRunsOutAt(member.window, member.account.limits, now)
+    : null;
+}
+
+export type LimitSeverity = "critical" | "warning";
+
+/** The one rule every client colors limits by. A forecast warns before the percentage does. */
+export function limitSeverity(
+  remaining: number,
+  runsOutAt: number | null = null,
+): LimitSeverity | null {
+  if (remaining <= 10) return "critical";
+  return remaining <= 25 || runsOutAt !== null ? "warning" : null;
+}
+
+/**
+ * `limitSeverity` for a whole window or pool. What has reset since it was read counts as refilled,
+ * so a source nobody can reach stops warning once its limits are over.
+ */
+export function usageWindowSeverity(
+  window: ServerProviderUsageWindow | LimitPoolWindow,
+  now: number,
+  runsOutAt: number | null = null,
+  /** What is shown as left, where a client averages a pool its own way. */
+  remaining = "members" in window ? window.remainingPercent : remainingPercent(window),
+): LimitSeverity | null {
+  const refilled =
+    "members" in window
+      ? window.resets.reduce(
+          (sum, reset) => (reset.at <= now ? sum + reset.restoresPercent : sum),
+          0,
+        )
+      : usageWindowHasReset(window, now)
+        ? 100
+        : 0;
+  return limitSeverity(remaining + refilled, runsOutAt) && limitSeverity(remaining, runsOutAt);
+}
+
+/** Time until a forecast in its largest unit only, because it is an estimate. */
+export function approximateTimeUntil(
+  at: number,
+  now: number,
+): { readonly count: number; readonly unit: "d" | "h" | "m" } {
+  const minutes = Math.max(1, Math.round((at - now) / MINUTE));
+  if (minutes < 60) return { count: minutes, unit: "m" };
+  const hours = Math.round(minutes / 60);
+  return hours < 48 ? { count: hours, unit: "h" } : { count: Math.round(hours / 24), unit: "d" };
 }
 
 /** One redeemable reset as clients offer it; `input` already names the chosen credit. */
@@ -1361,4 +1480,174 @@ export function collectProviderUsageLimits(
     }
   }
   return { createdAt: DateTime.formatIso(DateTime.makeUnsafe(now)), accounts, notices };
+}
+
+export type InstanceLimits =
+  | { readonly kind: "instance"; readonly limits: ServerProviderUsageLimits }
+  | { readonly kind: "pool"; readonly windows: readonly LimitPoolWindow[] };
+
+/**
+ * The limits an instance's own turns spend: its login's, or the pool behind the hub it is sent to.
+ * Never another login's, so an instance that reports nothing of its own has none.
+ */
+export function resolveInstanceLimits(
+  instanceId: ProviderInstanceId | null,
+  model: string | null,
+  providers: readonly ServerProvider[],
+  sources: UsageLimitSourceSnapshots,
+  now: number,
+): InstanceLimits | null {
+  const provider = providers.find((entry) => entry.instanceId === instanceId);
+  if (!provider) return null;
+  const report = collectProviderUsageLimits(provider.instanceId, providers, sources, now, model);
+  // The report keeps one instance per login, so an instance merged into another reads its own.
+  const limits =
+    report?.accounts.find((entry) => entry.instanceId === provider.instanceId)?.limits ??
+    (provider.usageLimits && withOrderedWindows(provider.driver, provider.usageLimits));
+  if (!limits) return null;
+  const hubs = instanceHubs(provider, sources);
+  if (limitsNotice(limits) === null || hubs.length === 0) return { kind: "instance", limits };
+  // An instance sent to a hub reads no limits of its own; its hub pools the accounts it spends.
+  const windows = hubPoolWindows(provider.driver, model, providers, hubs, now);
+  return windows ? { kind: "pool", windows } : { kind: "instance", limits };
+}
+
+function hubPoolWindows(
+  driver: ServerProvider["driver"],
+  model: string | null,
+  providers: readonly ServerProvider[],
+  hubs: UsageLimitSourceSnapshots,
+  now: number,
+): readonly LimitPoolWindow[] | null {
+  const routes = hubRoutes(hubs, driver, model);
+  const routed = hubs.map((source) => ({ ...source, accounts: source.accounts.filter(routes) }));
+  const readable = routed
+    .flatMap((source) => source.accounts)
+    .filter((account) => limitsNotice(account.usageLimits) === null);
+  if (readable.length === 0) return null;
+  // A signed-in login joins the pool only as a fresher reading of an account the hub routes to.
+  const signedIn = providers.filter((provider) =>
+    readable.some(
+      (account) =>
+        account.driver === provider.driver &&
+        account.workspaceId === provider.auth.workspaceId &&
+        account.email !== undefined &&
+        account.email.toLowerCase() === provider.auth.email?.toLowerCase(),
+    ),
+  );
+  const presentations: LimitPresentations = new Map([
+    [
+      // Accounts are keyed by environment; only one is read here, so any id serves.
+      EnvironmentId.make("instance"),
+      {
+        entry: { target: { label: "" } },
+        serverConfig: { providers: signedIn, usageLimitSources: routed },
+      },
+    ],
+  ]);
+  const pools = collectLimitPools(collectLimitAccounts(presentations), now);
+  return pools.length > 0 ? pools.flatMap(displayLimitWindows) : null;
+}
+
+export interface InstanceLimitReading {
+  /** A pool of several accounts reads as one window with its next refill and no pace clock. */
+  readonly window: ServerProviderUsageWindow;
+  readonly remaining: number;
+  readonly runsOutAt: number | null;
+  /** Null too once the window has reset, whatever `remaining` still says. */
+  readonly severity: LimitSeverity | null;
+  /** When the numbers were read; the oldest account's time in a pool. */
+  readonly readAt: number;
+  /** Reads have failed since, so the numbers may be out of date. */
+  readonly failed: boolean;
+  /** False when the window cannot stop the given model. */
+  readonly appliesToModel: boolean;
+}
+
+/** An instance's limits as the composer and the model lists show them, one entry per window. */
+export function instanceLimitReadings(input: {
+  readonly instanceId: ProviderInstanceId | null;
+  /** Without a model, the instance's whole driver is read and every window applies. */
+  readonly model?: string | null | undefined;
+  readonly providers: readonly ServerProvider[];
+  readonly sources: UsageLimitSourceSnapshots;
+  readonly now: number;
+}): readonly InstanceLimitReading[] {
+  const { instanceId, model = null, providers, sources, now } = input;
+  const resolved = resolveInstanceLimits(instanceId, model, providers, sources, now);
+  const provider = providers.find((entry) => entry.instanceId === instanceId);
+  if (!resolved || !provider) return [];
+  const reading = (
+    driver: ServerProvider["driver"],
+    window: ServerProviderUsageWindow,
+    runsOutAt: number | null,
+    severity: LimitSeverity | null,
+    read: ReadonlyArray<{
+      readonly window: ServerProviderUsageWindow;
+      readonly limits: ServerProviderUsageLimits;
+    }>,
+  ): InstanceLimitReading => {
+    return {
+      window,
+      remaining: remainingPercent(window),
+      runsOutAt,
+      severity,
+      readAt: Math.min(...read.map(({ window, limits }) => usageWindowReadAt(window, limits))),
+      failed: read.some(({ window, limits }) => usageWindowReadFailed(window, limits)),
+      appliesToModel:
+        model === null ||
+        usageWindowAppliesToModel({ driver, models: provider.models }, window, model),
+    };
+  };
+  if (resolved.kind === "instance") {
+    const { limits } = resolved;
+    if (limitsNotice(limits) !== null) return [];
+    return limits.windows.map((window) => {
+      const runsOutAt = limitRunsOutAt(window, limits, now);
+      const severity = usageWindowSeverity(window, now, runsOutAt);
+      return reading(provider.driver, window, runsOutAt, severity, [{ window, limits }]);
+    });
+  }
+  return resolved.windows.flatMap((pool) => {
+    const [first] = pool.members;
+    if (!first) return [];
+    const refill = pool.resets.find((reset) => reset.at > now && reset.restoresPercent > 0);
+    const window =
+      pool.members.length === 1
+        ? first.window
+        : {
+            id: pool.id,
+            kind: pool.kind,
+            label: pool.label,
+            usedPercent: 100 - pool.remainingPercent,
+            resetsAt: refill?.member.window.resetsAt,
+          };
+    const runsOutAt = poolLimitRunsOutAt(pool, now);
+    return reading(
+      first.account.driver,
+      window,
+      runsOutAt,
+      usageWindowSeverity(pool, now, runsOutAt),
+      pool.members.map((member) => ({ window: member.window, limits: member.account.limits })),
+    );
+  });
+}
+
+/** The window to warn about beside the message box: the lowest one, else the first to run out. */
+export function limitToWarnAbout(
+  readings: readonly InstanceLimitReading[],
+): InstanceLimitReading | null {
+  const warning = readings.filter((reading) => reading.appliesToModel && reading.severity !== null);
+  const lowest = warning.reduce<InstanceLimitReading | null>(
+    (low, reading) => (low === null || reading.remaining < low.remaining ? reading : low),
+    null,
+  );
+  if (lowest && limitSeverity(lowest.remaining) !== null) return lowest;
+  return warning.reduce<InstanceLimitReading | null>(
+    (first, reading) =>
+      reading.runsOutAt !== null && reading.runsOutAt < (first?.runsOutAt ?? Infinity)
+        ? reading
+        : first,
+    null,
+  );
 }

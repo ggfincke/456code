@@ -11,7 +11,10 @@ import { pullRequestEnvironment } from "~/state/pullRequests";
 import { useUiStateStore } from "~/uiStateStore";
 import { Button } from "../ui/button";
 import { Spinner } from "../ui/spinner";
-import { resolvePullRequestMergeMethod } from "./pullRequestDetail.logic";
+import {
+  pullRequestShortcutBlockedReason,
+  resolvePullRequestMergeMethod,
+} from "./pullRequestDetail.logic";
 import { PullRequestGlyph } from "./pullRequestIcons";
 import { pullRequestQuickActions } from "./pullRequestList.logic";
 import {
@@ -70,6 +73,7 @@ export function PullRequestSpeedActions<Entry extends PullRequestSpeedActionEntr
     reference,
     terminology,
     onSuccess: (action, reply) => onActed?.({ entry, action, reply }),
+    blockedReason: (detail, action) => pullRequestShortcutBlockedReason(detail, action, resolve),
     resolveMergeMethod: (detail) => {
       const allowed = allowedPullRequestMergeMethods(detail);
       if (allowed.length === 0)

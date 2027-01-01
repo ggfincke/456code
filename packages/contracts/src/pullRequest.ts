@@ -117,6 +117,7 @@ export const PullRequestCheck = Schema.Struct({
   description: Schema.NullOr(Schema.String),
   url: Schema.NullOr(Schema.String),
   required: Schema.optional(Schema.Boolean),
+  rerunnable: Schema.optional(Schema.Boolean),
   /**
    * Not a check: it stands for ones the host could not list, such as workflow runs awaiting
    * approval when that read fails, so nothing waits on it or counts it as passing.
@@ -334,6 +335,7 @@ export type PullRequestCapabilities = typeof PullRequestCapabilities.Type;
 /** Unreported host permissions are granted. */
 export const PullRequestViewerPermissions = Schema.Struct({
   stackRebase: Schema.optional(Schema.Boolean),
+  rerunChecks: Schema.optional(Schema.Boolean),
   actions: ForwardCompatibleArray(PullRequestAction),
   comment: Schema.Boolean,
   resolve: Schema.Boolean,
@@ -369,7 +371,24 @@ export type PullRequestStackMembership = typeof PullRequestStackMembership.Type;
 export const PullRequestVisibility = Schema.Literals(["public", "private"]);
 export type PullRequestVisibility = typeof PullRequestVisibility.Type;
 
+export const PullRequestMergeQueueEntry = Schema.Struct({
+  state: Schema.Literals(["queued", "awaiting-checks", "mergeable", "unmergeable", "locked"]),
+  position: NonNegativeInt,
+});
+export type PullRequestMergeQueueEntry = typeof PullRequestMergeQueueEntry.Type;
+
+export const PullRequestListMergeFields = Schema.Struct({
+  /** Repository write access only. The detail read checks the branch and merge methods. */
+  viewerCanMerge: Schema.optionalKey(Schema.Boolean),
+  mergeState: Schema.optionalKey(Schema.Literals(["clear", "blocked", "behind", "unknown"])),
+  /** When reported, this includes queue membership and replaces any previous queue entry. */
+  autoMergeEnabled: Schema.optionalKey(Schema.Boolean),
+  mergeQueue: Schema.optionalKey(PullRequestMergeQueueEntry),
+});
+export type PullRequestListMergeFields = typeof PullRequestListMergeFields.Type;
+
 export const PullRequestListEntry = Schema.Struct({
+  ...PullRequestListMergeFields.fields,
   stack: Schema.optional(PullRequestStackMembership),
   /**
    * The login this row was read as, which is what "authored" compares its author with. Absent
@@ -565,12 +584,6 @@ export const PullRequestPreview = Schema.Struct({
 });
 export type PullRequestPreview = typeof PullRequestPreview.Type;
 
-export const PullRequestMergeQueueEntry = Schema.Struct({
-  state: Schema.Literals(["queued", "awaiting-checks", "mergeable", "unmergeable", "locked"]),
-  position: NonNegativeInt,
-});
-export type PullRequestMergeQueueEntry = typeof PullRequestMergeQueueEntry.Type;
-
 export const PullRequestSummary = Schema.Struct({
   provider: SourceControlProviderKind,
   projectId: ProjectId,
@@ -762,11 +775,37 @@ export type PullRequestDetail = typeof PullRequestDetail.Type;
 
 export const PullRequestChecks = Schema.Struct({
   observedAt: Schema.optional(Schema.Finite),
+  headSha: Schema.optional(TrimmedNonEmptyString),
   state: PullRequestState,
   checks: Schema.Array(PullRequestCheck),
   workflowApprovalsRequired: Schema.optional(NonNegativeInt),
 });
 export type PullRequestChecks = typeof PullRequestChecks.Type;
+
+const RerunCheck = Schema.Struct({ name: TrimmedNonEmptyString, url: TrimmedNonEmptyString });
+export const PullRequestRerunChecksInput = Schema.Struct({
+  ...PullRequestRef.fields,
+  checks: Schema.Array(RerunCheck).check(Schema.isMinLength(1)),
+});
+export type PullRequestRerunChecksInput = typeof PullRequestRerunChecksInput.Type;
+
+export const PullRequestRerunChecksResult = Schema.Struct({
+  checks: Schema.Array(
+    Schema.Union([
+      Schema.Struct({
+        ...RerunCheck.fields,
+        status: Schema.Literals(["started", "not-failing"]),
+        detail: Schema.Null,
+      }),
+      Schema.Struct({
+        ...RerunCheck.fields,
+        status: Schema.Literals(["unsupported", "failed"]),
+        detail: TrimmedNonEmptyString,
+      }),
+    ]),
+  ),
+});
+export type PullRequestRerunChecksResult = typeof PullRequestRerunChecksResult.Type;
 
 export const PullRequestActivity = Schema.Struct({
   /** Current approvers when the host confirms them independently of incomplete review history. */

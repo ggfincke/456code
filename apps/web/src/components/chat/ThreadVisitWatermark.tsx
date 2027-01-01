@@ -1,4 +1,4 @@
-import { useAtomMount } from "@effect/atom-react";
+import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import { scopedThreadKey } from "@456code/client-runtime/environment";
 import { parseThreadKey, threadKey } from "@456code/client-runtime/state/entities";
 import { threadWokeAt } from "@456code/client-runtime/state/thread-settled";
@@ -11,7 +11,11 @@ import { useThreadHtmlPreviewTheme } from "../../hooks/useHtmlRenderTheme";
 import { getDocumentActivity, subscribeDocumentActivity } from "../../lib/documentActivity";
 import { useOwnerWindow } from "../../lib/ownerWindow";
 import { useUiStateStore } from "../../uiStateStore";
-import { environmentThreadShells, threadEnvironment } from "../../state/threads";
+import {
+  environmentThreadDetails,
+  environmentThreadShells,
+  threadEnvironment,
+} from "../../state/threads";
 import { threadOpens } from "~/state/threadOpens";
 
 // A thread pop-out is viewed through its own window, so each window has its own tracker.
@@ -50,6 +54,7 @@ function threadVisitTrackerFor(view: Window) {
     threadShellAtom: (ref) => wakeAwareVisitShell(threadKey(ref)),
     sessionGenerationAtom: environmentCatalog.sessionGenerationAtom,
     visit: threadEnvironment.visit,
+    threadDetails: environmentThreadDetails,
     markLocalVisit: (ref, visitedAt) =>
       useUiStateStore.getState().markThreadVisited(scopedThreadKey(ref), visitedAt),
     viewingAtom: Atom.make((get) => {
@@ -59,6 +64,14 @@ function threadVisitTrackerFor(view: Window) {
   });
   threadVisitTrackers.set(view, tracker);
   return tracker;
+}
+
+/**
+ * What the user missed before this visit. Reading it counts as viewing the thread, so pass null
+ * for any timeline whose thread `ThreadVisitWatermark` does not already track.
+ */
+export function useThreadVisitWindow(threadRef: ScopedThreadRef | null) {
+  return useAtomValue(threadVisitTrackerFor(useOwnerWindow())(threadRef));
 }
 
 // The visit watermark is the one part of the chat view that follows the

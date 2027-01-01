@@ -3395,6 +3395,12 @@ const layerWsRpc = (
         const textGenerators = yield* TextGenerators.TextGenerators;
         const sourceControlRepositories =
           yield* SourceControlRepositoryService.SourceControlRepositoryService;
+        const requestPullRequestSync = (input: PullRequestRef) =>
+          resolvePullRequestSyncKey(input).pipe(
+            Effect.flatMap((key) =>
+              key === null ? Effect.void : pullRequestSync.requestSync(key),
+            ),
+          );
         const withPullRequestViewer = pullRequests.withRoutingCredential;
         // The panel's reads for a pull request the user opened go out during a rate-limit pause.
         const openedPullRequestRead = Effect.provideService(
@@ -4195,6 +4201,14 @@ const layerWsRpc = (
             withPullRequestViewer(input, pullRequests.preview(input)),
           [WS_METHODS.pullRequestsChecks]: (input) =>
             withPullRequestViewer(input, pullRequests.checks(input)),
+          [WS_METHODS.pullRequestsRerunChecks]: (input) =>
+            withPullRequestViewer(
+              input,
+              openedPullRequestRead(pullRequests.rerunFailedChecks(input)),
+            ).pipe(
+              Effect.map((checks) => ({ checks })),
+              Effect.tap(() => requestPullRequestSync(input)),
+            ),
           [WS_METHODS.pullRequestsActivity]: (input) =>
             withPullRequestViewer(input, openedPullRequestRead(pullRequests.activity(input))),
           [WS_METHODS.pullRequestsArtifacts]: (input) =>
@@ -4239,13 +4253,7 @@ const layerWsRpc = (
             withPullRequestViewer(input, pullRequests.setFilesViewed(input)),
           [WS_METHODS.pullRequestsRunAction]: (input) =>
             withPullRequestViewer(input, pullRequests.runAction(input)).pipe(
-              Effect.tap(() =>
-                resolvePullRequestSyncKey(input).pipe(
-                  Effect.flatMap((key) =>
-                    key === null ? Effect.void : pullRequestSync.requestSync(key),
-                  ),
-                ),
-              ),
+              Effect.tap(() => requestPullRequestSync(input)),
             ),
           [WS_METHODS.pullRequestsUpdate]: (input) =>
             withPullRequestViewer(input, pullRequests.update(input)),

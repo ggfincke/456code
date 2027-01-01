@@ -164,7 +164,6 @@
   "apps/web/src/browserFaviconStore.test.ts",
   "apps/web/src/browserHistoryStore.test.ts",
   "apps/web/src/components/AddProjectToMachineDialog.browser.test.tsx",
-  "apps/web/src/components/AppRouteModal.browser.test.tsx",
   "apps/web/src/components/AppSidebarLayout.browser.test.tsx",
   "apps/web/src/components/BranchToolbarEnvironmentSelector.browser.test.tsx",
   "apps/web/src/components/ChatMarkdown.browser.test.tsx",

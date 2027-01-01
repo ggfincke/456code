@@ -28,6 +28,7 @@ import {
   provideAtomRuntime,
 } from "./runtime.ts";
 import { waitForTitleRegenerationOutcome } from "./threadTitleRegeneration.ts";
+import { withThreadVisitCapture } from "./threadVisits.ts";
 import {
   type InterruptThreadTurnInput,
   type UpdateThreadMetadataInput,
@@ -275,7 +276,7 @@ export function createThreadEnvironmentAtoms<R, E>(
     reorderPin: threadCommand("reorder-pin", reorderPinnedThread),
     setAutoSettle: threadCommand("set-auto-settle", setThreadAutoSettle),
     reorderActive: threadCommand("reorder-active", reorderActiveThread),
-    visit: threadCommand("visit", visitThread),
+    visit: withThreadVisitCapture(threadCommand("visit", visitThread), snapshotAtom),
     markUnread: threadCommand("mark-unread", markThreadUnread),
     updateMetadata: threadCommand("update-metadata", updateThreadMetadata),
     linkPullRequest: threadCommand("link-pull-request", linkThreadPullRequest),

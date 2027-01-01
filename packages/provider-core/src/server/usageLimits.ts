@@ -4,7 +4,11 @@ import type {
   ServerProviderUsageWindow,
 } from "@456code/contracts/providerUsageLimits";
 import type { ServerProvider } from "@456code/contracts/server";
-import { planUsageWindows } from "@456code/shared/usageLimits";
+import {
+  planUsageWindows,
+  usageWindowReadAt,
+  usageWindowReadFailed,
+} from "@456code/shared/usageLimits";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 
@@ -64,6 +68,51 @@ const retainedWorkspaceTime = new WeakMap<ServerProviderUsageLimits["windows"], 
 // A fallback credential can report its own limits after a workspace confirmed no budgets.
 export const workspaceUsage = new WeakMap<ServerProviderUsageLimits, ServerProviderUsageLimits>();
 
+/**
+ * Flags the last good reading after a failed read, unless every window was read since. Failing
+ * again returns the same object, unless the reason changed or some window was read in between.
+ */
+export function markUsageReadFailed(
+  limits: ServerProviderUsageLimits,
+  failure: { readonly at: string; readonly message?: string | undefined },
+): ServerProviderUsageLimits {
+  // These already say why there is nothing to show.
+  if (limits.unavailable || limits.needsUsageAccess) return limits;
+  const readTimes = limits.windows.map((window) => usageWindowReadAt(window, limits));
+  if (readTimes.length === 0) readTimes.push(Date.parse(limits.checkedAt));
+  const failedAt = Date.parse(failure.at);
+  if (readTimes.every((time) => time > failedAt)) return limits;
+  const previous = limits.failedRead;
+  const previousAt = previous ? Date.parse(previous.at) : Number.NaN;
+  // A window read since the last failure would pass as current through this one.
+  const readSince = failedAt > previousAt && readTimes.some((time) => time > previousAt);
+  if (previous && !readSince && (!failure.message || previous.message === failure.message)) {
+    return limits;
+  }
+  const failed = {
+    ...limits,
+    failedRead: {
+      at: previous && !readSince ? previous.at : failure.at,
+      ...(failure.message ? { message: failure.message } : {}),
+    },
+  };
+  const workspace = workspaceUsage.get(limits);
+  if (workspace) workspaceUsage.set(failed, workspace);
+  return failed;
+}
+
+function withReadTime(
+  window: ServerProviderUsageWindow,
+  readAt: string | undefined,
+): ServerProviderUsageWindow {
+  if (window.readAt === readAt) return window;
+  const { readAt: _previous, ...rest } = window;
+  const next = readAt === undefined ? rest : { ...rest, readAt };
+  const updatedAt = updateTimes.get(window);
+  if (updatedAt !== undefined) updateTimes.set(next, updatedAt);
+  return next;
+}
+
 export type UsageReport = ServerProvider & { readonly partial?: boolean };
 
 // A probe can confirm a streamed refill without changing any displayed field.
@@ -122,14 +171,28 @@ export function applyUsageLimitsUpdate(input: {
       updateTimes.set(next, input.checkedAt);
       merged.set(window.id, next);
       changed = true;
+    } else if (previous && usageWindowReadFailed(existing, previous)) {
+      // The same numbers again still prove that this window can be read.
+      changed = true;
     }
   }
-  if (!changed && previous !== undefined) {
-    return previous;
+  if (!changed && previous !== undefined) return previous;
+  const updated = new Set(update.windows.map((window) => window.id));
+  // The snapshot's time moves to this update, so windows it left out keep the time they were read.
+  for (const [id, window] of merged) {
+    merged.set(
+      id,
+      withReadTime(window, updated.has(id) ? undefined : (window.readAt ?? previous?.checkedAt)),
+    );
   }
   const unavailable =
     previous === undefined ? { reason: "probeFailed" as const } : previous.unavailable;
   const limits = makeUsageLimits({ checkedAt: input.checkedAt, windows: merged.values() });
+  const failedRead = limits.windows.some((window) =>
+    usageWindowReadFailed(window, { ...limits, failedRead: previous?.failedRead }),
+  )
+    ? previous?.failedRead
+    : undefined;
   const probe = previous && probes.get(previous.windows);
   probes.set(limits.windows, probe === undefined ? (previous ?? null) : probe);
   return {
@@ -137,6 +200,7 @@ export function applyUsageLimitsUpdate(input: {
     ...(previous?.resetCredits !== undefined ? { resetCredits: previous.resetCredits } : {}),
     ...(previous?.zeroSpendCap ? { zeroSpendCap: true } : {}),
     ...(unavailable !== undefined ? { unavailable } : {}),
+    ...(failedRead !== undefined ? { failedRead } : {}),
   };
 }
 
@@ -181,7 +245,12 @@ export function resolveUsageLimitsAfterProbe(input: {
     (published.unavailable.reason !== "probeFailed" || previous === undefined)
   )
     return probed;
-  if (probed?.unavailable?.reason === "probeFailed") return published;
+  if (probed?.unavailable?.reason === "probeFailed") {
+    return markUsageReadFailed(published, {
+      at: probed.checkedAt,
+      message: probed.unavailable.message,
+    });
+  }
   if (
     probed &&
     !probed.unavailable &&
@@ -193,7 +262,12 @@ export function resolveUsageLimitsAfterProbe(input: {
       previous !== undefined &&
       (!previous || previous.unavailable || previous.checkedAt < probed.checkedAt)
     ) {
-      const merged = new Map(probed.windows.map((window) => [window.id, window]));
+      const merged = new Map(
+        probed.windows.map((window) => [
+          window.id,
+          withReadTime(window, window.readAt ?? probed.checkedAt),
+        ]),
+      );
       for (const window of published.windows) {
         if ((updateTimes.get(window) ?? "") > probed.checkedAt) merged.set(window.id, window);
       }

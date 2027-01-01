@@ -13,7 +13,7 @@ import { makeState, runPromise, test, WEB } from "./t3.ts";
 test(
   "Returning to Diff keeps the selected commit in its repository",
   WEB,
-  async ({ t3, app, screen }) => {
+  async ({ t3, app, browser, screen }) => {
     const project = await t3.project("demo");
     const repository = `${project}/../api`;
     const git = (...args: string[]) => run("git", args, { cwd: repository });
@@ -90,8 +90,9 @@ test(
     await screen.getByRole("button", "Diff scope: Add API notes", { exact: true }).waitFor();
     await file.waitFor();
 
-    await screen.getByRole("button", "Files", { exact: true }).tap();
-    await screen.getByRole("button", "Diff", { exact: true }).tap();
+    const panelTabs = browser.locator("[data-right-panel-tab-list]");
+    await panelTabs.getByRole("button", "Files", { exact: true }).tap();
+    await panelTabs.getByRole("button", "Diff", { exact: true }).tap();
     await screen.getByRole("button", /^Repository:/).waitFor();
     await app.screenshot("commit-after-returning-to-diff");
     await expect(file).toBeVisible();

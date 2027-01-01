@@ -146,7 +146,7 @@ test(
       return null;
     });
     await screen.getByRole("button", "Refresh issue", { exact: true }).tap();
-    await screen.getByText("Pagination issue after refresh", { exact: true }).waitFor();
+    await screen.getByRole("heading", "Pagination issue after refresh", { exact: true }).waitFor();
 
     await browser.evaluate(() => {
       (window as unknown as { releaseOldIssuePage: () => void }).releaseOldIssuePage();

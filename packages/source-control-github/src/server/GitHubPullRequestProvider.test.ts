@@ -140,6 +140,7 @@ describe("gitHubViewerPermissions", () => {
       comment: true,
       resolve: true,
       stackRebase: true,
+      rerunChecks: true,
       verdicts: ["comment", "approve", "request-changes"],
       requestReviewers: true,
       labels: true,
@@ -157,6 +158,7 @@ describe("gitHubViewerPermissions", () => {
       }),
     ).toEqual({
       actions: [],
+      rerunChecks: false,
       comment: true,
       resolve: false,
       verdicts: ["comment", "approve", "request-changes"],
@@ -176,6 +178,7 @@ describe("gitHubViewerPermissions", () => {
       }),
     ).toEqual({
       actions: ["ready", "draft", "close", "reopen"],
+      rerunChecks: false,
       comment: true,
       resolve: true,
       verdicts: ["comment"],
@@ -196,6 +199,7 @@ describe("gitHubViewerPermissions", () => {
 
       expect(detail.viewerPermissions).toEqual({
         maintainerEdits: false,
+        rerunChecks: false,
         actions: ["ready", "draft", "close", "reopen"],
         comment: true,
         resolve: false,
@@ -299,7 +303,12 @@ describe("gitHubViewerPermissions", () => {
       if (readChecks === undefined) return yield* Effect.die("checks read missing");
       expect(
         yield* readChecks({ cwd: "/w", repository: "acme/web", host: "github.com", number: 7 }),
-      ).toEqual({ state: detail.state, checks: detail.checks, workflowApprovalsRequired: 1 });
+      ).toEqual({
+        state: detail.state,
+        headSha: detail.headSha,
+        checks: detail.checks,
+        workflowApprovalsRequired: 1,
+      });
       expect(detail.workflowApprovalsRequired).toBe(1);
       expect(detail.checks).toEqual([
         {

@@ -27,7 +27,9 @@ import { useAssetUrlState } from "../../assets/assetUrls";
 import { cn } from "~/lib/utils";
 import { TimelineRowCtx } from "./timelineRowContext";
 
-export const failedToolIconClassName = "text-tool-error-icon/40";
+// a failed icon keeps its full color even where its row mutes icons
+export const failedToolIconClassName =
+  "text-tool-error-icon [&_*]:opacity-100! [&_*]:brightness-100!";
 
 export function toolIconAcceptsTint(toolIcon: ToolActivityIcon | undefined): boolean {
   return toolIcon === undefined;

@@ -407,6 +407,7 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
     openChangedFileStable,
     openChangesFromThreadPanelStable,
     openFileSurfaceStable,
+    togglePreviewPanelStable,
     toggleRightPanelMaximizedStable,
     toggleRightPanelStable,
     toggleThreadPanelStable,

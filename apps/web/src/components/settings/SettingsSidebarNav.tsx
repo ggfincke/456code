@@ -1,3 +1,5 @@
+// apps/web/src/components/settings/SettingsSidebarNav.tsx
+// search and keyboard navigation for settings sections and headings
 import { useEffect, useRef, useState, type ComponentType, type KeyboardEvent } from "react";
 import { flushSync } from "react-dom";
 import {
@@ -32,6 +34,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { T, useGT, useMessages, part, plural } from "gt-react";
 
 import { mcpFailuresByEnvironmentAtom } from "../../state/presentation";
+import { settingsNavChildren, settingsNavSection } from "../../fincke/settingsNavChildren";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
@@ -39,7 +42,6 @@ import { Kbd } from "../ui/kbd";
 import { PickerRowContent } from "../ui/picker-row-content";
 import {
   SidebarContent,
-  SidebarGroup,
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
@@ -100,26 +102,8 @@ const SETTINGS_SECTION_ICONS: Readonly<
   "/settings/about": InfoIcon,
 };
 
-// Detail pages without a nav entry highlight the page that links to them.
-const SETTINGS_DETAIL_PAGE_PARENTS: Readonly<Record<string, SettingsPath>> = {
-  "/settings/providers": "/settings/models",
-  "/settings/tools": "/settings/models",
-  "/settings/threads": "/settings/models",
-  "/settings/access": "/settings/connections",
-  "/settings/devices": "/settings/connections",
-  "/settings/secrets": "/settings/connections",
-  "/settings/worktrees": "/settings/projects",
-  "/settings/source-control": "/settings/projects",
-  "/settings/diffs": "/settings/projects",
-  "/settings/browser": "/settings/general",
-  "/settings/keybindings": "/settings/general",
-  "/settings/about": "/settings/general",
-  "/settings/labs": "/settings/general",
-  "/settings/maintenance": "/settings/general",
-  "/settings/snap-shot": "/settings/general",
-  "/settings/diagnostics": "/settings/general",
-  "/settings/open-source-licenses": "/settings/general",
-};
+const SECTION_ROW =
+  "flex h-[27px] w-full min-w-0 cursor-pointer items-center gap-2 px-3 text-start text-(length:--fincke-sidebar-row-text) text-sidebar-muted-foreground outline-hidden hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring pointer-coarse:h-[44px]";
 
 function scrollResultIntoView(row: HTMLElement | null) {
   row?.scrollIntoView({ block: "nearest" });
@@ -137,7 +121,8 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
   const navigate = useNavigate();
   const preloadSection = useSettingsSectionPrefetch();
   const currentHash = useLocation({ select: (location) => location.hash });
-  const activePath = SETTINGS_DETAIL_PAGE_PARENTS[pathname] ?? pathname;
+  const activePath = settingsNavSection(pathname);
+  const [focusedRow, setFocusedRow] = useState<string | null>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const compactSearchButtonRef = useRef<HTMLButtonElement>(null);
   const [query, setQuery] = useState("");
@@ -148,6 +133,7 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
   const [scrollActiveResult, setScrollActiveResult] = useState(true);
   const mcpIssues = useAtomValue(mcpFailuresByEnvironmentAtom);
   const searchableItems = useAvailableSettingsSearchItems();
+  const showHeadings = !isNarrow || compactSearchOpen;
   const results = searchSettings(query, searchableItems, m);
   const isSearching = query.trim().length > 0;
   const hasResults = results.length > 0;
@@ -203,14 +189,35 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
     if (compactSearchOpen) searchInputRef.current?.focus();
   }, [compactSearchOpen]);
 
-  const handleSectionClick = (to: SettingsPath) => {
+  const rowFocus = (key: string, to?: SettingsPath) => ({
+    "data-settings-section": key,
+    tabIndex: (focusedRow ?? activePath) === key ? 0 : -1,
+    onFocus: () => {
+      setFocusedRow(key);
+      if (to) preloadSection(to);
+    },
+    onBlur: () => setFocusedRow(null),
+  });
+
+  const handleSectionClick = async (button: HTMLButtonElement, to: SettingsPath, hash = "") => {
+    // safari can leave focus in a draft field until its page unmounts
+    button.focus({ preventScroll: true });
     setCompactSearchOpen(false);
-    void navigate({
+    await navigate({
       to,
-      hash: "",
+      hash,
       replace: true,
       hashScrollIntoView: false,
+      state: { settingsTargetHighlight: false },
     });
+    // hash targets take focus themselves. don't steal it back after a slow navigation.
+    const doc = button.ownerDocument;
+    if (hash || (doc.activeElement !== button && doc.activeElement !== doc.body)) return;
+    const content = doc.querySelector<HTMLElement>('[data-workspace-area="settings"]');
+    if (pathname === to) content?.querySelector("[data-settings-page-scroll]")?.scrollTo(0, 0);
+    // the compact list closes on a pick, which takes its button away
+    const target = to === settingsNavSection(to) && button.isConnected ? button : content;
+    target?.focus({ preventScroll: true });
   };
 
   const clearSearch = () => {
@@ -312,17 +319,17 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
         }
       }}
       className={cn(
-        "flex w-60 shrink-0 flex-col border-e bg-sidebar text-sidebar-foreground max-md:w-14",
+        "flex min-h-0 min-w-0 w-60 shrink-0 flex-col border-e bg-sidebar text-sidebar-foreground max-md:w-14",
         compactSearchOpen &&
           "max-md:absolute max-md:inset-y-0 max-md:start-0 max-md:z-10 max-md:w-full",
       )}
     >
       <SidebarContent className="overflow-x-hidden">
-        <SidebarGroup>
+        <div className="relative w-full min-w-0 text-sm">
           <div className="flex flex-col gap-2">
             <div
               className={cn(
-                "flex h-8 items-center gap-2 rounded-md px-2 py-1.5 text-sm font-medium text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground",
+                "flex h-10 items-center gap-2 border-b border-(--frame-border) px-3 py-1.5 text-sm font-medium text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground",
                 !compactSearchOpen && "max-md:hidden",
               )}
             >
@@ -340,7 +347,7 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
                 }}
                 onKeyDown={handleSearchKeyDown}
                 onFocus={() => setCompactSearchOpen(true)}
-                placeholder={gt`Search`}
+                placeholder={gt`Search settings`}
                 aria-label={gt`Search settings`}
                 role="combobox"
                 aria-autocomplete="list"
@@ -442,7 +449,7 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
                     </SidebarMenuItem>
                   </SidebarMenu>
                 )}
-                <div onKeyDown={handleSettingsSectionKeyDown} className="flex flex-col gap-4">
+                <div onKeyDown={handleSettingsSectionKeyDown} className="flex flex-col gap-1.5">
                   {mcpIssues.map(({ environmentId, label, failures }) => {
                     const count = new Set(
                       failures.map(({ definedBy, projectId, name }) =>
@@ -460,6 +467,7 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
                       <SidebarMenu key={environmentId}>
                         <SidebarMenuItem>
                           <SidebarMenuButton
+                            {...rowFocus(`mcp:${environmentId}`)}
                             size="lg"
                             aria-label={mcpIssues.length > 1 ? `${message} (${label})` : message}
                             onClick={() => {
@@ -497,7 +505,7 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
                   {SETTINGS_NAV_GROUPS.map((group, index) => (
                     <div
                       key={group.heading}
-                      className="flex flex-col gap-1 max-md:border-t max-md:border-sidebar-border max-md:pt-4 max-md:first:border-t-0 max-md:first:pt-0"
+                      className="flex flex-col max-md:border-t max-md:border-sidebar-border max-md:pt-1.5 max-md:first:border-t-0 max-md:first:pt-0"
                     >
                       <h3
                         id={`settings-nav-group-${index}`}
@@ -510,21 +518,32 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
                       </h3>
                       {/* The heading stays outside the group it names so NVDA does not read the name twice. */}
                       <div role="group" aria-labelledby={`settings-nav-group-${index}`}>
-                        <SidebarMenu>
+                        <ul>
                           {group.paths.map((to) => {
                             const Icon = SETTINGS_SECTION_ICONS[to];
-                            const isActive = activePath === to || activePath.startsWith(`${to}/`);
+                            const isActive = activePath === to;
+                            const children =
+                              isActive && showHeadings
+                                ? settingsNavChildren(to, searchableItems)
+                                : undefined;
                             return (
-                              <SidebarMenuItem key={to}>
-                                <SidebarMenuButton
-                                  data-settings-section={to}
+                              <li key={to}>
+                                <button
+                                  type="button"
+                                  {...rowFocus(to, to)}
                                   aria-current={isActive ? "page" : undefined}
-                                  isActive={isActive}
+                                  className={cn(
+                                    SECTION_ROW,
+                                    !showHeadings && "justify-center",
+                                    isActive &&
+                                      "bg-sidebar-row-selected font-medium text-sidebar-foreground hover:bg-sidebar-row-selected",
+                                  )}
                                   onPointerEnter={() => preloadSection(to)}
-                                  onFocus={() => preloadSection(to)}
-                                  onClick={() => handleSectionClick(to)}
+                                  onClick={(event) =>
+                                    void handleSectionClick(event.currentTarget, to)
+                                  }
                                 >
-                                  <Icon />
+                                  <Icon className="size-4 shrink-0" />
                                   <span
                                     className={cn(
                                       "truncate",
@@ -533,11 +552,40 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
                                   >
                                     {m(SETTINGS_NAV_LABELS[to])}
                                   </span>
-                                </SidebarMenuButton>
-                              </SidebarMenuItem>
+                                </button>
+                                {children?.map((child) => {
+                                  const key = child.hash ?? child.to;
+                                  const selected = !child.hash && pathname === child.to;
+                                  return (
+                                    <button
+                                      key={key}
+                                      type="button"
+                                      {...rowFocus(key, child.to)}
+                                      className={cn(
+                                        SECTION_ROW,
+                                        "relative ps-10 text-xs before:absolute before:inset-y-0 before:start-[19px] before:w-px before:bg-(--frame-border)",
+                                        selected &&
+                                          "font-semibold text-sidebar-foreground before:w-0.5 before:bg-primary",
+                                      )}
+                                      onPointerEnter={() => preloadSection(child.to)}
+                                      onClick={(event) =>
+                                        void handleSectionClick(
+                                          event.currentTarget,
+                                          child.to,
+                                          child.hash,
+                                        )
+                                      }
+                                    >
+                                      <span className="truncate">
+                                        {m(child.label ?? SETTINGS_NAV_LABELS[child.to])}
+                                      </span>
+                                    </button>
+                                  );
+                                })}
+                              </li>
                             );
                           })}
-                        </SidebarMenu>
+                        </ul>
                       </div>
                     </div>
                   ))}
@@ -545,7 +593,7 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
               </div>
             )}
           </div>
-        </SidebarGroup>
+        </div>
       </SidebarContent>
     </nav>
   );

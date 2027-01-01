@@ -2,7 +2,10 @@
 // keeps usage's account boundaries while putting the thread's reports first
 import type { EnvironmentId } from "@456code/contracts/baseSchemas";
 import type { ProviderDriverKind, ProviderInstanceId } from "@456code/contracts/providerInstance";
-import type { ServerProviderUsageWindow } from "@456code/contracts/providerUsageLimits";
+import type {
+  ServerProviderUsageLimits,
+  ServerProviderUsageWindow,
+} from "@456code/contracts/providerUsageLimits";
 import {
   collectHttpQuotaSources,
   collectLimitAccounts,
@@ -28,6 +31,8 @@ export interface DetailsLimitGroup {
   readonly namedBy?: LimitAccount["namedBy"];
   readonly accentColor?: string | undefined;
   readonly checkedAt: string;
+  /** Set when reads failed since, so the numbers stay but carry no forecast. */
+  readonly failedRead?: ServerProviderUsageLimits["failedRead"];
   readonly windows: readonly ServerProviderUsageWindow[];
   readonly current: boolean;
 }
@@ -114,6 +119,7 @@ function providerGroups(
         source:
           account.environments.map((entry) => entry.label).join(", ") || account.sourceLabel || "",
         checkedAt: account.limits.checkedAt,
+        failedRead: account.limits.failedRead,
         windows: readings,
         current: currentKeys.has(account.key),
       });
@@ -132,7 +138,6 @@ function quotaGroups(
   const local = host ? collectHttpQuotaSources(new Map([[environmentId, host]])) : [];
   const groups: DetailsLimitGroup[] = [];
   for (const source of collectHttpQuotaSources(presentations)) {
-    if (source.error) continue;
     const localSource = local.find((candidate) => candidate.key === source.key);
     for (const account of source.quotaAccounts ?? []) {
       if (!account.windows.length) continue;
@@ -142,6 +147,7 @@ function quotaGroups(
         driver: null,
         name: account.label,
         checkedAt: source.checkedAt,
+        failedRead: source.error ? { at: source.checkedAt } : undefined,
         windows: account.windows,
         current:
           instanceId !== null &&

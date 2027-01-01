@@ -13,6 +13,7 @@ import {
 } from "@456code/contracts/settings";
 import { settingsSecretLiteral } from "@456code/contracts/settingsSecretValue";
 import type { UsageLimitSourceId } from "@456code/contracts/usageLimitSourceId";
+import { markUsageReadFailed } from "@456code/provider-core/server/usageLimits";
 import { resolveServerBackgroundActivitySettings } from "@456code/shared/backgroundActivitySettings";
 import { hubRoutes, windowLimitsModel } from "@456code/shared/usageLimits";
 import * as Context from "effect/Context";
@@ -88,13 +89,17 @@ function sourceLabel(id: string, config: UsageLimitSourceConfig): string {
   }
 }
 
+const NO_MANAGEMENT_KEY = "No management key configured.";
+
 /**
- * A refused read of one account keeps its last good reading, as provider probes keep their bars
- * (see ServerProviderUsageLimits); a reading with none to keep stays listed as unreadable.
+ * A failed read of one account or of the whole hub keeps the last good readings and flags them, as
+ * provider probes do (see ServerProviderUsageLimits); a reading with none to keep stays listed as
+ * unreadable. `sameQuotaSource` says whether an HTTP source still asks what its numbers answered.
  */
 function keepLastGoodReadings(
   previous: ReadonlyArray<UsageLimitSourceSnapshot>,
   next: ReadonlyArray<UsageLimitSourceSnapshot>,
+  sameQuotaSource: (id: UsageLimitSourceId) => boolean,
 ): ReadonlyArray<UsageLimitSourceSnapshot> {
   return next.map((source) => {
     // Auth file names can be reused, so only the same hub and login may lend a reading.
@@ -102,6 +107,26 @@ function keepLastGoodReadings(
       (candidate) => candidate.id === source.id && candidate.endpoint === source.endpoint,
     );
     if (!before) return source;
+    const { error } = source;
+    if (error !== undefined && source.kind === "http") {
+      // The snapshot's time is when its numbers were read, so it stays with them.
+      return before.quotaAccounts && sameQuotaSource(source.id)
+        ? { ...source, checkedAt: before.checkedAt, quotaAccounts: before.quotaAccounts }
+        : source;
+    }
+    // Removing the key disconnects the hub, so its accounts go with it.
+    if (error !== undefined && error !== NO_MANAGEMENT_KEY) {
+      return {
+        ...source,
+        accounts: before.accounts.map((account) => ({
+          ...account,
+          usageLimits: markUsageReadFailed(account.usageLimits, {
+            at: source.checkedAt,
+            message: error,
+          }),
+        })),
+      };
+    }
     return {
       ...source,
       accounts: source.accounts.map((account) => {
@@ -119,7 +144,14 @@ function keepLastGoodReadings(
         );
         if (!last || last.usageLimits.unavailable) return account;
         // Only the reading is lent; an unread model list stays unknown.
-        return { ...last, models: account.models };
+        return {
+          ...last,
+          models: account.models,
+          usageLimits: markUsageReadFailed(last.usageLimits, {
+            at: account.usageLimits.checkedAt,
+            message: account.usageLimits.unavailable.message,
+          }),
+        };
       }),
     };
   });
@@ -168,7 +200,7 @@ function watchedUsageLimitSettings(
 
 function missingManagementKey(config: UsageLimitSourceConfig): string {
   return typeof config.managementKey === "string"
-    ? "No management key configured."
+    ? NO_MANAGEMENT_KEY
     : "Could not read the management key from its secret provider.";
 }
 
@@ -193,6 +225,9 @@ export const make = Effect.gen(function* () {
     PubSub.unbounded<ReadonlyArray<UsageLimitSourceSnapshot>>(),
     PubSub.shutdown,
   );
+
+  // The address and token can hold secrets, so they stay out of the snapshots clients receive.
+  const quotaRequests = new Map<string, Pick<UsageLimitSourceConfig, "url" | "managementKey">>();
 
   const readSource = Effect.fn("UsageLimitSources.readSource")(function* (
     id: UsageLimitSourceId,
@@ -245,9 +280,11 @@ export const make = Effect.gen(function* () {
           Effect.timeout("10 seconds"),
           Effect.result,
         );
-      return result._tag === "Success"
-        ? { ...base, accounts: [], quotaAccounts: result.success.accounts }
-        : { ...base, accounts: [], error: "Could not read the HTTP quota source." };
+      if (result._tag === "Failure") {
+        return { ...base, accounts: [], error: "Could not read the HTTP quota source." };
+      }
+      quotaRequests.set(id, { url: config.url, managementKey: config.managementKey });
+      return { ...base, accounts: [], quotaAccounts: result.success.accounts };
     }
     if (managementKey.length === 0) {
       return { ...base, accounts: [], error: missingManagementKey(config) };
@@ -301,7 +338,17 @@ export const make = Effect.gen(function* () {
         },
         { concurrency: "unbounded" },
       );
-      yield* publish(keepLastGoodReadings(yield* Ref.get(stateRef), snapshots));
+      const sameQuotaSource = (id: UsageLimitSourceId) => {
+        const config = settings?.usageLimitSources[id];
+        return (
+          config !== undefined &&
+          samePlainValue(quotaRequests.get(id), {
+            url: config.url,
+            managementKey: config.managementKey,
+          })
+        );
+      };
+      yield* publish(keepLastGoodReadings(yield* Ref.get(stateRef), snapshots, sameQuotaSource));
     },
     refreshLock.withPermits(1),
     Effect.ignoreCause({ log: true }),
@@ -427,12 +474,14 @@ export const layer = Layer.effect(UsageLimitSources, make).pipe(
 
 /** A hub returns a usage limit only when every account it routes the model to is spent. */
 export function hubPoolResetAt(
-  sources: ReadonlyArray<UsageLimitSourceSnapshot>,
+  snapshots: ReadonlyArray<UsageLimitSourceSnapshot>,
   driver: ProviderDriverKind,
   model: string | null,
   now: number,
 ): string | null {
   let earliest: number | null = null;
+  // An unreadable hub keeps its last readings for display, and they cannot tell when it refills.
+  const sources = snapshots.filter((source) => source.error === undefined);
   const routes = hubRoutes(sources, driver, model);
   for (const account of sources.flatMap((source) => source.accounts).filter(routes)) {
     // An unread account may be the one still blocked, so its refill is unknown.

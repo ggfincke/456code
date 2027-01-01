@@ -162,7 +162,7 @@ function UsageLimitsBannerBody({
                   compact
                   driver={account.driver}
                   accentColor={account.accentColor}
-                  windows={account.limits.windows}
+                  limits={account.limits}
                   now={now}
                 />
               )}

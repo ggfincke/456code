@@ -88,13 +88,14 @@ to override its environment defaults. Worktree directories keep their original n
 If generation fails, or a custom name is invalid or already taken, the temporary
 branch name remains.
 
-## Scheduled tasks on mobile
+## Scheduled tasks
 
-Open **Settings → Scheduled tasks** to create scheduled tasks or manage existing
+On web and desktop, press the clock in the icon strip on the left edge. On mobile, open **Settings →
+Scheduled tasks**. There you can create scheduled tasks or manage existing
 ones across your connected environments. Use the settings filter to narrow the
 list by environment or project. Each task runs on the environment you choose,
 using its project, model, and workspace settings. Fixed-time schedules use that
-environment's time zone, which may differ from your phone's. Choose **Once**
+environment's time zone, which may differ from your device's. Choose **Once**
 to run a task a single time at a date and time in your own time zone. If the
 environment is offline then, the task runs when it is back.
 

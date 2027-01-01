@@ -95,7 +95,7 @@ test(
       await t3.open(
         `/issues?selectedEnvironmentId=${localEnvironmentId}&selectedProjectId=${localProjectId}&tracker=github&scope=example/demo&key=42`,
       );
-      await screen.getByText("Publish the release notes", { exact: true }).waitFor();
+      await screen.getByRole("heading", "Publish the release notes", { exact: true }).waitFor();
       await screen.getByRole("button", "Link to thread", { exact: true }).tap();
       const picker = screen.getByRole("dialog", "Link issue to a thread");
       await picker.getByPlaceholder("Search threads or projects...").fill(olderTitle);

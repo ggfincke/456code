@@ -316,6 +316,7 @@ function UsageChartTooltip({
 }
 
 function UsageChartPlot({
+  label,
   periods,
   columns,
   stepX,
@@ -325,6 +326,7 @@ function UsageChartPlot({
   formatTooltipPeriod,
   children,
 }: {
+  readonly label: string;
   readonly periods: readonly string[];
   readonly columns: readonly DayColumn[];
   readonly stepX: number;
@@ -334,7 +336,8 @@ function UsageChartPlot({
   readonly formatTooltipPeriod: (period: string) => string;
   readonly children: React.ReactNode;
 }) {
-  // The pointer's x as a fraction of the plot, so a period change re-derives the hovered bucket.
+  const gt = useGT();
+  // The marked x as a fraction of the plot, so a period change re-derives the marked bucket.
   const [hoverFraction, setHoverFraction] = useState<number | null>(null);
   const plotRef = useRef<HTMLDivElement | null>(null);
   const tooltipRef = useRef<HTMLDivElement | null>(null);
@@ -393,17 +396,77 @@ function UsageChartPlot({
     setHoverFraction(localX / bounds.width);
   };
 
+  const lastIndex = periods.length - 1;
+  const markPeriod = (index: number) => {
+    const plot = plotRef.current;
+    if (plot === null || lastIndex < 0) return;
+    const fraction = lastIndex === 0 ? 0 : index / lastIndex;
+    hoverPositionRef.current = { x: fraction * plot.clientWidth, y: 0 };
+    positionTooltip();
+    setHoverFraction(fraction);
+  };
+  const clearMark = () => {
+    hoverPositionRef.current = null;
+    setHoverFraction(null);
+  };
+  // the marked period is what a key moves from; without one, the latest
+  const currentIndex = hoverIndex ?? lastIndex;
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const target =
+      event.key === "ArrowLeft" || event.key === "ArrowDown"
+        ? Math.max(0, currentIndex - 1)
+        : event.key === "ArrowRight" || event.key === "ArrowUp"
+          ? Math.min(lastIndex, currentIndex + 1)
+          : event.key === "Home"
+            ? 0
+            : event.key === "End"
+              ? lastIndex
+              : null;
+    if (target === null) return;
+    event.preventDefault();
+    markPeriod(target);
+  };
+  const reading = (index: number) => {
+    const period = periods[index];
+    const column = columns[index];
+    if (period === undefined || column === undefined) return undefined;
+    const amount = (value: number, unknown: boolean) => (unknown ? gt`Unpriced` : format(value));
+    return [
+      gt`${{ period: formatTooltipPeriod(period) }}: ${{ amount: amount(column.total, column.totalCostUnknown) }}`,
+      ...(providers.length > 1
+        ? column.bands
+            .filter((band) => providers.includes(band.provider))
+            .map(
+              (band) =>
+                `${PROVIDER_PRESENTATION[band.provider].label} ${amount(band.value, band.costUnknown)}`,
+            )
+        : []),
+    ].join(", ");
+  };
+
   const hoveredPeriod = hoverIndex === null ? undefined : periods[hoverIndex];
 
   return (
     <div
       ref={plotRef}
-      className="relative h-56 flex-1"
-      onMouseMove={handleMove}
-      onMouseLeave={() => {
-        hoverPositionRef.current = null;
-        setHoverFraction(null);
+      className="relative h-56 min-w-0 flex-1 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      // a slider is the one role that reads out a value as the arrow keys move along it
+      role="slider"
+      aria-label={label}
+      aria-readonly
+      aria-valuemin={0}
+      aria-valuemax={Math.max(0, lastIndex)}
+      aria-valuenow={Math.max(0, currentIndex)}
+      aria-valuetext={reading(currentIndex)}
+      tabIndex={0}
+      onKeyDown={handleKeyDown}
+      onFocus={(event) => {
+        if (event.currentTarget.matches(":focus-visible")) markPeriod(currentIndex);
       }}
+      onBlur={clearMark}
+      onMouseMove={handleMove}
+      onMouseLeave={clearMark}
     >
       <svg
         className="h-full w-full"
@@ -469,6 +532,14 @@ export function UsageProviderChart({
     loadingProviders,
   );
 
+  const title =
+    resolution === "hour"
+      ? metric === "tokens"
+        ? gt`Hourly processed tokens by provider`
+        : gt`Hourly cost by provider`
+      : metric === "tokens"
+        ? gt`Daily processed tokens by provider`
+        : gt`Daily cost by provider`;
   const toY = (value: number) => valueToY(value, scale.max);
   const seriesClassName = (loading: boolean) =>
     cn("transition-opacity", loading && "opacity-40 delay-150");
@@ -502,6 +573,7 @@ export function UsageProviderChart({
         </div>
 
         <UsageChartPlot
+          label={title}
           periods={periods}
           columns={columns}
           stepX={stepX}
@@ -567,19 +639,11 @@ export function UsageProviderChart({
         </span>
       </div>
 
-      {/* The plot and its axes are hover-only; this carries the same figures for screen readers.
+      {/* The plot reads out one period at a time; this lists every figure for screen readers.
           sr-only sits on a wrapper: Firefox does not clip a table's caption by the table's own box. */}
       <div className="sr-only">
         <table>
-          <caption>
-            {resolution === "hour"
-              ? metric === "tokens"
-                ? gt`Hourly processed tokens by provider`
-                : gt`Hourly cost by provider`
-              : metric === "tokens"
-                ? gt`Daily processed tokens by provider`
-                : gt`Daily cost by provider`}
-          </caption>
+          <caption>{title}</caption>
           <thead>
             <tr>
               <th scope="col">{resolution === "hour" ? gt`Hour` : gt`Day`}</th>

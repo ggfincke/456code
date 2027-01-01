@@ -1,3 +1,4 @@
+import { use } from "react";
 import type { ScopedThreadRef } from "@456code/contracts/environment";
 import { scopedThreadKey } from "@456code/client-runtime/environment";
 import { previewRuntimeTabId } from "../../browser/previewRuntimeTabId";
@@ -6,6 +7,7 @@ import { usePreviewPanelInlineSize } from "../../hooks/usePreviewPanelInlineSize
 import { useThreadPreviewState } from "../../previewStateStore";
 import { RightPanelSheet } from "../RightPanelSheet";
 import { RightPanelTabs, type RightPanelTabsProps } from "../RightPanelTabs";
+import { HiddenThreadContext } from "./backgroundThread";
 
 type ChatRightPanelProps = Omit<
   RightPanelTabsProps,
@@ -44,6 +46,8 @@ export function ChatRightPanel(props: ChatRightPanelProps) {
     layoutControls,
     ...tabs
   } = props;
+  // a portalled sheet would sit over Settings & take its Escape
+  const hiddenThread = use(HiddenThreadContext);
   const details = tabs.activeSurfaceId === "details";
   const widthKey = details ? "456code:details-panel-width" : "t3code:preview-panel-width";
   const inlineSize = usePreviewPanelInlineSize({
@@ -71,7 +75,7 @@ export function ChatRightPanel(props: ChatRightPanelProps) {
   return (
     <RightPanelSheet
       animationDurationMs={sheetAnimationDurationMs}
-      open={tabs.open === true}
+      open={tabs.open === true && !hiddenThread}
       onClose={onCloseSheet}
     >
       <RightPanelTabs

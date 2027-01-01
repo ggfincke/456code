@@ -16,7 +16,7 @@ test(
     await search.click();
 
     await browser.keyboard.press("ControlOrMeta+u");
-    const usage = screen.getByRole("dialog", "Usage");
+    const usage = screen.getByRole("main", "Usage");
     await usage.waitFor();
     await search.waitFor({ state: "hidden" });
     await browser.keyboard.press("ControlOrMeta+u");

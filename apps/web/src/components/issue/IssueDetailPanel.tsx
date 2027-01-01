@@ -1,6 +1,9 @@
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import { issueEventSentence, issueWriteAccess } from "@456code/client-runtime/issue-presentation";
-import { createIssueCommentPager } from "@456code/client-runtime/state/issues";
+import {
+  createIssueCommentPager,
+  refreshIssueListsAfterWrite,
+} from "@456code/client-runtime/state/issues";
 import {
   issueAssigneeHeld,
   issueAssigneeSearchView,
@@ -34,6 +37,8 @@ import {
   CheckIcon,
   ChevronDownIcon,
   ExternalLinkIcon,
+  FolderIcon,
+  ListIcon,
   TagIcon,
   UserPlusIcon,
   UsersIcon,
@@ -46,7 +51,7 @@ import { RefreshIcon } from "~/components/ui/refresh-icon";
 import { preloadPullRequestDetailPanel } from "~/components/chat/rightPanelSurfacePreload";
 import { useFormattingLocale } from "~/i18n/I18nProvider";
 
-import { issueEnvironment, refreshIssueLists } from "~/state/issues";
+import { issueEnvironment } from "~/state/issues";
 import { useProjects } from "~/state/entities";
 import { useEnvironmentQuery } from "~/state/query";
 import { useDebouncedValue } from "~/state/queries";
@@ -61,6 +66,7 @@ import { Input } from "../ui/input";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { cn } from "~/lib/utils";
 import { textDirection } from "~/textDirection";
+import { observeResize } from "~/lib/observeResize";
 import { LRUCache } from "~/lib/lruCache";
 import { PullRequestMetaRow, PullRequestSection } from "../pullRequest/PullRequestSummaryTab";
 import { holdScrollTop } from "../pullRequest/holdLinkedNodeInView";
@@ -86,6 +92,7 @@ import {
 import { IssueCommentComposer } from "./IssueCommentComposer";
 import { IssueDetailGhost } from "./IssueDetailGhost";
 import { IssueThreadLinks } from "./IssueThreadLinks";
+import { StartIssueThread } from "~/fincke/StartIssueThread";
 import { ReactionBar } from "../pullRequest/PullRequestReactions";
 import { PullRequestsUnavailableState } from "../pullRequest/PullRequestsUnavailableState";
 import { IssueGlyph, issueTrackerPresentation, issueStatePresentation } from "./issuePresentation";
@@ -142,6 +149,7 @@ function IssueLabelPicker({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [picks, setPicks] = useState(noIssuePicks<IssueLabelCandidate>);
+  const registry = useContext(RegistryContext);
   const current = issuePicksFor(picks, detail, open);
   const draft = current.draft;
   const candidatesQuery = useEnvironmentQuery(
@@ -167,7 +175,7 @@ function IssueLabelPicker({
     setPicks(sent);
     void update({ environmentId, input: { ...reference, labels } }).then((result) => {
       if (result._tag !== "Failure") {
-        refreshIssueLists(environmentId);
+        refreshIssueListsAfterWrite(registry, environmentId, detail.url);
         return;
       }
       setPicks((latest) => issuePicksAfterFailedWrite(latest, sent));
@@ -257,6 +265,7 @@ function IssueAssigneePicker({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [picks, setPicks] = useState(noIssuePicks<IssueAssigneeCandidate>);
+  const registry = useContext(RegistryContext);
   const current = issuePicksFor(picks, detail, open);
   const draft = current.draft;
   const candidatesQuery = useEnvironmentQuery(
@@ -296,7 +305,7 @@ function IssueAssigneePicker({
     setPicks(sent);
     void update({ environmentId, input: { ...reference, assignees } }).then((result) => {
       if (result._tag !== "Failure") {
-        refreshIssueLists(environmentId);
+        refreshIssueListsAfterWrite(registry, environmentId, detail.url);
         return;
       }
       setPicks((latest) => issuePicksAfterFailedWrite(latest, sent));
@@ -374,10 +383,10 @@ function LinkedPullRequestRow({
   const body = (
     <>
       <PullRequestStateGlyph state={link.state} isDraft={link.isDraft} />
-      <span className="min-w-0 flex-1 truncate text-sm" dir={textDirection(link.title)}>
+      <span className="min-w-0 flex-1 basis-1/3 truncate text-sm" dir={textDirection(link.title)}>
         {link.title}
       </span>
-      <PullRequestMetaLine className="shrink-0 text-xs text-muted-foreground">
+      <PullRequestMetaLine className="min-w-0 flex-wrap justify-end text-xs wrap-anywhere text-muted-foreground">
         {link.closesIssue ? (
           <span>
             <T>Closes this issue</T>
@@ -449,6 +458,7 @@ export function IssueDetailPanel({
   reference,
   url,
   threadRef = null,
+  layout = "panel",
   listEntry = null,
   onSelectPullRequest,
   onSelectIssue,
@@ -460,6 +470,7 @@ export function IssueDetailPanel({
   /** The list row this issue was opened from, shown until the detail arrives. */
   listEntry?: IssueListEntry | null;
   threadRef?: ScopedThreadRef | null;
+  layout?: "panel" | "page";
   /** Opens a linked change request beside this one; absent, the link goes to the host. */
   onSelectPullRequest?: ((reference: PullRequestRef) => void) | undefined;
   /** Opens a referenced issue beside this one; absent, the link goes to the host. */
@@ -500,6 +511,8 @@ export function IssueDetailPanel({
           reference.projectId,
           detail.url,
         ]);
+  const [wide, setWide] = useState(false);
+  const showDetails = layout === "page" && wide;
   const scrollRef = useRef<HTMLDivElement>(null);
   const restoringScroll = useRef(false);
   const editTitleButtonRef = useRef<HTMLButtonElement>(null);
@@ -510,12 +523,62 @@ export function IssueDetailPanel({
     const scroller = scrollRef.current;
     if (scrollKey === null || scroller === null) return;
     const scrollTop = issueScrollPositions.get(scrollKey) ?? 0;
-    if (scrollTop === 0) return;
-    restoringScroll.current = true;
-    return holdScrollTop(scroller, scrollTop, () => {
-      restoringScroll.current = false;
+    restoringScroll.current = scrollTop > 0;
+    const stopRestore =
+      scrollTop > 0
+        ? holdScrollTop(scroller, scrollTop, () => {
+            restoringScroll.current = false;
+          })
+        : null;
+    // keep the end in view as the draft grows, without moving someone reading earlier comments
+    let previousHeight = 0;
+    const stopResize = observeResize(scroller, () => {
+      const height = scroller.clientHeight;
+      if (
+        height < previousHeight &&
+        scroller.scrollHeight > previousHeight &&
+        Math.abs(scroller.scrollHeight - previousHeight - scroller.scrollTop) <= 1
+      ) {
+        scroller.scrollTop = scroller.scrollHeight;
+      }
+      previousHeight = height;
     });
+    return () => {
+      stopRestore?.();
+      stopResize();
+    };
   }, [scrollKey]);
+
+  const observePanel = (panel: HTMLDivElement) => {
+    const view = panel.ownerDocument.defaultView;
+    const viewport = view?.visualViewport;
+    // safari can shrink only the visual viewport when the keyboard opens
+    const fitKeyboard = () => {
+      if (!viewport || !view) return;
+      if (viewport.scale !== 1 || viewport.height >= view.innerHeight) {
+        panel.style.paddingBlock = "";
+        return;
+      }
+      const bounds = panel.getBoundingClientRect();
+      const top = Math.max(0, viewport.offsetTop - bounds.top);
+      const bottom = Math.max(0, bounds.bottom - viewport.offsetTop - viewport.height);
+      panel.style.paddingBlock = `${top}px ${bottom}px`;
+    };
+    fitKeyboard();
+    viewport?.addEventListener("resize", fitKeyboard);
+    viewport?.addEventListener("scroll", fitKeyboard);
+    const stop =
+      layout === "page"
+        ? observeResize(panel, ([entry]) => {
+            if (entry) setWide(entry.contentRect.width >= 900);
+          })
+        : null;
+    return () => {
+      stop?.();
+      viewport?.removeEventListener("resize", fitKeyboard);
+      viewport?.removeEventListener("scroll", fitKeyboard);
+    };
+  };
 
   if (detail === null) {
     const hostUrl = url ?? listEntry?.url;
@@ -555,7 +618,7 @@ export function IssueDetailPanel({
       at: Date.parse(c.createdAt),
       comment: c,
     })),
-    ...detail.events.map((e): TimelineItem => ({
+    ...(detail.capabilities.events ? detail.events : []).map((e): TimelineItem => ({
       kind: "event",
       at: Date.parse(e.createdAt),
       event: e,
@@ -630,7 +693,7 @@ export function IssueDetailPanel({
       });
       return;
     }
-    refreshIssueLists(environmentId);
+    refreshIssueListsAfterWrite(registry, environmentId, detail.url);
     // The disabled input drops focus to body while saving; don't steal it if the user moved on.
     const active = document.activeElement;
     const focusHeld = active === document.body || titleFormRef.current?.contains(active) === true;
@@ -657,7 +720,7 @@ export function IssueDetailPanel({
       });
       return;
     }
-    refreshIssueLists(environmentId);
+    refreshIssueListsAfterWrite(registry, environmentId, detail.url);
   };
 
   const currentStateIcon = (
@@ -705,8 +768,134 @@ export function IssueDetailPanel({
       </span>
     );
 
+  const threadLinks = (
+    <div className="px-4 py-2 empty:hidden" role="group" aria-label={gt`Linked threads`}>
+      <span className="me-1 inline-flex empty:hidden">
+        <StartIssueThread
+          key={`${environmentId}:${detail.url}`}
+          environmentId={environmentId}
+          projectId={reference.projectId}
+          issue={detail}
+        />
+      </span>
+      <IssueThreadLinks
+        key={`${environmentId}:${detail.url}`}
+        environmentId={environmentId}
+        reference={{ ...reference, host: reference.host ?? detail.host }}
+        issue={detail}
+        threadRef={threadRef}
+      />
+    </div>
+  );
+
+  const metadata = (
+    <>
+      <div className="space-y-2 px-4 pb-3 empty:hidden">
+        {layout === "page" ? (
+          <PullRequestMetaRow icon={<FolderIcon className="size-3.5" />} label={gt`Project`}>
+            <span className="block truncate" dir={textDirection(detail.projectTitle)}>
+              {detail.projectTitle}
+            </span>
+          </PullRequestMetaRow>
+        ) : null}
+        {detail.capabilities.labels || detail.labels.length > 0 ? (
+          <PullRequestMetaRow icon={<TagIcon className="size-3.5" />} label={gt`Labels`}>
+            <span className="flex min-w-0 flex-wrap items-center gap-1">
+              {detail.labels.length === 0 ? (
+                <span className="text-muted-foreground">
+                  <T context="no labels">None</T>
+                </span>
+              ) : (
+                detail.labels.map((label) => (
+                  <PullRequestLabelChip
+                    key={label.name}
+                    label={label}
+                    size="default"
+                    className="max-w-full"
+                  />
+                ))
+              )}
+              {detail.capabilities.labels ? (
+                <IssueLabelPicker
+                  environmentId={environmentId}
+                  reference={reference}
+                  detail={detail}
+                  allowed={canLabel}
+                  disabledReason={
+                    blocked ?? gt`Changing labels needs triage access on this tracker.`
+                  }
+                />
+              ) : null}
+            </span>
+          </PullRequestMetaRow>
+        ) : null}
+        {detail.capabilities.assignees || detail.assignees.length > 0 ? (
+          <PullRequestMetaRow icon={<UsersIcon className="size-3.5" />} label={gt`Assignees`}>
+            <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+              {detail.assignees.length === 0 ? (
+                <span className="text-muted-foreground">
+                  <T context="no assignees">None</T>
+                </span>
+              ) : (
+                detail.assignees.map((actor) => (
+                  <PullRequestActorLabel key={actor.login} actor={actor} />
+                ))
+              )}
+              {detail.capabilities.assignees ? (
+                <IssueAssigneePicker
+                  environmentId={environmentId}
+                  reference={reference}
+                  detail={detail}
+                  allowed={canAssign}
+                  disabledReason={
+                    blocked ?? gt`Changing assignees needs triage access on this tracker.`
+                  }
+                />
+              ) : null}
+            </span>
+          </PullRequestMetaRow>
+        ) : null}
+      </div>
+
+      {detail.capabilities.linkedPullRequests && detail.linkedPullRequests.length > 0 ? (
+        <PullRequestSection
+          key={`linked:${detail.url}`}
+          openKey={`${scrollKey}:linked`}
+          title={gt`Linked pull requests`}
+        >
+          <div className="flex flex-col gap-1">
+            {detail.linkedPullRequests.map((link) => (
+              <LinkedPullRequestRow
+                key={`${link.repository}#${link.number}`}
+                link={link}
+                scope={detail.scope}
+                onSelect={
+                  onSelectPullRequest
+                    ? () =>
+                        onSelectPullRequest({
+                          projectId: reference.projectId,
+                          ...(reference.host === undefined ? {} : { host: reference.host }),
+                          repository: link.repository,
+                          number: link.number,
+                        })
+                    : null
+                }
+              />
+            ))}
+          </div>
+        </PullRequestSection>
+      ) : null}
+    </>
+  );
+
   return (
-    <div className="relative flex h-full min-h-0 flex-col">
+    <div
+      ref={observePanel}
+      className={cn(
+        "grid h-full min-h-0 min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto] [container-type:size]",
+        showDetails && "grid-cols-[minmax(0,1fr)_clamp(18rem,32%,23rem)]",
+      )}
+    >
       <div
         ref={scrollRef}
         onScroll={(event) => {
@@ -718,11 +907,7 @@ export function IssueDetailPanel({
             );
           }
         }}
-        className={cn(
-          "min-h-0 flex-1 overflow-y-auto",
-          // Room for the floating composer, so the last comment can scroll clear of it.
-          detail.capabilities.comment && "pb-32",
-        )}
+        className="min-h-0 min-w-0 overflow-y-auto overscroll-contain"
         data-pull-request-summary-scroll
       >
         <div className="px-4 pb-1">
@@ -743,14 +928,7 @@ export function IssueDetailPanel({
               <ExternalLinkIcon aria-hidden className="size-2.5" />
             </InlineButton>
             <span className="flex-1" />
-            {stateControl}
-            <IssueThreadLinks
-              key={`${environmentId}:${detail.url}`}
-              environmentId={environmentId}
-              reference={{ ...reference, host: reference.host ?? detail.host }}
-              issue={detail}
-              threadRef={threadRef}
-            />
+            {showDetails ? null : stateControl}
             <Button
               size="icon-xs"
               variant="ghost"
@@ -820,7 +998,7 @@ export function IssueDetailPanel({
           ) : (
             <PullRequestDetailTitleRow className="group mt-1 gap-1">
               <h2
-                className="min-w-0 flex-1 text-base font-semibold leading-snug"
+                className="min-w-0 flex-1 text-base font-semibold leading-snug wrap-anywhere"
                 dir={textDirection(detail.title)}
               >
                 {detail.title}
@@ -859,6 +1037,8 @@ export function IssueDetailPanel({
             )}
           </PullRequestMetaLine>
         </div>
+
+        {showDetails ? null : threadLinks}
 
         <PullRequestSection
           key={`description:${detail.url}`}
@@ -901,7 +1081,7 @@ export function IssueDetailPanel({
                 />
               </PullRequestMarkdownContext>
             )}
-            {detail.reactions !== undefined ? (
+            {detail.capabilities.reactions && detail.reactions !== undefined ? (
               <IssueReactionBar
                 reactions={detail.reactions}
                 canReact={canReact}
@@ -912,90 +1092,7 @@ export function IssueDetailPanel({
           </div>
         </PullRequestSection>
 
-        <div className="space-y-2 px-4 pb-3">
-          <PullRequestMetaRow icon={<TagIcon className="size-3.5" />} label={gt`Labels`}>
-            <span className="flex min-w-0 flex-wrap items-center gap-1">
-              {detail.labels.length === 0 ? (
-                <span className="text-muted-foreground">
-                  <T context="no labels">None</T>
-                </span>
-              ) : (
-                detail.labels.map((label) => (
-                  <PullRequestLabelChip
-                    key={label.name}
-                    label={label}
-                    size="default"
-                    className="max-w-48"
-                  />
-                ))
-              )}
-              {detail.capabilities.labels ? (
-                <IssueLabelPicker
-                  environmentId={environmentId}
-                  reference={reference}
-                  detail={detail}
-                  allowed={canLabel}
-                  disabledReason={
-                    blocked ?? gt`Changing labels needs triage access on this tracker.`
-                  }
-                />
-              ) : null}
-            </span>
-          </PullRequestMetaRow>
-          <PullRequestMetaRow icon={<UsersIcon className="size-3.5" />} label={gt`Assignees`}>
-            <span className="flex min-w-0 flex-wrap items-center gap-1.5">
-              {detail.assignees.length === 0 ? (
-                <span className="text-muted-foreground">
-                  <T context="no assignees">None</T>
-                </span>
-              ) : (
-                detail.assignees.map((actor) => (
-                  <PullRequestActorLabel key={actor.login} actor={actor} />
-                ))
-              )}
-              {detail.capabilities.assignees ? (
-                <IssueAssigneePicker
-                  environmentId={environmentId}
-                  reference={reference}
-                  detail={detail}
-                  allowed={canAssign}
-                  disabledReason={
-                    blocked ?? gt`Changing assignees needs triage access on this tracker.`
-                  }
-                />
-              ) : null}
-            </span>
-          </PullRequestMetaRow>
-        </div>
-
-        {detail.linkedPullRequests.length > 0 ? (
-          <PullRequestSection
-            key={`linked:${detail.url}`}
-            openKey={`${scrollKey}:linked`}
-            title={gt`Linked pull requests`}
-          >
-            <div className="flex flex-col gap-1">
-              {detail.linkedPullRequests.map((link) => (
-                <LinkedPullRequestRow
-                  key={`${link.repository}#${link.number}`}
-                  link={link}
-                  scope={detail.scope}
-                  onSelect={
-                    onSelectPullRequest
-                      ? () =>
-                          onSelectPullRequest({
-                            projectId: reference.projectId,
-                            ...(reference.host === undefined ? {} : { host: reference.host }),
-                            repository: link.repository,
-                            number: link.number,
-                          })
-                      : null
-                  }
-                />
-              ))}
-            </div>
-          </PullRequestSection>
-        ) : null}
+        {showDetails ? null : metadata}
 
         <PullRequestSection
           key={`activity:${detail.url}`}
@@ -1073,7 +1170,7 @@ export function IssueDetailPanel({
                       threadRef={threadRef}
                     />
                   </PullRequestMarkdownContext>
-                  {item.comment.reactions !== undefined ? (
+                  {detail.capabilities.reactions && item.comment.reactions !== undefined ? (
                     <IssueReactionBar
                       reactions={item.comment.reactions}
                       canReact={canReact}
@@ -1105,12 +1202,29 @@ export function IssueDetailPanel({
       </div>
 
       {detail.capabilities.comment ? (
-        <IssueCommentComposer
-          environmentId={environmentId}
-          reference={reference}
-          issueUrl={detail.url}
-          blocked={canComment ? null : (blocked ?? gt`You cannot comment here.`)}
-        />
+        <footer className="min-w-0 [&>div]:static [&_textarea]:max-h-[min(16rem,30cqh)] [&_textarea]:overflow-y-auto [&_textarea]:overscroll-contain">
+          <IssueCommentComposer
+            environmentId={environmentId}
+            reference={reference}
+            issueUrl={detail.url}
+            blocked={canComment ? null : (blocked ?? gt`You cannot comment here.`)}
+          />
+        </footer>
+      ) : null}
+      {showDetails ? (
+        <aside
+          className="col-start-2 row-span-2 row-start-1 min-h-0 overflow-y-auto overscroll-contain border-l border-(--frame-border)"
+          aria-label={gt`Details`}
+          data-pull-request-summary-scroll
+        >
+          <h3 className="flex items-center gap-2 border-b border-(--frame-border) px-4 py-3 text-sm font-medium">
+            <ListIcon aria-hidden className="size-4" />
+            <T>Details</T>
+          </h3>
+          <div className="border-b border-(--frame-border) px-4 py-3 text-sm">{stateControl}</div>
+          {threadLinks}
+          <div className="pt-3">{metadata}</div>
+        </aside>
       ) : null}
     </div>
   );

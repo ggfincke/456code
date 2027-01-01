@@ -37,7 +37,7 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as HostProcess from "@456code/shared/HostProcess";
 
 import * as ProviderLatestVersions from "@456code/provider-core/server/ProviderLatestVersions";
-import { usageProbeTime } from "@456code/provider-core/server/usageLimits";
+import { markUsageReadFailed, usageProbeTime } from "@456code/provider-core/server/usageLimits";
 import * as ModelManifest from "./ModelManifest.ts";
 import { applyProviderCompatibility } from "./providerCompatibility.ts";
 import * as ServerConfig from "../config.ts";
@@ -442,6 +442,21 @@ const retainsReadyCatalog = (
     (previousProvider.modelsRetained === true &&
       previousProvider.checkedAt === nextProvider.checkedAt));
 
+/**
+ * The registry can see a read fail that the provider's own snapshot never learned about. The flag
+ * stays until every window has been read since.
+ */
+const keepFailedRead = (
+  previous: ServerProvider["usageLimits"],
+  next: ServerProvider["usageLimits"],
+): ServerProvider["usageLimits"] =>
+  next &&
+  previous?.failedRead &&
+  // a read that started before the last failure can still finish after it
+  !(Date.parse(next.failedRead?.at ?? "") >= Date.parse(previous.failedRead.at))
+    ? markUsageReadFailed(next, previous.failedRead)
+    : next;
+
 export const mergeProviderSnapshot = (
   previousProvider: ServerProvider | undefined,
   nextProvider: ServerProvider,
@@ -462,6 +477,7 @@ export const mergeProviderSnapshot = (
         ...snapshot,
         modelsPending: true,
       }));
+  const usageLimits = keepFailedRead(previousProvider.usageLimits, nextProvider.usageLimits);
   const nextWorkspaceSnapshots = nextProvider.workspaceSnapshots;
   // A provider reports only folders its own sessions saw, so registry scans of other folders stay.
   const workspaceSnapshots =
@@ -480,6 +496,7 @@ export const mergeProviderSnapshot = (
     ...(savedAccount?.status === "ready" ? nextWithoutMessage : nextProvider),
     ...savedAccount,
     models,
+    ...(usageLimits === undefined ? {} : { usageLimits }),
     ...(retainsReadyCatalog(
       previousProvider,
       nextProvider,
@@ -1693,6 +1710,23 @@ export const layer = Layer.effect(
       yield* refreshAll();
     });
 
+    const flagFailedUsageRead = Effect.fn("flagFailedUsageRead")(function* (
+      instanceId: ProviderInstanceId,
+    ) {
+      const at = DateTime.formatIso(yield* DateTime.now);
+      const [previousProviders, providers] = yield* Ref.modify(providersRef, (previous) => {
+        const next = previous.map((provider) =>
+          provider.instanceId === instanceId && provider.usageLimits
+            ? { ...provider, usageLimits: markUsageReadFailed(provider.usageLimits, { at }) }
+            : provider,
+        );
+        return [[previous, next] as const, next];
+      });
+      if (haveProvidersChanged(previousProviders, providers)) {
+        yield* PubSub.publish(changesPubSub, yield* Ref.get(providersRef));
+      }
+    });
+
     const refreshOneUsage = Effect.fn("refreshOneUsage")(function* (
       instance: ProviderInstance,
       fresh: boolean,
@@ -1711,7 +1745,7 @@ export const layer = Layer.effect(
             failure: Cause.hasDies(result.cause) ? "defect" : "error",
           }),
         );
-        return;
+        return yield* flagFailedUsageRead(instance.instanceId);
       }
       const { provider, source } = result.value;
       yield* correlateSnapshotWithSource(providerSource, provider).pipe(

@@ -6,7 +6,11 @@ import { RotateCcwIcon } from "lucide-react";
 import { Button } from "../components/ui/button";
 import { useSettingsRestore } from "../components/settings/SettingsPanels";
 
-import { AppRouteModal, AppRouteModalClose } from "../components/AppRouteModal";
+import { AppRoutePage, AppRoutePageClose } from "../fincke/AppRoutePage";
+import { SidebarPageSlot } from "../fincke/SidebarPageSlot";
+import { WorkspacePageHeader } from "../components/WorkspacePageHeader";
+import { isElectron } from "../env";
+import { useNativeTitlebarHeight } from "../lib/windowControlsOverlay";
 import { SettingsBreadcrumb } from "../components/settings/SettingsBreadcrumb";
 import { SettingsSidebarNav } from "../components/settings/SettingsSidebarNav";
 import {
@@ -137,6 +141,8 @@ function SettingsContentLayout() {
   const gt = useGT();
   const contentArea = workspaceAreaProps("settings", 1, gt`Settings content`);
   const navPathname = useLocation({ select: (location) => location.pathname });
+  const nav = <SettingsSidebarNav pathname={navPathname} />;
+  const titlebarHeight = useNativeTitlebarHeight();
   const pathname = useRenderedSettingsPathname();
   const { search, environment } = useSettingsScope();
   const contentScopeKey =
@@ -148,11 +154,23 @@ function SettingsContentLayout() {
   const [restoreSignal, setRestoreSignal] = useState(0);
 
   return (
-    <AppRouteModal label={gt`Settings`}>
-      <div className="relative flex min-h-0 flex-1">
-        <SettingsSidebarNav pathname={navPathname} />
+    <AppRoutePage label={gt`Settings`}>
+      <div className="relative flex min-h-0 flex-1 max-md:pt-safe max-md:pb-safe">
+        <SidebarPageSlot
+          label={gt`Settings`}
+          fallback={
+            <div className="flex shrink-0" style={{ paddingTop: titlebarHeight }}>
+              {nav}
+            </div>
+          }
+        >
+          <div className="flex min-h-0 flex-1 [&>nav]:w-full [&>nav]:border-e-0">{nav}</div>
+        </SidebarPageSlot>
         <div {...contentArea} className="flex min-h-0 min-w-0 flex-1 flex-col">
-          <header className="flex h-12 shrink-0 items-center gap-3 border-b ps-5 pe-2">
+          <WorkspacePageHeader
+            electron={isElectron}
+            className="border-b border-(--frame-border) max-md:pl-(--workspace-gutter-start)!"
+          >
             <SettingsBreadcrumb pathname={pathname} />
             <div className="ms-auto flex shrink-0 items-center gap-1">
               {pathname === "/settings/general" ? (
@@ -160,9 +178,9 @@ function SettingsContentLayout() {
                   onRestored={() => setRestoreSignal((value) => value + 1)}
                 />
               ) : null}
-              <AppRouteModalClose />
+              <AppRoutePageClose />
             </div>
-          </header>
+          </WorkspacePageHeader>
           <div key={`${contentScopeKey}:${restoreSignal}`} className="min-h-0 flex flex-1 flex-col">
             <SettingsScopeBoundary pathname={pathname}>
               <Outlet />
@@ -170,7 +188,7 @@ function SettingsContentLayout() {
           </div>
         </div>
       </div>
-    </AppRouteModal>
+    </AppRoutePage>
   );
 }
 
@@ -200,6 +218,7 @@ function SettingsRouteLayout() {
             checkout: next.checkout,
           }),
           hash: "",
+          replace: true,
           resetScroll: false,
         });
       }}

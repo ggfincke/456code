@@ -191,6 +191,7 @@ export function ProjectDefaultsSettings({ category }: { category: "general" | "s
                   void navigate({
                     to: "/settings/providers",
                     search: { environmentId: representative.environmentId, instanceId },
+                    replace: true,
                   });
               }}
               onInstanceModelChange={(instanceId, model) =>

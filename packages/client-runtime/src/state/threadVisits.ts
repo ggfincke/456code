@@ -1,7 +1,15 @@
+// packages/client-runtime/src/state/threadVisits.ts
+// tracks visible thread visits and retains the watermark from before each open
+
 import type { EnvironmentId, ThreadId } from "@456code/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@456code/contracts/environment";
+import type {
+  OrchestrationV2ShellSnapshot,
+  OrchestrationV2ThreadProjection,
+} from "@456code/contracts/orchestrationV2";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import type * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
@@ -12,13 +20,16 @@ import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
+import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 
 import * as EnvironmentRegistry from "../connection/registry.ts";
 import { visitThread, type VisitThreadInput } from "../operations/commands.ts";
+import type { ThreadVisitWindow } from "../sinceYouLeft.ts";
 import { parseThreadKey, threadKey } from "./entities.ts";
 import * as EnvironmentSessions from "./environmentSessions.ts";
 import * as EnvironmentShells from "./environmentShells.ts";
 import { type AtomCommand, runAtomCommand } from "./runtime.ts";
+import type { createEnvironmentThreadDetailAtoms } from "./threadDetail.ts";
 import { selectThreadShell } from "./threadShell.ts";
 import { type ThreadOpenLedger, ThreadOpens } from "./threadSearch.ts";
 
@@ -28,7 +39,7 @@ import { type ThreadOpenLedger, ThreadOpens } from "./threadSearch.ts";
 export const VISIT_DISPATCH_THROTTLE_MS = 60_000;
 export const VISIT_RETRY_THROTTLE_MS = 10_000;
 
-const IDLE_TRACKER: Atom.Atom<void> = Atom.make(undefined).pipe(
+const IDLE_TRACKER: Atom.Atom<ThreadVisitWindow | null> = Atom.make(null).pipe(
   Atom.withLabel("thread-visit-tracker:idle"),
 );
 
@@ -37,7 +48,14 @@ interface VisitedShell {
   readonly id: ThreadId;
   readonly updatedAt: string;
   readonly lastVisitedAt?: string | null | undefined;
-  readonly opens?: { readonly openedAt: number } | null | undefined;
+  readonly opens?:
+    | {
+        readonly openedAt: number;
+        readonly scoredAt?: number | undefined;
+        readonly score?: number;
+      }
+    | null
+    | undefined;
   readonly latestRun: { readonly completedAt: string | null } | null;
   /**
    * When a wake the user is looking at took effect. Any wake newer than
@@ -65,7 +83,230 @@ export interface ThreadVisitTrackerOptions {
    * Whether the user can see the thread right now. While false, nothing is
    * recorded; the open and the watermark catch up when it turns true.
    */
-  readonly viewingAtom?: Atom.Atom<boolean>;
+  readonly viewingAtom?: Atom.Atom<boolean> | ((ref: ScopedThreadRef) => Atom.Atom<boolean>);
+  /** Only a reader of the timeline needs to capture the previous visit. */
+  readonly threadDetails?: Pick<
+    ReturnType<typeof createEnvironmentThreadDetailAtoms>,
+    "statusAtom" | "stateAtom"
+  >;
+}
+
+type VisitTarget = { readonly environmentId: EnvironmentId; readonly input: VisitThreadInput };
+
+interface BeforeVisit {
+  seenAtMs: number | null;
+  /** Visit times this client asked for, and whether only opens asked for each. */
+  readonly requested: Map<number, boolean>;
+  opensSent: number;
+  firstOpenSentAt: number;
+}
+
+function beforeVisit(): BeforeVisit {
+  return { seenAtMs: null, requested: new Map(), opensSent: 0, firstOpenSentAt: Infinity };
+}
+
+function noteRequest(before: BeforeVisit, input: VisitThreadInput, now: number) {
+  const visitedAtMs = Date.parse(input.visitedAt);
+  const opened = input.opened === true;
+  before.requested.set(visitedAtMs, opened && before.requested.get(visitedAtMs) !== false);
+  if (!opened) return;
+  before.opensSent += 1;
+  before.firstOpenSentAt = Math.min(before.firstOpenSentAt, now);
+}
+
+/**
+ * Every device asks for the thread's `updatedAt`, so a time only our opens asked for is somebody
+ * else's if the last recorded open predates ours. The first visit counts only if somebody else's
+ * open is certain, since the first dispatch seeds `lastVisitedAt` and our own open can keep that.
+ * Each span stays on one clock, so skew between them doesn't matter.
+ */
+function noteVisit(
+  before: BeforeVisit,
+  visitedAtMs: number | null,
+  opens: VisitedShell["opens"],
+  updatedAtMs: number,
+  now: number,
+) {
+  if (visitedAtMs === null) return;
+  const sinceFirstOpen = now - before.firstOpenSentAt;
+  const noneLanded = opens ? updatedAtMs - opens.openedAt > sinceFirstOpen : false;
+  const onlyOpens = before.requested.get(visitedAtMs);
+  if (onlyOpens !== undefined && !(onlyOpens && noneLanded)) return;
+  if (before.seenAtMs === null) {
+    if (!opens) return;
+    const recorded = Math.max(opens.score ?? 1, opens.scoredAt === undefined ? 1 : 2);
+    const openedFor = updatedAtMs - (opens.scoredAt ?? opens.openedAt);
+    if (recorded <= before.opensSent && !(openedFor > sinceFirstOpen)) return;
+  }
+  before.seenAtMs = Math.max(before.seenAtMs ?? 0, visitedAtMs);
+}
+
+function noteShell(before: BeforeVisit, shell: VisitedShell, now: number) {
+  const visitedAtMs = shell.lastVisitedAt ? Date.parse(shell.lastVisitedAt) : null;
+  noteVisit(before, visitedAtMs, shell.opens, Date.parse(shell.updatedAt), now);
+}
+
+interface PaletteOpen {
+  readonly key: string;
+  readonly shell: VisitedShell;
+  readonly input: VisitThreadInput;
+  readonly sentAt: number;
+}
+
+const paletteOpens = new WeakMap<AtomRegistry.AtomRegistry, PaletteOpen>();
+
+/** Both palettes send their search pick through this command before mounting a tracker. */
+export function withThreadVisitCapture<A, E>(
+  command: AtomCommand<VisitTarget, A, E>,
+  snapshotAtom: (environmentId: EnvironmentId) => Atom.Atom<OrchestrationV2ShellSnapshot | null>,
+): AtomCommand<VisitTarget, A, E> {
+  return {
+    label: command.label,
+    run(registry, target) {
+      const { environmentId, input } = target;
+      if (input.opened && input.searchQuery !== undefined) {
+        const ref = { environmentId, threadId: input.threadId };
+        const shell = selectThreadShell(registry.get(snapshotAtom(environmentId)), ref);
+        if (shell) {
+          // oxlint-disable-next-line effecttsgo/global-date -- atom commands run outside an effect runtime
+          const sentAt = Date.now();
+          paletteOpens.set(registry, { key: threadKey(ref), shell, input, sentAt });
+        }
+      }
+      return command.run(registry, target);
+    },
+  };
+}
+
+interface PreviousView {
+  readonly leftAt: number;
+  readonly seenThrough: number;
+  readonly window: ThreadVisitWindow | null;
+}
+
+interface PendingView {
+  readonly leftAt: number;
+  readonly before: BeforeVisit;
+  readonly previous: PreviousView | undefined;
+}
+
+function liveWindow(
+  before: BeforeVisit,
+  projection: OrchestrationV2ThreadProjection,
+  previous: PreviousView | undefined,
+  now: number,
+): ThreadVisitWindow | null {
+  const { lastVisitedAt, opens } = projection.thread;
+  const shownAtMs = DateTime.toEpochMillis(projection.updatedAt);
+  const liveVisit = lastVisitedAt && DateTime.toEpochMillis(lastVisitedAt);
+  noteVisit(before, liveVisit, opens, shownAtMs, now);
+  if (before.seenAtMs === null) return null;
+  const seenAtMs = Math.max(previous?.seenThrough ?? 0, before.seenAtMs);
+  if (!(seenAtMs < shownAtMs)) return null;
+  const streamingMessageIds = new Set<string>();
+  for (const { item } of projection.visibleTurnItems) {
+    if (
+      item.type === "assistant_message" &&
+      item.streaming &&
+      DateTime.toEpochMillis(item.updatedAt) > seenAtMs
+    ) {
+      streamingMessageIds.add(item.messageId);
+    }
+  }
+  return {
+    seenAtMs,
+    shownAtMs,
+    elapsedMs: Math.max(0, now - (previous?.leftAt ?? seenAtMs)),
+    streamingMessageIds,
+  };
+}
+
+function trackWindow(
+  get: Atom.AtomContext,
+  ref: ScopedThreadRef,
+  details: NonNullable<ThreadVisitTrackerOptions["threadDetails"]>,
+  previousViews: Map<string, PreviousView | PendingView>,
+  now: () => number,
+) {
+  const { registry } = get;
+  const key = threadKey(ref);
+  const status = details.statusAtom(ref);
+  let previous: PreviousView | undefined;
+  let current: ThreadVisitWindow | null = null;
+  let before: BeforeVisit | undefined;
+  let visible = false;
+  let frozen = false;
+  let reuse = false;
+  let seenThrough: string | undefined;
+  let initialized = false;
+  const publish = (value: ThreadVisitWindow | null) => {
+    if (current === value) return;
+    current = value;
+    if (initialized) get.setSelf(value);
+  };
+  const freeze = () => {
+    if (frozen || !visible || !before || registry.get(status) !== "live") return;
+    const projection = Option.getOrNull(registry.get(details.stateAtom(ref)).data);
+    if (!projection) return;
+    frozen = true;
+    publish(reuse && previous ? previous.window : liveWindow(before, projection, previous, now()));
+  };
+  const leave = () => {
+    if (!visible) return;
+    visible = false;
+    if (frozen) {
+      previousViews.set(key, {
+        leftAt: now(),
+        seenThrough: seenThrough ? Date.parse(seenThrough) : 0,
+        window: current,
+      });
+    } else if (reuse && previous) {
+      previousViews.set(key, { ...previous, leftAt: now() });
+    } else if (before) {
+      // a visit can echo before detail sync finishes, even across an unmount
+      previousViews.set(key, { leftAt: now(), before, previous });
+    }
+    frozen = false;
+  };
+  get.subscribe(status, freeze);
+  get.addFinalizer(leave);
+  return {
+    update(viewing: boolean, shell: VisitedShell | null) {
+      if (!viewing) return leave();
+      if (!visible) {
+        visible = true;
+        const pick = paletteOpens.get(registry);
+        const saved = previousViews.get(key);
+        previous = saved && "before" in saved ? saved.previous : saved;
+        const recent =
+          saved && now() - saved.leftAt < VISIT_DISPATCH_THROTTLE_MS ? saved : undefined;
+        reuse = recent !== undefined && "window" in recent;
+        before = saved && "before" in saved ? saved.before : undefined;
+        // an open we left before it went live is still ours, not proof of another reader
+        if (!recent && (previous || before?.seenAtMs !== null)) before = undefined;
+        if (pick?.key === key) {
+          paletteOpens.delete(registry);
+          before ??= beforeVisit();
+          noteShell(before, pick.shell, pick.sentAt);
+          noteRequest(before, pick.input, pick.sentAt);
+        }
+        if (!reuse || registry.get(status) !== "live") publish(null);
+      }
+      if (!shell) return;
+      seenThrough = shell.updatedAt;
+      if (frozen) return;
+      before ??= beforeVisit();
+      noteShell(before, shell, now());
+      freeze();
+    },
+    sent(input: VisitThreadInput) {
+      if (!frozen && before) noteRequest(before, input, now());
+    },
+    initial() {
+      initialized = true;
+      return current;
+    },
+  };
 }
 
 interface ThreadVisitTrackerHooks {
@@ -77,6 +318,7 @@ interface ThreadVisitTrackerHooks {
   readonly shell: () => VisitedShell | null;
   readonly sessionGeneration: () => number;
   readonly viewing: () => boolean;
+  readonly capture?: ((viewing: boolean, shell: VisitedShell | null) => void) | undefined;
   /** Sends the visit; `done` hears whether the server accepted it. */
   readonly send: (
     target: { readonly environmentId: EnvironmentId; readonly input: VisitThreadInput },
@@ -223,8 +465,9 @@ function startThreadVisitTracker(hooks: ThreadVisitTrackerHooks) {
 
   const onShell = (shell: VisitedShell | null) => {
     clearTimer();
-    if (shell === null) return;
-    if (!hooks.viewing()) return;
+    const viewing = hooks.viewing();
+    hooks.capture?.(viewing, shell);
+    if (!shell || !viewing) return;
 
     const shellUpdatedAtMs = Date.parse(shell.updatedAt);
     if (Number.isNaN(shellUpdatedAtMs)) return;
@@ -346,19 +589,31 @@ function startThreadVisitTracker(hooks: ThreadVisitTrackerHooks) {
  * after that advances the visit watermark, throttled while a run streams.
  */
 export function createThreadVisitTracker(options: ThreadVisitTrackerOptions) {
+  const viewsByRegistry = new WeakMap<
+    AtomRegistry.AtomRegistry,
+    Map<string, PreviousView | PendingView>
+  >();
   const family = Atom.family((key: string) => {
     const ref = parseThreadKey(key);
     return Atom.make((get) => {
       const registry = get.registry;
       const shellAtom = options.threadShellAtom(ref);
       const sessionGenerationAtom = options.sessionGenerationAtom(ref.environmentId);
-      const { viewingAtom } = options;
+      const viewingAtom =
+        typeof options.viewingAtom === "function" ? options.viewingAtom(ref) : options.viewingAtom;
+      const viewing = () => viewingAtom === undefined || registry.get(viewingAtom);
+      // oxlint-disable-next-line effecttsgo/global-date -- atom subscriptions run outside an effect runtime
+      const now = () => Date.now();
+      const previousViews =
+        viewsByRegistry.get(registry) ?? new Map<string, PreviousView | PendingView>();
+      viewsByRegistry.set(registry, previousViews);
+      const capture = options.threadDetails
+        ? trackWindow(get, ref, options.threadDetails, previousViews, now)
+        : undefined;
       const tracker = startThreadVisitTracker({
         ref,
         threadOpens: options.threadOpens,
-        // Atom subscriptions run outside an Effect runtime, so this form keeps the host clock.
-        // oxlint-disable-next-line effecttsgo/global-date -- Atom subscriptions run outside an Effect runtime
-        now: () => Date.now(),
+        now,
         schedule: (delayMs, run) => {
           // oxlint-disable-next-line effecttsgo/global-timers -- Atom subscriptions run outside an Effect runtime
           const timer = setTimeout(run, delayMs);
@@ -366,8 +621,10 @@ export function createThreadVisitTracker(options: ThreadVisitTrackerOptions) {
         },
         shell: () => registry.get(shellAtom),
         sessionGeneration: () => registry.get(sessionGenerationAtom),
-        viewing: () => viewingAtom === undefined || registry.get(viewingAtom),
+        viewing,
+        capture: capture?.update,
         send: (target, done) => {
+          capture?.sent(target.input);
           void runAtomCommand(registry, options.visit, target, { reportFailure: false }).then(
             (result) => done(!AsyncResult.isFailure(result)),
           );
@@ -380,6 +637,7 @@ export function createThreadVisitTracker(options: ThreadVisitTrackerOptions) {
       get.subscribe(shellAtom, tracker.update, { immediate: true });
       get.subscribe(sessionGenerationAtom, tracker.update);
       if (viewingAtom) get.subscribe(viewingAtom, tracker.update);
+      return capture?.initial() ?? null;
     }).pipe(Atom.withLabel(`thread-visit-tracker:${key}`));
   });
   return (ref: ScopedThreadRef | null) => (ref === null ? IDLE_TRACKER : family(threadKey(ref)));

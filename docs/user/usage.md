@@ -1,7 +1,8 @@
 # Usage and limits
 
-Open **Usage** from the sidebar or the command palette, or press `mod+u` on web and
-desktop when the terminal is not focused. Press it again to close Usage. Customize **Usage: Toggle** in
+Open **Usage** from the icon strip on the left edge or the command palette, or press `mod+u` on web and
+desktop when the terminal is not focused. Press it again, press `Esc`, or use the **X** or Back to return
+to where you were. Customize **Usage: Toggle** in
 **Settings → App → Keybindings**.
 
 On mobile, choose **Usage** in the workspace navigation.
@@ -53,17 +54,18 @@ explicitly.
 When your app and server support different providers, usage totals may cover only the providers
 your app understands. Update the app to include newly supported providers.
 
-On web and desktop, use the environment dropdown to filter costs, tokens, and limits. All
-environments are selected by default. The dropdown shows which environments are still scanning;
+On web and desktop, choose the section, period, providers, and environments in the left panel. When the
+sidebar is collapsed or the window is narrow, the same controls sit at the top of the page. All
+environments are selected by default. The filter shows which environments are still scanning;
 results appear as each one responds, and figures still updating are dimmed.
 
-If recent work is missing or a new model shows no cost, refresh to rescan session history and
-update model pricing.
+If recent work is missing or a new model shows no cost, refresh to rescan session history, update
+model pricing, and check limits again.
 
 ## Set custom model prices
 
-On web or desktop, open the environment dropdown on **Usage**, then choose **Model prices** to add,
-edit, or reset a model's estimated price. **Apply to** starts with your current Usage filter;
+On web or desktop, choose **Model prices** at the bottom of the left panel on **Usage** to add, edit, or
+reset a model's estimated price. When the controls are in the page, it's in the environment dropdown. **Apply to** starts with your current Usage filter;
 choose all environments or select individual destinations. Enter the exact model ID and USD
 rates per million input and output tokens. You can enter any model ID, including models
 without public pricing. When a model on **Usage** has no known price, select it under
@@ -129,7 +131,10 @@ Keychain. On narrow screens, numbered rows below
 the bar show each account's quota, countdown, and credits. Tap a row to open its details.
 
 The same account signed in on more than one environment, or reported by a hub as well, counts once.
-Filter with the environment dropdown to see what a single machine has.
+Filter by environment to see what a single machine has.
+
+On wide windows, limits also sit beside **Cost** and **Tokens**. A bar turns yellow at 25% left, or sooner
+when the limit should run out before it resets, and red at 10%. **Using it now** lists the running threads.
 
 When a Claude or Codex account has no overall weekly quota left, its pooled session contribution
 shows 0% left. The next refill depends on both reset times: an exhausted session must also reset,
@@ -137,9 +142,9 @@ and a partly spent session may only regain its unused portion when the week rese
 stale reset times have no refill estimate; refresh Limits for a new reading. Claude's
 model-specific weekly allowances keep their reported values.
 
-Opening Limits checks the selected connected environments automatically. Each client waits at
+Opening Usage checks the selected connected environments automatically. Each client waits at
 least five minutes between automatic checks of an environment, including after a failed check.
-If a window still looks stale, refresh Limits to re-check every provider and hub.
+If a window still looks stale, refresh Usage to re-check every provider and hub.
 
 Pick `/usage-limits` from the composer's command menu, or send it as a message, to check the
 current model's limits without leaving the conversation. The result opens above the composer and
@@ -248,5 +253,6 @@ On web and desktop, open Usage from the command palette. While on Usage,
 press `C`, `T`, or `L` for Cost, Tokens, or Limits while not typing in a field.
 Use `Ctrl+Shift+1/2/3/4/5` (`Cmd+Shift+1/2/3/4/5` on macOS) for the past
 24 hours, 7 days, 30 days, 90 days, or all time. Period shortcuts do nothing on Limits.
+With the chart focused, use the arrow keys, `Home`, and `End` to move along it.
 Press `Escape` to return to the previous page. Customize these shortcuts in
 **Settings → App → Keybindings**.

@@ -4,6 +4,7 @@ import {
   type ProviderConsumeResetCreditOutcome,
   ProviderConsumeResetCreditInput,
   ServerProviderResetCredits,
+  type ServerProviderUsageLimits,
   ServerProviderUsageWindow,
 } from "@456code/contracts/providerUsageLimits";
 import { ServerProvider } from "@456code/contracts/server";
@@ -13,16 +14,19 @@ import { normalizeProviderAccentColor } from "@456code/client-runtime/state/prov
 import { resetCreditFailureText } from "@456code/client-runtime/state/usage";
 import {
   type LimitPace,
+  limitRunsOutAt,
   paceOf,
   paceRemainingPercent,
   remainingPercent,
   usageLimitDisplayPercent,
+  usageWindowSeverity,
   type ResetCreditChoice,
 } from "@456code/shared/usageLimits";
 import { GaugeIcon, TrendingDownIcon, TrendingUpIcon } from "lucide-react";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { Fragment, useLayoutEffect, useState } from "react";
 
+import { limitBarColor, limitSeverityColor } from "../../fincke/providerLimits";
 import { useClientSettings, usePrimarySettings } from "../../hooks/useSettings";
 import { observeResize } from "../../lib/observeResize";
 import { environmentPresentations } from "../../state/presentation";
@@ -41,6 +45,7 @@ import {
 } from "../ui/alert-dialog";
 import { Button } from "../ui/button";
 import { UsageLimitsPooled } from "./UsageLimitsPooled";
+import { UsageRunningThreads } from "./UsageRunningThreads";
 import { formatResetsIn, resetCreditChoices } from "@456code/shared/usageLimitsCopy";
 import { PROVIDER_PRESENTATION } from "./usageProviders";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
@@ -62,6 +67,16 @@ export function barColor(driver: ServerProvider["driver"]): string {
     (entry) => entry.driverKind === driver,
   );
   return presentation?.color ?? "var(--foreground)";
+}
+
+/** A limit's bar keeps its provider's color until the shared rule has something to say. */
+export function limitColor(
+  window: ServerProviderUsageWindow,
+  now: number,
+  runsOutAt: number | null,
+  providerColor: string,
+): string {
+  return limitBarColor(usageWindowSeverity(window, now, runsOutAt), providerColor);
 }
 
 export function PaceIcon({ pace }: { readonly pace: LimitPace }) {
@@ -224,13 +239,13 @@ function WindowBar({
 export function LimitWindows({
   driver,
   accentColor,
-  windows,
+  limits,
   now,
   compact = false,
 }: {
   readonly driver: ServerProvider["driver"];
   readonly accentColor?: string | undefined;
-  readonly windows: ReadonlyArray<ServerProviderUsageWindow>;
+  readonly limits: ServerProviderUsageLimits;
   readonly now: number;
   readonly compact?: boolean;
 }) {
@@ -246,7 +261,8 @@ export function LimitWindows({
           : "grid grid-cols-[11rem_minmax(0,1fr)_7rem] gap-x-4 gap-y-1"
       }
     >
-      {windows.map((window) => {
+      {limits.windows.map((window) => {
+        const severity = usageWindowSeverity(window, now, limitRunsOutAt(window, limits, now));
         const pace = paceOf(window, now);
         const resetsIn = formatResetsIn(window, now, m);
         return (
@@ -259,7 +275,11 @@ export function LimitWindows({
                   : gt`${{ remaining: remainingPercent(window) }}% left`}
               </span>
             </span>
-            <WindowBar color={color} window={window} now={now} />
+            <WindowBar
+              color={severity === null ? color : limitSeverityColor(severity)}
+              window={window}
+              now={now}
+            />
             <span className="flex items-center gap-2 text-xs whitespace-nowrap text-muted-foreground tabular-nums">
               {pace ? <PaceIcon pace={pace} /> : null}
               <span className="ms-auto shrink-0">{resetsIn ?? ""}</span>
@@ -410,7 +430,6 @@ export function ResetCredits({
   );
 }
 
-/** Advance now only on explicit refresh to avoid page repaints from ticking. */
 export function UsageLimitsSection({
   selectedEnvironmentIds,
   hiddenProviders,
@@ -450,5 +469,10 @@ export function UsageLimitsSection({
       ];
     }),
   );
-  return <UsageLimitsPooled presentations={selected} now={now} />;
+  return (
+    <div className="flex min-w-0 flex-col gap-8">
+      <UsageLimitsPooled presentations={selected} now={now} />
+      <UsageRunningThreads presentations={selected} isVisible={isVisible} />
+    </div>
+  );
 }

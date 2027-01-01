@@ -24,13 +24,14 @@ import {
 import { flushSync } from "react-dom";
 import {
   isTrailingDoubleClick,
-  resolveSidebarRowStatus,
   resolveThreadLastVisitedAt,
   resolveThreadStatusPill,
 } from "../Sidebar.logic";
 import { Button } from "../ui/button";
 import { toastManager } from "../ui/toast";
 import { useThreadActionMenu } from "~/hooks/useThreadActionMenu";
+import { useIsMobile } from "~/hooks/useMediaQuery";
+import { useOwnerWindow } from "~/lib/ownerWindow";
 import { readLocalApi } from "~/localApi";
 import { threadEnvironment } from "../../state/threads";
 import { shortcutLabelForCommand } from "../../keybindings";
@@ -38,6 +39,7 @@ import { primaryServerKeybindingsAtom } from "../../state/server";
 import { useAtomValue } from "@effect/atom-react";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
+import { MiddleTabs } from "../../fincke/MiddleTabs";
 import { PanelTitleTab } from "../../fincke/PanelTitleTab";
 import { SidebarStatusIcon, sidebarStatusKindForPill } from "../../fincke/SidebarStatusIcon";
 import { ThreadPathRow, type ThreadCheckoutProps } from "../../fincke/ThreadPathRow";
@@ -73,6 +75,9 @@ interface ChatHeaderProps extends ThreadCheckoutProps {
   onFindInThread?: ((threadRef: ScopedThreadRef) => void) | undefined;
 }
 
+const PANEL_MOTION_CLASS =
+  "[[data-panel-animations=true]_&]:motion-safe:transition-[padding-left] [[data-panel-animations=true]_&]:motion-safe:duration-(--panel-animation-duration) [[data-panel-animations=true]_&]:motion-safe:ease-out";
+
 function resolveRenameCommit(input: {
   readonly title: string;
   readonly originalTitle: string;
@@ -84,26 +89,15 @@ function resolveRenameCommit(input: {
 }
 
 function ThreadTabStatus({ thread }: { thread: EnvironmentThreadShell }) {
-  const gt = useGT();
   const m = useMessages();
   const key = scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
   const localLastVisitedAt = useUiStateStore((state) => state.threadLastVisitedAtById[key]);
   const lastVisitedAt = resolveThreadLastVisitedAt(thread.lastVisitedAt, localLastVisitedAt);
   const summary = { ...thread, lastVisitedAt };
-  const rowStatus = resolveSidebarRowStatus(summary);
-  if (rowStatus === "limited" || rowStatus === "failed") {
-    return (
-      <SidebarStatusIcon
-        kind="failed"
-        label={rowStatus === "limited" ? gt`Limited` : gt`Failed`}
-        colorClass={rowStatus === "limited" ? "text-warning-foreground" : "text-error-foreground"}
-      />
-    );
-  }
   const status = resolveThreadStatusPill({ thread: summary });
   if (!status) return null;
   const kind = sidebarStatusKindForPill(status.label);
-  if (kind === "unread" || kind === "plan" || kind === "connection") return null;
+  if (kind === "done" || kind === "unread" || kind === "plan" || kind === "connection") return null;
   return <SidebarStatusIcon kind={kind} label={m(status.label)} colorClass={status.colorClass} />;
 }
 
@@ -273,6 +267,85 @@ export const ChatHeader = memo(function ChatHeader({
     }
   };
   const moreLabel = gt`More thread actions`;
+  // a pop-out shows one thread, & a phone has no room for tabs
+  const inMainWindow = useOwnerWindow() === window;
+  const isMobile = useIsMobile();
+  const showsTabs = inMainWindow && !isMobile;
+  const title =
+    renamingTitle !== null ? (
+      <input
+        autoFocus
+        dir="auto"
+        aria-label={gt`Thread title`}
+        className="min-w-0 flex-1 rounded-sm bg-transparent text-sm font-medium text-foreground outline-none ring-1 ring-inset ring-ring/50 focus:ring-ring"
+        defaultValue={renamingTitle}
+        onBlur={(event) => {
+          if (renameCommittedRef.current) return;
+          // Leaving by a breadcrumb button abandons an unfinished title; every other blur saves it.
+          if (
+            event.relatedTarget instanceof HTMLElement &&
+            event.relatedTarget.closest("[data-abandons-rename]")
+          ) {
+            setRenaming(null);
+            return;
+          }
+          commitRename(event.currentTarget.value);
+        }}
+        onFocus={(event) => event.currentTarget.select()}
+        onKeyDown={handleRenameKeyDown}
+      />
+    ) : isServerThread ? (
+      <SharedTooltipTrigger
+        render={
+          <button
+            ref={titleButtonRef}
+            type="button"
+            aria-label={gt`Thread actions for ${{ title: activeThreadTitle }}`}
+            aria-haspopup="menu"
+            onClick={openMenuFromButton}
+            onDoubleClick={canOperateThread ? handleTitleDoubleClick : undefined}
+            className="inline-flex min-w-0 max-w-full cursor-pointer items-center rounded-sm text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          />
+        }
+        label={<div dir={textDirection(activeThreadTitle)}>{activeThreadTitle}</div>}
+      >
+        <h2 className="min-w-0 truncate" dir={textDirection(activeThreadTitle)}>
+          {activeThreadTitle}
+        </h2>
+      </SharedTooltipTrigger>
+    ) : (
+      <SharedTooltipTrigger
+        render={
+          <h2
+            aria-label={activeThreadTitle}
+            className="min-w-0 flex-1 truncate"
+            dir={textDirection(activeThreadTitle)}
+          />
+        }
+        label={<div dir={textDirection(activeThreadTitle)}>{activeThreadTitle}</div>}
+      >
+        {activeThreadTitle}
+      </SharedTooltipTrigger>
+    );
+  const menuButton = hasMenu ? (
+    <SharedTooltipTrigger
+      render={
+        <Button
+          data-slot="thread-actions-trigger"
+          variant="ghost-muted"
+          size="icon-sm"
+          className="ml-auto"
+          aria-label={moreLabel}
+          aria-haspopup="menu"
+          onClick={openMenuFromButton}
+        />
+      }
+      label={moreLabel}
+      side="bottom"
+    >
+      <EllipsisIcon aria-hidden />
+    </SharedTooltipTrigger>
+  ) : null;
   return (
     <div
       className={cn(
@@ -294,106 +367,44 @@ export const ChatHeader = memo(function ChatHeader({
         onOriginContextMenu={handleOriginContextMenu}
         linkOrigin={renamingTitle === null ? (activeThreadLinkOrigin ?? null) : null}
       />
-      <div
-        className={cn(
-          "flex min-w-0 items-center max-md:flex-auto md:h-(--workspace-topbar-height) md:shrink-0 md:border-b md:border-(--frame-border) md:bg-sidebar md:pr-(--chat-controls-inset) max-md:pl-0! [[data-panel-animations=true]_&]:motion-safe:transition-[padding-left] [[data-panel-animations=true]_&]:motion-safe:duration-(--panel-animation-duration) [[data-panel-animations=true]_&]:motion-safe:ease-out",
-          COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS,
-          hasMenu
-            ? "max-md:min-w-[min(12rem,100%-1.5rem)]"
-            : "max-md:min-w-[min(10rem,100%-1.5rem)]",
-        )}
-      >
-        <PanelTitleTab
-          icon={
-            provider ? (
-              <ProviderInstanceIcon
-                driverKind={provider.driverKind}
-                displayName={provider.displayName}
-                accentColor={provider.accentColor}
-                acpRegistryAgentId={provider.acpRegistryAgentId}
-                acpRegistryIconUrl={provider.acpRegistryIconUrl}
-                size="compact"
-              />
-            ) : null
-          }
-          status={activeThreadShell ? <ThreadTabStatus thread={activeThreadShell} /> : null}
+      {showsTabs ? (
+        <MiddleTabs
+          activeTitle={title}
+          className={cn("pr-(--chat-controls-inset)", PANEL_MOTION_CLASS)}
         >
-          {renamingTitle !== null ? (
-            <input
-              autoFocus
-              dir="auto"
-              aria-label={gt`Thread title`}
-              className="min-w-0 flex-1 rounded-sm bg-transparent text-sm font-medium text-foreground outline-none ring-1 ring-inset ring-ring/50 focus:ring-ring"
-              defaultValue={renamingTitle}
-              onBlur={(event) => {
-                if (renameCommittedRef.current) return;
-                // Leaving by a breadcrumb button abandons an unfinished title; every other blur saves it.
-                if (
-                  event.relatedTarget instanceof HTMLElement &&
-                  event.relatedTarget.closest("[data-abandons-rename]")
-                ) {
-                  setRenaming(null);
-                  return;
-                }
-                commitRename(event.currentTarget.value);
-              }}
-              onFocus={(event) => event.currentTarget.select()}
-              onKeyDown={handleRenameKeyDown}
-            />
-          ) : isServerThread ? (
-            <SharedTooltipTrigger
-              render={
-                <button
-                  ref={titleButtonRef}
-                  type="button"
-                  aria-label={gt`Thread actions for ${{ title: activeThreadTitle }}`}
-                  aria-haspopup="menu"
-                  onClick={openMenuFromButton}
-                  onDoubleClick={canOperateThread ? handleTitleDoubleClick : undefined}
-                  className="inline-flex min-w-0 max-w-full cursor-pointer items-center rounded-sm text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-                />
-              }
-              label={<div dir={textDirection(activeThreadTitle)}>{activeThreadTitle}</div>}
-            >
-              <h2 className="min-w-0 truncate" dir={textDirection(activeThreadTitle)}>
-                {activeThreadTitle}
-              </h2>
-            </SharedTooltipTrigger>
-          ) : (
-            <SharedTooltipTrigger
-              render={
-                <h2
-                  aria-label={activeThreadTitle}
-                  className="min-w-0 flex-1 truncate"
-                  dir={textDirection(activeThreadTitle)}
-                />
-              }
-              label={<div dir={textDirection(activeThreadTitle)}>{activeThreadTitle}</div>}
-            >
-              {activeThreadTitle}
-            </SharedTooltipTrigger>
+          {menuButton}
+        </MiddleTabs>
+      ) : (
+        <div
+          className={cn(
+            "flex min-w-0 items-center max-md:flex-auto md:h-(--workspace-topbar-height) md:shrink-0 md:border-b md:border-(--frame-border) md:bg-sidebar md:pr-(--chat-controls-inset) max-md:pl-0!",
+            PANEL_MOTION_CLASS,
+            COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS,
+            hasMenu
+              ? "max-md:min-w-[min(12rem,100%-1.5rem)]"
+              : "max-md:min-w-[min(10rem,100%-1.5rem)]",
           )}
-        </PanelTitleTab>
-        {hasMenu ? (
-          <SharedTooltipTrigger
-            render={
-              <Button
-                data-slot="thread-actions-trigger"
-                variant="ghost-muted"
-                size="icon-sm"
-                className="ml-auto"
-                aria-label={moreLabel}
-                aria-haspopup="menu"
-                onClick={openMenuFromButton}
-              />
+        >
+          <PanelTitleTab
+            icon={
+              provider ? (
+                <ProviderInstanceIcon
+                  driverKind={provider.driverKind}
+                  displayName={provider.displayName}
+                  accentColor={provider.accentColor}
+                  acpRegistryAgentId={provider.acpRegistryAgentId}
+                  acpRegistryIconUrl={provider.acpRegistryIconUrl}
+                  size="compact"
+                />
+              ) : null
             }
-            label={moreLabel}
-            side="bottom"
+            status={activeThreadShell ? <ThreadTabStatus thread={activeThreadShell} /> : null}
           >
-            <EllipsisIcon aria-hidden />
-          </SharedTooltipTrigger>
-        ) : null}
-      </div>
+            {title}
+          </PanelTitleTab>
+          {menuButton}
+        </div>
+      )}
     </div>
   );
 });

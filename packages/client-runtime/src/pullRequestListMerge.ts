@@ -10,6 +10,7 @@ import {
 } from "@456code/contracts/pullRequest";
 import type { SourceControlProviderKind } from "@456code/contracts/sourceControl";
 
+import { mergePullRequestGroupEntries, pullRequestEntryViewer } from "./pullRequestList.ts";
 import { sourceControlClients } from "./sourceControlClients.ts";
 import { toSortableTimestamp } from "./state/threadSort.ts";
 
@@ -64,11 +65,7 @@ export interface MergedPullRequestList {
   readonly truncatedEnvironments: ReadonlyArray<string>;
 }
 
-/**
- * The first environment to answer keeps a pull request several
- * read (a newer copy from that same environment replaces it), a host's providers add up, and the
- * rows are sorted newest first.
- */
+/** Keep the winning account and its routing together across hosts and project batches. */
 export function mergePullRequestLists(
   answers: ReadonlyArray<readonly [EnvironmentId, PullRequestListResult]>,
 ): MergedPullRequestList | null {
@@ -77,7 +74,7 @@ export function mergePullRequestLists(
   const truncatedEnvironments = new Set<string>();
   const providers = new Map<string, PullRequestListResult["providers"][number]>();
   const refinedProjectKeys = new Set<string>();
-  const entries = new Map<string, EnvironmentPullRequestEntry>();
+  const entries: EnvironmentPullRequestEntry[] = [];
   const errors: EnvironmentPullRequestError[] = [];
   const nextCursors: Record<string, PullRequestListCursors> = {};
   let truncated = false;
@@ -102,13 +99,9 @@ export function mergePullRequestLists(
       );
     }
     for (const entry of answer.entries) {
-      const held = entries.get(entry.url);
-      if (
-        held === undefined ||
-        (held.environmentId === environmentId && entry.updatedAt > held.updatedAt)
-      ) {
-        entries.set(entry.url, { ...entry, environmentId });
-      }
+      // a later partition may have a different viewer for the same host
+      const viewer = entry.viewer ?? answer.viewers[entry.host];
+      entries.push({ ...entry, environmentId, ...(viewer ? { viewer } : {}) });
     }
     errors.push(...answer.errors.map((error) => ({ ...error, environmentId })));
     truncated ||= answer.truncated;
@@ -117,23 +110,14 @@ export function mergePullRequestLists(
       nextCursors[environmentId] = { ...nextCursors[environmentId], ...answer.nextCursors };
     }
   }
-  const merged =
-    entries.size < 2
-      ? Array.from(entries.values())
-      : Array.from(entries.values(), (entry) => ({
-          entry,
-          updatedAtMs: toSortableTimestamp(entry.updatedAt) ?? Number.NEGATIVE_INFINITY,
-        }))
-          // Equal times compare as 0 explicitly: -Infinity minus -Infinity is NaN.
-          .sort((left, right) =>
-            right.updatedAtMs === left.updatedAtMs ? 0 : right.updatedAtMs - left.updatedAtMs,
-          )
-          .map(({ entry }) => entry);
+  const merged = mergePullRequestGroupEntries(entries, (entry) =>
+    pullRequestEntryViewer(entry, viewers),
+  );
   return {
     viewers,
     providers: [...providers.values()],
     refinedProjectKeys,
-    entries: merged,
+    entries: sortPullRequestsByRecency(merged),
     errors,
     truncated,
     nextCursors,

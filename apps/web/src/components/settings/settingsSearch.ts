@@ -492,7 +492,7 @@ const SETTINGS_SEARCH_ITEMS = [
     id: "navigation-entries",
     title: msg("Navigation entries"),
     to: "/settings/general",
-    searchTerms: [msg("hide show sidebar tabs pull requests issues usage")],
+    searchTerms: [msg("hide show sidebar navigation icons rail pull requests issues usage")],
   },
   {
     id: "project-order",
@@ -710,13 +710,14 @@ const SETTINGS_SEARCH_ITEMS = [
     id: "usage-limits-show-used",
     title: msg("Show usage consumed"),
     to: "/settings/general",
-    searchTerms: [msg("usage limits bars direction used remaining quota percent")],
+    searchTerms: [msg("Display"), msg("usage limits bars direction used remaining quota percent")],
   },
   {
     id: "time-format",
     title: msg("Time format"),
     to: "/settings/general",
     searchTerms: [
+      msg("Display"),
       msg("timestamp clock locale system browser os 12 hour 24 hour"),
       msg("System default"),
       msg("12-hour"),
@@ -1035,11 +1036,13 @@ const SETTINGS_SEARCH_ITEMS = [
     title: msg("SnapShots"),
     searchTerms: [msg("window capture screenshot")],
     to: "/settings/snap-shot",
+    desktopOnly: true,
   },
   {
     id: "snap-shot-accessibility",
     title: msg("Include app text"),
     to: "/settings/snap-shot",
+    desktopOnly: true,
     targetId: "snap-shot-enabled",
     searchTerms: [
       msg("capture accessibility data text UI structure elements privacy omit agent context"),
@@ -1049,24 +1052,28 @@ const SETTINGS_SEARCH_ITEMS = [
     id: "snap-shot-shortcut",
     title: msg("Capture shortcut"),
     to: "/settings/snap-shot",
+    desktopOnly: true,
     targetId: "snap-shot-enabled",
   },
   {
     id: "snap-shot-sound",
     title: msg("Capture sound"),
     to: "/settings/snap-shot",
+    desktopOnly: true,
     targetId: "snap-shot-enabled",
   },
   {
     id: "snap-shot-flash",
     title: msg("Capture flash"),
     to: "/settings/snap-shot",
+    desktopOnly: true,
     targetId: "snap-shot-enabled",
   },
   {
     id: "snap-shot-animations",
     title: msg("Capture animations"),
     to: "/settings/snap-shot",
+    desktopOnly: true,
     targetId: "snap-shot-enabled",
   },
   {
@@ -1399,10 +1406,10 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("tracked folders multi repo workspace code-workspace rescan add folder")],
   },
   {
-    id: "all-clients",
-    title: msg("Clients on every environment"),
+    id: "authorized-clients",
+    title: msg("Authorized clients"),
     to: "/settings/access",
-    searchTerms: [msg("devices browsers sessions access revoke last connected everywhere")],
+    searchTerms: [msg("devices browsers sessions access revoke last connected")],
   },
   {
     id: "environment-icon",
@@ -1415,7 +1422,10 @@ const SETTINGS_SEARCH_ITEMS = [
     id: "local-environment",
     title: msg("Local environment"),
     to: "/settings/connections",
-    searchTerms: [msg("turn off on disable enable local server agents remote only restart")],
+    searchTerms: [
+      msg("This app"),
+      msg("turn off on disable enable local server agents remote only restart"),
+    ],
     desktopOnly: true,
   },
   {
@@ -1461,7 +1471,7 @@ const SETTINGS_SEARCH_ITEMS = [
     id: "preview-tunnel",
     title: msg("Preview tunnel"),
     to: "/settings/access",
-    targetId: "access-settings",
+    targetId: "connections-environment",
     searchTerms: [
       msg("localhost loopback port forwarding open on this device browser tabs stream security"),
     ],
@@ -1572,7 +1582,6 @@ const SPLIT_SETTINGS_PATHS: ReadonlySet<string> = new Set([
 const MOVED_SECTION_ANCHORS: ReadonlyMap<string, SettingsPath> = new Map([
   ["notifications", "/settings/chat"],
   ["project-defaults", "/settings/models"],
-  ["authorized-clients", "/settings/access"],
   ["text-generation", "/settings/threads"],
   ["about", "/settings/about"],
 ]);

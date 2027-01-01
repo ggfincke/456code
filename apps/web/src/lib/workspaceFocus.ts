@@ -33,7 +33,13 @@ export interface WorkspaceFocusTarget {
   area: string;
   selector?: string;
   restore?: boolean;
+  /** How long to wait for the destination, for one that needs a host read first. */
+  waitMs?: number;
 }
+
+/** The pull request rows, in the left panel or in the page when the sidebar has no room. */
+const PULL_REQUEST_LIST = "pull-request-list";
+const PULL_REQUEST_ROW_SELECTOR = '[data-sidebar-row^="pull-request:"]';
 
 function workspaceArea(element: Element): HTMLElement | null {
   const area = element.closest<HTMLElement>(AREA_SELECTOR);
@@ -229,7 +235,21 @@ export function createWorkspaceFocusController(doc: Document) {
     }
     return false;
   };
-  const focus = (name: string, restore = true, selector?: string, keepScroll = false) => {
+  const focusPullRequestList = () => {
+    const mounted = Array.from(doc.querySelectorAll<HTMLElement>(PULL_REQUEST_ROW_SELECTOR));
+    const rows = mounted.filter(isWorkspaceElementVisible);
+    const selected = rows.find((element) => element.hasAttribute("data-workspace-focus-default"));
+    // A long list paints its first rows before the selected one.
+    if (!selected && doc.querySelector("[data-pull-request-selection-pending]")) return false;
+    const row = selected ?? rows[0];
+    // Where an open pull request covers the list, it is the page's content.
+    if (!row) return mounted.length > 0 && focus("panel");
+    row.focus({ preventScroll: true });
+    revealInScrollers(row);
+    return doc.activeElement === row;
+  };
+  const focus = (name: string, restore = true, selector?: string, keepScroll = false): boolean => {
+    if (name === PULL_REQUEST_LIST) return focusPullRequestList();
     const areas = Array.from(doc.querySelectorAll<HTMLElement>(AREA_SELECTOR)).filter(
       isWorkspaceElementVisible,
     );
@@ -238,7 +258,8 @@ export function createWorkspaceFocusController(doc: Document) {
         ? (areas.find((element) => element.dataset.workspaceArea === "composer") ??
           areas.find(
             (element) =>
-              element.dataset.workspaceArea === "pull-requests" || element.matches("main"),
+              ["pull-requests", "issues"].includes(element.dataset.workspaceArea ?? "") ||
+              element.matches("main"),
           ) ??
           areas.find((element) => element.dataset.workspaceArea === "conversation") ??
           areas.find((element) => element.dataset.workspaceArea === "panel"))
@@ -275,13 +296,7 @@ export function createWorkspaceFocusController(doc: Document) {
     // Inline listboxes (such as Settings search) belong to their workspace area, while
     // portalled listboxes and menus can also supply a boundary without a popup data-slot.
     const activePopup = doc.activeElement?.closest<HTMLElement>('[role="menu"], [role="listbox"]');
-    // Settings opens as a route modal with its own areas; navigation stays inside it.
-    const appModal = Array.from(doc.querySelectorAll<HTMLElement>("[data-app-modal]")).find(
-      isWorkspaceElementVisible,
-    );
-    const boundaries = Array.from(
-      doc.querySelectorAll<HTMLElement>(FOCUS_BOUNDARY_SELECTOR),
-    ).filter((boundary) => boundary !== appModal);
+    const boundaries = Array.from(doc.querySelectorAll<HTMLElement>(FOCUS_BOUNDARY_SELECTOR));
     if (activePopup && !activePopup.closest(AREA_SELECTOR)) boundaries.push(activePopup);
     // A modal keeps focus wherever it is; any other popup only while it holds focus,
     // so hover popups and notifications never swallow the key.
@@ -300,7 +315,11 @@ export function createWorkspaceFocusController(doc: Document) {
       const outer = area.parentElement?.closest<HTMLElement>(AREA_SELECTOR);
       return outer ? place(outer) : order(area);
     };
-    const areas = Array.from((appModal ?? doc).querySelectorAll<HTMLElement>(AREA_SELECTOR))
+    const areas = Array.from(doc.querySelectorAll<HTMLElement>(AREA_SELECTOR))
+      .filter(
+        (area) =>
+          !area.matches("[data-sidebar-page]:has([data-sidebar-page-slot] [data-workspace-area])"),
+      )
       .filter(isWorkspaceElementVisible)
       .sort((left, right) => place(left) - place(right) || order(left) - order(right));
     if (areas.length === 0) return false;
@@ -419,7 +438,7 @@ export function createWorkspaceFocusController(doc: Document) {
   doc.addEventListener("focusout", recover);
 
   // A request names a destination React has not committed yet, so it retries as the
-  // DOM changes. User input cancels it, and it gives up after two seconds.
+  // DOM changes. User input cancels it, and it gives up after two seconds unless told to wait.
   let pending: WorkspaceFocusTarget | undefined;
   let frame = 0;
   let deadline = 0;
@@ -459,7 +478,7 @@ export function createWorkspaceFocusController(doc: Document) {
       const recovery = deferredRecovery;
       cancelRequest();
       recovery?.();
-    }, 2000);
+    }, target.waitMs ?? 2000);
     schedule();
   };
   const onUserInput = () => {
@@ -503,6 +522,12 @@ const controllerOf = (doc: Document | undefined = globalThis.document) => contro
 let focusRequestVersion = 0;
 export const getWorkspaceFocusRequestVersion = () => focusRequestVersion;
 
+let returningFromPage = false;
+/** Usage and Settings put focus back themselves, so the page under them is not entered anew. */
+export function markWorkspaceReturn() {
+  returningFromPage = true;
+}
+
 /**
  * Starts workspace focus for the app: F6 area moves, focus requests, focus-loss recovery,
  * focus into a panel the user opens, and focus into the Pull Requests page on entry.
@@ -527,8 +552,14 @@ export function startWorkspaceFocus(router: AnyRouter): () => void {
     }
   });
   const stopRoute = router.subscribe("onResolved", ({ fromLocation, toLocation }) => {
-    if (toLocation.pathname === "/pull-requests" && fromLocation?.pathname !== "/pull-requests")
-      requestWorkspaceFocus({ area: "pull-requests" });
+    const returned = returningFromPage;
+    returningFromPage = false;
+    if (
+      !returned &&
+      toLocation.pathname === "/pull-requests" &&
+      fromLocation?.pathname !== "/pull-requests"
+    )
+      requestWorkspaceFocus({ area: PULL_REQUEST_LIST, waitMs: 10_000 });
   });
   return () => {
     stopPanels();

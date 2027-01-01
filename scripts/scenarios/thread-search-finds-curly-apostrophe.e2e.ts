@@ -8,7 +8,7 @@ test(
   async ({ t3, app, screen }) => {
     const project = await t3.project("demo");
     const thread = await t3.thread({ project, title: "Weekly notes", messages: ["Start"] });
-    await t3.open(thread);
+    await t3.open(thread, { legacySidebarEnabled: false });
 
     // Search reads what the user wrote; messages the CLI sends count as an agent's.
     const composer = screen.getByRole("textbox");

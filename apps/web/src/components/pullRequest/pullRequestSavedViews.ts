@@ -5,6 +5,7 @@ import { SavedViewIdentity } from "@456code/client-runtime/saved-views";
 import type { SavedView, SavedViewsKind } from "../SavedViewsMenu";
 import {
   pullRequestListPreferences,
+  pullRequestListSort,
   PullRequestListPreferencesSchema,
   type PullRequestListPreferencePatch,
   type PullRequestListPreferences,
@@ -18,6 +19,8 @@ function pullRequestViewMatches(
     const normalized = pullRequestListPreferences(value);
     return JSON.stringify({
       ...normalized,
+      // views saved before the default sort was stored have none
+      sort: pullRequestListSort(normalized),
       labels: normalized.labels?.toSorted(),
     });
   };

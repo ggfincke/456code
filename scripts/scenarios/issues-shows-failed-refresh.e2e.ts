@@ -103,7 +103,7 @@ test(
     });
 
     await t3.open("/issues?selectedProjectId=demo&tracker=github&scope=example/demo&key=42");
-    await screen.getByText("Issue before the rate limit", { exact: true }).waitFor();
+    await screen.getByRole("heading", "Issue before the rate limit", { exact: true }).waitFor();
     await browser.evaluate(() => {
       (window as unknown as { armIssueRefreshFailure: () => void }).armIssueRefreshFailure();
       return null;
@@ -120,6 +120,8 @@ test(
     await expect(
       screen.getByText("GitHub API rate limit exceeded.", { exact: false }),
     ).toBeVisible();
-    await expect(screen.getByText("Issue before the rate limit", { exact: true })).toBeVisible();
+    await expect(
+      screen.getByRole("heading", "Issue before the rate limit", { exact: true }),
+    ).toBeVisible();
   },
 );

@@ -990,7 +990,7 @@ const make = Effect.gen(function* () {
       ...(wants("body") ? { body: detail.body } : {}),
       ...(wants("checks")
         ? {
-            checkRuns: checkRuns.map(({ description, ...check }) =>
+            checkRuns: checkRuns.map(({ description, rerunnable: _, ...check }) =>
               description === null ? check : { ...check, description },
             ),
             ...(checkRuns.length === detail.checks.length

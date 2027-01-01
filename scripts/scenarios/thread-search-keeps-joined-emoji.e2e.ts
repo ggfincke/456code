@@ -5,7 +5,7 @@ import { test, WEB } from "./t3.ts";
 test("Thread search starts snippets with a whole emoji", WEB, async ({ t3, app, screen }) => {
   const project = await t3.project("demo");
   const thread = await t3.thread({ project, title: "Weekly notes", messages: ["Start"] });
-  await t3.open(thread);
+  await t3.open(thread, { legacySidebarEnabled: false });
 
   const composer = screen.getByRole("textbox");
   await composer.fill(`x${"👩‍💻".repeat(6)}--needlesample`);
