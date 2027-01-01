@@ -1,16 +1,54 @@
 // apps/web/src/fincke/FanOutSplitControl.tsx
 // picks how the working models share the units
 import { fanOutWeightRows, presetFanOutWeights } from "@456code/client-runtime/fan-out";
+import { FAN_OUT_WEIGHT_LIMIT } from "@456code/contracts/fanOut";
 import type { ModelSelection } from "@456code/contracts/modelSelection";
 import { sameFanOutModel } from "@456code/shared/fanOut";
 import { T, useGT } from "gt-react";
 
 import { Button } from "../components/ui/button";
 import { Toggle, ToggleGroup } from "../components/ui/toggle-group";
+import { useCommitOnBlur } from "../hooks/useCommitOnBlur";
 
 const CUSTOM = "custom";
 const EVEN = "even";
 const splitKey = ({ instanceId, model }: ModelSelection) => JSON.stringify([instanceId, model]);
+
+/** Saves on Enter or when focus leaves, since each change to a running fan-out goes to the server. */
+function WeightInput({
+  label,
+  weight,
+  busy,
+  onCommit,
+}: {
+  label: string;
+  weight: number;
+  busy: boolean;
+  onCommit: (weight: number) => void;
+}) {
+  const field = useCommitOnBlur(
+    String(weight),
+    (text) => {
+      const next = Math.min(Number(text), FAN_OUT_WEIGHT_LIMIT);
+      // an empty or zero share keeps the last one
+      if (next >= 1 && next !== weight) onCommit(next);
+    },
+    (_, text) => text.replace(/\D/g, "").slice(0, 3),
+  );
+  return (
+    <input
+      {...field}
+      aria-label={label}
+      className="h-6 w-8 rounded-sm bg-transparent text-center text-foreground outline-none hover:bg-accent focus:bg-accent focus:ring-1 focus:ring-ring focus:ring-inset"
+      inputMode="numeric"
+      onFocus={(event) => {
+        field.onFocus();
+        event.currentTarget.select();
+      }}
+      readOnly={busy}
+    />
+  );
+}
 
 export function FanOutSplitControl({
   models,
@@ -91,7 +129,12 @@ export function FanOutSplitControl({
                 >
                   −
                 </Button>
-                <span className="min-w-5 text-center">{weight}</span>
+                <WeightInput
+                  label={gt`Share for ${{ model }}`}
+                  weight={weight}
+                  busy={busy}
+                  onCommit={(next) => onChange(null, shares.with(index, next))}
+                />
                 <Button
                   type="button"
                   variant="ghost-muted"

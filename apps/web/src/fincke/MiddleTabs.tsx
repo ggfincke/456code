@@ -25,7 +25,6 @@ import {
   FileDiffIcon,
   FileIcon,
   GlobeIcon,
-  HistoryIcon,
   PinIcon,
   SquarePenIcon,
   TerminalIcon,
@@ -55,6 +54,8 @@ import {
   MenuGroupLabel,
   MenuItem,
   MenuPopup,
+  MenuSeparator,
+  MenuShortcut,
   MenuTrigger,
 } from "../components/ui/menu";
 import { environmentCatalog } from "../connection/catalog";
@@ -552,60 +553,92 @@ function attachStrip(
   };
 }
 
+function TabPickerRow({
+  tab,
+  label,
+  active,
+  onPick,
+}: {
+  tab: MiddleTab;
+  label: TabLabel;
+  active?: boolean;
+  onPick: (tab: MiddleTab) => void;
+}) {
+  const { title, detail } = label;
+  return (
+    <MenuItem onClick={() => onPick(tab)}>
+      <TabIcon tab={tab} />
+      <span className="min-w-0 flex-1">
+        <span className={cn("block truncate", tab.preview && "italic")} dir={textDirection(title)}>
+          {title}
+        </span>
+        {detail ? (
+          <span
+            dir="ltr"
+            className="block text-xs wrap-anywhere whitespace-normal text-muted-foreground"
+          >
+            {detail}
+          </span>
+        ) : null}
+      </span>
+      {active ? <CheckIcon aria-hidden /> : null}
+    </MenuItem>
+  );
+}
+
 function TabPicker({
   tabs,
+  closed,
   labels,
   activeKey,
-  onPick,
-  recent,
-}: {
-  tabs: ReadonlyArray<MiddleTab>;
+  onSelect,
+  onReopen,
+}: Pick<MiddleTabStripProps, "tabs" | "closed" | "activeKey" | "onSelect" | "onReopen"> & {
   labels: ReadonlyMap<string, TabLabel>;
-  activeKey: string | null;
-  onPick: (tab: MiddleTab) => void;
-  recent?: boolean;
 }) {
   const gt = useGT();
   const bindings = useAtomValue(primaryServerKeybindingsAtom);
   const shortcut = shortcutLabelForCommand(bindings, "view.reopenClosed");
-  const label = recent ? gt`Reopen closed tab` : gt`Show open tabs`;
-  const tooltip = recent && shortcut ? gt`Reopen closed tab (${{ shortcut }})` : label;
+  const label = gt`Open and recently closed tabs`;
   return (
     <Menu>
       <MenuTrigger
-        render={<Button variant="ghost-muted" size="icon-sm" aria-label={label} title={tooltip} />}
+        render={<Button variant="ghost-muted" size="icon-sm" aria-label={label} title={label} />}
       >
-        {recent ? <HistoryIcon aria-hidden /> : <ChevronDownIcon aria-hidden />}
+        <ChevronDownIcon aria-hidden />
       </MenuTrigger>
       <MenuPopup align="end" className="w-88">
-        <MenuGroup>
-          <MenuGroupLabel>{recent ? gt`Recently closed` : gt`Open tabs`}</MenuGroupLabel>
-          {tabs.map((tab) => {
-            const { title, detail } = labels.get(tab.key)!;
-            return (
-              <MenuItem key={tab.key} onClick={() => onPick(tab)}>
-                <TabIcon tab={tab} />
-                <span className="min-w-0 flex-1">
-                  <span
-                    className={cn("block truncate", tab.preview && "italic")}
-                    dir={textDirection(title)}
-                  >
-                    {title}
-                  </span>
-                  {detail ? (
-                    <span
-                      dir="ltr"
-                      className="block text-xs wrap-anywhere whitespace-normal text-muted-foreground"
-                    >
-                      {detail}
-                    </span>
-                  ) : null}
-                </span>
-                {activeKey === tab.key ? <CheckIcon aria-hidden /> : null}
-              </MenuItem>
-            );
-          })}
-        </MenuGroup>
+        {tabs.length ? (
+          <MenuGroup>
+            <MenuGroupLabel>{gt`Open tabs`}</MenuGroupLabel>
+            {tabs.map((tab) => (
+              <TabPickerRow
+                key={tab.key}
+                tab={tab}
+                label={labels.get(tab.key)!}
+                active={tab.key === activeKey}
+                onPick={onSelect}
+              />
+            ))}
+          </MenuGroup>
+        ) : null}
+        {tabs.length && closed.length ? <MenuSeparator /> : null}
+        {closed.length ? (
+          <MenuGroup>
+            <MenuGroupLabel className="flex items-center">
+              {gt`Recently closed`}
+              {shortcut ? <MenuShortcut>{shortcut}</MenuShortcut> : null}
+            </MenuGroupLabel>
+            {closed.map((tab) => (
+              <TabPickerRow
+                key={tab.key}
+                tab={tab}
+                label={labels.get(tab.key)!}
+                onPick={onReopen}
+              />
+            ))}
+          </MenuGroup>
+        ) : null}
       </MenuPopup>
     </Menu>
   );
@@ -615,6 +648,7 @@ function MiddleTabStrip(props: MiddleTabStripProps) {
   const { tabs, activeKey, onMove } = props;
   const gt = useGT();
   const labels = useTabLabels([...tabs, ...props.closed]);
+  const hasPicker = tabs.length > 1 || props.closed.length > 0;
   const hintId = useId();
   const stripRef = useRef<HTMLDivElement>(null);
   const [focusedKey, setFocusedKey] = useState<string | null>(null);
@@ -795,22 +829,26 @@ function MiddleTabStrip(props: MiddleTabStripProps) {
           </div>
         </SortableContext>
       </DndContext>
-      <div className="relative flex shrink-0 items-center" data-drag-region-clipped-no-drag="">
-        {tabs.length > 1 ? (
-          <TabPicker tabs={tabs} labels={labels} activeKey={activeKey} onPick={props.onSelect} />
-        ) : null}
-        {props.closed.length ? (
-          <TabPicker
-            recent
-            tabs={props.closed}
-            labels={labels}
-            activeKey={null}
-            onPick={props.onReopen}
-          />
-        ) : null}
-      </div>
-      {props.children ? (
-        <div className="ml-auto flex shrink-0 items-center gap-1 pl-2">{props.children}</div>
+      {hasPicker || props.children ? (
+        <div
+          className={cn(
+            "ml-auto flex shrink-0 items-center gap-1 pl-2",
+            // with no page buttons after it, the picker would touch the frame
+            !props.children && "pr-2",
+          )}
+        >
+          {hasPicker ? (
+            <TabPicker
+              tabs={tabs}
+              closed={props.closed}
+              labels={labels}
+              activeKey={activeKey}
+              onSelect={props.onSelect}
+              onReopen={props.onReopen}
+            />
+          ) : null}
+          {props.children}
+        </div>
       ) : null}
       <span id={hintId} hidden>
         <T>Delete closes. Ctrl or Command with Shift and an arrow key moves.</T>

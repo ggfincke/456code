@@ -1,11 +1,13 @@
 // apps/mobile/src/fincke/FanOutSplitControl.tsx
 // picks how the working models share the units
 import { fanOutWeightRows, presetFanOutWeights } from "@456code/client-runtime/fan-out";
+import { FAN_OUT_WEIGHT_LIMIT } from "@456code/contracts/fanOut";
 import type { ModelSelection } from "@456code/contracts/modelSelection";
 import { useGT } from "gt-react-native";
 import { Pressable, View } from "react-native";
 
 import { AppText as Text } from "../components/ui/AppText";
+import { NumberField } from "../components/ui/NumberField";
 import { cn } from "../lib/cn";
 import { MenuButton, MenuChevron } from "./MenuButton";
 import { Segments } from "./Segments";
@@ -115,9 +117,14 @@ export function FanOutSplitControl(props: {
                   −
                 </Text>
               </Pressable>
-              <Text textRole="footnote" className="min-w-5 text-center text-foreground">
-                {weight}
-              </Text>
+              <NumberField
+                label={gt`Share for ${{ model }}`}
+                min={1}
+                max={FAN_OUT_WEIGHT_LIMIT}
+                value={weight}
+                disabled={disabled}
+                onValueChange={(next) => props.onChange(null, shares.with(index, next))}
+              />
               <Pressable
                 className="size-11 items-center justify-center"
                 accessibilityRole="button"
