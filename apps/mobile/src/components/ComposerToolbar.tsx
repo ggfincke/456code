@@ -21,8 +21,8 @@ import { cn } from "../lib/cn";
 import { AppText as Text } from "./ui/AppText";
 import { SymbolView } from "./ui/AppSymbol";
 import { useAppearancePreferences } from "../features/settings/appearance/AppearancePreferencesProvider";
-import { FinckeWaveArt } from "../fincke/FinckeWaveArt";
-import { themeColorWithAlpha } from "../lib/mobileTheme";
+import { FinckeWaveButtonArt } from "../fincke/FinckeWaveArt";
+import { getMobileWave, themeColorWithAlpha } from "../lib/mobileTheme";
 
 const COMPOSER_TOOLBAR_GAP = 8;
 const COMPOSER_TOOLBAR_FADE_WIDTH = 18;
@@ -299,10 +299,9 @@ export function ComposerActionButton(props: {
   readonly onLongPress?: PressableProps["onLongPress"];
   readonly onTouchStart?: PressableProps["onTouchStart"];
 }) {
-  const { themeId, themeVariables } = useAppearancePreferences();
-  const ocean = themeId === "fincke-ocean";
-  const quietStop = ocean && props.appearance === "stop";
-  const waveSend = ocean && props.appearance === "send";
+  const { themeId, themeAppearance, themeVariables } = useAppearancePreferences();
+  const stop = props.appearance === "stop";
+  const waveSend = props.appearance === "send" && !props.disabled;
   const circleSize = props.size === "large" ? 44 : 30;
   return (
     <Pressable
@@ -321,13 +320,12 @@ export function ComposerActionButton(props: {
           style={{
             width: circleSize,
             height: circleSize,
-            ...(waveSend ? { opacity: props.disabled ? 0.35 : 1 } : {}),
-            ...(quietStop
+            ...(stop
               ? {
                   borderWidth: 2,
                   borderColor: pressed
                     ? themeVariables["--color-danger-foreground"]
-                    : themeVariables["--color-primary"],
+                    : themeVariables["--color-primary-text"],
                   backgroundColor: pressed
                     ? themeColorWithAlpha(themeVariables["--color-danger-foreground"], 0.13)
                     : themeVariables["--color-card"],
@@ -336,7 +334,7 @@ export function ComposerActionButton(props: {
           }}
           className={cn(
             "items-center justify-center overflow-hidden rounded-full",
-            quietStop
+            stop
               ? undefined
               : props.variant === "danger"
                 ? "bg-danger"
@@ -347,7 +345,7 @@ export function ComposerActionButton(props: {
         >
           {waveSend ? (
             <View className="absolute inset-0" pointerEvents="none">
-              <FinckeWaveArt compact />
+              <FinckeWaveButtonArt wave={getMobileWave(themeId, themeAppearance)} />
             </View>
           ) : null}
           <SymbolView
@@ -355,14 +353,14 @@ export function ComposerActionButton(props: {
             size={props.size === "large" ? 20 : 16}
             weight="semibold"
             tintColor={
-              quietStop
+              stop
                 ? pressed
                   ? themeVariables["--color-danger-foreground"]
-                  : themeVariables["--color-primary"]
+                  : themeVariables["--color-primary-text"]
                 : undefined
             }
             tintColorClassName={
-              quietStop
+              stop
                 ? undefined
                 : props.variant === "danger"
                   ? "accent-danger-foreground"

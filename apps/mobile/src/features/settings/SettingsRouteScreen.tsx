@@ -25,6 +25,7 @@ import { deriveProjectGroupLabel } from "@456code/client-runtime/state/project-g
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useAdaptiveWorkspaceLayout } from "../layout/adaptive-workspace-context";
+import { useSidebarView } from "../../fincke/use-sidebar-view";
 import { useSavedRemoteConnections } from "../../state/use-remote-environment-registry";
 import { SettingsRow } from "./components/SettingsRow";
 import { SettingsSection, SettingsSidebarContext } from "./components/SettingsSection";
@@ -32,7 +33,11 @@ import { SettingsScreen } from "./components/SettingsScreen";
 import type { SettingsPageTarget } from "./components/settings-page-targets";
 import { useSettingsEnvironmentMenu } from "./components/SettingsEnvironmentFilterHeader";
 import { useSettingsEnvironmentFilter } from "./settings-environment-filter";
-import { filterSettingsSections, type SettingsSearchRow } from "./settings-search";
+import {
+  ACTIVITY_VIEW_SEARCH_TERMS,
+  filterSettingsSections,
+  type SettingsSearchRow,
+} from "./settings-search";
 import { usePaneRole } from "../../components/ui/Pane";
 import { useGT, useMessages } from "gt-react-native";
 
@@ -197,6 +202,7 @@ function SettingsList(props: { readonly connections: readonly SettingsListRow[] 
 function useSettingsIndexSections(connections: readonly SettingsListRow[]): SettingsListSection[] {
   const gt = useGT();
   const { selectedTargets, projectGroups, selectedProjectKey } = useSettingsEnvironmentFilter();
+  const { projectsView } = useSidebarView();
   const noServerTargets = selectedTargets.length === 0;
   const selectedProject = projectGroups.find((group) => group.key === selectedProjectKey);
   const scopedProjectMembers =
@@ -217,7 +223,7 @@ function useSettingsIndexSections(connections: readonly SettingsListRow[]): Sett
     target: SettingsPageTarget,
     icon: SettingsListRow["icon"],
     label: string,
-    extra?: Pick<SettingsListRow, "disabled" | "value">,
+    extra?: Pick<SettingsListRow, "disabled" | "terms" | "value">,
   ): SettingsListRow => ({ id: target, icon, label, target, ...extra });
   const serverPage = (target: SettingsPageTarget, icon: SettingsListRow["icon"], label: string) =>
     page(target, icon, label, { disabled: noServerTargets });
@@ -276,7 +282,12 @@ function useSettingsIndexSections(connections: readonly SettingsListRow[]): Sett
       title: gt`App`,
       rows: [
         page("SettingsOrganization", "gearshape", gt`General`),
-        page("SettingsLabs", "flask", gt`Labs`),
+        page(
+          "SettingsLabs",
+          "flask",
+          gt`Labs`,
+          projectsView ? undefined : { terms: ACTIVITY_VIEW_SEARCH_TERMS },
+        ),
         page("SettingsAbout", "info.circle", gt`About`),
       ],
     },

@@ -12,8 +12,6 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { Button } from "../../components/ui/Button";
 import { EmptyState } from "../../components/ui/EmptyState";
-import { IconButton } from "../../components/ui/IconButton";
-import { Menu } from "../../components/ui/Menu";
 import { RowPressable } from "../../components/ui/RowPressable";
 import { ScreenContent } from "../../components/ui/ScreenContent";
 import { SheetHeader } from "../../components/ui/SheetHeader";
@@ -22,18 +20,16 @@ import { useEnvironmentQuery } from "../../state/query";
 import type { ReviewParsedDiff, ReviewRenderableFile } from "../review/reviewModel";
 import { PR_ROW_ENTER, PR_ROW_EXIT, PR_ROW_LAYOUT } from "./pullRequestAnimations";
 import { PullRequestDiffStats, PullRequestReadStatus } from "./PullRequestPresentation";
-import { PullRequestSectionHeading } from "./PullRequestSectionHeading";
 import {
   pullRequestTarget,
   usePullRequestDiff,
   type PullRequestDiffParams,
-  type PullRequestParams,
 } from "./usePullRequestDiff";
 import { usePullRequestFileFilter } from "./usePullRequestFileFilter";
 import { usePullRequestFilesViewed } from "./usePullRequestFilesViewed";
 import { usePullRequestReviewDraft } from "./usePullRequestReviewDraft";
 import { requestPullRequestFileJump } from "./pullRequestFileJump";
-import { fileDirectory, groupByDirectory } from "./pullRequestFileSections";
+import { groupByDirectory } from "./pullRequestFileSections";
 import type { MessageResolver } from "../../i18n/messages";
 
 const BREAKDOWN_LABELS = {
@@ -145,8 +141,6 @@ function describeFiles(
 const FileRow = memo(function FileRow(props: {
   readonly file: ReviewRenderableFile;
   readonly viewed: boolean;
-  /** Shown under the file name where files aren't grouped by directory. */
-  readonly directory?: string;
   readonly onPress: (path: string) => void;
 }) {
   const { file } = props;
@@ -192,11 +186,6 @@ const FileRow = memo(function FileRow(props: {
         <Text textRole="footnote" className="font-t3-medium" numberOfLines={2}>
           {file.path.split("/").at(-1)}
         </Text>
-        {props.directory ? (
-          <Text textRole="caption" className="text-foreground-muted" numberOfLines={1}>
-            {props.directory}
-          </Text>
-        ) : null}
         {file.previousPath ? (
           <Text textRole="caption" className="text-foreground-muted" numberOfLines={1}>
             <T>
@@ -235,44 +224,6 @@ function FileRowSkeleton(props: { readonly index: number }) {
       </View>
       <View className="h-3 w-7 rounded bg-subtle-strong" />
     </View>
-  );
-}
-
-function FileFilterMenu({ filter }: { readonly filter: ChangedFiles["filter"] }) {
-  const gt = useGT();
-  return (
-    <Menu
-      title={gt`Review files`}
-      actions={[
-        {
-          id: "hide-tests",
-          title: gt`Hide test files`,
-          image: "line.3.horizontal.decrease",
-          state: filter.hideTestFiles ? "on" : "off",
-        },
-        ...(filter.canHideViewedFiles
-          ? [
-              {
-                id: "hide-viewed",
-                title: gt`Hide viewed files`,
-                image: "eye.slash",
-                state: filter.hideViewedFiles ? ("on" as const) : ("off" as const),
-              },
-            ]
-          : []),
-      ]}
-      onPressAction={({ nativeEvent }) =>
-        nativeEvent.event === "hide-viewed" ? filter.toggleViewedFiles() : filter.toggle()
-      }
-    >
-      <View pointerEvents="none">
-        <IconButton
-          icon="line.3.horizontal.decrease"
-          accessibilityLabel={gt`Filter review files`}
-          selected={filter.hideTestFiles || filter.hideViewedFiles}
-        />
-      </View>
-    </Menu>
   );
 }
 
@@ -336,7 +287,7 @@ function FilesFooter({ files }: { readonly files: ChangedFiles }) {
   );
 }
 
-function ChangeBreakdownLine(props: {
+export function ChangeBreakdownLine(props: {
   readonly breakdown: NonNullable<PullRequestChangeBreakdown>;
 }) {
   const m = useMessages();
@@ -351,111 +302,10 @@ function ChangeBreakdownLine(props: {
     },
   );
   return (
-    <Text textRole="caption" className="tabular-nums text-foreground-muted" numberOfLines={2}>
+    <Text textRole="caption" className="tabular-nums text-foreground-muted">
       {parts.join(" · ")}
     </Text>
   );
-}
-
-/**
- * The changed-files section of the pull request overview. The overview tab is a single list,
- * so the section supplies its header, rows, and footer instead of rendering a list of its own.
- */
-export function usePullRequestFilesSection(params: PullRequestParams) {
-  const navigation = useNavigation();
-  const gt = useGT();
-  const m = useMessages();
-  const files = useChangedFiles(params);
-  const { diff, filter, viewed, pr, parsed, loading } = files;
-  const breakdown = useEnvironmentQuery(
-    composerPullRequests.changeBreakdown(pullRequestTarget(params)),
-  ).data;
-  const expected = pr ?? params.initialSummary;
-  const openFile = (path: string) => navigation.navigate("PullRequestFile", { ...params, path });
-  return {
-    refresh: diff.refresh,
-    header: (
-      <>
-        <PullRequestReadStatus pending={false} error={diff.error} terminology={files.terminology} />
-        {loading ? (
-          <View
-            accessibilityLabel={gt`Loading changed files`}
-            accessibilityState={{ busy: true }}
-            className="min-h-17 flex-row items-center gap-2 py-3"
-          >
-            <View className="min-w-0 flex-1 gap-1">
-              <PullRequestSectionHeading>
-                <T>Changed files</T>
-              </PullRequestSectionHeading>
-              {pr ? (
-                <Text textRole="caption" className="text-foreground-muted">
-                  {gt`${plural(
-                    { count: pr.changedFiles },
-                    {
-                      one: part`${{ count: pr.changedFiles }} file`,
-                      other: part`${{ count: pr.changedFiles }} files`,
-                    },
-                  )}`}
-                </Text>
-              ) : (
-                <View className="h-2.5 w-28 rounded bg-subtle-strong" />
-              )}
-            </View>
-            {expected?.additions !== undefined && expected.deletions !== undefined ? (
-              <PullRequestDiffStats
-                additions={expected.additions}
-                deletions={expected.deletions}
-                compact
-              />
-            ) : null}
-            <View className="size-11 items-center justify-center opacity-40">
-              <SymbolView
-                name="line.3.horizontal.decrease"
-                size={20}
-                tintColorClassName="accent-icon-muted"
-              />
-            </View>
-          </View>
-        ) : parsed.kind === "files" ? (
-          <View className="min-h-17 flex-row items-center gap-2 py-3">
-            <View className="min-w-0 flex-1 gap-1">
-              <PullRequestSectionHeading>
-                <T>Changed files</T>
-              </PullRequestSectionHeading>
-              <Text textRole="caption" className="text-foreground-muted">
-                {describeFiles(parsed, files, m)}
-              </Text>
-              {breakdown ? <ChangeBreakdownLine breakdown={breakdown} /> : null}
-            </View>
-            <PullRequestDiffStats
-              additions={parsed.additions}
-              deletions={parsed.deletions}
-              compact
-            />
-            <FileFilterMenu filter={filter} />
-          </View>
-        ) : null}
-        <NoVisibleFiles files={files} />
-      </>
-    ),
-    rows: loading
-      ? Array.from({ length: loadingRowCount(files) }, (_, index) => ({
-          key: `loading-file:${index}`,
-          content: <FileRowSkeleton index={index} />,
-        }))
-      : (parsed.kind === "files" ? parsed.files : []).map((file) => ({
-          key: file.id,
-          content: (
-            <FileRow
-              file={file}
-              directory={fileDirectory(file.path)}
-              viewed={viewed.isViewed(file.path)}
-              onPress={openFile}
-            />
-          ),
-        })),
-    footer: <FilesFooter files={files} />,
-  };
 }
 
 function DirectoryRow(props: {
@@ -486,7 +336,7 @@ function DirectoryRow(props: {
   );
 }
 
-/** The `PullRequestFiles` sheet: a changed-file picker presented over a file diff. */
+/** The `PullRequestFiles` sheet: a changed-file picker presented over a diff. */
 export function PullRequestFilesSheet({ route }: StaticScreenProps<PullRequestDiffParams>) {
   const params = route.params;
   const navigation = useNavigation();
@@ -560,7 +410,15 @@ export function PullRequestFilesSheet({ route }: StaticScreenProps<PullRequestDi
                   file={item.file}
                   viewed={viewed.isViewed(item.file.path)}
                   onPress={(path) => {
-                    requestPullRequestFileJump(navigation.getState()?.routes ?? [], path);
+                    const target = requestPullRequestFileJump(
+                      navigation.getState()?.routes ?? [],
+                      path,
+                    );
+                    // the Files tab took the pick, and its route keeps the params it opened with.
+                    if (target === "PullRequest") {
+                      navigation.goBack();
+                      return;
+                    }
                     navigation.dispatch(
                       StackActions.popTo("PullRequestFile", { ...params, path, focus: undefined }),
                     );

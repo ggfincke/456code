@@ -20,6 +20,7 @@ import {
   CommonActions,
   NavigationContext,
   NavigationRouteContext,
+  StackActions,
   useNavigation,
 } from "@react-navigation/native";
 import {
@@ -59,6 +60,7 @@ import {
   nativeInspectorColumnWidth,
 } from "../../lib/layout";
 import type { ThreadListFilters } from "../../persistence/mobile-preferences";
+import { scopedThreadKey } from "../../lib/scopedEntities";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { useProjects } from "../../state/entities";
 import { readNewThreadProject } from "../../state/new-thread-project";
@@ -288,9 +290,6 @@ function AdaptiveWorkspaceLayoutContent(
   const [nativeInspectorWidthFraction, setNativeInspectorWidthFraction] = useState(0.4);
   const horizontalSafeArea =
     (nativeMetrics?.safeArea.left ?? 0) + (nativeMetrics?.safeArea.right ?? 0);
-  const inspectorWidthFor = (fraction: number) =>
-    nativeInspectorColumnWidth({ viewportWidth, horizontalSafeArea, fraction });
-  const nativeInspectorWidth = inspectorWidthFor(nativeInspectorWidthFraction);
   const [fileInspectorPreferredWidth, setFileInspectorPreferredWidth] = useState<number | null>(
     null,
   );
@@ -303,6 +302,14 @@ function AdaptiveWorkspaceLayoutContent(
     () => deriveLayout({ width: viewportWidth, height, nativeMetrics, nativeWorkspace }),
     [height, viewportWidth, nativeMetrics, nativeWorkspace],
   );
+  const inspectorWidthFor = (fraction: number) =>
+    nativeInspectorColumnWidth({
+      viewportWidth,
+      horizontalSafeArea,
+      fraction,
+      isOpenDuo: baseLayout.isOpenDuo,
+    });
+  const nativeInspectorWidth = inspectorWidthFor(nativeInspectorWidthFraction);
   // The overlay sidebar closes when a page opens from it, and stays open on a list or on the
   // page a tab switch opened (`keepOpenFor`, set by that switch). UIKit opens or resizes the
   // native split with the overlay closed.
@@ -362,6 +369,26 @@ function AdaptiveWorkspaceLayoutContent(
   // Without a column the inspector is a sheet, opened only on request for the route on top, and
   // shown again when that route returns to the top.
   const [inspectorSheetRoute, setInspectorSheetRoute] = useState<string | null>(null);
+  // links can replace the thread under the same route key, even while the Duo is folded
+  const duoThread =
+    nativeWorkspace &&
+    nativeMetrics?.hasHinge &&
+    (props.workspaceRouteName === "Thread" || props.workspaceRouteName === "ThreadFiles")
+      ? parseActiveThreadPath(pathname.split(/[?#]/, 1)[0] ?? "")
+      : null;
+  const threadKey = duoThread ? scopedThreadKey(duoThread.environmentId, duoThread.threadId) : null;
+  const [lastThreadKey, setLastThreadKey] = useState(threadKey);
+  if (threadKey !== null && threadKey !== lastThreadKey) {
+    setLastThreadKey(threadKey);
+    if (props.workspaceRouteName === "Thread") {
+      setFileInspectorPreferredVisible(false);
+      setInspectorSheetRoute(null);
+    }
+  }
+  // once promoted, the sheet shouldn't reopen on the next fold
+  if (layout.isOpenDuo && fileInspector.supported && inspectorSheetRoute !== null) {
+    setInspectorSheetRoute(null);
+  }
   const inspectorSheetOpen =
     !fileInspector.supported &&
     !workspacePage &&
@@ -442,22 +469,16 @@ function AdaptiveWorkspaceLayoutContent(
       setPrimarySidebarPreferredVisible(visible);
     }
   };
-  const togglePrimarySidebar = () => {
-    if (primarySidebarPinned) {
-      return;
-    }
-    if (!panes.primarySidebarVisible && panes.primarySidebarSuppressedByAuxiliary) {
-      setFileInspectorPreferredVisible(false);
-      setPrimarySidebarPreferredVisible(true);
-      return;
-    }
-    setPrimarySidebarVisible(!preferredSidebarVisible);
-  };
   const revealPrimarySidebar = () => {
     if (panes.primarySidebarSuppressedByAuxiliary) {
       setFileInspectorPreferredVisible(false);
     }
     setPrimarySidebarVisible(true);
+  };
+  const togglePrimarySidebar = () => {
+    if (primarySidebarPinned) return;
+    if (panes.primarySidebarSuppressedByAuxiliary) revealPrimarySidebar();
+    else setPrimarySidebarVisible(!preferredSidebarVisible);
   };
   const handleToggleSidebarCommand = () => {
     togglePrimarySidebar();
@@ -482,8 +503,14 @@ function AdaptiveWorkspaceLayoutContent(
   };
   const handleOpenFilesCommand = () => {
     const activeThread = parseActiveThreadPath(pathname);
-    if (!layout.usesSplitView || !fileInspector.supported || activeThread === null) {
-      return false;
+    if (activeThread === null) return false;
+    if (!layout.usesSplitView || !fileInspector.supported) {
+      // folding takes the files column from an open file, and the shared command skips /files paths
+      const state = rootStackState(navigation);
+      const top = state?.routes[state.index]?.name;
+      if (nativeMetrics?.hasHinge !== true || top !== "ThreadFile") return false;
+      navigation.dispatch(StackActions.push("ThreadFiles", activeThread));
+      return true;
     }
     showInspector();
     if (props.workspaceRouteName === "ThreadFiles" || props.workspaceRouteName === "ThreadFile") {
@@ -531,6 +558,8 @@ function AdaptiveWorkspaceLayoutContent(
       if (reopened !== "unchanged") markWorkspaceThreadReopened(reopened);
     }
     if (layout.variant === "medium") {
+      // the list stays open here, so an inspector the page brings back can't take its place
+      if (layout.isOpenDuo) setFileInspectorPreferredVisible(false);
       const opened = next.routes.at(-1 - overlays.length)?.key ?? null;
       setOverlaySidebar((current) => ({ ...current, visible: true, keepOpenFor: opened }));
     }
@@ -867,15 +896,17 @@ function AdaptiveWorkspaceLayoutContent(
   }));
 
   // Rotating flips the overlay; until the new size reaches JS, predict the reset above.
+  const restoreInspector = inspectorActive && fileInspectorPreferredVisible;
   const sidebarOverRotates =
-    nativeWorkspace && nativeMetrics?.hasHinge === true && layout.usesSplitView;
+    layout.isOpenDuo || (nativeWorkspace && nativeMetrics?.hasHinge === true && restoreInspector);
   // The current orientation's panes already account for an inspector that needs the sidebar's room.
   const sidebarInLandscape =
-    baseLayout.variant === "medium"
-      ? primarySidebarPinned || primarySidebarPreferredVisible
+    baseLayout.variant !== "expanded"
+      ? (primarySidebarPinned || primarySidebarPreferredVisible) && !restoreInspector
       : panes.primarySidebarVisible;
   const sidebarInPortrait =
-    primarySidebarPinned || (baseLayout.variant === "medium" && overlaySidebar.visible);
+    (primarySidebarPinned || (baseLayout.variant === "medium" && overlaySidebar.visible)) &&
+    !restoreInspector;
   const sidebarByOrientation = useMemo(
     () =>
       sidebarOverRotates ? { landscape: sidebarInLandscape, portrait: sidebarInPortrait } : null,
@@ -902,22 +933,36 @@ function AdaptiveWorkspaceLayoutContent(
     [actions, layout, nativeInspectorWidth, workspacePageWidth],
   );
   const sidebarToggleable = layout.usesSplitView && !primarySidebarPinned && !workspacePage;
+  const openInspectorMode =
+    (panes.auxiliaryPaneVisible || inspectorSheetOpen) && workspaceInspector?.active
+      ? workspaceInspector.content.active
+      : null;
   const paneState = useMemo(
     () => ({
       panes,
       fileInspector,
+      openInspectorMode,
       primarySidebarSearchQuery,
       sidebarToggleable,
       sidebarByOrientation,
     }),
-    [panes, fileInspector, primarySidebarSearchQuery, sidebarToggleable, sidebarByOrientation],
+    [
+      panes,
+      fileInspector,
+      openInspectorMode,
+      primarySidebarSearchQuery,
+      sidebarToggleable,
+      sidebarByOrientation,
+    ],
   );
 
   const inspectorSheet = (
     <WorkspaceInspectorSheet
       open={inspectorSheetOpen}
       onClose={dismissInspectorSheet}
-      content={workspaceInspector?.content}
+      content={
+        layout.isOpenDuo && fileInspector.supported ? undefined : workspaceInspector?.content
+      }
     />
   );
   if (nativeWorkspace) {

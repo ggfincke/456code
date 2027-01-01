@@ -43,6 +43,7 @@ import { useShownValue } from "../../lib/useShownValue";
 import { copyTextWithHaptic } from "../../lib/copyTextWithHaptic";
 import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
 import { useUniwindTheme } from "../../lib/useUniwindTheme";
+import { scopedThreadKey } from "../../lib/scopedEntities";
 import type { MediaVideoPreviewSource } from "../../lib/videoPreviewSource";
 import { useMediaActions } from "../../state/mediaActions";
 import { type MediaActionsSource } from "../../lib/mediaActionsSource";
@@ -58,6 +59,7 @@ import {
   useAdaptiveWorkspaceLayout,
   useWorkspacePaneState,
 } from "../layout/AdaptiveWorkspaceLayout";
+import { InspectorSheetContext } from "../layout/workspace-inspector-sheet";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { fileReturnToThread } from "../threads/thread-inspector-navigation";
 import { ThreadRouteScreen } from "../threads/ThreadRouteScreen";
@@ -504,6 +506,7 @@ function FilesToolbarBottomFade() {
 export function ThreadFilesTreeScreen(props: ThreadFilesRouteScreenProps) {
   const navigation = useNavigation();
   const gt = useGT();
+  const { layout } = useAdaptiveWorkspaceLayout();
   const { fileInspector } = useWorkspacePaneState();
   const [searchQuery, setSearchQuery] = useState("");
   const bottomInset = useUnadjustedBottomInset();
@@ -512,6 +515,13 @@ export function ThreadFilesTreeScreen(props: ThreadFilesRouteScreenProps) {
     props.route.params,
   );
   const hasFileInspector = fileInspector.supported && threadId !== null;
+  // keep a split chat mounted across folds. a direct visit while folded opens the browser.
+  const threadKey = environmentId && threadId ? scopedThreadKey(environmentId, threadId) : null;
+  const [duoChatKey, setDuoChatKey] = useState<string | null>(null);
+  const nextChatKey =
+    (layout.isOpenDuo && hasFileInspector) || duoChatKey === threadKey ? threadKey : null;
+  if (duoChatKey !== nextChatKey) setDuoChatKey(nextChatKey);
+  const showChat = hasFileInspector || nextChatKey !== null;
   const messages = useMessages();
   const fileAccessSession = useEnvironmentQuery(
     environmentId !== null ? environmentSession.sessionStateAtom(environmentId) : null,
@@ -529,7 +539,7 @@ export function ThreadFilesTreeScreen(props: ThreadFilesRouteScreenProps) {
   const { canReadFiles } = fileAccess;
   const entriesQuery = useFileTreeEntries({
     environmentId,
-    cwd: canReadFiles && !hasFileInspector ? cwd : null,
+    cwd: canReadFiles && !showChat ? cwd : null,
     searchQuery,
   });
   const handleReturnToThread = () => {
@@ -568,13 +578,21 @@ export function ThreadFilesTreeScreen(props: ThreadFilesRouteScreenProps) {
   };
   const renderInspector = () =>
     environmentId !== null && cwd !== null ? (
-      <ThreadFileNavigatorPane
-        cwd={cwd}
-        environmentId={environmentId}
-        projectName={projectName}
-        selectedPath={null}
-        onSelectFile={handleSelectFile}
-      />
+      <InspectorSheetContext.Consumer>
+        {(closeInspectorSheet) => (
+          <ThreadFileNavigatorPane
+            cwd={cwd}
+            environmentId={environmentId}
+            projectName={projectName}
+            selectedPath={null}
+            onSelectFile={(path) =>
+              closeInspectorSheet
+                ? closeInspectorSheet(() => handleSelectFile(path))
+                : handleSelectFile(path)
+            }
+          />
+        )}
+      </InspectorSheetContext.Consumer>
     ) : null;
   const handlePreviewFile = (relativePath: string) => {
     if (environmentId === null || cwd === null) {
@@ -587,17 +605,18 @@ export function ThreadFilesTreeScreen(props: ThreadFilesRouteScreenProps) {
       theme: highlightTheme,
     });
   };
+  const chat = showChat ? (
+    <ThreadRouteScreen
+      onReturnToThread={handleReturnToThread}
+      // without a column the chat shows this in its sheet
+      renderInspector={renderInspector}
+      route={props.route}
+    />
+  ) : null;
   if (environmentId === null || (threadId !== null && selectedThread === null)) {
-    if (hasFileInspector) {
-      return (
-        <ThreadRouteScreen
-          onReturnToThread={handleReturnToThread}
-          renderInspector={renderInspector}
-          route={props.route}
-        />
-      );
-    }
-    return <LoadingScreen message={gt`Opening files...`} messagePlacement="above-spinner" />;
+    return (
+      chat ?? <LoadingScreen message={gt`Opening files...`} messagePlacement="above-spinner" />
+    );
   }
 
   if (!canReadFiles) {
@@ -617,15 +636,7 @@ export function ThreadFilesTreeScreen(props: ThreadFilesRouteScreenProps) {
     return <FilesUnavailable onBack={handleReturnToThread} />;
   }
 
-  if (hasFileInspector) {
-    return (
-      <ThreadRouteScreen
-        onReturnToThread={handleReturnToThread}
-        renderInspector={renderInspector}
-        route={props.route}
-      />
-    );
-  }
+  if (chat) return chat;
 
   return (
     <View className="flex-1">

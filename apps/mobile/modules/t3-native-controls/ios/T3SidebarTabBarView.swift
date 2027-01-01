@@ -44,9 +44,9 @@ final class T3SidebarTabBarView: ExpoView, UITabBarDelegate {
     didSet { if tabs != oldValue { updateItems() } }
   }
   var selectedTab = "threads" { didSet { updateSelection() } }
-  var tabLabels: [String: String] = [:] {
-    didSet { itemsByTab.forEach { tab, item in item.accessibilityLabel = tabLabels[tab] } }
-  }
+  var tabLabels: [String: String] = [:] { didSet { updateBadges() } }
+  // Each badged tab's "value", drawn by UIKit, and "label", the name VoiceOver reads instead.
+  var tabBadges: [String: [String: String]] = [:] { didSet { updateBadges() } }
   var selectedColor: UIColor = .systemBlue { didSet { tabBar.tintColor = selectedColor } }
   var compact = false {
     didSet {
@@ -135,6 +135,15 @@ final class T3SidebarTabBarView: ExpoView, UITabBarDelegate {
       return item
     }
     updateSelection()
+  }
+
+  private func updateBadges() {
+    itemsByTab.forEach { tab, item in
+      let badge = tabBadges[tab]
+      // Label first: a badge change may make UIKit rebuild the button from the item.
+      item.accessibilityLabel = badge?["label"] ?? tabLabels[tab]
+      if item.badgeValue != badge?["value"] { item.badgeValue = badge?["value"] }
+    }
   }
 
   private func layoutCompose(alongside frame: CGRect) {

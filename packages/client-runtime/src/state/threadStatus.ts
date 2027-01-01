@@ -1,3 +1,5 @@
+import { backgroundWorkHoldsCompletion } from "@456code/shared/orchestrationV2PendingBackgroundWork";
+
 import { resolveThreadConnectionStatus, type EnvironmentThreadShell } from "./models.ts";
 import { hasUnseenRunFailure } from "./threadSettled.ts";
 
@@ -109,6 +111,66 @@ export function resolveThreadListRowStatus(thread: ThreadListRowStatusInput): Th
   // A runtime failure without a failed run has nothing to date it, so it stays.
   if (status !== "failed" || thread.latestRun?.status !== "failed") return status;
   return hasUnseenRunFailure(thread) ? status : "ready";
+}
+
+export type ThreadNeedsYouTier = "request" | "failed" | "plan" | "unread";
+
+/** Needs you lists requests first, then failures, plans and unread threads. */
+export const THREAD_NEEDS_YOU_TIER_RANK: Record<ThreadNeedsYouTier, number> = {
+  request: 0,
+  failed: 1,
+  plan: 2,
+  unread: 3,
+};
+
+export type ThreadNeedsYouInput = ThreadListRowStatusInput &
+  Pick<EnvironmentThreadShell, "hasActionableProposedPlan" | "interactionMode"> & {
+    readonly settledOverride?: EnvironmentThreadShell["settledOverride"] | undefined;
+  };
+
+function planWaitsForDecision(thread: ThreadNeedsYouInput): boolean {
+  const run = thread.latestRun;
+  return (
+    !thread.hasPendingUserInput &&
+    thread.interactionMode === "plan" &&
+    thread.hasActionableProposedPlan &&
+    run !== null &&
+    !["preparing", "queued", "starting", "running", "waiting"].includes(run.status) &&
+    thread.runtime?.activeRunId !== run.runId
+  );
+}
+
+function wokeSinceVisit(thread: ThreadNeedsYouInput, wokeAt: string | null): boolean {
+  if (wokeAt === null || thread.settledOverride === "settled") return false;
+  const wokeAtMs = Date.parse(wokeAt);
+  const lastVisitedAtMs = Date.parse(thread.lastVisitedAt ?? "");
+  return !Number.isNaN(wokeAtMs) && (Number.isNaN(lastVisitedAtMs) || lastVisitedAtMs < wokeAtMs);
+}
+
+/**
+ * Why a thread belongs in Needs you, or null when nothing in it waits for the user. `wokeAt` is
+ * when its snooze ended; a wake the user has since opened doesn't count.
+ */
+export function resolveThreadNeedsYouTier(
+  thread: ThreadNeedsYouInput,
+  wokeAt: string | null,
+): ThreadNeedsYouTier | null {
+  if (resolveThreadRequest(thread) !== null) return "request";
+  const planReady = planWaitsForDecision(thread);
+  // a settled plan can need a decision while background work waits or its host is away
+  if (planReady && thread.runtime?.status === "idle") return "plan";
+  const status = resolveThreadListRowStatus(thread);
+  const unread = hasUnseenCompletion(thread) || wokeSinceVisit(thread, wokeAt);
+  if (status === "failed" || status === "limited") {
+    // the row keeps its icon, but a failure someone has opened no longer needs them
+    if (hasUnseenRunFailure(thread)) return "failed";
+    return unread ? "unread" : null;
+  }
+  if (status !== "ready") return null;
+  if (hasUnseenRunFailure(thread)) return "failed";
+  if (planReady) return "plan";
+  if (backgroundWorkHoldsCompletion(thread.pendingBackgroundTasks ?? [])) return null;
+  return unread ? "unread" : null;
 }
 
 /** Whether a row steps back visually: it is busy, or it is read, has nothing new and asks nothing. */

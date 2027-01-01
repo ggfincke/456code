@@ -1,4 +1,5 @@
 import { HeaderHeightContext } from "@react-navigation/elements";
+import { NavigationRouteContext } from "@react-navigation/native";
 import { use, useLayoutEffect } from "react";
 import { Platform } from "react-native";
 
@@ -39,15 +40,28 @@ export function useBarOverlap(): number {
   return Platform.OS === "android" ? 0 : barInset;
 }
 
+/** Overlays holding each screen's bar open; the last one to unmount lets it shrink again. */
+const headerMinimizationHolds = new Map<string, number>();
+
 export function usePreventHeaderMinimization() {
   const setOptions = useScreenOptionsWriter();
+  const routeKey = use(NavigationRouteContext)?.key ?? "";
   const duo = isDuoDevice(useDeviceType());
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keep the native bar expanded until the scrolling overlay unmounts
   useLayoutEffect(() => {
     if (!duo || !setOptions) return;
+    headerMinimizationHolds.set(routeKey, (headerMinimizationHolds.get(routeKey) ?? 0) + 1);
     setOptions({ headerMinimizationDisabled: true });
-    return () => setOptions({ headerMinimizationDisabled: false });
-  }, [duo, setOptions]);
+    return () => {
+      const holds = (headerMinimizationHolds.get(routeKey) ?? 1) - 1;
+      if (holds > 0) {
+        headerMinimizationHolds.set(routeKey, holds);
+        return;
+      }
+      headerMinimizationHolds.delete(routeKey);
+      setOptions({ headerMinimizationDisabled: false });
+    };
+  }, [duo, routeKey, setOptions]);
 }
 
 /**

@@ -8,7 +8,7 @@ import type { PullRequestDetail, PullRequestMergeMethod } from "@456code/contrac
 import { resolveProjectSettings } from "@456code/shared/projectSettings";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useGT, useMessages, select, part, plural } from "gt-react-native";
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { View } from "react-native";
 import { AppText as Text } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
@@ -40,13 +40,18 @@ import { usePullRequestPermissions } from "./usePullRequestPermissions";
 import { PullRequestGlyph } from "./pullRequestGlyphs";
 import type { AppSymbolName } from "../../components/ui/AppSymbol";
 import type { PullRequestStackState } from "./usePullRequestStack";
+import { DIFF_BLOCK_REASONS, type PullRequestDiffBlock } from "./pullRequestDiffHead";
 
 export function PullRequestMergeControls(props: {
   readonly pr: PullRequestDetail;
   readonly params: PullRequestParams;
   readonly stack: PullRequestStackState;
+  /** The page shows changes other than the ones a merge would land, so it has to wait. */
+  readonly block: PullRequestDiffBlock | null;
+  /** Drawn beside the merge button. */
+  readonly children?: ReactNode;
 }) {
-  const { pr, stack } = props;
+  const { pr, stack, block } = props;
   const gt = useGT();
   const m = useMessages();
   const terminology = sourceControlClients.get(pr.provider).changeRequest;
@@ -84,6 +89,7 @@ export function PullRequestMergeControls(props: {
     (!permissions.connected
       ? gt`Reconnect to merge.`
       : mergeUnavailableReason(pr, permissions.canWrite, terminology, m)) ??
+    (block ? m(DIFF_BLOCK_REASONS[block]) : null) ??
     (stack.stack
       ? !stack.supportsStackActions
         ? gt`This environment can display stacks but cannot merge them.`
@@ -180,7 +186,8 @@ export function PullRequestMergeControls(props: {
   const canAutoMerge =
     !busy &&
     (autoAction === "disable-auto-merge" ||
-      (stack.stack ? stackAutoMerge && scope !== null && !scope.reason : canMergeSingle)) &&
+      (block === null &&
+        (stack.stack ? stackAutoMerge && scope !== null && !scope.reason : canMergeSingle))) &&
     permissions.canWrite &&
     canPerformPullRequestAction(pr, autoAction);
 
@@ -354,64 +361,69 @@ export function PullRequestMergeControls(props: {
     ]);
   };
   return (
-    <View className="gap-2 border-t border-border-subtle p-3">
-      <SplitButton
-        label={
-          busy || stateAction.busy
-            ? gt`Working…`
-            : !permissions.connected
-              ? gt`Reconnect to merge`
-              : (status?.label ?? label)
-        }
-        accessibilityLabel={
-          status
-            ? status.label
-            : scope
-              ? pullRequestStackMergeLabel(label, scope.layers.length, pr.number, m)
-              : label
-        }
-        icon={status?.icon ?? PullRequestGlyph.merged}
-        disabled={status?.action ? stateAction.busy : !canMerge || status !== null}
-        loading={busy || stateAction.busy || (!status?.action && checkingStack)}
-        onPress={() =>
-          status?.action ? void stateAction.perform(status.action) : confirm("merge")
-        }
-        menuTitle={gt`Merge options`}
-        actions={
-          status?.final
-            ? []
-            : [
-                ...(pr.mergeQueue ? [] : methods).map((id) => ({
-                  id,
-                  title: m(MERGE_METHODS[id].title),
-                  state: id === method ? ("on" as const) : ("off" as const),
-                  attributes: { disabled: !canMerge && !canAutoMerge },
-                })),
-                ...(canAutoMerge
-                  ? [
-                      {
-                        id: autoAction,
-                        title: pr.autoMergeEnabled ? cancelLabel : gt`Enable auto-merge`,
-                        image: "clock",
-                      },
-                    ]
-                  : []),
-              ]
-        }
-        onPressAction={(id) => {
-          const selected = methods.find((method) => method === id);
-          if (selected) {
-            setSelectedMethod(selected);
-            void savePreferences({ pullRequestMergeMethod: selected });
-          } else if (id === autoAction && canAutoMerge) confirm(autoAction);
-        }}
-      />
+    <View className="gap-2">
       {permissions.connected && !status && reason ? (
         <Text className="px-1 text-xs text-foreground-muted">{reason}</Text>
       ) : null}
       {stack.error && stack.supportsStackActions ? (
         <Button label={gt`Retry stack lookup`} tone="text" onPress={stack.refresh} />
       ) : null}
+      <View className="flex-row flex-wrap gap-2">
+        <View className="min-w-[55%] flex-1">
+          <SplitButton
+            label={
+              busy || stateAction.busy
+                ? gt`Working…`
+                : !permissions.connected
+                  ? gt`Reconnect to merge`
+                  : (status?.label ?? label)
+            }
+            accessibilityLabel={
+              status
+                ? status.label
+                : scope
+                  ? pullRequestStackMergeLabel(label, scope.layers.length, pr.number, m)
+                  : label
+            }
+            icon={status?.icon ?? PullRequestGlyph.merged}
+            disabled={status?.action ? stateAction.busy : !canMerge || status !== null}
+            loading={busy || stateAction.busy || (!status?.action && checkingStack)}
+            onPress={() =>
+              status?.action ? void stateAction.perform(status.action) : confirm("merge")
+            }
+            menuTitle={gt`Merge options`}
+            actions={
+              status?.final
+                ? []
+                : [
+                    ...(pr.mergeQueue ? [] : methods).map((id) => ({
+                      id,
+                      title: m(MERGE_METHODS[id].title),
+                      state: id === method ? ("on" as const) : ("off" as const),
+                      attributes: { disabled: !canMerge && !canAutoMerge },
+                    })),
+                    ...(canAutoMerge
+                      ? [
+                          {
+                            id: autoAction,
+                            title: pr.autoMergeEnabled ? cancelLabel : gt`Enable auto-merge`,
+                            image: "clock",
+                          },
+                        ]
+                      : []),
+                  ]
+            }
+            onPressAction={(id) => {
+              const selected = methods.find((method) => method === id);
+              if (selected) {
+                setSelectedMethod(selected);
+                void savePreferences({ pullRequestMergeMethod: selected });
+              } else if (id === autoAction && canAutoMerge) confirm(autoAction);
+            }}
+          />
+        </View>
+        {props.children}
+      </View>
     </View>
   );
 }

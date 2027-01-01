@@ -194,9 +194,6 @@ const SETTINGS_SEARCH_TERMS = {
     msg({ context: "settings search keyword" })`legacy`,
     msg({ context: "settings search keyword" })`plan mode`,
     msg({ context: "settings search keyword" })`beta`,
-    msg({ context: "settings search keyword" })`boring sidebar`,
-    msg({ context: "settings search keyword" })`group by project`,
-    msg({ context: "settings search keyword" })`project folders`,
     msg({ context: "settings search keyword" })`fast worktree checkout`,
     msg({ context: "settings search keyword" })`clone cache`,
     msg({ context: "settings search keyword" })`background compaction`,
@@ -219,6 +216,13 @@ const SETTINGS_SEARCH_TERMS = {
     msg({ context: "settings search keyword" })`open source licenses`,
   ],
 } satisfies Partial<Record<SettingsPageTarget, readonly (string | Msg)[]>>;
+/** Labs settings that only exist while the thread list shows Activity. */
+export const ACTIVITY_VIEW_SEARCH_TERMS: readonly (string | Msg)[] = [
+  msg({ context: "settings search keyword" })`boring sidebar`,
+  msg({ context: "settings search keyword" })`group by project`,
+  msg({ context: "settings search keyword" })`project folders`,
+];
+
 const termsById: ReadonlyMap<string, readonly (string | Msg)[]> = new Map(
   Object.entries(SETTINGS_SEARCH_TERMS),
 );

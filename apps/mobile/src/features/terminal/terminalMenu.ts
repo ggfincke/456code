@@ -23,13 +23,17 @@ export interface TerminalMenuSession {
   readonly updatedAt: string | null;
 }
 
-const terminalMenuSessionOrder = Order.make<TerminalMenuSession>((left, right) => {
-  const comparison = left.terminalId.localeCompare(right.terminalId, undefined, { numeric: true });
-  if (comparison === 0) {
-    return 0;
-  }
-  return comparison < 0 ? -1 : 1;
-});
+const terminalMenuSessionOrder = Order.make<Pick<TerminalMenuSession, "terminalId">>(
+  (left, right) => {
+    const comparison = left.terminalId.localeCompare(right.terminalId, undefined, {
+      numeric: true,
+    });
+    if (comparison === 0) {
+      return 0;
+    }
+    return comparison < 0 ? -1 : 1;
+  },
+);
 
 export function basename(input: string | null): string | null {
   if (!input) {
@@ -124,9 +128,83 @@ export function buildTerminalMenuSessions(
   return Arr.sort(sessionsById.values(), terminalMenuSessionOrder);
 }
 
+function isLiveTerminal(session: KnownTerminalSession): boolean {
+  return session.state.status === "running" || session.state.status === "starting";
+}
+
+export function pickRunningTerminalSessionForBootstrap(
+  sessions: ReadonlyArray<KnownTerminalSession>,
+): KnownTerminalSession | null {
+  const running = sessions.filter(isLiveTerminal);
+  return (
+    running.find((session) => session.target.terminalId === DEFAULT_TERMINAL_ID) ??
+    running[0] ??
+    null
+  );
+}
+
+/** What the inspector's terminal tab shows, chosen there or by an earlier resolve. */
+export interface TerminalPaneSelection {
+  readonly terminalId: string | null;
+  /** The user just started it here, so attaching may open its shell. */
+  readonly started: boolean;
+  /** Its shell exited here; the session list can still call it running for a moment. */
+  readonly endedId: string | null;
+}
+
+/**
+ * Keeps the chosen terminal while it can be shown, else moves to the nearest live one. A null
+ * terminal means there is none to show. Returns the same object when nothing changed.
+ */
+export function resolveTerminalPaneSelection(
+  selection: TerminalPaneSelection,
+  input: {
+    /** Null while the host's list is unknown. */
+    readonly sessions: ReadonlyArray<KnownTerminalSession> | null;
+    readonly canOperate: boolean;
+    /** Whether the terminal on screen is attached; a shell is only opened while it is. */
+    readonly attached: boolean;
+  },
+): { readonly selection: TerminalPaneSelection; readonly shownId: string | null } {
+  const live = input.sessions?.filter(isLiveTerminal) ?? [];
+  const started = selection.started && input.attached;
+  const endedId =
+    input.sessions !== null &&
+    !live.some((session) => session.target.terminalId === selection.endedId)
+      ? null
+      : selection.endedId;
+  const resolveShownId = () => {
+    const { terminalId } = selection;
+    if (started) return terminalId;
+    if (input.sessions === null) return terminalId === endedId ? null : terminalId;
+    const open = live.filter((session) => session.target.terminalId !== endedId);
+    // a viewer can still read an ended terminal
+    const showable = input.canOperate ? open : input.sessions;
+    if (showable.some((session) => session.target.terminalId === terminalId)) return terminalId;
+    const nextId =
+      terminalId === null
+        ? pickRunningTerminalSessionForBootstrap(open)?.target.terminalId
+        : previousLiveTerminalId({
+            sessions: open.map(({ target, state }) => ({
+              terminalId: target.terminalId,
+              status: state.status,
+            })),
+            exitedTerminalId: terminalId,
+          });
+    return nextId ?? (input.canOperate ? null : (showable[0]?.target.terminalId ?? null));
+  };
+  const shownId = resolveShownId();
+  const terminalId = shownId ?? selection.terminalId;
+  const unchanged =
+    terminalId === selection.terminalId &&
+    started === selection.started &&
+    endedId === selection.endedId;
+  return { selection: unchanged ? selection : { terminalId, started, endedId }, shownId };
+}
+
 /** Returns null when no other live session remains; dismiss the terminal UI. */
 export function previousLiveTerminalId(input: {
-  readonly sessions: ReadonlyArray<TerminalMenuSession>;
+  readonly sessions: ReadonlyArray<Pick<TerminalMenuSession, "terminalId" | "status">>;
   readonly exitedTerminalId: string;
 }): string | null {
   const live = Arr.sort(

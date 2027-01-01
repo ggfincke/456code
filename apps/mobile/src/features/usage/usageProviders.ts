@@ -3,6 +3,7 @@
 import { PROVIDER_DISPLAY_NAMES } from "@456code/contracts/model";
 import { ProviderDriverKind } from "@456code/contracts/providerInstance";
 import type { UsageProviderKind } from "@456code/contracts/usage";
+import { limitSeverity, type LimitSeverity } from "@456code/shared/usageLimits";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { providerColors } from "./providerColors";
 
@@ -32,14 +33,17 @@ export function useProviderColors(): Record<UsageProviderKind, string> {
 }
 
 export function useUsageLimitBarColor(remaining: number, fallback: string | null): string | null {
-  const { themeId } = useAppearancePreferences();
-  return themeId === "fincke-ocean"
-    ? remaining <= 10
-      ? "#f07178"
-      : remaining <= 30
-        ? "#ffcb6b"
-        : "#80cbc4"
-    : fallback;
+  return useLimitSeverityColor(limitSeverity(remaining), fallback);
+}
+
+export function useLimitSeverityColor(
+  severity: LimitSeverity | null,
+  fallback: string | null,
+): string | null {
+  const { themeId, themeVariables } = useAppearancePreferences();
+  if (severity === "critical") return themeVariables["--color-danger-foreground"];
+  if (severity === "warning") return themeVariables["--color-warning-foreground"];
+  return themeId === "fincke-ocean" ? "#80cbc4" : fallback;
 }
 
 export function useUsageMixColors() {

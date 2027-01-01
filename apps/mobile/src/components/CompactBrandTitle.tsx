@@ -14,7 +14,6 @@ import { IPAD_HOME_TITLE_OFFSET } from "../lib/layoutMetrics";
 import { resolveMobileStageLabel } from "../lib/mobileBranding";
 import { useAppearancePreferences } from "../features/settings/appearance/AppearancePreferencesProvider";
 import { useFinckeWaveBrandShown } from "../fincke/wave-brand";
-import { isWaveTheme, PINK_OCEAN_THEME_ID } from "../lib/mobileTheme";
 
 const BRAND_MAX_FONT_SCALE = 1.4;
 // fincke: loaded at runtime rather than embedded by the expo-font plugin, so the wordmark
@@ -32,23 +31,18 @@ export function CompactBrandTitle(
     readonly accessibilityLabel?: string;
     /** Fills the row and hides the stage badge when the full title does not fit. */
     readonly fit?: boolean;
-    /** fincke: drawn under the ocean wave instead of in the native title row. */
+    /** fincke: drawn under the wave instead of in the native title row. */
     readonly wave?: boolean;
   } = {},
 ) {
   const gt = useGT();
   const stageLabel = resolveMobileStageLabel(Constants.expoConfig?.extra?.appVariant);
-  // fincke: the ocean wave sits behind the title, so it reads white as on desktop
-  const { themeId, themeVariables } = useAppearancePreferences();
-  const ocean = isWaveTheme(themeId);
-  const titleColor =
-    themeId === PINK_OCEAN_THEME_ID ? themeVariables["--color-wordmark"] : "#ffffff";
-  const [wordmarkFontLoaded] = useFonts({ [WORDMARK_FONT]: JetBrainsMono_700Bold });
-  // match the desktop wordmark, with the leading digits in the ribbon accent
-  const wordmark = ocean && wordmarkFontLoaded;
-  // the native title row sits on the ribbons, so the brand moves under them while a band shows
+  const { themeVariables } = useAppearancePreferences();
+  // match the desktop wordmark, with the leading digits in the wave's accent
+  const [wordmark] = useFonts({ [WORDMARK_FONT]: JetBrainsMono_700Bold });
+  // the native title row sits on the wave, so the brand moves under it while a header shows
   // it. it stays laid out but unseen, since an empty title view makes uikit fall back to the tab
-  const steppedAside = useFinckeWaveBrandShown() && ocean && !props.wave;
+  const steppedAside = useFinckeWaveBrandShown() && !props.wave;
   const titleOffset = props.wave ? 0 : brandTitleOffset();
   const [availableWidth, setAvailableWidth] = useState<number | null>(null);
   // Measured only while the badge shows, so hiding it does not make it look like it fits.
@@ -80,17 +74,17 @@ export function CompactBrandTitle(
         allowFontScaling={props.allowFontScaling}
         maxFontSizeMultiplier={BRAND_MAX_FONT_SCALE}
         numberOfLines={1}
-        className={wordmark ? "text-foreground-muted" : "font-t3-medium text-foreground-muted"}
+        className={wordmark ? undefined : "font-t3-medium"}
         style={{
           fontSize: 21,
           letterSpacing: -0.5,
-          ...(ocean ? { color: titleColor } : null),
+          color: themeVariables["--color-wordmark"],
           ...(wordmark ? { fontFamily: WORDMARK_FONT, letterSpacing: -0.4 } : null),
         }}
       >
         {/* plain rn text inherits the wordmark font, where AppText would reset it to dm sans */}
         {wordmark ? (
-          <RNText style={{ color: themeVariables["--color-primary"] }}>456</RNText>
+          <RNText style={{ color: themeVariables["--color-primary-text"] }}>456</RNText>
         ) : (
           "456"
         )}

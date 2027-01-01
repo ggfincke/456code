@@ -21,10 +21,20 @@ import { FinckeListHeader } from "../../fincke/FinckeListHeader";
 import {
   buildProjectSidebarItems,
   finckeSidebarItemsAreEqual,
-  isFinckeProjectListItem,
-  type FinckeProjectListItem,
+  openProjectKeys,
+  openProjectPreferenceKey,
+  type FinckeSidebarListItem,
 } from "../../fincke/project-sidebar";
-import { FinckeProjectHeaderRow, FinckeProjectMoreRow } from "../../fincke/ProjectSidebarRows";
+import {
+  PROJECT_LIST_VIEWABILITY_CONFIG,
+  ProjectDiffReadsContext,
+} from "../../fincke/ProjectDiffStat";
+import {
+  FinckeListBox,
+  FinckeProjectHeaderRow,
+  FinckeProjectMoreRow,
+  FinckeSectionHeader,
+} from "../../fincke/ProjectSidebarRows";
 import { SidebarRowButton, SidebarViewToggle } from "../../fincke/SidebarViewToggle";
 import { useSidebarView } from "../../fincke/use-sidebar-view";
 import { threadSearchMatchKey } from "@456code/client-runtime/state/thread-search";
@@ -118,10 +128,8 @@ import { ThreadPrDemandProvider } from "../../state/thread-pr-demand";
 import { showMoreOlderSettled } from "../../state/olderSettledShelf";
 import {
   isThreadListRowItem,
-  threadListRowsAreEqual,
   THREAD_LIST_SETTLED_INITIAL_COUNT,
   THREAD_LIST_SETTLED_PAGE_COUNT,
-  type ThreadListRowItem,
 } from "./threadList";
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
 import { NativeScrollView } from "../../native/NativeScrollViewMarker";
@@ -131,10 +139,10 @@ import { NativeWorkspaceTabActivityContext } from "../../native/v5-workspace-con
 import { useThreadListSelection } from "./ThreadListSelectionBar";
 
 type SidebarListItem =
-  | ThreadListRowItem
-  | FinckeProjectListItem
+  | FinckeSidebarListItem
   | {
       readonly type: "list-show-more";
+      readonly box?: undefined;
       readonly key: string;
       readonly hiddenCount: number;
       readonly state?: "loading" | "failed";
@@ -347,6 +355,10 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
   } = useThreadListShelfPreferences();
   const [readListedThreadGroups] = useState(createListedThreadGroupsCache);
   const listedThreadGroups = readListedThreadGroups(launchingThreads);
+  const { projectsView } = sidebarView;
+  const openProjects = openProjectKeys(sidebarView.collapsedProjectKeys);
+  const toggleProject = (scopeKey: string) =>
+    sidebarView.toggleProjectCollapsed(openProjectPreferenceKey(scopeKey));
   const {
     projectFolders,
     scopeByKey: folderScopeByKey,
@@ -354,8 +366,16 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     toggleShowAll: toggleProjectFolderShowAll,
     resolveNewThreadProject,
   } = useThreadListProjectFolders({
-    // fincke: the projects view already groups threads, so folders only apply to activity
-    enabled: boringSidebarEnabled && !sidebarView.projectsView,
+    // fincke: the Boring sidebar only changes Activity; the projects view has its own folders
+    enabled: boringSidebarEnabled && !projectsView,
+    projectsView: projectsView
+      ? {
+          openKeys: openProjects,
+          showAllKeys: sidebarView.expandedProjectKeys,
+          projectSortOrder: options.projectSortOrder,
+          pendingTasks,
+        }
+      : null,
     projectScopes,
     threads: launchingThreads,
     filterScope: selectedProjectScope,
@@ -401,9 +421,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
   const pendingOrder = usePendingThreadOrder();
   const {
     layout: threadListLayout,
-    layoutInput: threadListLayoutInput,
     items: threadListItems,
-    pendingTasks: listPendingTasks,
     contentOnlyThreadKeys,
     olderSettledShelf,
     olderSettledFailed,
@@ -429,6 +447,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     workingShelfEnabled,
     workingShelfExpanded,
     projectFolders,
+    liftAboveFolders: projectsView,
     snoozedShelfExpanded,
     settledShelfExpanded,
     selectedThreadKey,
@@ -436,23 +455,22 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     toggledGroupKeys,
   });
   // fincke: the projects view groups the same rows under their projects, like desktop
-  const listItems: readonly SidebarListItem[] = sidebarView.projectsView
+  const listItems: readonly SidebarListItem[] = projectsView
     ? buildProjectSidebarItems({
-        layoutInput: threadListLayoutInput,
-        pendingTasks: listPendingTasks,
-        snoozeLabelNow: now,
-        snoozeEnvironmentIds,
-        queuedThreadKeys,
-        scopes: sortHomeProjectScopes({
-          scopes: selectedProjectScope === null ? projectScopes : [selectedProjectScope],
-          threads,
-          pendingTasks,
-          projectSortOrder: options.projectSortOrder,
-        }),
-        collapsedScopeKeys: sidebarView.collapsedProjectKeys,
-        expandedScopeKeys: sidebarView.expandedProjectKeys,
-        selectedThreadKey,
-        selectedPendingKey: activeNewTask?.pendingKey ?? null,
+        items: threadListItems,
+        visibleThreads: threadListLayout.visibleThreads ?? [],
+        threads: launchingThreads,
+        olderSettled: olderSettledShelf.environments,
+        scopeByKey: folderScopeByKey,
+        archivedMore:
+          settledShelfExpanded && threadListLayout.hiddenSettledCount > 0
+            ? {
+                hiddenCount: threadListLayout.hiddenSettledCount,
+                state: olderSettledShelf.loading ? "loading" : olderSettledFailed ? "failed" : null,
+              }
+            : null,
+        now,
+        resolve: messages,
       })
     : settledShelfExpanded && threadListLayout.hiddenSettledCount > 0
       ? [
@@ -469,10 +487,18 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
           },
         ]
       : threadListItems;
-  const listPaddingBottom = Math.max(noticeClearance, Math.max(insets.bottom, 16) + 16);
   const visibleThreads = listItems.flatMap((item) =>
     item.type === "list-thread" ? [item.item.thread] : [],
   );
+  // the projects view names machines once its threads, folded ones too, come from more than one;
+  // a search has no folders, so its own rows decide
+  const showsHostNames = projectsView
+    ? new Set(
+        (threadListLayout.visibleThreads ?? visibleThreads).map((thread) => thread.environmentId),
+      ).size > 1
+    : environmentLabelsById.size > 1;
+
+  const listPaddingBottom = Math.max(noticeClearance, Math.max(insets.bottom, 16) + 16);
   const { selectionMode, selectedThreadKeys, startSelection, toggleSelection, selectionBar } =
     useThreadListSelection({
       selection: effectiveSelection,
@@ -531,7 +557,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     onScrollBeginDrag: handleScrollBeginDrag,
   });
   const jumpHintByKey = useThreadJumpShortcuts(
-    listItems.filter((item) => !isFinckeProjectListItem(item)),
+    listItems.filter(isThreadListRowItem),
     listActive,
     handleSelectThread,
     props.onOpenPendingTask,
@@ -563,45 +589,57 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     threadSearchMatchByKey,
     pinReorderEnvironmentIds,
     // recycled rows compare equal across the two views, so the view must re-render them
-    projectsView: sidebarView.projectsView,
+    projectsView,
+    showsHostNames,
     listedThreadGroups,
     groupDestinationsOf,
   };
 
   const sidebarItemsAreEqual = (previous: SidebarListItem, item: SidebarListItem): boolean => {
-    if (isThreadListRowItem(previous) && isThreadListRowItem(item)) {
-      return threadListRowsAreEqual(previous, item);
+    if (previous.type === "list-show-more" || item.type === "list-show-more") {
+      return (
+        previous.type === "list-show-more" &&
+        item.type === "list-show-more" &&
+        previous.hiddenCount === item.hiddenCount &&
+        previous.state === item.state
+      );
     }
-    if (previous.type === "list-show-more" && item.type === "list-show-more") {
-      return previous.hiddenCount === item.hiddenCount && previous.state === item.state;
-    }
-    if (isFinckeProjectListItem(previous) && isFinckeProjectListItem(item)) {
-      return finckeSidebarItemsAreEqual(previous, item);
-    }
-    return false;
+    return finckeSidebarItemsAreEqual(previous, item);
   };
-  const sidebarLayout = sidebarView.projectsView ? "project" : "activity";
+  const sidebarLayout = projectsView ? "project" : "activity";
   const renderListItem = ({ item }: { readonly item: SidebarListItem }) => {
     const hint = item.type === "list-thread" ? jumpHintByKey?.get(item.key) : undefined;
     return (
-      <>
+      <FinckeListBox edge={item.box}>
         {renderRow(item)}
         {hint ? <ThreadJumpHintBadge label={hint} /> : null}
-      </>
+      </FinckeListBox>
     );
   };
   const renderRow = (item: SidebarListItem) => {
     switch (item.type) {
-      case "fincke-project":
+      case "fincke-heading":
+        return <FinckeSectionHeader label={item.label} />;
+      case "fincke-project": {
+        const scope = folderScopeByKey.get(item.scopeKey);
         return (
           <FinckeProjectHeaderRow
             item={item}
-            ocean={ocean}
+            scope={scope}
             theme={materialTheme}
-            onToggle={sidebarView.toggleProjectCollapsed}
-            onNewThread={props.onNewThreadInProject}
+            onToggle={toggleProject}
+            newThreadProject={
+              scope
+                ? resolveNewThreadProject(
+                    scope,
+                    (id) => rowPermissionsByEnvironmentId.get(id)?.canOperateThread ?? false,
+                  )
+                : undefined
+            }
+            onNewThread={onNewThreadInProject}
           />
         );
+      }
       case "fincke-project-more":
         return <FinckeProjectMoreRow item={item} onToggle={sidebarView.toggleProjectExpanded} />;
       case "list-pending": {
@@ -681,9 +719,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
             providerInstance={resolveProviderInstance(thread)}
             providers={providersByEnvironmentId.get(thread.environmentId)}
             environmentLabel={
-              environmentLabelsById.size > 1
-                ? (environmentLabelsById.get(thread.environmentId) ?? null)
-                : null
+              showsHostNames ? (environmentLabelsById.get(thread.environmentId) ?? null) : null
             }
             environmentMachine={machineByEnvironmentId.get(thread.environmentId)}
             searchMatch={
@@ -723,10 +759,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
             snoozePresets={snoozePresetsByEnvironmentId.get(thread.environmentId)}
             pinningSupported={pinningEnvironmentIds.has(thread.environmentId)}
             autoSettleOptOutSupported={autoSettleOptOutEnvironmentIds.has(thread.environmentId)}
-            // the projects view builds its rows without reorder support, so derive it here
-            reorderSupported={
-              item.item.pinned ? pinReorderEnvironmentIds.has(thread.environmentId) : false
-            }
+            reorderSupported={item.reorderSupported}
             canMoveUp={item.canMoveUp}
             canMoveDown={item.canMoveDown}
             onSnoozeThread={snoozeThread}
@@ -743,7 +776,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
         );
       }
       case "list-needs-you":
-        return <ThreadListNeedsYouHeader count={item.count} pane="sidebar" />;
+        return <ThreadListNeedsYouHeader count={item.count} pane="sidebar" boxed={projectsView} />;
       case "list-group":
         return (
           <ThreadListGroupHeader
@@ -792,6 +825,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
             expanded={item.expanded}
             onToggle={toggleWorkingShelf}
             pane="sidebar"
+            boxed={projectsView}
           />
         );
       case "list-snoozed-shelf":
@@ -802,6 +836,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
             expanded={item.expanded}
             onToggle={toggleSnoozedShelf}
             pane="sidebar"
+            boxed={projectsView}
           />
         );
       case "list-settled-shelf":
@@ -812,14 +847,16 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
             expanded={item.expanded}
             onToggle={toggleSettledShelf}
             pane="sidebar"
+            boxed={projectsView}
           />
         );
+      case "fincke-archived-more":
       case "list-show-more":
         return (
           <ThreadListShowMoreRow
             pane="sidebar"
             hiddenCount={item.hiddenCount}
-            {...(item.state === undefined ? {} : { state: item.state })}
+            {...(item.state ? { state: item.state } : {})}
             onPress={() =>
               showMoreOlderSettled(olderSettledShelf, olderSettledFailed, showMoreSettled)
             }
@@ -920,7 +957,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
           />
         </Menu>
         <SidebarViewToggle
-          projectsView={sidebarView.projectsView}
+          projectsView={projectsView}
           onChange={sidebarView.setProjectsView}
           ocean={ocean}
           theme={materialTheme}
@@ -943,42 +980,45 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     <>
       {header}
       <View className="flex-1">
-        <SwipeableScrollGateProvider enabled={swipeEnabled}>
-          <GestureDetector gesture={sidebarScrollGesture}>
-            <AnimatedLegendList
-              renderScrollComponent={NativeScrollView}
-              itemLayoutAnimation={THREAD_LIST_ROW_LAYOUT}
-              data={listItems}
-              drawDistance={500}
-              estimatedItemSize={64}
-              extraData={listExtraData}
-              getItemType={(item) =>
-                item.type === "list-thread" ? `list-thread:${item.item.variant}` : item.type
-              }
-              itemsAreEqual={sidebarItemsAreEqual}
-              keyExtractor={(item) => item.key}
-              renderItem={renderListItem}
-              automaticallyAdjustsScrollIndicatorInsets
-              contentInsetAdjustmentBehavior="automatic"
-              contentContainerStyle={[
-                styles.threadListContent,
-                {
-                  paddingBottom: listPaddingBottom,
-                  paddingTop: 6,
-                },
-              ]}
-              keyboardDismissMode="on-drag"
-              keyboardShouldPersistTaps="handled"
-              {...scrollGateHandlers}
-              recycleItems
-              scrollEventThrottle={16}
-              showsVerticalScrollIndicator={false}
-              style={styles.threadList}
-              ListEmptyComponent={listEmpty}
-              ListHeaderComponent={listHeader}
-            />
-          </GestureDetector>
-        </SwipeableScrollGateProvider>
+        <ProjectDiffReadsContext value={listActive}>
+          <SwipeableScrollGateProvider enabled={swipeEnabled}>
+            <GestureDetector gesture={sidebarScrollGesture}>
+              <AnimatedLegendList
+                renderScrollComponent={NativeScrollView}
+                itemLayoutAnimation={THREAD_LIST_ROW_LAYOUT}
+                data={listItems}
+                drawDistance={500}
+                estimatedItemSize={64}
+                extraData={listExtraData}
+                getItemType={(item) =>
+                  item.type === "list-thread" ? `list-thread:${item.item.variant}` : item.type
+                }
+                itemsAreEqual={sidebarItemsAreEqual}
+                keyExtractor={(item) => item.key}
+                renderItem={renderListItem}
+                automaticallyAdjustsScrollIndicatorInsets
+                contentInsetAdjustmentBehavior="automatic"
+                contentContainerStyle={[
+                  styles.threadListContent,
+                  {
+                    paddingBottom: listPaddingBottom,
+                    paddingTop: 6,
+                  },
+                ]}
+                keyboardDismissMode="on-drag"
+                keyboardShouldPersistTaps="handled"
+                {...scrollGateHandlers}
+                recycleItems
+                viewabilityConfig={PROJECT_LIST_VIEWABILITY_CONFIG}
+                scrollEventThrottle={16}
+                showsVerticalScrollIndicator={false}
+                style={styles.threadList}
+                ListEmptyComponent={listEmpty}
+                ListHeaderComponent={listHeader}
+              />
+            </GestureDetector>
+          </SwipeableScrollGateProvider>
+        </ProjectDiffReadsContext>
         <RecentSearchList
           active={searchActive && !searching}
           onSelect={props.onSearchQueryChange}
