@@ -5,6 +5,7 @@ import type { NativeSyntheticEvent, ViewProps } from "react-native";
 import type { HardwareKeyboardCommand } from "../features/keyboard/hardwareKeyboardCommands";
 
 interface NativeKeyboardCommandsProps extends ViewProps {
+  readonly composerBindings?: ReadonlyArray<Readonly<Record<string, string>>> | undefined;
   readonly enabledCommands: ReadonlyArray<HardwareKeyboardCommand>;
   readonly onCommand: (
     event: NativeSyntheticEvent<{ readonly command: HardwareKeyboardCommand }>,
@@ -15,6 +16,7 @@ const NativeKeyboardCommands = requireNativeView<NativeKeyboardCommandsProps>("T
 
 export function T3KeyboardCommands(
   props: PropsWithChildren<{
+    readonly composerBindings?: NativeKeyboardCommandsProps["composerBindings"];
     readonly enabledCommands: ReadonlyArray<HardwareKeyboardCommand>;
     readonly onCommand: (command: HardwareKeyboardCommand) => void;
   }>,
@@ -22,6 +24,7 @@ export function T3KeyboardCommands(
   return (
     <NativeKeyboardCommands
       onCommand={(event) => props.onCommand(event.nativeEvent.command)}
+      composerBindings={props.composerBindings}
       enabledCommands={props.enabledCommands}
       style={{ flex: 1 }}
     >

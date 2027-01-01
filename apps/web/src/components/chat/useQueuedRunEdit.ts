@@ -25,6 +25,7 @@ import type {
   ThreadContextRecord,
 } from "@456code/contracts/composerContext";
 import type { ScopedThreadRef } from "@456code/contracts/environment";
+import type { DepthSelection } from "@456code/contracts/fanOut";
 import type { PreviewAnnotationPayload } from "@456code/contracts/ipc";
 import type { ModelSelection } from "@456code/contracts/modelSelection";
 import { scopedThreadKey } from "@456code/client-runtime/environment";
@@ -33,6 +34,7 @@ import {
   stripAttachmentOnlyBootstrapPrompt,
 } from "@456code/shared/composerContextReferences";
 import { restoreTrailingTokenSpace } from "@456code/shared/composerInlineTokens";
+import * as Equal from "effect/Equal";
 import * as Atom from "effect/reactivity/Atom";
 import { useEffect, type RefObject } from "react";
 import { useAssetUrls } from "../../assets/assetUrls";
@@ -121,6 +123,9 @@ interface QueuedRunEditContent {
   readonly replyTo?: ResponseContextRecord | null;
   /** The fan-out `prompt` leads with. */
   readonly fanOut?: Omit<Parameters<typeof fanOutMessage>[0], "context"> | null;
+  /** What the message would be sent with now, used only when the edit changed `editedDepth`. */
+  readonly depth?: DepthSelection | null;
+  readonly editedDepth?: DepthSelection | null;
 }
 
 const isDraftOwnedRecord = (record: ComposerContextRecord) =>
@@ -203,6 +208,10 @@ async function submitQueuedRunEdit(input: {
         ? fanOutMessage({ ...content.fanOut, context: newContext }).context
         : newContext
       )?.records ?? [];
+    const originalDepth = editing.context?.depth ?? null;
+    const depth = Equal.equals(content.editedDepth ?? null, originalDepth)
+      ? originalDepth
+      : content.depth;
     const result = await input.editQueuedRun({
       environmentId,
       input: {
@@ -215,6 +224,7 @@ async function submitQueuedRunEdit(input: {
           attachments: uploads,
           context: {
             version: 1,
+            ...(depth ? { depth } : {}),
             records: [
               ...new Map(
                 [...keptRecords, ...newRecords].map(
@@ -391,6 +401,7 @@ export function useQueuedRunEdit(input: {
       );
       if (reply) store.setReplyTo(target, reply);
       if (fanOut) store.setFanOutLineup(target, fanOut.lineup);
+      if (context?.depth) store.setDepth(target, context.depth);
     }
     // Only the prompt was saved. As in the composer, a file goes with its last chip; an image stays.
     const savedChipIds = resume ? new Set(collectInlineContextIds(savedDraft?.prompt ?? "")) : null;
@@ -443,6 +454,7 @@ export function useQueuedRunEdit(input: {
               : {}),
             originalReplyTo: reply ?? null,
             originalFanOutLineup: fanOut?.lineup ?? null,
+            originalDepth: context?.depth ?? null,
             removedExistingAttachment:
               edit.existingAttachments.length < edit.originalAttachments.length,
             existingAttachmentContextIds: (edit.context?.records ?? []).flatMap((record) =>

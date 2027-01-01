@@ -1987,6 +1987,8 @@ export const layer: Layer.Layer<
             );
       const { promptText, promptAttachments, carriedSteerMessageIds, userGoalSpan } =
         yield* restartSteerPrompt({
+          delegated: isDelegatedAppThread(projection.thread),
+          run,
           attempt,
           attempts: projection.attempts,
           providerMessage: promptMessage,

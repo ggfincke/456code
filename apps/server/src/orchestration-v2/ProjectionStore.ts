@@ -1,3 +1,4 @@
+import { DepthSelection } from "@456code/contracts/fanOut";
 import {
   type PlanId,
   type ProviderThreadId,
@@ -1308,6 +1309,9 @@ export interface ProjectionStoreV2Shape {
     threadId: ThreadId,
     runId: RunId,
   ) => Effect.Effect<OrchestrationV2ConversationMessage | undefined, ProjectionStoreV2Error>;
+  readonly getCurrentJobDepth: (
+    threadId: ThreadId,
+  ) => Effect.Effect<DepthSelection | undefined, ProjectionStoreV2Error>;
   readonly getRun: (
     threadId: ThreadId,
     runId: RunId,
@@ -2082,6 +2086,7 @@ const forkRunIdsJson = Schema.fromJsonString(Schema.Array(RunId));
 const decodeForkRunIds = Schema.decodeUnknownEffect(forkRunIdsJson);
 const encodeForkRunIds = Schema.encodeEffect(forkRunIdsJson);
 
+const decodeJobDepth = Schema.decodeUnknownEffect(Schema.fromJsonString(DepthSelection));
 const decodeThreadPayload = Schema.decodeUnknownEffect(
   Schema.fromJsonString(OrchestrationV2AppThreadJsonSchema),
 );
@@ -10062,6 +10067,21 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         )
         .pipe(Effect.mapError(controlReadError(threadId)));
 
+    const getCurrentJobDepth: ProjectionStoreV2Shape["getCurrentJobDepth"] = Effect.fn(
+      "ProjectionStore.getCurrentJobDepth",
+    )(
+      function* (threadId) {
+        const rows = yield* sql<PayloadRow>`
+          SELECT json_object('jobId', job_id, 'policy', json_extract(state_json, '$.policy')) AS payload_json
+          FROM work_jobs WHERE thread_id = ${threadId}
+            AND json_extract(state_json, '$.ended') IS NULL
+            AND json_extract(state_json, '$.detached') = 0
+          ORDER BY rowid DESC LIMIT 1`;
+        return rows[0] ? yield* decodeJobDepth(rows[0].payload_json) : undefined;
+      },
+      (effect, threadId) => effect.pipe(Effect.mapError(controlReadError(threadId))),
+    );
+
     const getDelegatedChildControls: ProjectionStoreV2Shape["getDelegatedChildControls"] = (
       threadId,
       { taskIds, windowSize },
@@ -14990,6 +15010,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       getCheckpointCaptureContext: readOnReader(getCheckpointCaptureContext),
       getCheckpointRollbackContext: readOnReader(getCheckpointRollbackContext),
       getRunMessage: readOnReader(getRunMessage),
+      getCurrentJobDepth: readOnReader(getCurrentJobDepth),
       getDelegatedChildControls: readOnReader(getDelegatedChildControls),
       getRun: readOnReader(getRun),
       hasRunForDelegatedTask: readOnReader(hasRunForDelegatedTask),

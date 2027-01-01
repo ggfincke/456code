@@ -21,6 +21,9 @@ export type HardwareKeyboardCommand =
   | "toggleSidebar"
   // fincke: opens the active thread's settings sheet, e.g. from the Duo's bar
   | "threadSettings"
+  // fincke: both act on the composer of the thread on screen
+  | "composer.fanOut"
+  | "composer.depth"
   | "cycleHost"
   // Native key capture reports the jump modifier held alone, and let go.
   | "threadJumpHold"

@@ -24,7 +24,7 @@ import {
   TrimmedString,
 } from "./baseSchemas.ts";
 import { canonicalJsonDigest } from "./canonicalDigest.ts";
-import { FanOutLineup, FanOutLineupSetting } from "./fanOut.ts";
+import { DepthPolicy, DepthPolicySetting, FanOutLineup, FanOutLineupSetting } from "./fanOut.ts";
 import { UsageLimitSourceId } from "./usageLimitSourceId.ts";
 import { UsageModelFilter } from "./usage.ts";
 import { SecretProviderId, SecretProviderSlug } from "./secretReference.ts";
@@ -1488,6 +1488,8 @@ export const ServerSettings = Schema.Struct({
   ),
   /** Ranked models and aggression a new thread's first fan-out starts from. */
   fanOutLineup: FanOutLineupSetting,
+  /** How much agents investigate and test, until a message picks otherwise. */
+  depthPolicy: DepthPolicySetting,
 
   projectSettingsOverrides: Schema.Record(
     ProjectId,
@@ -2230,6 +2232,13 @@ export const ServerSettingsPatch = Schema.Struct({
   defaultRuntimeMode: Schema.optionalKey(RuntimeMode),
   fallbackModelSelection: Schema.optionalKey(Schema.NullOr(ModelSelection)),
   fanOutLineup: Schema.optionalKey(FanOutLineup),
+  depthPolicy: Schema.optionalKey(
+    Schema.Struct({
+      investigation: Schema.optionalKey(DepthPolicy.fields.investigation),
+      testing: Schema.optionalKey(DepthPolicy.fields.testing),
+      timing: Schema.optionalKey(DepthPolicy.fields.timing),
+    }),
+  ),
   /** Replaces each project's override set; null removes it. Omitted providerInstances retains its stored value. */
   projectSettingsOverrides: Schema.optionalKey(
     Schema.Record(

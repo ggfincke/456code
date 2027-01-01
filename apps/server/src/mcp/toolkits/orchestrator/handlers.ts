@@ -97,6 +97,13 @@ const handlers = {
       return yield* service.run(scope, input);
     }),
   ),
+  work_job: McpToolAccess.actsAsCaller((input) =>
+    Effect.gen(function* () {
+      const scope = yield* McpInvocationContext.McpInvocationContext;
+      const service = yield* FanOutService.FanOutService;
+      return yield* service.workJob(scope, input);
+    }),
+  ),
   task_status: McpToolAccess.actsAsCaller(({ taskId }) =>
     Effect.gen(function* () {
       const scope = yield* McpInvocationContext.McpInvocationContext;

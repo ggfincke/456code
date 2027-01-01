@@ -40,6 +40,10 @@ export const FanOutUnit = Schema.Struct({
   childStop: Schema.Literals(["none", "done", "failed"]),
   /** A check for this unit exists, so it is not planned twice. */
   checkPlanned: Schema.Boolean,
+  /** The job's final review on a later run covers this unit. */
+  finalPlanned: Schema.optionalKey(Schema.Boolean),
+  /** On a final review: the models behind the work it covers from the job's other runs. */
+  otherWorkModels: Schema.optionalKey(Schema.Array(Schema.String)),
   link: Schema.NullOr(Schema.String),
   /** The listed model the provider ran instead of the one asked for. */
   executedModel: Schema.NullOr(Schema.String),
@@ -68,6 +72,15 @@ export const FanOutRun = Schema.Struct({
   ),
   /** The user pressed Start on a split that opens a branch or pull request per unit. */
   branchesApproved: Schema.Boolean,
+  /**
+   * The job's work units when this run first launched or the user last pressed Start on it. The
+   * job's highest one is what its growth is measured against. Absent while nothing was approved.
+   */
+  growthBase: Schema.optionalKey(Schema.Int),
+  /** Only a user stop sets this. Reporting results later must not renew a stop. */
+  stoppedAt: Schema.optionalKey(Schema.String),
+  /** Another run of the job holds its one final review. */
+  finalReviewed: Schema.optionalKey(Schema.Boolean),
   /** What the user decided on the card since the lead's last call, for its next answer. */
   decisions: Schema.Array(Schema.String),
   /** The message that asks the lead to pick up the user's latest decision. */
@@ -93,11 +106,16 @@ export class FanOutRunRepository extends Context.Service<
     readonly list: (
       parentThreadId: ThreadId,
     ) => Effect.Effect<ReadonlyArray<FanOutRun>, FanOutRunRepositoryError>;
+    /** Every run of one of the thread's jobs, in the order they started. */
+    readonly listJob: (
+      parentThreadId: ThreadId,
+      jobId: string,
+    ) => Effect.Effect<ReadonlyArray<FanOutRun>, FanOutRunRepositoryError>;
     /** Every run with units that can still be going, on any thread. */
     readonly listRunning: Effect.Effect<ReadonlyArray<RunKey>, FanOutRunRepositoryError>;
     /**
-     * Whether the thread's newest run waits for the user to press Start. Work an older one held
-     * back has often gone on in a newer run, so its card can wait without flagging the thread.
+     * Any wave of the active job can need Start. For older standalone runs only the newest
+     * counts, since a later split may already have replaced the held one.
      */
     readonly waitsForStart: (
       parentThreadId: ThreadId,
@@ -134,6 +152,16 @@ const make = Effect.gen(function* () {
         LIMIT ${LISTED_RUNS}
       `,
   });
+  const findJob = SqlSchema.findAll({
+    Request: Schema.Struct({ parentThreadId: Schema.String, jobId: Schema.String }),
+    Result: StateRow,
+    execute: ({ parentThreadId, jobId }) =>
+      sql`
+        SELECT state_json AS "state" FROM fan_out_runs
+        WHERE thread_id = ${parentThreadId} AND json_extract(state_json, '$.jobId') = ${jobId}
+        ORDER BY created_at, rowid
+      `,
+  });
   const findRunning = SqlSchema.findAll({
     Request: Schema.Void,
     Result: RunKey,
@@ -149,15 +177,23 @@ const make = Effect.gen(function* () {
     execute: (parentThreadId) =>
       sql`
         SELECT request_id AS "requestId" FROM fan_out_runs
-        WHERE rowid = (
-            SELECT rowid FROM fan_out_runs
-            WHERE thread_id = ${parentThreadId}
-            ORDER BY created_at DESC, rowid DESC
-            LIMIT 1
-          )
+        WHERE thread_id = ${parentThreadId}
+          AND (rowid = (
+              SELECT rowid FROM fan_out_runs
+              WHERE thread_id = ${parentThreadId}
+              ORDER BY created_at DESC, rowid DESC
+              LIMIT 1
+            )
+            OR json_extract(state_json, '$.jobId') IN (
+              SELECT job_id FROM work_jobs
+              WHERE thread_id = ${parentThreadId}
+                AND json_extract(state_json, '$.ended') IS NULL
+                AND json_extract(state_json, '$.detached') = 0
+            ))
           AND (json_extract(state_json, '$.status') = 'held'
             OR (json_extract(state_json, '$.status') = 'running'
               AND json_extract(state_json, '$.pausedByPlan') = 1))
+        LIMIT 1
       `,
   });
   const encodeState = Schema.encodeEffect(Schema.fromJsonString(FanOutRun));
@@ -175,6 +211,13 @@ const make = Effect.gen(function* () {
         NodeSqliteClient.readOnly,
         Effect.map((rows) => rows.map((row) => row.state)),
         Effect.mapError(mapError("listFanOutRuns")),
+      ),
+    ),
+    listJob: Effect.fn("FanOutRunRepository.listJob")((parentThreadId, jobId) =>
+      findJob({ parentThreadId, jobId }).pipe(
+        NodeSqliteClient.readOnly,
+        Effect.map((rows) => rows.map((row) => row.state)),
+        Effect.mapError(mapError("listFanOutJob")),
       ),
     ),
     listRunning: findRunning(undefined).pipe(

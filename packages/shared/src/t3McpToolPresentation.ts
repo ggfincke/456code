@@ -10,6 +10,7 @@ export type T3McpToolSummaryAction =
   | "delegate"
   | "consult"
   | "fan-out"
+  | "work-job"
   | "task-status"
   | "task-cancel"
   | "schedule-run"
@@ -232,6 +233,7 @@ const T3_MCP_TOOL_DEFINITIONS = {
   delegate_task: tool(["Delegate", "Delegating", "Delegated", "a child task"], "delegate"),
   consult_models: tool(["Consult", "Consulting", "Consulted", "models"], "consult"),
   fan_out: tool(["Run", "Running", "Ran", "a fan-out"], "fan-out"),
+  work_job: tool(["Track", "Tracking", "Tracked", "job verification"], "work-job"),
   task_status: tool(["Get", "Getting", "Got", "delegated task status"], "task-status"),
   task_cancel: tool(
     ["Cancel", "Canceling", "Requested cancellation of", "a delegated task"],

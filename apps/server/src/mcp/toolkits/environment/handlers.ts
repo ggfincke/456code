@@ -36,6 +36,7 @@ export function preferences(settings: ServerSettings) {
     newWorktreesStartFromOrigin,
     enableProviderUpdateChecks,
     fanOutLineup,
+    depthPolicy,
     backgroundActivity,
     sourceControlWritingStyle,
   } = settings;
@@ -46,6 +47,7 @@ export function preferences(settings: ServerSettings) {
     newWorktreesStartFromOrigin,
     enableProviderUpdateChecks,
     fanOutLineup,
+    depthPolicy,
     backgroundActivity: { profile: backgroundActivity.profile },
     sourceControlWritingStyle: {
       ...sourceControlWritingStyle,

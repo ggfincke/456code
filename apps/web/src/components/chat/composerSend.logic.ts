@@ -32,7 +32,8 @@ export function composerDraftContentChanged(
     before.threadContexts !== after.threadContexts ||
     before.environmentContexts !== after.environmentContexts ||
     before.replyTo !== after.replyTo ||
-    before.fanOutLineup !== after.fanOutLineup
+    before.fanOutLineup !== after.fanOutLineup ||
+    before.depth !== after.depth
   );
 }
 

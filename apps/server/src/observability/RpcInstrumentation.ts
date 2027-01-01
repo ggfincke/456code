@@ -227,6 +227,7 @@ const RPC_AGGREGATES = {
   [WS_METHODS.subscribeFanOut]: "fanOut",
   [WS_METHODS.subscribeFanOutModels]: "fanOut",
   [WS_METHODS.fanOutUpdate]: "fanOut",
+  [WS_METHODS.workJobTestNow]: "fanOut",
   [WS_METHODS.subscribeResourceTelemetry]: "server",
   [WS_METHODS.vcsRefreshStatus]: "vcs",
   [WS_METHODS.vcsPull]: "git",

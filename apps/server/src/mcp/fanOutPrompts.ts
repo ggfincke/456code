@@ -1,15 +1,28 @@
 // apps/server/src/mcp/fanOutPrompts.ts
 // what a fan-out's units are told & what its lead should do next
 
-import type { FanOutHoldReason } from "@456code/contracts/fanOut";
+import {
+  DEFAULT_DEPTH_POLICY,
+  type DepthPolicy,
+  type FanOutHoldReason,
+} from "@456code/contracts/fanOut";
 import type {
   OrchestratorMcpFanOutResult,
   OrchestratorMcpFanOutResultUnit,
 } from "@456code/contracts/orchestratorMcp";
-import { describeFanOutLineup, FAN_OUT_LEVELS, fanOutRules } from "@456code/shared/fanOut";
+import {
+  describeFanOutLineup,
+  FAN_OUT_LEVELS,
+  fanOutCrossCheck,
+  fanOutRules,
+  investigationGuidance,
+  unitDepthGuidance,
+} from "@456code/shared/fanOut";
 
 import type { FanOutRun, FanOutUnit } from "../persistence/FanOutRuns.ts";
 import {
+  awaitsFinalReview,
+  hasFinalReview,
   clip,
   isHeldBack,
   isLane,
@@ -26,6 +39,9 @@ const REVIEW_TEXT_MAX = 8_000;
 /** Some providers cap inline tool results, so many reports at once each get a smaller share. */
 const RESULT_TEXT_MAX = 6_000;
 const RESULT_TOTAL_MAX = 30_000;
+
+/** Runs from before the setting follow its default. */
+const depthOf = (run: FanOutRun): DepthPolicy => run.depth ?? DEFAULT_DEPTH_POLICY;
 
 const STOPPED_FOR = {
   out_of_usage: "ran out of usage partway",
@@ -49,15 +65,15 @@ function handoffNote(unit: FanOutUnit): string {
 const WORKER_RULES =
   "You are one of several agents working on parts of the same job. Do only this task, and only in the files it gives you: report related problems elsewhere instead of fixing them. Do not commit, push, open pull requests or start other agents, whatever the task above says about them; the agent that gave you this does that. If the task only asks for findings, change nothing.";
 const RESEARCH_RULES =
-  "Plan is on for the agent that gave you this, so this task is read-only: do not edit files or run anything that changes state. Return what you found, with file, line and the evidence you saw, and say what you could not check. If the task asks for changes, say how you would make them instead.";
+  "Plan is on for the agent that gave you this, so this task is read-only: do not edit files, run tests or builds, or run anything else that changes state. Return what you found, with file, line and the evidence you saw, and say what you could not check. If the task asks for changes, say how you would make them instead.";
 const SHARED_CHECKOUT =
   " Other agents are editing this same checkout right now: never run git stash, checkout, restore, reset or clean, and format only the files you own, never the whole repository.";
 
 const REVIEW_RULES =
-  "This is a read-only review. Do not edit files, run anything that changes state, commit, or start other agents. Read the actual files and diffs yourself: the briefs say what was asked, and the reports are claims to test, not evidence. Return each problem with its file and line, why it is wrong, and the evidence you saw. Leave out style preferences and anything you could not confirm, and say what you could not check. If you find nothing, say so and list what you checked.";
+  "This is a read-only review. Do not edit files, run anything that changes state, commit, or start other agents. Read the actual files and diffs yourself: the briefs say what was asked, and the reports are claims to test, not evidence. Return each problem with its file and line, why it is wrong, and the evidence you saw. Do not run tests or builds: the agent that gave you this runs them later, so work that is only untested is not a problem. Later work may have changed these files since, so judge them as they are now. Leave out style preferences and anything you could not confirm, and say what you could not check. If you find nothing, say so and list what you checked.";
 
 const LANE_RULES =
-  "This is read-only. Do not edit files, run anything that changes state, commit, or start other agents, whatever the task says. Another agent has the same task, and its changes may already be in the files, finished or not: do not rely on them or review them, and reach your own answer from the task and the code. If the task asks for findings or ideas, return your own, with file, line and the evidence you saw. If it asks for changes, say how you would do it: the approach, the files and the code that matters, what could go wrong, and how you would check it. Name what you are unsure about. Your answer is read beside the other agent's result, so keep it specific enough to compare.";
+  "This is read-only. Do not edit files, run tests, builds or anything that changes state, commit, or start other agents, whatever the task says. Another agent has the same task, and its changes may already be in the files, finished or not: do not rely on them or review them, and reach your own answer from the task and the code. If the task asks for findings or ideas, return your own, with file, line and the evidence you saw. If it asks for changes, say how you would do it: the approach, the files and the code that matters, what could go wrong, and how you would check it. Name what you are unsure about. Your answer is read beside the other agent's result, so keep it specific enough to compare.";
 
 function coveredWork(run: FanOutRun, unit: FanOutUnit): string {
   const covered = run.units.filter((other) => unit.covers.includes(other.id));
@@ -77,18 +93,17 @@ function coveredWork(run: FanOutRun, unit: FanOutUnit): string {
 export function unitPrompt(run: FanOutRun, unit: FanOutUnit): string {
   if (isLane(unit)) {
     const target = run.units.find((other) => other.id === unit.laneOf);
-    return `Give your own take on the task below.\n\n${LANE_RULES}\n\nThe task:\n\n${target?.task ?? unit.title}`;
+    return `Give your own take on the task below.\n\n${LANE_RULES} ${investigationGuidance(depthOf(run))}\n\nThe task:\n\n${target?.task ?? unit.title}`;
   }
-  if (unit.kind === "work" && run.research === true) return `${unit.task}\n\n${RESEARCH_RULES}`;
+  if (unit.kind === "work" && run.research === true)
+    return `${unit.task}\n\n${RESEARCH_RULES} ${investigationGuidance(depthOf(run))}`;
   if (unit.kind === "work")
-    return `${handoffNote(unit)}${unit.task}\n\n${WORKER_RULES}${unit.isolation === "shared" ? SHARED_CHECKOUT : ""}`;
+    return `${handoffNote(unit)}${unit.task}\n\n${WORKER_RULES}${unit.isolation === "shared" ? SHARED_CHECKOUT : ""}\n\n${unitDepthGuidance(depthOf(run))}`;
+  const reviewRules = `${REVIEW_RULES} ${investigationGuidance(depthOf(run))} The lead owns testing (${depthOf(run).testing}, ${depthOf(run).timing}).`;
   if (unit.kind === "final") {
-    return `Review the finished result of a job that several agents worked on.\n\n${REVIEW_RULES}\n\nWhat was asked, what changed and what to look at hardest:\n${unit.task}\n\nThe units that did the work:\n\n${coveredWork(run, unit)}`;
+    return `Review the integrated result of a job that several agents worked on, before it is tested. This is its only final review.\n\n${reviewRules}\n\nWhat was asked, what changed and what to look at hardest:\n${unit.task}\n\nUnits that did the work (the job can hold more, as described above):\n\n${coveredWork(run, unit)}`;
   }
-  const focus = unit.id.startsWith("check:together")
-    ? "Other agents did the units below separately. Check how they fit together: interfaces, shared behavior, duplicated or conflicting changes, and anything that fell between them."
-    : "Another agent did the work below. Check that it is correct and complete against its brief.";
-  return `${focus}\n\n${REVIEW_RULES} Other agents may still be editing files outside this work; ignore those.\n\n${coveredWork(run, unit)}`;
+  return `Another agent did the work below. Check that it is correct and complete against its brief.\n\n${reviewRules} Other agents may still be editing files outside this work; ignore those.\n\n${coveredWork(run, unit)}`;
 }
 
 /** The chip's own ids are refused when made up, and a lead likes to copy their shape. */
@@ -190,23 +205,39 @@ const openQuestions = (run: FanOutRun): ReadonlyArray<string> => {
   ];
 };
 
-/** The one final review the finished work is still owed, again after each added pass. */
-export const awaitsFinalReview = (run: FanOutRun): boolean => {
+/** Finished work the final review came too early to see. */
+const afterFinalReview = (run: FanOutRun): ReadonlyArray<FanOutUnit> => {
   const covered = new Set(
     run.units.filter((unit) => unit.kind === "final").flatMap((unit) => unit.covers),
   );
-  return workUnits(run).some((unit) => unit.status === "completed" && !covered.has(unit.id));
+  return hasFinalReview(run)
+    ? workUnits(run).filter(
+        (unit) =>
+          unit.status === "completed" && unit.finalPlanned !== true && !covered.has(unit.id),
+      )
+    : [];
 };
 
 /** What the level lets the lead add while other units still work. */
 function whileWorking(run: FanOutRun): ReadonlyArray<string> {
-  const { checks } = FAN_OUT_LEVELS[run.lineup.aggression];
+  const reviewing = run.units.some((unit) => unit.kind === "final" && isUnsettled(unit));
   return [
-    checks === "each" || checks === "each-and-together"
-      ? `If what finished opens up the next independent piece of this job, add it now with ${call(run, "add")} instead of waiting for the rest.`
-      : "Add units only if the user asks.",
-    ...(run.research !== true && run.lineup.crossCheck.enabled
-      ? ["Do not edit a file a unit changed until that unit's check is in."]
+    reviewing || run.finishing === true
+      ? "The job is being closed, so add no units."
+      : FAN_OUT_LEVELS[run.lineup.aggression].addsUnasked
+        ? `If what finished opens up the next independent piece of this job, add it now with ${call(run, "add")} instead of waiting for the rest.`
+        : "Add units only for steps the job still has, or if the user asks.",
+    ...(run.research === true
+      ? []
+      : [
+          reviewing
+            ? "Do not run the job's deferred tests until this final review is in and its fixes are done."
+            : "Do not start the final review or the job's deferred tests while units work.",
+        ]),
+    ...(run.research !== true && fanOutCrossCheck(run.lineup) !== "off"
+      ? [
+          "Integrate ready work now. While a review is pending, leave only the files it covers alone until its report arrives.",
+        ]
       : []),
   ];
 }
@@ -227,10 +258,70 @@ const researchOnly = (run: FanOutRun): ReadonlyArray<string> =>
       ]
     : [];
 
-function nextInstruction(run: FanOutRun): string {
+const jobCall = (run: FanOutRun, action: string) =>
+  `work_job with action '${action}'${run.jobId === undefined ? "" : ` and jobId '${run.jobId}'`}`;
+
+/** The job's tests, once it is integrated and reviewed. */
+function closingTests(run: FanOutRun, reviewOwed: boolean): string {
+  const { testing, timing } = depthOf(run);
+  const reviewed = reviewOwed ? " once that review is in and its fixes are done," : "";
+  if (testing === "none") {
+    return `The user turned testing off, so run no tests or builds. Then,${reviewed} say the work is untested and call ${jobCall(run, "finish")}.`;
+  }
+  const claim = `call ${jobCall(run, "begin")} and the deferred \`checks\`, run them once and only on a new claim, then report 'pass' or 'fail' with its \`attemptId\` and a \`summary\``;
+  const unchanged = `If the job changed nothing, skip the tests and call ${jobCall(run, "finish")}. Otherwise,${reviewed}`;
+  return timing === "before-push"
+    ? `${unchanged} testing waits for permission to push or open a PR: call ${jobCall(run, "defer")} with every check still owed, tell the user what is untested, and end your turn. When they authorize either, surface conflicts with unfinished work. Once integrated, first ${claim} with pushAuthorized:true.`
+    : `${unchanged} ${claim}.`;
+}
+
+/** What is left once a wave settles: the job's next steps, or its one final review and tests. */
+function closingSteps(run: FanOutRun): ReadonlyArray<string> {
+  const reviewed = hasFinalReview(run);
+  const owed = run.lineup.finalReview.enabled && !reviewed && awaitsFinalReview(run);
+  const late = afterFinalReview(run);
+  const missed = run.units.some((unit) => unit.kind === "final" && unit.status !== "completed");
+  const review = [
+    ...(run.lineup.finalReview.enabled || reviewed ? [] : ["The final review is off."]),
+    ...(late.length === 0
+      ? []
+      : [
+          `${named(late)} finished after the job's one final review. Check that work yourself and say so.`,
+        ]),
+  ];
+  if (run.research === true) {
+    return [
+      ...(owed
+        ? [
+            `If this research is the whole job and not groundwork for a plan, call ${call(run, "final")} and a \`brief\`, once.`,
+          ]
+        : []),
+      ...review,
+    ];
+  }
+  const { testing } = depthOf(run);
+  return [
+    run.finishing === true
+      ? "The user asked to finish this job, so add no units and close it now:"
+      : missed
+        ? "The final review did not complete. Report it as unreviewed. Do not silently start another round. Address any outstanding failure before verification."
+        : reviewed
+          ? "The final review was scheduled. Confirm its result, fix real findings and report any work left unreviewed before closing:"
+          : `This wave is done, which does not mean the job is. If an approved plan has steps left, add them with ${call(run, "add")}. If the work is open-ended and the user has not said it is done, report and end your turn. Either way hold the final review and the tests${testing === "none" ? "" : `, and call ${jobCall(run, "defer")} with every check still owed`}. Only once the whole job is integrated, close it:`,
+    ...(owed
+      ? [
+          `Call ${call(run, "final")} and a \`brief\` that covers the whole job, earlier fan-outs included, and fix what is real in what it finds. It runs once, before the deferred tests.`,
+        ]
+      : []),
+    ...review,
+    closingTests(run, owed),
+  ];
+}
+
+function nextInstruction(run: FanOutRun, paused: boolean): string {
   if (run.status === "stopped") {
     return !run.units.every(neverLaunched)
-      ? "The user stopped this fan-out. Launch nothing more for it, here or another way. Report what finished and what did not."
+      ? "The user stopped this fan-out. Launch nothing more for it, here or another way. Report what finished, what did not and which checks remain unverified. Do not start verification."
       : `The user discarded this split before anything ran. Launch nothing for it. If they ask for another split in a later turn, start it with ${NEW_REQUEST_ID}.`;
   }
   const running = run.units.filter((unit) => unit.status === "running");
@@ -270,13 +361,15 @@ function nextInstruction(run: FanOutRun): string {
         ? "This thread is woken once the agents named below have stopped"
         : null;
     return [
-      waking !== null
-        ? `${waking}; then call ${call(run, "resume")}. Do not poll, wait, or call task_status. End your turn when no other work is left.`
-        : `${
-            running.some((unit) => unit.childStop === "failed")
-              ? "An agent out of usage could not be stopped, so its next model cannot start. It may go on once its usage is back, and finishing would wake this thread."
-              : "No unit is running, so nothing wakes this thread."
-          } Call ${call(run, "resume")} once more. If that changes nothing, tell the user and end your turn.`,
+      paused && running.length === 0
+        ? "Do not poll. Follow the pause instructions above."
+        : waking !== null
+          ? `${waking}; then call ${call(run, "resume")}. Do not poll, wait, or call task_status. End your turn when no other work is left.`
+          : `${
+              running.some((unit) => unit.childStop === "failed")
+                ? "An agent out of usage could not be stopped, so its next model cannot start. It may go on once its usage is back, and finishing would wake this thread."
+                : "No unit is running, so nothing wakes this thread."
+            } Call ${call(run, "resume")} once more. If that changes nothing, tell the user and end your turn.`,
       ...planPause(run),
       ...whileWorking(run),
       ...researchOnly(run),
@@ -288,10 +381,8 @@ function nextInstruction(run: FanOutRun): string {
   const unscored = run.units.filter(
     (unit) => unit.kind !== "work" && unit.status === "completed" && unit.outcome === null,
   );
-  const { checks } = FAN_OUT_LEVELS[run.lineup.aggression];
-  const { crossCheck, finalReview } = run.lineup;
   const passedOver =
-    crossCheck.enabled && checks === "risky"
+    fanOutCrossCheck(run.lineup) === "risky"
       ? workUnits(run).filter((unit) => unit.status === "completed" && !unit.checkPlanned)
       : [];
   const takes = run.units.filter((unit) => isLane(unit) && unit.status === "completed");
@@ -311,45 +402,36 @@ function nextInstruction(run: FanOutRun): string {
       : [
           `${named(takes)}: another model's own take on the unit in \`laneOf\`. Report each beside that unit's result, by model, with where they agree and differ. Do not merge them or pick a winner. A mistake one shows in the finished work is a finding: verify it like any other.`,
         ]),
-    ...(checks === "each" || checks === "each-and-together"
-      ? [
-          `If something was thin or missed${checks === "each-and-together" ? " or this pass still found something new" : ""}, add units with ${call(run, "add")}.`,
-        ]
-      : []),
-    ...(!finalReview.enabled
-      ? ["The final review is off."]
-      : awaitsFinalReview(run)
-        ? [
-            `${run.units.some((unit) => unit.kind === "final") ? "Units finished since the last final review. " : ""}Once any fixes are in and the project's checks pass, call ${call(run, "final")} and a \`brief\`.`,
-          ]
-        : []),
     ...problems(run),
     ...(passedOver.length === 0
       ? []
       : [
-          `No cross-check ran on ${named(passedOver)}, since Light checks only risky units. Look at that work yourself and say so.`,
+          `No cross-check ran on ${named(passedOver)}, since only units marked risky get one. Look at that work yourself and say so.`,
         ]),
     ...(run.units.some((unit) => unit.kind === "work" && unit.worktreePath !== null)
       ? [
           run.branchesApproved
-            ? "Units with a `worktreePath` left their changes there uncommitted. The user already approved a branch per unit by starting this split, so commit each on its own branch without asking again. Push and open pull requests as far as they asked for them."
-            : "Units with a `worktreePath` left their changes there uncommitted. Commit, push or open pull requests from those checkouts yourself, once the user has said so.",
+            ? "Units with a `worktreePath` left their changes there uncommitted. The user already approved a branch per unit by starting this split, so commit each on its own branch without asking again. Before any authorized push or PR, resolve pending verification and surface any conflict with unfinished work."
+            : "Units with a `worktreePath` left their changes there uncommitted. Only commit, push or open pull requests when authorized. Resolve pending verification before any push or PR.",
         ]
       : []),
-    run.research === true
-      ? "Report results per unit."
-      : "Run the project's checks once at the end and report results per unit.",
+    ...closingSteps(run),
+    "Report results per unit.",
   ].join(" ");
 }
 
 /** The run as the lead sees it. A settled unit's report is in it once; the thread keeps the rest. */
-export function runResult(run: FanOutRun, preface = ""): OrchestratorMcpFanOutResult {
+export function runResult(
+  run: FanOutRun,
+  preface = "",
+  paused = false,
+): OrchestratorMcpFanOutResult {
   const fresh = run.units.filter((unit) => unit.report !== null && !unit.reported).length;
   const perReport = Math.min(RESULT_TEXT_MAX, Math.floor(RESULT_TOTAL_MAX / Math.max(fresh, 1)));
   return {
     requestId: run.requestId,
     status: run.status,
-    next: `${preface}${run.decisions.map((decision) => `${decision} `).join("")}${nextInstruction(run)}`,
+    next: `${preface}${run.decisions.map((decision) => `${decision} `).join("")}${nextInstruction(run, paused)}`,
     units: run.units.map((unit): OrchestratorMcpFanOutResultUnit => ({
       id: unit.id,
       kind: unit.kind,
@@ -371,7 +453,7 @@ export function runResult(run: FanOutRun, preface = ""): OrchestratorMcpFanOutRe
 
 /** A fan-out asked for in plain words never had the chip's message, so the start says it. */
 export const levelPreface = (run: FanOutRun): string =>
-  `This fan-out runs on the user's lineup: ${describeFanOutLineup(run.lineup)} It follows their level and these rules. ${fanOutRules(run.lineup.aggression)} If your split falls short of the level, add the missing units now, before any finishes. `;
+  `This fan-out runs on the user's lineup: ${describeFanOutLineup(run.lineup)} It follows their level and these rules. ${fanOutRules(run.lineup)} If your split is coarser than the level asks, add the missing units now, before any finishes. `;
 
 export function wakeText(run: FanOutRun, decision: string): string {
   return `${decision} Call ${call(run, "resume")} to carry it out, then follow its next instruction.`;

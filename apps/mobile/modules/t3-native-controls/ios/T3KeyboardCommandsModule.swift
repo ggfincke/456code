@@ -9,6 +9,9 @@ public final class T3KeyboardCommandsModule: Module {
       Prop("enabledCommands") { (view: T3KeyboardCommandsView, commands: [String]) in
         view.setEnabledCommands(commands)
       }
+      Prop("composerBindings") { (view: T3KeyboardCommandsView, bindings: [[String: String]]) in
+        view.composerBindings = bindings
+      }
       Events("onCommand")
     }
   }
@@ -17,6 +20,9 @@ public final class T3KeyboardCommandsModule: Module {
 public final class T3KeyboardCommandsView: ExpoView {
   let onCommand = EventDispatcher()
   private var enabledCommands = Set<String>()
+  var composerBindings = [[String: String]]() {
+    didSet { if oldValue != composerBindings { setEnabledCommands(Array(enabledCommands)) } }
+  }
   private let shortcutInputView = UIView(frame: .zero)
   private var jumpModifierMonitor: T3JumpModifierMonitor?
   private var jumpModifierReported = false
@@ -70,6 +76,26 @@ public final class T3KeyboardCommandsView: ExpoView {
           title: "Go to Thread \(index)"
         )
       }
+    }
+    for binding in composerBindings {
+      guard let name = binding["command"], let input = binding["key"],
+            enabledCommands.contains(name), name == "composer.fanOut" || name == "composer.depth"
+      else { continue }
+      var flags: UIKeyModifierFlags = []
+      for modifier in (binding["modifiers"] ?? "").split(separator: "+") {
+        switch modifier {
+        case "command": flags.insert(.command)
+        case "shift": flags.insert(.shift)
+        case "control": flags.insert(.control)
+        case "option": flags.insert(.alternate)
+        default: continue
+        }
+      }
+      guard !commands.contains(where: { $0.input == input && $0.modifierFlags == flags }) else { continue }
+      let fanOut = name == "composer.fanOut"
+      commands.append(command(input, modifiers: flags,
+        action: fanOut ? #selector(openFanOut) : #selector(openDepth),
+        title: fanOut ? "Fan-out" : "Depth"))
     }
     return commands
   }
@@ -164,6 +190,8 @@ public final class T3KeyboardCommandsView: ExpoView {
   @objc private func openReview() { emit("review") }
   @objc private func copyThreadReference() { emit("copyThreadReference") }
   @objc private func handleToggleSidebar() { emit("toggleSidebar") }
+  @objc private func openFanOut() { emit("composer.fanOut") }
+  @objc private func openDepth() { emit("composer.depth") }
   @objc private func cycleHost() { emit("cycleHost") }
 
   private func jumpModifierChanged(_ held: Bool) {

@@ -390,6 +390,7 @@ export async function rewindToMessage(input: {
           : restoredPrompt;
     store.setPrompt(draftTarget, nextPrompt);
     if (fanOutLineup) store.setFanOutLineup(draftTarget, fanOutLineup);
+    if (message.context?.depth) store.setDepth(draftTarget, message.context.depth);
     // The restored prompt already carries the chips; these add only their records.
     store.addThreadContexts(draftTarget, mentions.threadContexts, { appendReference: false });
     store.addEnvironmentContexts(draftTarget, mentions.environmentContexts, {
@@ -456,6 +457,7 @@ export function restoreComposerDraft(
   );
   store.setReplyTo(draftTarget, current?.replyTo ?? snapshot.replyTo);
   store.setFanOutLineup(draftTarget, pendingFanOutLineup(current) ?? snapshot.fanOutLineup ?? null);
+  store.setDepth(draftTarget, current?.depth ?? snapshot.editedDepth ?? null);
   store.addImages(draftTarget, images);
   store.addFiles(draftTarget, snapshot.files);
   store.setTerminalContexts(

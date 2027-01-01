@@ -5,7 +5,13 @@ import type {
   ComposerContextRecord,
   FanOutContextRecord,
 } from "@456code/contracts/composerContext";
-import type { FanOutAggression, FanOutLineup, FanOutModelSet } from "@456code/contracts/fanOut";
+import type {
+  DepthPolicy,
+  DepthSelection,
+  FanOutAggression,
+  FanOutLineup,
+  FanOutModelSet,
+} from "@456code/contracts/fanOut";
 import type { ModelSelection } from "@456code/contracts/modelSelection";
 import { isProviderAvailable, type ServerProvider } from "@456code/contracts/server";
 import {
@@ -19,36 +25,36 @@ import { exhaustedUsageWindow } from "./usageLimits.ts";
 interface FanOutLevel {
   /** Units running at once; the rest wait, where their model can still change. */
   readonly concurrency: number;
-  /** Which finished work gets a cross-check, and how it is grouped. `batched` is fives as they finish. */
-  readonly checks: "risky" | "batched" | "each" | "each-and-together";
-  /** What the lead is told about splitting and covering the job. */
+  /** The lead may add the next independent unit unasked while others still work. */
+  readonly addsUnasked: boolean;
+  /** What the lead is told about splitting the job. */
   readonly guidance: string;
 }
 
 export const FAN_OUT_LEVELS: Record<FanOutAggression, FanOutLevel> = {
   light: {
     concurrency: 4,
-    checks: "risky",
+    addsUnasked: false,
     guidance:
-      "Light: cover the main parts and the obvious problems. A few big units, one pass. Mark only units where a mistake is costly as risky. Add units later only if the user asks.",
+      "Light: a few big units. Add units later only for steps the job still has, or if the user asks.",
   },
   normal: {
     concurrency: 8,
-    checks: "batched",
+    addsUnasked: false,
     guidance:
-      "Normal: cover every part of the job, on each surface it names or clearly includes. One unit per real chunk of work, one pass, then fixes. Add units later only if the user asks.",
+      "Normal: one unit per real chunk of work. Add units later only for steps the job still has, or if the user asks.",
   },
   aggressive: {
     concurrency: 16,
-    checks: "each",
+    addsUnasked: true,
     guidance:
-      "Aggressive: go wide inside the job. Also cover the code behind it, edge cases and the same problem in its neighbors. Small, specific units. As units finish, add the next independent piece and anything thin or missed, without waiting for the rest.",
+      "Aggressive: small, specific units. As units finish, add the next independent piece of the job without waiting for the rest.",
   },
   max: {
     concurrency: 24,
-    checks: "each-and-together",
+    addsUnasked: true,
     guidance:
-      "Max: cover every angle of the job, such as speed, accessibility, sync and old data. Smallest useful units. A lane can help on a really hard one; most need none. As units finish, add the next independent piece without waiting for the rest, and keep adding passes until one finds nothing new.",
+      "Max: the smallest units that still stand alone. As units finish, add the next independent piece of the job without waiting for the rest.",
   },
 };
 
@@ -198,6 +204,16 @@ export function isFanOutContextRecord(
   return record?.kind === "fanout" && "lineup" in record;
 }
 
+/** Which finished units get a cross-check. Lineups from before the choice batch them. */
+export const fanOutCrossCheck = ({ crossCheck }: Pick<FanOutLineup, "crossCheck">) =>
+  crossCheck.enabled ? (crossCheck.mode ?? "batched") : "off";
+
+const CROSS_CHECKS = {
+  risky: "Cross-check, risky units only",
+  batched: "Cross-check, in batches",
+  each: "Cross-check, every unit",
+} as const;
+
 const rankedNames = (models: readonly ModelSelection[]) =>
   models.map((selection) => selection.model).join(", then ") || "none";
 
@@ -214,12 +230,13 @@ function describeWorkers(lineup: FanOutLineup): string {
 /** What the lineup means for a run, in words a lead can act on. */
 export function describeFanOutLineup(lineup: FanOutLineup): string {
   const backups = backupFanOutModels(lineup);
+  const crossCheck = fanOutCrossCheck(lineup);
   return [
     describeWorkers(lineup),
     ...(backups.length === 0 ? [] : [`Backups when out of usage: ${rankedNames(backups)}.`]),
-    lineup.crossCheck.enabled
-      ? `Cross-check: ${rankedNames(lineup.crossCheck.models)}.`
-      : "Cross-check: off.",
+    crossCheck === "off"
+      ? "Cross-check: off."
+      : `${CROSS_CHECKS[crossCheck]}: ${rankedNames(lineup.crossCheck.models)}.`,
     lineup.finalReview.enabled
       ? `Final review: ${rankedNames(lineup.finalReview.models)}.`
       : "Final review: off.",
@@ -227,9 +244,10 @@ export function describeFanOutLineup(lineup: FanOutLineup): string {
 }
 
 const LEVEL_RULE =
-  "The level sets how much ground to cover inside the job. It never widens the job: report related problems outside it and leave them alone. For fixes and builds, cover more of what the change could affect, not more changes. Use as many units as the job needs.";
+  "The level sets only how finely to split and how many units run at once. It never widens the job or adds review or test passes: report related problems outside it and leave them alone. Use as many units as the job needs.";
 const UNIT_RULE =
-  "Each unit owns disjoint files and gets a self-contained brief: goal, exact paths, limits, how to verify, what to return. Workers never commit, push or start other agents. If the user asked for commits, branches or PRs, you make them after their OK. Keep coupled work in one unit.";
+  "Each unit owns disjoint files and gets a self-contained brief: goal, exact paths, limits, what to return. 456code tells it which checks it may run, so name tests only if the user asked for them. Workers never commit, push or start other agents. If the user asked for commits, branches or PRs, you make them after their OK. Give shared integration points to the lead or one designated owner. Start independent features together.";
+const RISKY_RULE = "Mark units where a mistake is costly as `risky`: only those get a cross-check.";
 const MODEL_RULE =
   'Leave `model` out: 456code deals the units to the workers, moves one on when its model runs out of usage, and starts the reviews. Only when the user ties some of the work to a worker, as in "Opus on the UI", keep that work in its own units and set their `model`. If they want work done by a model that is not a worker in the lineup, ask them before you start anything.';
 const LANE_RULE =
@@ -243,6 +261,8 @@ const PLAN_RULE =
   "While Plan is on, units only read, so fan out the research for the plan, not the build. If the user asked for the build to be fanned out, end the plan with its build units and the files each owns.";
 const APPROVED_RULE =
   "The user approved this plan, its split and these models by sending it. If the plan lists build units, use those; otherwise split it yourself. State the split in one line per unit and start at once, without `hold`.";
+const JOB_RULE =
+  "A wave of units that settles is not the end of the job. An approved plan ends once all its steps are integrated; open-ended work ends when the user says so. Until then, fan out the steps that are left with mode 'add' and defer the final review and the tests. Each comes once, for the whole job: integrate, final review, fixes, then the tests the user's depth settings ask for.";
 const REPORT_RULE =
   "If the user asked for changes, fix what is real. If they asked for an audit, review or ideas, report it and change nothing until they say so.";
 
@@ -250,15 +270,17 @@ const REPORT_RULE =
  * The same rules for a run asked for in plain words, whose lead never got `fanOutRequest`. It
  * reads them after launching, too late to do a one-unit job itself.
  */
-export const fanOutRules = (aggression: FanOutAggression): string =>
+export const fanOutRules = (lineup: FanOutLineup): string =>
   [
-    FAN_OUT_LEVELS[aggression].guidance,
+    FAN_OUT_LEVELS[lineup.aggression].guidance,
     LEVEL_RULE,
     UNIT_RULE,
+    ...(fanOutCrossCheck(lineup) === "risky" ? [RISKY_RULE] : []),
     MODEL_RULE,
     LANE_RULE,
     WORKTREE_RULE,
     HOLD_RULE,
+    JOB_RULE,
     REPORT_RULE,
   ].join(" ");
 
@@ -272,10 +294,88 @@ export function fanOutRequest(record: FanOutContextRecord, note: string): string
     FAN_OUT_LEVELS[lineup.aggression].guidance,
     LEVEL_RULE,
     `The user's lineup: ${describeFanOutLineup(lineup)} ${MODEL_RULE} ${LANE_RULE} Do not launch reviewers yourself or use other agent tools for this.`,
-    `${UNIT_RULE} ${ONE_UNIT_RULE} ${WORKTREE_RULE}`,
+    [
+      UNIT_RULE,
+      ...(fanOutCrossCheck(lineup) === "risky" ? [RISKY_RULE] : []),
+      ONE_UNIT_RULE,
+      WORKTREE_RULE,
+    ].join(" "),
     approved ? APPROVED_RULE : `State the split in one line per unit, then start. ${HOLD_RULE}`,
     ...(approved ? [] : [PLAN_RULE]),
+    JOB_RULE,
     REPORT_RULE,
-    "Follow the tool's next instruction. While units run, end your turn. Never poll. Do not trust reports: check the diffs and each finding yourself, run the project's checks once at the end, and report results per unit with anything that failed, was refused or went unchecked.",
+    "Follow the tool's next instruction. While units run, end your turn. Never poll. Do not trust reports: check the diffs and each finding yourself, and report results per unit with anything that failed, was refused or went unchecked.",
+  ].join("\n\n");
+}
+
+const STATIC_CHECKS = "formatting, lint and type checks scoped to what changed";
+
+const INVESTIGATION: Record<DepthPolicy["investigation"], string> = {
+  quick: "Investigation, quick: read only what the task directly touches.",
+  normal: "Investigation, normal: read the code involved and what depends on it.",
+  thorough:
+    "Investigation, thorough: also trace callers, edge cases and every surface the task affects before you decide. This never widens the task.",
+};
+
+const TESTING: Record<DepthPolicy["testing"], string> = {
+  none: `Testing, none: run only ${STATIC_CHECKS}. No tests, builds or runtime checks. Say the work is untested.`,
+  targeted: "Testing, targeted: check only what the changes affect.",
+  thorough:
+    "Testing, thorough: check what the changes affect, its neighbors and its failure paths.",
+};
+
+const TIMING: Record<DepthPolicy["timing"], string> = {
+  "as-needed":
+    "Timing, as needed: a narrow test is fine mid-work when its answer changes what you do next. Leave the rest until the whole job is done.",
+  end: `Timing, at the end: until the whole job is done, run only ${STATIC_CHECKS}. Defer tests, builds and runtime checks.`,
+  "before-push": `Timing, before push: run only ${STATIC_CHECKS}, even once the job is done. Defer tests, builds and runtime checks until the user authorizes a push or PR. Surface any early push conflict. This never authorizes publication.`,
+};
+
+const DEPTH_LIMITS =
+  "These settings never authorize writing tests, whole suites, paid evals, browsers, devices or publishing, and never skip a check the project or a hook requires. What the user says in words wins.";
+
+export const investigationGuidance = (policy: DepthPolicy): string =>
+  INVESTIGATION[policy.investigation];
+
+/** How a fan-out unit looks into its task and what it may run, since it never sees the setting. */
+export const unitDepthGuidance = (policy: DepthPolicy): string =>
+  [
+    investigationGuidance(policy),
+    `The lead coordinates testing (${policy.testing}, ${policy.timing}).`,
+    policy.testing !== "none" && policy.timing === "as-needed"
+      ? `Run ${STATIC_CHECKS}, and a narrow test when its answer changes what you do next. No whole suites or builds.`
+      : `Run only ${STATIC_CHECKS}. No tests, builds or runtime checks.`,
+    "Honor mandatory repository checks. Write tests only if the user requested or approved them. Report affected surfaces, risks and suggested checks to the lead.",
+  ].join(" ");
+
+function jobGuidance({ policy, outsideJob }: DepthSelection): string {
+  const verify =
+    policy.testing === "none"
+      ? "Once the whole job is done, call 'finish'."
+      : `${policy.timing === "before-push" ? "Once integrated and the user authorizes a push or PR" : "Once the whole job is done"}, call 'begin' with the \`checks\` you will run${policy.timing === "before-push" ? " and pushAuthorized:true" : ""}, run them only on a new claim, then report 'pass' or 'fail' with its \`attemptId\` and a \`summary\`. After a fail, fix what is real, then begin again.`;
+  return [
+    `When you implement or verify something, track it with the work_job tool; skip it for chat, questions, planning and read-only work. Call 'status' first and use the job it returns.`,
+    ...(policy.testing === "none"
+      ? []
+      : [
+          "Call 'defer' with every check still owed when that list changes. Use the project's passing-result cache when it covers the same inputs, including uncommitted changes.",
+        ]),
+    "An approved plan is done once all its steps are integrated. Open-ended work is done when the user says so. A finished step, turn or fan-out is not the end.",
+    verify,
+    "If the user asks to test now, at the next safe pause begin with `checkpoint: true` and carry on with the job after. If they drop the job, call 'stop'.",
+    ...(outsideJob === true
+      ? [
+          "The user sent this message as separate work: leave the thread's other job and the checks it owes alone.",
+        ]
+      : []),
+  ].join(" ");
+}
+
+/** The user's depth settings for one message, in words its agent can act on. */
+export function depthGuidance(selection: DepthSelection): string {
+  const { policy } = selection;
+  return [
+    `The user's depth settings. ${investigationGuidance(policy)} ${TESTING[policy.testing]}${policy.testing === "none" ? "" : ` ${TIMING[policy.timing]}`} ${DEPTH_LIMITS}`,
+    jobGuidance(selection),
   ].join("\n\n");
 }

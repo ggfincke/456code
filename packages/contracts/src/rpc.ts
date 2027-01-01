@@ -174,6 +174,7 @@ import {
   FanOutSubscribeInput,
   FanOutThreadState,
   FanOutUpdateInput,
+  WorkJobView,
 } from "./fanOut.ts";
 import {
   GitActionProgressEvent,
@@ -726,6 +727,7 @@ export const WS_METHODS = {
   subscribeFanOut: "subscribeFanOut",
   subscribeFanOutModels: "subscribeFanOutModels",
   fanOutUpdate: "fanOut.update",
+  workJobTestNow: "workJob.testNow",
   subscribeTerminalMetadata: "subscribeTerminalMetadata",
   subscribePreviewEvents: "subscribePreviewEvents",
   subscribeHtmlPreviewTheme: "subscribeHtmlPreviewTheme",
@@ -1982,6 +1984,12 @@ const WsFanOutUpdateRpc = Rpc.make(WS_METHODS.fanOutUpdate, {
   error: Schema.Union([FanOutError, EnvironmentAuthorizationError]),
 });
 
+const WsWorkJobTestNowRpc = Rpc.make(WS_METHODS.workJobTestNow, {
+  payload: Schema.Struct({ threadId: ThreadId, jobId: TrimmedNonEmptyString }),
+  success: WorkJobView,
+  error: Schema.Union([FanOutError, EnvironmentAuthorizationError]),
+});
+
 const WsGitRunStackedActionRpc = Rpc.make(WS_METHODS.gitRunStackedAction, {
   payload: GitRunStackedActionInput,
   success: GitActionProgressEvent,
@@ -2711,6 +2719,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsSubscribeFanOutRpc,
   WsSubscribeFanOutModelsRpc,
   WsFanOutUpdateRpc,
+  WsWorkJobTestNowRpc,
   WsVcsPullRpc,
   WsVcsRefreshStatusRpc,
   WsGitRunStackedActionRpc,

@@ -8,6 +8,7 @@ import {
   canStartFanOut,
   canStopFanOut,
   fanOutApproval,
+  fanOutCounts,
   fanOutLaneLabel,
   fanOutLaneModels,
   fanOutModelCounts,
@@ -50,7 +51,7 @@ import { cn } from "../lib/cn";
 import type { ModelOption } from "../lib/modelOptions";
 import { useEnvironmentServerConfig, useQuietThreadShellSelector } from "../state/entities";
 import { fanOutModelMenu, fanOutModelOptions, fanOutModelView } from "./fanOutModels";
-import { canShareFanOut } from "./fanOutSend";
+import { canSetDepth, canShareFanOut } from "./fanOutSend";
 import { FanOutSplitControl } from "./FanOutSplitControl";
 import {
   useFanOutApprovals,
@@ -298,7 +299,13 @@ function FanOutRunContent(props: FanOutRunCardProps & { readonly run: FanOutRunV
   // approved units go on while others wait, so the card then says both
   const underway = waiting < count - stopped;
   const startLabel = fanOutStartLabel(run, planOn, m);
-  const status = [startLabel, startLabel === null || underway ? progress.join(", ") : ""]
+  const finishes = canSetDepth(config);
+  const finishing = run.finishing === true && canStopFanOut(run);
+  const status = [
+    startLabel,
+    finishing ? gt`Finishing current work` : null,
+    startLabel === null || underway ? progress.join(", ") : "",
+  ]
     .filter(Boolean)
     .join(" · ");
   const foldable = props.onToggleExpanded !== undefined && count > FOLDED_UNITS;
@@ -316,7 +323,7 @@ function FanOutRunContent(props: FanOutRunCardProps & { readonly run: FanOutRunV
   const splitModels = fanOutSplitModels(run, source);
   const splittable = editsLanes ? fanOutSplittable(run, splitModels) : 0;
   const laneModelsFor = (unit: FanOutUnitView) =>
-    editsLanes ? fanOutLaneModels(run, unit, source) : [];
+    editsLanes && run.finishing !== true ? fanOutLaneModels(run, unit, source) : [];
   // read from every unit, so folding never moves the statuses sideways
   const laneColumn =
     editsLanes &&
@@ -327,10 +334,19 @@ function FanOutRunContent(props: FanOutRunCardProps & { readonly run: FanOutRunV
       <View className="min-h-[60px] flex-row flex-wrap items-center gap-x-2 gap-y-1 py-2 pl-4 pr-2">
         <View className="min-w-[140px] flex-1 gap-0.5">
           <Text accessibilityRole="header" className="font-t3-bold text-base text-foreground">
-            {fanOutRunTitle(run, m)}
+            {finishes ? <RunCounts run={run} /> : fanOutRunTitle(run, m)}
           </Text>
           <Text className="text-xs tabular-nums text-foreground-muted">{status}</Text>
         </View>
+        {allowed && finishes && !finishing && canStopFanOut(run) && run.status !== "stopped" ? (
+          <Button
+            label={gt`Finish current work`}
+            accessibilityHint={gt`Units that started go on, and no new ones are added`}
+            tone="text"
+            disabled={busy}
+            onPress={() => void act({ type: "finish" })}
+          />
+        ) : null}
         {allowed && canStopFanOut(run) ? (
           <Button label={gt`Stop all`} tone="text" disabled={busy} onPress={stop} />
         ) : null}
@@ -397,6 +413,37 @@ function FanOutRunContent(props: FanOutRunCardProps & { readonly run: FanOutRunV
       ) : null}
     </View>
   );
+}
+
+function RunCounts({ run }: { readonly run: FanOutRunView }) {
+  const gt = useGT();
+  const { workers, reviews, lanes, retries } = fanOutCounts(run);
+  return [
+    gt`${plural(
+      { count: workers },
+      { one: part`${{ count: workers }} worker`, other: part`${{ count: workers }} workers` },
+    )}`,
+    reviews > 0
+      ? gt`${plural(
+          { count: reviews },
+          { one: part`${{ count: reviews }} review`, other: part`${{ count: reviews }} reviews` },
+        )}`
+      : null,
+    lanes > 0
+      ? gt`${plural(
+          { count: lanes },
+          { one: part`${{ count: lanes }} lane`, other: part`${{ count: lanes }} lanes` },
+        )}`
+      : null,
+    retries > 0
+      ? gt`${plural(
+          { count: retries },
+          { one: part`${{ count: retries }} retry`, other: part`${{ count: retries }} retries` },
+        )}`
+      : null,
+  ]
+    .filter((entry) => entry !== null)
+    .join(" · ");
 }
 
 function dotClassName(unit: FanOutUnitView): string {

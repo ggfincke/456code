@@ -95,6 +95,10 @@
       "value": false,
       "locked": true
     },
+    "depthPolicy": {
+      "value": { "investigation": "normal", "testing": "targeted", "timing": "end" },
+      "locked": true
+    },
     "deviceHosts": {
       "value": [
         {

@@ -1,4 +1,4 @@
-import { FanOutLineup } from "@456code/contracts/fanOut";
+import { DepthPolicy, FanOutLineup } from "@456code/contracts/fanOut";
 import {
   BackgroundActivityProfile,
   BackgroundActivityProfileSelection,
@@ -33,6 +33,8 @@ const PreferenceFields = {
   enableProviderUpdateChecks: ServerSettings.fields.enableProviderUpdateChecks,
   /** Absent from older servers. */
   fanOutLineup: Schema.optionalKey(FanOutLineup),
+  /** Absent from older servers. */
+  depthPolicy: Schema.optionalKey(DepthPolicy),
   backgroundActivity: Schema.Struct({ profile: BackgroundActivityProfileSelection }),
   sourceControlWritingStyle: Schema.Struct({
     mode: Schema.String,

@@ -18,7 +18,8 @@ import {
 } from "@456code/provider-core/server/subagentProjection";
 import {
   dealFanOutWorker,
-  FAN_OUT_LEVELS,
+  FAN_OUT_GROWTH_LIMIT,
+  fanOutCrossCheck,
   type FanOutModelSource,
   nextFanOutModel,
   sameFanOutModel,
@@ -32,6 +33,9 @@ import type { FanOutRun, FanOutUnit } from "../persistence/FanOutRuns.ts";
 const STORED_REPORT_MAX = 8_000;
 const ERROR_MAX = 300;
 const BATCHED_CHECK_UNITS = 5;
+/** Room for the job's other runs in a final review, beside its brief and its own run's units. */
+const OTHER_WORK_MAX = 25_000;
+const OTHER_WORK_TEXT_MAX = 4_000;
 // Coral only words a hosted model's 429. Its ordinary threads show that as the error it is; here
 // the next model can take over.
 const CORAL_LIMIT = /\b(?:Anthropic|OpenAI|Google) rate limit\b.*\(429\)/u;
@@ -153,9 +157,58 @@ export const isUnstopped = (unit: FanOutUnit) =>
 /** Waits for the user's OK, so the lead or the user can still replace or drop it. */
 export const isHeldBack = (unit: FanOutUnit) => unit.awaitsOk && neverLaunched(unit);
 
-/** What growth is measured in. A unit that declined did nothing, so its replacement is not growth. */
-export const countedUnits = (run: FanOutRun) =>
-  workUnits(run).filter((unit) => unit.status !== "refused");
+/** Approved and ready, so it starts as soon as its job has a free slot. */
+export const isStartable = (run: FanOutRun, unit: FanOutUnit) =>
+  run.status !== "stopped" && unit.status === "waiting" && !unit.awaitsOk;
+
+/** Distinct work first, then other takes on it, then reviews of what finished. */
+export const launchRank = (unit: FanOutUnit) => (unit.kind !== "work" ? 2 : isLane(unit) ? 1 : 0);
+
+/** The same id and brief in a later run is the same work again, not more of it. */
+const workKey = ({ id, task }: Pick<FanOutUnit, "id" | "task">) => JSON.stringify([id, task]);
+
+/**
+ * How much distinct work a job's runs hold, with what is being `added`. Units that declined did
+ * nothing, so their replacements are not growth, and neither is work nobody approved or started.
+ */
+export const countedWork = (
+  runs: ReadonlyArray<FanOutRun>,
+  added: ReadonlyArray<Pick<FanOutUnit, "id" | "task">> = [],
+): number =>
+  new Set(
+    [
+      ...runs
+        .flatMap(workUnits)
+        .filter(
+          (unit) =>
+            unit.status !== "refused" &&
+            !isHeldBack(unit) &&
+            !(unit.status === "cancelled" && neverLaunched(unit)),
+        ),
+      ...added,
+    ].map(workKey),
+  ).size;
+
+/**
+ * The size growth is measured against, or null before the job launched anything. It only moves
+ * when the user presses Start. Older runs kept it as `launchedUnits`.
+ */
+const growthBase = (runs: ReadonlyArray<FanOutRun>): number | null => {
+  const bases = runs.flatMap(
+    (run) => run.growthBase ?? (run.jobId === undefined ? run.launchedUnits : []),
+  );
+  return bases.length === 0 ? null : Math.max(...bases);
+};
+export const hasLaunched = (runs: ReadonlyArray<FanOutRun>) => growthBase(runs) !== null;
+
+/** Whether `added` takes a job past double what the user first got or last approved. */
+export const outgrows = (
+  runs: ReadonlyArray<FanOutRun>,
+  added: ReadonlyArray<Pick<FanOutUnit, "id" | "task">>,
+): boolean => {
+  const base = growthBase(runs);
+  return base !== null && countedWork(runs, added) > base * FAN_OUT_GROWTH_LIMIT;
+};
 
 /** Changes the project, so it cannot run while Plan is on. Reviews and lanes only read. */
 export const isBuildUnit = (run: FanOutRun, unit: FanOutUnit) =>
@@ -209,14 +262,20 @@ const modelsUsed = (unit: FanOutUnit): ReadonlyArray<ModelSelection> => [
 ];
 
 /** For a review, the models that did the work it covers. */
-const coveredModels = (run: FanOutRun, unit: FanOutUnit): ReadonlyArray<ModelSelection> =>
+const coveredModels = (run: FanOutRun, unit: FanOutUnit): ReadonlyArray<string> =>
   unit.kind === "work"
     ? []
-    : run.units.filter((other) => unit.covers.includes(other.id)).flatMap(modelsUsed);
+    : [
+        ...run.units
+          .filter((other) => unit.covers.includes(other.id))
+          .flatMap(modelsUsed)
+          .map(({ model }) => model),
+        ...(unit.otherWorkModels ?? []),
+      ];
 
 /** Whether a review on this model would share it with the work. Always false for work. */
 export const sharesWorkModel = (run: FanOutRun, unit: FanOutUnit, selection: ModelSelection) =>
-  coveredModels(run, unit).some((worker) => worker.model === selection.model);
+  coveredModels(run, unit).includes(selection.model);
 
 /**
  * What the user can still send a refused or failed unit to: a model it never had, one that only
@@ -465,6 +524,7 @@ export function handedOn(
     rejections: 0,
     childStop: "none",
     checkPlanned: false,
+    finalPlanned: false,
     taskId: null,
     childThreadId: null,
     link: null,
@@ -534,19 +594,28 @@ export const newLane = (
   });
 
 /** Adds one review of the given work, first in its ranking for now; its launch picks for real. */
-export function withReview(
+function withReview(
   run: FanOutRun,
   review: Pick<FanOutUnit, "kind" | "title"> & {
     readonly id: string;
     readonly covered: ReadonlyArray<FanOutUnit>;
     readonly task?: string;
+    /** Work from the job's other runs, whose briefs and reports `task` already holds. */
+    readonly otherWork?: ReadonlyArray<OtherWork>;
   },
 ): FanOutRun {
-  const used = new Set(review.covered.flatMap(modelsUsed).map((worker) => worker.model));
+  const { otherWork = [] } = review;
+  const otherWorkModels = [
+    ...new Set(otherWork.flatMap(({ unit }) => modelsUsed(unit)).map(({ model }) => model)),
+  ];
+  const used = new Set([
+    ...review.covered.flatMap(modelsUsed).map((worker) => worker.model),
+    ...otherWorkModels,
+  ]);
   const ranked = rankedModels(run.lineup, review.kind);
-  const selection = ranked[0] ?? review.covered[0]?.selection;
+  const selection = ranked[0] ?? (review.covered[0] ?? otherWork[0]?.unit)?.selection;
   if (selection === undefined) return run;
-  const covers = review.covered.map((unit) => unit.id);
+  const covers = [...review.covered.map((unit) => unit.id), ...otherWork.map(({ id }) => id)];
   return {
     ...run,
     units: [
@@ -559,9 +628,108 @@ export function withReview(
         sameModel: used.has(selection.model),
         covers,
         task: review.task ?? "",
+        ...(otherWorkModels.length === 0 ? {} : { otherWorkModels }),
       }),
     ],
   };
+}
+
+interface OtherWork {
+  /** Unique in the job: unit ids repeat across its runs. */
+  readonly id: string;
+  readonly unit: FanOutUnit;
+}
+
+const finishedWork = (run: FanOutRun) =>
+  workUnits(run).filter((unit) => unit.status === "completed");
+
+function otherWorkText(otherWork: ReadonlyArray<OtherWork>): string {
+  const perText = Math.min(
+    OTHER_WORK_TEXT_MAX,
+    Math.floor(OTHER_WORK_MAX / Math.max(otherWork.length * 2, 1)),
+  );
+  return clip(
+    otherWork
+      .map(({ id, unit }) => {
+        const place =
+          unit.worktreePath === null ? "" : `\nIt worked in its own worktree: ${unit.worktreePath}`;
+        return `## ${clip(unit.title, 120)} (${id})${place}\n\nBrief:\n${clip(unit.task, perText)}\n\nReport:\n${clip(unit.report ?? "(none)", perText)}`;
+      })
+      .join("\n\n"),
+    OTHER_WORK_MAX + 10_000,
+  );
+}
+
+/** Whether the job already got its one final review, on this run or another. */
+export const hasFinalReview = (run: FanOutRun): boolean =>
+  run.finalReviewed === true || run.units.some((unit) => unit.kind === "final");
+
+/** Whether finished work is still owed the job's final review. Work added after it gets none. */
+export const awaitsFinalReview = (run: FanOutRun): boolean =>
+  !hasFinalReview(run) && finishedWork(run).length > 0;
+
+/** Adds one final review of everything the job finished, on this run and its `others`. */
+export function withFinalReview(
+  run: FanOutRun,
+  others: ReadonlyArray<FanOutRun>,
+  brief: string,
+): FanOutRun {
+  const otherWork = others.flatMap((other) =>
+    finishedWork(other).map((unit) => ({ id: `${other.requestId}/${unit.id}`, unit })),
+  );
+  return withReview(run, {
+    kind: "final",
+    id: "final",
+    title: "Final review",
+    covered: finishedWork(run),
+    task:
+      otherWork.length === 0
+        ? brief
+        : `${brief}\n\nOther fan-outs did parts of this same job. Review their work too, and how it all fits together:\n\n${otherWorkText(otherWork)}`,
+    otherWork,
+  });
+}
+
+/** Marks a run, and its finished work, as covered by the final review on another run of the job. */
+export const withFinalPlanned = (run: FanOutRun): FanOutRun => {
+  const finished = finishedWork(run);
+  return {
+    ...run,
+    finalReviewed: true,
+    units: run.units.map((unit) =>
+      finished.includes(unit) ? { ...unit, finalPlanned: true } : unit,
+    ),
+  };
+};
+
+/**
+ * The run with only its accepted units left to do. What still waited for the user's OK goes, and
+ * a run that had nothing else ends, as it does when the user discards it.
+ */
+export function withFinish(run: FanOutRun): FanOutRun {
+  if (run.units.length > 0 && run.units.every(isHeldBack)) {
+    return {
+      ...run,
+      finishing: true,
+      status: "settled",
+      hold: null,
+      pausedByPlan: false,
+      units: run.units.map((unit) => ({
+        ...unit,
+        status: "cancelled",
+        awaitsOk: false,
+        childStop: "done",
+        error: "Not started.",
+      })),
+    };
+  }
+  return withStatus({
+    ...run,
+    finishing: true,
+    units: run.units
+      .filter((unit) => !isHeldBack(unit))
+      .map((unit) => ({ ...unit, awaitsOk: false })),
+  });
 }
 
 const chunksOf = <A>(items: ReadonlyArray<A>, size: number): ReadonlyArray<ReadonlyArray<A>> =>
@@ -572,10 +740,10 @@ const chunksOf = <A>(items: ReadonlyArray<A>, size: number): ReadonlyArray<Reado
 const modelKey = (unit: FanOutUnit) =>
   [...new Set(modelsUsed(unit).map(({ model }) => model))].sort().join("\n");
 
-/** Adds the checks the run's level owes for work that finished since the last plan. */
+/** Adds the checks the lineup owes for work that finished since the last plan. */
 export function withPlannedChecks(run: FanOutRun): FanOutRun {
-  if (!run.lineup.crossCheck.enabled) return run;
-  const { checks } = FAN_OUT_LEVELS[run.lineup.aggression];
+  const checks = fanOutCrossCheck(run.lineup);
+  if (checks === "off") return run;
   const work = workUnits(run);
   // Units still waiting for an OK may never run, so finished work does not wait for them.
   const allSettled = !work.some((unit) => isUnsettled(unit) && !isHeldBack(unit));
@@ -608,32 +776,6 @@ export function withPlannedChecks(run: FanOutRun): FanOutRun {
   return next;
 }
 
-/** On Max, one check of how the finished units fit together, again after each added pass. */
-export function withTogetherCheck(run: FanOutRun): FanOutRun {
-  if (
-    !run.lineup.crossCheck.enabled ||
-    FAN_OUT_LEVELS[run.lineup.aggression].checks !== "each-and-together"
-  )
-    return run;
-  const work = workUnits(run);
-  const covered = work.filter((unit) => unit.status === "completed");
-  if (covered.length < 2 || work.some(isUnsettled)) return run;
-  const planned = run.units.some(
-    (unit) =>
-      unit.kind === "check" &&
-      unit.id.startsWith("check:together") &&
-      covered.every((other) => unit.covers.includes(other.id)),
-  );
-  return planned
-    ? run
-    : withReview(run, {
-        kind: "check",
-        id: "check:together",
-        title: "Check: how it fits together",
-        covered,
-      });
-}
-
 const unitView = (run: FanOutRun, unit: FanOutUnit): FanOutUnitView => ({
   id: unit.id,
   kind: unit.kind,
@@ -660,6 +802,9 @@ const unitView = (run: FanOutRun, unit: FanOutUnit): FanOutUnitView => ({
 /** What clients see of a run: no briefs and no reports. */
 export const runView = (run: FanOutRun): FanOutRunView => ({
   requestId: run.requestId,
+  ...(run.jobId === undefined ? {} : { jobId: run.jobId }),
+  ...(run.finishing === true ? { finishing: true } : {}),
+  ...(run.depth === undefined ? {} : { depth: run.depth }),
   messageId: run.messageId,
   status: run.status,
   hold: run.hold,

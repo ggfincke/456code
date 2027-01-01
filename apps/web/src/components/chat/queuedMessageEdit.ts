@@ -10,7 +10,7 @@ import type {
   OrchestrationMessageContext,
   ResponseContextRecord,
 } from "@456code/contracts/composerContext";
-import type { FanOutLineup } from "@456code/contracts/fanOut";
+import type { DepthSelection, FanOutLineup } from "@456code/contracts/fanOut";
 import type { ModelSelection } from "@456code/contracts/modelSelection";
 import { resolveQueuedEditExit } from "@456code/client-runtime/queued-run-edit";
 
@@ -106,6 +106,7 @@ export function recoverQueuedMessageEdit(input: {
   readonly originalModelSelection?: ModelSelection;
   readonly originalReplyTo: ResponseContextRecord | null;
   readonly originalFanOutLineup?: FanOutLineup | null;
+  readonly originalDepth?: DepthSelection | null;
   readonly removedExistingAttachment?: boolean;
   readonly existingAttachmentContextIds?: ReadonlyArray<string>;
 }): "kept" | "discarded" | "clean" {
@@ -134,6 +135,7 @@ export function recoverQueuedMessageEdit(input: {
       input.removedExistingAttachment === true ||
       !Equal.equals(draft?.replyTo ?? null, input.originalReplyTo) ||
       !Equal.equals(draft?.fanOutLineup ?? null, input.originalFanOutLineup ?? null) ||
+      !Equal.equals(draft?.depth ?? null, input.originalDepth ?? null) ||
       editPreparingImages > 0 ||
       (draft !== null &&
         (draft.prompt !== input.originalText || draft.images.length > 0 || draft.files.length > 0)),

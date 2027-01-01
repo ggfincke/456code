@@ -5,8 +5,10 @@ import type {
   OrchestrationMessageContext,
 } from "@456code/contracts/composerContext";
 import {
+  type DepthPolicy,
   FAN_OUT_RANKED_LIMIT,
   type FanOutAggression,
+  type FanOutCrossCheckMode,
   type FanOutHoldReason,
   type FanOutLineup,
   type FanOutModelSet,
@@ -422,6 +424,8 @@ export function fanOutModelCounts(
 export const canSendFanOutUnitOn = (run: FanOutRunView, unit: FanOutUnitView) =>
   run.status !== "stopped" &&
   (unit.status === "out_of_usage" ||
+    (run.jobId !== undefined &&
+      (unit.status === "unchecked" || (unit.status === "cancelled" && unit.kind === "final"))) ||
     ((unit.status === "refused" || unit.status === "failed") &&
       rankedFor(run, unit).some(
         (model) =>
@@ -447,13 +451,92 @@ export function fanOutAggressionLabel(level: FanOutAggression, resolve: M): stri
 export function fanOutAggressionHint(level: FanOutAggression, resolve: M): string {
   switch (level) {
     case "light":
-      return resolve(msg("The main parts, in a few big units"));
+      return resolve(msg("A few big units"));
     case "normal":
-      return resolve(msg("Every part of the job, one pass"));
+      return resolve(msg("One unit per real piece of work"));
     case "aggressive":
-      return resolve(msg("Wider: edge cases and nearby code, small units, a second pass"));
+      return resolve(msg("Small units, and the next piece starts as others finish"));
     case "max":
-      return resolve(msg("Every angle, until a pass finds nothing new"));
+      return resolve(msg("The smallest units that stand alone, with the most at once"));
+  }
+}
+
+export function crossCheckLabel(mode: "off" | FanOutCrossCheckMode, resolve: M): string {
+  switch (mode) {
+    case "off":
+      return resolve(msg({ context: "which fan-out units get a cross-check" })`Off`);
+    case "risky":
+      return resolve(msg({ context: "which fan-out units get a cross-check" })`Risky only`);
+    case "batched":
+      return resolve(msg({ context: "which fan-out units get a cross-check" })`Batched`);
+    case "each":
+      return resolve(msg({ context: "which fan-out units get a cross-check" })`Every unit`);
+  }
+}
+
+export function depthLabel(level: DepthPolicy["investigation"], resolve: M): string {
+  switch (level) {
+    case "quick":
+      return resolve(msg({ context: "how much an agent investigates" })`Quick`);
+    case "normal":
+      return resolve(msg({ context: "how much an agent investigates" })`Normal`);
+    case "thorough":
+      return resolve(msg({ context: "how much an agent investigates" })`Thorough`);
+  }
+}
+
+export function testingLabel(level: DepthPolicy["testing"], resolve: M): string {
+  switch (level) {
+    case "none":
+      return resolve(msg({ context: "how much an agent tests" })`None`);
+    case "targeted":
+      return resolve(msg({ context: "how much an agent tests" })`Targeted`);
+    case "thorough":
+      return resolve(msg({ context: "how much an agent tests" })`Thorough`);
+  }
+}
+
+export function timingLabel(level: DepthPolicy["timing"], resolve: M): string {
+  switch (level) {
+    case "as-needed":
+      return resolve(msg({ context: "when an agent tests" })`As needed`);
+    case "end":
+      return resolve(msg({ context: "when an agent tests" })`At the end`);
+    case "before-push":
+      return resolve(msg({ context: "when an agent tests" })`Before push/PR`);
+  }
+}
+
+/** What one field of the policy means. Timing says nothing while testing is off. */
+export function depthHint(policy: DepthPolicy, field: keyof DepthPolicy, resolve: M): string {
+  if (field === "investigation") {
+    switch (policy.investigation) {
+      case "quick":
+        return resolve(msg("Reads what the task directly touches"));
+      case "normal":
+        return resolve(msg("Also reads the code that depends on it"));
+      case "thorough":
+        return resolve(msg("Also traces callers, edge cases and everything the task affects"));
+    }
+  }
+  if (field === "testing") {
+    switch (policy.testing) {
+      case "none":
+        return resolve(msg("Skip optional tests. Required checks still apply."));
+      case "targeted":
+        return resolve(msg("Tests only what the changes affect"));
+      case "thorough":
+        return resolve(msg("Also tests nearby code and failure cases"));
+    }
+  }
+  if (policy.testing === "none") return resolve(msg("Testing is off"));
+  switch (policy.timing) {
+    case "as-needed":
+      return resolve(msg("Small tests during the work when they help, the rest at the end"));
+    case "end":
+      return resolve(msg("Once the whole job is done"));
+    case "before-push":
+      return resolve(msg("Once the job is done and you authorize a push or PR"));
   }
 }
 
@@ -533,11 +616,21 @@ export function fanOutLaneLabel(unit: FanOutUnitView, resolve: M): string | null
   return unit.laneOf === undefined ? null : resolve(msg("Own take, reads only"));
 }
 
+/** Agents in a run by what they do. `retries` counts the times a unit moved to another model. */
+export function fanOutCounts(run: Pick<FanOutRunView, "units">) {
+  const lanes = run.units.filter((unit) => unit.laneOf !== undefined).length;
+  const workers = run.units.filter((unit) => unit.kind === "work").length - lanes;
+  return {
+    workers,
+    reviews: run.units.length - workers - lanes,
+    lanes,
+    retries: run.units.reduce((sum, unit) => sum + unit.handoffs.length, 0),
+  };
+}
+
 /** `6 units + 2 lanes + 1 review` */
 export function fanOutRunTitle(run: Pick<FanOutRunView, "units">, resolve: M): string {
-  const lanes = run.units.filter((unit) => unit.laneOf !== undefined).length;
-  const units = run.units.filter((unit) => unit.kind === "work").length - lanes;
-  const reviews = run.units.length - units - lanes;
+  const { workers: units, lanes, reviews } = fanOutCounts(run);
   if (lanes === 0 && reviews === 0) {
     return resolve(
       msg`${plural({ units }, { one: part`${{ units }} unit`, other: part`${{ units }} units` })}`,

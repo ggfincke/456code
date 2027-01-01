@@ -4580,6 +4580,10 @@ const layerWsRpc = (
             Effect.annotateCurrentSpan({ "orchestration_v2.thread_id": input.threadId }).pipe(
               Effect.andThen(fanOut.update(input)),
             ),
+          [WS_METHODS.workJobTestNow]: (input) =>
+            Effect.annotateCurrentSpan({ "orchestration_v2.thread_id": input.threadId }).pipe(
+              Effect.andThen(fanOut.testNow(input)),
+            ),
           [WS_METHODS.vcsRefreshStatus]: (input) =>
             vcsStatusBroadcaster
               .refreshStatus(input.cwd, { localOnly: input.localOnly ?? false })

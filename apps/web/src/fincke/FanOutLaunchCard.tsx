@@ -11,6 +11,7 @@ import {
   canStopFanOut,
   fanOutApproval,
   fanOutApprovals,
+  fanOutCounts,
   fanOutLaneLabel,
   fanOutLaneModels,
   fanOutModelCounts,
@@ -69,7 +70,7 @@ import { providersIgnoringCheckedAtAtom } from "../state/server";
 import { keepFocus, keepFocusAfterDialog } from "./fanOutCardFocus";
 import { describeFanOutModel } from "./fanOutModel";
 import { FanOutSplitControl } from "./FanOutSplitControl";
-import { useFanOutSharing, useFanOutThread, useFanOutUpdate } from "./fanOutState";
+import { useFanOutSharing, useFanOutThread, useFanOutUpdate, useWorkDepth } from "./fanOutState";
 
 const FOLDED_UNITS = 12;
 
@@ -269,6 +270,7 @@ const FanOutRunCard = memo(function FanOutRunCard(props: FanOutRunCardProps) {
   const composerRef = useComposerHandleContext();
   const { allowed, update } = useFanOutUpdate(environmentId, threadId);
   const sharing = useFanOutSharing(environmentId);
+  const workDepth = useWorkDepth(environmentId);
   const providers = useAtomValue(providersIgnoringCheckedAtAtom(environmentId));
   const settings = useEnvironmentSettings(environmentId);
   const projectId = useQuietThreadShellSelector(
@@ -318,7 +320,23 @@ const FanOutRunCard = memo(function FanOutRunCard(props: FanOutRunCardProps) {
     setExpanded(!expanded);
   };
 
-  const title = fanOutRunTitle(run, m);
+  const counts = fanOutCounts(run);
+  const title = workDepth
+    ? [
+        gt`${plural({ count: counts.workers }, { one: part`${{ count: counts.workers }} worker`, other: part`${{ count: counts.workers }} workers` })}`,
+        counts.reviews > 0
+          ? gt`${plural({ count: counts.reviews }, { one: part`${{ count: counts.reviews }} review`, other: part`${{ count: counts.reviews }} reviews` })}`
+          : null,
+        counts.lanes > 0
+          ? gt`${plural({ count: counts.lanes }, { one: part`${{ count: counts.lanes }} lane`, other: part`${{ count: counts.lanes }} lanes` })}`
+          : null,
+        counts.retries > 0
+          ? gt`${plural({ count: counts.retries }, { one: part`${{ count: counts.retries }} retry`, other: part`${{ count: counts.retries }} retries` })}`
+          : null,
+      ]
+        .filter(Boolean)
+        .join(" · ")
+    : fanOutRunTitle(run, m);
   const held = run.status === "held";
   const { done, running, waiting } = fanOutProgress(run.units);
   const attention = run.units.filter(needsUser).length;
@@ -345,7 +363,12 @@ const FanOutRunCard = memo(function FanOutRunCard(props: FanOutRunCardProps) {
   // Approved units go on while others wait, so the card then says both.
   const underway = waiting < count - stopped;
   const startLabel = fanOutStartLabel(run, planOn, m);
-  const status = [startLabel, startLabel === null || underway ? progress.join(", ") : ""]
+  const finishing = run.finishing === true && canStopFanOut(run);
+  const status = [
+    finishing ? gt`Finishing current work` : null,
+    startLabel,
+    startLabel === null || underway ? progress.join(", ") : "",
+  ]
     .filter(Boolean)
     .join(" · ");
   const nameOf = (selection: ModelSelection) => describeFanOutModel(selection, entries).name;
@@ -361,7 +384,7 @@ const FanOutRunCard = memo(function FanOutRunCard(props: FanOutRunCardProps) {
   const splitModels = fanOutSplitModels(run, source);
   const splittable = editsLanes ? fanOutSplittable(run, splitModels) : 0;
   const laneModelsFor = (unit: FanOutUnitView) =>
-    editsLanes ? fanOutLaneModels(run, unit, source) : [];
+    editsLanes && run.finishing !== true ? fanOutLaneModels(run, unit, source) : [];
   // Read from every unit, not only the ones shown, so folding never moves the columns.
   const laneColumn =
     editsLanes &&
@@ -392,6 +415,17 @@ const FanOutRunCard = memo(function FanOutRunCard(props: FanOutRunCardProps) {
                 onClick={() => composerRef.current?.focusAtEnd()}
               >
                 <T>Edit split</T>
+              </Button>
+            ) : null}
+            {workDepth && run.status !== "stopped" && !finishing && canStopFanOut(run) ? (
+              <Button
+                ref={keepFocus}
+                size="xs"
+                variant="outline"
+                aria-disabled={busy}
+                onClick={() => void act({ type: "finish" })}
+              >
+                <T>Finish current work</T>
               </Button>
             ) : null}
             {canStopFanOut(run) ? (

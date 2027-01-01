@@ -94,6 +94,26 @@ export function resolveRestingComposerControlsLayout(
   return { hiddenCount, ...(input.iconOnlyBlockWidths ? { iconOnlyCount } : {}), visible };
 }
 
+/** What the Fan-out and Depth buttons show: 0 labels and values, 1 labels, 2 icons alone. */
+export type WorkControlsStep = 0 | 1 | 2;
+
+const WORK_CONTROLS_SLACK_PX = 2;
+
+/** The model controls keep their full width until the Fan-out and Depth buttons are icons. */
+export function resolveWorkControlsStep(input: {
+  controls: RestingComposerControlsMeasurement;
+  /** The buttons' width at each step. */
+  workWidths: readonly [number, number, number];
+  rowWidth: number;
+  previous: WorkControlsStep;
+}): WorkControlsStep {
+  const controlsWidth = restingComposerControlsWidth(input.controls, 0);
+  const fits = (step: 0 | 1) =>
+    controlsWidth + input.workWidths[step] <=
+    input.rowWidth - (step < input.previous ? WORK_CONTROLS_SLACK_PX : 0);
+  return fits(0) ? 0 : fits(1) ? 1 : 2;
+}
+
 export function resolveScrollToEndClearance(input: {
   overlayHeight: number;
   mainSurfaceTop: number;

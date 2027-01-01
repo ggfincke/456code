@@ -115,7 +115,7 @@ Leaving an edited form asks before discarding unsaved changes.
 ## Defaults and inheritance
 
 Models & agents contains the defaults for new threads: the model, the model to use if it is out of
-usage, permissions, workspace and the [fan-out](./fan-out.md) lineup. Each environment has one set,
+usage, permissions, workspace, the [fan-out](./fan-out.md) lineup and [Depth](./composer.md). Each environment has one set,
 used by all its projects. Browser controls agent browser access. Source control & issues contains
 automatic pull, the default pull request merge method and text generation. The rows on those two pages
 edit environment defaults or project overrides depending on the project crumb.

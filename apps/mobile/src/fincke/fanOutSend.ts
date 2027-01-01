@@ -22,6 +22,10 @@ type FanOutRequest = Omit<Parameters<typeof fanOutMessage>[0], "context">;
 export const canShareFanOut = (config: ServerConfig | null) =>
   config?.environment.capabilities.fanOutSharing === true;
 
+/** Servers from before this have no depth, jobs or cross-check modes. */
+export const canSetDepth = (config: ServerConfig | null) =>
+  config?.environment.capabilities.workDepth === true;
+
 /** The chip, its sheet & the send all read the lineup here, so what is sent is what was shown. */
 export function draftFanOutLineup(input: {
   readonly config: ServerConfig;

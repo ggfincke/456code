@@ -24,7 +24,7 @@ import { POP_DIRECTIONAL_ISOLATE, textDirectionIsolate } from "@456code/shared/t
 import { useAtomValue } from "@effect/atom-react";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { T, useGT, useMessages } from "gt-react-native";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   KeyboardAvoidingView,
   Modal,
@@ -77,7 +77,12 @@ import {
   type CommandPaletteItem,
   type CommandPaletteResult,
 } from "./commandPaletteItems";
-import { parseActiveThreadPath, type HardwareKeyboardCommand } from "./hardwareKeyboardCommands";
+import {
+  getRegisteredHardwareKeyboardCommands,
+  parseActiveThreadPath,
+  subscribeToHardwareKeyboardCommandRegistrations,
+  type HardwareKeyboardCommand,
+} from "./hardwareKeyboardCommands";
 import { threadJumpIndex } from "./threadKeyboardShortcuts";
 import { PullRequestGlyph } from "../pull-requests/pullRequestGlyphs";
 import { openSettings } from "../settings/settings-navigation";
@@ -111,6 +116,8 @@ const ACTION_ICONS: Record<string, AppSymbolName> = {
   terminal: "terminal",
   review: PullRequestGlyph.pullRequest,
   copyThreadReference: "link",
+  "composer.fanOut": "fan-out",
+  "composer.depth": "depth",
 };
 
 function itemIcon(item: CommandPaletteItem): AppSymbolName {
@@ -300,6 +307,11 @@ export function CommandPalette(props: {
     query.startsWith(">") ? "" : query,
     environmentLabels === undefined ? {} : { environmentLabels },
   );
+  // Only a composer whose server has depth registers these.
+  const offersWorkControls = useSyncExternalStore(
+    subscribeToHardwareKeyboardCommandRegistrations,
+    () => getRegisteredHardwareKeyboardCommands().has("composer.depth"),
+  );
   const canMoveThreads = useCanMoveThreads(activeThreadRef?.environmentId ?? null);
   const canMoveWorkspace = useCanMoveThreadWorkspace(activeThreadRef?.environmentId ?? null);
   const contentMatchByKey = useMemo(
@@ -467,6 +479,24 @@ export function CommandPalette(props: {
         });
       }
     }
+    if (offersWorkControls) {
+      actions.push(
+        {
+          key: "composer.fanOut",
+          kind: "action",
+          title: gt`Set up a fan-out`,
+          searchTerms: ["fan-out", "parallel", "workers", "lineup", "agents"],
+          run: () => runCommand("composer.fanOut"),
+        },
+        {
+          key: "composer.depth",
+          kind: "action",
+          title: gt`Change depth`,
+          searchTerms: ["depth", "investigation", "testing", "tests", "thorough"],
+          run: () => runCommand("composer.depth"),
+        },
+      );
+    }
     const projectItems: CommandPaletteItem[] = sidebarOrderedProjects
       .filter((project) => project.archivedAt == null)
       .map((project) => {
@@ -538,6 +568,7 @@ export function CommandPalette(props: {
     environments.length,
     canMoveThreads,
     canMoveWorkspace,
+    offersWorkControls,
     navigation,
     projects,
     sidebarOrderedProjects,

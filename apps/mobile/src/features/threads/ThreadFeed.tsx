@@ -3129,7 +3129,7 @@ function renderFeedEntry(
                   text={renderedText}
                   onBeforeCopy={props.onCancelPendingWorkRowCopy}
                   onCopy={
-                    message.context
+                    message.context?.records.length
                       ? () =>
                           writeComposerContextClipboard(fanOutAsTyped(message), {
                             version: 1,
@@ -3457,7 +3457,7 @@ function UserMessageMarkdownContent(props: UserMessageContentProps) {
   const messages = useMessages();
   const segments = parseReviewCommentMessageSegments(text, messages);
   const hasReviewComment = segments.some((segment) => segment.kind === "review-comment");
-  const contextClipboardFragment = props.context
+  const contextClipboardFragment = props.context?.records.length
     ? (encodeComposerContextFragment({
         version: 1,
         source: { environmentId: props.environmentId },

@@ -2,6 +2,7 @@
 // the lineup's rows, shared by the composer popover & Settings
 import {
   canUncheckFanOutWorker,
+  crossCheckLabel,
   fanOutAggressionHint,
   fanOutAggressionLabel,
   fanOutChecksOwnWork,
@@ -13,6 +14,7 @@ import type { EnvironmentId, ProjectId } from "@456code/contracts/baseSchemas";
 import {
   FAN_OUT_AGGRESSION_LEVELS,
   FAN_OUT_RANKED_LIMIT,
+  type FanOutCrossCheckMode,
   type FanOutLineup,
   type FanOutRole,
 } from "@456code/contracts/fanOut";
@@ -24,11 +26,12 @@ import {
   withFanOutSplit,
   workingFanOutModels,
 } from "@456code/shared/fanOut";
-import { T, useGT, useMessages } from "gt-react";
+import { msg, T, useGT, useMessages } from "gt-react";
 import type { ComponentType, ReactNode } from "react";
 
 import { Switch } from "../components/ui/switch";
 import { Toggle, ToggleGroup } from "../components/ui/toggle-group";
+import { ComposerPanelRow } from "./ComposerPanel";
 import { fanOutRankedModels, useFanOutLineupCatalog } from "./fanOutLineupCatalog";
 import { FanOutPrimaryModel, FanOutRankedModels } from "./FanOutLineupModelControls";
 import { FanOutSplitControl } from "./FanOutSplitControl";
@@ -50,12 +53,20 @@ export interface FanOutLineupRankedStyle {
 
 const ROLES = ["workers", "crossCheck", "finalReview"] as const;
 
+const CROSS_CHECK_CHOICES = ["off", "risky", "batched", "each"] as const;
+const CROSS_CHECK_HINTS: Record<FanOutCrossCheckMode, string> = {
+  risky: msg("Only units marked risky"),
+  batched: msg("Finished units, a few at a time"),
+  each: msg("Every unit on its own"),
+};
+
 export function FanOutLineupFields({
   lineup,
   onChange,
   environmentId,
   projectId = null,
   sharing,
+  crossCheckModes,
   showReviewSplit = true,
   ranked,
   canRemoveWorker,
@@ -67,6 +78,8 @@ export function FanOutLineupFields({
   projectId?: ProjectId | null;
   /** Workers can share the units. Without it only the first runs, and the rest are backups. */
   sharing: boolean;
+  /** The server picks which units to cross-check. Without it the check is only on or off. */
+  crossCheckModes: boolean;
   showReviewSplit?: boolean;
   /** Edits each role's full ranked list instead of only its first model. */
   ranked?: FanOutLineupRankedStyle;
@@ -77,7 +90,7 @@ export function FanOutLineupFields({
   const gt = useGT();
   const m = useMessages();
   const catalog = useFanOutLineupCatalog(environmentId, projectId);
-  const Row = ranked?.Row ?? PopoverRow;
+  const Row = ranked?.Row ?? ComposerPanelRow;
 
   const fallbacks = (role: FanOutRole) => {
     const [next, ...rest] = fanOutRankedModels(lineup, role)
@@ -115,14 +128,32 @@ export function FanOutLineupFields({
         ? fallbacks(role)
         : null;
     const ownWork = role === "crossCheck" && fanOutChecksOwnWork(lineup);
+    const picksMode = role === "crossCheck" && crossCheckModes;
+    const mode = lineup.crossCheck.enabled ? (lineup.crossCheck.mode ?? "batched") : "off";
+    const hint = picksMode && mode !== "off" ? m(CROSS_CHECK_HINTS[mode]) : null;
+    const primaryModel =
+      !ranked && shown && !checklist ? (
+        <FanOutPrimaryModel
+          {...shared}
+          onChange={(selection) =>
+            onChange(
+              withModels(role, [
+                selection,
+                ...shared.models.filter((other) => !sameFanOutModel(other, selection)),
+              ]),
+            )
+          }
+        />
+      ) : null;
     return (
       <Row
         key={role}
         field={role}
         title={roleLabel}
         description={
-          order || ownWork ? (
+          hint || order || ownWork ? (
             <>
+              {hint ? <span className="block">{hint}</span> : null}
               {order ? <span className="block">{order}</span> : null}
               {ownWork ? (
                 <span className="block">
@@ -134,20 +165,31 @@ export function FanOutLineupFields({
         }
         control={
           <>
-            {!ranked && shown && !checklist ? (
-              <FanOutPrimaryModel
-                {...shared}
-                onChange={(selection) =>
-                  onChange(
-                    withModels(role, [
-                      selection,
-                      ...shared.models.filter((other) => !sameFanOutModel(other, selection)),
-                    ]),
-                  )
-                }
-              />
-            ) : null}
-            {stage ? (
+            {picksMode ? null : primaryModel}
+            {picksMode ? (
+              <ToggleGroup
+                aria-label={roleLabel}
+                value={[mode]}
+                onValueChange={(values) => {
+                  const next = CROSS_CHECK_CHOICES.find((choice) => choice === values[0]);
+                  if (!next) return;
+                  const { models } = lineup.crossCheck;
+                  onChange({
+                    ...lineup,
+                    crossCheck:
+                      next === "off"
+                        ? { enabled: false, models }
+                        : { enabled: true, models, mode: next },
+                  });
+                }}
+              >
+                {CROSS_CHECK_CHOICES.map((choice) => (
+                  <Toggle key={choice} value={choice}>
+                    {crossCheckLabel(choice, m)}
+                  </Toggle>
+                ))}
+              </ToggleGroup>
+            ) : stage ? (
               <Switch
                 aria-label={roleLabel}
                 checked={stage.enabled}
@@ -159,6 +201,7 @@ export function FanOutLineupFields({
           </>
         }
       >
+        {picksMode && primaryModel ? <div className="flex justify-end">{primaryModel}</div> : null}
         {ranked || checklist ? (
           <FanOutRankedModels
             {...shared}
@@ -236,20 +279,5 @@ export function FanOutLineupFields({
         />
       ) : null}
     </>
-  );
-}
-
-function PopoverRow({ title, description, control, children }: FanOutLineupRowProps) {
-  return (
-    <div className="space-y-1 px-3 py-2.5">
-      <div className="flex min-h-7 flex-wrap items-center gap-x-3 gap-y-1">
-        <span className="text-sm">{title}</span>
-        <div className="ms-auto flex min-w-0 flex-wrap items-center justify-end gap-1.5">
-          {control}
-        </div>
-      </div>
-      {description ? <p className="text-xs text-muted-foreground">{description}</p> : null}
-      {children}
-    </div>
   );
 }

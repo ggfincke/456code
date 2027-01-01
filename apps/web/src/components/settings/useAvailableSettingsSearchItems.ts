@@ -53,6 +53,10 @@ export function useAvailableSettingsSearchItems() {
     environments.some(
       (environment) => environment.serverConfig?.environment.capabilities.fanOut === true,
     ) === true;
+  const hasWorkDepthEnvironment =
+    environments.some(
+      (environment) => environment.serverConfig?.environment.capabilities.workDepth === true,
+    ) === true;
   const hasTextGeneratorsEnvironment =
     environments.some(
       (environment) =>
@@ -84,6 +88,7 @@ export function useAvailableSettingsSearchItems() {
     hasPeerLinkHost,
     hasFastWorktreeCheckoutEnvironment,
     hasFanOutEnvironment,
+    hasWorkDepthEnvironment,
     hasDeleteOldToolCallsEnvironment,
     hasTextGeneratorsEnvironment,
     hasPrimaryEnvironment: primaryEnvironmentId !== null,

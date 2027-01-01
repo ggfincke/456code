@@ -21,6 +21,7 @@ import type { Dispatch, SetStateAction } from "react";
 import { newMessageId, newThreadId } from "~/lib/utils";
 import { useComposerDraftStore } from "../../composerDraftStore";
 import type { ComposerHandleRef } from "../../composerHandleContext";
+import { depthForNewThread, withDepth } from "../../fincke/workDepth";
 import type { buildMessageContext } from "../../lib/composerContextRecords";
 import {
   buildPlanImplementationPrompt,
@@ -36,6 +37,7 @@ import {
   formatOutgoingPrompt,
   type makeThreadErrorSetter,
   waitForStartedServerThread,
+  withMessageContext,
 } from "../ChatView.logic";
 import { draftSendState } from "./chatViewSend";
 import type { useLocalDispatchState } from "./useLocalDispatchState";
@@ -319,7 +321,10 @@ export function useImplementPlanInNewThread(input: ImplementPlanInNewThreadInput
         message: {
           messageId: newMessageId(),
           role: "user",
-          text: outgoingImplementationPrompt,
+          ...withMessageContext({
+            text: outgoingImplementationPrompt,
+            context: withDepth(undefined, depthForNewThread(sendCtx.depth)),
+          }),
           attachments: [],
         },
         modelSelection: nextThreadModelSelection,

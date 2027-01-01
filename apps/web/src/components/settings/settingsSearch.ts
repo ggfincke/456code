@@ -75,6 +75,7 @@ export interface SettingsSearchItem {
   readonly peerLinksOnly?: boolean;
   readonly fastWorktreeCheckoutOnly?: boolean;
   readonly fanOutOnly?: boolean;
+  readonly workDepthOnly?: boolean;
   readonly deleteOldToolCallsOnly?: boolean;
   readonly textGeneratorsOnly?: boolean;
   readonly secondary?: boolean;
@@ -91,6 +92,7 @@ export interface SettingsSearchAvailability {
   readonly hasPeerLinkHost?: boolean;
   readonly hasFastWorktreeCheckoutEnvironment?: boolean;
   readonly hasFanOutEnvironment?: boolean;
+  readonly hasWorkDepthEnvironment?: boolean;
   readonly hasDeleteOldToolCallsEnvironment?: boolean;
   /** An environment without a provider allow-list, which hides text generators. */
   readonly hasTextGeneratorsEnvironment?: boolean;
@@ -313,6 +315,14 @@ const SETTINGS_SEARCH_ITEMS = [
     scope: "environment-defaults",
     searchTerms: [msg("lineup aggression workers cross-check final review parallel agents")],
     fanOutOnly: true,
+  },
+  {
+    id: "depth",
+    title: msg("Depth"),
+    to: "/settings/models",
+    scope: "environment-defaults",
+    searchTerms: [msg("investigation testing thorough quick tests before push")],
+    workDepthOnly: true,
   },
   {
     id: "default-permissions",
@@ -1688,6 +1698,7 @@ export function filterAvailableSettingsSearchItems(
       (!item.requiresThreadAutoSettlement || availability.hasThreadAutoSettlement) &&
       (!item.peerLinksOnly || availability.hasPeerLinkHost === true) &&
       (!item.fanOutOnly || availability.hasFanOutEnvironment === true) &&
+      (!item.workDepthOnly || availability.hasWorkDepthEnvironment === true) &&
       (!item.fastWorktreeCheckoutOnly ||
         availability.hasFastWorktreeCheckoutEnvironment === true) &&
       (!item.deleteOldToolCallsOnly || availability.hasDeleteOldToolCallsEnvironment === true) &&

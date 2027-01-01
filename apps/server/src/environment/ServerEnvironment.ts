@@ -234,6 +234,7 @@ export const make = Effect.gen(function* () {
       consultations: true,
       fanOut: true,
       fanOutSharing: true,
+      workDepth: true,
       vcsBranchStatus: true,
       inlineMessageContext: true,
       requiredWorktreeBootstrap: true,

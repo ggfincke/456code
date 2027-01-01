@@ -14,6 +14,7 @@ import type {
   FanOutModels,
   FanOutRunView,
   FanOutThreadState,
+  WorkJobView,
 } from "@456code/contracts/fanOut";
 import * as Equal from "effect/Equal";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -24,6 +25,7 @@ import * as Dialog from "../components/ui/Dialog";
 import { connectionAtomRuntime } from "../connection/runtime";
 import { serverEnvironment } from "../state/server";
 import { useAtomCommand } from "../state/use-atom-command";
+import { canSetDepth } from "./fanOutSend";
 
 const fanOutEnvironment = createFanOutEnvironmentAtoms(connectionAtomRuntime);
 
@@ -73,6 +75,32 @@ const fanOutMessageIdsAtom = Atom.family((threadKey: string) =>
     Atom.withLabel(`mobile-fan-out:message-ids:${threadKey}`),
   ),
 );
+
+const NO_WORK_JOB_ATOM = Atom.make<WorkJobView | null>(null).pipe(
+  Atom.withLabel("mobile-fan-out:no-work-job"),
+);
+const threadWorkJobAtom = Atom.family((threadKey: string) => {
+  const [environmentId] = JSON.parse(threadKey) as [EnvironmentId, ThreadId];
+  return Atom.make((get): WorkJobView | null | undefined => {
+    if (!canSetDepth(get(serverEnvironment.configValueAtom(environmentId)))) return null;
+    const state = get(fanOutThreadAtom(threadKey));
+    if (state === null) return undefined;
+    const { job } = state;
+    return job === undefined || job.status === "complete" || job.status === "stopped" ? null : job;
+  }).pipe(
+    Atom.withEquality<WorkJobView | null | undefined>(Equal.equals),
+    Atom.withLabel(`mobile-fan-out:work-job:${threadKey}`),
+  );
+});
+
+/**
+ * The job a thread is still working on: null where there is none, which a new task never has, and
+ * undefined until the server has said.
+ */
+export const activeWorkJobAtom = (environmentId: EnvironmentId, threadId: ThreadId | null) =>
+  threadId === null
+    ? NO_WORK_JOB_ATOM
+    : threadWorkJobAtom(JSON.stringify([environmentId, threadId]));
 
 const NO_MODELS: FanOutModels = { last: null, recent: [] };
 const NO_MODELS_ATOM = Atom.make(NO_MODELS).pipe(Atom.withLabel("mobile-fan-out:no-models"));
@@ -144,4 +172,21 @@ export function useFanOutUpdate(environmentId: EnvironmentId, threadId: ThreadId
     );
   };
   return { allowed, update };
+}
+
+/** Asks the lead for a test checkpoint now. The job and its remaining checks go on after it. */
+export function useTestNow(environmentId: EnvironmentId) {
+  const gt = useGT();
+  const m = useMessages();
+  const allowed = useAtomValue(fanOutEnvironment.testNow.permissionAtom(environmentId));
+  const send = useAtomCommand(fanOutEnvironment.testNow, { reportFailure: false });
+  const testNow = async (threadId: ThreadId, jobId: string) => {
+    const result = await send({ environmentId, input: { threadId, jobId } });
+    if (result._tag === "Success" || isAtomCommandInterrupted(result)) return;
+    Dialog.alert(
+      gt`Could not ask for tests`,
+      errorDisplayMessage(squashAtomCommandFailure(result), m) ?? gt`Try again.`,
+    );
+  };
+  return { allowed, testNow };
 }

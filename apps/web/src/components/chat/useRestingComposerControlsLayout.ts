@@ -1,11 +1,20 @@
-import { measureRestingComposerControls } from "./restingComposerControlsMeasurement";
+import {
+  measureRestingComposerControls,
+  measureWorkControls,
+} from "./restingComposerControlsMeasurement";
 import { observeResize } from "~/lib/observeResize";
-import { resolveRestingComposerControlsLayout } from "../composerFooterLayout";
+import {
+  resolveRestingComposerControlsLayout,
+  resolveWorkControlsStep,
+  type WorkControlsStep,
+} from "../composerFooterLayout";
 import { useLayoutEffect, useRef, useState } from "react";
 
 export function useRestingComposerControlsLayout(
   host: HTMLDivElement | null,
   useControlsAsHost = false,
+  /** The Fan-out and Depth buttons, which share the row and give up their text first. */
+  workControls: HTMLElement | null = null,
 ) {
   const [controls, setControls] = useState<HTMLDivElement | null>(null);
   const controlsRef = useRef<HTMLDivElement>(null);
@@ -17,7 +26,8 @@ export function useRestingComposerControlsLayout(
     hiddenCount: number;
     iconOnlyCount?: number;
     visible: boolean;
-  }>({ hiddenCount: 0, visible: true });
+    workStep: WorkControlsStep;
+  }>({ hiddenCount: 0, visible: true, workStep: 0 });
 
   const measure = () => {
     const currentHost = useControlsAsHost ? controls : host;
@@ -26,22 +36,34 @@ export function useRestingComposerControlsLayout(
     const measurement = measureRestingComposerControls(controls);
     if (!measurement) return;
     const style = getComputedStyle(currentHost);
-    const hostWidth =
+    const ownWidth =
       currentHost.clientWidth -
       (Number.parseFloat(style.paddingInlineStart) || 0) -
       (Number.parseFloat(style.paddingInlineEnd) || 0);
 
+    const work = workControls && measureWorkControls(workControls);
+    const rowWidth = ownWidth + (work?.shown ?? 0);
+
     setLayout((current) => {
+      const workStep = work
+        ? resolveWorkControlsStep({
+            controls: measurement,
+            workWidths: work.widths,
+            rowWidth,
+            previous: current.workStep,
+          })
+        : current.workStep;
       const next = resolveRestingComposerControlsLayout({
         ...measurement,
-        hostWidth,
+        hostWidth: rowWidth - (work?.widths[workStep] ?? 0),
         previous: current,
       });
       return next.hiddenCount === current.hiddenCount &&
         next.iconOnlyCount === current.iconOnlyCount &&
-        next.visible === current.visible
+        next.visible === current.visible &&
+        workStep === current.workStep
         ? current
-        : next;
+        : { ...next, workStep };
     });
   };
 
@@ -56,6 +78,7 @@ export function useRestingComposerControlsLayout(
         [
           currentHost,
           controls,
+          ...(workControls ? [workControls] : []),
           ...controls.querySelectorAll<HTMLElement>(
             "[data-resting-block], [data-composer-control-label], [data-chat-provider-model-picker-label]",
           ),
@@ -66,14 +89,16 @@ export function useRestingComposerControlsLayout(
     };
     observeControls();
     const mutations = new MutationObserver(observeControls);
-    mutations.observe(controls, { childList: true, subtree: true, characterData: true });
+    for (const row of workControls ? [controls, workControls] : [controls]) {
+      mutations.observe(row, { childList: true, subtree: true, characterData: true });
+    }
     document.fonts.addEventListener("loadingdone", measure);
     return () => {
       stopObserving();
       mutations.disconnect();
       document.fonts.removeEventListener("loadingdone", measure);
     };
-  }, [host, controls, useControlsAsHost, measure]);
+  }, [host, controls, useControlsAsHost, workControls, measure]);
 
   return {
     controlsRef,
@@ -81,5 +106,6 @@ export function useRestingComposerControlsLayout(
     hiddenBlockCount: layout.hiddenCount,
     iconOnlyBlockCount: layout.iconOnlyCount ?? 0,
     controlsVisible: layout.visible,
+    workControlsStep: layout.workStep,
   };
 }

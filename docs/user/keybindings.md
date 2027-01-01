@@ -34,6 +34,11 @@ workspace, and `mod+shift+g` for the Git branch. The workspace menu includes the
 current checkout, a new worktree, and the previous worktree when available.
 Use `mod+shift+l` to reuse the previous worktree directly.
 
+Bind `composer.fanOut` and `composer.depth` to open [Fan-out](./fan-out.md) and
+[Depth](./composer.md) from the keyboard. Both start without a shortcut.
+On iPhone, open a thread and use a hardware keyboard. Choose a single character
+with Command, Control or Option and leave the shortcut's condition empty.
+
 To change effort one step without opening the picker, bind
 **Composer: Increase Effort** and **Composer: Decrease Effort** in Keybindings.
 Both are unbound by default. Increase wraps from the highest level to the

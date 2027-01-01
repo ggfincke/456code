@@ -11,18 +11,14 @@ import { isFanOutContextRecord } from "@456code/shared/fanOut";
 /** The skill chip's accent, since `$fan-out` is one. */
 export const FAN_OUT_ACCENT = "#b261be";
 
-/**
- * The draft without its `$fan-out`, or null when it does not start one. `/side`, `/crosscheck` and
- * `/consult` own the whole draft, so a `$fan-out` inside them stays text.
- */
+/** `/side`, `/crosscheck` and `/consult` own the whole draft, so a `$fan-out` inside them stays text. */
+export const canArmFanOut = (text: string) =>
+  !parseSideChatCommand(text) && !parseCrossCheckCommand(text) && !parseConsultationCommand(text);
+
+/** The draft without its `$fan-out`, or null when it does not start one. */
 export function draftFanOutNote(text: string): string | null {
   const note = takeFanOutCommand(text);
-  return note === null ||
-    parseSideChatCommand(text) ||
-    parseCrossCheckCommand(text) ||
-    parseConsultationCommand(text)
-    ? null
-    : note;
+  return note !== null && canArmFanOut(text) ? note : null;
 }
 
 /** A sent fan-out as typed, with its lineup; null unless the text leads with its chip. */

@@ -14,20 +14,21 @@ import { Pressable, ScrollView, View } from "react-native";
 
 import { ProviderIcon } from "../components/ProviderIcon";
 import { AppText as Text } from "../components/ui/AppText";
+import { ListToggleRow } from "../components/ui/ListToggleRow";
 import { SheetHeader } from "../components/ui/SheetHeader";
 import { SheetScrollView } from "../components/ui/SheetScrollView";
 import { useBarOverlap } from "../components/ui/useBarInset";
+import { SettingsSection } from "../features/settings/components/SettingsSection";
 import { cn } from "../lib/cn";
 import { scopedThreadKey } from "../lib/scopedEntities";
 import { useEnvironmentServerConfig } from "../state/entities";
 import { activeComposerDraftKey, useQueuedRunEdit } from "../state/queued-run-edit";
-import {
-  updateComposerDraftSettings,
-  useComposerDraftSettings,
-} from "../state/use-composer-drafts";
+import { updateComposerDraftSettings, useComposerDraft } from "../state/use-composer-drafts";
+import { canArmFanOut, draftFanOutNote } from "./fanOut";
+import { setDraftFanOut } from "./fanOutDraft";
 import { FanOutLineupFields } from "./FanOutLineupFields";
 import { fanOutModelView } from "./fanOutModels";
-import { draftFanOutLineup } from "./fanOutSend";
+import { canSetDepth, draftFanOutLineup } from "./fanOutSend";
 import { useFanOutModels } from "./fanOutState";
 
 export type FanOutSheetParams = {
@@ -46,12 +47,15 @@ export function FanOutSheet({ route }: StaticScreenProps<FanOutSheetParams>) {
   const queuedEdit = useQueuedRunEdit(threadKey);
   const draftKey =
     threadKey === null ? requestedKey : activeComposerDraftKey(threadKey, requestedKey, queuedEdit);
-  const { fanOutLineup: edited } = useComposerDraftSettings(draftKey);
+  const { fanOutLineup: edited, text } = useComposerDraft(draftKey);
   const { last, recent } = useFanOutModels(environmentId);
   const config = useEnvironmentServerConfig(environmentId);
   const [showsRecent, setShowsRecent] = useState(false);
   const lineup = config && draftFanOutLineup({ config, edited, last });
   const title = gt`Fan-out lineup`;
+  // Older servers open this from the chip, which only an armed draft has.
+  const switches = canSetDepth(config);
+  const armed = draftFanOutNote(text) !== null;
 
   return (
     <View className="flex-1 bg-sheet">
@@ -60,7 +64,7 @@ export function FanOutSheet({ route }: StaticScreenProps<FanOutSheetParams>) {
         onClose={() => navigation.goBack()}
         accessibilityLabel={gt`Close ${{ title }}`}
         actions={
-          recent.length > 0
+          recent.length > 0 && (armed || !switches)
             ? [
                 {
                   icon: "clock",
@@ -76,16 +80,29 @@ export function FanOutSheet({ route }: StaticScreenProps<FanOutSheetParams>) {
         contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 12 }}
       >
         {lineup ? (
-          <FanOutLineupFields
-            environmentId={environmentId}
-            projectId={projectId}
-            pickKey={`draft:${draftKey}`}
-            lineup={lineup}
-            onChange={(fanOutLineup) => updateComposerDraftSettings(draftKey, { fanOutLineup })}
-          />
+          <View className="gap-5">
+            {switches ? (
+              <SettingsSection>
+                <ListToggleRow
+                  label={gt`Fan out this message`}
+                  value={armed}
+                  disabled={!armed && !canArmFanOut(text)}
+                  onValueChange={(on) => setDraftFanOut(draftKey, on)}
+                />
+              </SettingsSection>
+            ) : null}
+            <FanOutLineupFields
+              environmentId={environmentId}
+              projectId={projectId}
+              pickKey={`draft:${draftKey}`}
+              lineup={lineup}
+              disabled={switches && !armed}
+              onChange={(fanOutLineup) => updateComposerDraftSettings(draftKey, { fanOutLineup })}
+            />
+          </View>
         ) : null}
       </SheetScrollView>
-      {lineup && showsRecent && recent.length > 0 ? (
+      {lineup && showsRecent && (armed || !switches) && recent.length > 0 ? (
         <RecentLineups
           recent={recent}
           config={config}

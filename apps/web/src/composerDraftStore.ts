@@ -32,7 +32,7 @@ import {
   EnvironmentContextRecord,
 } from "@456code/contracts/composerContext";
 import type { ScopedProjectRef, ScopedThreadRef } from "@456code/contracts/environment";
-import { FanOutLineup } from "@456code/contracts/fanOut";
+import { DepthSelection, FanOutLineup } from "@456code/contracts/fanOut";
 import {
   PreviewAnnotationPayloadSchema,
   type PreviewAnnotationPayload,
@@ -150,6 +150,7 @@ const isSnapShotSource = Schema.is(SnapShotSource);
 const isPreviewAnnotationPayload = Schema.is(PreviewAnnotationPayloadSchema);
 const isResponseContextRecord = Schema.is(ResponseContextRecord);
 const isFanOutLineup = Schema.is(FanOutLineup);
+const isDepthSelection = Schema.is(DepthSelection);
 
 export const COMPOSER_DRAFT_STORAGE_KEY = "t3code:composer-drafts:v1";
 const COMPOSER_DRAFT_STORAGE_VERSION = 9;
@@ -433,6 +434,7 @@ const PersistedComposerThreadDraftState = Schema.Struct({
   environmentContexts: Schema.optionalKey(Schema.Array(EnvironmentContextRecord)),
   replyTo: Schema.optionalKey(ResponseContextRecord),
   fanOutLineup: Schema.optionalKey(FanOutLineup),
+  depth: Schema.optionalKey(DepthSelection),
   modelSelectionByProvider: Schema.optionalKey(Schema.Record(ProviderInstanceId, ModelSelection)),
   activeProvider: Schema.optionalKey(Schema.NullOr(ProviderInstanceId)),
   modelSelectionExplicit: Schema.optionalKey(Schema.Boolean),
@@ -563,6 +565,8 @@ export interface ComposerThreadDraftState {
   replyTo: ResponseContextRecord | null;
   /** The user's edits to the `$fan-out` lineup; null follows the thread's last run or the setting. */
   fanOutLineup: FanOutLineup | null;
+  /** The user's depth edit; null follows the active job or the setting. */
+  depth: DepthSelection | null;
   modelSelectionByProvider: Partial<Record<ProviderInstanceId, ModelSelection>>;
   /** Per-thread draft memory for Coral A -> B -> A switches and explicit resets before server sync. */
   modelOptionsByModelByProvider?: Partial<
@@ -856,6 +860,7 @@ interface ComposerDraftStoreState {
   removePreviewAnnotation: (threadRef: ComposerThreadTarget, annotationId: string) => void;
   setReplyTo: (threadRef: ComposerThreadTarget, response: ResponseContextRecord | null) => void;
   setFanOutLineup: (threadRef: ComposerThreadTarget, lineup: FanOutLineup | null) => void;
+  setDepth: (threadRef: ComposerThreadTarget, depth: DepthSelection | null) => void;
   addReviewComment: (
     threadRef: ComposerThreadTarget,
     comment: ReviewCommentContext,
@@ -1043,6 +1048,7 @@ const EMPTY_THREAD_DRAFT = Object.freeze<ComposerThreadDraftState>({
   environmentContexts: EMPTY_ENVIRONMENT_CONTEXTS,
   replyTo: null,
   fanOutLineup: null,
+  depth: null,
   modelSelectionByProvider: EMPTY_MODEL_SELECTION_BY_PROVIDER,
   activeProvider: null,
   runtimeMode: null,
@@ -1063,6 +1069,7 @@ function createEmptyThreadDraft(): ComposerThreadDraftState {
     environmentContexts: EMPTY_ENVIRONMENT_CONTEXTS,
     replyTo: null,
     fanOutLineup: null,
+    depth: null,
     modelSelectionByProvider: EMPTY_MODEL_SELECTION_BY_PROVIDER,
     activeProvider: null,
     runtimeMode: null,
@@ -1179,6 +1186,7 @@ function shouldRemoveDraft(draft: ComposerThreadDraftState): boolean {
     draft.environmentContexts.length === 0 &&
     draft.replyTo === null &&
     draft.fanOutLineup === null &&
+    draft.depth === null &&
     Object.keys(draft.modelSelectionByProvider).length === 0 &&
     (draft.modelOptionsByModelByProvider === undefined ||
       Object.keys(draft.modelOptionsByModelByProvider).length === 0) &&
@@ -2381,6 +2389,7 @@ function normalizePersistedDraftsByThreadId(
     const fanOutLineup = isFanOutLineup(draftCandidate.fanOutLineup)
       ? draftCandidate.fanOutLineup
       : null;
+    const depth = isDepthSelection(draftCandidate.depth) ? draftCandidate.depth : null;
     const legacyElements =
       "elementContexts" in draftValue && Array.isArray(draftValue.elementContexts)
         ? draftValue.elementContexts
@@ -2497,6 +2506,7 @@ function normalizePersistedDraftsByThreadId(
       environmentContexts.length === 0 &&
       replyTo === null &&
       fanOutLineup === null &&
+      depth === null &&
       !hasModelData &&
       !runtimeMode &&
       !interactionMode
@@ -2526,6 +2536,7 @@ function normalizePersistedDraftsByThreadId(
       ...(environmentContexts.length > 0 ? { environmentContexts } : {}),
       ...(replyTo ? { replyTo: replyTo as Types.DeepMutable<ResponseContextRecord> } : {}),
       ...(fanOutLineup ? { fanOutLineup: fanOutLineup as Types.DeepMutable<FanOutLineup> } : {}),
+      ...(depth ? { depth } : {}),
       ...(hasModelData
         ? {
             modelSelectionByProvider: compactModelSelectionByProvider(modelSelectionByProvider),
@@ -2667,6 +2678,7 @@ export function partializeComposerDraftStoreState(
       draft.environmentContexts.length === 0 &&
       draft.replyTo === null &&
       draft.fanOutLineup === null &&
+      draft.depth === null &&
       !hasModelData &&
       draft.runtimeMode === null &&
       draft.interactionMode === null
@@ -2731,6 +2743,7 @@ export function partializeComposerDraftStoreState(
       ...(draft.fanOutLineup
         ? { fanOutLineup: draft.fanOutLineup as Types.DeepMutable<FanOutLineup> }
         : {}),
+      ...(draft.depth ? { depth: draft.depth } : {}),
       ...(hasModelData
         ? {
             modelSelectionByProvider: compactModelSelectionByProvider(
@@ -3042,6 +3055,7 @@ function toHydratedThreadDraft(
     environmentContexts: persistedDraft.environmentContexts?.map((record) => ({ ...record })) ?? [],
     replyTo: persistedDraft.replyTo ?? null,
     fanOutLineup: persistedDraft.fanOutLineup ?? null,
+    depth: persistedDraft.depth ?? null,
     modelSelectionByProvider,
     activeProvider,
     ...(persistedDraft.modelSelectionExplicit ? { modelSelectionExplicit: true } : {}),
@@ -4497,6 +4511,19 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
           set((state) => {
             const existing = state.draftsByThreadKey[threadKey] ?? createEmptyThreadDraft();
             const nextDraft = { ...existing, fanOutLineup: lineup };
+            const nextDraftsByThreadKey = { ...state.draftsByThreadKey };
+            if (shouldRemoveDraft(nextDraft)) delete nextDraftsByThreadKey[threadKey];
+            else nextDraftsByThreadKey[threadKey] = nextDraft;
+            return { draftsByThreadKey: nextDraftsByThreadKey };
+          });
+        },
+        setDepth: (threadRef, depth) => {
+          const threadKey = resolveComposerDraftKey(get(), threadRef);
+          if (!threadKey) return;
+          if ((get().draftsByThreadKey[threadKey]?.depth ?? null) === depth) return;
+          set((state) => {
+            const existing = state.draftsByThreadKey[threadKey] ?? createEmptyThreadDraft();
+            const nextDraft = { ...existing, depth };
             const nextDraftsByThreadKey = { ...state.draftsByThreadKey };
             if (shouldRemoveDraft(nextDraft)) delete nextDraftsByThreadKey[threadKey];
             else nextDraftsByThreadKey[threadKey] = nextDraft;

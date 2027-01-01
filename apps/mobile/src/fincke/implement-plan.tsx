@@ -36,9 +36,11 @@ import {
   getComposerDraftSnapshot,
   replaceComposerDraftAttachments,
   setComposerDraftText,
+  updateComposerDraftSettings,
 } from "../state/use-composer-drafts";
 import { useQuietThreadStructure } from "../state/use-thread-detail";
 import { canLeadFanOut } from "./consultation";
+import { withDraftDepth } from "./depth";
 import { draftFanOutNote } from "./fanOut";
 import { fanOutModelView } from "./fanOutModels";
 import { draftFanOutLineup } from "./fanOutSend";
@@ -286,12 +288,21 @@ async function queueImplementation(
   metadata: ReturnType<typeof makeQueuedMessageMetadata>,
 ): Promise<string | null> {
   try {
+    const draftKey = scopedThreadKey(thread.environmentId, thread.id);
+    const draft = getComposerDraftSnapshot(draftKey);
+    // The composer shows this depth for whatever the thread is sent next, and that is the plan.
+    const context = withDraftDepth(undefined, {
+      environmentId: thread.environmentId,
+      threadId: thread.id,
+      edited: draft.depth,
+    });
     await enqueueThreadOutboxMessage({
       environmentId: thread.environmentId,
       threadId: thread.id,
       messageId: MessageId.make(metadata.messageId),
       commandId: CommandId.make(metadata.commandId),
       text,
+      ...(context ? { context } : {}),
       attachments: [],
       modelSelection: thread.modelSelection,
       runtimeMode: thread.runtimeMode,
@@ -299,6 +310,10 @@ async function queueImplementation(
       sourceProposedPlan: { threadId: thread.id, planId },
       createdAt: metadata.createdAt,
     });
+    // A message the user has started keeps its pick.
+    if (draft.text.trim() === "" && draft.attachments.length === 0) {
+      updateComposerDraftSettings(draftKey, { depth: undefined });
+    }
     return null;
   } catch (error) {
     return error instanceof Error ? error.message : "Failed to save the queued message.";

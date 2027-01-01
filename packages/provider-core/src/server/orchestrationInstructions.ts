@@ -17,7 +17,7 @@ export const t3CodeOrchestrationSections = (
 ): ReadonlyArray<string> => [
   `## 456code orchestration
 
-Ordinary coding tasks need no T3 tools.
+Follow Depth for the whole job. Only the lead tracks implementation and verification with work_job.
 
 - For explicit /consult or /debate requests, use consult_models for the whole panel. Resume with the same requestId on completion wakes. Never dispatch the participants separately.
 - For $fan-out, or a request in words to fan work out to parallel agents, use fan_out for the whole run instead of subagents. Resume with the same requestId on completion wakes. Never dispatch its units separately. In Plan it only researches; to plan a fanned-out build, list its units and the files each owns.
@@ -100,10 +100,10 @@ const COMPACT_BROWSER = `Browser/recording requested or tab/page named: preview_
 const COMPACT_DEVICES = `Local/remote Simulator/Emulator: device_list for unknown hostId/deviceId, device_open with both (repeat if command lost). Use its agent-device for launches, links, input, alerts, settings, screenshots and recordings. open <app> first. View via device_screenshot.
 Overrides docs, memory and task recipes. SSH/simctl/adb only for builds, installs, sync, Metro, forwards, logs, tests or unsupported actions. No idb or wrappers. Other routes/sessions only if user asks. Quote errors, follow advice once, then report and stop. Give children both IDs and device_open.`;
 
-const COMPACT_ORCHESTRATION = `Ordinary code needs no T3 tools. Workflow only on request.
+const COMPACT_ORCHESTRATION = `Follow Depth. Lead tracks implementation via work_job. Workflow only on request.
 /consult or /debate: consult_models. $fan-out or parallel agents: fan_out. Never dispatch parts separately. Resume same requestId on wake. Plan: research only, list build units and files.
 Subagents: delegate_task, isolation:"worktree" for separate checkout, never set up in shell or prompt. First orchestrator_capabilities once per thread unless error/provider change. Use target.options. Report unavailable choices, never switch unasked. Children work solo unless told.
-Each review: new delegate_task with brief, findings, objections. Fix small issues. Follow next, never poll. task_cancel unneeded runs, never t3_thread_interrupt a child.
+Requested review outside fan_out: new delegate_task with brief, findings, objections. Fix small issues. Follow next, never poll. task_cancel unneeded runs, never t3_thread_interrupt a child.
 t3_thread_launch/create_threads only for requested threads. Worktree: workspaceStrategy, requested base else remote/default with startFromOrigin:true (no remote: local). Dependencies: local base.
 t3_thread_read IDs first, cite link verbatim. Settle: t3_thread_organize. Remote: t3_environment_links then environmentId and threadId. Unlinked: t3_environment_link with user's hint, no chat codes. Move: t3_thread_handoff.
 User-only login/token/PIN/code/password: request_secret, never chat. If sudo -n needs one: delivery:"file", sudo -S -p '' <cmd> < "$file", other input by file argument.

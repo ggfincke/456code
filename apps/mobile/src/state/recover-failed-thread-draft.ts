@@ -24,6 +24,7 @@ export async function recoverFailedThreadDraft(message: QueuedThreadMessage): Pr
     text: source.text,
     context: source.context,
     fanOutLineup: source.fanOutLineup,
+    depth: source.depth,
     attachments: [],
   });
   // Recovery may exceed caps; preserve every file and leave trimming to the editor.

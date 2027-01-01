@@ -26,6 +26,7 @@ import {
   fanOutRoleLabel,
 } from "@456code/client-runtime/fan-out";
 import { fanOutLineupFor } from "../../fincke/fanOutModel";
+import { depthForNewThread, resolveDepth, withDepth } from "../../fincke/workDepth";
 import type { CrossCheckNote } from "../../fincke/useCrossCheck";
 import { readWorktreeBaseBranch } from "../../worktreeRepositoryChoiceStore";
 import { armFreshSession, disarmFreshSession, readFreshSessionArm } from "./freshSessionArms";
@@ -785,6 +786,15 @@ export function useComposerSend(input: ComposerSendInput) {
                   sendCtx.fanOutLineup.sharing !== undefined,
                 )
               : sendCtx.fanOutLineup,
+          depth:
+            sendCtx.depth &&
+            resolveDepth({
+              edited: draftAfterHold.depth,
+              job: sendCtx.depth.jobId
+                ? { id: sendCtx.depth.jobId, policy: sendCtx.depth.policy }
+                : null,
+              settings: sendCtx.depth.policy,
+            }),
         };
       }
     }
@@ -863,12 +873,15 @@ export function useComposerSend(input: ComposerSendInput) {
         sendableTerminalContexts,
         replyTo,
         fanOutLineup: null,
+        editedDepth:
+          useComposerDraftStore.getState().getComposerDraft(composerDraftTarget)?.depth ?? null,
       });
       const capabilities = liveAttachmentCapabilities(environmentId, snapshot.files, m);
       if (capabilities.fileBlockReason !== null) {
         setThreadError(activeThread.id, capabilities.fileBlockReason);
         return;
       }
+      const depth = depthForNewThread(sendCtx.depth);
       // A cross-check leaves this thread, so even a bare command clears before it navigates.
       const sendsDraft = hasSendableContent || isCrossCheck;
       sendInFlightRef.current = true;
@@ -898,13 +911,16 @@ export function useComposerSend(input: ComposerSendInput) {
           ),
           ...withMessageContext({
             text: snapshot.messageText || (isCrossCheck ? "" : ATTACHMENT_ONLY_BOOTSTRAP_PROMPT),
-            context: buildMessageContext({
-              ...snapshot,
-              attachments: snapshot.attachments.map((attachment, index) => ({
-                attachment,
-                attachmentId: attachmentIds[index]!,
-              })),
-            }),
+            context: withDepth(
+              buildMessageContext({
+                ...snapshot,
+                attachments: snapshot.attachments.map((attachment, index) => ({
+                  attachment,
+                  attachmentId: attachmentIds[index]!,
+                })),
+              }),
+              depth,
+            ),
           }),
           titleSeed: deriveComposerSendTitle(snapshot, m),
         });
@@ -1022,7 +1038,7 @@ export function useComposerSend(input: ComposerSendInput) {
     dispatchMode = dispatch.dispatchMode;
     // Settled on what was on screen when Send was pressed: a request answered during an upload
     // must not turn feedback for it into declining the others.
-    const { shownPendingApprovalIds, shownApprovalId } = sendCtx;
+    const { shownPendingApprovalIds, shownApprovalId, depth } = sendCtx;
     const readApprovalEffect = (hasAttachments: boolean) =>
       approvalSendEffect({
         approvals: approvalsAtSend,
@@ -1169,6 +1185,8 @@ export function useComposerSend(input: ComposerSendInput) {
           environmentContexts: composerEnvironmentContexts,
           replyTo,
           fanOut,
+          depth,
+          editedDepth: draftAtSend?.depth ?? null,
         },
         setThreadError,
         { dispatchMode, submissionIntent },
@@ -1254,6 +1272,7 @@ export function useComposerSend(input: ComposerSendInput) {
       const followUpThreadContexts = [...composerThreadContexts];
       const followUpEnvironmentContexts = [...composerEnvironmentContexts];
       const followUpFanOutLineup = draftAtSend?.fanOutLineup ?? null;
+      const followUpDepth = draftAtSend?.depth ?? null;
       clearComposerDraftContent(composerDraftTarget);
       if (isCurrentRouteThread()) {
         promptRef.current = "";
@@ -1268,9 +1287,12 @@ export function useComposerSend(input: ComposerSendInput) {
       });
       const followUpSent = await submitPlanFollowUp({
         text: followUpText,
-        context: planFanOut
-          ? fanOutPlanMessage({ ...planFanOut, context: followUpContext }).context
-          : followUpContext,
+        context: withDepth(
+          planFanOut
+            ? fanOutPlanMessage({ ...planFanOut, context: followUpContext }).context
+            : followUpContext,
+          depth,
+        ),
         interactionMode: followUp.interactionMode,
       });
       if (!followUpSent) {
@@ -1297,6 +1319,9 @@ export function useComposerSend(input: ComposerSendInput) {
               useComposerDraftStore
                 .getState()
                 .setFanOutLineup(composerDraftTarget, followUpFanOutLineup);
+            }
+            if (followUpDepth !== null) {
+              useComposerDraftStore.getState().setDepth(composerDraftTarget, followUpDepth);
             }
           },
           writeTerminalContexts: (contexts) =>
@@ -1392,6 +1417,7 @@ export function useComposerSend(input: ComposerSendInput) {
         environmentContexts: composerEnvironmentContexts,
         replyTo,
         fanOutLineup: fanOut?.lineup ?? draftAtSend?.fanOutLineup ?? null,
+        editedDepth: draftAtSend?.depth ?? null,
       });
     // The fan-out as typed: what a failed send restores, and what a model that can't lead one gets.
     const typedFanOut = fanOut && snapshotPrompt(withReplyReference(draftPrompt, replyTo));
@@ -1580,16 +1606,18 @@ export function useComposerSend(input: ComposerSendInput) {
         })),
       });
       // * one request id, so the optimistic row & the sent message hold the same record
-      if (consultation) return consultationMessage({ ...consultation, context }).context;
-      return fanOut && startsFanOut !== false
-        ? fanOutMessage({ ...fanOut, context }).context
-        : context;
+      const withCommand = consultation
+        ? consultationMessage({ ...consultation, context }).context
+        : fanOut && startsFanOut !== false
+          ? fanOutMessage({ ...fanOut, context }).context
+          : context;
+      return withDepth(withCommand, depth);
     };
     const outgoingMessageContext = buildOutgoingMessageContext(
       composerAttachmentsSnapshot.map((attachment) => attachment.id),
     );
     const approvalEffect = readApprovalEffect(
-      composerAttachmentsSnapshot.length > 0 || outgoingMessageContext !== undefined,
+      composerAttachmentsSnapshot.length > 0 || Boolean(outgoingMessageContext?.records.length),
     );
     // After navigating away, the pending requests read here are another thread's.
     const approvalArrived = () =>

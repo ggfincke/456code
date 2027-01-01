@@ -1,6 +1,7 @@
 import { msg, T, useGT, useMessages, Var, type Msg } from "gt-react-native";
 import { useNavigation } from "@react-navigation/native";
 import { fanOutLineupForSettings } from "@456code/client-runtime/fan-out";
+import { DepthPolicyFields } from "../../fincke/DepthPolicyFields";
 import { FanOutLineupFields } from "../../fincke/FanOutLineupFields";
 import { DefaultModelRows } from "./components/DefaultModelRows";
 import { SettingsSelectRow } from "./components/SettingsSelectRow";
@@ -8,7 +9,7 @@ import { SettingsRow } from "./components/SettingsRow";
 import { AuthSettingsWriteScope } from "@456code/contracts/auth";
 import type { EnvironmentId } from "@456code/contracts/baseSchemas";
 import type { ThreadEnvMode, WorktreeSubmodules } from "@456code/contracts/environment";
-import type { FanOutLineup } from "@456code/contracts/fanOut";
+import type { DepthPolicy, FanOutLineup } from "@456code/contracts/fanOut";
 import {
   codexMcpToolApprovalKey,
   type ResponseStreamingMode,
@@ -239,6 +240,9 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
   const [savedLineups, setSavedLineups] = useState<
     ReadonlyMap<EnvironmentId, { readonly replaced: FanOutLineup; readonly saved: FanOutLineup }>
   >(new Map());
+  const [savedDepths, setSavedDepths] = useState<
+    ReadonlyMap<EnvironmentId, { readonly replaced: DepthPolicy; readonly saved: DepthPolicy }>
+  >(new Map());
   const [approvalsOpen, setApprovalsOpen] = useState(false);
   const rememberedApprovals =
     props.page === "threads" ? projectToolApprovals(targets, projectGroups) : [];
@@ -267,15 +271,19 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
     setPendingWrites((count) => count + 1);
     void writeSettings(targets, writes)
       .then((saved) => {
-        if (!saved || !onlyTarget || !patch.fanOutLineup) return;
+        if (!saved || !onlyTarget || !(patch.fanOutLineup || patch.depthPolicy)) return;
         const { environmentId } = onlyTarget.environment;
         // An earlier save may have streamed in while this one was pending.
         const streamed = appAtomRegistry.get(serverEnvironment.configValueAtom(environmentId));
-        const kept = {
-          replaced: (streamed?.settings ?? onlyTarget.settings).fanOutLineup,
-          saved: patch.fanOutLineup,
-        };
-        setSavedLineups((current) => new Map(current).set(environmentId, kept));
+        const { fanOutLineup, depthPolicy } = streamed?.settings ?? onlyTarget.settings;
+        if (patch.fanOutLineup) {
+          const kept = { replaced: fanOutLineup, saved: patch.fanOutLineup };
+          setSavedLineups((current) => new Map(current).set(environmentId, kept));
+        }
+        if (patch.depthPolicy) {
+          const kept = { replaced: depthPolicy, saved: { ...depthPolicy, ...patch.depthPolicy } };
+          setSavedDepths((current) => new Map(current).set(environmentId, kept));
+        }
       })
       .finally(() => {
         writeInFlight.current = false;
@@ -469,6 +477,41 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                             onChange={(lineup) =>
                               write({ fanOutLineup: fanOutLineupForSettings(lineup) }, target)
                             }
+                          />
+                        </View>
+                      );
+                    })}
+                {projectSelected
+                  ? null
+                  : displayTargets.map((target) => {
+                      const { environmentId, label, serverConfig } = target.environment;
+                      if (serverConfig.environment.capabilities.workDepth !== true) return null;
+                      const managedReason = managedSettingReason([target], ["depthPolicy"], m);
+                      const streamed = target.settings.depthPolicy;
+                      const kept = savedDepths.get(environmentId);
+                      const description = gt`How much a new message investigates and tests. Each message can change it with the Depth button.`;
+                      return (
+                        <View
+                          key={environmentId}
+                          pointerEvents={pendingWrites > 0 ? "none" : "auto"}
+                        >
+                          <DepthPolicyFields
+                            title={
+                              displayTargets.length > 1
+                                ? gt`Depth on ${{ environment: label }}`
+                                : gt({ context: "noun, how much an agent reads and tests" })`Depth`
+                            }
+                            footer={
+                              managedReason === undefined
+                                ? description
+                                : gt`${{ subtitle: description }} ${{ reason: managedReason }}`
+                            }
+                            policy={kept?.replaced === streamed ? kept.saved : streamed}
+                            disabled={
+                              !writableEnvironments.has(environmentId) ||
+                              managedReason !== undefined
+                            }
+                            onChange={(depthPolicy) => write({ depthPolicy }, target)}
                           />
                         </View>
                       );

@@ -43,6 +43,15 @@ export function createFanOutEnvironmentAtoms<R, E>(
         }),
       idleTtlMs: 30_000,
     }),
+    testNow: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:work-job:test-now",
+      tag: WS_METHODS.workJobTestNow,
+      scheduler: createAtomCommandScheduler(),
+      concurrency: {
+        mode: "serial",
+        key: ({ environmentId, input }) => JSON.stringify([environmentId, input.threadId]),
+      },
+    }),
     update: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:fan-out:update",
       tag: WS_METHODS.fanOutUpdate,

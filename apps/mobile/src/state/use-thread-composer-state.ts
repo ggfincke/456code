@@ -1,6 +1,7 @@
 import { useComposerAttachmentActions } from "./use-composer-attachment-actions";
 import { errorDisplayMessage } from "@456code/client-runtime/errors";
 import * as Effect from "effect/Effect";
+import * as Equal from "effect/Equal";
 import * as Dialog from "../components/ui/Dialog";
 import { AuthOrchestrationOperateScope } from "@456code/contracts/auth";
 import {
@@ -135,6 +136,7 @@ import {
 } from "@456code/shared/composerTrigger";
 import { fanOutMessage, fanOutPlanMessage } from "@456code/client-runtime/fan-out";
 import { readyProposedPlan } from "@456code/client-runtime/proposed-plan";
+import { withDraftDepth } from "../fincke/depth";
 import { draftFanOutNote } from "../fincke/fanOut";
 import { prepareFanOut } from "../fincke/fanOutSend";
 import { useFanOutModels } from "../fincke/fanOutState";
@@ -844,6 +846,15 @@ export function useThreadComposerState(input: {
     const message = fanOut
       ? fanOutMessage({ ...fanOut, context: payload.context })
       : { text, context: payload.context };
+    // Without a context the server keeps the depth and records the message already has.
+    const context =
+      message.context || !Equal.equals(draft.depth, edit.originalDepth)
+        ? withDraftDepth(message.context, {
+            environmentId: thread.environmentId,
+            threadId: thread.id,
+            edited: draft.depth,
+          })
+        : undefined;
     const result = await editQueuedRun({
       environmentId: thread.environmentId,
       input: {
@@ -854,7 +865,7 @@ export function useThreadComposerState(input: {
         edit: {
           messageId: edit.messageId,
           attachments: payload.attachments,
-          ...(message.context ? { context: message.context } : {}),
+          ...(context ? { context } : {}),
         },
       },
     });
@@ -952,7 +963,11 @@ export function useThreadComposerState(input: {
       commandId: CommandId.make(metadata.commandId),
       text: params.sendText,
       attachments: [...params.attachments],
-      context: params.sendContext,
+      context: withDraftDepth(params.sendContext, {
+        environmentId: params.thread.environmentId,
+        threadId: params.thread.id,
+        edited: params.draft.depth,
+      }),
       ...queuedModelFields({
         config: serverConfig,
         pick: params.draft.modelSelection,
@@ -997,6 +1012,7 @@ export function useThreadComposerState(input: {
           text: params.restoreText,
           context: params.restoreContext,
           fanOutLineup: params.draft.fanOutLineup,
+          depth: params.draft.depth,
           attachments: [],
         });
         appendComposerDraftAttachments(params.threadKey, params.attachments, { restore: true });
@@ -1360,7 +1376,15 @@ export function useThreadComposerState(input: {
                   sideChatCommand.prompt,
                   prepared.attachments.length > 0,
                 ),
-                uploadedComposerContext(draft.context, attachments, prepared.attachments),
+                withDraftDepth(
+                  uploadedComposerContext(draft.context, attachments, prepared.attachments),
+                  {
+                    environmentId: thread.environmentId,
+                    threadId: thread.id,
+                    edited: draft.depth,
+                    startsThread: true,
+                  },
+                ),
               ),
               attachments: prepared.attachments,
               draftAttachments: attachments,
@@ -1386,6 +1410,7 @@ export function useThreadComposerState(input: {
           await mergeComposerDraftContent(threadKey, {
             text: draft.text,
             context: draft.context,
+            depth: draft.depth,
             attachments: [],
           }).catch(() => undefined);
           appendComposerDraftAttachments(threadKey, attachments, { restore: true });
@@ -1456,6 +1481,7 @@ export function useThreadComposerState(input: {
         current.text !== draft.text ||
         JSON.stringify(current.context) !== JSON.stringify(draft.context) ||
         JSON.stringify(current.modelSelection) !== JSON.stringify(draft.modelSelection) ||
+        current.depth !== draft.depth ||
         current.runtimeMode !== draft.runtimeMode ||
         current.interactionMode !== draft.interactionMode ||
         current.attachments.length !== attachments.length ||

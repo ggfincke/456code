@@ -13,6 +13,7 @@ import {
   type ThreadContextRecord,
 } from "@456code/contracts/composerContext";
 import type { ScopedThreadRef } from "@456code/contracts/environment";
+import type { DepthSelection } from "@456code/contracts/fanOut";
 
 import type { Nodes } from "mdast";
 import remarkParse from "remark-parse";
@@ -20,7 +21,12 @@ import { unified } from "unified";
 
 import { projectAssistantCitationsForProvider } from "./assistantCitations.ts";
 import { crossCheckPrompt, crossCheckRequest } from "./crossCheck.ts";
-import { describeFanOutLineup, fanOutRequest, isFanOutContextRecord } from "./fanOut.ts";
+import {
+  depthGuidance,
+  describeFanOutLineup,
+  fanOutRequest,
+  isFanOutContextRecord,
+} from "./fanOut.ts";
 import { graphemeCutIndex, trimCutPrefix } from "./String.ts";
 import { replaceThreadLinks, threadLinkCandidates, threadLinkLabelText } from "./threadLinks.ts";
 
@@ -581,7 +587,13 @@ function formatEnvelopeEntry(
 interface ComposerContextProjectionInput {
   text: string;
   records: ReadonlyArray<ComposerContextRecord>;
+  /** Left out for commands a provider runs itself, which would read the guidance as arguments. */
+  depth?: DepthSelection | undefined;
 }
+
+// After the user's own words, so the request stays a prefix of the prompt.
+const withDepthGuidance = (text: string, depth: DepthSelection | undefined) =>
+  depth === undefined ? text : [text, depthGuidance(depth)].filter(Boolean).join("\n\n");
 
 export function projectComposerContextForProvider(input: ComposerContextProjectionInput): string {
   return projectComposerContextWithBody(input).text;
@@ -590,7 +602,10 @@ export function projectComposerContextForProvider(input: ComposerContextProjecti
 /** Measure the projected request before appending payloads. Typed envelope tags are ordinary text. */
 export function projectComposerContextWithBody(input: ComposerContextProjectionInput) {
   const occurrences = collectComposerContextReferences(input.text);
-  if (occurrences.length === 0) return projectAssistantCitationsForProvider(input.text);
+  if (occurrences.length === 0) {
+    const plain = projectAssistantCitationsForProvider(input.text);
+    return { ...plain, text: withDepthGuidance(plain.text, input.depth) };
+  }
   const recordsById = new Map<ComposerContextId, ComposerContextRecord | undefined>();
   for (const record of input.records) {
     recordsById.set(record.contextId, recordsById.has(record.contextId) ? undefined : record);
@@ -658,11 +673,13 @@ export function projectComposerContextWithBody(input: ComposerContextProjectionI
     );
     entries.push(entry);
   }
+  const text =
+    entries.length === 0
+      ? body
+      : `${body}\n\n<${CONTEXT_ENVELOPE_TAG} version="1">\n${entries.join("\n")}\n</${CONTEXT_ENVELOPE_TAG}>`;
   return {
-    text:
-      entries.length === 0
-        ? body
-        : `${body}\n\n<${CONTEXT_ENVELOPE_TAG} version="1">\n${entries.join("\n")}\n</${CONTEXT_ENVELOPE_TAG}>`,
+    // Consultations and cross-checks only read, so they start no job and owe no tests.
+    text: consultation || crossCheck ? text : withDepthGuidance(text, input.depth),
     // Command templates rewrite the request instead of preserving it as a prefix.
     bodyLength: consultation || fanOut || crossCheck ? 0 : projection.bodyLength,
   };
