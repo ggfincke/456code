@@ -240,10 +240,12 @@ export function FanOutLineupFields(props: {
             <FanOutSplitControl
               label={gt({ context: "how models share the units" })`Split`}
               models={working}
+              canWeight={config?.environment.capabilities.fanOutWeights === true}
+              weights={lineup.sharing?.weights}
               nameOf={(selection) => fanOutModelView(config, selection, projectId).name}
               mostly={mostlyFanOutModel(lineup)}
               disabled={disabled}
-              onChange={(mostly) => onChange(withFanOutSplit(lineup, mostly))}
+              onChange={(mostly, weights) => onChange(withFanOutSplit(lineup, mostly, weights))}
             />
           </View>
         ) : null}

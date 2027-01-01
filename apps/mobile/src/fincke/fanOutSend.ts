@@ -1,6 +1,7 @@
 // apps/mobile/src/fincke/fanOutSend.ts
 // the lineup a `$fan-out` draft starts with, & the checks before it is sent
 import {
+  fanOutLineupFor,
   fanOutLineupProblem,
   fanOutMessage,
   fanOutRoleLabel,
@@ -9,7 +10,6 @@ import {
 import type { OrchestrationMessageContext } from "@456code/contracts/composerContext";
 import type { FanOutLineup, FanOutModelSet } from "@456code/contracts/fanOut";
 import type { ServerConfig } from "@456code/contracts/server";
-import { mostlyFanOutModel, withFanOutSplit } from "@456code/shared/fanOut";
 import { msg } from "gt-react-native";
 
 import * as Dialog from "../components/ui/Dialog";
@@ -34,10 +34,11 @@ export function draftFanOutLineup(input: {
 }): FanOutLineup {
   const { config, edited, last } = input;
   const lineup = resolveFanOutLineup({ edited, last, settings: config.settings.fanOutLineup });
-  // the server only remembers a lineup that says how its workers share
-  if (canShareFanOut(config)) return withFanOutSplit(lineup, mostlyFanOutModel(lineup));
-  const { sharing: _sharing, ...firstWorks } = lineup;
-  return firstWorks;
+  return fanOutLineupFor(
+    lineup,
+    canShareFanOut(config),
+    config.environment.capabilities.fanOutWeights === true,
+  );
 }
 
 /** What `fanOutMessage` needs, or null after saying why the draft cannot be sent yet. */

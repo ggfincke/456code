@@ -121,6 +121,7 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   fanOutSharing: Schema.optionalKey(Schema.Boolean),
   /** Honors message `depth`, tracks jobs, and takes fan-out `finish` and `workJob.testNow`. */
   workDepth: Schema.optionalKey(Schema.Boolean),
+  fanOutWeights: Schema.optionalKey(Schema.Boolean),
   vcsBranchStatus: Schema.optionalKey(Schema.Boolean),
   /** Every protocol-2 server sends this; older mobile builds still read it. */
   inlineMessageContext: Schema.optionalKey(Schema.Boolean),

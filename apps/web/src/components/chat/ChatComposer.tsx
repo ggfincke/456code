@@ -440,13 +440,13 @@ import {
   consultationMinimum,
   type ConsultationCommand,
 } from "@456code/client-runtime/consultation";
-import { resolveFanOutLineup } from "@456code/client-runtime/fan-out";
+import { fanOutLineupFor, resolveFanOutLineup } from "@456code/client-runtime/fan-out";
 import { ComposerWorkControls } from "../../fincke/ComposerWorkControls";
 import { FanOutChip } from "../../fincke/FanOutChip";
-import { fanOutLineupFor } from "../../fincke/fanOutModel";
 import {
   useFanOutModels,
   useFanOutSharing,
+  useFanOutWeights,
   useWorkDepth,
   useWorkJob,
 } from "../../fincke/fanOutState";
@@ -1010,6 +1010,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     useWorkDepth(environmentId) && !(activeThread && isDelegatedAppThread(activeThread));
   const [fanOutPanelDraft, setFanOutPanelDraft] = useState<string | null>(null);
   const fanOutPanelOpen = fanOutPanelDraft === composerDraftTargetKey;
+  const fanOutWeights = useFanOutWeights(environmentId);
   const fanOutSharing = useFanOutSharing(environmentId);
   // Loaded before the command is typed, so a quick send still gets the models last sent.
   const fanOutModels = useFanOutModels(environmentId, fanOutAvailable || fanOutPanelOpen);
@@ -1020,6 +1021,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       settings: settings.fanOutLineup,
     }),
     fanOutSharing,
+    fanOutWeights,
   );
   const fanOutLineup = fanOutAvailable ? draftLineup : null;
   const sendsFanOut = fanOutAvailable && draftFanOutNote(prompt) !== null;

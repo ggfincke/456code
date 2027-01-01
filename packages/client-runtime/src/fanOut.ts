@@ -1,12 +1,9 @@
 // packages/client-runtime/src/fanOut.ts
 // the fan-out chip & launch card logic every client shares, so web & iPhone say the same thing
-import type {
-  FanOutContextRecord,
-  OrchestrationMessageContext,
-} from "@456code/contracts/composerContext";
 import {
   type DepthPolicy,
   FAN_OUT_RANKED_LIMIT,
+  FAN_OUT_WEIGHT_LIMIT,
   type FanOutAggression,
   type FanOutCrossCheckMode,
   type FanOutHoldReason,
@@ -19,10 +16,7 @@ import {
   type FanOutUnitView,
 } from "@456code/contracts/fanOut";
 import type { ModelSelection } from "@456code/contracts/modelSelection";
-import {
-  formatComposerContextReference,
-  toKindScopedComposerContextId,
-} from "@456code/shared/composerContextReferences";
+import { fanOutMessage } from "@456code/shared/composerContextReferences";
 import {
   backupFanOutModels,
   type FanOutModelSource,
@@ -65,6 +59,22 @@ export function resolveFanOutLineup(input: {
   return input.last ? withFanOutModelSet(input.settings, input.last) : input.settings;
 }
 
+/** Keep the draft and the sent message in sync with the receiving host's split support. */
+export function fanOutLineupFor(
+  lineup: FanOutLineup,
+  sharing: boolean,
+  weights: boolean,
+): FanOutLineup {
+  if (sharing)
+    return withFanOutSplit(
+      lineup,
+      mostlyFanOutModel(lineup),
+      weights ? lineup.sharing?.weights : undefined,
+    );
+  const { sharing: _sharing, ...firstWorks } = lineup;
+  return firstWorks;
+}
+
 /** One worker alone is the default, and Settings only counts it as that without `sharing`. */
 export function fanOutLineupForSettings(lineup: FanOutLineup): FanOutLineup {
   if (workingFanOutModels(lineup).length > 1) return lineup;
@@ -77,6 +87,23 @@ type FanOutReviewRole = Exclude<FanOutRole, "workers">;
 const includesModel = (models: readonly ModelSelection[], selection: ModelSelection) =>
   models.some((other) => sameFanOutModel(other, selection));
 
+/** The custom weights that match Even, or the older split that gives one model twice the units. */
+export const presetFanOutWeights = (
+  models: readonly ModelSelection[],
+  mostly: ModelSelection | null,
+): readonly number[] =>
+  models.map((model) => (mostly !== null && sameFanOutModel(model, mostly) ? 2 : 1));
+
+export function fanOutWeightRows(weights: readonly number[]) {
+  const total = weights.reduce((sum, weight) => sum + weight, 0);
+  return weights.map((weight, index) => ({
+    weight,
+    percent: Math.round((100 * weight) / total),
+    decrease: weight > 1 ? weights.with(index, weight - 1) : null,
+    increase: weight < FAN_OUT_WEIGHT_LIMIT ? weights.with(index, weight + 1) : null,
+  }));
+}
+
 /** Workers in two groups, the working ones first. The one with most of the units leads them. */
 function withWorkers(
   lineup: FanOutLineup,
@@ -84,6 +111,8 @@ function withWorkers(
   backups: readonly ModelSelection[],
 ): FanOutLineup {
   const mostly = mostlyFanOutModel(lineup);
+  const previous = workingFanOutModels(lineup);
+  const weights = lineup.sharing?.weights;
   const [first, ...rest] = backups;
   const used = working.length === 0 && first !== undefined ? [first] : working;
   return withFanOutSplit(
@@ -93,6 +122,10 @@ function withWorkers(
       sharing: { count: Math.max(used.length, 1), split: "even" },
     },
     mostly,
+    weights &&
+      used.map(
+        (worker) => weights[previous.findIndex((other) => sameFanOutModel(worker, other))] ?? 1,
+      ),
   );
 }
 
@@ -178,13 +211,7 @@ export function fanOutReviewModel(
   return nextFanOutModel(models, source) ?? models[0];
 }
 
-/** A lineup that cannot start: no worker, or a review stage that is on with no model. */
-export function fanOutLineupProblem(lineup: FanOutLineup): FanOutRole | null {
-  if (lineup.workers.length === 0) return "workers";
-  if (lineup.crossCheck.enabled && lineup.crossCheck.models.length === 0) return "crossCheck";
-  if (lineup.finalReview.enabled && lineup.finalReview.models.length === 0) return "finalReview";
-  return null;
-}
+export { fanOutLineupProblem } from "@456code/shared/fanOut";
 
 /** The first choice for checks also shares the work. */
 export function fanOutChecksOwnWork(lineup: FanOutLineup): boolean {
@@ -192,26 +219,7 @@ export function fanOutChecksOwnWork(lineup: FanOutLineup): boolean {
   return enabled && workingFanOutModels(lineup).some((worker) => worker.model === models[0]?.model);
 }
 
-/** The outgoing message: the chip leads, since only a leading chip starts a run. */
-export function fanOutMessage(input: {
-  /** The draft after `takeFanOutCommand`. */
-  readonly note: string;
-  readonly lineup: FanOutLineup;
-  readonly requestId: string;
-  readonly context?: OrchestrationMessageContext | undefined;
-}): { text: string; context: OrchestrationMessageContext } {
-  const record: FanOutContextRecord = {
-    version: 1,
-    kind: "fanout",
-    contextId: toKindScopedComposerContextId("fanout", input.requestId),
-    label: "$fan-out",
-    lineup: input.lineup,
-  };
-  return {
-    text: `${formatComposerContextReference(record)} ${input.note}`.trim(),
-    context: { version: 1, ...input.context, records: [record, ...(input.context?.records ?? [])] },
-  };
-}
+export { fanOutMessage };
 
 /**
  * Implements a plan with a fan-out. Sending it approves the plan, its split and the models, so
@@ -365,8 +373,11 @@ export function fanOutSplitModels(
   run: FanOutRunView,
   source: FanOutModelSource,
 ): readonly ModelSelection[] {
+  const working = workingFanOutModels(run.lineup);
+  // custom weights are positional, even when a model is temporarily unavailable
+  if (run.lineup.sharing?.weights) return working;
   const mostly = mostlyFanOutModel(run.lineup);
-  return workingFanOutModels(run.lineup).filter(
+  return working.filter(
     (worker) =>
       (mostly !== null && sameFanOutModel(worker, mostly)) || offersFanOutModel(worker, source),
   );
@@ -399,7 +410,11 @@ export function fanOutRecentRows(
     const models = named(workingFanOutModels(set), " + ");
     return {
       set,
-      label: mostlyFanOutModel(set) === null ? models : resolve(msg`Mostly ${{ models }}`),
+      label: set.sharing.weights
+        ? `${models} · ${set.sharing.weights.join(":")}`
+        : mostlyFanOutModel(set) === null
+          ? models
+          : resolve(msg`Mostly ${{ models }}`),
       backups: named(backupFanOutModels(set), ", "),
       crossCheck: named(set.crossCheck, ", "),
       finalReview: named(set.finalReview, ", "),

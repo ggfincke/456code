@@ -2002,15 +2002,18 @@ const make = Effect.gen(function* () {
   const setSplit = Effect.fn("FanOutService.setSplit")(function* (
     run: FanOutRun,
     mostly: ModelSelection | null,
+    weights?: readonly number[],
   ) {
     const working = workingFanOutModels(run.lineup);
+    if (weights && (mostly !== null || weights.length !== working.length))
+      return yield* refuse("not_allowed", "Use one weight per worker instead of a preset.");
     if (run.status === "stopped" || working.length < 2) {
       return yield* refuse("not_allowed", "This fan-out has no split to change.");
     }
     if (mostly !== null && !working.some((selection) => sameFanOutModel(selection, mostly))) {
       return yield* refuse("not_allowed", "Units can only go to a worker in this lineup.");
     }
-    return yield* save(withSplit(run, mostly, yield* modelSource(run.parentThreadId)));
+    return yield* save(withSplit(run, mostly, yield* modelSource(run.parentThreadId), weights));
   });
 
   /** Drops the units a hold is about, and lets what ran before it go on. */
@@ -2224,7 +2227,7 @@ const make = Effect.gen(function* () {
         case "remove-lane":
           return yield* removeLane(run, action.unitId);
         case "set-split":
-          return yield* setSplit(run, action.mostly);
+          return yield* setSplit(run, action.mostly, action.weights);
       }
     }).pipe(
       // A dropped connection must not cut a decision in half: some children stopped, or the lead

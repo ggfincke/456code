@@ -43,9 +43,11 @@ export function FanOutMessageChip(props: {
     stage("workers", names(working)),
     working.length < 2
       ? null
-      : mostly === null
-        ? gt`Split: even`
-        : gt`Split: mostly ${{ model: describeFanOutModel(mostly, entries).name }}`,
+      : lineup.sharing?.weights
+        ? gt`Split: ${{ ratio: lineup.sharing.weights.join(":") }}`
+        : mostly === null
+          ? gt`Split: even`
+          : gt`Split: mostly ${{ model: describeFanOutModel(mostly, entries).name }}`,
     backups ? gt`Backups: ${{ models: backups }}` : null,
     review("crossCheck"),
     review("finalReview"),

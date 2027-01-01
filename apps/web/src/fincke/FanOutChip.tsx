@@ -98,6 +98,8 @@ export function FanOutChip({
                 <span aria-hidden="true" className="me-0.5 shrink-0 text-muted-foreground">
                   +
                 </span>
+              ) : lineup.sharing?.weights ? (
+                <span className="shrink-0">{lineup.sharing.weights.join(":")}</span>
               ) : mostlyFirst ? (
                 <span className="shrink-0">
                   <T context="this model gets most of the units">mostly</T>

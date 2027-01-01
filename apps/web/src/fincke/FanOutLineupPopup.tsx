@@ -13,7 +13,7 @@ import { ComposerPanelPopup, ComposerPanelRow } from "./ComposerPanel";
 import { useFanOutLineupCatalog } from "./fanOutLineupCatalog";
 import { FanOutLineupFields } from "./FanOutLineupFields";
 import { FanOutRecentMenu } from "./FanOutRecentMenu";
-import { useFanOutModels, useFanOutSharing, useWorkDepth } from "./fanOutState";
+import { useFanOutModels, useFanOutSharing, useFanOutWeights, useWorkDepth } from "./fanOutState";
 
 interface LineupEdit {
   lineup: FanOutLineup;
@@ -95,6 +95,7 @@ function RecentLineups({ lineup, onChange, environmentId, projectId }: LineupEdi
 
 function LineupFields({ lineup, onChange, environmentId, projectId }: LineupEdit) {
   const sharing = useFanOutSharing(environmentId);
+  const canWeight = useFanOutWeights(environmentId);
   const crossCheckModes = useWorkDepth(environmentId);
   const savedWorkers = useEnvironmentSettings(environmentId).fanOutLineup.workers;
   return (
@@ -104,6 +105,7 @@ function LineupFields({ lineup, onChange, environmentId, projectId }: LineupEdit
       environmentId={environmentId}
       projectId={projectId}
       sharing={sharing}
+      canWeight={canWeight}
       crossCheckModes={crossCheckModes}
       // saved models are removed in Settings; one added here has no other way out.
       canRemoveWorker={(selection) =>

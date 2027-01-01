@@ -20,12 +20,12 @@ import {
   parseConsultationCommand,
 } from "@456code/client-runtime/consultation";
 import {
+  fanOutLineupFor,
   fanOutLineupProblem,
   fanOutMessage,
   fanOutPlanMessage,
   fanOutRoleLabel,
 } from "@456code/client-runtime/fan-out";
-import { fanOutLineupFor } from "../../fincke/fanOutModel";
 import { depthForNewThread, resolveDepth, withDepth } from "../../fincke/workDepth";
 import type { CrossCheckNote } from "../../fincke/useCrossCheck";
 import { readWorktreeBaseBranch } from "../../worktreeRepositoryChoiceStore";
@@ -784,6 +784,8 @@ export function useComposerSend(input: ComposerSendInput) {
               ? fanOutLineupFor(
                   draftAfterHold.fanOutLineup,
                   sendCtx.fanOutLineup.sharing !== undefined,
+                  readEnvironmentPresentation(environmentId)?.serverConfig?.environment.capabilities
+                    .fanOutWeights === true,
                 )
               : sendCtx.fanOutLineup,
           depth:

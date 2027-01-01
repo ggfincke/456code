@@ -55,6 +55,10 @@ export function FanOutLineupSettings() {
     (environment) => environment.serverConfig?.environment.capabilities.fanOutSharing === true,
   );
 
+  const canWeight = connectedEnvironments.every(
+    (environment) => environment.serverConfig?.environment.capabilities.fanOutWeights === true,
+  );
+
   const crossCheckModes = connectedEnvironments.every(
     (environment) => environment.serverConfig?.environment.capabilities.workDepth === true,
   );
@@ -75,6 +79,7 @@ export function FanOutLineupSettings() {
           onChange={(lineup) => updateSettings({ fanOutLineup: fanOutLineupForSettings(lineup) })}
           environmentId={target.environmentId}
           sharing={sharing}
+          canWeight={canWeight}
           crossCheckModes={crossCheckModes}
           ranked={RANKED}
           getModelDisabledReason={modelDisabledReason}

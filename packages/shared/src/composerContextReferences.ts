@@ -10,10 +10,11 @@ import {
   type KnownComposerContextRecord,
   type EnvironmentContextRecord,
   type FanOutContextRecord,
+  type OrchestrationMessageContext,
   type ThreadContextRecord,
 } from "@456code/contracts/composerContext";
 import type { ScopedThreadRef } from "@456code/contracts/environment";
-import type { DepthSelection } from "@456code/contracts/fanOut";
+import type { DepthSelection, FanOutLineup } from "@456code/contracts/fanOut";
 
 import type { Nodes } from "mdast";
 import remarkParse from "remark-parse";
@@ -68,6 +69,27 @@ export function toKindScopedComposerContextId(
 ): ComposerContextId {
   const prefix = `${kind}_`;
   return toComposerContextId(`${prefix}${producerId}`);
+}
+
+/** The outgoing message: the chip leads, since only a leading chip starts a run. */
+export function fanOutMessage(input: {
+  /** The draft after `takeFanOutCommand`. */
+  readonly note: string;
+  readonly lineup: FanOutLineup;
+  readonly requestId: string;
+  readonly context?: OrchestrationMessageContext | undefined;
+}): { text: string; context: OrchestrationMessageContext } {
+  const record: FanOutContextRecord = {
+    version: 1,
+    kind: "fanout",
+    contextId: toKindScopedComposerContextId("fanout", input.requestId),
+    label: "$fan-out",
+    lineup: input.lineup,
+  };
+  return {
+    text: `${formatComposerContextReference(record)} ${input.note}`.trim(),
+    context: { version: 1, ...input.context, records: [record, ...(input.context?.records ?? [])] },
+  };
 }
 
 export function formatComposerContextHref(kind: ComposerContextKind, contextId: ComposerContextId) {
