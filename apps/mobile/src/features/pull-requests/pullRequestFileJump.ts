@@ -4,15 +4,19 @@
 type Listener = (path: string) => void;
 const listeners = new Map<string, Set<Listener>>();
 
-// The sheet pops to the nearest file diff (`StackActions.popTo`), so only that screen jumps; an
-// earlier diff of the same pull request further down the stack keeps its file and selection.
+// a file route, or a pull request whose Files tab opened the sheet.
+const DIFF_ROUTES: ReadonlySet<string> = new Set(["PullRequest", "PullRequestFile"]);
+
+// The sheet returns to the nearest diff, so only that screen jumps; an earlier diff of the same
+// pull request further down the stack keeps its file and selection. Returns that screen's route.
 export function requestPullRequestFileJump(
   routes: ReadonlyArray<{ readonly key: string; readonly name: string }>,
   path: string,
-): void {
-  const target = routes.findLast((route) => route.name === "PullRequestFile");
-  if (!target) return;
+): string | null {
+  const target = routes.findLast((route) => DIFF_ROUTES.has(route.name));
+  if (!target) return null;
   for (const listener of listeners.get(target.key) ?? []) listener(path);
+  return target.name;
 }
 
 export function subscribePullRequestFileJump(routeKey: string, listener: Listener): () => void {

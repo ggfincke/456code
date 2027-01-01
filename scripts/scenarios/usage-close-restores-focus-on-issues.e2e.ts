@@ -14,7 +14,7 @@ test(
     await browser.locator('[role="menuitemradio"]:focus').waitFor();
 
     await browser.keyboard.press("ControlOrMeta+u");
-    const usage = screen.getByRole("dialog", "Usage");
+    const usage = screen.getByRole("main", "Usage");
     await usage.waitFor();
     await browser.keyboard.press("ControlOrMeta+u");
     await usage.waitFor({ state: "hidden" });

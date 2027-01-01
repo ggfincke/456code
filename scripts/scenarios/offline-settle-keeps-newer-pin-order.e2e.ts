@@ -60,7 +60,7 @@ test(
       });
     });
 
-    await t3.open(other);
+    await t3.open(other, { legacySidebarEnabled: false });
     const row = browser.locator(`li[data-thread-item$=":${moved.threadId}"]`);
     await row.getByRole("button", "Unpin thread", { exact: true }).waitFor();
     await browser.evaluate(() => {
@@ -69,7 +69,7 @@ test(
     });
     await screen.getByRole("button", "Environment disconnected", { exact: true }).waitFor();
     await row.hover();
-    await row.getByRole("button", "Settle thread", { exact: true }).tap();
+    await row.getByRole("button", "Archive thread", { exact: true }).tap();
     const pending = row.getByText("Pending", { exact: true });
     await pending.waitFor();
 

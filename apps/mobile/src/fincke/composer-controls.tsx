@@ -3,6 +3,7 @@
 
 import type { ScopedThreadRef } from "@456code/contracts/environment";
 import type { ProviderInteractionMode } from "@456code/contracts/providerPolicy";
+import type { approximateTimeUntil } from "@456code/shared/usageLimits";
 import { Pressable } from "react-native";
 import Svg, { Circle } from "react-native-svg";
 import { ComposerToolbarRow, ComposerToolbarScroller } from "../components/ComposerToolbar";
@@ -62,6 +63,8 @@ export function ComposerControls(props: {
   readonly usage?: {
     readonly label: string;
     readonly remaining: number;
+    /** set when the limit runs out before its reset, which can be long before it looks low */
+    readonly runsOutIn?: ReturnType<typeof approximateTimeUntil> | null;
     readonly onPress: () => void;
   };
 }) {
@@ -140,7 +143,11 @@ export function ComposerControls(props: {
         {props.usage ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={`${props.usage.label}: ${props.usage.remaining}% left`}
+            accessibilityLabel={`${props.usage.label}: ${props.usage.remaining}% left${
+              props.usage.runsOutIn
+                ? `. Runs out in about ${props.usage.runsOutIn.count}${props.usage.runsOutIn.unit}`
+                : ""
+            }`}
             accessibilityHint="Opens thread settings, which lists usage limits"
             onPress={props.usage.onPress}
             className="h-11 flex-row items-center gap-1.5 rounded-xl px-3 active:bg-subtle"

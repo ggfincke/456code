@@ -33,6 +33,7 @@ import {
   WorkspaceColumnMetricsContext,
   WorkspaceSlotOptionsContext,
 } from "../../../native/v5-workspace-context";
+import { useThreadsTabBadge } from "../../../fincke/threads-tab-badge";
 import type { NativeLayoutMetrics } from "../../../lib/reserved-regions";
 import { useCompactWorkspaceTabs, useSystemWorkspaceTabBar } from "./useSystemWorkspaceTabBar";
 import { useControlTheme } from "../../../components/ui/useControlTheme";
@@ -182,6 +183,7 @@ export function WorkspaceNativeTabs(props: {
     workspaceUsesColumns(workspace.state.selectedTab, workspace.settingsOpen) &&
     !panes.primarySidebarVisible;
   const { colors } = useControlTheme();
+  const threadsBadge = useThreadsTabBadge();
   const selectedTab = workspace.state.selectedTab;
   const selectedSlot = workspace.settingsOpen ? -1 : primaryTabs.indexOf(selectedTab);
   const selectedScreenKey =
@@ -242,14 +244,16 @@ export function WorkspaceNativeTabs(props: {
             const settings = slot === "settings";
             const tab = settings ? (overflow ?? selectedTab) : primaryTabs[index];
             if (!tab) return null;
+            const badge = !settings && tab === "threads" ? threadsBadge : null;
             return (
               <Tabs.Screen
                 // Stable slot controllers keep UIKit's stacks attached when a section moves into Settings.
                 key={slot}
                 screenKey={slot}
                 title=""
+                badgeValue={badge?.value}
                 tabBarItemAccessibilityLabel={
-                  settings ? gt`Settings` : m(WORKSPACE_TAB_LABELS[tab])
+                  settings ? gt`Settings` : (badge?.label ?? m(WORKSPACE_TAB_LABELS[tab]))
                 }
                 ios={{
                   prewarmRequest: prewarmRequests.get(slot) ?? 0,

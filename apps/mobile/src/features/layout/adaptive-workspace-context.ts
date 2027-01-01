@@ -1,6 +1,7 @@
 import type { WorkspaceTab } from "./workspace/workspace-tabs-state";
 import { createContext, use } from "react";
 import type { InspectorContent } from "./inspector-panes";
+import type { ThreadInspectorMode } from "../threads/thread-inspector-navigation";
 import type { WorkspaceDetail, WorkspaceDetailSheet } from "./workspace/workspace-detail-selection";
 import {
   deriveFileInspectorPaneLayout,
@@ -53,6 +54,8 @@ interface AdaptiveWorkspaceLayoutValue extends AdaptiveWorkspaceActions {
 interface WorkspacePaneStateValue {
   readonly panes: WorkspacePaneLayout;
   readonly fileInspector: FileInspectorPaneLayout;
+  /** The tool the inspector shows, in its column or its sheet; null while it is closed. */
+  readonly openInspectorMode: ThreadInspectorMode | null;
   readonly primarySidebarSearchQuery: string;
   /**
    * Whether the content pane offers a sidebar button: false without columns, on a list that keeps
@@ -95,6 +98,7 @@ export const AdaptiveWorkspaceContext = createContext<AdaptiveWorkspaceLayoutVal
 export const WorkspacePaneStateContext = createContext<WorkspacePaneStateValue>({
   panes: compactPanes,
   fileInspector: compactFileInspector,
+  openInspectorMode: null,
   primarySidebarSearchQuery: "",
   sidebarToggleable: false,
   sidebarByOrientation: null,

@@ -116,6 +116,16 @@ query PullRequestMergeability($ids: [ID!]!) {
   }
 }
 
+query PullRequestMergeStates($ids: [ID!]!) {
+  nodes(ids: $ids) {
+    ... on PullRequest {
+      id
+      mergeStateStatus
+      updatedAt
+    }
+  }
+}
+
 query PullRequestStats($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
     pullRequest(number: $number) {

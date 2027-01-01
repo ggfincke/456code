@@ -4,6 +4,7 @@ import {
   editIssueCommentDraft,
   finishIssueCommentPost,
   issueCommentDraftAtom,
+  refreshIssueListsAfterWrite,
 } from "@456code/client-runtime/state/issues";
 import { squashAtomCommandFailure } from "@456code/client-runtime/state/runtime";
 import type { EnvironmentId } from "@456code/contracts/baseSchemas";
@@ -13,7 +14,7 @@ import { ArrowUpIcon } from "lucide-react";
 import { useContext, useRef } from "react";
 import { flushSync } from "react-dom";
 
-import { issueEnvironment, refreshIssueLists } from "~/state/issues";
+import { issueEnvironment } from "~/state/issues";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { markdownProseDirection } from "~/textDirection";
 
@@ -62,7 +63,7 @@ export function IssueCommentComposer({
       finishIssueCommentPost(registry, draftAtom, pending, result._tag === "Success"),
     );
     if (document.activeElement === form) textareaRef.current?.focus({ preventScroll: true });
-    if (result._tag === "Success") refreshIssueLists(environmentId);
+    if (result._tag === "Success") refreshIssueListsAfterWrite(registry, environmentId, issueUrl);
     if (result._tag === "Failure") {
       toastManager.add({
         type: "error",

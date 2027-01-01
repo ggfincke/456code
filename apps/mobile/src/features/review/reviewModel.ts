@@ -17,6 +17,7 @@ export type ReviewGitSectionKind = Exclude<ReviewSectionKind, "turn">;
 type ReviewGitSource = ReviewDiffPreviewSource & { readonly kind: ReviewGitSectionKind };
 
 const CHANGES_SECTION_ID = "git:branch-range";
+export const WORKING_TREE_REVIEW_SECTION_ID = "git:working-tree";
 const GIT_SECTION_KINDS = ["working-tree", "branch-range"] as const;
 const GIT_PLACEHOLDER_TITLES = {
   "working-tree": msg({ context: "diff section: working tree" })`Uncommitted`,

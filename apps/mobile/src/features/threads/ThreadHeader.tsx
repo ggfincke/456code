@@ -63,6 +63,8 @@ export function ThreadHeader(props: {
   readonly cwd: string | null;
   readonly inspectorMode: ThreadInspectorMode | null;
   readonly onOpenFilesInspector: () => void;
+  /** Absent for a draft, which has no thread to detail yet. */
+  readonly onOpenDetails?: () => void;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -139,6 +141,7 @@ export function ThreadHeader(props: {
   const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const openInEditor = useAtomCommand(shellEnvironment.openInEditor, { reportFailure: false });
   const filesVisible = props.inspectorMode === "files" && panes.auxiliaryPaneVisible;
+  const detailsVisible = props.inspectorMode === "details" && panes.auxiliaryPaneVisible;
   const actions: AppBarAction[] = [];
   // fincke: the Duo's thread tools group ends with thread settings (model, effort & limits).
   // Bar items stack from the edge inward, so the first item lands at the group's bottom
@@ -157,6 +160,15 @@ export function ThreadHeader(props: {
       disabled: !props.gitControls.canOpenFiles,
       separateBackground: false,
       onPress: filesVisible ? toggleAuxiliaryPane : props.onOpenFilesInspector,
+    });
+  }
+  if (props.onOpenDetails) {
+    actions.push({
+      accessibilityLabel: detailsVisible ? gt`Close details` : gt`Open details`,
+      icon: "list.bullet",
+      selected: detailsVisible,
+      separateBackground: false,
+      onPress: detailsVisible ? toggleAuxiliaryPane : props.onOpenDetails,
     });
   }
   if (props.cwd && serverConfig?.availableEditors.includes("devin")) {

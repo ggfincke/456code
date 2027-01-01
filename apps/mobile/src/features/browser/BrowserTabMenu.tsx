@@ -12,6 +12,7 @@ import {
 } from "@456code/contracts/preview";
 import { PREVIEW_VIEWPORT_PRESETS } from "@456code/shared/previewViewport";
 import { msg, useGT, useMessages } from "gt-react-native";
+import { use } from "react";
 
 import { ControlPill } from "../../components/ui/ControlPill";
 import { Menu } from "../../components/ui/Menu";
@@ -19,6 +20,7 @@ import { Menu } from "../../components/ui/Menu";
 import { useEnvironmentPreviewTunnelOff } from "../../state/entities";
 import { previewEnvironment } from "../../state/preview";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { InspectorSheetContext } from "../layout/workspace-inspector-sheet";
 import { browserTabUrl, loopbackUrlForDevice } from "./browserTabs";
 import { useOpenLocalPreview } from "./useOpenLocalPreview";
 
@@ -66,6 +68,7 @@ export function BrowserTabMenu({
   readonly onReleaseControl?: () => void;
 }) {
   const openLocalPreview = useOpenLocalPreview();
+  const closeInspectorSheet = use(InspectorSheetContext);
   const tunnelOff = useEnvironmentPreviewTunnelOff(environmentId);
   const adjust = useAtomCommand(previewEnvironment.adjust, "browser tab change");
   const resize = useAtomCommand(previewEnvironment.resize, "browser viewport change");
@@ -165,7 +168,10 @@ export function BrowserTabMenu({
       return;
     }
     if (id === "open-on-device" && deviceUrl) {
-      return openLocalPreview({ environmentId, threadId: tab.threadId }, deviceUrl);
+      const open = () => openLocalPreview({ environmentId, threadId: tab.threadId }, deviceUrl);
+      if (closeInspectorSheet) closeInspectorSheet(open);
+      else open();
+      return;
     }
     if (id === "paste") return onPaste?.();
     if (id === "release-control") return onReleaseControl?.();

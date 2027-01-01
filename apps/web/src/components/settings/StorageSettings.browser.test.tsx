@@ -96,7 +96,7 @@ vi.mock(import("../ui/toast"), async (original) => {
   return { ...actual, toastManager: { ...actual.toastManager, add: vi.fn() } };
 });
 
-import { AppRouteModal } from "../AppRouteModal";
+import { AppRoutePage } from "../../fincke/AppRoutePage";
 import { StorageCleanupSections } from "./StorageSettings";
 
 function setup() {
@@ -178,33 +178,34 @@ it("saves an untouched first age when focus leaves the row, not when the window 
 it("discards an unsaved edit to a saved retention age on Escape without closing Settings", async () => {
   setup();
   withSavedAge(30);
-  await using _screen = await render(
+  await using screen = await render(
     <RegistryProvider>
-      <AppRouteModal label="Settings">
+      <AppRoutePage label="Settings">
         <StorageCleanupSections />
-      </AppRouteModal>
+      </AppRoutePage>
     </RegistryProvider>,
     { router: "/settings/storage" },
   );
-  const settings = page.getByRole("dialog", { name: "Settings" });
+  const settings = page.getByRole("main", { name: "Settings" });
   const input = page.getByLabelText(`${rule} in days`);
+  const pathname = () => screen.router!.state.location.pathname;
   await expect.element(settings).toHaveFocus();
 
   for (const edit of ["1", "", "+"]) {
     await userEvent.fill(input, edit);
     await userEvent.keyboard("{Escape}");
-    await expect.element(settings).toHaveAttribute("data-open");
     await expect.element(input).toHaveValue("30");
     await expect.element(input).toHaveFocus();
+    expect(pathname()).toBe("/settings/storage");
     expect(state.update).not.toHaveBeenCalled();
   }
 
   await userEvent.keyboard("5");
   await expect.element(input).toHaveValue("5");
   await userEvent.keyboard("{Escape}");
-  await expect.element(settings).toHaveAttribute("data-open");
   await expect.element(input).toHaveValue("30");
   await expect.element(input).toHaveFocus();
+  expect(pathname()).toBe("/settings/storage");
   expect(state.update).not.toHaveBeenCalled();
 
   const paste = (text: string) =>
@@ -221,31 +222,31 @@ it("discards an unsaved edit to a saved retention age on Escape without closing 
   await paste("1");
   await expect.element(input).toHaveValue("1");
   await userEvent.keyboard("{Escape}");
-  await expect.element(settings).toHaveAttribute("data-open");
   await expect.element(input).toHaveValue("30");
   await expect.element(input).toHaveFocus();
+  expect(pathname()).toBe("/settings/storage");
   expect(state.update).not.toHaveBeenCalled();
 
   await paste("+");
   await expect.element(input).toHaveValue("30");
   await userEvent.keyboard("{Escape}");
-  await expect.element(settings).not.toBeInTheDocument();
+  await expect.poll(pathname).toBe("/");
   expect(state.update).not.toHaveBeenCalled();
 });
 
 it("keeps Settings and the typed age open on an IME Escape", async () => {
   setup();
   withSavedAge(30);
-  await using _screen = await render(
+  await using screen = await render(
     <RegistryProvider>
-      <AppRouteModal label="Settings">
+      <AppRoutePage label="Settings">
         <StorageCleanupSections />
-      </AppRouteModal>
+      </AppRoutePage>
     </RegistryProvider>,
     { router: "/settings/storage" },
   );
-  const settings = page.getByRole("dialog", { name: "Settings" });
   const input = page.getByLabelText(`${rule} in days`);
+  const pathname = () => screen.router!.state.location.pathname;
   await userEvent.fill(input, "5");
 
   for (const composition of [
@@ -262,8 +263,8 @@ it("keeps Settings and the typed age open on an IME Escape", async () => {
         }),
       ),
     );
-    await expect.element(settings).toHaveAttribute("data-open");
     await expect.element(input).toHaveValue("5");
+    expect(pathname()).toBe("/settings/storage");
   }
   expect(state.update).not.toHaveBeenCalled();
 });

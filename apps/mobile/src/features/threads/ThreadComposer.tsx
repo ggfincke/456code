@@ -28,19 +28,17 @@ import {
   type OrchestrationV2ReportedFastMode,
 } from "@456code/contracts/orchestrationV2";
 import type { ProviderInteractionMode } from "@456code/contracts/providerPolicy";
-import type {
-  UsageLimitsReport,
-  ServerProviderUsageWindow,
-} from "@456code/contracts/providerUsageLimits";
+import type { UsageLimitsReport } from "@456code/contracts/providerUsageLimits";
 import type { ServerConfig as T3ServerConfig } from "@456code/contracts/server";
 
 import {
+  approximateTimeUntil,
   collectProviderUsageLimits,
   hasProviderUsageLimits,
+  instanceLimitReadings,
   isUsageLimitsCommand,
-  remainingPercent,
+  limitToWarnAbout,
 } from "@456code/shared/usageLimits";
-import { limitsNotice } from "@456code/shared/usageLimitsCopy";
 import { isCoralAutoResetOptionId } from "@456code/shared/coralModelSettings";
 import { getProviderOptionCurrentLabel } from "@456code/shared/model";
 import {
@@ -80,6 +78,7 @@ import {
   type RefObject,
 } from "react";
 import { Keyboard, Platform, View } from "react-native";
+import { useNowMinuteMs } from "../../lib/clock";
 import { composerImageGallery } from "../../lib/composerImageGallery";
 import { filePreviewGallery } from "../../lib/filePreviewGallery";
 import { FilePreviewModal, type FilePreviewSource } from "../../components/ui/FilePreviewModal";
@@ -404,7 +403,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
   const disposeSettingsSheetPresentation = useEffectEvent(settingsSheetPresentation.dispose);
   // fincke: the picker the next settings sheet opens onto (the effort chip's Reasoning page)
   const settingsDescriptorRef = useRef<string | undefined>(undefined);
-  const [usageReportNow] = useState(() => Date.now());
+  const usageReportNow = useNowMinuteMs();
   const wasExpandedBeforePreviewRef = useRef(false);
   const inFlightThreadIdsRef = useRef(new Set<string>());
 
@@ -564,29 +563,24 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
       props.serverConfig?.providers ?? [],
       props.serverConfig?.usageLimitSources ?? [],
     );
-  const tightestUsageWindow = useMemo(() => {
-    const report = collectProviderUsageLimits(
+  const usageWarning = useMemo(
+    () =>
+      limitToWarnAbout(
+        instanceLimitReadings({
+          instanceId: currentModelSelection.instanceId,
+          model: currentModelSelection.model,
+          providers: props.serverConfig?.providers ?? [],
+          sources: props.serverConfig?.usageLimitSources ?? [],
+          now: usageReportNow,
+        }),
+      ),
+    [
       currentModelSelection.instanceId,
-      props.serverConfig?.providers ?? [],
-      props.serverConfig?.usageLimitSources ?? [],
+      currentModelSelection.model,
+      props.serverConfig,
       usageReportNow,
-    );
-    const readable = report?.accounts.filter((account) => limitsNotice(account.limits) === null);
-    const account =
-      readable?.find((account) => account.instanceId === currentModelSelection.instanceId) ??
-      readable?.[0];
-    return (
-      account?.limits.windows
-        .filter((window) => Number.isFinite(window.usedPercent))
-        .reduce<ServerProviderUsageWindow | null>(
-          (tightest, window) =>
-            tightest === null || remainingPercent(window) < remainingPercent(tightest)
-              ? window
-              : tightest,
-          null,
-        ) ?? null
-    );
-  }, [currentModelSelection.instanceId, props.serverConfig, usageReportNow]);
+    ],
+  );
   const handlesFork = queuedEdit === null && !redirectsApproval;
   const draftRunsLocally = composerRunsDraftLocally({
     text: draftMessage,
@@ -1227,10 +1221,14 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
           }
           coralThreadRef={coralThreadRef}
           usage={
-            tightestUsageWindow && remainingPercent(tightestUsageWindow) <= 25
+            usageWarning
               ? {
-                  label: tightestUsageWindow.label,
-                  remaining: remainingPercent(tightestUsageWindow),
+                  label: usageWarning.window.label,
+                  remaining: usageWarning.remaining,
+                  runsOutIn:
+                    usageWarning.runsOutAt === null
+                      ? null
+                      : approximateTimeUntil(usageWarning.runsOutAt, usageReportNow),
                   // fincke: thread settings lists every provider's limits inline
                   onPress: () => {
                     if (!controlsDisabled) openSettings();

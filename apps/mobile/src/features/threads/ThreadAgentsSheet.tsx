@@ -29,11 +29,12 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import * as Haptics from "expo-haptics";
 import { part, plural, T, useGT, useMessages, Var } from "gt-react-native";
-import { use, useState } from "react";
+import { Fragment, use, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AppBar } from "../../components/ui/AppBar";
+import { Button } from "../../components/ui/Button";
 import { SheetHeader } from "../../components/ui/SheetHeader";
 import { SheetPane } from "../../components/ui/SheetPane";
 import { AppText as Text } from "../../components/ui/AppText";
@@ -300,15 +301,12 @@ export function useThreadHasSubagents(target: AgentsTarget | null): boolean {
   });
 }
 
-export function ThreadAgentsSheet(props: ThreadAgentsSheetProps) {
-  const target = props.route.params;
-  const isInspector = props.presentation === "inspector";
+/** The thread's agents as list rows, for the Agents list and the Details list. */
+function useThreadAgentsList(target: AgentsTarget, isInspector: boolean) {
   const navigation = useNavigation();
   const openInspector = useOpenThreadInspector();
   const openLinkedRead = useOpenLinkedThreadRead();
   const closeInspectorSheet = use(InspectorSheetContext);
-  const insets = useSafeAreaInsets();
-  const gt = useGT();
   const messages = useMessages();
 
   useMountThreadFamily(target, "sheet");
@@ -417,7 +415,131 @@ export function ThreadAgentsSheet(props: ThreadAgentsSheetProps) {
     onOpen: openChildThread,
   };
 
-  const listItems: AgentsListItem[] = flattenOverviewToListItems(overview.rows, false);
+  const listItems = flattenOverviewToListItems(overview.rows, false);
+  const renderRow = (item: AgentsListItem, last = false) => {
+    if (item.kind === "workflow") {
+      return (
+        <View style={item.gapBefore ? { marginTop: 16 } : undefined}>
+          <ThreadWorkflowGroup
+            key={item.key}
+            environmentId={target.environmentId}
+            subagent={item.subagent}
+            group={item.group}
+            selectedPhase={selectedPhaseByWorkflow[item.key] ?? null}
+            onSelectPhase={(phase) =>
+              setSelectedPhaseByWorkflow((current) => ({ ...current, [item.key]: phase }))
+            }
+            memberDescendants={overview.workflowMemberDescendants}
+            renderDescendants={(rows) => (
+              <AgentBranches nodes={nestAgentRows(rows)} level={1} tree={tree} />
+            )}
+            onOpen={(threadId) =>
+              openChildThread({ environmentId: target.environmentId, threadId })
+            }
+          />
+        </View>
+      );
+    }
+    const topRadius = item.firstInCard ? CARD_RADIUS : 0;
+    const bottomRadius = item.lastInCard || last ? CARD_RADIUS : 0;
+    return (
+      <View
+        className="overflow-hidden border-continuous border-border bg-grouped-card"
+        style={{
+          marginTop: item.gapBefore ? 16 : 0,
+          borderTopLeftRadius: topRadius,
+          borderTopRightRadius: topRadius,
+          borderBottomLeftRadius: bottomRadius,
+          borderBottomRightRadius: bottomRadius,
+          borderTopWidth: item.topDivider ? StyleSheet.hairlineWidth : 0,
+        }}
+      >
+        <AgentRow
+          row={item.row}
+          level={item.level}
+          branch={item.branch}
+          stem={item.stem}
+          trunkLines={item.trunkLines}
+          tree={tree}
+        />
+      </View>
+    );
+  };
+
+  return { overview, listItems, renderRow, extraData: { tree, selectedPhaseByWorkflow } };
+}
+
+const DETAILS_AGENT_LIMIT = 8;
+const DETAILS_AGENT_EXPANDED_LIMIT = 200;
+
+/** The agents part of the Details list, which scrolls with the rest of it. */
+export function ThreadAgentsSection(props: {
+  readonly target: AgentsTarget;
+  readonly expanded: boolean;
+  readonly onExpandedChange: (expanded: boolean) => void;
+}) {
+  const { expanded } = props;
+  const gt = useGT();
+  const { overview, listItems, renderRow } = useThreadAgentsList(props.target, true);
+  const visible = listItems.slice(0, expanded ? DETAILS_AGENT_EXPANDED_LIMIT : DETAILS_AGENT_LIMIT);
+  const count = overview.totalCount;
+  return (
+    <View className="gap-2">
+      <View
+        accessible
+        accessibilityRole="header"
+        accessibilityLabel={gt`${plural(
+          { count },
+          { one: part`Agents, ${{ count }} agent`, other: part`Agents, ${{ count }} agents` },
+        )}`}
+        className="flex-row items-center justify-between gap-2 px-2"
+      >
+        <Text textRole="footnote" className="shrink font-t3-medium text-foreground-muted">
+          <T>Agents</T>
+        </Text>
+        <Text
+          textRole="label"
+          className="rounded-full bg-subtle px-2 py-0.5 tabular-nums text-foreground-muted"
+        >
+          {count}
+        </Text>
+      </View>
+      {listItems.length === 0 ? (
+        <Text textRole="footnote" className="px-2 text-foreground-muted">
+          <T>No agents yet</T>
+        </Text>
+      ) : (
+        <View>
+          {visible.map((item, index) => (
+            <Fragment key={item.key}>{renderRow(item, index === visible.length - 1)}</Fragment>
+          ))}
+        </View>
+      )}
+      {listItems.length > DETAILS_AGENT_LIMIT ? (
+        <Button
+          label={
+            expanded
+              ? gt`Show less`
+              : listItems.length > DETAILS_AGENT_EXPANDED_LIMIT
+                ? gt`Show first ${{ count: DETAILS_AGENT_EXPANDED_LIMIT }}`
+                : gt`Show all agents`
+          }
+          tone="text"
+          fullWidth
+          onPress={() => props.onExpandedChange(!expanded)}
+        />
+      ) : null}
+    </View>
+  );
+}
+
+export function ThreadAgentsSheet(props: ThreadAgentsSheetProps) {
+  const target = props.route.params;
+  const isInspector = props.presentation === "inspector";
+  const navigation = useNavigation();
+  const insets = useSafeAreaInsets();
+  const gt = useGT();
+  const { overview, listItems, renderRow, extraData } = useThreadAgentsList(target, isInspector);
 
   const content = (
     <LegendList
@@ -429,7 +551,7 @@ export function ThreadAgentsSheet(props: ThreadAgentsSheetProps) {
           <T>No agents yet</T>
         </Text>
       }
-      extraData={{ tree, selectedPhaseByWorkflow }}
+      extraData={extraData}
       keyExtractor={(item) => item.key}
       estimatedItemSize={76}
       recycleItems
@@ -440,60 +562,15 @@ export function ThreadAgentsSheet(props: ThreadAgentsSheetProps) {
         paddingTop: 8,
         paddingBottom: Math.max(insets.bottom, 16) + 8,
       }}
-      renderItem={({ item }) => {
-        if (item.kind === "workflow") {
-          return (
-            <View style={item.gapBefore ? { marginTop: 16 } : undefined}>
-              <ThreadWorkflowGroup
-                key={item.key}
-                environmentId={target.environmentId}
-                subagent={item.subagent}
-                group={item.group}
-                selectedPhase={selectedPhaseByWorkflow[item.key] ?? null}
-                onSelectPhase={(phase) =>
-                  setSelectedPhaseByWorkflow((current) => ({ ...current, [item.key]: phase }))
-                }
-                memberDescendants={overview.workflowMemberDescendants}
-                renderDescendants={(rows) => (
-                  <AgentBranches nodes={nestAgentRows(rows)} level={1} tree={tree} />
-                )}
-                onOpen={(threadId) =>
-                  openChildThread({ environmentId: target.environmentId, threadId })
-                }
-              />
-            </View>
-          );
-        }
-        return (
-          <View
-            className="overflow-hidden border-continuous border-border bg-grouped-card"
-            style={{
-              marginTop: item.gapBefore ? 16 : 0,
-              borderTopLeftRadius: item.firstInCard ? CARD_RADIUS : 0,
-              borderTopRightRadius: item.firstInCard ? CARD_RADIUS : 0,
-              borderBottomLeftRadius: item.lastInCard ? CARD_RADIUS : 0,
-              borderBottomRightRadius: item.lastInCard ? CARD_RADIUS : 0,
-              borderTopWidth: item.topDivider ? StyleSheet.hairlineWidth : 0,
-            }}
-          >
-            <AgentRow
-              row={item.row}
-              level={item.level}
-              branch={item.branch}
-              stem={item.stem}
-              trunkLines={item.trunkLines}
-              tree={tree}
-            />
-          </View>
-        );
-      }}
+      renderItem={({ item }) => renderRow(item)}
     />
   );
 
   const count = overview.liveCount;
-  const subtitle = hasLiveAgent
-    ? gt`${plural({ count }, { one: part`${{ count }} running`, other: part`${{ count }} running` })}`
-    : undefined;
+  const subtitle =
+    count > 0
+      ? gt`${plural({ count }, { one: part`${{ count }} running`, other: part`${{ count }} running` })}`
+      : undefined;
 
   if (isInspector) {
     return (

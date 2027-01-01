@@ -1,9 +1,10 @@
 import { useNavigate, useRouter, type AnyRouter } from "@tanstack/react-router";
+import * as Schema from "effect/Schema";
 
 import { withoutAssistantCitationHash } from "../../lib/assistantCitationNavigation";
 import { resolveThreadRouteTarget, type ThreadRouteTarget } from "../../threadRoutes";
 
-/** Settings and Usage open as modals over the last main-app view. */
+/** Settings and Usage keep the last thread mounted behind them. */
 export function isAppModalPage(pathname: string) {
   return (
     pathname === "/settings" ||
@@ -48,6 +49,52 @@ let appModalEntryKeys: string[] = [];
 // Modal entries left as forward history when a modal closed on the document's first entry. Kept
 // in session storage because going Back past that entry and Forward again reloads the document.
 const DISMISSED_APP_MODAL_ENTRIES_KEY = "t3code:dismissed-app-modal-entries";
+const APP_MODAL_RETURN_KEY = "456code:app-modal-return";
+const decodeReturn = Schema.decodeUnknownSync(
+  Schema.fromJsonString(
+    Schema.Struct({
+      key: Schema.String,
+      historyIndex: Schema.Int,
+      href: Schema.String,
+      isHistoryEntry: Schema.Boolean,
+    }),
+  ),
+);
+
+function saveAppModalReturn(key: string, location: AppModalReturnLocation | undefined) {
+  if (
+    !location ||
+    (!location.threadTarget && !isSidebarUtilityPage(location.href.split(/[?#]/)[0]!))
+  )
+    return;
+  try {
+    const { href, historyIndex, isHistoryEntry } = location;
+    sessionStorage.setItem(
+      APP_MODAL_RETURN_KEY,
+      JSON.stringify({ key, href, historyIndex, isHistoryEntry }),
+    );
+  } catch {}
+}
+
+function restoreAppModalReturn(router: AnyRouter): AppModalReturnLocation | null {
+  const { pathname, state } = router.state.location;
+  if (!isAppModalPage(pathname) || !state.__TSR_key) return null;
+  try {
+    const saved = sessionStorage.getItem(APP_MODAL_RETURN_KEY);
+    if (!saved) return null;
+    const { key, historyIndex, href, isHistoryEntry } = decodeReturn(saved);
+    if (key !== state.__TSR_key || historyIndex < 0 || historyIndex >= state.__TSR_index)
+      return null;
+    const path = href.split(/[?#]/)[0]!;
+    if (!path.startsWith("/") || path.startsWith("//") || path.includes("\\")) return null;
+    const { routeParams } = router.getMatchedRoutes(path);
+    const threadTarget = resolveThreadRouteTarget(routeParams);
+    if (!threadTarget && !isSidebarUtilityPage(path)) return null;
+    return { href, historyIndex, isHistoryEntry, threadTarget, isImporterOverAppModal: false };
+  } catch {
+    return null;
+  }
+}
 
 function readDismissedAppModalEntryKeys(): string[] {
   try {
@@ -69,8 +116,11 @@ function dismissAppModalEntries(keys: readonly string[]) {
 
 /** Remembers where Settings, Usage, and the utility pages lead back to. */
 export function startMainAppLocationTracking(router: AnyRouter): () => void {
-  initialHistoryIndex = router.state.location.state.__TSR_index;
-  appModalReturnLocations = [];
+  const restored = restoreAppModalReturn(router);
+  initialHistoryIndex = restored?.historyIndex ?? router.state.location.state.__TSR_index;
+  appModalReturnLocations = restored ? [restored] : [];
+  appModalEntryKeys = [];
+  mainAppHref = restored?.threadTarget ? restored.href : null;
   const record = () => {
     const { pathname } = router.state.location;
     if (isShellLessPage(pathname)) return;
@@ -86,7 +136,10 @@ export function startMainAppLocationTracking(router: AnyRouter): () => void {
     }
     if (isAppModalPage(pathname)) {
       const key = router.state.location.state.__TSR_key;
-      if (key) appModalEntryKeys.push(key);
+      if (key) {
+        appModalEntryKeys.push(key);
+        saveAppModalReturn(key, appModalReturnLocations.at(-1));
+      }
       return;
     }
     const isOverAppModal = appModalEntryKeys.length > 0;
@@ -138,6 +191,10 @@ export function getAppModalReturnThreadTarget() {
   return appModalReturnLocations.at(-1)?.threadTarget ?? null;
 }
 
+export function getAppModalReturnHref() {
+  return appModalReturnLocations.at(-1)?.href ?? "/";
+}
+
 export function useNavigateToMainApp() {
   const navigate = useNavigate();
   return () => navigate({ href: mainAppHref ?? "/" });
@@ -149,7 +206,7 @@ export function useCloseAppModal() {
   const router = useRouter();
   return () => {
     const returnLocation = appModalReturnLocations.at(-1);
-    const href = returnLocation?.href ?? "/";
+    const href = getAppModalReturnHref();
     const returnIndex = returnLocation?.isHistoryEntry ? returnLocation.historyIndex : Number.NaN;
     const steps = router.state.location.state.__TSR_index - returnIndex;
     // Written as a negated comparison so a missing (NaN) history index also falls back to

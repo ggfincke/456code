@@ -32,10 +32,16 @@ import {
   type RunId,
   ThreadId,
 } from "@456code/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@456code/contracts/environment";
 import type { OrchestrationV2TurnItem } from "@456code/contracts/orchestrationV2";
 import type { WorktreeSetupSnapshot } from "@456code/contracts/worktreeSetup";
-import { deriveTimelineMinimapItems } from "./timelineMinimapItems";
-import { parseScopedThreadKey } from "@456code/client-runtime/environment";
+import { deriveTimelineMinimapItems, resolveTimelineMinimapPreview } from "./timelineMinimapItems";
+import { SinceYouLeftLine, useSinceYouLeftRow } from "~/fincke/SinceYouLeftLine";
+import { createThreadMapProjector, threadMapWidth, type ThreadMapMark } from "~/fincke/thread-map";
+import { type ThreadMapPreview } from "~/fincke/ThreadMap";
+import { TurnFoldStats } from "~/fincke/TurnFoldStats";
+import { useThreadVisitWindow } from "./ThreadVisitWatermark";
+import { parseScopedThreadKey, scopedThreadKey } from "@456code/client-runtime/environment";
 import {
   expandRunFold,
   INITIAL_RUN_FOLDS,
@@ -68,7 +74,6 @@ import {
   useImperativeHandle,
   useRef,
   useState,
-  type ComponentRef,
   type ReactNode,
   type Ref,
   type SyntheticEvent,
@@ -110,15 +115,13 @@ import { resolveCitationPhase, type CitedHistory } from "./citationProcedure";
 import {
   approvalGatedEntryIds,
   resolveTimelineIsAtEnd,
-  resolveTimelineMinimapHasPersistentGutter,
   resolveTimelineMinimapCurrentIndex,
-  isTimelineMinimapTurnVisible,
   resolveTimelineMinimapVisibleRange,
-  resolveTimelineMinimapHitStrip,
   TIMELINE_MINIMAP_TARGET_OFFSET,
   timelineTurnFoldRunIdsByEntryId,
   timelineRowHistoryEndOrdinal,
   liveAnswerPreview,
+  liveWorkEntryLabel,
   type MessagesTimelineRow,
   type TimelineLatestRun,
 } from "./MessagesTimeline.logic";
@@ -133,7 +136,7 @@ import { type TimestampFormat } from "@456code/contracts/settings";
 import { type HandoffTimelineRun } from "./V2LifecycleRow";
 import { TimelineSystemDivider } from "./TimelineSystemDivider";
 
-import { TimelineMinimap } from "./TimelineMinimap";
+import { TimelineMinimap, type TimelineMinimapHandle } from "./TimelineMinimap";
 import {
   type TimelineRowSharedState,
   type TimelineRowActivityState,
@@ -396,6 +399,10 @@ interface MessagesTimelineProps {
   activeFindMatch?: ThreadFindMatch | null;
   findNavigationId?: number;
   turnNavigationRef?: Ref<TimelineTurnNavigation>;
+  /** The thread `ThreadVisitWatermark` tracks, to mark what arrived since the last visit. */
+  visitThreadRef?: ScopedThreadRef | null;
+  /** The thread's own worktree, whose changes a finished turn can count. */
+  worktreePath?: string | null;
 }
 
 export interface TimelineTurnNavigation {
@@ -505,6 +512,8 @@ const ConversationTimeline = memo(function ConversationTimeline({
   emptyPlaceholderInset,
   topFadeEnabled = false,
   historyControls,
+  visitThreadRef = null,
+  worktreePath = null,
 }: MessagesTimelineProps) {
   const m = useMessages();
   const windowsHost = useAtomValue(
@@ -583,8 +592,6 @@ const ConversationTimeline = memo(function ConversationTimeline({
   }
   const citationThreadRef = parseScopedThreadKey(routeThreadKey);
   const openPullRequest = useOpenPrLink(citationThreadRef ?? undefined);
-  const [minimapStripMap] = useState(() => new Map<string, HTMLSpanElement>());
-  const visibleMinimapStrips = useRef(new Set<HTMLSpanElement>());
   const normalizedFindQuery = findQuery.trim();
   const findActive = findExpanded;
 
@@ -778,6 +785,8 @@ const ConversationTimeline = memo(function ConversationTimeline({
     supportsConversationRollback,
     threadStartCheckpointAvailable,
     historyGaps: historyControls?.gaps?.length ? historyControls.gaps : undefined,
+    hasMoreHistory: historyControls?.hasMoreHistory ?? false,
+    worktreePath,
     availableRevertTurnCounts,
     worktreeSetup,
     toolCallVisibility,
@@ -818,8 +827,29 @@ const ConversationTimeline = memo(function ConversationTimeline({
   );
   // Run status/timestamps change per stream event; keep them out of shared row context.
   const runs = useStableHandoffRuns(runsProp);
-  const minimapItems = deriveTimelineMinimapItems(rows);
-  const minimapRowIndices = minimapItems.map((item) => item.rowIndex);
+  const [projectThreadMap] = useState(createThreadMapProjector);
+  const threadMarks = projectThreadMap(rows);
+  const minimapRowIndices = threadMarks.flatMap((mark) =>
+    mark.kind === "user" ? [mark.rowIndex] : [],
+  );
+  // The route moves to a new thread before a held timeline shows it.
+  const visit = useThreadVisitWindow(
+    visitThreadRef && scopedThreadKey(visitThreadRef) === routeThreadKey ? visitThreadRef : null,
+  );
+  const sinceRow = useSinceYouLeftRow({
+    visit,
+    entries: timelineEntries,
+    rows,
+    gaps: historyControls?.gaps,
+    hasMoreHistory: historyControls?.hasMoreHistory ?? false,
+  });
+  // A restore keeps putting its row where it was, so a line in that row waits until it is done.
+  const holdsSinceLine =
+    restoringThreadPosition &&
+    sinceRow !== null &&
+    rememberedPosition?.atEnd === false &&
+    rememberedPosition.rowId === sinceRow.rowId;
+  const lineRow = holdsSinceLine ? null : sinceRow;
   const restoreRowIndex = restoringThreadPosition
     ? (resolveTimelineOpeningTarget(rows, rememberedPosition, anchorLastUserMessage)?.index ?? -1)
     : -1;
@@ -939,7 +969,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     onCitationListLoad();
     setFindListReady(true);
   };
-  const [minimapHasPersistentGutter, setMinimapHasPersistentGutter] = useState(false);
+  const [mapWidth, setMapWidth] = useState(0);
   // Every full-screen viewer reports false when it unmounts, so a row that leaves the list
   // while full screen releases its pin too.
   const onAppFullscreenChange = (rowId: string, fullscreen: boolean) => {
@@ -970,8 +1000,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
           ...(alwaysRenderIndices.length === 0 ? {} : { indices: alwaysRenderIndices }),
           ...(alwaysRenderKeys.length === 0 ? {} : { keys: alwaysRenderKeys }),
         };
-  const [minimapHitStrip, setMinimapHitStrip] = useState({ left: 0, width: 0 });
-  const minimapRef = useRef<ComponentRef<typeof TimelineMinimap>>(null);
+  const minimapRef = useRef<TimelineMinimapHandle>(null);
   useImperativeHandle(turnNavigationRef, () => ({
     step: (direction) => minimapRef.current?.step(direction) ?? false,
   }));
@@ -1006,7 +1035,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   const refreshMinimap = useStableCallback(() => {
     const state = listRef.current?.getState?.();
     if (restoringThreadPosition || state?.data !== rows) return;
-    if (!state || minimapItems.length === 0) {
+    if (!state || threadMarks.length === 0) {
       return;
     }
 
@@ -1023,27 +1052,12 @@ const ConversationTimeline = memo(function ConversationTimeline({
           viewport.getBoundingClientRect().top -
           firstBufferedRow.getBoundingClientRect().top
         : state.scroll;
-    const visibleRange = resolveTimelineMinimapVisibleRange({ ...state, scroll });
-    // Long threads share a strip between items; it is in view if any of them is.
-    const stripsInView = new Set<HTMLSpanElement>();
-    for (const [index, item] of minimapItems.entries()) {
-      const inView = isTimelineMinimapTurnVisible(
-        item.rowIndex,
-        minimapItems[index + 1]?.rowIndex,
-        visibleRange.start,
-        visibleRange.end,
-      );
-      if (!inView) continue;
-      const strip = minimapStripMap.get(item.id);
-      if (strip) stripsInView.add(strip);
-    }
-    for (const strip of visibleMinimapStrips.current) {
-      if (!stripsInView.has(strip)) strip.dataset.inView = "false";
-    }
-    for (const strip of stripsInView) {
-      if (strip.dataset.inView !== "true") strip.dataset.inView = "true";
-    }
-    visibleMinimapStrips.current = stripsInView;
+    const visibleRange = resolveTimelineMinimapVisibleRange({
+      ...state,
+      scroll,
+      scrollLength: state.scrollLength - contentInsetEndAdjustment,
+    });
+    minimapRef.current?.setVisibleRows(visibleRange.start, visibleRange.end);
     // Ignore rows ending within the offset minimap navigation leaves above its target, or
     // Next turn keeps retargeting the same row. 1px absorbs device-pixel scroll rounding.
     const currentInset = TIMELINE_MINIMAP_TARGET_OFFSET + 1;
@@ -1094,12 +1108,19 @@ const ConversationTimeline = memo(function ConversationTimeline({
     const position = state.data.length ? resolveWorkGroupScrollAnchor(state) : undefined;
     if (position && isAtEnd !== undefined) {
       const index = state.indexByKey(position.rowId);
-      const row = index === undefined ? undefined : state.elementAtIndex(index);
+      const row: HTMLElement | undefined =
+        index === undefined ? undefined : state.elementAtIndex(index);
       const element = listRef.current?.getScrollableNode();
       if (row && element) {
+        // Measured from the row's own content: the line can be gone or new on the next visit.
+        const sinceLine =
+          position.rowId === lineRow?.rowId ? row.querySelector("[data-since-you-left]") : null;
         const measured = {
           ...position,
-          offsetWithinRow: element.getBoundingClientRect().top - row.getBoundingClientRect().top,
+          offsetWithinRow:
+            element.getBoundingClientRect().top -
+            row.getBoundingClientRect().top -
+            (sinceLine?.getBoundingClientRect().height ?? 0),
           scrollOffset: element.scrollTop,
           atEnd: isAtEnd,
           disclosures: {
@@ -1232,6 +1253,98 @@ const ConversationTimeline = memo(function ConversationTimeline({
       : firstHistoryRow.kind === "work" || firstHistoryRow.kind === "work-live"
         ? (firstHistoryRow.groupedEntries[0]?.id ?? firstHistoryRow.id)
         : firstHistoryRow.id;
+  const previewThreadMark = useStableCallback((mark: ThreadMapMark): ThreadMapPreview => {
+    if (mark.kind === "user") {
+      const next = minimapRowIndices.find((index) => index > mark.rowIndex);
+      const [item = null] = deriveTimelineMinimapItems(rows.slice(mark.rowIndex, next));
+      return resolveTimelineMinimapPreview(item) ?? { userText: null, assistantText: null };
+    }
+    const row = rows[mark.rowIndex];
+    const entry = row && timelineRowWork(row).find(({ id }) => id === mark.sourceId);
+    let text: string | null = null;
+    if (entry) {
+      text = liveWorkEntryLabel(entry, workspaceRoot, false, m, windowsHost);
+    } else if (row?.kind === "context-compaction") {
+      text = row.failure ?? row.label;
+    } else if (row?.kind === "event") {
+      // One card can hold several subagents, and the mark names the one that failed.
+      const agent = row.subagents?.find(({ item }) => item.id === mark.sourceId);
+      text = (agent ?? row.projectedItem).item.title || null;
+    }
+    return { userText: null, assistantText: text };
+  });
+
+  // Where a jump to closed work is headed while its turn and tool group open.
+  const [pendingJump, setPendingJump] = useState<{
+    readonly identity: string;
+    readonly sourceId: string;
+    readonly fallbackRowId: string;
+    readonly openedRowIds: ReadonlyArray<string>;
+  } | null>(null);
+  /** Opens the closed turn, attempt or tool group a row stands for. False when it is not closed. */
+  const openRow = (row: MessagesTimelineRow, sourceId: string): boolean => {
+    if (row.kind === "turn-fold" && !row.expanded) {
+      setRunFolds((folds) => expandRunFold(folds, row.runId));
+      return true;
+    }
+    if (row.kind === "attempt-fold" && !row.expanded) {
+      setExpandedAttemptIds((ids) => new Set(ids).add(row.attemptId));
+      return true;
+    }
+    const groupId = "groupId" in row && !row.expanded ? row.groupId : undefined;
+    if (groupId === undefined) return false;
+    // The group's own list opens at the entry.
+    workGroupViewState.scrollPositions.set(`${groupId}:details`, { entryId: sourceId, offset: 0 });
+    setExpandedWorkGroupIds((ids) => new Set(ids).add(groupId));
+    return true;
+  };
+  const scrollToRow = (index: number) =>
+    void listRef.current?.scrollToIndex({
+      index,
+      animated: !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+      viewOffset: TIMELINE_MINIMAP_TARGET_OFFSET,
+    });
+  const jumpToThreadMark = useStableCallback((mark: ThreadMapMark) => {
+    navigateTimeline();
+    const row = rows[mark.rowIndex];
+    if (row?.kind === "work" && row.isExpandedToolGroup) {
+      workGroupViewState.scrollPositions.set(row.id, { entryId: mark.sourceId, offset: 0 });
+    }
+    if (mark.kind === "user" || !row || !openRow(row, mark.sourceId)) {
+      setPendingJump(null);
+      scrollToRow(mark.rowIndex);
+      return;
+    }
+    setPendingJump({
+      identity: listIdentityKey,
+      sourceId: mark.sourceId,
+      fallbackRowId: row.id,
+      openedRowIds: [row.id],
+    });
+  });
+  const continueThreadMapJump = useStableCallback(() => {
+    if (!pendingJump) return;
+    if (pendingJump.identity !== listIdentityKey) {
+      setPendingJump(null);
+      return;
+    }
+    const { sourceId, openedRowIds, fallbackRowId } = pendingJump;
+    // An open group shows its entries in the row below its heading, so the last match is nearest.
+    const index = rows.findLastIndex(
+      (row) => row.id === sourceId || timelineRowWork(row).some(({ id }) => id === sourceId),
+    );
+    const row = rows[index];
+    if (row && !openedRowIds.includes(row.id) && openRow(row, sourceId)) {
+      setPendingJump({ ...pendingJump, openedRowIds: [...openedRowIds, row.id] });
+      return;
+    }
+    setPendingJump(null);
+    scrollToRow(index >= 0 ? index : rows.findIndex(({ id }) => id === fallbackRowId));
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a jump into closed work can only scroll once the list holds the rows it opened
+  useLayoutEffect(() => {
+    if (pendingJump) continueThreadMapJump();
+  }, [continueThreadMapJump, pendingJump]);
   const historyGapsSignature =
     historyControls?.gaps?.map((gap) => `${gap.seamItemId}:${gap.ordinal}`).join(",") ?? "";
   const syncHistoryAutoLoadStable = useStableCallback(
@@ -1301,22 +1414,13 @@ const ConversationTimeline = memo(function ConversationTimeline({
     if (settledSameThread) handleScrollStable();
   }, [citationPositioning, handleScrollStable, listIdentityKey]);
 
-  const measureTimelineGutter = (viewportElement: HTMLElement) => {
+  const measureThreadMapSpace = (viewportElement: HTMLElement) => {
     const lane = viewportElement.querySelector<HTMLElement>("[data-timeline-root]");
-    // ChatCanvas can shift the lane off center, so measure the gutter the minimap sits in.
-    const sideGutter = lane
-      ? lane.getBoundingClientRect().left - viewportElement.getBoundingClientRect().left
-      : 0;
-    const nextHasPersistentGutter = resolveTimelineMinimapHasPersistentGutter(sideGutter);
-    setMinimapHasPersistentGutter((current) =>
-      current === nextHasPersistentGutter ? current : nextHasPersistentGutter,
-    );
-    const nextHitStrip = resolveTimelineMinimapHitStrip(sideGutter);
-    setMinimapHitStrip((current) =>
-      current.left === nextHitStrip.left && current.width === nextHitStrip.width
-        ? current
-        : nextHitStrip,
-    );
+    const edge = viewportElement.querySelector<HTMLElement>("[data-thread-map-edge]");
+    // ChatCanvas can shift the lane off center, so measure the gutter the map sits in.
+    const space =
+      lane && edge ? edge.getBoundingClientRect().left - lane.getBoundingClientRect().right : 0;
+    setMapWidth(threadMapWidth(space));
   };
   // Rows added, removed or rewrapped (chat width) change the content size,
   // which moves the scroll position, the overflow, and the content lane width.
@@ -1421,14 +1525,14 @@ const ConversationTimeline = memo(function ConversationTimeline({
       if (widths === measuredLaneWidthRef.current) return;
       measuredLaneWidthRef.current = widths;
       const viewportElement = lane.closest<HTMLElement>("[data-assistant-citation-viewport]");
-      if (viewportElement) measureTimelineGutter(viewportElement);
+      if (viewportElement) measureThreadMapSpace(viewportElement);
     });
   };
   const attachTimelineViewportElement = (viewportElement: HTMLDivElement | null) => {
     setTimelineViewportElement(viewportElement);
     if (!viewportElement) return;
     const stopObserving = observeResize(viewportElement, () => {
-      measureTimelineGutter(viewportElement);
+      measureThreadMapSpace(viewportElement);
       scheduleMinimapRefresh();
     });
     return () => {
@@ -1744,6 +1848,40 @@ const ConversationTimeline = memo(function ConversationTimeline({
       return next;
     });
   });
+  // The list keeps the first row that starts on screen in place. A row that fills the screen would
+  // slide down under the reader instead, so scroll by the line's height the moment it appears.
+  const settledSinceRowRef = useRef<string | undefined>(undefined);
+  const heldSinceRowRef = useRef<string | undefined>(undefined);
+  const heldSinceRowId = holdsSinceLine ? sinceRow?.rowId : undefined;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the line's ref callback runs after the restore ends and has to know that the restore held it back
+  useLayoutEffect(() => {
+    if (heldSinceRowId !== undefined) heldSinceRowRef.current = heldSinceRowId;
+  }, [heldSinceRowId]);
+  const keepPlaceBelowSinceLine = useStableCallback((line: HTMLElement | null) => {
+    const list = listRef.current;
+    const viewport: HTMLElement | null = list?.getScrollableNode() ?? null;
+    if (!line || !list || !viewport || !lineRow) return;
+    if (settledSinceRowRef.current === lineRow.rowId) return;
+    settledSinceRowRef.current = lineRow.rowId;
+    const held = heldSinceRowRef.current === lineRow.rowId;
+    heldSinceRowRef.current = undefined;
+    const { isFollowingEnd, end } = list.getState();
+    if (restoringThreadPosition || isFollowingEnd) return;
+    const { top, height } = line.getBoundingClientRect();
+    const above = viewport.getBoundingClientRect().top - top;
+    // LegendList counts a row up to 10px past the edge as starting on screen. A restored row can
+    // start a little below the edge, and its text has to stay where the reader left it too.
+    if (above > (held ? -height : 0) && (end === lineRow.rowIndex || above <= 10)) {
+      viewport.scrollTop += height;
+    }
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a line first drawn by scrolling to its row must not move the reader, so only the frame it appears in may
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      settledSinceRowRef.current = lineRow?.rowId;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [lineRow?.rowId]);
   const gapRowsKey = gapSeamsByRow.size === 0 ? "" : JSON.stringify([...gapSeamsByRow]);
   const onLoadGap = historyControls?.onLoadGap;
   const gapControls = (rowId: string | null) =>
@@ -1761,6 +1899,9 @@ const ConversationTimeline = memo(function ConversationTimeline({
   const renderItem = ({ item }: { item: MessagesTimelineRow }) => (
     <TimelineRowCtx value={sharedState}>
       {gapControls(item.id)}
+      {item.id === lineRow?.rowId ? (
+        <SinceYouLeftLine elapsedMs={lineRow.elapsedMs} onAttach={keepPlaceBelowSinceLine} />
+      ) : null}
       <div
         className="messages-timeline-row-frame"
         onPlayCapture={(event) => onAudioPlaybackChange(item.id, event)}
@@ -1785,6 +1926,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     rowCount: rows.length,
     sharedState,
     gapRowsKey,
+    sinceRowId: lineRow?.rowId,
     gapLoading: gapSeamsByRow.size > 0 && historyLoading,
   };
   const timelineListFooter = (
@@ -1922,20 +2064,20 @@ const ConversationTimeline = memo(function ConversationTimeline({
               <TimelineMinimap
                 ref={minimapRef}
                 scrollNode={timelineScrollNode}
-                items={minimapItems}
-                hasPersistentGutter={minimapHasPersistentGutter}
-                hitStrip={minimapHitStrip}
-                stripMap={minimapStripMap}
-                onSelect={(item) => {
-                  navigateTimeline();
-                  void listRef.current?.scrollToIndex({
-                    index: item.rowIndex,
-                    animated: !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
-                    viewOffset: TIMELINE_MINIMAP_TARGET_OFFSET,
-                  });
-                }}
+                width={mapWidth}
+                bottomInset={contentInsetEndAdjustment}
+                marks={threadMarks}
+                rowCount={rows.length}
+                sinceRowIndex={sinceRow?.rowIndex ?? null}
+                resolvePreview={previewThreadMark}
+                onSelect={jumpToThreadMark}
               />
             ) : null}
+            <div
+              aria-hidden
+              data-thread-map-edge
+              className="pointer-events-none absolute top-0 right-[calc(var(--chat-lane-inset-end,0px)+6px)] size-0"
+            />
           </TooltipScrollDismissArea>
         </TimelineRowActivityCtx>
       </MarkdownFindContext>
@@ -2022,6 +2164,12 @@ function TimelineHistoryDivider({
       <span aria-hidden="true" className={rule} />
     </button>
   );
+}
+
+/** The work a row draws or, while closed, stands for. */
+function timelineRowWork(row: MessagesTimelineRow) {
+  if ("groupedEntries" in row) return row.groupedEntries;
+  return ("hiddenWork" in row ? row.hiddenWork : undefined) ?? [];
 }
 
 function isMessageRow(row: MessagesTimelineRow) {
@@ -2352,14 +2500,17 @@ function TurnFoldTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "turn-
   return (
     <div className="group/timeline-row border-b border-border/60 pb-2 pe-0.5 pt-1">
       <div className="relative flex items-center gap-1">
-        <WorkDisclosure
-          expanded={row.expanded}
-          loading={loading}
-          onToggle={toggle}
-          agents={row.agents}
-          label={error ? `${row.label} · ${error}` : row.label}
-          dataSlot="turn-fold"
-        />
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2">
+          <WorkDisclosure
+            expanded={row.expanded}
+            loading={loading}
+            onToggle={toggle}
+            agents={row.agents}
+            label={error ? `${row.label} · ${error}` : row.label}
+            dataSlot="turn-fold"
+          />
+          {row.stats ? <TurnFoldStats stats={row.stats} /> : null}
+        </div>
         <TimelineRowTimestamp
           createdAt={row.createdAt}
           timestampFormat={ctx.timestampFormat}

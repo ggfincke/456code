@@ -41,6 +41,8 @@ import * as Dialog from "../../components/ui/Dialog";
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import { mobilePreferencesAtom } from "../../state/preferences";
 import { parseThreadKey, threadKey } from "@456code/client-runtime/state/entities";
+import type { ThreadVisitWindow } from "@456code/client-runtime/since-you-left";
+import { CHAT_LIST_ANCHOR_OFFSET } from "@456code/shared/chatList";
 import { createThreadVisitTracker } from "@456code/client-runtime/state/thread-visits";
 import {
   useChildThreadInputs,
@@ -55,7 +57,7 @@ import { threadHandoffClosesComposer } from "@456code/client-runtime/state/peerL
 import { ThreadHandoffCard } from "./ThreadHandoffCard";
 import { useFocusEffect, useIsFocused, useNavigation } from "@react-navigation/native";
 import { useStableCallback } from "../../lib/useStableCallback";
-import { useAppActive } from "../../lib/appState";
+import { subscribeAppState, useAppActive } from "../../lib/appState";
 import {
   effectiveSnoozed,
   threadWokeAt,
@@ -142,10 +144,12 @@ import {
   useState,
   useSyncExternalStore,
   type ComponentProps,
+  type RefObject,
 } from "react";
 import { useGT, useLocale, useMessages, plural, part } from "gt-react-native";
 
 import {
+  AccessibilityInfo,
   AppState,
   Keyboard,
   Platform,
@@ -175,7 +179,9 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { scheduleOnUI } from "react-native-worklets";
-import { useBarOverlap } from "../../components/ui/useBarInset";
+import { Toast } from "../../components/ui/Toast";
+import { useBarOverlap, useContentTopInset } from "../../components/ui/useBarInset";
+import { useWorkspacePaneState } from "../layout/adaptive-workspace-context";
 import {
   useWorkspaceContentWidth,
   WorkspaceSettledContentWidthContext,
@@ -252,6 +258,9 @@ import {
 import {
   appendAcceptedThreadMessages,
   selectPendingAcknowledgedMessages,
+  threadFeedJumpTargets,
+  type ThreadFeedJumpDirection,
+  type ThreadFeedRow,
 } from "./pending-thread-feed";
 import { PendingApprovalCard } from "./PendingApprovalCard";
 import { ComposerErrorNotice } from "./ComposerErrorNotice";
@@ -262,6 +271,17 @@ import { PendingUserInputCard } from "./PendingUserInputCard";
 import { ProviderSubagentBar } from "./ProviderSubagentBar";
 import { ThreadCreationFailedCard } from "./ThreadCreationFailedCard";
 import {
+  ThreadStatusStrip,
+  ThreadStripInset,
+  threadStripHasContent,
+  useThreadStripFiles,
+  useThreadStripFits,
+  useThreadStripInset,
+  type ThreadStripContent,
+} from "./ThreadStatusStrip";
+import {
+  type FeedStepControls,
+  feedStepAvailability,
   FLOATING_WORKING_CONTROL_COVERAGE,
   FloatingWorkingControl,
 } from "./floating-working-control";
@@ -286,7 +306,7 @@ import {
   type ThreadComposerProps,
 } from "./ThreadComposer";
 import { ComposerPopoverHost } from "./ComposerPopoverHost";
-import { ThreadFeed, type ThreadFeedHistoryControls } from "./ThreadFeed";
+import { ThreadFeed, type ThreadFeedHistoryControls, type ThreadFeedJumps } from "./ThreadFeed";
 import { WorkspaceMutationIdProvider } from "./WorkspaceMutationIdProvider";
 import { useThreadHasSubagents, useThreadTurnSubagents } from "./ThreadAgentsSheet";
 import { ComposerQueuedEditBanner } from "./ComposerQueuedEdit";
@@ -322,6 +342,7 @@ export interface ThreadDetailScreenProps {
   readonly onCloseSideChats?: (() => void) | undefined;
   readonly onCloseBackground?: (() => void) | undefined;
   readonly onOpenAgentsInspector?: () => void;
+  readonly onOpenChangesInspector?: () => void;
   readonly contentPresentation: ThreadContentPresentation;
   /** The thread's cached messages are checking in; see `ThreadFeedProps.syncing`. */
   readonly syncing?: boolean;
@@ -460,11 +481,44 @@ function ComposerApprovalCard({
   );
 }
 
+// how many focused screens show a thread: a pane and a pushed copy can overlap as one replaces the other
+const shownThreadScreensAtom = Atom.family((key: string) =>
+  Atom.make(0).pipe(Atom.keepAlive, Atom.withLabel(`mobile-thread-screens:${key}`)),
+);
+
+const appForegroundAtom = Atom.make((get) => {
+  const isForeground = () => AppState.currentState !== "background";
+  get.addFinalizer(subscribeAppState(() => get.setSelf(isForeground())));
+  return isForeground();
+}).pipe(Atom.withLabel("mobile-app-foreground"));
+
+const threadOnScreenAtom = Atom.family((key: string) =>
+  Atom.make((get) => get(appForegroundAtom) && get(shownThreadScreensAtom(key)) > 0).pipe(
+    Atom.withLabel(`mobile-thread-on-screen:${key}`),
+  ),
+);
+
+/**
+ * Whether Details shows its Browser tool, which streams the same tab. The chosen tool alone can't
+ * tell: it outlives the sheet.
+ */
+function useBrowserToolShown(): boolean {
+  return useWorkspacePaneState().openInspectorMode === "browser";
+}
+
 // A child, so focus and app state changes do not re-render the thread body.
 // The native stack keeps covered screens mounted, so gate on focus too.
 function ThreadViewEffects(props: { readonly threadRef: ScopedThreadRef | null }) {
   const screenIsFocused = useIsFocused();
   const appIsActive = useAppActive();
+  const shownKey = screenIsFocused && props.threadRef !== null ? threadKey(props.threadRef) : null;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- tells the visit tracker, which lives outside React, which thread's screen has focus
+  useEffect(() => {
+    if (shownKey === null) return;
+    const shown = shownThreadScreensAtom(shownKey);
+    appAtomRegistry.update(shown, (count) => count + 1);
+    return () => appAtomRegistry.update(shown, (count) => count - 1);
+  }, [shownKey]);
   const threadRef = screenIsFocused && appIsActive ? props.threadRef : null;
   const config = useEnvironmentServerConfig(threadRef?.environmentId ?? null);
   const theme = useHtmlRenderTheme();
@@ -534,6 +588,8 @@ const threadVisitTracker = createThreadVisitTracker({
   threadShellAtom: (ref) => wakeAwareVisitShell(threadKey(ref)),
   sessionGenerationAtom: environmentCatalog.sessionGenerationAtom,
   visit: threadEnvironment.visit,
+  viewingAtom: (ref) => threadOnScreenAtom(threadKey(ref)),
+  threadDetails: environmentThreadDetails,
 });
 
 // Past the composer's 180 ms height animation.
@@ -563,9 +619,11 @@ const selectHasCompactableMessage = (rows: ReadonlyArray<ThreadStructureVisibleT
 function ThreadTimelineFeed(
   props: Omit<ComponentProps<typeof ThreadFeed>, "feed"> & {
     readonly pendingCreationMessage: QueuedThreadMessage | null;
+    /** Runs after every commit of the feed, never on a scroll. Must keep its identity. */
+    readonly onFeedCommit: (feed: ReadonlyArray<ThreadFeedEntry>) => void;
   },
 ) {
-  const { pendingCreationMessage, ...feedProps } = props;
+  const { pendingCreationMessage, onFeedCommit, ...feedProps } = props;
   const resolve = useMessages();
   const locale = useLocale();
   const timelineVisibleTurnItems = useTimelineVisibleTurnItems(feedProps.detailRef);
@@ -612,7 +670,160 @@ function ThreadTimelineFeed(
     feedProps.queuedMessages.length === 0 &&
     pendingAcknowledgments.length === 0 &&
     hasPendingMergeBack(feedProps.threadId, structure?.projection.contextTransfers);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reads the native list's rows, which only exist once the feed has committed
+  useEffect(() => onFeedCommit(feed));
   return <ThreadFeed {...feedProps} feed={feed} mergeBackPending={mergeBackPending} />;
+}
+
+const SINCE_YOU_LEFT_ROW = "since-you-left" satisfies ThreadFeedRow["type"];
+
+/** The line's key in the list, or null when this visit has none or its rows aren't shown. */
+function sinceYouLeftRowKey(list: LegendListRef | null): string | null {
+  const rows: ReadonlyArray<ThreadFeedRow> = list?.getState().data ?? [];
+  return rows.findLast((row) => row.type === SINCE_YOU_LEFT_ROW)?.id ?? null;
+}
+
+const FEED_STEP_BUSY_DELAY_MS = 250;
+const FEED_STEP_NOTICE_MS = 4_000;
+
+/** Previous, next and the since-you-left jump: what the feed has to go to, and how a jump went. */
+function useFeedSteps(input: {
+  readonly listRef: RefObject<LegendListRef | null>;
+  readonly visit: ThreadVisitWindow | null;
+  readonly ready: boolean;
+  readonly isAtEnd: boolean;
+  readonly hasMoreHistory: boolean;
+  readonly hidesToolCalls: boolean;
+}) {
+  const gt = useGT();
+  const { listRef, visit, ready, isAtEnd } = input;
+  const jumpsRef = useRef<ThreadFeedJumps | null>(null);
+  const [hasStops, setHasStops] = useState(false);
+  const [hasSinceYouLeft, setHasSinceYouLeft] = useState(false);
+  const [isAtStart, setIsAtStart] = useState(false);
+  const [busy, setBusy] = useState<ThreadFeedJumpDirection | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [ended, setEnded] = useState<{
+    readonly direction: ThreadFeedJumpDirection;
+    readonly stops: number;
+  } | null>(null);
+  // new output can add a stop below, so reaching or leaving the end asks again
+  const [endedAtEnd, setEndedAtEnd] = useState(isAtEnd);
+  if (endedAtEnd !== isAtEnd) {
+    setEndedAtEnd(isAtEnd);
+    setEnded(null);
+  }
+  const timersRef = useRef<{
+    busy: ReturnType<typeof setTimeout> | null;
+    notice: ReturnType<typeof setTimeout> | null;
+  }>({ busy: null, notice: null });
+  const stepRef = useRef(0);
+  const clearTimers = () => {
+    const timers = timersRef.current;
+    if (timers.busy !== null) clearTimeout(timers.busy);
+    if (timers.notice !== null) clearTimeout(timers.notice);
+    timersRef.current = { busy: null, notice: null };
+  };
+  const dropPending = useStableCallback(() => {
+    stepRef.current += 1;
+    clearTimers();
+    setBusy(null);
+    setNotice(null);
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- clears the step's timers and ignores its answer once the screen is gone
+  useEffect(() => dropPending, [dropPending]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- follows the native list's start edge, which changes outside React
+  useEffect(() => {
+    const state = ready ? listRef.current?.getState() : undefined;
+    if (!state) return;
+    setIsAtStart(state.isAtStart);
+    return state.listen("isAtStart", setIsAtStart);
+  }, [listRef, ready]);
+
+  const onFeedCommit = useStableCallback((feed: ReadonlyArray<ThreadFeedEntry>) => {
+    setHasStops(feed.some((entry) => threadFeedJumpTargets([entry]).length > 0));
+    setHasSinceYouLeft(visit !== null && sinceYouLeftRowKey(listRef.current) !== null);
+    if (ended !== null && jumpsRef.current?.targets().length !== ended.stops) setEnded(null);
+  });
+  const showNotice = (message: string) => {
+    setNotice(message);
+    timersRef.current.notice = setTimeout(() => setNotice(null), FEED_STEP_NOTICE_MS);
+  };
+  const step = async (direction: ThreadFeedJumpDirection) => {
+    const jumps = jumpsRef.current;
+    if (jumps === null) return;
+    dropPending();
+    const id = stepRef.current;
+    timersRef.current.busy = setTimeout(() => setBusy(direction), FEED_STEP_BUSY_DELAY_MS);
+    const result = await jumps.step(direction);
+    if (stepRef.current !== id) return;
+    clearTimers();
+    setBusy(null);
+    switch (result.status) {
+      case "shown": {
+        setEnded(null);
+        void Haptics.selectionAsync();
+        const { kind } = result.target;
+        AccessibilityInfo.announceForAccessibility(
+          kind === "user"
+            ? gt`Your message`
+            : kind === "approval"
+              ? gt`Approval`
+              : kind === "question"
+                ? gt`Question`
+                : gt`Failure`,
+        );
+        return;
+      }
+      case "hidden":
+        return showNotice(
+          input.hidesToolCalls && result.target.kind !== "user"
+            ? gt`Hidden by the Tool calls in chat setting`
+            : gt`That part of the chat can't be shown`,
+        );
+      case "end":
+        setEnded({ direction, stops: jumps.targets().length });
+        AccessibilityInfo.announceForAccessibility(
+          direction === "previous" ? gt`Nothing further up` : gt`Nothing further down`,
+        );
+        return;
+      case "failed":
+        return showNotice(gt`More of this chat didn't load. Try again.`);
+      case "cancelled":
+        return;
+    }
+  };
+  const showSinceYouLeft = (viewOffset: number) => {
+    const list = listRef.current;
+    const key = sinceYouLeftRowKey(list);
+    if (!list || key === null) return;
+    void Haptics.selectionAsync();
+    setEnded(null);
+    void list.scrollToKey({ key, viewPosition: 0, viewOffset, animated: false });
+  };
+  const controls: FeedStepControls | null =
+    ready && hasStops
+      ? {
+          canStep: feedStepAvailability({
+            atStart: isAtStart,
+            atEnd: isAtEnd,
+            hasMoreHistory: input.hasMoreHistory,
+            ended: ended?.direction ?? null,
+          }),
+          busy,
+          onStep: (direction) => void step(direction),
+        }
+      : null;
+  return {
+    jumpsRef,
+    controls,
+    notice,
+    hasSinceYouLeft: ready && hasSinceYouLeft,
+    onFeedCommit,
+    showSinceYouLeft,
+    /** The reader scrolled, so an edge the last step reached no longer holds. */
+    handleFeedScroll: () => setEnded(null),
+  };
 }
 
 // Anchors, the submitted message, follow state and pending scrolls belong to
@@ -648,8 +859,7 @@ function ThreadDetailBody(
   const sidebarSearchActive =
     deviceType === "duo-unfolded" &&
     workspace?.state.tabs[workspace.state.selectedTab].searchMode === "active";
-  // Keep the last input owner through keyboard dismissal, so closing sidebar
-  // search cannot briefly lift the composer into the keyboard's closing frame.
+  // sidebar search and the terminal can take focus without dismissing the keyboard
   const [composerOwnsKeyboard, setComposerOwnsKeyboard] = useState(false);
   if (sidebarSearchActive && composerOwnsKeyboard) setComposerOwnsKeyboard(false);
   const navigation = useNavigation();
@@ -720,11 +930,10 @@ function ThreadDetailBody(
   }, [isKeyboardVisible, liveKeyboardHeight]);
   const handleOwnedInputFocusChange = (focused: boolean) => {
     ownedInputFocusedRef.current = focused;
-    if (focused) {
-      if (deviceType === "duo-folded" || deviceType === "duo-unfolded")
-        setComposerOwnsKeyboard(true);
-      setKeyboardStateSuspect(false);
+    if (deviceType === "duo-folded" || deviceType === "duo-unfolded") {
+      setComposerOwnsKeyboard(focused);
     }
+    if (focused) setKeyboardStateSuspect(false);
   };
   const windowHeight = useWindowDimensions().height;
   const navigationHeaderHeight = useBarOverlap();
@@ -1208,11 +1417,58 @@ function ThreadDetailBody(
     }
     return null;
   })();
+  const showContent = props.showContent ?? true;
+  // Showing the thread counts as viewing it, before its live shell arrives too.
+  const visit = useAtomValue(
+    threadVisitTracker(
+      showContent && !props.draftMode
+        ? { environmentId: props.environmentId, threadId: props.selectedThread.id }
+        : null,
+    ),
+  );
+  const feedReady = showContent && !props.draftMode && contentPresentationKind === "ready";
+  const feedSteps = useFeedSteps({
+    listRef,
+    visit,
+    ready: feedReady,
+    isAtEnd,
+    hasMoreHistory: props.historyControls?.hasMoreHistory ?? false,
+    hidesToolCalls: toolCallVisibility !== "showAll",
+  });
+  const stripFits = useThreadStripFits() && feedReady;
+  // until the thread's own worktree exists its folder is still the project's, with other changes
+  const makingWorktree =
+    props.selectedThread.worktreePath === null &&
+    (props.worktreeSetup != null ||
+      (props.creationState?.kind === "preparing" && props.creationState.preparingWorktree));
+  const stripFiles = useThreadStripFiles(
+    props.environmentId,
+    stripFits && props.selectedThreadDetailRef !== null && !makingWorktree ? props.threadCwd : null,
+  );
+  const stripContent: ThreadStripContent | null = stripFits
+    ? {
+        files: stripFiles,
+        agents:
+          agentsSegment === null || turnSubagents === null
+            ? null
+            : {
+                count: turnSubagents.subagents.length,
+                accessibilityLabel: agentsSegment.accessibilityLabel,
+              },
+        sinceYouLeft: feedSteps.hasSinceYouLeft,
+      }
+    : null;
+  const showStrip = stripContent !== null && threadStripHasContent(stripContent);
+  const stripInset = useThreadStripInset(showStrip);
+  const feedTopInset = useContentTopInset() + stripInset;
+  const pillAgents = stripContent?.agents ? null : agentsSegment;
+  const browserToolShown = useBrowserToolShown();
   const showWorkingControl = floatingStatus !== null;
   const showFloatingStatus =
     showWorkingControl ||
+    feedSteps.controls !== null ||
     queuedCount > 0 ||
-    agentsSegment !== null ||
+    pillAgents !== null ||
     devicePreviewCount > 0 ||
     browserTabCount > 0;
   const selectedThreadFeed = props.selectedThreadFeed;
@@ -1676,15 +1932,6 @@ function ThreadDetailBody(
       setUserInputToggle({ requestId: activeUserInputRequestId, collapsed: true });
     }
   };
-  const showContent = props.showContent ?? true;
-  // Showing the thread counts as viewing it, before its live shell arrives too.
-  useAtomMount(
-    threadVisitTracker(
-      showContent && !props.draftMode
-        ? { environmentId: props.environmentId, threadId: props.selectedThread.id }
-        : null,
-    ),
-  );
   const layoutVariant = props.layoutVariant ?? "compact";
   const isSplitLayout = layoutVariant !== "compact";
   const contentMaxWidth =
@@ -2090,6 +2337,7 @@ function ThreadDetailBody(
     if (Math.hypot(deltaX, deltaY) > 8) {
       feedTouchStartRef.current = null;
       clearFeedLongPress();
+      feedSteps.handleFeedScroll();
     }
   };
 
@@ -2111,11 +2359,38 @@ function ThreadDetailBody(
   };
 
   const handleFeedTouchCancel = () => {
+    feedSteps.handleFeedScroll();
     clearFeedLongPress();
     feedTouchStartRef.current = null;
   };
 
+  const openAgents = () => {
+    Keyboard.dismiss();
+    if (props.onOpenAgentsInspector) {
+      props.onOpenAgentsInspector();
+      return;
+    }
+    navigation.navigate("ThreadAgents", {
+      environmentId: props.environmentId,
+      threadId: props.selectedThread.id,
+    });
+  };
+  const openChanges = () => {
+    Keyboard.dismiss();
+    if (props.onOpenChangesInspector) {
+      props.onOpenChangesInspector();
+      return;
+    }
+    navigation.navigate("ThreadReview", {
+      environmentId: props.environmentId,
+      threadId: props.selectedThread.id,
+    });
+  };
+
+  const contentSideInsets = deriveContentSideInsets(nativeMetrics);
   const feedProps = {
+    visit,
+    jumpsRef: feedSteps.jumpsRef,
     toolCallVisibility,
     windowsHost: props.serverConfig?.environment.platform.os === "windows",
     environmentId: props.environmentId,
@@ -2123,19 +2398,7 @@ function ThreadDetailBody(
     detailRef: props.selectedThreadDetailRef,
     workspaceRoot: props.threadCwd,
     childThreadInputs,
-    onOpenAgents: hasSubagents
-      ? () => {
-          Keyboard.dismiss();
-          if (props.onOpenAgentsInspector) {
-            props.onOpenAgentsInspector();
-            return;
-          }
-          navigation.navigate("ThreadAgents", {
-            environmentId: props.environmentId,
-            threadId: props.selectedThread.id,
-          });
-        }
-      : undefined,
+    onOpenAgents: hasSubagents ? openAgents : undefined,
     pendingHandoff: props.pendingHandoff,
     statusLines,
     footer: props.missingWorkspace ? (
@@ -2174,7 +2437,7 @@ function ThreadDetailBody(
         (showFloatingStatus ? FLOATING_WORKING_CONTROL_COVERAGE : FEED_END_GAP),
     contentMaxWidth,
     historyControls: props.historyControls,
-    contentSideInsets: deriveContentSideInsets(nativeMetrics),
+    contentSideInsets,
     layoutVariant,
     usesAutomaticContentInsets: props.usesAutomaticContentInsets,
     onHeaderMaterialVisibilityChange: props.onHeaderMaterialVisibilityChange,
@@ -2234,14 +2497,17 @@ function ThreadDetailBody(
             <WorkspaceMutationIdProvider threadRef={props.selectedThreadDetailRef}>
               <ColumnWidth width={columnWidth}>
                 <McpServerIconsProvider environmentId={props.environmentId}>
-                  {props.selectedThreadFeed !== undefined ? (
-                    <ThreadFeed {...feedProps} feed={props.selectedThreadFeed} />
-                  ) : (
-                    <ThreadTimelineFeed
-                      {...feedProps}
-                      pendingCreationMessage={props.pendingCreationMessage ?? null}
-                    />
-                  )}
+                  <ThreadStripInset inset={stripInset}>
+                    {props.selectedThreadFeed !== undefined ? (
+                      <ThreadFeed {...feedProps} feed={props.selectedThreadFeed} />
+                    ) : (
+                      <ThreadTimelineFeed
+                        {...feedProps}
+                        pendingCreationMessage={props.pendingCreationMessage ?? null}
+                        onFeedCommit={feedSteps.onFeedCommit}
+                      />
+                    )}
+                  </ThreadStripInset>
                 </McpServerIconsProvider>
               </ColumnWidth>
             </WorkspaceMutationIdProvider>
@@ -2251,13 +2517,39 @@ function ThreadDetailBody(
         <View className="flex-1" />
       )}
 
+      {showStrip ? (
+        <ThreadStatusStrip
+          content={stripContent}
+          top={navigationHeaderHeight}
+          sideInsets={contentSideInsets}
+          maxWidth={contentMaxWidth}
+          onOpenChanges={openChanges}
+          onOpenAgents={openAgents}
+          onShowSinceYouLeft={() =>
+            feedSteps.showSinceYouLeft(
+              // a native content inset already clears the header and the strip
+              (props.usesAutomaticContentInsets ? 0 : feedTopInset) + CHAT_LIST_ANCHOR_OFFSET,
+            )
+          }
+        />
+      ) : null}
+      {feedSteps.notice !== null ? (
+        <View
+          pointerEvents="none"
+          className="absolute inset-x-4 items-center"
+          style={{ top: navigationHeaderHeight + stripInset + 8 }}
+        >
+          <Toast message={feedSteps.notice} tone="warning" singleLine />
+        </View>
+      ) : null}
+
       {showContent ? (
         <ThreadBrowserFloat
           key={selectedThreadKey}
           environmentId={props.environmentId}
           threadId={props.selectedThread.id}
-          enabled={serverBrowserEnabled}
-          top={navigationHeaderHeight + 8}
+          enabled={serverBrowserEnabled && !browserToolShown}
+          top={navigationHeaderHeight + stripInset + 8}
           onOpen={openBrowserPreview}
         />
       ) : null}
@@ -2349,18 +2641,9 @@ function ThreadDetailBody(
                     }
                     showScrollToEnd={showScrollToEndButton}
                     onScrollToEnd={handleScrollToEnd}
-                    agents={agentsSegment}
-                    onOpenAgents={() => {
-                      Keyboard.dismiss();
-                      if (props.onOpenAgentsInspector) {
-                        props.onOpenAgentsInspector();
-                        return;
-                      }
-                      navigation.navigate("ThreadAgents", {
-                        environmentId: props.environmentId,
-                        threadId: props.selectedThread.id,
-                      });
-                    }}
+                    steps={feedSteps.controls}
+                    agents={pillAgents}
+                    onOpenAgents={openAgents}
                     queuedCount={queuedCount}
                     onOpenQueue={() => {
                       Keyboard.dismiss();

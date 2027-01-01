@@ -9,12 +9,14 @@ export interface TerminalUiStateTarget {
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
   readonly terminalId: string;
+  /** The full screen and the inspector measure different grids. */
+  readonly presentation: "screen" | "inspector";
 }
 
 const terminalGridSizeCache = new Map<string, TerminalGridSize>();
 
 function terminalUiStateKey(target: TerminalUiStateTarget): string {
-  return `${target.environmentId}:${target.threadId}:${target.terminalId}`;
+  return `${target.presentation}:${target.environmentId}:${target.threadId}:${target.terminalId}`;
 }
 
 export function getCachedTerminalGridSize(target: TerminalUiStateTarget): TerminalGridSize | null {

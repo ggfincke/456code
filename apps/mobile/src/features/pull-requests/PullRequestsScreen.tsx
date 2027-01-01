@@ -1,3 +1,5 @@
+// apps/mobile/src/features/pull-requests/PullRequestsScreen.tsx
+// the pull request list: open ones in groups, any other state as one box
 import { usePaneRole } from "../../components/ui/Pane";
 import { Button } from "../../components/ui/Button";
 import {
@@ -9,9 +11,9 @@ import {
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { LegendList, type LegendListRef } from "@legendapp/list/react-native";
 import { useNavigation } from "@react-navigation/native";
-import { useGT } from "gt-react-native";
+import { part, plural, useGT, useMessages } from "gt-react-native";
 import { use, useMemo, useRef, useState, type ReactNode } from "react";
-import { useAtomValue } from "@effect/atom-react";
+import { useAtom, useAtomValue } from "@effect/atom-react";
 import { Keyboard, Platform, Pressable, View } from "react-native";
 import { RefreshControl } from "../../components/ui/RefreshControl";
 import { NativeScrollView } from "../../native/NativeScrollViewMarker";
@@ -23,10 +25,11 @@ import { SymbolView } from "../../components/ui/AppSymbol";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { NativePrimaryColumnContext } from "../../native/v5-workspace-context";
 import { useNativeColumnLayoutMetrics } from "../../native/native-layout-metrics";
+import { FinckeSectionHeader } from "../../fincke/ProjectSidebarRows";
 import { useWorkspaceState } from "../../state/workspace";
 import { useProjects } from "../../state/entities";
 import { environmentPresentations } from "../../state/presentation";
-import { PullRequestListRow } from "./PullRequestListRow";
+import { PullRequestListRow, WorkItemListBox } from "./PullRequestListRow";
 import {
   PullRequestListFilters,
   usePullRequestListFilters,
@@ -43,12 +46,17 @@ import {
   pullRequestListCoveredRepositories,
   pullRequestListFacets,
   pullRequestListInput,
-  pullRequestListRowsAreEqual,
   scopedPullRequestListKey as pullRequestKey,
   type EnvironmentPullRequestListEntry,
   withoutScratchProjectScope,
   pullRequestProjectChoices,
 } from "./pullRequestList";
+import {
+  foldedPullRequestGroupsAtom,
+  pullRequestListItems,
+  pullRequestListItemsAreEqual,
+  type PullRequestListItem,
+} from "./pullRequestListGroups";
 import { useDebouncedValue } from "../../state/queries";
 import {
   useWorkspaceTabControls,
@@ -105,6 +113,7 @@ export function PullRequestsScreen(
 ) {
   const navigation = useNavigation();
   const gt = useGT();
+  const messages = useMessages();
   const primaryColumn = use(NativePrimaryColumnContext);
   const workspace = useWorkspaceTabControls()!;
   const tab = useWorkspaceTabsSelector((state) => state.tabs.pullRequests)!;
@@ -291,31 +300,91 @@ export function PullRequestsScreen(
         labelColors,
       }),
   });
-  const renderPullRequest = ({ item }: { readonly item: EnvironmentPullRequestListEntry }) => (
-    <PullRequestListRow
-      item={item}
-      onSelect={selectPullRequest}
-      getActions={actions}
-      onAction={select}
-      busy={busyKey === pullRequestKey(item)}
-      selected={selectedKey === pullRequestKey(item)}
-      sidebar={sidebar}
-    />
+  const [folded, setFolded] = useAtom(foldedPullRequestGroupsAtom);
+  // a search shows every match, whatever was folded before it.
+  const foldable = query === "";
+  const grouped = controls.state === "open";
+  const items = useMemo(
+    () =>
+      pullRequestListItems({
+        entries,
+        viewers: result.data.viewers,
+        grouped,
+        folded: foldable ? folded : new Set(),
+      }),
+    [entries, result.data.viewers, grouped, foldable, folded],
   );
+  const hidesRows = items.some((item) => item.type === "group" && item.folded);
+  const renderItem = ({ item }: { readonly item: PullRequestListItem }) => {
+    if (item.type === "pull-request")
+      return (
+        <WorkItemListBox edge={item.edge} sidebar={sidebar}>
+          <PullRequestListRow
+            item={item.entry}
+            viewer={item.viewer}
+            onSelect={selectPullRequest}
+            getActions={actions}
+            onAction={select}
+            busy={busyKey === pullRequestKey(item.entry)}
+            selected={selectedKey === pullRequestKey(item.entry)}
+          />
+        </WorkItemListBox>
+      );
+    const label = messages(item.label);
+    return (
+      <WorkItemListBox edge={item.edge} sidebar={sidebar}>
+        <FinckeSectionHeader
+          label={label}
+          count={result.hasMore ? `${item.count}+` : item.count}
+          disclosure={
+            foldable
+              ? {
+                  expanded: !item.folded,
+                  onToggle: () =>
+                    setFolded((current) => {
+                      const next = new Set(current);
+                      if (!next.delete(item.group)) next.add(item.group);
+                      return next;
+                    }),
+                  accessibilityLabel: gt`${{ group: label }}, ${plural(
+                    { count: item.count },
+                    {
+                      one: part`${{ count: item.count }} pull request`,
+                      other: part`${{ count: item.count }} pull requests`,
+                    },
+                  )}`,
+                  accessibilityHint: item.folded
+                    ? gt`Shows these pull requests.`
+                    : gt`Hides these pull requests.`,
+                }
+              : undefined
+          }
+        />
+      </WorkItemListBox>
+    );
+  };
   const list = (
     <View className={sidebar ? "flex-1 bg-drawer" : "flex-1 bg-screen"}>
       <LegendList
         ref={listRef}
-        data={entries}
-        extraData={`${selectedKey}:${busyKey}`}
-        keyExtractor={pullRequestKey}
-        itemsAreEqual={pullRequestListRowsAreEqual}
-        estimatedItemSize={88}
+        data={items}
+        extraData={`${selectedKey}:${busyKey}:${sidebar}:${foldable}`}
+        keyExtractor={(item) => item.key}
+        getItemType={(item) => item.type}
+        itemsAreEqual={pullRequestListItemsAreEqual}
+        estimatedItemSize={58}
         drawDistance={1_000}
         maintainVisibleContentPosition={result.continued ? maintainVisiblePosition : false}
-        onEndReached={() => void result.loadMore()}
+        // a folded group keeps the end in view, so new pages would load without end.
+        onEndReached={hidesRows ? undefined : () => void result.loadMore()}
         onEndReachedThreshold={0.5}
-        onViewableItemsChanged={result.onViewableItemsChanged}
+        onViewableItemsChanged={({ viewableItems }) =>
+          result.onViewableItemsChanged({
+            viewableItems: viewableItems.flatMap(({ item, isViewable }) =>
+              item.type === "pull-request" ? [{ item: item.entry, isViewable }] : [],
+            ),
+          })
+        }
         refreshControl={
           <RefreshControl
             refreshing={result.refreshing}
@@ -348,7 +417,7 @@ export function PullRequestsScreen(
         }}
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
-        renderItem={renderPullRequest}
+        renderItem={renderItem}
         // Lifted above the rows so an iOS filter menu's dismissal morph is not covered.
         ListHeaderComponentStyle={{ zIndex: 1 }}
         ListHeaderComponent={

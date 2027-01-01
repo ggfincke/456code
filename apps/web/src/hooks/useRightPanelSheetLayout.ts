@@ -22,11 +22,13 @@ function resolveLayout(view: Window, rowWidth: number, columnMinWidth: number): 
   return fitsBeside ? "beside" : "over";
 }
 
-/** The sidebar's committed width, not the one a drag or its slide shows for a moment. */
-function openSidebarWidth(view: Window): number {
-  const sidebar = view.document.querySelector('[data-slot="sidebar"][data-state="expanded"]');
-  const wrapper = sidebar?.closest<HTMLElement>('[data-slot="sidebar-wrapper"]');
-  return Number.parseFloat(wrapper?.style.getPropertyValue("--sidebar-width") ?? "") || 0;
+/** The icon strip plus the sidebar's committed width, not the one a drag or its slide shows. */
+function leftColumnsWidth(view: Window): number {
+  const wrapper = view.document.querySelector<HTMLElement>('[data-slot="sidebar-wrapper"]');
+  if (!wrapper) return 0;
+  const width = (name: string) => Number.parseFloat(wrapper.style.getPropertyValue(name)) || 0;
+  const open = wrapper.dataset.sidebarState === "expanded";
+  return width("--workbench-rail-width") + (open ? width("--sidebar-width") : 0);
 }
 
 function rememberLayout(view: Window, columnMinWidth: number, layout: RightPanelLayout) {
@@ -39,7 +41,7 @@ function readWindowLayout(view: Window, columnMinWidth: number): RightPanelLayou
       columnMinWidth === CHAT_COLUMN_MIN_WIDTH ? layoutBeforeFullscreen.get(view) : undefined;
     return remembered ?? "beside";
   }
-  const rowWidth = view.innerWidth - openSidebarWidth(view) - PANEL_GAP * 2;
+  const rowWidth = view.innerWidth - leftColumnsWidth(view) - PANEL_GAP * 2;
   const layout = resolveLayout(view, rowWidth, columnMinWidth);
   rememberLayout(view, columnMinWidth, layout);
   return layout;

@@ -7,6 +7,7 @@ import { AuthProvidersManageScope } from "@456code/contracts/auth";
 import type { EnvironmentId } from "@456code/contracts/baseSchemas";
 import type { ProviderInstanceId } from "@456code/contracts/providerInstance";
 import type {
+  ServerProviderUsageLimits,
   ServerProviderUsageWindow,
   UsageLimitSourceSnapshots,
 } from "@456code/contracts/providerUsageLimits";
@@ -15,10 +16,15 @@ import {
   type LimitPace,
   type LimitPoolMember,
   type LimitPoolWindow,
+  limitRunsOutAt,
   paceOf,
   paceRemainingPercent,
+  poolLimitRunsOutAt,
   remainingPercent,
   usageLimitDisplayPercent,
+  usageWindowReadAt,
+  usageWindowReadFailed,
+  usageWindowSeverity,
 } from "@456code/shared/usageLimits";
 import { formatDuration, limitsNotice } from "@456code/shared/usageLimitsCopy";
 import { Link } from "@tanstack/react-router";
@@ -107,12 +113,6 @@ export function ThreadDetailsCoralSession(
 
 export type UsageTone = "error" | "warning" | null;
 
-function limitTone(left: number, ahead: boolean): UsageTone {
-  if (left <= 10) return "error";
-  if (left <= 20 || ahead) return "warning";
-  return null;
-}
-
 export function openUsageLimits() {
   saveUsagePagePreferences({ ...readUsagePagePreferences(), metric: "limits" });
 }
@@ -149,6 +149,7 @@ export function ThreadDetailsUsage({
     ...windows.map((window) => ({
       key: `${window.kind}:${window.id}`,
       window,
+      limits,
       accountLabel: undefined,
       driver: "members" in window ? window.members[0]?.account.driver : provider?.driver,
     })),
@@ -157,9 +158,9 @@ export function ThreadDetailsUsage({
   const groups = Object.entries(
     Arr.groupBy(rows, ({ driver, accountLabel }) => JSON.stringify([driver, accountLabel])),
   ).map(([key, group]) => {
-    const limits = group.map(({ key, window }) => ({
+    const limits = group.map(({ key, window, limits }) => ({
       key,
-      reading: limitReading(window, now, showUsed),
+      reading: limitReading(window, now, showUsed, limits),
     }));
     // Only native Claude windows use seven_day to distinguish the general allowance.
     const { driver, accountLabel } = group[0];
@@ -314,7 +315,7 @@ export function ThreadDetailsUsage({
                         key={JSON.stringify([key, member.account.key])}
                         {...props}
                         member={member}
-                        reading={limitReading(member.window, now, showUsed)}
+                        reading={limitReading(member.window, now, showUsed, member.account.limits)}
                       />
                     ));
                   })}
@@ -477,6 +478,8 @@ export function limitReading(
   window: ServerProviderUsageWindow | LimitPoolWindow,
   now: number,
   showUsed: boolean,
+  /** The snapshot a single account's window came from; without it there is no forecast. */
+  limits?: Pick<ServerProviderUsageLimits, "checkedAt" | "failedRead" | "unavailable">,
 ) {
   const pool = "members" in window ? window : null;
   const weeklyMembers =
@@ -497,8 +500,31 @@ export function limitReading(
   const untilReset = pool ? next && paceRemainingPercent(next.member.window, now) : timeLeft;
   const ahead =
     pace === "ahead" && left > 0 && untilReset !== null && left < untilReset && untilReset < 100;
-  const tone = limitTone(left, ahead);
-  return { window, pool, weeklyMembers, left, displayed, pace, timeLeft, next, ahead, tone };
+  const runsOutAt = pool
+    ? poolLimitRunsOutAt(pool, now)
+    : limits
+      ? limitRunsOutAt(window, limits, now)
+      : null;
+  const severity = usageWindowSeverity(window, now, runsOutAt, left);
+  const tone: UsageTone = severity === "critical" ? "error" : severity;
+  /** When the numbers are from, once a later read has failed. */
+  const staleSince =
+    !pool && limits && usageWindowReadFailed(window, limits)
+      ? usageWindowReadAt(window, limits)
+      : null;
+  return {
+    window,
+    pool,
+    weeklyMembers,
+    left,
+    displayed,
+    pace,
+    timeLeft,
+    next,
+    ahead,
+    tone,
+    staleSince,
+  };
 }
 
 export function limitValueColor(tone: UsageTone) {
@@ -527,7 +553,7 @@ export function LimitRow({
   const gt = useGT();
   const m = useMessages();
   const timestampFormat = usePrimarySettings((settings) => settings.timestampFormat);
-  const { window, pool, left, displayed, pace, timeLeft, next, ahead, tone } = reading;
+  const { window, pool, left, displayed, pace, timeLeft, next, ahead, tone, staleSince } = reading;
   const accounts = pool?.members.length ?? 1;
   const from = member ? poolSources({ members: [member] }) : pool && poolSources(pool);
   const name = member?.account.displayName ?? member?.account.email;
@@ -546,7 +572,13 @@ export function LimitRow({
           time: formatUpcomingTimestamp(resetsAt, timestampFormat, now, undefined, m),
         }
       : null;
+  const staleFor = staleSince === null ? 0 : now - Math.floor(staleSince / 60_000) * 60_000;
   const timing = [
+    staleSince === null
+      ? null
+      : staleFor > 0
+        ? gt`Could not refresh. Last read ${{ age: formatDuration(staleFor, m) }} ago`
+        : gt`Could not refresh`,
     pace && timeLeft !== null
       ? `${m(PACE_LABEL[pace])} · ${gt`${{ timeLeft }}% of the window left`}`
       : null,

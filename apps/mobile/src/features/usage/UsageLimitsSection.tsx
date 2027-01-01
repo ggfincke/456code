@@ -11,16 +11,20 @@ import type {
   ProviderConsumeResetCreditOutcome,
   ProviderConsumeResetCreditInput,
   ServerProviderResetCredits,
+  ServerProviderUsageLimits,
   ServerProviderUsageWindow,
 } from "@456code/contracts/providerUsageLimits";
 import type { ServerProvider } from "@456code/contracts/server";
 import {
+  type LimitSeverity,
   type ResetCreditChoice,
+  limitRunsOutAt,
   paceOf,
   paceRemainingPercent,
   remainingPercent,
   usageLimitDisplayPercent,
   resetCountdown,
+  usageWindowSeverity,
 } from "@456code/shared/usageLimits";
 import { formatDuration, limitsNotice, resetCreditChoices } from "@456code/shared/usageLimitsCopy";
 import { msg, T, useGT, useMessages, Var } from "gt-react-native";
@@ -60,15 +64,23 @@ function useBarColor(driver: Driver): string | null {
   return kind ? colors[kind] : null;
 }
 
+// the shared bar colors go by percent left, so each severity passes one from inside its own band
+const SEVERITY_PERCENT: Record<LimitSeverity, number> = { critical: 0, warning: 25 };
+
 function WindowRow(props: {
   readonly window: ServerProviderUsageWindow;
+  readonly limits: ServerProviderUsageLimits;
   readonly color: string | null;
   readonly now: number;
 }) {
   const { window, now } = props;
   const showUsed = useAtomValue(usageLimitsShowUsedAtom) === true;
   const remaining = remainingPercent(window);
-  const barColor = useUsageLimitBarColor(remaining, remaining > 30 ? props.color : null);
+  const severity = usageWindowSeverity(window, now, limitRunsOutAt(window, props.limits, now));
+  const barColor = useUsageLimitBarColor(
+    severity ? SEVERITY_PERCENT[severity] : 100,
+    severity ? null : props.color,
+  );
   const displayed = usageLimitDisplayPercent(remaining, showUsed);
   const timeLeft = paceRemainingPercent(window, now);
   const tick = timeLeft === null ? null : usageLimitDisplayPercent(timeLeft, showUsed);
@@ -87,9 +99,9 @@ function WindowRow(props: {
     >
       <View
         className={
-          remaining <= 10
+          severity === "critical"
             ? "h-full rounded-full bg-red-500"
-            : remaining <= 30
+            : severity === "warning"
               ? "h-full rounded-full bg-amber-500"
               : "h-full rounded-full bg-foreground"
         }
@@ -229,7 +241,7 @@ export function AccountLimits(props: {
       ) : (
         <View className="gap-3">
           {limits.windows.map((window) => (
-            <WindowRow key={window.id} window={window} color={color} now={now} />
+            <WindowRow key={window.id} window={window} limits={limits} color={color} now={now} />
           ))}
         </View>
       )}

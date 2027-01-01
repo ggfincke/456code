@@ -149,7 +149,7 @@ export function finishIssueCommentPost(
 }
 
 /** One row's identity across list pages and detail reads; hosts compare case-insensitively. */
-export function issueEntryKey(
+function issueEntryKey(
   entry: Pick<IssueListEntry, "projectId" | "host" | "scope" | "key">,
 ): string {
   return `${entry.projectId}\u0000${entry.host.toLowerCase()}\u0000${entry.scope.toLowerCase()}\u0000${entry.key}`;
@@ -281,7 +281,8 @@ const SIDEBAR_PENDING_DETAILS = 4;
 
 type LinkedIssueMode = "summary" | "detail";
 
-type IssueListRefreshMode = "manual" | "background";
+/** `pages` is a background refresh whose answer also has the pages "Load more" reached read again. */
+type IssueListRefreshMode = "manual" | "background" | "pages";
 
 /**
  * Every read goes to a tracker API over the environment, so results are reused for a short while
@@ -326,6 +327,9 @@ export function createIssueEnvironmentAtoms<R, E>(
       ),
     );
   });
+  // Counts the refreshes whose pages must be read again. An answer carries its count, so an
+  // unchanged first page still gets a new identity once, and keeps it through later refreshes.
+  const pageRefreshes = new WeakMap<Atom.Atom<unknown>, number>();
   // Links in different threads can mount in separate renders. Only share a read inside
   // one live session and project binding, even when two projects have the same issue keys.
   const resolver = RequestResolver.makeWith<IssueSummaryRequest>({
@@ -486,9 +490,12 @@ export function createIssueEnvironmentAtoms<R, E>(
       const {
         target: { environmentId },
       } = yield* EnvironmentSupervisor.EnvironmentSupervisor;
-      return yield* readOwing(list({ environmentId, input }), (refresh) =>
+      const atom = list({ environmentId, input });
+      const answer = yield* readOwing(atom, (refresh) =>
         request(WS_METHODS.issuesList, refresh ? { ...input, refresh } : input),
       );
+      const refreshes = pageRefreshes.get(atom);
+      return refreshes === undefined ? answer : Object.assign({}, answer, { refreshes });
     }),
   });
   // An issue must carry every label asked for, so their order is not part of the listing's key.
@@ -513,6 +520,7 @@ export function createIssueEnvironmentAtoms<R, E>(
     ) {
       const atom = list(target);
       if (mode === "manual") owe(registry, atom);
+      if (mode === "pages") pageRefreshes.set(atom, (pageRefreshes.get(atom) ?? 0) + 1);
       registry.refresh(atom);
     },
     /**
@@ -530,6 +538,17 @@ export function createIssueEnvironmentAtoms<R, E>(
     }),
     summary,
     detail,
+    /** A detail that was already read, without asking the tracker for one. */
+    heldDetail: (registry: AtomRegistry.AtomRegistry, target: IssueTarget): IssueDetail | null => {
+      const atom = detail(target);
+      const held = registry
+        .getNodes()
+        .get(atom.initialValueTarget ?? atom)
+        ?.valueOption() as Option.Option<Atom.Type<typeof atom>> | undefined;
+      return held === undefined || Option.isNone(held)
+        ? null
+        : selectEnvironmentQueryData(held.value);
+    },
     linked: (
       environmentId: EnvironmentId,
       link: ThreadIssueLink,
@@ -637,6 +656,61 @@ function refreshFailed<Target, A, E>(
   }
 }
 
+type RefreshIssueList = (
+  registry: AtomRegistry.AtomRegistry,
+  target: IssueListTarget,
+  mode: IssueListRefreshMode,
+) => void;
+
+// The targets behind each listing atom, so a write made elsewhere can refresh the ones still
+// shown. Weak, so a closed search goes with its atom once the registry drops it.
+const shownListings = new WeakMap<
+  Atom.Atom<MergedIssueList>,
+  { readonly targets: ReadonlyArray<IssueListTarget>; readonly refreshList: RefreshIssueList }
+>();
+
+const heldRows = new WeakMap<IssueListResult, ReadonlyArray<IssueListEntry>>();
+
+/** Records the rows a page shows for a first page, which include what "Load more" added. */
+export function recordHeldIssueRows(answer: IssueListResult, rows: ReadonlyArray<IssueListEntry>) {
+  heldRows.set(answer, rows);
+}
+
+/**
+ * Refreshes each listing still shown that `environmentId` wrote to, with the peers that hold the
+ * issue at `url` or have not answered yet: their older copy would keep a closed issue among the
+ * open ones. Without a `url`, the peers that share any issue with that environment count.
+ */
+export function refreshIssueListsAfterWrite(
+  registry: AtomRegistry.AtomRegistry,
+  environmentId: EnvironmentId,
+  url?: string,
+) {
+  for (const node of registry.getNodes().values()) {
+    const listing = shownListings.get(node.atom);
+    if (listing === undefined) continue;
+    const held = node.valueOption() as Option.Option<MergedIssueList>;
+    const answers = new Map(Option.isSome(held) ? held.value.answers : []);
+    const rowsOf = (answer: IssueListResult) => heldRows.get(answer) ?? answer.entries;
+    const own = answers.get(environmentId);
+    const written = new Set(
+      url === undefined ? (own ? rowsOf(own) : []).map((entry) => entry.url) : [url],
+    );
+    const holds = (rows: ReadonlyArray<IssueListEntry>) =>
+      rows.some((entry) => written.has(entry.url));
+    for (const target of listing.targets) {
+      const answer = answers.get(target.environmentId);
+      const wrote = target.environmentId === environmentId;
+      const answered = answer !== undefined && !("saved" in answer);
+      if (!wrote && answered && !holds(rowsOf(answer))) continue;
+      // A first page that holds the issue changes with it, which reads the later pages again.
+      const onFirstPage =
+        answer !== undefined && holds(answer.entries) && !(wrote && url === undefined);
+      listing.refreshList(registry, target, onFirstPage ? "background" : "pages");
+    }
+  }
+}
+
 /**
  * One listing read across every environment at once: React cannot subscribe to a list of atoms
  * whose length changes, so the fan-out lives in one derived atom keyed by the targets. An
@@ -650,11 +724,7 @@ export function createMergedIssueListAtoms<E>({
   readonly list: (
     target: IssueListTarget,
   ) => Atom.Atom<AsyncResult.AsyncResult<IssueListResult, E>>;
-  readonly refreshList: (
-    registry: AtomRegistry.AtomRegistry,
-    target: IssueListTarget,
-    mode: IssueListRefreshMode,
-  ) => void;
+  readonly refreshList: RefreshIssueList;
 }) {
   const empty = Atom.make(NO_ISSUE_LISTS).pipe(Atom.withLabel("issues:merged-list:empty"));
   const family = Atom.family((key: string) =>
@@ -681,31 +751,17 @@ export function createMergedIssueListAtoms<E>({
   ) => {
     for (const target of targets) refreshList(registry, target, mode);
   };
-  // The targets behind each listing atom, so a write made elsewhere can refresh the ones still
-  // shown. Weak, so a closed search goes with its atom once the registry drops it.
-  const targetsOf = new WeakMap<Atom.Atom<MergedIssueList>, ReadonlyArray<IssueListTarget>>();
   return {
     atom: (targets: ReadonlyArray<IssueListTarget>) => {
       if (targets.length === 0) return empty;
       const atom = family(JSON.stringify(targets));
-      targetsOf.set(atom, targets);
+      shownListings.set(atom, { targets, refreshList });
       return atom;
     },
     refresh,
     retry: (registry: AtomRegistry.AtomRegistry, targets: ReadonlyArray<IssueListTarget>) =>
       refreshFailed(registry, targets, list),
-    /** Refreshes each listing of `environmentId` that something still reads. */
-    refreshEnvironment: (registry: AtomRegistry.AtomRegistry, environmentId: EnvironmentId) => {
-      for (const node of registry.getNodes().values()) {
-        const targets = targetsOf.get(node.atom);
-        if (targets === undefined) continue;
-        refresh(
-          registry,
-          targets.filter((target) => target.environmentId === environmentId),
-          "background",
-        );
-      }
-    },
+    refreshEnvironment: refreshIssueListsAfterWrite,
   };
 }
 

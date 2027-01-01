@@ -37,7 +37,7 @@ test(
       title: "First project conversation",
       messages: ["Resume earlier work"],
     });
-    await t3.open(thread);
+    await t3.open(thread, { legacySidebarEnabled: false });
 
     const threadRow = browser.locator(`[data-sidebar-row$=":${thread.threadId}"]`);
     await threadRow.waitFor({ timeout: 120_000 });

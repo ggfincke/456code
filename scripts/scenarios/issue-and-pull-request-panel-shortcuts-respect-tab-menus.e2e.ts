@@ -33,11 +33,11 @@ test(
       ],
     ] as const) {
       await t3.open(route);
-      const tab = browser.locator('[data-active-tab="true"]');
+      const tab = browser.locator('[data-active-middle-tab="true"]');
       await tab.waitFor();
       await browser.evaluate(() => {
-        const tab = document.querySelector('[data-active-tab="true"]');
-        if (!tab) throw new Error("The right panel tab is missing");
+        const tab = document.querySelector('[data-active-middle-tab="true"]');
+        if (!tab) throw new Error("The open tab is missing");
         tab.dispatchEvent(
           new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 }),
         );

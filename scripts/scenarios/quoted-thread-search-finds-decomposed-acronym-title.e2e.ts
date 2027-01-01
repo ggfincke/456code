@@ -13,7 +13,7 @@ test(
     await t3.thread({ project, title: shouted, messages: ["Start"] });
     await t3.thread({ project, title: decomposed, messages: ["Start"] });
     const thread = await t3.thread({ project, title: composed, messages: ["Start"] });
-    await t3.open(thread);
+    await t3.open(thread, { legacySidebarEnabled: false });
 
     await screen.getByRole("combobox", "Search threads").fill('"open api"');
     const results = screen.getByRole("listbox", "Thread search results");

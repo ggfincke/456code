@@ -5,9 +5,9 @@ import { PR_ROW_LAYOUT } from "./pullRequestAnimations";
 import { useNavigation } from "@react-navigation/native";
 import type { PullRequestDetail } from "@456code/contracts/pullRequest";
 import type { MenuAction } from "@react-native-menu/menu";
-import { useGT, select as gtSelect } from "gt-react-native";
+import { useGT, useMessages, select as gtSelect } from "gt-react-native";
 import type { ReactNode } from "react";
-import { Platform, Pressable, View } from "react-native";
+import { Platform, Pressable, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView, type AppSymbolName } from "../../components/ui/AppSymbol";
@@ -22,18 +22,26 @@ import {
 } from "../../components/ui/AppBar.types";
 import { createNativeHeaderMenu } from "../../components/ui/nativeHeaderMenu.ios";
 
+import { cn } from "../../lib/cn";
 import { useNativeLayoutMetrics } from "../../native/native-layout-metrics";
 import { type PullRequestParams } from "./usePullRequestDiff";
 import { usePullRequestPermissions } from "./usePullRequestPermissions";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { usePullRequestReviewDraft } from "./usePullRequestReviewDraft";
 import { usePullRequestAgentActions } from "./usePullRequestAgentActions";
+import { PullRequestMergeControls } from "./PullRequestMergeControls";
+import { DIFF_BLOCK_REASONS, type PullRequestDiffBlock } from "./pullRequestDiffHead";
+import type { PullRequestStackState } from "./usePullRequestStack";
+import { COMPOSER_BOTTOM_GUTTER, useComposerBottomInset } from "../../components/ComposerSurface";
 
-export function PullRequestCardGroup(props: { readonly children: ReactNode }) {
+export function PullRequestCardGroup(props: {
+  readonly children: ReactNode;
+  readonly tone?: "danger";
+}) {
   return (
     <Animated.View
       layout={PR_ROW_LAYOUT}
-      className="overflow-hidden rounded-[22px] border border-composer-border border-continuous bg-grouped-card"
+      className={`overflow-hidden rounded-[22px] border border-continuous bg-grouped-card ${props.tone === "danger" ? "border-danger-border" : "border-composer-border"}`}
     >
       {props.children}
     </Animated.View>
@@ -55,6 +63,8 @@ export function PullRequestCardRow(props: {
   readonly expanded?: boolean;
   readonly children?: ReactNode;
 }) {
+  // scaled text needs more lines than the usual two; it wraps rather than clips.
+  const lines = useWindowDimensions().fontScale > 1.3 ? undefined : 2;
   return (
     <Pressable
       accessibilityRole={props.onPress || props.menu ? "button" : undefined}
@@ -82,7 +92,7 @@ export function PullRequestCardRow(props: {
           {props.title}
         </Text>
         {props.detail ? (
-          <Text className="text-2xs text-foreground-muted" numberOfLines={2}>
+          <Text className="text-2xs text-foreground-muted" numberOfLines={lines}>
             {props.detail}
           </Text>
         ) : null}
@@ -91,7 +101,7 @@ export function PullRequestCardRow(props: {
         (props.value ? (
           <Text
             className={`${props.compact ? "max-w-[38%] text-2xs" : "max-w-[60%] text-xs"} shrink text-right text-foreground-muted`}
-            numberOfLines={2}
+            numberOfLines={lines}
           >
             {props.value}
           </Text>
@@ -119,12 +129,125 @@ export function usePullRequestVerticalControls() {
   return nativeMetrics !== null && nativeMetrics.verticalBarEdge !== "none";
 }
 
+/** The Duo rail's one menu, for a screen whose other controls sit in the page. */
+export function PullRequestRailMenu(props: { readonly menu: AppBarMenu }) {
+  return (
+    <Toolbar placement="bottom">
+      {createNativeHeaderMenu({ ...props.menu, identifier: DUO_MORE_ACTIONS_IDENTIFIER })}
+    </Toolbar>
+  );
+}
+
+/** Work on the pull request in a thread, and the other AI helpers, as rows of its actions menu. */
+export function usePullRequestAgentMenuItems(
+  params: PullRequestParams,
+  pr: PullRequestDetail | null,
+): ReadonlyArray<AppBarMenuItem> {
+  const gt = useGT();
+  const agent = usePullRequestAgentActions(params, pr);
+  const { connected } = usePullRequestPermissions(params, pr);
+  if (!pr) return [];
+  const showHelpers = agent.canAsk || !connected;
+  const term = changeRequestTermKind(sourceControlClients.get(pr.provider).changeRequest);
+  const thread = {
+    id: "work-in-thread",
+    title: agent.threads.length
+      ? gt`Continue thread`
+      : gt`Work on ${gtSelect({ term }, { mr: "MR", cr: "change request", other: "PR" })}`,
+    icon: "bubble.left.and.bubble.right",
+  };
+  return [
+    ...(agent.threads.length || showHelpers
+      ? [
+          agent.chooseThread
+            ? { ...thread, items: appBarThreadMenuItems(agent.threadActions("ask"), agent.select) }
+            : { ...thread, disabled: agent.disabled, onPress: () => agent.start("ask") },
+        ]
+      : []),
+    ...(showHelpers
+      ? [
+          {
+            id: "ai-helpers",
+            title: gt`AI helpers`,
+            icon: "ellipsis.bubble",
+            items: agentHelperMenuItems(agent),
+          },
+        ]
+      : []),
+  ];
+}
+
+/** Merge and comment, held at the foot of the page whichever tab is showing. */
+export function PullRequestActionBar(props: {
+  readonly pr: PullRequestDetail | null;
+  readonly params: PullRequestParams;
+  readonly stack: PullRequestStackState;
+  /** Why the diff on screen can't be merged or reviewed yet; null on the other tabs. */
+  readonly diffBlock: PullRequestDiffBlock | null;
+}) {
+  const { pr, params, diffBlock } = props;
+  const navigation = useNavigation();
+  const gt = useGT();
+  const messages = useMessages();
+  const permissions = usePullRequestPermissions(params, pr);
+  const { draft } = usePullRequestReviewDraft(params);
+  const bottomInset = useComposerBottomInset();
+  const reviewing = permissions.verdicts.length > 0 && draft.comments.length > 0;
+  const open = (mode: "review" | "comment") =>
+    navigation.navigate("PullRequestReview", {
+      ...params,
+      mode,
+      reviewedHeadSha: pr?.headSha,
+    });
+  return (
+    <View
+      className="border-t border-border-subtle bg-screen px-4 pt-2"
+      style={{ paddingBottom: bottomInset + COMPOSER_BOTTOM_GUTTER }}
+    >
+      {pr ? (
+        <PullRequestMergeControls pr={pr} params={params} stack={props.stack} block={diffBlock}>
+          {reviewing ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityHint={diffBlock ? messages(DIFF_BLOCK_REASONS[diffBlock]) : undefined}
+              accessibilityState={{ disabled: diffBlock !== null }}
+              disabled={diffBlock !== null}
+              onPress={() => open("review")}
+              className={cn(
+                "min-h-11 shrink items-center justify-center rounded-xl border border-border border-continuous px-3 py-2 active:opacity-70",
+                diffBlock && "opacity-50",
+              )}
+            >
+              <Text className="text-center text-sm font-t3-semibold">
+                {gt`Submit review · ${{ count: draft.comments.length }}`}
+              </Text>
+            </Pressable>
+          ) : permissions.canComment ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={gt`Add comment`}
+              onPress={() => open("comment")}
+              className="min-h-11 w-12 items-center justify-center rounded-xl border border-border border-continuous active:opacity-70"
+            >
+              <SymbolView name="plus.bubble" size={20} tintColorClassName="accent-foreground" />
+            </Pressable>
+          ) : null}
+        </PullRequestMergeControls>
+      ) : (
+        <View className="h-11 rounded-xl bg-subtle-strong" />
+      )}
+    </View>
+  );
+}
+
 export function PullRequestActionToolbar(props: {
   readonly pr: PullRequestDetail | null;
   readonly params: PullRequestParams;
   readonly filePath?: string;
   /** The head of the diff on screen, when the screen shows one. */
   readonly reviewedHeadSha?: string | undefined;
+  /** Why that diff can't be reviewed yet. */
+  readonly diffBlock: PullRequestDiffBlock | null;
   /** The screen's actions menu; the vertical bar shows it here with the toolbar's tools. */
   readonly menu: AppBarMenu;
   readonly onOpenFiles?: () => void;
@@ -164,13 +287,8 @@ export function PullRequestActionToolbar(props: {
   const threadMenuItems = agent.threadActions("ask");
   const openFiles =
     props.onOpenFiles ?? (() => navigation.navigate("PullRequestFiles", props.params));
-  if (!props.pr)
-    return verticalControls ? (
-      <Toolbar placement="bottom">
-        {createNativeHeaderMenu({ ...props.menu, identifier: DUO_MORE_ACTIONS_IDENTIFIER })}
-      </Toolbar>
-    ) : null;
-  const primaryDisabled = pendingReview ? false : agent.disabled;
+  if (!props.pr) return verticalControls ? <PullRequestRailMenu menu={props.menu} /> : null;
+  const primaryDisabled = pendingReview ? props.diffBlock !== null : agent.disabled;
   const showPrimary = pendingReview || canOpenThread;
   if (Platform.OS === "android") {
     const primary = (
@@ -329,25 +447,7 @@ export function PullRequestActionToolbar(props: {
                     id: "ai-helpers",
                     title: gt`AI helpers`,
                     icon: "ellipsis.bubble",
-                    items: agentActions.map((action): AppBarMenuItem =>
-                      chooseThread && !action.disabled
-                        ? {
-                            id: action.task,
-                            title: action.title,
-                            icon: action.icon,
-                            items: appBarThreadMenuItems(
-                              agent.threadActions(action.task),
-                              agent.select,
-                            ),
-                          }
-                        : {
-                            id: action.task,
-                            title: action.title,
-                            icon: action.icon,
-                            disabled: action.disabled || agent.disabled,
-                            onPress: () => agent.start(action.task),
-                          },
-                    ),
+                    items: agentHelperMenuItems(agent),
                   },
                 ]
               : []),
@@ -365,6 +465,29 @@ export function PullRequestActionToolbar(props: {
       {filesControl}
     </Toolbar>
   );
+}
+
+function agentHelperMenuItems(
+  agent: ReturnType<typeof usePullRequestAgentActions>,
+): ReadonlyArray<AppBarMenuItem> {
+  return agent.actions
+    .filter((action) => action.task !== "ask")
+    .map((action) =>
+      agent.chooseThread && !action.disabled
+        ? {
+            id: action.task,
+            title: action.title,
+            icon: action.icon,
+            items: appBarThreadMenuItems(agent.threadActions(action.task), agent.select),
+          }
+        : {
+            id: action.task,
+            title: action.title,
+            icon: action.icon,
+            disabled: action.disabled || agent.disabled,
+            onPress: () => agent.start(action.task),
+          },
+    );
 }
 
 function appBarThreadMenuItems(

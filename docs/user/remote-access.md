@@ -404,7 +404,8 @@ If the other machine has one of these subagent branches checked out at a differe
 
 On the host, **Settings → Hosts & devices → Sharing & access** lets authorized administrators create
 pairing links and revoke client sessions. Revoking an unused link prevents new
-pairings; revoke a device's session to remove its existing access. Command-line
+pairings; revoke a device's session to remove its existing access. Revoking asks you to confirm first.
+**Revoke others** ends every session but yours and also stops unused pairing links. Command-line
 management is available through `t3 auth --help`.
 
 When the app connects to more than one environment, choose one at the top of the

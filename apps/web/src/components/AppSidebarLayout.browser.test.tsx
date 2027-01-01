@@ -45,7 +45,7 @@ describe("sidebar toggle shortcut", () => {
     await vi.waitFor(() => expect(wrapper.getAttribute("data-sidebar-state")).toBe("collapsed"));
   });
 
-  it("aligns the sidebar toggle icon with the sidebar icon column on Linux", async () => {
+  it("aligns the sidebar toggle icon with the icon strip on Linux, and with the footer on phones", async () => {
     await page.viewport(1280, 800);
     using _platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("Linux x86_64");
     document.documentElement.classList.add("wco");
@@ -67,18 +67,21 @@ describe("sidebar toggle shortcut", () => {
         </AppSidebarLayout>,
       );
 
-      const triggerIcon = screen.container.querySelector<SVGElement>(
-        '[data-sidebar="trigger"] svg',
+      // the narrow layout draws its own toggle, so find the current one each time
+      const triggerIcon = () =>
+        screen.container.querySelector<SVGElement>('[data-sidebar="trigger"] svg')!;
+      const railIcon = screen.container.querySelector<SVGElement>(
+        '[data-rail-item="threads"] svg',
       )!;
       const footerIcon = screen.container.querySelector<SVGElement>('[data-testid="footer-icon"]')!;
 
       for (const fontSize of [16, 18]) {
         document.documentElement.style.fontSize = `${fontSize}px`;
         await vi.waitFor(() => {
-          const triggerRect = triggerIcon.getBoundingClientRect();
-          const footerRect = footerIcon.getBoundingClientRect();
+          const triggerRect = triggerIcon().getBoundingClientRect();
+          const railRect = railIcon.getBoundingClientRect();
           expect(triggerRect.left + triggerRect.width / 2).toBeCloseTo(
-            footerRect.left + footerRect.width / 2,
+            railRect.left + railRect.width / 2,
             1,
           );
         });
@@ -87,7 +90,7 @@ describe("sidebar toggle shortcut", () => {
       document.documentElement.style.fontSize = "16px";
       await page.viewport(375, 800);
       await vi.waitFor(() => {
-        const mobileTriggerRect = triggerIcon.getBoundingClientRect();
+        const mobileTriggerRect = triggerIcon().getBoundingClientRect();
         const mobileFooterRect = footerIcon.getBoundingClientRect();
         expect(mobileTriggerRect.left + mobileTriggerRect.width / 2).toBeCloseTo(
           mobileFooterRect.left + mobileFooterRect.width / 2,

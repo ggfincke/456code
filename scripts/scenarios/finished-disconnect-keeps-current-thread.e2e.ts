@@ -57,7 +57,7 @@ test(
       await dialog.getByRole("button", "Add environment").tap();
       await dialog.waitFor({ state: "hidden" });
       await screen
-        .getByRole("dialog", "Settings", { exact: true })
+        .getByRole("main", "Settings", { exact: true })
         .getByRole("button", "Close", { exact: true })
         .tap();
       const row = (thread: { threadId: string }) =>

@@ -1,5 +1,5 @@
 // apps/web/src/fincke/useSidebarAttention.ts
-// which threads both sidebar views lift into Needs you & Working
+// which threads both sidebar views lift into Needs you & Working, & the number on Needs you
 import type { EnvironmentThreadShell } from "@456code/client-runtime/state/models";
 import { scopedThreadKey, scopeThreadRef } from "@456code/client-runtime/environment";
 import { effectiveSnoozed, threadWokeAt } from "@456code/client-runtime/state/thread-settled";
@@ -11,6 +11,7 @@ import {
 } from "@456code/client-runtime/state/thread-inbox";
 import { resolveThreadListSection } from "@456code/client-runtime/state/thread-list";
 import { useLayoutEffect, useState, useSyncExternalStore } from "react";
+import { create } from "zustand";
 
 import {
   resolveSidebarNeedsYouTier,
@@ -305,5 +306,22 @@ export function useSidebarAttention(input: {
   const liftedKeys = sameKeys(heldKeys, freshKeys) ? heldKeys : freshKeys;
   if (liftedKeys !== heldKeys) setHeldKeys(liftedKeys);
 
+  usePublishNeedsYouCount(needsYouThreads.length);
   return { needsYouThreads, workingThreads, needsYouTierByKey, liftedKeys };
+}
+
+const useNeedsYouCountStore = create<{ readonly count: number }>()(() => ({ count: 0 }));
+
+/** The sidebar view on screen publishes its section's number, so nothing has to count again. */
+export function usePublishNeedsYouCount(count: number) {
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes this view's Needs you number to the module store the icon strip reads
+  useLayoutEffect(() => {
+    useNeedsYouCountStore.setState({ count });
+    return () => useNeedsYouCountStore.setState({ count: 0 });
+  }, [count]);
+}
+
+/** The number on Needs you, for the icon strip. Equal to the number in the section's header. */
+export function useNeedsYouCount(): number {
+  return useNeedsYouCountStore((state) => state.count);
 }

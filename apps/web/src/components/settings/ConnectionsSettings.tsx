@@ -1,4 +1,7 @@
+// apps/web/src/components/settings/ConnectionsSettings.tsx
+// manage hosts, pairing and authorized clients
 import { SettingsLinks } from "./settings-links";
+import { clientSessionName } from "@456code/client-runtime/environment-access";
 import { useHasSecretProvidersEnvironment } from "./useAvailableSettingsSearchItems";
 import { ITEM_ROW_CLASSNAME } from "./itemRows";
 import { errorDisplayMessage, thrownErrorMessage } from "@456code/client-runtime/errors";
@@ -480,6 +483,10 @@ function ConnectionsSettingsContent({
       ),
     );
   })();
+  const readableClientSessions =
+    canReadAccess && authAccessChanges.error === null && authAccessChanges.data?.type === "snapshot"
+      ? desktopClientSessions
+      : null;
   const isLocalBackendNetworkAccessible = desktopBridge
     ? desktopServerExposureState?.mode === "network-accessible"
     : isServerNetworkAccessible({
@@ -650,11 +657,29 @@ function ConnectionsSettingsContent({
   const handleRevokeDesktopClientSession = async (
     sessionId: ServerClientSessionRecord["sessionId"],
   ) => {
+    const session = desktopClientSessions.find((item) => item.sessionId === sessionId);
     if (
+      !session ||
+      session.current ||
+      !accessEnvironment ||
       accessEnvironmentId === null ||
       !readEnvironmentScope(accessEnvironmentId, AuthAccessWriteScope)
     )
       return;
+    const host = settingsScopeEnvironmentLabel(accessEnvironment, environments);
+    const confirmed = await requestConfirmDialog(
+      gt`Revoke this client's access to ${{ host }}?
+Only this session will end. The client will need to pair again to reconnect.`,
+      {
+        variant: "destructive",
+        details: (
+          <p data-broadcast-private dir="auto" className="text-sm">
+            {clientSessionName(session)}
+          </p>
+        ),
+      },
+    );
+    if (!confirmed || !readEnvironmentScope(accessEnvironmentId, AuthAccessWriteScope)) return;
     setRevokingDesktopClientSessionId(sessionId);
     setDesktopAccessManagementMutationError(null);
     const result = await revokeClient({ environmentId: accessEnvironmentId, input: { sessionId } });
@@ -678,10 +703,30 @@ function ConnectionsSettingsContent({
 
   const handleRevokeOtherDesktopClients = async () => {
     if (
+      !accessEnvironment ||
       accessEnvironmentId === null ||
       !readEnvironmentScope(accessEnvironmentId, AuthAccessWriteScope)
     )
       return;
+    const host = settingsScopeEnvironmentLabel(accessEnvironment, environments);
+    const others = readableClientSessions?.filter((session) => !session.current);
+    const confirmed = await requestConfirmDialog(
+      gt`Revoke all other clients on ${{ host }}?
+This session will stay connected. All other clients will need to pair again, and unused pairing links will stop working.`,
+      {
+        variant: "destructive",
+        details: others?.length ? (
+          <ul data-broadcast-private className="list-disc ps-5 text-sm">
+            {others.map((session) => (
+              <li key={session.sessionId} dir="auto">
+                {clientSessionName(session)}
+              </li>
+            ))}
+          </ul>
+        ) : null,
+      },
+    );
+    if (!confirmed || !readEnvironmentScope(accessEnvironmentId, AuthAccessWriteScope)) return;
     setIsRevokingOtherDesktopClients(true);
     setDesktopAccessManagementMutationError(null);
     const result = await revokeOtherClients({ environmentId: accessEnvironmentId, input: null });
@@ -1409,13 +1454,7 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
                     environmentId={accessEnvironmentId}
                     delegatableScopes={currentSessionScopes ?? []}
                     onPairingLinkCreated={handlePairingLinkCreated}
-                    clientSessions={
-                      canReadAccess &&
-                      authAccessChanges.error === null &&
-                      authAccessChanges.data?.type === "snapshot"
-                        ? desktopClientSessions
-                        : null
-                    }
+                    clientSessions={readableClientSessions}
                     isRevokingOtherClients={isRevokingOtherDesktopClients}
                     onRevokeOtherClients={handleRevokeOtherDesktopClients}
                   />

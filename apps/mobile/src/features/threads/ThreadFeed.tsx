@@ -166,6 +166,7 @@ import {
   useContext,
   useEffect,
   useEffectEvent,
+  useImperativeHandle,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -306,9 +307,9 @@ import {
   type ThreadFeedEntry,
   type ThreadFeedLatestRun,
   type WorkRowCopyCoordinator,
+  type ThreadFeedTurnStats,
   type WorkRowCopyRequest,
-  messageFoldRunId,
-  threadFeedEntryMatchesSource,
+  threadFeedSourceStep,
 } from "@456code/client-runtime/work-log/thread-feed";
 import {
   expandRunFold,
@@ -327,6 +328,7 @@ import {
   type ThreadHistoryAutoLoadViewport,
   type ThreadHistoryGapSeam,
 } from "@456code/client-runtime/state/threads";
+import type { ThreadVisitWindow } from "@456code/client-runtime/since-you-left";
 import type { ThreadContentPresentation } from "./threadContentPresentation";
 import {
   resolveThreadFeedReflowAnchor,
@@ -347,11 +349,16 @@ import {
 } from "./thread-work-log";
 import { ThreadSubagentGroup } from "./thread-subagent-group";
 import {
+  adjacentThreadFeedJump,
   appendPendingThreadMessages,
   createPendingTurnAppender,
+  createSinceYouLeftInserter,
   createThreadFeedGrouping,
   isCompactionCommandFeedEntry,
+  threadFeedJumpTargets,
   type GroupedThreadFeedRow,
+  type ThreadFeedJumpDirection,
+  type ThreadFeedJumpTarget,
   type ThreadFeedRow,
 } from "./pending-thread-feed";
 import type { QueuedThreadMessage } from "../../state/thread-outbox-model";
@@ -477,6 +484,13 @@ const USER_BUBBLE_HORIZONTAL_PADDING = 3.5 * 3.5;
 const ASSISTANT_ROW_HORIZONTAL_PADDING = 3.5;
 // Virtualization remounts old rows; only newly created content should replay an entrance.
 const FRESH_ENTRY_WINDOW_MS = 3_000;
+const JUMP_LOAD_STALL_MS = 3_000;
+/** Long enough for loaded rows to reach the feed before a jump decides the page held none. */
+const JUMP_LOAD_SETTLE_MS = 250;
+/** How far a row's top can sit from the reading line and still count as on it. */
+const JUMP_LINE_TOLERANCE = 4;
+const SINCE_YOU_LEFT_ROW_HEIGHT = 40;
+
 function isFreshTimestamp(input: string): boolean {
   const timestamp = Date.parse(input);
   return Number.isFinite(timestamp) && Date.now() - timestamp < FRESH_ENTRY_WINDOW_MS;
@@ -499,7 +513,31 @@ export interface ThreadFeedHistoryControls {
   readonly hasDeferredTurnWork: boolean;
 }
 
+export type ThreadFeedJumpResult =
+  | { readonly status: "shown"; readonly target: ThreadFeedJumpTarget }
+  /** Nothing to show that way: no row can hold this nearest stop, as when a setting hides tool calls. */
+  | { readonly status: "hidden"; readonly target: ThreadFeedJumpTarget }
+  /** Nothing further that way. */
+  | { readonly status: "end" }
+  /** The history that way didn't load. */
+  | { readonly status: "failed" }
+  /** The reader scrolled, another jump started, or the feed isn't ready. */
+  | { readonly status: "cancelled" };
+
+export interface ThreadFeedJumps {
+  /** Every loaded place previous and next stop at, in order. */
+  readonly targets: () => ReadonlyArray<ThreadFeedJumpTarget>;
+  /**
+   * Moves to the nearest target a row can show, opening what hides it and loading history on the
+   * way. Settles once the feed has moved, so a pending promise is a jump in progress.
+   */
+  readonly step: (direction: ThreadFeedJumpDirection) => Promise<ThreadFeedJumpResult>;
+}
+
 export interface ThreadFeedProps {
+  /** The previous visit's window from `threadVisitTracker`. Places the "Since you left" line. */
+  readonly visit?: ThreadVisitWindow | null;
+  readonly jumpsRef?: RefObject<ThreadFeedJumps | null>;
   readonly childThreadInputs?: ThreadFeedDisplay["childThreadInputs"];
   readonly onOpenAgents?: (() => void) | undefined;
   /** The cached messages can be out of date while the thread checks in; they dim until it is current. */
@@ -2087,6 +2125,79 @@ function RunFoldWorking(props: {
   );
 }
 
+function runFoldStatsParts(stats: ThreadFeedTurnStats, m: ReturnType<typeof useMessages>) {
+  const { toolCount, failedCount, changes } = stats;
+  return {
+    files: changes
+      ? m(
+          msg`${plural({ count: changes.count }, { one: part`${{ count: changes.count }} file`, other: part`${{ count: changes.count }} files` })}`,
+        )
+      : null,
+    tools: toolCount
+      ? m(
+          msg`${plural({ count: toolCount }, { one: part`${{ count: toolCount }} tool`, other: part`${{ count: toolCount }} tools` })}`,
+        )
+      : null,
+    failed: failedCount ? m(msg`${{ count: failedCount }} failed`) : null,
+  };
+}
+
+/** What the turn did, after its time. Each part stays whole when the line wraps. */
+function RunFoldStats({ stats }: { readonly stats: ThreadFeedTurnStats }) {
+  const m = useMessages();
+  const { files, tools, failed } = runFoldStatsParts(stats, m);
+  const additions = stats.changes?.additions ?? 0;
+  const deletions = stats.changes?.deletions ?? 0;
+  const whole = (text: string) => text.replaceAll(" ", "\u00a0");
+  return (
+    <>
+      {additions || deletions ? " · " : null}
+      {additions ? (
+        <Text className="text-adaptive-emerald-600-400">{`+${additions.toLocaleString()}`}</Text>
+      ) : null}
+      {additions && deletions ? "\u00a0" : null}
+      {deletions ? (
+        <Text className="text-danger-foreground">{`-${deletions.toLocaleString()}`}</Text>
+      ) : null}
+      {files ? ` · ${whole(files)}` : null}
+      {tools ? ` · ${whole(tools)}` : null}
+      {failed ? (
+        <>
+          {" · "}
+          <Text className="text-danger-foreground">{whole(failed)}</Text>
+        </>
+      ) : null}
+    </>
+  );
+}
+
+function runFoldAccessibilityLabel(
+  label: string,
+  stats: ThreadFeedTurnStats,
+  m: ReturnType<typeof useMessages>,
+) {
+  const { files, tools, failed } = runFoldStatsParts(stats, m);
+  const { additions = 0, deletions = 0 } = stats.changes ?? {};
+  return [
+    label,
+    additions
+      ? m(
+          msg`${plural({ count: additions }, { one: part`${{ count: additions }} line added`, other: part`${{ count: additions }} lines added` })}`,
+        )
+      : null,
+    deletions
+      ? m(
+          msg`${plural({ count: deletions }, { one: part`${{ count: deletions }} line removed`, other: part`${{ count: deletions }} lines removed` })}`,
+        )
+      : null,
+    files,
+    tools,
+    failed,
+  ]
+    .filter((text) => text !== null)
+    .join(", ");
+}
+
 function RunFoldButton({
   entry,
   environmentId,
@@ -2103,6 +2214,7 @@ function RunFoldButton({
   iconColor: ColorValue;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const loadWork = useAtomCommand(threadEnvironment.loadEarlierHistory, { reportFailure: false });
   const anchorsKey = entry.deferredWorkItemIds?.join("\n") ?? "";
   const [failed, setFailed] = useState(false);
@@ -2136,6 +2248,9 @@ function RunFoldButton({
       <Pressable
         accessibilityRole="button"
         accessibilityState={{ expanded: entry.expanded, busy: loading }}
+        {...(entry.stats && !error
+          ? { accessibilityLabel: runFoldAccessibilityLabel(entry.label, entry.stats, m) }
+          : {})}
         onPress={toggle}
         hitSlop={4}
         className="min-w-0 flex-1 flex-row items-center gap-2"
@@ -2156,10 +2271,11 @@ function RunFoldButton({
         ) : (
           <Text
             key={rowSizing.textSizeKey}
-            numberOfLines={1}
+            {...(entry.stats ? {} : { numberOfLines: 1 })}
             className="shrink font-t3-medium text-sm tabular-nums text-foreground-muted"
           >
             {entry.label}
+            {entry.stats ? <RunFoldStats stats={entry.stats} /> : null}
             {error ? ` · ${error}` : ""}
           </Text>
         )}
@@ -2184,6 +2300,50 @@ function RunFoldButton({
           ))}
         </View>
       ) : null}
+    </View>
+  );
+}
+
+const MINUTE_MS = 60_000;
+const HOUR_MS = 60 * MINUTE_MS;
+const DAY_MS = 24 * HOUR_MS;
+
+function sinceYouLeftLabel(elapsedMs: number, gt: ReturnType<typeof useGT>) {
+  if (elapsedMs >= DAY_MS) {
+    const count = Math.floor(elapsedMs / DAY_MS);
+    return gt`Since you left, ${plural({ count }, { one: part`${{ count }} day ago`, other: part`${{ count }} days ago` })}`;
+  }
+  if (elapsedMs >= HOUR_MS) {
+    const count = Math.floor(elapsedMs / HOUR_MS);
+    return gt`Since you left, ${plural({ count }, { one: part`${{ count }} hour ago`, other: part`${{ count }} hours ago` })}`;
+  }
+  const count = Math.max(1, Math.floor(elapsedMs / MINUTE_MS));
+  return gt`Since you left, ${plural({ count }, { one: part`${{ count }} minute ago`, other: part`${{ count }} minutes ago` })}`;
+}
+
+function SinceYouLeftRow(props: { readonly elapsedMs: number; readonly fixedHeight: boolean }) {
+  const gt = useGT();
+  const label = sinceYouLeftLabel(props.elapsedMs, gt);
+  return (
+    <View
+      accessible
+      accessibilityRole="header"
+      accessibilityLabel={label}
+      className="flex-row items-center gap-3 px-1"
+      style={
+        props.fixedHeight
+          ? { height: SINCE_YOU_LEFT_ROW_HEIGHT }
+          : { minHeight: SINCE_YOU_LEFT_ROW_HEIGHT }
+      }
+    >
+      <View className="h-px min-w-4 flex-1 bg-primary/60" />
+      <Text
+        {...(props.fixedHeight ? { numberOfLines: 1 } : {})}
+        className="shrink text-center font-t3-medium text-sm text-primary-text"
+      >
+        {label}
+      </Text>
+      <View className="h-px min-w-4 flex-1 bg-primary/60" />
     </View>
   );
 }
@@ -2358,6 +2518,7 @@ function renderFeedEntry(
     readonly workGroupScrollPositions: Map<string, ThreadWorkGroupScrollPosition>;
     readonly expandedWorkRowHeights: Map<string, number>;
     readonly onWorkGroupResize: (key: string, height: number) => void;
+    readonly reopenedGroup: ReopenedWorkGroup | null;
     readonly unsettledTurnId: RunId | null;
     readonly runlessWorkActive: boolean;
     readonly compactionLabelsByEntryId: ReadonlyMap<string, { title: string; compacting: string }>;
@@ -2413,6 +2574,15 @@ function renderFeedEntry(
           </Text>
         </View>
       </View>
+    );
+  }
+
+  if (entry.type === "since-you-left") {
+    return (
+      <SinceYouLeftRow
+        elapsedMs={entry.elapsedMs}
+        fixedHeight={props.workRowSizing.fixedRowHeight !== undefined}
+      />
     );
   }
 
@@ -3188,6 +3358,7 @@ function renderFeedEntry(
   }
   return (
     <ThreadWorkLog
+      key={props.reopenedGroup?.rowId === entry.id ? props.reopenedGroup.count : 0}
       onGroupResize={props.onWorkGroupResize}
       activities={entry.activities}
       continuesWorkLog={entry.continuesWorkLog}
@@ -3551,6 +3722,70 @@ const NO_PENDING_REQUESTS_ATOM = Atom.make<PendingThreadRequests | null>(null).p
   Atom.withLabel("mobile-thread-feed-pending-requests:empty"),
 );
 
+const NO_WORKTREE_ATOM = Atom.make<string | null>(null).pipe(
+  Atom.withLabel("mobile-thread-feed-worktree:empty"),
+);
+
+function turnChangesByRun(checkpoints: ReadonlyArray<ThreadCheckpointSummary>) {
+  const byRun = new Map<RunId, ThreadCheckpointSummary[]>();
+  for (const checkpoint of checkpoints) {
+    const changes = byRun.get(checkpoint.runId);
+    if (changes) changes.push(checkpoint);
+    else byRun.set(checkpoint.runId, [checkpoint]);
+  }
+  return byRun;
+}
+
+/** The skipped history above each entry. The top's own history has no seam. */
+function feedGapSeams(
+  feed: ReadonlyArray<ThreadFeedEntry>,
+  gaps: ReadonlyArray<ThreadHistoryGapSeam> | undefined,
+) {
+  return historyGapSeamsByRow(gaps, feed, feedEntryHistoryEndOrdinal);
+}
+
+function feedGapEntryIds(
+  feed: ReadonlyArray<ThreadFeedEntry>,
+  gaps: ReadonlyArray<ThreadHistoryGapSeam> | undefined,
+  hasMoreHistory: boolean,
+): ReadonlySet<string> {
+  const ids = new Set<string>();
+  if (hasMoreHistory && feed[0]) ids.add(feed[0].id);
+  for (const id of feedGapSeams(feed, gaps).keys()) {
+    if (id !== null) ids.add(id);
+  }
+  return ids;
+}
+
+function foldStatsById(rows: ReadonlyArray<ThreadFeedRow>): ReadonlyMap<string, string> {
+  return new Map(
+    rows.flatMap((row) =>
+      row.type === "run-fold" ? [[row.id, JSON.stringify(row.stats ?? null)] as const] : [],
+    ),
+  );
+}
+
+/** What a turn's numbers need besides the feed. */
+function useTurnStatsSources(props: ThreadFeedProps) {
+  const worktreePath = useAtomValue(
+    props.detailRef === null
+      ? NO_WORKTREE_ATOM
+      : environmentThreadDetails.worktreePathAtom(props.detailRef),
+  );
+  const checkpoints = useAtomValue(
+    props.detailRef === null || worktreePath === null
+      ? NO_CHECKPOINT_SUMMARIES_ATOM
+      : environmentThreadDetails.checkpointSummariesAtom(props.detailRef),
+  );
+  const turnChanges = turnChangesByRun(checkpoints);
+  const gapEntryIds = feedGapEntryIds(
+    props.feed,
+    props.historyControls?.gaps,
+    props.historyControls?.hasMoreHistory ?? false,
+  );
+  return { worktreePath, turnChanges, gapEntryIds };
+}
+
 // A hook's return value is frozen to the compiler, so ThreadFeed's later
 // hooks can't drag this derivation into an uncached scope.
 function useThreadFeedPresentation(
@@ -3558,6 +3793,7 @@ function useThreadFeedPresentation(
   expandedTurnIds: ReadonlySet<RunId>,
   expandedWorkGroups: Record<string, boolean>,
   revealedMessageId: MessageId | null,
+  turnStatsSources: ReturnType<typeof useTurnStatsSources>,
 ) {
   const [feedCache] = useState(createThreadFeedCache);
   const messages = useMessages();
@@ -3589,6 +3825,7 @@ function useThreadFeedPresentation(
         revealedMessageId,
         windowsHost: props.windowsHost ?? false,
         waitingFor,
+        ...turnStatsSources,
         ...(waitingFor === "approval" && requests ? { waitingApprovals: requests.approvals } : {}),
       },
       messages,
@@ -3599,6 +3836,191 @@ function useThreadFeedPresentation(
   );
   const failedRunIds = failedFeedRunIds(props.feed, props.latestRun, feedCache);
   return { presentation, failedRunIds };
+}
+
+// Its own hook for the same reason as useThreadFeedPresentation.
+function useSinceYouLeftRows(
+  rows: ReadonlyArray<ThreadFeedRow>,
+  props: Pick<ThreadFeedProps, "visit" | "feed">,
+  gapEntryIds: ReadonlySet<string>,
+) {
+  const [insertSinceYouLeft] = useState(createSinceYouLeftInserter);
+  return insertSinceYouLeft(rows, { visit: props.visit ?? null, feed: props.feed, gapEntryIds });
+}
+
+/** A group's list opens at a row only as it mounts, so a jump into an open one remounts it. */
+interface ReopenedWorkGroup {
+  readonly rowId: string;
+  readonly count: number;
+}
+
+/** The row on the reading line, just under the bar. */
+function rowAtReadingLine(list: LegendListRef, lineInset: number) {
+  const state = list.getState();
+  const first = list.anchorVisibleContent({ hold: false });
+  const firstPosition = first && state.positionByKey(first.key);
+  if (!first || firstPosition === undefined) return null;
+  const line = firstPosition + first.offset + lineInset;
+  let rowIndex = Math.max(0, state.start);
+  for (let index = rowIndex; index <= state.end; index += 1) {
+    const position = state.positionAtIndex(index);
+    if (position !== undefined && position <= line + JUMP_LINE_TOLERANCE) rowIndex = index;
+  }
+  return {
+    rowIndex,
+    atStart: (state.positionAtIndex(rowIndex) ?? line) >= line - JUMP_LINE_TOLERANCE,
+  };
+}
+
+/** Finds each previous or next stop and loads history on the way. The feed's own jump lands it. */
+function useThreadFeedSteps(input: {
+  readonly props: Pick<
+    ThreadFeedProps,
+    "feed" | "listRef" | "historyControls" | "jumpsRef" | "jumpToMessageId"
+  >;
+  readonly rows: ReadonlyArray<GroupedThreadFeedRow>;
+  readonly gapEntryIds: ReadonlySet<string>;
+  readonly ready: boolean;
+  readonly lineInset: number;
+  readonly setTarget: (target: ThreadFeedJumpTarget | null) => void;
+}) {
+  const { props, rows, gapEntryIds, setTarget } = input;
+  const { feed, historyControls } = props;
+  const requestRef = useRef<{
+    readonly direction: ThreadFeedJumpDirection;
+    readonly resolve: (result: ThreadFeedJumpResult) => void;
+    /** The history that was loaded when more was asked for. */
+    loadKey: string | null;
+    /** The last stop passed over because no row can show it. */
+    passed: ThreadFeedJumpTarget | null;
+    /** The nearest stop passed over that isn't on screen some other way. */
+    hidden: ThreadFeedJumpTarget | null;
+  } | null>(null);
+  // The list can't bring its last rows up to the reading line, so the next step starts from the
+  // last stop while the reader is still there.
+  const lastStopRef = useRef<{ readonly sourceId: string; readonly rowId: string } | null>(null);
+  const stallTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const loading = historyControls?.loading ?? false;
+  const error = historyControls?.error ?? null;
+  const loadKey = JSON.stringify([
+    feed[0]?.id,
+    historyControls?.hasMoreHistory ?? false,
+    historyControls?.gaps.map((gap) => gap.seamItemId),
+  ]);
+
+  const clearStallTimer = () => {
+    if (stallTimerRef.current !== null) clearTimeout(stallTimerRef.current);
+    stallTimerRef.current = null;
+  };
+  const finish = (result: ThreadFeedJumpResult) => {
+    clearStallTimer();
+    const request = requestRef.current;
+    if (!request) return;
+    requestRef.current = null;
+    setTarget(null);
+    request.resolve(result);
+  };
+  const armStallTimer = () => {
+    clearStallTimer();
+    stallTimerRef.current = setTimeout(() => finish({ status: "failed" }), JUMP_LOAD_STALL_MS);
+  };
+  const load = (entryId: string) => {
+    const request = requestRef.current;
+    if (!request || !historyControls) return finish({ status: "failed" });
+    request.loadKey = loadKey;
+    setTarget(null);
+    if (loading) return;
+    armStallTimer();
+    const seams = feedGapSeams(feed, historyControls.gaps).get(entryId);
+    const seam = request.direction === "next" ? seams?.[0] : seams?.at(-1);
+    if (seam !== undefined) void historyControls.onLoadGap(seam);
+    else historyControls.onLoadEarlier();
+  };
+  const advance = () => {
+    const request = requestRef.current;
+    const list = props.listRef.current;
+    if (!request) return;
+    const line = list && input.ready ? rowAtReadingLine(list, input.lineInset) : null;
+    if (!list || !line) return finish({ status: "cancelled" });
+    const state = list.getState();
+    const lastStop = lastStopRef.current;
+    const stopIndex = lastStop ? rows.findIndex((row) => row.id === lastStop.rowId) : -1;
+    const jump = adjacentThreadFeedJump({
+      feed,
+      rows,
+      direction: request.direction,
+      from: request.passed
+        ? { sourceId: request.passed.sourceId }
+        : lastStop && stopIndex !== -1 && stopIndex >= state.start && stopIndex <= state.end
+          ? { sourceId: lastStop.sourceId }
+          : line,
+      gapEntryIds,
+    });
+    if (jump.type === "end") {
+      finish(request.hidden ? { status: "hidden", target: request.hidden } : { status: "end" });
+    } else if (jump.type === "load") load(jump.entryId);
+    else {
+      request.loadKey = null;
+      clearStallTimer();
+      setTarget(jump.target);
+    }
+  };
+  const land = (target: ThreadFeedJumpTarget, rowId: string | undefined, docked: boolean) => {
+    const request = requestRef.current;
+    if (!request) return;
+    if (rowId === undefined) {
+      request.passed = target;
+      if (!docked && request.hidden === null) request.hidden = target;
+      return advance();
+    }
+    lastStopRef.current = { sourceId: target.sourceId, rowId };
+    finish({ status: "shown", target });
+  };
+  const resume = useStableCallback(() => advance());
+
+  const step = useStableCallback(
+    (direction: ThreadFeedJumpDirection) =>
+      new Promise<ThreadFeedJumpResult>((resolve) => {
+        finish({ status: "cancelled" });
+        requestRef.current = { direction, resolve, loadKey: null, passed: null, hidden: null };
+        advance();
+      }),
+  );
+  const targets = useStableCallback(() => threadFeedJumpTargets(feed));
+  useImperativeHandle(props.jumpsRef, () => ({ targets, step }), [targets, step]);
+
+  const continueAfterLoad = useEffectEvent(
+    (history: {
+      readonly loadKey: string;
+      readonly loading: boolean;
+      readonly error: string | null;
+    }) => {
+      const request = requestRef.current;
+      if (!request || request.loadKey === null) return;
+      if (history.loading) clearStallTimer();
+      else if (history.error !== null) finish({ status: "failed" });
+      // A page can hold nothing the feed draws, so the jump asks for the one above it. Loaded rows
+      // can also arrive a render after the load ends, so it waits a moment first.
+      else if (history.loadKey === request.loadKey) {
+        clearStallTimer();
+        stallTimerRef.current = setTimeout(resume, JUMP_LOAD_SETTLE_MS);
+      } else advance();
+    },
+  );
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- continues a pending jump once the history it asked the server for has loaded
+  useEffect(() => continueAfterLoad({ loadKey, loading, error }), [loadKey, loading, error]);
+  const cancel = () => {
+    lastStopRef.current = null;
+    finish({ status: "cancelled" });
+  };
+  const cancelStep = useEffectEvent(cancel);
+  const { jumpToMessageId } = props;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- settles a caller's pending jump when another jump takes over or the feed unmounts
+  useEffect(() => {
+    if (jumpToMessageId) cancelStep();
+    return () => cancelStep();
+  }, [jumpToMessageId]);
+  return { land, cancel };
 }
 
 const REPLY_ACTION_SIZE = { button: 28, icon: 13 } as const;
@@ -4587,7 +5009,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
       settling &&
       ready &&
       !jumpsToOpenAnchor &&
-      (state.distanceFromEnd <= 2 || !state.isFollowingEnd || jumpToMessageId)
+      (state.distanceFromEnd <= 2 || !state.isFollowingEnd || jumpSourceId)
     ) {
       setLandedListKey(feedThreadKey);
     }
@@ -4641,44 +5063,76 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   }
   // An explicit jump owns the opening; the feed must not return to the anchor after it lands.
   if (props.jumpToMessageId && openAnchorMessageId) setOpenAnchorMessageId(null);
-  const jumpToMessageId = props.jumpToMessageId ?? openAnchorMessageId ?? null;
-  const jumpsToOpenAnchor = !props.jumpToMessageId && jumpToMessageId !== null;
-  const jumpReady = !!jumpToMessageId && loadedListKey === feedThreadKey;
-  if (jumpReady && revealedMessageId !== jumpToMessageId) {
-    setInteractionState((current) => ({ ...current, revealedMessageId: jumpToMessageId }));
+  const [stepTarget, setStepTarget] = useState<ThreadFeedJumpTarget | null>(null);
+  const [reopenedGroup, setReopenedGroup] = useState<ReopenedWorkGroup | null>(null);
+  const jumpMessageId = props.jumpToMessageId ?? openAnchorMessageId ?? null;
+  const stepping = !props.jumpToMessageId && stepTarget !== null;
+  const jumpSourceId = stepping ? stepTarget.sourceId : jumpMessageId;
+  const jumpsToOpenAnchor = !props.jumpToMessageId && !stepping && jumpMessageId !== null;
+  const jumpReady = !!jumpSourceId && loadedListKey === feedThreadKey;
+  if (jumpReady && !stepping && revealedMessageId !== jumpMessageId) {
+    setInteractionState((current) => ({ ...current, revealedMessageId: jumpMessageId }));
   }
   const [appendPendingTurn] = useState(createPendingTurnAppender);
+  const turnStatsSources = useTurnStatsSources(props);
+  const { gapEntryIds } = turnStatsSources;
   const { presentation: basePresentedFeed, failedRunIds } = useThreadFeedPresentation(
     props,
     expandedTurnIds,
     expandedWorkGroups,
     revealedMessageId,
+    turnStatsSources,
   );
-  const presentedFeed = useMemo(
+  const conversationFeed = useMemo(
     () => appendPendingTurn(basePresentedFeed, { zen: props.toolCallVisibility === "zen" }, m),
     [appendPendingTurn, basePresentedFeed, props.toolCallVisibility, m],
   );
+  const { rows: presentedFeed, index: sinceYouLeftIndex } = useSinceYouLeftRows(
+    conversationFeed,
+    props,
+    gapEntryIds,
+  );
   const pendingFoldMessageId =
     presentedFeed.findLast((entry) => entry.type === "pending-fold")?.messageId ?? null;
-  const jumpRunId =
-    jumpReady &&
-    !presentedFeed.some((entry) => threadFeedEntryMatchesSource(entry, jumpToMessageId))
-      ? messageFoldRunId(props.feed, jumpToMessageId, presentedFeed, props.latestRun)
-      : null;
+  const jumpStep = jumpReady
+    ? threadFeedSourceStep({
+        sourceId: jumpSourceId,
+        feed: props.feed,
+        presented: presentedFeed,
+        latestRun: props.latestRun,
+        toolCallVisibility: props.toolCallVisibility ?? "showAll",
+      })
+    : null;
+  const jumpRunId = jumpStep?.type === "open-turn" ? jumpStep.runId : null;
   if (jumpRunId && !expandedTurnIds.has(jumpRunId)) {
     setInteractionState((current) => ({
       ...current,
       runFolds: expandRunFold(current.runFolds, jumpRunId),
     }));
   }
+  const jumpGroupId = jumpStep?.type === "open-group" ? jumpStep.groupId : null;
+  if (jumpGroupId && !expandedWorkGroups[jumpGroupId]) {
+    setInteractionState((current) => ({
+      ...current,
+      expandedWorkGroups: { ...current.expandedWorkGroups, [jumpGroupId]: true },
+    }));
+  }
+  const opensForJump =
+    (jumpRunId !== null && !expandedTurnIds.has(jumpRunId)) ||
+    (jumpGroupId !== null && !expandedWorkGroups[jumpGroupId]);
   const handedOffSetup =
     props.worktreeSetup && worktreeSetupHandedOff(props.worktreeSetup)
       ? props.worktreeSetup.snapshot
       : null;
-  const setupAnchorIndex =
+  // The setup card renders below a turn's own row, never below the "Since you left" line.
+  const conversationAnchorIndex =
     props.worktreeSetup || props.preparingWorktree
-      ? resolveWorktreeSetupAnchorIndex(presentedFeed, handedOffSetup)
+      ? resolveWorktreeSetupAnchorIndex(conversationFeed, handedOffSetup)
       : -1;
+  const setupAnchorIndex =
+    sinceYouLeftIndex !== -1 && conversationAnchorIndex >= sinceYouLeftIndex
+      ? conversationAnchorIndex + 1
+      : conversationAnchorIndex;
   // As on web, setup still running after the agent took the turn rides on the live Working row.
   const setupFoldRowId =
     handedOffSetup?.phase === "running"
@@ -4712,7 +5166,10 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
       historyGapSeamsByRow(
         props.historyControls?.gaps,
         groupedFeed,
-        (row) => (row.type === "pending-fold" ? undefined : feedEntryHistoryEndOrdinal(row)),
+        (row) =>
+          row.type === "pending-fold" || row.type === "since-you-left"
+            ? undefined
+            : feedEntryHistoryEndOrdinal(row),
         (row) => (row.type === "run-fold" && !row.expanded ? row.runId : undefined),
       ),
     [props.historyControls?.gaps, groupedFeed],
@@ -4725,6 +5182,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     setupAnchorId: presentedFeed[setupAnchorIndex]?.id,
     setupFoldRowId,
     gapRowsKey,
+    reopenedGroup,
     gapLoading: gapSeamsByRow.size > 0 && historyLoading,
   };
   const onLoadGap = props.historyControls?.onLoadGap;
@@ -4746,18 +5204,40 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     const bottom = contentInsetEndAdjustment.get();
     if (list && bottom > 0) list.reportContentInset({ bottom });
   };
-  const jumpIndex = jumpReady
-    ? presentedFeed.findIndex((entry) => threadFeedEntryMatchesSource(entry, jumpToMessageId))
-    : null;
+  const steps = useThreadFeedSteps({
+    props,
+    rows: groupedFeed,
+    gapEntryIds,
+    ready: loadedListKey === feedThreadKey && jumpMessageId === null,
+    lineInset: anchorTopInset + CHAT_LIST_ANCHOR_OFFSET,
+    setTarget: setStepTarget,
+  });
+  const showInOpenGroup = (index: number) => {
+    const row = presentedFeed[index];
+    if (row?.type !== "activity-group" || !row.activities[0]?.groupedToolDetail) return;
+    const activity = row.activities.find(
+      ({ id, projectedItem }) => id === jumpSourceId || projectedItem.item.id === jumpSourceId,
+    );
+    if (!activity || workGroupScrollPositions.get(row.id)?.rowId === activity.id) return;
+    workGroupScrollPositions.set(row.id, {
+      rowId: activity.id,
+      offsetWithinRow: 0,
+      scrollOffset: 0,
+    });
+    setReopenedGroup((current) => ({ rowId: row.id, count: (current?.count ?? 0) + 1 }));
+  };
+  const jumpIndex =
+    jumpStep === null || opensForJump ? null : jumpStep.type === "show" ? jumpStep.index : -1;
   const landJump = useEffectEvent((index: number) => {
     const list = listRef.current;
     if (!list) return;
     let cancelled = false;
+    showInOpenGroup(index);
     const positioning =
       index === -1
         ? undefined
         : list.scrollToIndex(
-            jumpsToOpenAnchor
+            jumpsToOpenAnchor || stepping
               ? {
                   index,
                   viewPosition: 0,
@@ -4770,7 +5250,8 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
           );
     void Promise.resolve(positioning).then(() => {
       if (cancelled || listRef.current !== list) return;
-      if (jumpsToOpenAnchor) {
+      if (stepping) steps.land(stepTarget, presentedFeed[index]?.id, jumpStep?.type === "docked");
+      else if (jumpsToOpenAnchor) {
         setOpenAnchorMessageId(null);
         setLandedListKey(feedThreadKey);
       } else props.onJumpedToMessage?.();
@@ -4784,7 +5265,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   useEffect(() => {
     if (jumpIndex !== null) return landJump(jumpIndex);
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Jumping to a different message whose row index is unchanged must still land the jump.
-  }, [jumpToMessageId, jumpIndex]);
+  }, [jumpSourceId, jumpIndex]);
 
   const handleViewportLayout = (event: LayoutChangeEvent) => {
     const nextWidth = Math.round(event.nativeEvent.layout.width);
@@ -4804,7 +5285,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   const historyAutoLoadSuppressed =
     settling ||
     loadedListKey !== feedThreadKey ||
-    jumpToMessageId !== null ||
+    jumpSourceId !== null ||
     anchoredEndSpace !== undefined;
   const dispatchHistoryAutoLoad = (
     type: "scroll" | "intent-up" | "sync" | "layout-settled",
@@ -5239,6 +5720,9 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
         ? undefined
         : resolveThreadFeedFixedItemSize("run-fold");
     }
+    if (entry.type === "since-you-left") {
+      return workRowSizing.fixedRowHeight === undefined ? undefined : SINCE_YOU_LEFT_ROW_HEIGHT;
+    }
     if (entry.type === "html-render") {
       return htmlRenderRowHeight(htmlRenderFrameHeight(entry.render, contentWidth));
     }
@@ -5247,6 +5731,8 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     }
     switch (entry.type) {
       case "run-fold":
+        // Its numbers can wrap to a second line.
+        if (entry.stats) return undefined;
         if (entry.agents || entry.agentsOnly || entry.deferredWorkItemIds?.length) return undefined;
         return resolveThreadFeedFixedItemSize(entry.type);
       case "work-toggle":
@@ -5288,17 +5774,23 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   // re-caches old sizes.
   const { textSizeKey } = workRowSizing;
   const hasHtmlRenders = presentedFeed.some((entry) => entry.type === "html-render");
-  const previousRowGeometry = useRef({ textSizeKey, contentWidth, gapRowsKey });
+  // A turn's numbers land on the fold that was already there, which can add a line to it.
+  const foldStats = foldStatsById(presentedFeed);
+  const previousRowGeometry = useRef({ textSizeKey, contentWidth, gapRowsKey, foldStats });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- clears LegendList size caches after the commit that brings new row geometry
   useLayoutEffect(() => {
     const previous = previousRowGeometry.current;
+    const foldStatsChanged =
+      previous.foldStats !== foldStats &&
+      [...foldStats].some(([id, stats]) => (previous.foldStats.get(id) ?? stats) !== stats);
+    previousRowGeometry.current = { textSizeKey, contentWidth, gapRowsKey, foldStats };
     if (
       previous.textSizeKey === textSizeKey &&
       previous.contentWidth === contentWidth &&
-      previous.gapRowsKey === gapRowsKey
+      previous.gapRowsKey === gapRowsKey &&
+      !foldStatsChanged
     )
       return;
-    previousRowGeometry.current = { textSizeKey, contentWidth, gapRowsKey };
     const list = listRef.current;
     // Rows re-wrap, so MVCP's hold on the first visible row's top would let a long message above
     // the reading line move the passage being read. Take the row under the line while the list
@@ -5324,6 +5816,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     if (
       previous.textSizeKey !== textSizeKey ||
       previous.gapRowsKey !== gapRowsKey ||
+      foldStatsChanged ||
       hasHtmlRenders
     ) {
       list?.clearCaches({ mode: "sizes" });
@@ -5346,6 +5839,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     contentWidth,
     hasHtmlRenders,
     gapRowsKey,
+    foldStats,
     listRef,
     previousRowGeometry,
     anchorTopInset,
@@ -5378,6 +5872,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
       dimmed={
         props.syncing === true &&
         info.item.type !== "pending-fold" &&
+        info.item.type !== "since-you-left" &&
         info.item.pendingMessage === undefined
       }
     >
@@ -5424,6 +5919,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
             workRowSizing,
             workGroupScrollPositions,
             expandedWorkRowHeights,
+            reopenedGroup,
             unsettledTurnId,
             runlessWorkActive,
             compactionLabelsByEntryId,
@@ -5582,6 +6078,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
             onScroll={handleScroll}
             onScrollBeginDrag={(event) => {
               isDraggingRef.current = true;
+              steps.cancel();
               keyboardDismissDragOriginRef.current =
                 Platform.OS === "ios" && KeyboardController.isVisible()
                   ? event.nativeEvent.contentOffset.y

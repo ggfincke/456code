@@ -201,7 +201,7 @@ export function PullRequestResolveConflictsButton({
         <span className="inline-flex shrink-0">
           <Button
             size="xs"
-            variant="destructive-outline"
+            variant="default"
             disabled={handoff !== null || unavailable}
             onClick={onResolve}
             aria-label={handoff === "conflicts" ? gt`Preparing...` : gt`Resolve conflicts`}
@@ -434,7 +434,7 @@ export function PullRequestApproveWorkflowsButton({
   return (
     <SharedTooltipTrigger
       render={
-        <span className="ml-auto inline-flex shrink-0">
+        <span className="inline-flex shrink-0">
           <Button
             size="xs"
             variant="warning-outline"

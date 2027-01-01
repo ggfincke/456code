@@ -72,7 +72,13 @@ describe("reopenClosedView", () => {
       ).toEqual([]);
       const entries = useClosedViewStore.getState().entries;
       expect(entries).toEqual([
-        { id: expect.any(String), kind: "panel-tab", threadRef, surface: expected },
+        {
+          id: expect.any(String),
+          closedAt: expect.any(Number),
+          kind: "panel-tab",
+          threadRef,
+          surface: expected,
+        },
       ]);
       const openPreview = vi.fn();
       const reopened = await reopenClosedView(entries[0]!, {
@@ -139,8 +145,8 @@ describe("reopenClosedView", () => {
 
 describe("planNextReopen", () => {
   const entries: ClosedViewEntry[] = [
-    { id: "a", kind: "panel-tab", threadRef, surface: { kind: "diff", id: "diff" } },
-    { id: "b", kind: "panel-tab", threadRef, surface: { kind: "files", id: "files" } },
+    { id: "a", closedAt: 2, kind: "panel-tab", threadRef, surface: { kind: "diff", id: "diff" } },
+    { id: "b", closedAt: 1, kind: "panel-tab", threadRef, surface: { kind: "files", id: "files" } },
   ];
   const known: ReopenOwnerState = {
     environmentKnown: true,

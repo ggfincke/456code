@@ -31,14 +31,11 @@ import {
   turnItemDetailRevision,
   turnItemNeedsDetailFetch,
 } from "@456code/client-runtime/work-log/item-detail";
+import { isFailedTool } from "@456code/client-runtime/work-log/turn-stats";
 import { claudeSkillInvocation, commandNotificationLabel } from "@456code/shared/toolActivity";
 import { msg, T, useGT, useMessages, Var, select, part } from "gt-react";
 import { memo, use, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
-import {
-  workEntryDisplayIndicatesToolFailure,
-  workEntrySignalsSevereFailure,
-  workLogEntryIsToolLike,
-} from "../../session-logic";
+import { workEntrySignalsSevereFailure, workLogEntryIsToolLike } from "../../session-logic";
 import ChatMarkdown from "../ChatMarkdown";
 import { ChatMarkdownAssetImage } from "./ChatMarkdownMedia";
 import type { ExpandedImagePreview } from "./ExpandedImagePreview";
@@ -596,8 +593,7 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
   }
   const toneIconClassName = workToneIconClassName(workEntry.tone);
   const showWarningIndicator = workEntry.sourceActivityKind === "runtime.warning";
-  const showFailedIndicator =
-    !showWarningIndicator && workEntryDisplayIndicatesToolFailure(workEntry);
+  const showFailedIndicator = !showWarningIndicator && isFailedTool(workEntry);
   const showDestructiveRowStyle =
     !showWarningIndicator &&
     showFailedIndicator &&

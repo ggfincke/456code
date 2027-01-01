@@ -34,7 +34,7 @@ test(
     await browser.addInitScript(() => {
       localStorage.setItem("t3code:sidebar:snoozed-expanded", "true");
     });
-    await t3.open(awake);
+    await t3.open(awake, { legacySidebarEnabled: false });
     const rowSelector = `[data-sidebar-row$=":${snoozed.threadId}"]`;
     const row = browser.locator(rowSelector);
     await row.waitFor();

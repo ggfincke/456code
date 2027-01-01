@@ -39,7 +39,7 @@ test(
     await t3.thread({ project, title: "Alpha", messages: ["a"] });
     await t3.thread({ project, title: "Bravo", messages: ["b"] });
     const charlie = await t3.thread({ project, title: "Charlie", messages: ["c"] });
-    await t3.open(charlie);
+    await t3.open(charlie, { legacySidebarEnabled: false });
 
     const rowSelector = `[data-sidebar-row$=":${charlie.threadId}"]`;
     const row = browser.locator(rowSelector);

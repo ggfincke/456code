@@ -195,6 +195,8 @@ export const makeChecksRevalidator = Effect.gen(function* () {
           const fresh = yield* read.pipe(Effect.provideService(KnownWorkflowRuns, known));
           const value = {
             state: fresh.state,
+            // The head these checks were read under; the one looked up above can already differ.
+            ...(fresh.headSha ? { headSha: fresh.headSha } : {}),
             checks: fresh.checks,
             ...(fresh.workflowApprovalsRequired === undefined
               ? {}

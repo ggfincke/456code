@@ -3,8 +3,16 @@ import { isCompactionCommandMessage } from "@456code/contracts/orchestrationV2";
 import {
   LIVE_ACTIVITY_ROW_ID,
   terminalAnswerIds,
+  threadFeedCompactionStandIns,
+  threadFeedRowSourceId,
   type ThreadFeedEntry,
 } from "@456code/client-runtime/work-log/thread-feed";
+import {
+  sinceYouLeft,
+  type SinceYouLeftLine,
+  type ThreadVisitWindow,
+} from "@456code/client-runtime/since-you-left";
+import { threadMarks, type ThreadMark } from "@456code/client-runtime/work-log/thread-marks";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import { threadHasCaughtUpTo } from "@456code/client-runtime/state/threads";
 import { resolveUserMessageGrouping } from "@456code/client-runtime/user-message";
@@ -54,8 +62,22 @@ export interface PendingFoldFeedEntry {
   readonly messageId: string;
 }
 
+/** Marks the first thing that arrived while the reader was away. */
+export interface SinceYouLeftFeedEntry {
+  readonly type: "since-you-left";
+  readonly id: string;
+  readonly createdAt: string;
+  readonly elapsedMs: number;
+}
+
 /** A row of the thread feed's list. */
-export type ThreadFeedRow = PendingThreadFeedEntry | PendingFoldFeedEntry;
+export type ThreadFeedRow = PendingThreadFeedEntry | PendingFoldFeedEntry | SinceYouLeftFeedEntry;
+
+function rowSourceId(row: ThreadFeedRow): string | null {
+  return row.type === "pending-fold" || row.type === "since-you-left"
+    ? null
+    : threadFeedRowSourceId(row);
+}
 
 export type GroupedThreadFeedRow = ThreadFeedRow & {
   readonly terminalAssistant: boolean;
@@ -230,6 +252,194 @@ export function createPendingTurnAppender() {
     }
     return [...feed, fold, activity];
   };
+}
+
+// Kept per visit, so the line stays put when its reply is edited or the feed remounts.
+const lineByVisit = new WeakMap<ThreadVisitWindow, SinceYouLeftLine>();
+
+/** Work inside a closed turn has no row, so its line goes above the next row that has one. */
+function sinceYouLeftRowIndex(
+  beforeId: string,
+  feed: ReadonlyArray<ThreadFeedEntry>,
+  rows: ReadonlyArray<ThreadFeedRow>,
+): number {
+  const first = feed.findIndex((entry) => entry.id === beforeId);
+  if (first === -1) return -1;
+  const unseen = new Set<string>();
+  for (let index = first; index < feed.length; index += 1) {
+    const entry = feed[index]!;
+    unseen.add(entry.id);
+    if (entry.type === "activity-group") {
+      for (const activity of entry.activities) unseen.add(activity.id);
+    }
+  }
+  const index = rows.findIndex((row) => unseen.has(rowSourceId(row) ?? ""));
+  if (index === -1) {
+    // A turn without an answer ends the feed closed, with the new work inside it.
+    const last = rows.findLastIndex((row) => rowSourceId(row) !== null);
+    const row = rows[last];
+    return row?.type === "run-fold" && !row.expanded ? last : -1;
+  }
+  // The live turn's heading has no entry of its own; it belongs with the work right under it.
+  const above = rows[index - 1];
+  return above?.type === "run-fold" && above.workingSince !== undefined ? index - 1 : index;
+}
+
+/** Adds the "Since you left" row. `index` is where it went, or -1. */
+export function createSinceYouLeftInserter() {
+  let scanned: { readonly visit: ThreadVisitWindow; readonly key: string } | null = null;
+  let row: SinceYouLeftFeedEntry | null = null;
+  return (
+    rows: ReadonlyArray<ThreadFeedRow>,
+    input: {
+      readonly visit: ThreadVisitWindow | null;
+      readonly feed: ReadonlyArray<ThreadFeedEntry>;
+      /** Entries with unloaded history right above them. */
+      readonly gapEntryIds: ReadonlySet<string>;
+    },
+  ): { readonly rows: ReadonlyArray<ThreadFeedRow>; readonly index: number } => {
+    const { visit, feed, gapEntryIds } = input;
+    if (visit === null) return { rows, index: -1 };
+    let line = lineByVisit.get(visit);
+    if (line === undefined) {
+      // Loaded history can reveal a line; work that arrives later can't, so most changes skip this.
+      const last = feed.at(-1);
+      const key = [
+        feed[0]?.id,
+        feed.length,
+        last?.type === "message" && last.message.streaming,
+        ...gapEntryIds,
+      ].join("\n");
+      if (scanned?.visit === visit && scanned.key === key) return { rows, index: -1 };
+      scanned = { visit, key };
+      const items =
+        gapEntryIds.size === 0
+          ? feed
+          : feed.map((entry) =>
+              gapEntryIds.has(entry.id) ? { ...entry, gapBefore: true } : entry,
+            );
+      line = sinceYouLeft(visit, items) ?? undefined;
+      if (line === undefined) return { rows, index: -1 };
+      lineByVisit.set(visit, line);
+    }
+    const index = sinceYouLeftRowIndex(line.beforeId, feed, rows);
+    if (index === -1) return { rows, index };
+    const id = `since-you-left:${line.beforeId}`;
+    if (row?.id !== id || row.elapsedMs !== line.elapsedMs) {
+      row = {
+        type: "since-you-left",
+        id,
+        createdAt: rows[index]!.createdAt ?? "",
+        elapsedMs: line.elapsedMs,
+      };
+    }
+    return { rows: [...rows.slice(0, index), row, ...rows.slice(index)], index };
+  };
+}
+
+export type ThreadFeedJumpDirection = "previous" | "next";
+
+/** Something to stop at: your message, an approval, a question or a failure. */
+export type ThreadFeedJumpTarget = ThreadMark & {
+  readonly kind: Exclude<ThreadMark["kind"], "answer">;
+};
+
+/** The places previous and next stop at, in order. Pass the full feed: rows hide some failures. */
+export function threadFeedJumpTargets(
+  feed: ReadonlyArray<ThreadFeedEntry>,
+): ReadonlyArray<ThreadFeedJumpTarget> {
+  return threadMarks(feed).filter((mark): mark is ThreadFeedJumpTarget => mark.kind !== "answer");
+}
+
+export type ThreadFeedAdjacentJump =
+  | { readonly type: "target"; readonly target: ThreadFeedJumpTarget }
+  /** The history above this entry has to load before the next target is known. */
+  | { readonly type: "load"; readonly entryId: string }
+  | { readonly type: "end" };
+
+/** Orders every entry and activity by one number. Activities share their entry's place in line. */
+function feedPositions(feed: ReadonlyArray<ThreadFeedEntry>): ReadonlyMap<string, number> {
+  const positions = new Map<string, number>();
+  let next = 0;
+  const add = (id: string) => {
+    if (!positions.has(id)) positions.set(id, next);
+  };
+  for (const entry of feed) {
+    add(entry.id);
+    if (entry.type === "activity-group") {
+      for (const activity of entry.activities) {
+        add(activity.id);
+        add(activity.workEntry.id);
+        next += 1;
+      }
+    } else {
+      next += 1;
+    }
+  }
+  return positions;
+}
+
+// A heading, and a gap above it, come before the work they lead to. A row scrolled past is behind.
+const BEFORE_GAP = 0.5;
+const BEFORE_HEADING = 0.25;
+const PAST_ROW = 0.25;
+
+/** The next or previous target from the row on screen, or from the last target when there is one. */
+export function adjacentThreadFeedJump(input: {
+  readonly feed: ReadonlyArray<ThreadFeedEntry>;
+  readonly rows: ReadonlyArray<ThreadFeedRow>;
+  readonly direction: ThreadFeedJumpDirection;
+  readonly from:
+    | { readonly sourceId: string }
+    /** `atStart`: the row's top is on the reading line, so the row itself was just reached. */
+    | { readonly rowIndex: number; readonly atStart: boolean };
+  readonly gapEntryIds: ReadonlySet<string>;
+}): ThreadFeedAdjacentJump {
+  const { feed, rows, direction, from, gapEntryIds } = input;
+  const forward = direction === "next";
+  const positions = feedPositions(feed);
+  // A stop shown by a compaction's row sits at that row, so no two presses land on it.
+  const standIns = threadFeedCompactionStandIns(feed);
+  const stopPosition = (sourceId: string) => positions.get(standIns.get(sourceId)?.id ?? sourceId);
+  const screenPosition = (rowIndex: number, atStart: boolean) => {
+    for (let index = rowIndex; index < rows.length; index += 1) {
+      const row = rows[index]!;
+      const position = positions.get(rowSourceId(row) ?? "");
+      if (position === undefined) continue;
+      if (index > rowIndex || row.type === "run-fold" || row.type === "work-toggle") {
+        return position - BEFORE_HEADING;
+      }
+      if (atStart) return position;
+      const last = row.type === "activity-group" ? row.activities.at(-1) : undefined;
+      return (last ? (positions.get(last.id) ?? position) : position) + PAST_ROW;
+    }
+    return Infinity;
+  };
+  const position =
+    "sourceId" in from
+      ? (stopPosition(from.sourceId) ?? Infinity)
+      : screenPosition(from.rowIndex, from.atStart);
+  let target: ThreadFeedJumpTarget | undefined;
+  let targetPosition: number | undefined;
+  for (const candidate of threadFeedJumpTargets(feed)) {
+    const at = stopPosition(candidate.sourceId);
+    if (at === undefined || (forward ? at <= position : at >= position)) continue;
+    if (targetPosition === undefined || (forward ? at < targetPosition : at >= targetPosition)) {
+      target = candidate;
+      targetPosition = at;
+    }
+  }
+  // History missing between here and the target can hold a nearer one.
+  let gap: { readonly entryId: string; readonly at: number } | undefined;
+  for (const entryId of gapEntryIds) {
+    const at = (positions.get(entryId) ?? NaN) - BEFORE_GAP;
+    const between = forward
+      ? at > position && at < (targetPosition ?? Infinity)
+      : at < position && at > (targetPosition ?? -Infinity);
+    if (between && (!gap || (forward ? at < gap.at : at > gap.at))) gap = { entryId, at };
+  }
+  if (gap) return { type: "load", entryId: gap.entryId };
+  return target ? { type: "target", target } : { type: "end" };
 }
 
 export function isCompactionCommandFeedEntry(entry: PendingThreadFeedEntry): boolean {

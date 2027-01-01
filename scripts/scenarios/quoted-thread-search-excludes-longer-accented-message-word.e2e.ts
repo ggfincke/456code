@@ -37,7 +37,7 @@ test(
       ["Break notes", "Cafe today"],
     ] as const) {
       const thread = await t3.thread({ project, title, messages: ["Start"] });
-      await t3.open(thread);
+      await t3.open(thread, { legacySidebarEnabled: false });
       await screen.getByText("first fixture turn complete").waitFor();
       const composer = screen.getByRole("textbox");
       await composer.fill(message);

@@ -237,6 +237,7 @@ export interface ProviderCheckRerun {
   readonly name: string;
   readonly rerun: boolean;
   readonly detail: string | null;
+  readonly skipped?: "not-failing" | "unsupported";
 }
 
 /** The job id of a GitHub Actions check run, from its run link or its job link. */
@@ -678,9 +679,12 @@ export interface PullRequestProviderApi {
     },
   ) => Effect.Effect<ReadonlyArray<ProviderCheckLog>, PullRequestProviderError>;
 
-  /** Re-runs the named checks' jobs. A check the host cannot re-run gets a `detail`. */
+  /** Results follow input order because job names can repeat. */
   readonly rerunChecks?: (
-    input: ProviderRepositoryRef & { readonly checks: ReadonlyArray<ProviderCheckReference> },
+    input: ProviderRepositoryRef & {
+      readonly checks: ReadonlyArray<ProviderCheckReference>;
+      readonly failedOnly?: boolean;
+    },
   ) => Effect.Effect<ReadonlyArray<ProviderCheckRerun>, PullRequestProviderError>;
 
   /** Requires edit capability and at least one field. */

@@ -1,3 +1,5 @@
+// apps/mobile/src/features/issues/IssuesScreen.tsx
+// the issue list: one box of rows under its filters
 import { useAtom, useAtomValue } from "@effect/atom-react";
 import { LegendList, type LegendListRef } from "@legendapp/list/react-native";
 import {
@@ -58,6 +60,8 @@ import {
 } from "../layout/workspace/WorkspaceTabsContext";
 import { isSelectedIssueRow, issueParamsKey } from "./issueParams";
 import { IssueListRow } from "./IssueListRow";
+import { listBoxEdge } from "../pull-requests/pullRequestListGroups";
+import { WorkItemListBox } from "../pull-requests/PullRequestListRow";
 import type { PullRequestFilterMenu } from "../pull-requests/PullRequestListFilters";
 import { issueListFiltersAtom, issueProjectFilterAtom, issueSearchQuery } from "./issueListFilters";
 import { issueViewMatches, type IssueSavedViewScope } from "./issueSavedViews";
@@ -400,9 +404,14 @@ export function IssuesScreen(
       <LegendList
         ref={listRef}
         data={entries}
-        extraData={selectedKey}
+        // the first and last rows draw the box's corners, so every row redraws when either changes.
+        extraData={[
+          selectedKey,
+          sidebar,
+          ...[entries[0], entries.at(-1)].map((item) => item && rowKey(item)),
+        ].join()}
         keyExtractor={rowKey}
-        estimatedItemSize={84}
+        estimatedItemSize={58}
         drawDistance={1_000}
         onEndReached={() => void loadMore()}
         onEndReachedThreshold={0.5}
@@ -434,13 +443,14 @@ export function IssuesScreen(
         }}
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
-        renderItem={({ item }) => (
-          <IssueListRow
-            item={item}
-            onSelect={selectIssue}
-            selected={isSelectedIssueRow(selectedKey, item)}
-            sidebar={sidebar}
-          />
+        renderItem={({ item, index }) => (
+          <WorkItemListBox edge={listBoxEdge(index, entries.length)} sidebar={sidebar}>
+            <IssueListRow
+              item={item}
+              onSelect={selectIssue}
+              selected={isSelectedIssueRow(selectedKey, item)}
+            />
+          </WorkItemListBox>
         )}
         // Lifted above the rows so an iOS filter menu's dismissal morph is not covered.
         ListHeaderComponentStyle={{ zIndex: 1 }}

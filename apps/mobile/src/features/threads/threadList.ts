@@ -25,6 +25,7 @@ import {
 import { foldSearchQuery } from "@456code/shared/paletteSearch";
 import {
   createInboxReturnTracker,
+  isThreadWorking,
   sortInboxThreadsByReturn,
 } from "@456code/client-runtime/state/thread-inbox";
 import {
@@ -58,9 +59,13 @@ import {
   hasUnseenCompletion,
   resolveThreadListRowStatus,
   resolveThreadListStatus,
+  resolveThreadNeedsYouTier,
+  THREAD_NEEDS_YOU_TIER_RANK,
   type ThreadListStatus,
+  type ThreadNeedsYouTier,
 } from "@456code/client-runtime/state/thread-status";
 import {
+  getThreadSortTimestamp,
   sortActiveThreadsByOrderKey,
   resolveSettledThreadTimestamp,
   resolveThreadActivityTimestamp,
@@ -264,35 +269,13 @@ export function threadIsUnread(thread: EnvironmentThreadShell, wokeAt: string | 
   return hasUnseenCompletion(thread) || threadHasUnseenFailure(thread) || wokeAt !== null;
 }
 
-export type ThreadListNeedsYouTier = "request" | "failed" | "plan" | "unread";
-
-const THREAD_LIST_NEEDS_YOU_TIER_RANK: Record<ThreadListNeedsYouTier, number> = {
-  request: 0,
-  failed: 1,
-  plan: 2,
-  unread: 3,
-};
-
-// mirrors the web sidebar's resolveSidebarNeedsYouTier
 export function resolveThreadListNeedsYouTier(
   thread: EnvironmentThreadShell,
   wokeAt: string | null,
-): ThreadListNeedsYouTier | null {
-  const status = resolveThreadListStatus(thread);
-  if (status === "approval" || status === "input") return "request";
-  if (status === "preparing" || status === "working" || status === "waiting") return null;
-  if (threadHasUnseenFailure(thread)) return "failed";
-  const run = thread.latestRun;
-  if (
-    thread.interactionMode === "plan" &&
-    thread.hasActionableProposedPlan &&
-    run !== null &&
-    !["preparing", "queued", "starting", "running", "waiting"].includes(run.status) &&
-    thread.runtime?.activeRunId !== run.runId
-  ) {
-    return "plan";
-  }
-  return hasUnseenCompletion(thread) || wokeAt !== null ? "unread" : null;
+): ThreadNeedsYouTier | null {
+  const tier = resolveThreadNeedsYouTier(thread, wokeAt);
+  // an older server can't record that a failure was opened, so it would stay here for good
+  return tier === "failed" && thread.lastVisitedAt === undefined ? null : tier;
 }
 
 export { resolveThreadListStatus, resolveThreadListRowStatus };
@@ -323,6 +306,8 @@ export function threadListRowAccessibilityLabel(
     readonly providerNameLabel: string | null;
     readonly hasQueuedMessages: boolean;
     readonly regeneratingTitle: boolean;
+    /** fincke: what a project row shows beside its status, such as its branch and time. */
+    readonly details?: ReadonlyArray<string | null>;
   },
   resolve: MessageResolver = mSource,
 ): string {
@@ -337,6 +322,7 @@ export function threadListRowAccessibilityLabel(
   return [
     input.title,
     meta,
+    ...(input.details ?? []),
     input.providerNameLabel,
     input.hasQueuedMessages ? resolve(msg("messages queued to send")) : null,
     input.regeneratingTitle ? resolve(msg("regenerating title")) : null,
@@ -401,6 +387,8 @@ export interface ThreadListItem {
 export interface ThreadListLayout {
   readonly items: ThreadListItem[];
   readonly projectFolders?: ReadonlyArray<ThreadListProjectFolder> | null;
+  /** fincke: every listed thread, in any section, for the counts on project headers. */
+  readonly visibleThreads?: ReadonlyArray<EnvironmentThreadShell>;
   readonly hiddenSettledCount: number;
   /** The settled rows the shelf may list, before its visible limit. */
   readonly listedSettledThreads: ReadonlyArray<EnvironmentThreadShell>;
@@ -409,7 +397,7 @@ export interface ThreadListLayout {
   readonly needsYouEndIndex: number | null;
   readonly needsYouGroupHeadings?: ReadonlyArray<ThreadListGroupHeadingPlacement>;
   /** The Needs you tier of the selected thread, so the list can hold it there while it is open. */
-  readonly selectedNeedsYouTier: ThreadListNeedsYouTier | null;
+  readonly selectedNeedsYouTier: ThreadNeedsYouTier | null;
   readonly workingCount: number;
   readonly workingShelfHeaderIndex: number | null;
   /** fincke: Working sits between pinned and active, so active rows start here. */
@@ -770,12 +758,11 @@ export function buildThreadListRowItems(input: {
     workingShelfHeaderIndex === null
       ? (needsYouEnd ?? 0)
       : (input.workingShelfEndIndex ?? workingShelfHeaderIndex);
+  const foldersStart = folders?.[0]?.startIndex ?? activeEnd;
   const pinnedEnd =
-    folders != null
-      ? (folders[0]?.startIndex ?? activeEnd)
-      : hasTopShelves
-        ? (needsYouHeaderIndex ?? workingShelfHeaderIndex ?? 0)
-        : 0;
+    folders != null || hasTopShelves
+      ? (needsYouHeaderIndex ?? workingShelfHeaderIndex ?? (folders != null ? foldersStart : 0))
+      : 0;
   const result: ThreadListRowItem[] = [
     ...pendingItems,
     ...(pinnedEnd > 0 ? section(0, pinnedEnd, ["pinned"]) : []),
@@ -793,7 +780,7 @@ export function buildThreadListRowItems(input: {
         toGroupItem,
       ),
     );
-    if (workingShelfHeaderIndex === null && activeStart < activeEnd) {
+    if (folders == null && workingShelfHeaderIndex === null && activeStart < activeEnd) {
       workingEndResultIndex = result.length;
     }
   }
@@ -806,13 +793,13 @@ export function buildThreadListRowItems(input: {
       disabled: shelfDisabled,
     });
     result.push(...section(workingShelfHeaderIndex, activeStart, ["working"]));
-    if (activeStart < activeEnd) workingEndResultIndex = result.length;
+    if (folders == null && activeStart < activeEnd) workingEndResultIndex = result.length;
   }
-  // project folders replace Needs you & the Working shelf, so they start at the active rows
+  // folders list every active row, below Needs you & Working when those are lifted out of them
   result.push(
     ...(folders != null
       ? spliceProjectFolderListItems(threadItems, activeEnd, folders, shelfDisabled).slice(
-          pinnedEnd,
+          foldersStart,
         )
       : section(activeStart, activeEnd, hasTopShelves ? ["active"] : ["pinned", "active"])),
   );
@@ -856,6 +843,35 @@ export function buildThreadListRowItems(input: {
   });
 }
 
+interface RankedThread {
+  readonly thread: EnvironmentThreadShell;
+  readonly rank: number;
+}
+
+// a group sorts as one block, so each lifted member sorts by its own return instead
+function sortNeedsYouByReturn(
+  ranked: ReadonlyArray<RankedThread>,
+  returnedAt: ((thread: EnvironmentThreadShell) => number | undefined) | undefined,
+): ReadonlyArray<RankedThread> {
+  const ungrouped = new Map(
+    ranked.map((entry) => [
+      entry.thread.group ? { ...entry.thread, group: null } : entry.thread,
+      entry,
+    ]),
+  );
+  return sortInboxThreadsByReturn([...ungrouped.keys()], returnedAt).map((thread) =>
+    ungrouped.get(thread)!,
+  );
+}
+
+// desktop's order inside a project
+function sortByLatestMessage(threads: ReadonlyArray<EnvironmentThreadShell>) {
+  return threads
+    .map((thread) => ({ thread, at: getThreadSortTimestamp(thread, "updated_at") }))
+    .sort((left, right) => (left.at === right.at ? 0 : right.at > left.at ? 1 : -1))
+    .map(({ thread }) => thread);
+}
+
 const sortSettledThreadsReusingLast = createMemoizedSettledThreadSorter<EnvironmentThreadShell>();
 
 export function buildThreadListItems(input: {
@@ -876,13 +892,15 @@ export function buildThreadListItems(input: {
   readonly workingShelfEnabled?: boolean;
   readonly workingShelfExpanded?: boolean;
   readonly projectFolders?: ThreadListProjectFolders | null;
+  /** fincke: Needs you and Working list above the folders, and their threads leave them. */
+  readonly liftAboveFolders?: boolean;
   readonly isWorking?: (thread: EnvironmentThreadShell) => boolean;
   readonly inboxReturnAt?: (thread: EnvironmentThreadShell) => number | undefined;
   readonly snoozedShelfExpanded?: boolean;
   readonly settledShelfExpanded?: boolean;
   readonly selectedThreadKey?: string | null;
   /** Keeps the selected thread in Needs you at this tier once opening it marks it read. */
-  readonly selectedNeedsYouHold?: ThreadListNeedsYouTier | null;
+  readonly selectedNeedsYouHold?: ThreadNeedsYouTier | null;
   readonly queuedThreadKeys?: ReadonlySet<string>;
   /** Whether the shelf may list a settled row yet; older settled rows load in pages. */
   readonly isListedSettled?: (thread: EnvironmentThreadShell) => boolean;
@@ -907,6 +925,7 @@ export function buildThreadListItems(input: {
     ? new Set(input.projectRefs.map((ref) => `${ref.environmentId}:${ref.projectId}`))
     : null;
   const projectFolders = input.projectFolders ?? null;
+  const lifted = projectFolders !== null && input.liftAboveFolders === true;
   const workingShelfEnabled = input.workingShelfEnabled === true && projectFolders === null;
   const partition = partitionThreadList({
     threads: input.threads,
@@ -986,9 +1005,12 @@ export function buildThreadListItems(input: {
     applyPendingThreadOrder(partition.pinnedThreads, "pinned", pending),
   );
   const selectedThreadKey = input.selectedThreadKey ?? null;
-  let selectedNeedsYouTier: ThreadListNeedsYouTier | null = null;
-  const needsYou: Array<{ readonly thread: EnvironmentThreadShell; readonly rank: number }> = [];
+  let selectedNeedsYouTier: ThreadNeedsYouTier | null = null;
+  const needsYou: RankedThread[] = [];
   const orderedActive: EnvironmentThreadShell[] = [];
+  const liftedWorking: EnvironmentThreadShell[] = [];
+  const isLiftedWorking =
+    lifted && input.workingShelfEnabled === true ? (input.isWorking ?? isThreadWorking) : null;
   // active threads always sort by last activity, so there is no manual active order to keep
   const activeByReturn =
     workingShelfEnabled || projectFolders !== null
@@ -1003,28 +1025,35 @@ export function buildThreadListItems(input: {
         );
   for (const thread of activeByReturn) {
     const selected = `${thread.environmentId}:${thread.id}` === selectedThreadKey;
-    // project folders group every active thread, so they skip the Needs you tier
+    if (isLiftedWorking?.(thread)) {
+      liftedWorking.push(thread);
+      continue;
+    }
+    // plain project folders group every active thread, so they skip the Needs you tier
     const tier =
-      projectFolders !== null
+      projectFolders !== null && !lifted
         ? null
         : (resolveThreadListNeedsYouTier(thread, resolveThreadListWokeAt(thread, { now })) ??
           (selected ? (input.selectedNeedsYouHold ?? null) : null));
     if (selected) selectedNeedsYouTier = tier;
     if (tier === null) orderedActive.push(thread);
-    else needsYou.push({ thread, rank: THREAD_LIST_NEEDS_YOU_TIER_RANK[tier] });
+    else needsYou.push({ thread, rank: THREAD_NEEDS_YOU_TIER_RANK[tier] });
   }
-  const orderedNeedsYou = adjacentGroupMembers(
-    [...needsYou].sort((left, right) => left.rank - right.rank).map(({ thread }) => thread),
-  );
+  const byTier = [...(lifted ? sortNeedsYouByReturn(needsYou, input.inboxReturnAt) : needsYou)]
+    .sort((left, right) => left.rank - right.rank)
+    .map(({ thread }) => thread);
+  // a lifted thread stands alone: its group's other members can be in a folder or in Working
+  const orderedNeedsYou = lifted ? byTier : adjacentGroupMembers(byTier);
+  const workingThreads = lifted ? liftedWorking : partition.workingThreads;
   const shelves = deriveThreadListShelves({
-    workingThreads: partition.workingThreads,
+    workingThreads,
     snoozedThreads: partition.snoozedThreads,
     settledThreads: partition.settledThreads,
     workingShelfExpanded: input.workingShelfExpanded === true,
     snoozedShelfExpanded: input.snoozedShelfExpanded === true,
     settledShelfExpanded: input.settledShelfExpanded !== false,
-    // fincke: Working sits at the top, so a collapsed shelf hides even the open thread
-    workingRouteThreadKey: null,
+    // fincke: Activity's Working sits at the top, so collapsing it hides even the open thread
+    workingRouteThreadKey: lifted ? selectedThreadKey : null,
     parkedRouteThreadKey: selectedThreadKey,
     settledLimit: input.settledLimit ?? Number.POSITIVE_INFINITY,
     isListedSettled: input.isListedSettled,
@@ -1087,7 +1116,7 @@ export function buildThreadListItems(input: {
     "active",
     orderedNeedsYou,
     { variant: "card", snoozed: false, pinned: false },
-    orderedNeedsYou,
+    lifted ? null : orderedNeedsYou,
     needsYouGroupHeadings,
     "needs-you",
   );
@@ -1098,7 +1127,7 @@ export function buildThreadListItems(input: {
     "working",
     shelves.visibleWorkingThreads,
     { variant: "card", snoozed: false, pinned: false },
-    input.workingShelfExpanded ? partition.workingThreads : null,
+    input.workingShelfExpanded && !lifted ? workingThreads : null,
   );
   const workingShelfEndIndex = workingShelfHeaderIndex === null ? null : items.length;
   const builtFolders =
@@ -1106,7 +1135,7 @@ export function buildThreadListItems(input: {
       ? null
       : buildProjectFolderSections({
           projectFolders,
-          activeThreads: orderedActive,
+          activeThreads: lifted ? sortByLatestMessage(orderedActive) : orderedActive,
           startIndex: items.length,
           selectedThreadKey,
         });
@@ -1140,6 +1169,7 @@ export function buildThreadListItems(input: {
   return {
     items,
     projectFolders: builtFolders?.folders ?? null,
+    ...(lifted ? { visibleThreads: partition.visibleThreads } : {}),
     hiddenSettledCount: shelves.hiddenSettledCount,
     listedSettledThreads: shelves.listedSettledThreads,
     needsYouCount: orderedNeedsYou.length,

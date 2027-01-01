@@ -47,6 +47,7 @@ interface CachedReviewFile {
   locale: string;
   file: ReviewRenderableFile;
 }
+const NO_PATCHES: ReadonlyArray<ParsedFilePatch | null> = Object.freeze([]);
 const normalizedFiles = new WeakMap<ParsedFilePatch, CachedReviewFile>();
 // A file not requested yet has no patch to key on, so its placeholder is kept by stat.
 const unrequestedFiles = new WeakMap<ReviewDiffFileStat, CachedReviewFile>();
@@ -161,8 +162,10 @@ export function useReviewDiffData(input: {
   readonly repositoryFilter: { readonly folder: string; readonly folders: string } | null;
   /** A file kept even when test files are hidden, as the one a file link opened. */
   readonly includePath?: string | undefined;
+  /** While false the patches already read stay, and none are read or refreshed. */
+  readonly active: boolean;
 }) {
-  const { draftMessage, draftContext, selectedSection, threadKey } = input;
+  const { active, draftMessage, draftContext, selectedSection, threadKey } = input;
   const messages = useMessages();
   const locale = useLocale();
   const selectedSectionId = selectedSection?.id ?? null;
@@ -234,10 +237,10 @@ export function useReviewDiffData(input: {
   );
   const queries = useMemo(
     () =>
-      queryAt
+      queryAt && active
         ? (lazyFiles ?? []).map((_, index) => (indices.has(index) ? queryAt(index) : null))
         : [],
-    [queryAt, lazyFiles, indices],
+    [queryAt, active, lazyFiles, indices],
   );
   const parsedQuery = useMemo(
     () =>
@@ -251,12 +254,23 @@ export function useReviewDiffData(input: {
       ),
     [messages],
   );
-  const patches = useAtomValue(
+  const livePatches = useAtomValue(
     useMemo(
       () => Atom.make((get) => queries.map((query) => (query ? get(parsedQuery(query)) : null))),
       [queries, parsedQuery],
     ),
   );
+  // A mounted patch keeps its preview refreshing, so an inactive review shows copies instead.
+  const lazyDiffHash = lazySource?.diffHash;
+  const [heldPatches, setHeldPatches] = useState({ diffHash: lazyDiffHash, patches: livePatches });
+  if (active && (heldPatches.patches !== livePatches || heldPatches.diffHash !== lazyDiffHash)) {
+    setHeldPatches({ diffHash: lazyDiffHash, patches: livePatches });
+  }
+  const patches = active
+    ? livePatches
+    : heldPatches.diffHash === lazyDiffHash
+      ? heldPatches.patches
+      : NO_PATCHES;
   const loadVisibleFile = useCallback(
     (fileId: string | null, retry = false) => {
       const index =

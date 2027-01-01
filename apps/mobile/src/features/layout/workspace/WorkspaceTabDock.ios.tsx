@@ -3,6 +3,7 @@ import { requireNativeView } from "expo";
 import { useGT, useMessages } from "gt-react-native";
 import { View, useWindowDimensions, type NativeSyntheticEvent, type ViewProps } from "react-native";
 import { useControlTheme } from "../../../components/ui/useControlTheme";
+import { useThreadsTabBadge } from "../../../fincke/threads-tab-badge";
 import { nativeSidebarColumnWidth } from "../../../lib/layout";
 import { useDeviceType } from "../../../native/native-layout-metrics";
 import {
@@ -21,6 +22,7 @@ const NativeSidebarTabBar = requireNativeView<
     tabs: readonly string[];
     selectedTab: string;
     tabLabels: Readonly<Record<string, string>>;
+    tabBadges?: Readonly<Record<string, { readonly value: string; readonly label: string }>>;
     selectedColor: string;
     appearance: string;
     showsCompose: boolean;
@@ -49,6 +51,7 @@ export function WorkspaceTabDock(props: { readonly placement: "column" | "window
   const tabLabels = Object.fromEntries(
     tabs.map((tab) => [tab, tab === "settings" ? gt`Settings` : m(WORKSPACE_TAB_LABELS[tab])]),
   );
+  const threadsBadge = useThreadsTabBadge();
   const { colors, colorScheme } = useControlTheme();
   const compose = useWorkspaceCompose();
   // Floating tabs carry compose beside them, and keep its room when it's gone so the tabs hold still.
@@ -86,6 +89,8 @@ export function WorkspaceTabDock(props: { readonly placement: "column" | "window
           hidden,
         )}
         tabLabels={tabLabels}
+        // Always an object: native can't turn a removed prop back into an empty one.
+        tabBadges={threadsBadge ? { threads: threadsBadge } : {}}
         selectedColor={colors["--color-primary"]}
         appearance={colorScheme}
         showsCompose={onCompose !== undefined}

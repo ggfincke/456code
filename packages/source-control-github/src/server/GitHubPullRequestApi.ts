@@ -69,7 +69,8 @@ import * as GitHubGraphQlClient from "./gitHubGraphQlClient.ts";
 import * as GitHubPullRequestLists from "./gitHubPullRequestLists.ts";
 import {
   PullRequestBatchesGraphQLGroup,
-  type NodesPullRequest,
+  type PullRequestMergeabilityNodesPullRequest,
+  type PullRequestMergeStatesNodesPullRequest,
 } from "./pullRequestBatches.graphql.ts";
 import {
   PullRequestMutationsGraphQLGroup,
@@ -702,7 +703,20 @@ export class GitHubPullRequestApi extends Context.Service<
       readonly cwd: string;
       readonly host: string;
       readonly ids: ReadonlyArray<string>;
-    }) => Effect.Effect<ReadonlyArray<NodesPullRequest>, GitHubPullRequestApiError>;
+    }) => Effect.Effect<
+      ReadonlyArray<PullRequestMergeabilityNodesPullRequest>,
+      GitHubPullRequestApiError
+    >;
+
+    /** Slow for many rows of a large repository, so ask only for rows it decides. */
+    readonly listMergeStates: (input: {
+      readonly cwd: string;
+      readonly host: string;
+      readonly ids: ReadonlyArray<string>;
+    }) => Effect.Effect<
+      ReadonlyArray<PullRequestMergeStatesNodesPullRequest>,
+      GitHubPullRequestApiError
+    >;
 
     readonly listPullRequestStats: (input: {
       readonly cwd: string;
@@ -968,6 +982,7 @@ export class GitHubPullRequestApi extends Context.Service<
       readonly host: string;
       readonly repository: string;
       readonly checks: ReadonlyArray<ProviderCheckReference>;
+      readonly failedOnly?: boolean;
     }) => Effect.Effect<ReadonlyArray<ProviderCheckRerun>, GitHubPullRequestApiError>;
     readonly runPullRequestAction: (input: {
       readonly cwd: string;
@@ -1059,7 +1074,12 @@ export class GitHubPullRequestApi extends Context.Service<
 const CHECK_LOG_MAX_BYTES = 16 * 1024 * 1024;
 const NOT_A_JOB = "This check is not a GitHub Actions job, so GitHub cannot re-run it.";
 const decodeActionsJob = Schema.decodeEffect(
-  Schema.fromJsonString(Schema.Struct({ run_id: Schema.Number })),
+  Schema.fromJsonString(
+    Schema.Struct({
+      run_id: Schema.Number,
+      conclusion: Schema.optional(Schema.NullOr(Schema.String)),
+    }),
+  ),
 );
 const decodeRunJobs = Schema.decodeEffect(
   Schema.fromJsonString(
@@ -1103,6 +1123,7 @@ interface LocatedCheckJob {
   readonly jobId: string | null;
   readonly runId: number | null;
   readonly detail: string | null;
+  readonly skipped?: "unsupported" | "not-failing";
 }
 
 const ARTIFACT_BODY_CHARS = 32_000;
@@ -2781,14 +2802,19 @@ export const make = Effect.gen(function* () {
 
     forgetPullRequestLists: lists.forget,
 
-    listMergeability: Effect.fn("GitHubPullRequestApi.listMergeability")((input) =>
-      client.PullRequestMergeability({ ids: input.ids }, { partial: true }).pipe(
-        graphql({ ...input, operation: "listMergeability" }),
-        Effect.map(({ data }) =>
-          data.nodes.filter((node): node is NodesPullRequest => node?.__typename === "PullRequest"),
-        ),
-      ),
-    ),
+    listMergeability: Effect.fn("GitHubPullRequestApi.listMergeability")(function* (input) {
+      const { data } = yield* client
+        .PullRequestMergeability({ ids: input.ids }, { partial: true })
+        .pipe(graphql({ ...input, operation: "listMergeability" }));
+      return data.nodes.filter((node) => node?.__typename === "PullRequest");
+    }),
+
+    listMergeStates: Effect.fn("GitHubPullRequestApi.listMergeStates")(function* (input) {
+      const { data } = yield* client
+        .PullRequestMergeStates({ ids: input.ids }, { partial: true })
+        .pipe(graphql({ ...input, operation: "listMergeStates" }));
+      return data.nodes.filter((node) => node?.__typename === "PullRequest");
+    }),
 
     listPullRequestStats: Effect.fn("GitHubPullRequestApi.listPullRequestStats")(
       function* (input) {
@@ -3995,20 +4021,35 @@ export const make = Effect.gen(function* () {
         input.checks,
         (check): Effect.Effect<LocatedCheckJob, GitHubPullRequestApiError> => {
           const jobId = gitHubActionsJobId(check.url);
-          if (jobId === null)
-            return Effect.succeed({ check, jobId, runId: null, detail: NOT_A_JOB });
+          const unsupported = {
+            check,
+            jobId,
+            runId: null,
+            detail: NOT_A_JOB,
+            skipped: "unsupported" as const,
+          };
+          if (jobId === null) return Effect.succeed(unsupported);
           return api
             .rest({ host: input.host, operation: "readCheckJob", path: `${root}/jobs/${jobId}` })
             .pipe(
               Effect.flatMap((response) => decodeActionsJob(response.body)),
-              Effect.map((job) => ({ check, jobId, runId: job.run_id, detail: null })),
+              Effect.map((job): LocatedCheckJob =>
+                input.failedOnly && !FAILED_CONCLUSIONS.has(job.conclusion ?? "")
+                  ? { check, jobId, runId: null, detail: null, skipped: "not-failing" }
+                  : { check, jobId, runId: job.run_id, detail: null },
+              ),
               Effect.catchTags({
                 GitHubApiNotFoundError: (error) =>
                   Effect.succeed({ check, jobId, runId: null, detail: error.withinRepository }),
                 GitHubApiResponseError: (error) =>
                   Effect.succeed({ check, jobId, runId: null, detail: error.message }),
-                SchemaError: () => Effect.succeed({ check, jobId, runId: null, detail: NOT_A_JOB }),
+                SchemaError: () => Effect.succeed(unsupported),
               }),
+              Effect.catch((error) =>
+                input.failedOnly
+                  ? Effect.succeed({ check, jobId, runId: null, detail: error.message })
+                  : Effect.fail(error),
+              ),
             );
         },
         { concurrency: 4 },
@@ -4039,7 +4080,7 @@ export const make = Effect.gen(function* () {
             // Jobs past the first page are unseen, so such a run counts as unknown.
             Effect.map(({ total_count, jobs }) =>
               total_count > jobs.length
-                ? new Set<string>()
+                ? null
                 : new Set(
                     jobs
                       .filter((job) => FAILED_CONCLUSIONS.has(job.conclusion ?? ""))
@@ -4047,35 +4088,64 @@ export const make = Effect.gen(function* () {
                   ),
             ),
             Effect.catchTags({
-              GitHubApiNotFoundError: () => Effect.succeed(new Set<string>()),
-              GitHubApiResponseError: () => Effect.succeed(new Set<string>()),
-              SchemaError: () => Effect.succeed(new Set<string>()),
+              GitHubApiNotFoundError: () => Effect.succeed(null),
+              GitHubApiResponseError: () => Effect.succeed(null),
+              SchemaError: () => Effect.succeed(null),
             }),
           );
-      const outcomes = new Map<string | null, string | null>();
+      const outcomes = new Map<string | null, Pick<LocatedCheckJob, "detail" | "skipped">>();
       yield* Effect.forEach(
         byRun,
         ([runId, jobs]) =>
           Effect.gen(function* () {
-            const [first, ...rest] = jobs;
+            const failed = jobs.length > 1 ? yield* failedJobsOf(runId) : null;
+            // recheck the selection when the latest attempt supersedes a job during the read
+            const eligible = jobs.filter(({ jobId }) => {
+              if (!input.failedOnly || failed === null || failed.has(jobId ?? "")) return true;
+              outcomes.set(jobId, { detail: null, skipped: "not-failing" });
+              return false;
+            });
+            const [first, ...rest] = eligible;
             if (first === undefined) return;
-            if (rest.length > 0) {
-              // Re-running a run's failed jobs fits only when they are exactly the selection.
-              const failed = yield* failedJobsOf(runId);
-              if (failed.size === jobs.length && jobs.every((job) => failed.has(job.jobId ?? ""))) {
-                const detail = yield* post(`${root}/runs/${runId}/rerun-failed-jobs`);
-                for (const job of jobs) outcomes.set(job.jobId, detail);
-                return;
-              }
+            if (
+              rest.length > 0 &&
+              failed?.size === eligible.length &&
+              eligible.every((job) => failed.has(job.jobId ?? ""))
+            ) {
+              const detail = yield* post(`${root}/runs/${runId}/rerun-failed-jobs`);
+              for (const job of eligible) outcomes.set(job.jobId, { detail });
+              return;
             }
-            outcomes.set(first.jobId, yield* post(`${root}/jobs/${first.jobId}/rerun`));
-            for (const job of rest) outcomes.set(job.jobId, ONE_JOB_AT_A_TIME);
-          }),
+            outcomes.set(first.jobId, { detail: yield* post(`${root}/jobs/${first.jobId}/rerun`) });
+            for (const job of rest)
+              outcomes.set(job.jobId, { detail: ONE_JOB_AT_A_TIME, skipped: "unsupported" });
+          }).pipe(
+            Effect.catch((error) =>
+              input.failedOnly
+                ? Effect.sync(() => {
+                    for (const job of jobs) {
+                      if (!outcomes.has(job.jobId))
+                        outcomes.set(job.jobId, { detail: error.message });
+                    }
+                  })
+                : Effect.fail(error),
+            ),
+          ),
         { concurrency: 2, discard: true },
       );
-      return located.map(({ check, jobId, runId, detail }) => {
-        const outcome = runId === null ? detail : (outcomes.get(jobId) ?? null);
-        return { name: check.name, rerun: runId !== null && outcome === null, detail: outcome };
+      return located.map((job) => {
+        const { detail, skipped } =
+          job.runId === null
+            ? job
+            : (outcomes.get(job.jobId) ?? {
+                detail: "GitHub did not report a result for this job.",
+              });
+        return {
+          name: job.check.name,
+          rerun: job.runId !== null && skipped === undefined && detail === null,
+          detail,
+          ...(input.failedOnly && skipped !== undefined ? { skipped } : {}),
+        };
       });
     }),
 

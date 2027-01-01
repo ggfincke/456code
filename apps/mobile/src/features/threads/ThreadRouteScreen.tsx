@@ -150,6 +150,9 @@ import {
   useAdaptiveWorkspaceLayout,
   useWorkspacePaneState,
 } from "../layout/AdaptiveWorkspaceLayout";
+import { ThreadBrowserPane } from "../browser/ThreadBrowserPane";
+import { ThreadReviewPane, type ReviewPaneTarget } from "../review/ThreadReviewPane";
+import { ThreadTerminalPane } from "../terminal/ThreadTerminalPane";
 import { ThreadFileNavigatorPane } from "../files/thread-file-navigator-pane";
 import { InspectorSheetContext } from "../layout/workspace-inspector-sheet";
 import type { InspectorContent } from "../layout/inspector-panes";
@@ -170,6 +173,11 @@ import { InspectorContentScope, ThreadInspectorPreview } from "./thread-inspecto
 import { useStartSideChat } from "./useStartSideChat";
 import { useThreadStatusAnnouncements } from "./useThreadStatusAnnouncements";
 import type { ThreadInspectorMode, ThreadInspectorTarget } from "./thread-inspector-navigation";
+import type { ThreadDetailsTool, ThreadFolderState } from "./thread-details-tools";
+import { ThreadDetailsPane } from "./ThreadDetailsPane";
+import { ThreadFolderWaitPane } from "./ThreadFolderWait";
+import { ThreadInspectorFrame } from "./ThreadInspectorFrame";
+import { ThreadInspectorHandover } from "./ThreadInspectorHandover";
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
 import {
   forgetWorkspaceThread,
@@ -913,6 +921,11 @@ function ThreadRouteContent(
   // The chosen mode survives thread switches; "route" only applies while the route
   // supplies an inspector, which is also the default whenever it does.
   const [chosenInspectorMode, setChosenInspectorMode] = useState<ThreadInspectorMode | null>(null);
+  const [reviewRequest, setReviewRequest] = useState<{
+    readonly threadKey: string | null;
+    readonly requestId: number;
+    readonly target: ReviewPaneTarget | null;
+  }>({ threadKey: null, requestId: 0, target: null });
   const previewTarget = props.inspectorPresentation ? undefined : params.inspector;
   const inspectorMode = (() => {
     if (previewTarget) return "preview";
@@ -990,6 +1003,27 @@ function ThreadRouteContent(
     onReconnectEnvironment(environmentId);
   };
 
+  const createsWorktree = selectedThreadCreation?.message.creation?.workspaceMode === "worktree";
+  const lastPreparedRun = selectedThreadDetail?.runs.findLast(
+    (run) => run.workspacePreparation !== undefined,
+  );
+  const requiresWorktreePath =
+    selectedThreadDetail === null ||
+    createsWorktree ||
+    lastPreparedRun?.workspacePreparation?.type === "worktree";
+  // a run that started had its worktree, so a missing path then means the thread left it since
+  const folderState: ThreadFolderState =
+    !requiresWorktreePath || selectedThreadWorktreePath !== null
+      ? "ready"
+      : createsWorktree || lastPreparedRun?.startedAt === null
+        ? "making-worktree"
+        : selectedThreadDetail === null
+          ? "loading"
+          : "ready";
+  const serverConfig = routeEnvironmentRuntime?.serverConfig ?? null;
+  const canOpenTerminal =
+    Boolean(selectedThreadProject?.workspaceRoot) && (canReadTerminal || canOperateTerminal);
+
   const gitActionProgressTarget = {
     environmentId: selectedThread?.environmentId ?? null,
     cwd: selectedThreadCwd,
@@ -1011,6 +1045,25 @@ function ThreadRouteContent(
     }
     navigation.setParams({ inspector: undefined });
     setChosenInspectorMode(props.renderInspector === undefined ? "files" : "route");
+    showInspector();
+  };
+  const handleOpenDetails = () => {
+    if (selectedThread === null) return;
+    navigation.setParams({ inspector: undefined });
+    setChosenInspectorMode("details");
+    showInspector();
+  };
+  const handleOpenTool = (tool: "terminal" | "browser" | "changes", changedFile?: string) => {
+    if (selectedThread === null) return;
+    if (tool === "changes") {
+      setReviewRequest(({ requestId }) => ({
+        threadKey: routeThreadIdentity,
+        requestId: requestId + 1,
+        target: changedFile === undefined ? null : { path: changedFile, requestId: requestId + 1 },
+      }));
+    }
+    navigation.setParams({ inspector: undefined });
+    setChosenInspectorMode(tool);
     showInspector();
   };
   const handleOpenAgentsInspector = () => {
@@ -1042,22 +1095,153 @@ function ThreadRouteContent(
     };
     navigation.navigate("ThreadFile", params);
   };
-  const renderGitInspector = () => (
-    <GitOverviewSheet
-      presentation="inspector"
-      route={{ params: { environmentId: environmentId!, threadId: threadId! } }}
-    />
+  const waitingRequest =
+    requests.activePendingApproval !== null
+      ? "approval"
+      : requests.activePendingUserInput !== null
+        ? "question"
+        : null;
+  const detailsTools: ReadonlyArray<ThreadDetailsTool> = [
+    {
+      key: "details",
+      label: gt({ context: "screen title, thread details" })`Details`,
+      icon: "list.bullet",
+      onPress: handleOpenDetails,
+    },
+    {
+      key: "terminal",
+      label: gt`Terminal`,
+      icon: "terminal",
+      disabled: !canOpenTerminal,
+      onPress: () => handleOpenTool("terminal"),
+    },
+    // the config is gone while reconnecting, and the strip still has to name the open tool
+    ...(serverConfig?.environment.capabilities.serverBrowser === true || inspectorMode === "browser"
+      ? [
+          {
+            key: "browser",
+            label: gt`Browser`,
+            icon: "globe",
+            onPress: () => handleOpenTool("browser"),
+          } as const,
+        ]
+      : []),
+    {
+      key: "files",
+      label: gt({ context: "screen title, workspace files" })`Files`,
+      icon: "folder",
+      disabled: selectedThreadCwd === null,
+      onPress: handleOpenFilesInspector,
+    },
+    {
+      key: "changes",
+      label: gt`Changes`,
+      icon: "file.diff",
+      onPress: () => handleOpenTool("changes"),
+    },
+  ];
+  const framePane = (
+    mode: ThreadInspectorMode,
+    children: ReactNode,
+    selected?: ThreadDetailsTool["key"],
+  ) => (
+    <ThreadInspectorFrame
+      active={inspectorMode === mode}
+      waitingRequest={waitingRequest}
+      {...(selected ? { strip: { tools: detailsTools, selected } } : {})}
+    >
+      {children}
+    </ThreadInspectorFrame>
   );
+  const renderDetailsInspector = () =>
+    environmentId !== null && threadId !== null
+      ? framePane(
+          "details",
+          <ThreadDetailsPane
+            key={`${environmentId}:${threadId}`}
+            environmentId={environmentId}
+            threadId={ThreadId.make(threadId)}
+            cwd={selectedThreadCwd}
+            folder={folderState}
+            active={inspectorMode === "details"}
+            onOpenChangedFile={(path) => handleOpenTool("changes", path)}
+          />,
+          "details",
+        )
+      : null;
+  const renderToolInspector = (
+    tool: "terminal" | "browser" | "changes",
+    content: (thread: {
+      readonly environmentId: EnvironmentId;
+      readonly threadId: ThreadId;
+      readonly active: boolean;
+    }) => ReactNode,
+  ) =>
+    environmentId !== null && threadId !== null
+      ? framePane(
+          tool,
+          <ThreadToolOnceShown key={`${environmentId}:${threadId}`} active={inspectorMode === tool}>
+            {content({
+              environmentId,
+              threadId: ThreadId.make(threadId),
+              active: inspectorMode === tool,
+            })}
+          </ThreadToolOnceShown>,
+          tool,
+        )
+      : null;
+  const renderTerminalInspector = () =>
+    renderToolInspector("terminal", (thread) =>
+      folderState === "ready" ? (
+        <ThreadTerminalPane {...thread} />
+      ) : (
+        <ThreadFolderWaitPane title={gt`Terminal`} state={folderState} />
+      ),
+    );
+  const renderBrowserInspector = () =>
+    renderToolInspector("browser", (thread) => <ThreadBrowserPane {...thread} />);
+  const reviewTarget =
+    reviewRequest.threadKey === routeThreadIdentity ? reviewRequest.target : null;
+  const renderChangesInspector = () =>
+    renderToolInspector("changes", (thread) =>
+      folderState === "ready" ? (
+        <ThreadReviewPane {...thread} target={reviewTarget} />
+      ) : (
+        <ThreadFolderWaitPane title={gt`Changes`} state={folderState} />
+      ),
+    );
+  const renderGitInspector = () =>
+    framePane(
+      "git",
+      folderState === "ready" ? (
+        <GitOverviewSheet
+          presentation="inspector"
+          route={{ params: { environmentId: environmentId!, threadId: threadId! } }}
+        />
+      ) : (
+        <ThreadFolderWaitPane title={gt`Git`} state={folderState} />
+      ),
+    );
   const renderAgentsInspector = () =>
-    environmentId !== null && threadId !== null ? (
-      <ThreadAgentsInspectorWhileVisible
-        key={`${environmentId}:${threadId}`}
-        active={inspectorMode === "agents"}
-        environmentId={environmentId}
-        threadId={ThreadId.make(threadId)}
+    environmentId !== null && threadId !== null
+      ? framePane(
+          "agents",
+          <ThreadAgentsInspectorWhileVisible
+            key={`${environmentId}:${threadId}`}
+            active={inspectorMode === "agents"}
+            environmentId={environmentId}
+            threadId={ThreadId.make(threadId)}
+          />,
+        )
+      : null;
+  const filesWaitPane =
+    folderState === "ready" ? null : (
+      <ThreadFolderWaitPane
+        title={gt({ context: "screen title, workspace files" })`Files`}
+        state={folderState}
       />
-    ) : null;
-  const renderFilesInspector = () =>
+    );
+  const renderThreadFiles = () =>
     selectedThread !== null && selectedThreadCwd !== null ? (
       <InspectorSheetContext.Consumer>
         {(closeInspectorSheet) => (
@@ -1075,31 +1259,44 @@ function ThreadRouteContent(
         )}
       </InspectorSheetContext.Consumer>
     ) : null;
+  const renderFilesInspector = () =>
+    framePane("files", filesWaitPane ?? renderThreadFiles(), "files");
+  const renderRouteInspector = () =>
+    framePane("route", filesWaitPane ?? props.renderInspector?.(), "files");
   const renderPreviewInspector = () =>
-    previewTarget ? (
-      <ThreadInspectorPreviewWhileVisible
-        target={previewTarget}
-        onBack={previewTarget.fromAgents ? handleOpenAgentsInspector : undefined}
-        renderThread={(screen) => <ThreadRouteScreen {...screen} />}
-        onClose={toggleAuxiliaryPane}
-        onOpen={(inspector) => {
-          if (
-            inspector.type === "thread" &&
-            inspector.environmentId === environmentId &&
-            inspector.threadId === threadId
-          ) {
-            toggleAuxiliaryPane();
-            return;
-          }
-          navigation.setParams({
-            inspector:
-              previewTarget.fromAgents && inspector.fromAgents === undefined
-                ? { ...inspector, fromAgents: true }
-                : inspector,
-          });
-        }}
-      />
-    ) : null;
+    previewTarget
+      ? framePane(
+          "preview",
+          <ThreadInspectorPreviewWhileVisible
+            target={previewTarget}
+            onBack={
+              previewTarget.fromAgents
+                ? chosenInspectorMode === "details"
+                  ? handleOpenDetails
+                  : handleOpenAgentsInspector
+                : undefined
+            }
+            renderThread={(screen) => <ThreadRouteScreen {...screen} />}
+            onClose={toggleAuxiliaryPane}
+            onOpen={(inspector) => {
+              if (
+                inspector.type === "thread" &&
+                inspector.environmentId === environmentId &&
+                inspector.threadId === threadId
+              ) {
+                toggleAuxiliaryPane();
+                return;
+              }
+              navigation.setParams({
+                inspector:
+                  previewTarget.fromAgents && inspector.fromAgents === undefined
+                    ? { ...inspector, fromAgents: true }
+                    : inspector,
+              });
+            }}
+          />,
+        )
+      : null;
   const inspectorContent: InspectorContent | null =
     inspectorMode === null
       ? null
@@ -1115,10 +1312,14 @@ function ThreadRouteContent(
                   },
                 ]
               : []),
+            { key: "details", render: renderDetailsInspector },
             { key: "files", render: renderFilesInspector, prewarm: true },
             { key: "git", render: renderGitInspector, prewarm: true },
+            { key: "terminal", render: renderTerminalInspector },
+            { key: "browser", render: renderBrowserInspector },
+            { key: "changes", render: renderChangesInspector },
             { key: "agents", render: renderAgentsInspector },
-            ...(props.renderInspector ? [{ key: "route", render: props.renderInspector }] : []),
+            ...(props.renderInspector ? [{ key: "route", render: renderRouteInspector }] : []),
           ],
         };
 
@@ -1297,8 +1498,7 @@ function ThreadRouteContent(
     tracksRepositories: (selectedThreadProject?.trackedFolders?.length ?? 0) > 0,
     gitStatus: gitStatus.data,
     gitOperationLabel: gitState.gitOperationLabel,
-    canOpenTerminal:
-      Boolean(selectedThreadProject?.workspaceRoot) && (canReadTerminal || canOperateTerminal),
+    canOpenTerminal,
     canOperateTerminal,
     canOpenFiles: Boolean(selectedThreadProject?.workspaceRoot),
     projectScripts: selectedThreadProject
@@ -1644,12 +1844,6 @@ function ThreadRouteContent(
     );
   }
 
-  const requiresWorktreePath =
-    selectedThreadDetail === null ||
-    selectedThreadCreation?.message.creation?.workspaceMode === "worktree" ||
-    selectedThreadDetail.runs.findLast((run) => run.workspacePreparation !== undefined)
-      ?.workspacePreparation?.type === "worktree";
-  const serverConfig = routeEnvironmentRuntime?.serverConfig ?? null;
   return (
     <>
       {inspectorHeader}
@@ -1664,6 +1858,12 @@ function ThreadRouteContent(
           content={inspectorContent}
         />
       ) : null}
+      {props.inspectorPresentation ? null : (
+        <ThreadInspectorHandover
+          mode={inspectorMode}
+          onOpenFiles={selectedThreadCwd === null ? null : handleOpenFilesInspector}
+        />
+      )}
       <GitActionProgressOverlay
         progress={gitActionProgress}
         onDismiss={() => dismissGitActionResult(gitActionThreadRef)}
@@ -1686,6 +1886,7 @@ function ThreadRouteContent(
               cwd={requiresWorktreePath ? selectedThreadWorktreePath : selectedThreadCwd}
               inspectorMode={inspectorMode}
               onOpenFilesInspector={handleOpenFilesInspector}
+              onOpenDetails={handleOpenDetails}
               onReturnToThread={props.onReturnToThread}
             />
           )
@@ -1697,6 +1898,9 @@ function ThreadRouteContent(
         onCloseSideChats={activity?.kind === "side-chats" ? hideActivity : undefined}
         onCloseBackground={activity?.kind === "background" ? hideActivity : undefined}
         onOpenAgentsInspector={props.inspectorPresentation ? undefined : handleOpenAgentsInspector}
+        onOpenChangesInspector={
+          props.inspectorPresentation ? undefined : () => handleOpenTool("changes")
+        }
         contentPresentation={contentPresentation}
         syncing={syncingMessages}
         screenTone={connectionTone(routeConnectionState, m)}
@@ -1809,7 +2013,23 @@ export function FullscreenThreadRouteScreen(
 /** Reads the pane state itself, so a sidebar toggle doesn't re-render the whole thread screen. */
 function ThreadInspectorPreviewWhileVisible(props: Parameters<typeof ThreadInspectorPreview>[0]) {
   const { panes } = useWorkspacePaneState();
-  return panes.auxiliaryPaneVisible ? <ThreadInspectorPreview {...props} /> : null;
+  const closeInspectorSheet = use(InspectorSheetContext);
+  return panes.auxiliaryPaneVisible || closeInspectorSheet !== null ? (
+    <ThreadInspectorPreview {...props} />
+  ) : null;
+}
+
+/**
+ * Mounts a tool the first time its thread shows it. The inspector remembers the panes opened for
+ * an earlier thread, and this one's terminal or browser must not start behind them.
+ */
+function ThreadToolOnceShown(props: { readonly active: boolean; readonly children: ReactNode }) {
+  const { panes } = useWorkspacePaneState();
+  const closeInspectorSheet = use(InspectorSheetContext);
+  const shown = props.active && (panes.auxiliaryPaneVisible || closeInspectorSheet !== null);
+  const [wasShown, setWasShown] = useState(shown);
+  if (shown && !wasShown) setWasShown(true);
+  return shown || wasShown ? props.children : null;
 }
 
 /** Avoids keeping overview derivations and live timers active while the Agents pane is detached or hidden. */

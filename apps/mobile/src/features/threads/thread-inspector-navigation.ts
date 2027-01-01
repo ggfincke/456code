@@ -5,7 +5,7 @@ import { resolveMobileSideThreadPresentation } from "@456code/client-runtime/sid
 
 import { useWorkspacePaneState } from "../layout/AdaptiveWorkspaceLayout";
 
-export type ThreadInspectorMode = "route" | "git" | "files" | "agents" | "preview";
+export type { ThreadInspectorMode } from "../layout/inspector-panes";
 
 export type ThreadInspectorTarget = {
   /** "linkedThread" is a thread on a linked environment, read through `linked.viaEnvironmentId`. */

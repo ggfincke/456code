@@ -5,8 +5,10 @@ import {
   type PullRequestAnchor,
 } from "@456code/shared/pullRequestAnchor";
 import { PULL_REQUEST_ACTIVITY_STALE_TIME_MS } from "@456code/client-runtime/state/pull-requests";
+import { threadPullRequestLinkMode } from "@456code/client-runtime/thread-pull-request-compatibility";
 import { normalizeThreadPullRequestKey } from "@456code/client-runtime/thread-pull-requests";
 import { useAtomValue } from "@effect/atom-react";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { usePullRequestStack } from "~/state/usePullRequestStack";
 import { pullRequestReferenceHostTarget } from "@456code/client-runtime/change-request-links";
 import { scopeProjectRef, scopeThreadRef } from "@456code/client-runtime/environment";
@@ -15,6 +17,7 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@456code/client-runtime/state/runtime";
+import { visibleLinkedThreads } from "@456code/client-runtime/state/threads";
 import {
   AuthOrchestrationOperateScope,
   AuthSourceControlWriteScope,
@@ -23,6 +26,7 @@ import type { EnvironmentId, ProjectId } from "@456code/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@456code/contracts/environment";
 import type {
   PullRequestAction,
+  PullRequestCheck,
   PullRequestDetail,
   PullRequestMergeMethod,
   PullRequestListEntry,
@@ -39,6 +43,7 @@ import {
   FileDiffIcon,
   GitCommitHorizontalIcon,
   MessageSquareIcon,
+  MessagesSquareIcon,
   PanelRightIcon,
   TriangleAlertIcon,
 } from "lucide-react";
@@ -52,6 +57,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 import { thrownErrorMessage } from "@456code/client-runtime/errors";
 import { msg, T, useGT, useMessages, Var, select, plural, part, type Msg } from "gt-react";
 
@@ -74,10 +80,21 @@ import {
 import { offHeadPullRequestCheckoutToast } from "./pullRequestCheckoutToast";
 import { usePreparePullRequestThreadAction } from "~/state/sourceControlActions";
 import { cn } from "~/lib/utils";
+import { observeResize } from "~/lib/observeResize";
 import { useOwnerWindow } from "~/lib/ownerWindow";
 import { readLocalApi } from "~/localApi";
 import type { ReviewCommentContext } from "~/reviewCommentContext";
-import { useProjects, useServerConfigs } from "~/state/entities";
+import { LinkedThreadStatus } from "~/fincke/FailedChecksCard";
+import {
+  readThreadShell,
+  useAnyEnvironmentHiding,
+  useEnvironmentThreadRefs,
+  useHiddenThreadKeys,
+  useProjects,
+  useQuietThreadShellSelector,
+  useServerConfigs,
+} from "~/state/entities";
+import { buildThreadRouteParams } from "~/threadRoutes";
 import { useEnvironments } from "~/state/environments";
 import { formatEnvironmentQueryError, useEnvironmentQuery } from "~/state/query";
 import { readEnvironmentScope, useEnvironmentScope } from "~/state/session";
@@ -137,7 +154,12 @@ import { openOnHostLabel } from "./pullRequestLinkContextMenu";
 import { PullRequestMarkdownContext } from "./PullRequestMarkdown";
 import { pullRequestMarkdownExtensions } from "./pullRequestMarkdown.logic";
 import { PullRequestComposer } from "./PullRequestComposer";
-import { PullRequestSummaryTab } from "./PullRequestSummaryTab";
+import {
+  PullRequestChecksSection,
+  PullRequestPeople,
+  PullRequestSection,
+  PullRequestSummaryTab,
+} from "./PullRequestSummaryTab";
 import { PullRequestTimelineTab } from "./PullRequestTimelineTab";
 import {
   buildAddSelectionToAgentHandoff,
@@ -155,16 +177,20 @@ import {
   isStackedPullRequestBase,
   pullRequestActionNeedsHostRefresh,
   pullRequestCheckoutCommand,
+  pullRequestChecksAreForAnotherHead,
   pullRequestTimelineEventMatches,
   buildPullRequestTimeline,
   pullRequestFindingKey,
   pullRequestHandoffLabels,
+  pullRequestReviewIsPrimary,
   PULL_REQUEST_MERGE_METHOD_LABELS,
   checkoutFailureDescription,
   mergeHeadPin,
   seenPullRequestHead,
   readableFailure,
   resolvePullRequestReferenceHost,
+  isOpenLinkedThread,
+  resolvePullRequestFixTarget,
   resolvePullRequestPrimaryControl,
   resolvePullRequestViewerReview,
   allowsSinglePullRequestMerge,
@@ -173,6 +199,7 @@ import {
   pullRequestTabUsesActivity,
   type PullRequestChatSubject,
   type PullRequestFinding,
+  type PullRequestLinkedThread,
   shouldLoadPullRequestActivity,
   shouldRefreshPullRequestActivity,
   shouldRefreshPullRequestActivityRead,
@@ -403,6 +430,91 @@ function linkedTab(anchor: PullRequestAnchor | null): PullRequestDetailTab | nul
   }
 }
 
+// Below this the page keeps the panel's single column.
+const DETAILS_COLUMN_MIN_WIDTH = 900;
+
+/** The threads linked to a pull request, kept while a refresh clears the query. */
+function useLinkedThreads(environmentId: EnvironmentId, reference: PullRequestRef, url: string) {
+  const serverConfigs = useServerConfigs();
+  const link = sourceControlClients.parseChangeRequestUrl(url)?.link;
+  const enabled =
+    link !== undefined &&
+    (reference.host === undefined || reference.host.toLowerCase() === link.host.toLowerCase()) &&
+    threadPullRequestLinkMode(serverConfigs.get(environmentId)?.environment.capabilities) ===
+      "multiple";
+  const target = enabled
+    ? { environmentId, input: { ...reference, ...normalizeThreadPullRequestKey(link) } }
+    : null;
+  const query = useEnvironmentQuery(
+    target === null ? null : pullRequestEnvironment.linkedThreads(target),
+  );
+  const key = `${environmentId}:${url}`;
+  const [last, setLast] = useState({ key, data: query.data });
+  if (last.key !== key || (query.data !== null && query.data !== last.data)) {
+    setLast({ key, data: query.data });
+  }
+  const data = query.data ?? (last.key === key ? last.data : null);
+  const loadedThreadRefs = useEnvironmentThreadRefs(environmentId);
+  const hiddenKeys = useHiddenThreadKeys();
+  const hidingAnywhere = useAnyEnvironmentHiding();
+  return {
+    enabled,
+    target,
+    refresh: query.refresh,
+    error: query.error,
+    /** Null until they are read. */
+    threads:
+      data === null
+        ? null
+        : visibleLinkedThreads(
+            data.threads,
+            environmentId,
+            loadedThreadRefs,
+            hiddenKeys,
+            hidingAnywhere,
+          ),
+  };
+}
+
+function LinkedThreadRows({
+  environmentId,
+  threads,
+  error,
+}: {
+  environmentId: EnvironmentId;
+  threads: ReadonlyArray<PullRequestLinkedThread> | null;
+  error: string | null;
+}) {
+  const gt = useGT();
+  if (threads === null || threads.length === 0) {
+    return (
+      <p className="text-xs text-muted-foreground">
+        {threads !== null
+          ? gt`No linked threads.`
+          : error === null
+            ? "…"
+            : gt`Couldn't load the linked threads.`}
+      </p>
+    );
+  }
+  return threads.map((thread) => (
+    <Link
+      key={thread.id}
+      to="/$environmentId/$threadId"
+      params={buildThreadRouteParams(scopeThreadRef(environmentId, thread.id))}
+      className="flex min-w-0 items-start gap-2 rounded-md px-2 py-1.5 text-xs hover:bg-accent/60"
+    >
+      <MessagesSquareIcon aria-hidden className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
+      <span className="min-w-0 flex-1">
+        <span dir="auto" className="block truncate">
+          {thread.title.trim() || gt`Untitled thread`}
+        </span>
+        <LinkedThreadStatus environmentId={environmentId} thread={thread} />
+      </span>
+    </Link>
+  ));
+}
+
 // Tabs restore their scroll on remount; a header left expanded would condense over the
 // restored position and its scroll compensation would move the view.
 const condensedByScopeKey = new Map<string, Partial<Record<PullRequestDetailTab, boolean>>>();
@@ -419,6 +531,7 @@ export function PullRequestDetailPanel({
   onActed,
   onClose,
   context = "page",
+  layout = "panel",
   composerDraftTarget,
   onBack,
   onSelectPullRequest,
@@ -448,6 +561,8 @@ export function PullRequestDetailPanel({
   ) => void;
   onClose?: () => void;
   context?: "page" | "thread";
+  /** "page" adds a Details column at the right where there is room for one. */
+  layout?: "panel" | "page";
   composerDraftTarget?: ScopedThreadRef | DraftId;
   onBack?: (() => void) | undefined;
   onGuideShown?: (() => void) | undefined;
@@ -483,27 +598,37 @@ export function PullRequestDetailPanel({
     listEntry.number === reference.number
       ? listEntry
       : null;
-  const linkedReference = sourceControlClients.parseChangeRequestUrl(
-    matchingListEntry?.url ?? unavailableHostUrl ?? "",
-  )?.link;
-  useEnvironmentQuery(
-    context === "page" &&
-      supportsThreadPullRequests &&
-      linkedReference &&
-      (reference.host === undefined ||
-        reference.host.toLowerCase() === linkedReference.host.toLowerCase())
-      ? pullRequestEnvironment.linkedThreads({
-          environmentId,
-          input: { ...reference, ...normalizeThreadPullRequestKey(linkedReference) },
-        })
-      : null,
-  );
   useEnvironmentQuery(pullRequestEnvironment.changeBreakdown({ environmentId, input: reference }));
   const [threadPickerOpen, setThreadPickerOpen] = useState(false);
+  // Null until measured.
+  const [hasDetailsWidth, setHasDetailsWidth] = useState<boolean | null>(null);
+  // One ref callback for the panel's life: a new one would observe again on every render.
+  const [measureRoot] = useState(() => (node: HTMLDivElement | null) => {
+    if (node === null) return;
+    // A hidden panel has no width, which says nothing about its layout.
+    const measure = (width: number) => {
+      if (width > 0) setHasDetailsWidth(width >= DETAILS_COLUMN_MIN_WIDTH);
+    };
+    measure(node.getBoundingClientRect().width);
+    return observeResize(node, ([entry]) => measure(entry?.contentRect.width ?? 0));
+  });
+  const detailsColumnRef = useRef<HTMLElement | null>(null);
   const [openReviewRequest, setOpenReviewRequest] = useState(0);
   const backgroundThread = use(BackgroundThreadContext);
   // The panel's own window: a thread pop-out's panel must not take the main window's keys.
   const view = useOwnerWindow();
+  // The actions move between the header and the Details column as one mounted copy, so a resize
+  // can't forget that an approval or a stack merge is still being sent.
+  const [actionsHost] = useState(() => {
+    const node = view.document.createElement("div");
+    node.className = "contents";
+    return {
+      node,
+      slotRef: (slot: HTMLElement | null) => {
+        slot?.append(node);
+      },
+    };
+  });
   const revealAnchor = parsePullRequestAnchor(revealUrl);
   const [selectedTab, setTab] = useState<PullRequestDetailTab>(
     () => linkedTab(revealAnchor) ?? initialTab,
@@ -544,6 +669,19 @@ export function PullRequestDetailPanel({
     detail,
     observedAt,
   } = usePullRequestDetail(environmentId, reference, matchingListEntry, { loadActivity });
+  // The same read that hook merges into the detail, which drops the commit it was for.
+  const checksQuery = useEnvironmentQuery(
+    environmentConfigs.get(environmentId)?.environment.capabilities.pullRequestChecks === true &&
+      detailQuery.data !== null
+      ? pullRequestEnvironment.checks({ environmentId, input: reference })
+      : null,
+  );
+  const linked = useLinkedThreads(
+    environmentId,
+    reference,
+    context === "page" ? (detail?.url ?? matchingListEntry?.url ?? unavailableHostUrl ?? "") : "",
+  );
+  const detailsBeside = layout === "page" && hasDetailsWidth === true && detail !== null;
   const codeTabAvailable = detail === null || detail.capabilities.diff;
   const hostClient = sourceControlClients.get(detail?.provider);
   const artifactsUrl = detail?.capabilities.artifacts
@@ -1111,6 +1249,27 @@ export function PullRequestDetailPanel({
   const attachTarget = composerDraftTarget ?? null;
   const canPrepareWorktree = prepareThread.isAllowed && canOperateThread;
   const canFixFindings = attachTarget !== null || canPrepareWorktree;
+  const navigate = useNavigate();
+  // Linked threads live on this host, so choosing another one asks for a new thread there.
+  const fixTarget = resolvePullRequestFixTarget({
+    hasComposerBeside: attachTarget !== null,
+    linkedThreads: linked.enabled && actingEnvironmentId === environmentId ? linked.threads : [],
+  });
+  const fixThreadRef =
+    fixTarget.kind === "thread"
+      ? scopeThreadRef(environmentId, fixTarget.thread.id)
+      : typeof attachTarget === "object"
+        ? attachTarget
+        : null;
+  const fixApprovalWaiting = useQuietThreadShellSelector(
+    fixThreadRef,
+    (shell) => shell?.hasPendingApprovals === true,
+  );
+  const canFixChecks =
+    canFixFindings ||
+    (canOperateThread &&
+      (fixTarget.kind === "thread" ||
+        (fixTarget.kind === "choose" && fixTarget.threads.length > 0)));
   const handoffLabels = pullRequestHandoffLabels(attachTarget !== null, resolve);
   const guideWriter = useReviewGuideWriter({
     environmentId,
@@ -1217,7 +1376,11 @@ export function PullRequestDetailPanel({
     kind: string,
     task: { prompt: string; reviewComments?: ReadonlyArray<ReviewCommentContext> } | null,
     mode: "worktree" | "local" = "worktree",
-    options?: { readonly preclaimed?: boolean },
+    options?: {
+      readonly preclaimed?: boolean;
+      /** A linked thread to open with the task in its composer, instead of a new one. */
+      readonly target?: ScopedThreadRef | null;
+    },
   ) => {
     const preclaimed = options?.preclaimed === true;
     const releaseClaim = () => {
@@ -1227,13 +1390,28 @@ export function PullRequestDetailPanel({
       releaseClaim();
       return;
     }
-    if (attachTarget !== null && task !== null) {
+    const linkedTarget = options?.target ?? null;
+    const target = linkedTarget ?? attachTarget;
+    if (target !== null && task !== null) {
       releaseClaim();
-      writeHandoffToComposer(attachTarget, task);
+      writeHandoffToComposer(target, task);
+      if (linkedTarget !== null) {
+        void navigate({
+          to: "/$environmentId/$threadId",
+          params: buildThreadRouteParams(linkedTarget),
+        });
+      }
       toastManager.add({
         type: "success",
         title: resolve(msg("Added to the composer")),
-        description: resolve(msg("The task is in the composer. Read it over, then send.")),
+        description:
+          typeof target === "object" && readThreadShell(target)?.hasPendingApprovals === true
+            ? resolve(
+                msg(
+                  "The task is in the composer. The thread is waiting for your approval, so answer that before you send.",
+                ),
+              )
+            : resolve(msg("The task is in the composer. Read it over, then send.")),
       });
       return;
     }
@@ -1504,7 +1682,21 @@ export function PullRequestDetailPanel({
     void startHandoff(`checkout:${mode}`, null, mode);
   };
 
-  const startFixFinding = (finding: PullRequestFinding) => {
+  const handoffReadAbortRef = useRef<AbortController | null>(null);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- aborts the read a handoff waits on when switching pull requests or unmounting
+  useEffect(() => {
+    return () => {
+      handoffReadAbortRef.current?.abort();
+      handoffReadAbortRef.current = null;
+    };
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- switching pull requests cancels the previous one's pending read
+  }, [tabScopeKey]);
+
+  const startFixFinding = (
+    finding: PullRequestFinding,
+    linkedThread: ScopedThreadRef | null = null,
+    preclaimed = false,
+  ) => {
     if (!detail) return;
     void startHandoff(
       pullRequestFindingKey(finding),
@@ -1517,23 +1709,71 @@ export function PullRequestDetailPanel({
         state: detail.state,
         isDraft: detail.isDraft,
         finding,
-        inThisThread: attachTarget !== null,
+        inThisThread: attachTarget !== null || linkedThread !== null,
       }),
+      "worktree",
+      { target: linkedThread, preclaimed },
     );
   };
 
-  const findingsFetchAbortRef = useRef<AbortController | null>(null);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- aborts an in-flight on-demand activity fetch when switching pull requests or unmounting
-  useEffect(() => {
-    return () => {
-      findingsFetchAbortRef.current?.abort();
-      findingsFetchAbortRef.current = null;
-    };
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- switching pull requests cancels any pending activity fetch for the previous PR
-  }, [tabScopeKey]);
+  /** `chosen` is the menu's pick; null starts a new thread. */
+  const fixCheck = (check: PullRequestCheck, chosen?: ScopedThreadRef | null) => {
+    const finding: PullRequestFinding = { kind: "check", check };
+    if (chosen !== undefined || fixTarget.kind !== "thread" || linked.target === null) {
+      startFixFinding(finding, chosen ?? null);
+      return;
+    }
+    if (handoff !== null || handoffReadAbortRef.current !== null) return;
+    const { thread } = fixTarget;
+    const query = pullRequestEnvironment.linkedThreadsUncached(linked.target);
+    const kind = pullRequestFindingKey(finding);
+    const releaseClaim = () => setHandoff((current) => (current === kind ? null : current));
+    const controller = new AbortController();
+    handoffReadAbortRef.current = controller;
+    setHandoff(kind);
+    void (async () => {
+      const fetched = await executeAtomQuery(appAtomRegistry, query, {
+        refresh: true,
+        reportFailure: false,
+        // A read on a lost connection waits for it to come back.
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]),
+      });
+      if (handoffReadAbortRef.current === controller) handoffReadAbortRef.current = null;
+      if (controller.signal.aborted) {
+        releaseClaim();
+        return;
+      }
+      if (fetched._tag !== "Success") {
+        releaseClaim();
+        toastManager.add({
+          type: "error",
+          title: resolve(msg("Could not load the linked threads")),
+          description: isAtomCommandInterrupted(fetched)
+            ? resolve(msg("Try again."))
+            : formatEnvironmentQueryError(fetched.cause, resolve),
+        });
+        return;
+      }
+      if (isOpenLinkedThread(fetched.value.threads, thread.id)) {
+        startFixFinding(finding, scopeThreadRef(environmentId, thread.id), true);
+        return;
+      }
+      linked.refresh();
+      if (!canPrepareWorktree) {
+        releaseClaim();
+        toastManager.add({
+          type: "error",
+          title: resolve(msg("Could not open a thread")),
+          description: resolve(msg("Try again from the project, or open a thread first.")),
+        });
+        return;
+      }
+      startFixFinding(finding, null, true);
+    })();
+  };
 
   const startFixFindings = () => {
-    if (!detail || handoff !== null || findingsFetchAbortRef.current !== null) return;
+    if (!detail || handoff !== null || handoffReadAbortRef.current !== null) return;
     const buildTask = (loadedActivity: NonNullable<typeof activity>) =>
       buildFixFindingsHandoff({
         number: detail.number,
@@ -1554,7 +1794,7 @@ export function PullRequestDetailPanel({
       return;
     }
     const controller = new AbortController();
-    findingsFetchAbortRef.current = controller;
+    handoffReadAbortRef.current = controller;
     setHandoff("findings");
     void (async () => {
       const activityAtom = pullRequestEnvironment.activity({ environmentId, input: reference });
@@ -1566,8 +1806,8 @@ export function PullRequestDetailPanel({
         reportFailure: false,
         signal: controller.signal,
       });
-      if (findingsFetchAbortRef.current === controller) {
-        findingsFetchAbortRef.current = null;
+      if (handoffReadAbortRef.current === controller) {
+        handoffReadAbortRef.current = null;
       }
       if (controller.signal.aborted) {
         setHandoff((current) => (current === "findings" ? null : current));
@@ -1649,7 +1889,12 @@ export function PullRequestDetailPanel({
     detail?.checks.some((check) => check.status === "action-required")
       ? "pending"
       : latestChecksState;
-  const checksStale = checksState !== detailChecksState;
+  const checksForAnotherHead = pullRequestChecksAreForAnotherHead(
+    detailQuery.data,
+    checksQuery.data,
+    checksQuery.dataUpdatedAt >= detailQuery.dataUpdatedAt,
+  );
+  const checksStale = checksForAnotherHead || checksState !== detailChecksState;
   const primaryAction = detail
     ? resolvePullRequestPrimaryControl({
         state: detail.state,
@@ -1700,13 +1945,15 @@ export function PullRequestDetailPanel({
     if (confirmed) void perform("delete-branch");
   };
   const showsApproveWorkflows = !checksStale && can("approve-workflows");
-  const checksSummary = checksStale
-    ? checksState === null
-      ? gt`No checks reported`
-      : pullRequestChecksStatePresentation(checksState, resolve).label
-    : detail
-      ? summarizePullRequestChecks(detail.checks, resolve)
-      : null;
+  const checksSummary = checksForAnotherHead
+    ? gt`Out of date`
+    : checksStale
+      ? checksState === null
+        ? gt`No checks reported`
+        : pullRequestChecksStatePresentation(checksState, resolve).label
+      : detail
+        ? summarizePullRequestChecks(detail.checks, resolve)
+        : null;
   const reviewOutcomes =
     detail &&
     activity !== null &&
@@ -1758,6 +2005,15 @@ export function PullRequestDetailPanel({
   // would re-render that whole tree. They are only called from events.
   const settleRevealStable = useStableCallback(settleReveal);
   const startFixFindingStable = useStableCallback(startFixFinding);
+  const fixCheckStable = useStableCallback(fixCheck);
+  const checkFix = canFixChecks
+    ? {
+        target: fixTarget,
+        approvalWaiting: fixApprovalWaiting,
+        canStartThread: canPrepareWorktree,
+        onFix: fixCheckStable,
+      }
+    : null;
   const addCommentToChatStable = useStableCallback(addCommentToChat);
   const refreshFromHostStable = useStableCallback(refreshFromHost);
 
@@ -1788,11 +2044,177 @@ export function PullRequestDetailPanel({
     );
   }
 
+  // These sit in the header, or in the Details column when the page has one.
+  const linkedThreadsCount =
+    detail && context === "page" ? (
+      <PullRequestThreadLinks
+        display="count"
+        environmentId={environmentId}
+        reference={reference}
+        url={detail.url}
+        threadRef={null}
+      />
+    ) : null;
+  const actionControls = detail ? (
+    <>
+      {!nativeStack && supportsStackActions && nativeStackQuery.error ? (
+        <Button variant="ghost" size="xs" onClick={nativeStackQuery.refresh}>
+          <T>Retry stack lookup</T>
+        </Button>
+      ) : null}
+      {nativeStack ? (
+        <PullRequestStackMenu
+          hostLabel={hostClient.label}
+          terminology={terminology}
+          stack={nativeStack}
+          notice={nativeStackQuery.notice}
+          onRetry={nativeStackQuery.error ? nativeStackQuery.refresh : undefined}
+          reference={reference}
+          environmentId={environmentId}
+          shownHeadSha={shownHeadSha}
+          onSelect={onSelectPullRequest}
+          mergeMethod={selectedMergeMethod}
+          stale={!nativeStackQuery.isFresh}
+          canMerge={!queue && supportsStackActions && can("merge")}
+          canRebase={supportsStackActions && detail.viewerPermissions.stackRebase === true}
+          canAutoMerge={!queue && stackAutoMerge && can("enable-auto-merge")}
+          preferAutoMerge={checksState !== null && checksState !== "passing"}
+          autoMergeArmed={!queue && stackAutoMerge && autoMergeArmed}
+          canCancelAutoMerge={stackAutoMerge && can("disable-auto-merge")}
+          onActed={() => {
+            refreshDetail();
+            onActed?.();
+          }}
+        />
+      ) : null}
+      {viewerReview !== null ? (
+        <PullRequestApproveAction
+          key={pullRequestKey}
+          environmentId={environmentId}
+          reference={reference}
+          pullRequestKey={pullRequestKey}
+          headSha={shownHeadSha}
+          viewerReview={viewerReview}
+          reviewsReadAt={activityQuery.dataUpdatedAt}
+          emphasized={pullRequestReviewIsPrimary(primaryAction, {
+            approvalAdvisory,
+            stackOwnsMerge,
+          })}
+          approvalAdvisory={approvalAdvisory}
+          onFinishReview={() => setOpenReviewRequest((count) => count + 1)}
+          onApproved={refreshDetail}
+        />
+      ) : null}
+      <PullRequestPrimaryAction
+        mergeBlockedReason={
+          mergeBlockedReason ??
+          (primaryAction === "merge" && detail.unresolvedThreadsBlockMerge
+            ? gt`Resolve all threads before merging`
+            : null)
+        }
+        pullRequestKey={pullRequestKey}
+        primaryAction={primaryAction}
+        autoMergeArmed={autoMergeArmed}
+        armedAutoMergeLabel={armedAutoMergeLabel}
+        pendingAutoMergeLabel={pendingAutoMergeLabel}
+        selectedMergeMethod={selectedMergeMethod}
+        selectedMergeMethodLabel={selectedMergeMethodLabel}
+        statePresentation={statePresentation}
+        pendingAction={pendingAction}
+        perform={perform}
+        resolveConflicts={resolveConflictsControl}
+      />
+      {checkoutControl}
+      <PullRequestActionsMenu
+        environmentId={environmentId}
+        reference={reference}
+        pullRequestKey={pullRequestKey}
+        detail={detail}
+        observedAt={observedAt}
+        terminology={terminology}
+        threadRef={threadRef}
+        linkThreadRef={
+          threadRef ?? (typeof composerDraftTarget === "object" ? composerDraftTarget : null)
+        }
+        onThreadPickerOpenChange={setThreadPickerOpen}
+        refreshing={refreshing}
+        refreshFromHost={refreshFromHost}
+        handoff={handoff}
+        attachesToComposer={attachTarget !== null}
+        askAboutPullRequest={askAboutPullRequest}
+        explainPullRequest={explainPullRequest}
+        canFixFindings={canFixFindings}
+        startFixFindings={startFixFindings}
+        handoffLabels={handoffLabels}
+        canWriteGuide={reviewGuidesEnabled && guideWriter.canWrite}
+        guideRunning={guideWriter.running}
+        guideWritten={guideWriter.data?.guide != null}
+        writeGuide={writeGuide}
+        pickableEnvironments={pickableEnvironments}
+        actingEnvironmentId={actingEnvironmentId}
+        onActingEnvironmentChange={selectActingEnvironment}
+        can={can}
+        autoMergeArmed={autoMergeArmed}
+        showsDraftToggle={showsDraftToggle}
+        showsMergeNow={showsMergeNow}
+        showsAutoMerge={showsAutoMerge}
+        showsMergeMethods={showsMergeMethods}
+        allowedMergeMethods={allowedMergeMethods}
+        selectedMergeMethod={selectedMergeMethod}
+        onSelectMergeMethod={selectMergeMethod}
+        showsDeleteBranch={showsDeleteBranch}
+        environmentConnected={environmentConnected}
+        canWriteSourceControl={canWriteSourceControl}
+        onMaintainerEditsSaved={refreshDetail}
+        confirmDeleteBranch={confirmDeleteBranch}
+        pendingAction={pendingAction}
+        perform={perform}
+        openOnHostText={openOnHostText}
+        copyReference={copyReference}
+      />
+    </>
+  ) : null;
+  const checksControl =
+    detail === null ? null : showsApproveWorkflows ? (
+      <span className={cn("inline-flex shrink-0", !detailsBeside && "ml-auto")}>
+        <PullRequestApproveWorkflowsButton
+          pullRequestKey={pullRequestKey}
+          pendingAction={pendingAction}
+          perform={perform}
+        />
+      </span>
+    ) : (
+      <PullRequestChecksStatusLine
+        className={cn("text-muted-foreground", detailsBeside && "ml-0 justify-start")}
+        aria-label={
+          checksSummary
+            ? gt`Checks: ${{ summary: checksSummary }}`
+            : gt({ context: "CI checks section" })`Checks`
+        }
+        icon={
+          checksState !== null ? (
+            <PullRequestChecksPopover
+              checks={detail.checks}
+              stale={checksStale}
+              checksState={checksState}
+              threadRef={threadRef}
+            />
+          ) : (
+            <CircleDotIcon aria-hidden className="size-3.5" />
+          )
+        }
+        label={checksSummary}
+      />
+    );
+
   const detailFailure = detailQuery.failure;
   const settingsProvider = pullRequestAuthenticationSettingsProvider(detailFailure);
 
   return (
-    <div className="relative flex h-full min-h-0 w-full flex-col bg-background">
+    <div
+      ref={layout === "page" ? measureRoot : undefined}
+      className="relative flex h-full min-h-0 w-full flex-col bg-background"
+    >
       {threadPickerOpen && detail ? (
         <PullRequestThreadLinks
           key={`${environmentId}:${detail.url}`}
@@ -1807,6 +2229,7 @@ export function PullRequestDetailPanel({
       <div
         className={cn(
           "@container/pr-header grid min-w-0 shrink-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2",
+          detailsBeside && "mr-80",
           detail && "border-b border-border/60",
           !detail && !onClose && "hidden",
         )}
@@ -1824,133 +2247,12 @@ export function PullRequestDetailPanel({
           {detail ? (
             <>
               {detail.visibility === "private" ? <PullRequestPrivateBadge /> : null}
-              {context === "page" ? (
-                <PullRequestThreadLinks
-                  display="count"
-                  environmentId={environmentId}
-                  reference={reference}
-                  url={detail.url}
-                  threadRef={null}
-                />
-              ) : null}
-              {!nativeStack && supportsStackActions && nativeStackQuery.error ? (
-                <Button variant="ghost" size="xs" onClick={nativeStackQuery.refresh}>
-                  <T>Retry stack lookup</T>
-                </Button>
-              ) : null}
-              {nativeStack ? (
-                <PullRequestStackMenu
-                  hostLabel={hostClient.label}
-                  terminology={terminology}
-                  stack={nativeStack}
-                  notice={nativeStackQuery.notice}
-                  onRetry={nativeStackQuery.error ? nativeStackQuery.refresh : undefined}
-                  reference={reference}
-                  environmentId={environmentId}
-                  shownHeadSha={shownHeadSha}
-                  onSelect={onSelectPullRequest}
-                  mergeMethod={selectedMergeMethod}
-                  stale={!nativeStackQuery.isFresh}
-                  canMerge={!queue && supportsStackActions && can("merge")}
-                  canRebase={supportsStackActions && detail.viewerPermissions.stackRebase === true}
-                  canAutoMerge={!queue && stackAutoMerge && can("enable-auto-merge")}
-                  preferAutoMerge={checksState !== null && checksState !== "passing"}
-                  autoMergeArmed={!queue && stackAutoMerge && autoMergeArmed}
-                  canCancelAutoMerge={stackAutoMerge && can("disable-auto-merge")}
-                  onActed={() => {
-                    refreshDetail();
-                    onActed?.();
-                  }}
-                />
-              ) : null}
-              {viewerReview !== null ? (
-                <PullRequestApproveAction
-                  key={pullRequestKey}
-                  environmentId={environmentId}
-                  reference={reference}
-                  pullRequestKey={pullRequestKey}
-                  headSha={shownHeadSha}
-                  viewerReview={viewerReview}
-                  reviewsReadAt={activityQuery.dataUpdatedAt}
-                  emphasized={
-                    !approvalAdvisory &&
-                    !stackOwnsMerge &&
-                    primaryAction !== "merge" &&
-                    primaryAction !== "enable-auto-merge"
-                  }
-                  approvalAdvisory={approvalAdvisory}
-                  onFinishReview={() => setOpenReviewRequest((count) => count + 1)}
-                  onApproved={refreshDetail}
-                />
-              ) : null}
-              <PullRequestPrimaryAction
-                mergeBlockedReason={
-                  mergeBlockedReason ??
-                  (primaryAction === "merge" && detail.unresolvedThreadsBlockMerge
-                    ? gt`Resolve all threads before merging`
-                    : null)
-                }
-                pullRequestKey={pullRequestKey}
-                primaryAction={primaryAction}
-                autoMergeArmed={autoMergeArmed}
-                armedAutoMergeLabel={armedAutoMergeLabel}
-                pendingAutoMergeLabel={pendingAutoMergeLabel}
-                selectedMergeMethod={selectedMergeMethod}
-                selectedMergeMethodLabel={selectedMergeMethodLabel}
-                statePresentation={statePresentation}
-                pendingAction={pendingAction}
-                perform={perform}
-                resolveConflicts={resolveConflictsControl}
-              />
-              {checkoutControl}
-              <PullRequestActionsMenu
-                environmentId={environmentId}
-                reference={reference}
-                pullRequestKey={pullRequestKey}
-                detail={detail}
-                observedAt={observedAt}
-                terminology={terminology}
-                threadRef={threadRef}
-                linkThreadRef={
-                  threadRef ??
-                  (typeof composerDraftTarget === "object" ? composerDraftTarget : null)
-                }
-                onThreadPickerOpenChange={setThreadPickerOpen}
-                refreshing={refreshing}
-                refreshFromHost={refreshFromHost}
-                handoff={handoff}
-                attachesToComposer={attachTarget !== null}
-                askAboutPullRequest={askAboutPullRequest}
-                explainPullRequest={explainPullRequest}
-                canFixFindings={canFixFindings}
-                startFixFindings={startFixFindings}
-                handoffLabels={handoffLabels}
-                canWriteGuide={reviewGuidesEnabled && guideWriter.canWrite}
-                guideRunning={guideWriter.running}
-                guideWritten={guideWriter.data?.guide != null}
-                writeGuide={writeGuide}
-                pickableEnvironments={pickableEnvironments}
-                actingEnvironmentId={actingEnvironmentId}
-                onActingEnvironmentChange={selectActingEnvironment}
-                can={can}
-                autoMergeArmed={autoMergeArmed}
-                showsDraftToggle={showsDraftToggle}
-                showsMergeNow={showsMergeNow}
-                showsAutoMerge={showsAutoMerge}
-                showsMergeMethods={showsMergeMethods}
-                allowedMergeMethods={allowedMergeMethods}
-                selectedMergeMethod={selectedMergeMethod}
-                onSelectMergeMethod={selectMergeMethod}
-                showsDeleteBranch={showsDeleteBranch}
-                environmentConnected={environmentConnected}
-                canWriteSourceControl={canWriteSourceControl}
-                onMaintainerEditsSaved={refreshDetail}
-                confirmDeleteBranch={confirmDeleteBranch}
-                pendingAction={pendingAction}
-                perform={perform}
-                openOnHostText={openOnHostText}
-                copyReference={copyReference}
-              />
+              {detailsBeside ? null : (
+                <>
+                  {linkedThreadsCount}
+                  <div ref={actionsHost.slotRef} className="contents" />
+                </>
+              )}
             </>
           ) : null}
           {onClose ? (
@@ -2230,34 +2532,8 @@ export function PullRequestDetailPanel({
             onTabIntent={handleTabIntent}
           >
             {tab === "summary" ? (
-              showsApproveWorkflows ? (
-                <PullRequestApproveWorkflowsButton
-                  pullRequestKey={pullRequestKey}
-                  pendingAction={pendingAction}
-                  perform={perform}
-                />
-              ) : (
-                <PullRequestChecksStatusLine
-                  className="text-muted-foreground"
-                  aria-label={
-                    checksSummary
-                      ? gt`Checks: ${{ summary: checksSummary }}`
-                      : gt({ context: "CI checks section" })`Checks`
-                  }
-                  icon={
-                    checksState !== null ? (
-                      <PullRequestChecksPopover
-                        checks={detail.checks}
-                        stale={checksStale}
-                        checksState={checksState}
-                        threadRef={threadRef}
-                      />
-                    ) : (
-                      <CircleDotIcon aria-hidden className="size-3.5" />
-                    )
-                  }
-                  label={checksSummary}
-                />
+              detailsBeside ? null : (
+                checksControl
               )
             ) : tab === "timeline" ? (
               <div className="ml-auto flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
@@ -2350,7 +2626,10 @@ export function PullRequestDetailPanel({
       </div>
 
       <div
-        className="relative flex min-h-0 flex-1 flex-col overflow-hidden"
+        className={cn(
+          "relative flex min-h-0 flex-1 flex-col overflow-hidden",
+          detailsBeside && "mr-80",
+        )}
         onScrollCapture={(event) => {
           const scroller = scrollerByTab.current[tab];
           if (event.target !== scroller || scroller === null || scroller === undefined) return;
@@ -2443,7 +2722,11 @@ export function PullRequestDetailPanel({
                   activityError={activityError}
                   pendingFinding={handoff}
                   fixFindingLabel={handoffLabels.fixFinding}
-                  fixCheckLabel={handoffLabels.fixCheck}
+                  checkFix={checkFix}
+                  detailsBeside={
+                    layout === "page" && hasDetailsWidth === null ? null : detailsBeside
+                  }
+                  detailsColumnRef={detailsColumnRef}
                   {...(canFixFindings ? { onFixFinding: startFixFindingStable } : {})}
                   {...(attachTarget === null ? {} : { onAddToChat: addCommentToChatStable })}
                   onRefresh={refreshDetail}
@@ -2561,7 +2844,7 @@ export function PullRequestDetailPanel({
       </div>
 
       {detail ? (
-        <div className="absolute right-4 bottom-3 z-20">
+        <div className={cn("absolute bottom-3 z-20", detailsBeside ? "right-84" : "right-4")}>
           <PullRequestComposer
             key={JSON.stringify([
               environmentId,
@@ -2582,6 +2865,62 @@ export function PullRequestDetailPanel({
           />
         </div>
       ) : null}
+
+      {detailsBeside ? (
+        <aside
+          ref={detailsColumnRef}
+          aria-label={gt`Details`}
+          className="absolute inset-y-0 right-0 w-80 overflow-y-auto border-l border-(--frame-border) bg-background"
+        >
+          <section aria-label={gt`Status`} className="space-y-2 px-4 pt-3 pb-2">
+            {/* A merged or closed one says so in the badge among its actions. */}
+            {statePresentation && primaryAction !== "merged" && primaryAction !== "closed" ? (
+              <p className="flex items-center gap-1.5 text-sm font-medium">
+                <statePresentation.Icon
+                  aria-hidden
+                  className={cn("size-3.5", statePresentation.toneClassName)}
+                />
+                {statePresentation.label}
+              </p>
+            ) : null}
+            <div className="flex">{checksControl}</div>
+            <div ref={actionsHost.slotRef} className="flex flex-wrap items-center gap-1" />
+          </section>
+          <PullRequestChecksSection
+            key={`checks:${detail.url}`}
+            environmentId={environmentId}
+            threadRef={threadRef}
+            detail={detail}
+            checksStale={checksStale}
+            defaultOpen
+            revealCount={revealAnchor?.kind === "checks" ? 1 : 0}
+            onRefreshChecks={refreshFromHostStable}
+          />
+          <section className="px-4 py-2">
+            <PullRequestPeople
+              environmentId={environmentId}
+              reference={reference}
+              detail={detail}
+              activityPending={activityPending}
+            />
+          </section>
+          {linked.enabled ? (
+            <PullRequestSection
+              key={`threads:${detail.url}`}
+              title={gt`Linked threads`}
+              actions={linkedThreadsCount}
+            >
+              <LinkedThreadRows
+                environmentId={environmentId}
+                threads={linked.threads}
+                error={linked.error}
+              />
+            </PullRequestSection>
+          ) : null}
+        </aside>
+      ) : null}
+      {/* After both slots, so the actions are in the page before their layout effects measure. */}
+      {createPortal(actionControls, actionsHost.node)}
     </div>
   );
 }

@@ -35,7 +35,7 @@ import {
 import { pullRequestSurfaceId } from "~/rightPanelStore";
 import { pullRequestGroups } from "./pullRequestListGroups.logic";
 
-const VIEWERS = { "github.com": "Bilal" } as const;
+const VIEWERS = { "env-1 github.com": "Bilal" } as const;
 
 function entry(
   overrides: Partial<EnvironmentPullRequestEntry> & Pick<PullRequestListEntry, "number">,
@@ -315,7 +315,12 @@ describe("sorting a large list", () => {
 
 describe("partitioning with the hosts' own priority reads", () => {
   const authoredRow = (number: number, updatedAt: string) =>
-    entry({ number, updatedAt, author: { login: "Bilal", name: null, avatarUrl: null } });
+    entry({
+      number,
+      updatedAt,
+      viewer: "Bilal",
+      author: { login: "Bilal", name: null, avatarUrl: null },
+    });
 
   it("gives authored precedence over review-requested and orders partitions by recency", () => {
     const both = authoredRow(1, "2026-07-01T00:00:00Z");
@@ -407,7 +412,7 @@ describe("merging the environments' own listings", () => {
       ...rows.map((row) => [ENV_1, answer({ entries: [row] })] as const),
       [ENV_2, answer({ entries: [older] })],
     ]);
-    expect(merged?.entries).toEqual([{ ...newer, environmentId: ENV_1 }]);
+    expect(merged?.entries).toEqual([{ ...newer, environmentId: ENV_1, viewer: "Bilal" }]);
   });
 
   it("tells a continuation answered with the cursors it asked with from one that moved on", () => {
@@ -495,7 +500,12 @@ describe('who "I" am, per server', () => {
 
 describe("the priority groups against a paginated feed", () => {
   const authoredRow = (number: number, updatedAt: string) =>
-    entry({ number, updatedAt, author: { login: "Bilal", name: null, avatarUrl: null } });
+    entry({
+      number,
+      updatedAt,
+      viewer: "Bilal",
+      author: { login: "Bilal", name: null, avatarUrl: null },
+    });
 
   it("shows every authored row the host reported, not only the ones the feed page holds", () => {
     const newest = authoredRow(6039, "2026-08-11T08:00:00Z");

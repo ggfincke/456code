@@ -90,7 +90,7 @@ export function LocalPreviewScreen(props: {
     >
       <BrowserChrome
         scrollsUnderBar
-        inPane={onMaximize !== undefined}
+        placement={onMaximize ? "column" : "screen"}
         holdExpanded={failed}
         bar={{
           url: current,

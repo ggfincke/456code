@@ -1211,7 +1211,7 @@ export function resolveAdjacentThreadId<T>(input: {
   return threadIds[(currentIndex + step + threadIds.length) % threadIds.length] ?? null;
 }
 
-export function resolveSidebarRowStatus(thread: ThreadStatusInput, wokeAt: string | null = null) {
+function resolveSidebarRowStatus(thread: ThreadStatusInput, wokeAt: string | null = null) {
   const status = resolveThreadListRowStatus(thread);
   // a settled plan can need a decision while background work waits or its host is away
   if (

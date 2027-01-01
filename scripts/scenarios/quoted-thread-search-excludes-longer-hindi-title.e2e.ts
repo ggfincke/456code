@@ -35,7 +35,7 @@ test(
     const longer = "Open किताबें";
     await t3.thread({ project, title: longer, messages: ["Start"] });
     const thread = await t3.thread({ project, title: "Open किताब", messages: ["Start"] });
-    await t3.open(thread);
+    await t3.open(thread, { legacySidebarEnabled: false });
 
     await screen.getByRole("combobox", "Search threads").fill('"open किताब"');
     const results = screen.getByRole("listbox", "Thread search results");

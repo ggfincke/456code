@@ -1,8 +1,12 @@
 // apps/mobile/src/fincke/FinckeWaveArt.tsx
-// renders the two ocean headers in native svg
+// renders each theme's wave for the list header & the send button in native svg
 
 import Svg, { Path, Rect } from "react-native-svg";
 import {
+  FINCKE_BAND_BACK,
+  FINCKE_BAND_FRONT,
+  FINCKE_BAND_HIGHLIGHT,
+  FINCKE_BAND_VIEW_BOX,
   FINCKE_WAVE_BACK,
   FINCKE_WAVE_BUTTON_FIELD,
   FINCKE_WAVE_FIELD,
@@ -11,61 +15,60 @@ import {
   waveViewBox,
 } from "@456code/shared/fincke-wave";
 
-export const PINK_WAVE_HEIGHT = 64;
+import type { MobileWave } from "../lib/mobileTheme";
 
-// match the desktop's 64px band, with three 16px ribbons rising together
-export function PinkOceanWave() {
+const DECORATION = {
+  accessibilityElementsHidden: true,
+  importantForAccessibility: "no-hide-descendants",
+  pointerEvents: "none",
+  height: "100%",
+  width: "100%",
+} as const;
+
+// the band stretches to its box. the ribbon keeps its proportions in a box narrower than its
+// field (a phone column under a tall header) by cropping its far end, not thickening
+export function FinckeWaveHeaderArt({ wave }: { readonly wave: MobileWave }) {
+  const { back, front, highlight } = wave.header;
+  if (wave.shape === "band") {
+    return (
+      <Svg {...DECORATION} preserveAspectRatio="none" viewBox={FINCKE_BAND_VIEW_BOX}>
+        <Path d={FINCKE_BAND_BACK} fill={back} />
+        <Path d={FINCKE_BAND_FRONT} fill={front} />
+        <Path d={FINCKE_BAND_HIGHLIGHT} fill={highlight} />
+      </Svg>
+    );
+  }
   return (
     <Svg
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-      pointerEvents="none"
-      height={PINK_WAVE_HEIGHT}
-      width="100%"
-      preserveAspectRatio="none"
-      viewBox="0 0 100 100"
+      {...DECORATION}
+      preserveAspectRatio="xMinYMid slice"
+      viewBox={waveViewBox(FINCKE_WAVE_FIELD)}
     >
-      <Path d="M0 22 C42 32 59 -8 100 2 V77 C59 67 42 107 0 97 Z" fill="#681D33" />
-      <Path d="M0 22 C42 32 59 -8 100 2 V52 C59 42 42 82 0 72 Z" fill="#E36C8D" />
-      <Path d="M0 22 C42 32 59 -8 100 2 V27 C59 17 42 57 0 47 Z" fill="#FFB5CA" />
+      <Ribbons back={back} front={front} highlight={highlight} />
     </Svg>
   );
 }
 
-// fincke.dev's --bg, the field the ribbons sit on
-export const FINCKE_WAVE_FIELD_COLOR = "#0f111a";
-
-// `slice` keeps the ribbon's proportions in a box narrower than the field (a phone column
-// under a tall header) by cropping its far end instead of thickening the ribbons
-export function FinckeWaveArt({
-  compact = false,
-  slice = false,
-}: {
-  readonly compact?: boolean;
-  readonly slice?: boolean;
-}) {
-  const field = compact ? FINCKE_WAVE_BUTTON_FIELD : FINCKE_WAVE_FIELD;
-  const base = compact ? "#80cbc4" : FINCKE_WAVE_FIELD_COLOR;
-  const wave = compact ? "#c6e8e4" : "#80cbc4";
-
+export function FinckeWaveButtonArt({ wave }: { readonly wave: MobileWave }) {
+  const { base, ...ribbons } = wave.button;
   return (
-    <Svg
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-      pointerEvents="none"
-      height="100%"
-      width="100%"
-      preserveAspectRatio={slice ? "xMinYMid slice" : "none"}
-      viewBox={waveViewBox(field)}
-    >
-      <Rect {...field} fill={base} />
-      <Path d={FINCKE_WAVE_BACK} fill="#508f8a" />
-      <Path d={FINCKE_WAVE_FRONT} fill={wave} />
+    <Svg {...DECORATION} preserveAspectRatio="none" viewBox={waveViewBox(FINCKE_WAVE_BUTTON_FIELD)}>
+      <Rect {...FINCKE_WAVE_BUTTON_FIELD} fill={base} />
+      <Ribbons {...ribbons} />
+    </Svg>
+  );
+}
+
+function Ribbons(props: MobileWave["header"]) {
+  return (
+    <>
+      <Path d={FINCKE_WAVE_BACK} fill={props.back} />
+      <Path d={FINCKE_WAVE_FRONT} fill={props.front} />
       <Path
         d={FINCKE_WAVE_FRONT}
         transform={`translate(0 ${FINCKE_WAVE_HIGHLIGHT_OFFSET})`}
-        fill={compact ? "#edf9f6" : "#b7e4dd"}
+        fill={props.highlight}
       />
-    </Svg>
+    </>
   );
 }

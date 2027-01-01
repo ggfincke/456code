@@ -66,6 +66,7 @@ import {
 } from "../../native/NativeWorkspaceColumns";
 import { V5StackHeader } from "../../native/V5StackHeader.ios";
 import { InspectorColumnScreens } from "./inspector-host";
+import { DuoColumnFrame } from "./DuoColumnFrame";
 import { PaneContext } from "../../components/ui/Pane";
 import { useWorkspaceSidebarHeaderItem } from "./useWorkspaceSidebarHeaderItem";
 import type { AppNativeStackNavigationOptions } from "../../native/StackHeader";
@@ -192,10 +193,12 @@ function ColumnScreen(props: {
                 (options as AppNativeStackNavigationOptions).nativeContentInsetHorizontally
               }
             >
-              <NativePrimaryColumnContext value={primaryColumn}>
-                {/* The Settings slot swaps pages here; its column keeps its measured insets. */}
-                <Fragment key={key}>{descriptor.render()}</Fragment>
-              </NativePrimaryColumnContext>
+              <DuoColumnFrame main={!props.primary}>
+                <NativePrimaryColumnContext value={primaryColumn}>
+                  {/* The Settings slot swaps pages here; its column keeps its measured insets. */}
+                  <Fragment key={key}>{descriptor.render()}</Fragment>
+                </NativePrimaryColumnContext>
+              </DuoColumnFrame>
             </ColumnContent>
             {props.footer}
           </NavigationRouteContext>
@@ -236,6 +239,7 @@ function WorkspaceColumns(
   const {
     layout,
     setPrimarySidebarVisible,
+    revealPrimarySidebar,
     togglePrimarySidebar,
     toggleAuxiliaryPane,
     startNewTask,
@@ -245,9 +249,6 @@ function WorkspaceColumns(
   } = useAdaptiveWorkspaceLayout();
   const { panes, sidebarByOrientation } = useWorkspacePaneState();
   const deviceType = useDeviceType();
-  // UIKit can reserve a blank column if a rotation hides the inspector but still gives it a width.
-  const inspectorWidth = panes.supportsAuxiliaryPane ? nativeInspectorWidth : 0;
-  const resizeStartWidth = useRef(inspectorWidth);
   const settingsDetailIn = (detail: readonly Route[]) =>
     layout.usesSplitView && detail[0] && isSettingsRoute(detail[0].name) ? detail[0] : undefined;
   // Split screens must remain mounted while UIKit animates a detached route away.
@@ -341,6 +342,10 @@ function WorkspaceColumns(
     inspector.visible &&
     ownedRouteKey !== undefined &&
     ownedRouteKey === inspector.routeKey;
+  // UIKit can reserve a blank column if a rotation hides the inspector but still gives it a width.
+  const inspectorWidth =
+    panes.supportsAuxiliaryPane && (!layout.isOpenDuo || showInspector) ? nativeInspectorWidth : 0;
+  const resizeStartWidth = useRef(inspectorWidth);
   const hideInspector = () => {
     if (showInspector) toggleAuxiliaryPane();
   };
@@ -437,12 +442,15 @@ function WorkspaceColumns(
       onDisplayModeWillChange={({ nativeEvent }) => {
         if (layout.variant !== "medium") return;
         if (nativeEvent.nextDisplayMode === "oneOverSecondary") setPrimarySidebarVisible(true);
-        else if (nativeEvent.nextDisplayMode === "secondaryOnly") setPrimarySidebarVisible(false);
+        // the inspector hides the list only while it's open, so closing it brings the list back
+        else if (nativeEvent.nextDisplayMode === "secondaryOnly" && !showInspector)
+          setPrimarySidebarVisible(false);
       }}
       displayModeButtonVisibility="never"
-      presentsWithGesture
+      presentsWithGesture={!(layout.isOpenDuo && showInspector)}
       showInspector={showInspector}
-      onInspectorHide={hideInspector}
+      // a native hide can be a Duo fold or rotation, so only explicit actions dismiss its pane
+      onInspectorHide={layout.isOpenDuo ? undefined : hideInspector}
       columnMetrics={{
         minimumPrimaryColumnWidth: layout.variant === "medium" ? primaryColumnWidth : 280,
         maximumPrimaryColumnWidth:
@@ -485,13 +493,15 @@ function WorkspaceColumns(
               />
             </PaneContext>
             <ColumnContent column="empty-detail">
-              <WorkspaceEmptyDetail
-                tab={settingsOpen ? "settings" : selectedTab}
-                onStartNewTask={
-                  // Duo provides compose in the detail bar; iPad uses the empty-state action.
-                  detailCompose ? undefined : openNewTask
-                }
-              />
+              <DuoColumnFrame main>
+                <WorkspaceEmptyDetail
+                  tab={settingsOpen ? "settings" : selectedTab}
+                  onStartNewTask={
+                    // Duo provides compose in the detail bar; iPad uses the empty-state action.
+                    detailCompose ? undefined : openNewTask
+                  }
+                />
+              </DuoColumnFrame>
             </ColumnContent>
           </Stack.Screen>
           {screens.routes.map((route) => {
@@ -521,6 +531,11 @@ function WorkspaceColumns(
       <InspectorColumnScreens
         content={inspector.content}
         onClose={hideInspector}
+        onBackToThreads={
+          layout.isOpenDuo && selectedTab === "threads" && !settingsOpen
+            ? revealPrimarySidebar
+            : undefined
+        }
         overlay={
           showInspector ? (
             <GestureHandlerRootView
