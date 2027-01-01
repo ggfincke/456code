@@ -11,6 +11,7 @@ import type {
   FanOutAggression,
   FanOutLineup,
   FanOutModelSet,
+  FanOutRole,
 } from "@456code/contracts/fanOut";
 import type { ModelSelection } from "@456code/contracts/modelSelection";
 import { isProviderAvailable, type ServerProvider } from "@456code/contracts/server";
@@ -73,6 +74,14 @@ export const sameFanOutModel = (a: ModelSelection, b: ModelSelection) =>
 
 type FanOutWorkers = Pick<FanOutLineup, "workers" | "sharing">;
 
+/** A lineup that cannot start: no worker, or a review stage that is on with no model. */
+export function fanOutLineupProblem(lineup: FanOutLineup): FanOutRole | null {
+  if (lineup.workers.length === 0) return "workers";
+  if (lineup.crossCheck.enabled && lineup.crossCheck.models.length === 0) return "crossCheck";
+  if (lineup.finalReview.enabled && lineup.finalReview.models.length === 0) return "finalReview";
+  return null;
+}
+
 /** The workers that share the units. */
 export const workingFanOutModels = ({ workers, sharing }: FanOutWorkers) =>
   workers.slice(0, sharing?.count ?? 1);
@@ -87,8 +96,12 @@ export const mostlyFanOutModel = (lineup: FanOutWorkers): ModelSelection | null 
     ? (lineup.workers[0] ?? null)
     : null;
 
-/** Splits the units evenly, or mostly to one of the working models. */
-export function withFanOutSplit(lineup: FanOutLineup, mostly: ModelSelection | null): FanOutLineup {
+/** The Mostly preset moves its model first. Custom weights stay in working order. */
+export function withFanOutSplit(
+  lineup: FanOutLineup,
+  mostly: ModelSelection | null,
+  weights?: readonly number[],
+): FanOutLineup {
   const working = workingFanOutModels(lineup);
   const first =
     mostly === null || working.length < 2
@@ -103,6 +116,9 @@ export function withFanOutSplit(lineup: FanOutLineup, mostly: ModelSelection | n
     sharing: {
       count: Math.max(working.length, 1),
       split: first === undefined ? "even" : "mostly_first",
+      ...(first === undefined && weights?.length === working.length && working.length > 1
+        ? { weights }
+        : {}),
     },
   };
 }
@@ -118,12 +134,14 @@ export function dealFanOutWorker(
 ): ModelSelection | null {
   const mostly = mostlyFanOutModel(lineup);
   const able = workingFanOutModels(lineup)
-    .filter(usable)
-    .map((selection) => ({
+    .map((selection, index) => ({
       selection,
-      weight: mostly !== null && sameFanOutModel(selection, mostly) ? 2 : 1,
+      weight:
+        lineup.sharing?.weights?.[index] ??
+        (mostly !== null && sameFanOutModel(selection, mostly) ? 2 : 1),
       count: dealt.filter((other) => sameFanOutModel(other, selection)).length,
-    }));
+    }))
+    .filter(({ selection }) => usable(selection));
   const weights = able.reduce((sum, { weight }) => sum + weight, 0);
   const next = able.reduce((sum, { count }) => sum + count, 1);
   // Whole numbers, so equal shares tie exactly and the lineup's own order decides.
@@ -139,6 +157,7 @@ export const fanOutModelSet = (lineup: FanOutLineup): FanOutModelSet => ({
   sharing: {
     count: Math.max(workingFanOutModels(lineup).length, 1),
     split: mostlyFanOutModel(lineup) === null ? "even" : "mostly_first",
+    ...(lineup.sharing?.weights ? { weights: lineup.sharing.weights } : {}),
   },
   crossCheck: lineup.crossCheck.models,
   finalReview: lineup.finalReview.models,
@@ -296,6 +315,8 @@ function describeWorkers(lineup: FanOutLineup): string {
   const working = workingFanOutModels(lineup);
   const names = working.map((selection) => selection.model).join(", ") || "none";
   const mostly = mostlyFanOutModel(lineup);
+  if (lineup.sharing?.weights)
+    return `Workers, sharing units ${lineup.sharing.weights.join(":")} in order: ${names}.`;
   if (working.length < 2) return `Worker: ${names}.`;
   return mostly === null
     ? `Workers, sharing the units evenly: ${names}.`

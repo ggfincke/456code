@@ -492,8 +492,9 @@ export function withSplit(
   initial: FanOutRun,
   mostly: ModelSelection | null,
   source: FanOutSource,
+  weights?: readonly number[],
 ): FanOutRun {
-  const run = { ...initial, lineup: withFanOutSplit(initial.lineup, mostly) };
+  const run = { ...initial, lineup: withFanOutSplit(initial.lineup, mostly, weights) };
   const waiting = workUnits(run).filter((unit) => unit.status === "waiting");
   const moves = waiting.filter((unit) => !unit.pinned && unit.handoffs.length === 0);
   const dealt = waiting.filter((unit) => !moves.includes(unit));

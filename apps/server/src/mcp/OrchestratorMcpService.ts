@@ -1,3 +1,7 @@
+import type { FanOutLineup } from "@456code/contracts/fanOut";
+import { fanOutMessage, takeFanOutCommand } from "@456code/shared/composerContextReferences";
+import { fanOutLineupProblem, sameFanOutModel, workingFanOutModels } from "@456code/shared/fanOut";
+import * as Equal from "effect/Equal";
 import { graphemePrefix } from "@456code/shared/graphemes";
 
 import {
@@ -12,6 +16,7 @@ import {
 import { ProviderDriverKind } from "@456code/contracts/providerInstance";
 import {
   idleCompactionOf,
+  isDelegatedAppThread,
   type OrchestrationV2ForceStopThreadResult,
   type OrchestrationV2Run,
   type OrchestrationV2Subagent,
@@ -2961,6 +2966,65 @@ const make = Effect.gen(function* () {
     return task;
   });
 
+  const messageForSend = Effect.fn("OrchestratorMcpService.messageForSend")(function* (
+    input: OrchestratorMcpThreadSendInput,
+    messageId: MessageId,
+  ) {
+    const { depth, fanOut } = input;
+    const context = depth
+      ? { version: 1 as const, records: [], depth: { policy: depth } }
+      : undefined;
+    if (!fanOut) return { text: input.message, ...(context ? { context } : {}) };
+    const { fanOutLineup: base } = yield* serverSettings.getSettings.pipe(
+      Effect.mapError(() => failure("orchestration_error", "Unable to read server settings.")),
+    );
+    const workers = fanOut.workers ?? base.workers;
+    const count = fanOut.workers?.length ?? workingFanOutModels(base).length;
+    if (
+      workers.some((worker, index) =>
+        workers.slice(0, index).some((other) => sameFanOutModel(worker, other)),
+      )
+    ) {
+      return yield* failure(
+        "invalid_request",
+        "List each worker once. Use weights to split the work.",
+      );
+    }
+    const { weights, crossCheck } = fanOut;
+    if (weights && weights.length !== count) {
+      return yield* failure(
+        "invalid_request",
+        "Supply one weight per working model, in worker order.",
+      );
+    }
+    const lineup: FanOutLineup = {
+      ...base,
+      workers,
+      aggression: fanOut.aggression ?? base.aggression,
+      ...(fanOut.workers || weights
+        ? { sharing: { count, split: "even", ...(weights ? { weights } : {}) } }
+        : {}),
+      crossCheck:
+        crossCheck === undefined
+          ? base.crossCheck
+          : {
+              ...base.crossCheck,
+              enabled: crossCheck !== "off",
+              ...(crossCheck === "off" ? {} : { mode: crossCheck }),
+            },
+      finalReview: { ...base.finalReview, enabled: fanOut.finalReview ?? base.finalReview.enabled },
+    };
+    const missing = fanOutLineupProblem(lineup);
+    if (missing)
+      return yield* failure("invalid_request", `Choose a model for ${missing} before sending.`);
+    return fanOutMessage({
+      note: takeFanOutCommand(input.message) ?? input.message,
+      lineup,
+      requestId: messageId,
+      context,
+    });
+  });
+
   return OrchestratorMcpService.of({
     scheduleTask: Effect.fn("OrchestratorMcpService.scheduleTask")(function* (scope, input) {
       const { parent, limits } = yield* loadCaller(scope, ["runs"]);
@@ -4571,6 +4635,13 @@ const make = Effect.gen(function* () {
         requestKey: key,
         operation: "thread-send",
       });
+      if ((input.fanOut || input.depth) && isDelegatedAppThread(target.thread)) {
+        return yield* failure(
+          "invalid_request",
+          "Send Fan-out and Depth to the lead thread, not a delegated child.",
+        );
+      }
+      const message = yield* messageForSend(input, messageId);
       const result = yield* threadManagement
         .sendToThread({
           projectId: target.thread.projectId,
@@ -4586,7 +4657,7 @@ const make = Effect.gen(function* () {
             ? { linkedSender: scope.client.senderThread }
             : {}),
           messageId,
-          text: input.message,
+          ...message,
           attachments: [],
           mode,
           ...(input.freshContext ? { freshContext: true } : {}),
@@ -4616,7 +4687,8 @@ const make = Effect.gen(function* () {
       if (
         result.dispatch.replayed === true &&
         sent?.type === "message.updated" &&
-        sent.payload.text !== input.message
+        (sent.payload.text !== message.text ||
+          !Equal.equals(sent.payload.context ?? null, message.context ?? null))
       ) {
         return yield* failure(
           "invalid_request",

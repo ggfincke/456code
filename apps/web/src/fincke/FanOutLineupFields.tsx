@@ -76,6 +76,7 @@ export function FanOutLineupFields({
   environmentId,
   projectId = null,
   sharing,
+  canWeight,
   crossCheckModes,
   showReviewSplit = true,
   ranked,
@@ -88,6 +89,8 @@ export function FanOutLineupFields({
   projectId?: ProjectId | null;
   /** Workers can share the units. Without it only the first runs, and the rest are backups. */
   sharing: boolean;
+  /** Each worker can have its own share, not only the even and mostly presets. */
+  canWeight: boolean;
   /** The server picks which units to cross-check. Without it the check is only on or off. */
   crossCheckModes: boolean;
   showReviewSplit?: boolean;
@@ -262,9 +265,11 @@ export function FanOutLineupFields({
             <T context="how models share the units">Split</T>
             <FanOutSplitControl
               models={working}
+              canWeight={canWeight}
+              weights={lineup.sharing?.weights}
               nameOf={(selection) => catalog.describe(selection).shortName}
               mostly={mostlyFanOutModel(lineup)}
-              onChange={(mostly) => onChange(withFanOutSplit(lineup, mostly))}
+              onChange={(mostly, weights) => onChange(withFanOutSplit(lineup, mostly, weights))}
             />
           </div>
         ) : null}

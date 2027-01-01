@@ -1,11 +1,14 @@
 // apps/web/src/fincke/FanOutSplitControl.tsx
-// picks how the working models share the units: evenly, or mostly to one of them
+// picks how the working models share the units
+import { fanOutWeightRows } from "@456code/client-runtime/fan-out";
 import type { ModelSelection } from "@456code/contracts/modelSelection";
 import { sameFanOutModel } from "@456code/shared/fanOut";
 import { T, useGT } from "gt-react";
 
+import { Button } from "../components/ui/button";
 import { Toggle, ToggleGroup } from "../components/ui/toggle-group";
 
+const CUSTOM = "custom";
 const EVEN = "even";
 const splitKey = ({ instanceId, model }: ModelSelection) => JSON.stringify([instanceId, model]);
 
@@ -14,15 +17,18 @@ export function FanOutSplitControl({
   nameOf,
   mostly,
   busy = false,
+  canWeight,
+  weights,
   onChange,
 }: {
   /** The working models. */
   models: ReadonlyArray<ModelSelection>;
   nameOf: (selection: ModelSelection) => string;
-  /** Null for an even split. */
+  readonly canWeight: boolean;
+  readonly weights: readonly number[] | undefined;
   mostly: ModelSelection | null;
   busy?: boolean;
-  onChange: (mostly: ModelSelection | null) => void;
+  onChange: (mostly: ModelSelection | null, weights?: readonly number[]) => void;
 }) {
   const gt = useGT();
   // "mostly" moves a model to the front of the lineup, which must not move its button too
@@ -30,25 +36,78 @@ export function FanOutSplitControl({
     .map((selection) => ({ selection, key: splitKey(selection), name: nameOf(selection) }))
     .toSorted((a, b) => a.name.localeCompare(b.name) || a.key.localeCompare(b.key));
   return (
-    <ToggleGroup
-      aria-label={gt({ context: "how models share the units" })`Split`}
-      className="max-w-full flex-wrap"
-      value={[mostly === null ? EVEN : splitKey(mostly)]}
-      onValueChange={([value]) => {
-        // pressing the current split again reports no value, which keeps it selected
-        if (value === undefined) return;
-        const next = choices.find(({ key }) => key === value)?.selection ?? null;
-        if (next === null || mostly === null || !sameFanOutModel(next, mostly)) onChange(next);
-      }}
-    >
-      <Toggle value={EVEN} aria-disabled={busy}>
-        <T context="how models share the units">Even</T>
-      </Toggle>
-      {choices.map(({ key, name }) => (
-        <Toggle key={key} value={key} aria-disabled={busy}>
-          {gt`Mostly ${{ model: name }}`}
+    <>
+      <ToggleGroup
+        aria-label={gt({ context: "how models share the units" })`Split`}
+        className="max-w-full flex-wrap"
+        value={[weights ? CUSTOM : mostly === null ? EVEN : splitKey(mostly)]}
+        onValueChange={([value]) => {
+          // pressing the current split again reports no value, which keeps it selected
+          if (busy || value === undefined) return;
+          if (value === CUSTOM) {
+            onChange(
+              null,
+              models.map((model) => (mostly && sameFanOutModel(model, mostly) ? 2 : 1)),
+            );
+            return;
+          }
+          const next = choices.find(({ key }) => key === value)?.selection ?? null;
+          if (next === null || mostly === null || !sameFanOutModel(next, mostly)) onChange(next);
+        }}
+      >
+        <Toggle value={EVEN} aria-disabled={busy}>
+          <T context="how models share the units">Even</T>
         </Toggle>
-      ))}
-    </ToggleGroup>
+        {choices.map(({ key, name }) => (
+          <Toggle key={key} value={key} aria-disabled={busy}>
+            {gt`Mostly ${{ model: name }}`}
+          </Toggle>
+        ))}
+        {canWeight && (
+          <Toggle value={CUSTOM} aria-disabled={busy}>
+            <T context="how models share the units">Custom</T>
+          </Toggle>
+        )}
+      </ToggleGroup>
+      {weights && (
+        <div className="w-full basis-full">
+          {fanOutWeightRows(weights).map(({ weight, percent, decrease, increase }, index) => {
+            const selection = models[index];
+            if (!selection) return null;
+            const model = nameOf(selection);
+            return (
+              <div
+                className="flex items-center gap-2 text-xs tabular-nums"
+                key={splitKey(selection)}
+              >
+                <span className="flex-1 truncate">{model}</span>
+                <span className="text-muted-foreground">{percent}%</span>
+                <Button
+                  type="button"
+                  variant="ghost-muted"
+                  size="icon-xs"
+                  disabled={busy || !decrease}
+                  aria-label={gt`Decrease share for ${{ model }}`}
+                  onClick={() => decrease && onChange(null, decrease)}
+                >
+                  −
+                </Button>
+                <span className="min-w-5 text-center">{weight}</span>
+                <Button
+                  type="button"
+                  variant="ghost-muted"
+                  size="icon-xs"
+                  disabled={busy || !increase}
+                  aria-label={gt`Increase share for ${{ model }}`}
+                  onClick={() => increase && onChange(null, increase)}
+                >
+                  +
+                </Button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </>
   );
 }

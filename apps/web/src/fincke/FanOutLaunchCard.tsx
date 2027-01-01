@@ -72,7 +72,13 @@ import { keepFocus, keepFocusAfterDialog } from "./fanOutCardFocus";
 import { useFanOutReadinessSource } from "./fanOutLineupCatalog";
 import { describeFanOutModel } from "./fanOutModel";
 import { FanOutSplitControl } from "./FanOutSplitControl";
-import { useFanOutSharing, useFanOutThread, useFanOutUpdate, useWorkDepth } from "./fanOutState";
+import {
+  useFanOutWeights,
+  useFanOutSharing,
+  useFanOutThread,
+  useFanOutUpdate,
+  useWorkDepth,
+} from "./fanOutState";
 
 const FOLDED_UNITS = 12;
 
@@ -272,6 +278,7 @@ const FanOutRunCard = memo(function FanOutRunCard(props: FanOutRunCardProps) {
   const composerRef = useComposerHandleContext();
   const { allowed, update } = useFanOutUpdate(environmentId, threadId);
   const sharing = useFanOutSharing(environmentId);
+  const canWeight = useFanOutWeights(environmentId);
   const workDepth = useWorkDepth(environmentId);
   const providers = useAtomValue(providersIgnoringCheckedAtAtom(environmentId));
   const settings = useEnvironmentSettings(environmentId);
@@ -463,10 +470,14 @@ const FanOutRunCard = memo(function FanOutRunCard(props: FanOutRunCardProps) {
           <span>{gt`Split for the ${{ count: splittable }} still waiting`}</span>
           <FanOutSplitControl
             models={splitModels}
+            canWeight={canWeight && splitModels.length === run.lineup.sharing?.count}
+            weights={run.lineup.sharing?.weights}
             nameOf={nameOf}
             mostly={mostlyFanOutModel(run.lineup)}
             busy={busy}
-            onChange={(mostly) => void act({ type: "set-split", mostly })}
+            onChange={(mostly, weights) =>
+              void act({ type: "set-split", mostly, ...(weights ? { weights } : {}) })
+            }
           />
         </div>
       ) : null}

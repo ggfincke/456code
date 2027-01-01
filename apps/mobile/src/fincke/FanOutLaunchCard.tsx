@@ -384,10 +384,17 @@ function FanOutRunContent(props: FanOutRunCardProps & { readonly run: FanOutRunV
             compact
             label={gt`Split for the ${{ count: splittable }} still waiting`}
             models={splitModels}
+            canWeight={
+              config?.environment.capabilities.fanOutWeights === true &&
+              splitModels.length === run.lineup.sharing?.count
+            }
+            weights={run.lineup.sharing?.weights}
             nameOf={nameOf}
             mostly={mostlyFanOutModel(run.lineup)}
             disabled={busy}
-            onChange={(mostly) => void act({ type: "set-split", mostly })}
+            onChange={(mostly, weights) =>
+              void act({ type: "set-split", mostly, ...(weights ? { weights } : {}) })
+            }
           />
         </View>
       ) : null}

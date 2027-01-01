@@ -102,11 +102,25 @@ export type FanOutCrossCheckStage = typeof FanOutCrossCheckStage.Type;
 export const FanOutSplit = Schema.Literals(["even", "mostly_first"]);
 export type FanOutSplit = typeof FanOutSplit.Type;
 
+export const FAN_OUT_WEIGHT_LIMIT = 100;
+export const FanOutWeights = Schema.Array(
+  PositiveInt.check(Schema.isLessThanOrEqualTo(FAN_OUT_WEIGHT_LIMIT)),
+).check(Schema.isMinLength(2), Schema.isMaxLength(FAN_OUT_RANKED_LIMIT));
+
 /** The first `count` workers share the units. The rest are backups, in order. */
 export const FanOutSharing = Schema.Struct({
   count: PositiveInt.check(Schema.isLessThanOrEqualTo(FAN_OUT_RANKED_LIMIT)),
   split: FanOutSplit,
-});
+  /** Relative shares in working order. Earlier readers fall back to the preset. */
+  weights: Schema.optionalKey(FanOutWeights),
+}).check(
+  Schema.makeFilter(
+    ({ count, split, weights }) =>
+      !weights ||
+      (split === "even" && weights.length === count) ||
+      "Supply one custom weight per working model instead of a Mostly split.",
+  ),
+);
 export type FanOutSharing = typeof FanOutSharing.Type;
 
 export const FanOutLineup = Schema.Struct({
@@ -311,7 +325,11 @@ export const FanOutAction = Schema.Union([
   /** Drops a lane that has not finished; `unitId` is the lane's own id. */
   Schema.Struct({ type: Schema.Literal("remove-lane"), unitId: TrimmedNonEmptyString }),
   /** Deals the units still waiting again. A null `mostly` splits them evenly. */
-  Schema.Struct({ type: Schema.Literal("set-split"), mostly: Schema.NullOr(ModelSelection) }),
+  Schema.Struct({
+    type: Schema.Literal("set-split"),
+    mostly: Schema.NullOr(ModelSelection),
+    weights: Schema.optionalKey(FanOutWeights),
+  }),
 ]);
 export type FanOutAction = typeof FanOutAction.Type;
 

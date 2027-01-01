@@ -54,7 +54,16 @@ import {
   ProviderOptionSelections,
   ProviderOptionSelectionValue,
 } from "./model.ts";
-import { FanOutRunStatus, FanOutUnitKind, FanOutUnitStatus } from "./fanOut.ts";
+import {
+  DepthPolicy,
+  FAN_OUT_RANKED_LIMIT,
+  FanOutAggression,
+  FanOutWeights,
+  FanOutCrossCheckMode,
+  FanOutRunStatus,
+  FanOutUnitKind,
+  FanOutUnitStatus,
+} from "./fanOut.ts";
 import { ModelSelection } from "./modelSelection.ts";
 import { ProviderDriverKind, ProviderInstanceId } from "./providerInstance.ts";
 
@@ -946,6 +955,28 @@ export const OrchestratorMcpThreadSendInput = Schema.Struct({
   environmentId: OrchestratorMcpEnvironmentTarget,
   threadId: ThreadId,
   message: OrchestratorMcpPrompt,
+  depth: Schema.optional(DepthPolicy).annotate({
+    description: "Investigation, testing and timing for this message and its job.",
+  }),
+  fanOut: Schema.optional(
+    Schema.Struct({
+      aggression: Schema.optional(FanOutAggression),
+      workers: Schema.optional(
+        Schema.Array(OrchestratorMcpModelSelection).check(
+          Schema.isMinLength(1),
+          Schema.isMaxLength(FAN_OUT_RANKED_LIMIT),
+        ),
+      ),
+      weights: Schema.optional(FanOutWeights).annotate({
+        description: "Relative shares in workers order, e.g. [3,1] for 75/25.",
+      }),
+      crossCheck: Schema.optional(Schema.Literals(["off", ...FanOutCrossCheckMode.literals])),
+      finalReview: Schema.optional(Schema.Boolean),
+    }),
+  ).annotate({
+    description:
+      "Start fan-out only when requested. Omitted fields use target settings. Listed workers share work evenly unless weighted.",
+  }),
   mode: Schema.optional(Schema.Literals(["auto", "queue", "steer", "restart"])),
   freshContext: Schema.optional(
     Schema.Boolean.annotate({

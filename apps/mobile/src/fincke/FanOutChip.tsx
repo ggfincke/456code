@@ -77,7 +77,9 @@ export function FanOutChip(props: {
   });
 
   const spoken = (view: FanOutModelView | null) => modelText(view, "efforts", gt`no model`, gt);
-  const spokenWorkers = workers.map(spoken).join(", ");
+  const spokenWorkers = [workers.map(spoken).join(", "), lineup.sharing?.weights?.join(":")]
+    .filter(Boolean)
+    .join(", ");
   const fits = (candidate: Detail) => (widths[candidate] ?? 0) <= available;
   const detail = available === 0 ? "efforts" : (DETAILS.find(fits) ?? "icons");
   const line = (shown: Detail) => (
@@ -85,6 +87,7 @@ export function FanOutChip(props: {
       aggression={aggression}
       workers={workers}
       leans={leans}
+      ratio={lineup.sharing?.weights?.join(":")}
       stages={stages}
       detail={shown}
     />
@@ -157,6 +160,7 @@ function ChipLine(props: {
   readonly aggression: string;
   readonly workers: ReadonlyArray<FanOutModelView | null>;
   readonly leans: boolean;
+  readonly ratio: string | undefined;
   readonly stages: ReadonlyArray<ChipStage>;
   readonly detail: Detail;
 }) {
@@ -197,7 +201,9 @@ function ChipLine(props: {
       <Text className="shrink text-sm text-foreground-muted" numberOfLines={1}>
         {props.aggression}
       </Text>
-      {props.leans && !counted ? (
+      {props.ratio ? (
+        <Text className="shrink-0 text-sm text-foreground">{props.ratio}</Text>
+      ) : props.leans && !counted ? (
         <Text className="shrink-0 text-sm text-foreground" numberOfLines={1}>
           {gt({ context: "this model gets most of the units" })`mostly`}
         </Text>

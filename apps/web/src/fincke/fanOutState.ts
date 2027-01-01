@@ -69,6 +69,12 @@ const supportsWorkDepth = (config: ServerConfig | null) =>
 export const useWorkDepth = (environmentId: EnvironmentId): boolean =>
   useAtomValue(serverEnvironment.configValueAtom(environmentId), supportsWorkDepth);
 
+const supportsWeights = (config: ServerConfig | null) =>
+  config?.environment.capabilities.fanOutWeights === true;
+
+export const useFanOutWeights = (environmentId: EnvironmentId): boolean =>
+  useAtomValue(serverEnvironment.configValueAtom(environmentId), supportsWeights);
+
 type WorkJobState = WorkJobView | null | undefined;
 type FanOutThreadAtom = ReturnType<typeof fanOutEnvironment.thread>;
 
