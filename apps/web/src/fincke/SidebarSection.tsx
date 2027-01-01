@@ -4,23 +4,26 @@ import { ChevronRightIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { cn } from "../lib/utils";
+import { NeedsYouCount } from "./NeedsYouCount";
 
-export function SidebarSectionCount(props: {
-  /** For threads that wait on the user, which have to show on a folded section too. */
-  attention?: boolean;
-  children: ReactNode;
-}) {
+const COUNT_CLASS =
+  "shrink-0 rounded-full px-1.5 font-mono text-3xs leading-4 font-medium tabular-nums";
+
+export function SidebarSectionCount(props: { children: ReactNode }) {
   return (
-    <span
-      className={cn(
-        "shrink-0 rounded-full px-1.5 font-mono text-3xs leading-4 font-medium tabular-nums",
-        props.attention
-          ? "bg-(--fincke-yellow,var(--warning)) text-black"
-          : "bg-sidebar-foreground/10 text-sidebar-foreground",
-      )}
-    >
+    <span className={cn(COUNT_CLASS, "bg-sidebar-foreground/10 text-sidebar-foreground")}>
       {props.children}
     </span>
+  );
+}
+
+/** For threads that wait on the user, which have to show on a folded section too. */
+export function SidebarSectionAttentionCount(props: { count: number }) {
+  return (
+    <NeedsYouCount
+      className={cn(COUNT_CLASS, "bg-(--fincke-yellow,var(--warning)) text-black")}
+      count={props.count}
+    />
   );
 }
 

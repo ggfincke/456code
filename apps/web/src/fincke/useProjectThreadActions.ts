@@ -1,14 +1,8 @@
 // apps/web/src/fincke/useProjectThreadActions.ts
 // everything a projects sidebar thread row can do, held once so a rename survives a move
 import { AuthOrchestrationOperateScope } from "@456code/contracts/auth";
-import type { ThreadId } from "@456code/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@456code/contracts/environment";
-import {
-  parseScopedThreadKey,
-  scopedProjectKey,
-  scopedThreadKey,
-  scopeProjectRef,
-} from "@456code/client-runtime/environment";
+import { parseScopedThreadKey, scopedThreadKey } from "@456code/client-runtime/environment";
 import { threadRuntimeCanArchive } from "@456code/client-runtime/state/models";
 import {
   isAtomCommandInterrupted,
@@ -16,7 +10,6 @@ import {
   squashAtomCommandFailure,
 } from "@456code/client-runtime/state/runtime";
 import { useRouter } from "@tanstack/react-router";
-import { mSource } from "gt-react";
 import { type MouseEvent as ReactMouseEvent, type SetStateAction, useRef } from "react";
 import { createStore } from "zustand";
 
@@ -31,11 +24,10 @@ import { useSidebar } from "../components/ui/sidebar";
 import { stackedThreadToast, toastManager } from "../components/ui/toast";
 import { useComposerHandleContext } from "../composerHandleContext";
 import { useCopyToClipboard } from "../hooks/useCopyToClipboard";
-import type { useNewThreadHandler } from "../hooks/useHandleNewThread";
 import { useClientSettings } from "../hooks/useSettings";
 import { useStableCallback } from "../hooks/useStableCallback";
+import { useReadThreadActionMenu } from "../hooks/useThreadActionMenu";
 import { useThreadActions } from "../hooks/useThreadActions";
-import { effectiveSnoozed } from "@456code/client-runtime/state/thread-settled";
 import { useRestoreParkedThread } from "./sidebar-parked-threads";
 import { useOpenPrLink } from "../lib/openPullRequestLink";
 import { refocusThreadFromSidebar } from "../lib/terminalFocus";
@@ -47,8 +39,6 @@ import { readThreadShell } from "../state/entities";
 import { readEnvironmentScope } from "../state/session";
 import { threadEnvironment } from "../state/threads";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
-import { popOutThread } from "../threadPopoutActions";
-import { closeThreadPopout, isThreadPoppedOut, threadPopoutsSupported } from "../threadPopoutStore";
 import { buildThreadRouteParams } from "../threadRoutes";
 import {
   getThreadKeysToDeselectAfterDelete,
@@ -127,20 +117,15 @@ export function useProjectThreadActions(input: {
   readonly pageOpen: boolean;
   /** Every row on screen in order, for shift-click. */
   readonly drawnThreadKeys: readonly string[];
-  /** Real projects by scoped project key, each w/ the sidebar project it is grouped in. */
-  readonly memberProjectByKey: ReadonlyMap<string, SidebarMemberProject>;
-  readonly handleNewThread: ReturnType<typeof useNewThreadHandler>;
 }): ProjectThreadActions {
-  const { rowState, routeThreadKey, drawnThreadKeys, memberProjectByKey, handleNewThread } = input;
+  const { rowState, routeThreadKey, drawnThreadKeys } = input;
   const openThreadKey =
     input.openThreadKey !== null && drawnThreadKeys.includes(input.openThreadKey)
       ? input.openThreadKey
       : null;
   const { archiveThread, deleteThread, markThreadUnread } = useThreadActions();
   const restoreParkedThread = useRestoreParkedThread();
-  const threadPopoutWindowsEnabled = useClientSettings<boolean>(
-    (settings) => settings.threadPopoutWindowsEnabled,
-  );
+  const readThreadMenu = useReadThreadActionMenu();
   const appSettingsConfirmThreadDelete = useClientSettings<boolean>(
     (settings) => settings.confirmThreadDelete,
   );
@@ -159,27 +144,6 @@ export function useProjectThreadActions(input: {
   const clearSelection = useThreadSelectionStore((state) => state.clearSelection);
   const removeFromSelection = useThreadSelectionStore((state) => state.removeFromSelection);
   const setSelectionAnchor = useThreadSelectionStore((state) => state.setAnchor);
-  const { copyToClipboard: copyThreadIdToClipboard } = useCopyToClipboard<{
-    threadId: ThreadId;
-  }>({
-    onCopy: (ctx) => {
-      toastManager.add({
-        type: "success",
-        title: "Thread ID copied",
-        description: ctx.threadId,
-      });
-    },
-    onError: (error) => {
-      toastManager.add(
-        stackedThreadToast({
-          type: "error",
-          title: "Failed to copy thread ID",
-          description: error instanceof Error ? error.message : "An error occurred.",
-        }),
-      );
-    },
-  });
-  const copyPath = useCopyPath();
   const openPrLink = useOpenPrLink();
   const composerRef = useComposerHandleContext();
   const renamingCommittedRef = useRef(false);
@@ -320,6 +284,7 @@ export function useProjectThreadActions(input: {
       if (appSettingsConfirmThreadArchive) {
         const confirmed = await api.dialogs.confirm(
           `Archive ${count} thread${count === 1 ? "" : "s"}?`,
+          { confirmLabel: "Archive" },
         );
         if (!confirmed) return;
       }
@@ -372,7 +337,7 @@ export function useProjectThreadActions(input: {
           `Delete ${count} thread${count === 1 ? "" : "s"}?`,
           "This permanently clears conversation history for these threads.",
         ].join("\n"),
-        { variant: "destructive" },
+        { variant: "destructive", confirmLabel: "Delete" },
       );
       if (!confirmed) return;
     }
@@ -476,164 +441,37 @@ export function useProjectThreadActions(input: {
   ) => {
     const api = readLocalApi();
     if (!api) return;
-    const threadKey = scopedThreadKey(threadRef);
     const thread = readThreadShell(threadRef);
-    if (!thread) return;
-    const owner = memberProjectByKey.get(
-      scopedProjectKey(scopeProjectRef(thread.environmentId, thread.projectId)),
+    const menu = readThreadMenu(threadRef, {
+      projectCwd: null,
+      onStartRename: () => {
+        if (thread) startThreadRename(scopedThreadKey(threadRef), thread.title);
+      },
+      listRow: true,
+    });
+    if (!thread || !menu) return;
+    const clicked = await settlePromise(() =>
+      api.contextMenu.show(menu.items, position, undefined, { minWidth: 176 }),
     );
-    const threadWorkspacePath = thread.worktreePath ?? owner?.member.workspaceRoot ?? null;
-    const canOperateThread = readEnvironmentScope(
-      thread.environmentId,
-      AuthOrchestrationOperateScope,
-    );
-    const wasPoppedOut = isThreadPoppedOut(threadRef);
-    const archived = thread.settledOverride === "settled";
-    const snoozed = effectiveSnoozed(thread, { now: new Date().toISOString() });
-    const clicked = await api.contextMenu.show(
-      [
-        // w/ the Labs switch off, an open window still offers its way back
-        ...(threadPopoutsSupported && (threadPopoutWindowsEnabled || wasPoppedOut)
-          ? [
-              {
-                id: "popout",
-                label: wasPoppedOut ? "Return to main window" : "Pop out into window",
-              },
-            ]
-          : []),
-        ...(thread.branch
-          ? [{ id: "new-thread-on-branch", label: `New thread on ${thread.branch}` }]
-          : []),
-        { id: "rename", label: "Rename thread", disabled: !canOperateThread },
-        { id: "mark-unread", label: "Mark unread" },
-        { id: "copy-path", label: "Copy Path" },
-        { id: "copy-thread-id", label: "Copy Thread ID" },
-        { id: "project-settings", label: "Project settings", disabled: owner === undefined },
-        ...(snoozed ? [{ id: "wake", label: "Wake thread", disabled: !canOperateThread }] : []),
-        archived
-          ? { id: "unarchive", label: "Unarchive thread", disabled: !canOperateThread }
-          : {
-              id: "archive",
-              label: "Archive thread",
-              icon: "archive",
-              disabled: !canOperateThread || !threadRuntimeCanArchive(thread.runtime),
-            },
-        {
-          id: "delete",
-          label: "Delete",
-          destructive: true,
-          icon: "trash",
-          disabled: !canOperateThread,
-        },
-      ],
-      position,
-    );
-
-    if (clicked === "popout") {
-      if (wasPoppedOut) closeThreadPopout(threadRef);
-      else popOutThread(threadRef, mSource);
+    if (clicked._tag === "Failure" || clicked.value === null) return;
+    // these follow the row's own archive button: its setting, undo & place in the list
+    if (clicked.value === "unsnooze" || clicked.value === "unsettle") {
+      if (!checkTaskPermission(threadRef.environmentId)) return;
+      await restoreParkedThread(threadRef, clicked.value === "unsnooze" ? "snoozed" : "archived");
       return;
     }
-    if (clicked === "project-settings") {
-      if (!owner) return;
-      if (isMobile) setOpenMobile(false);
-      void router.navigate({
-        to: "/projects/$projectKey",
-        params: { projectKey: owner.project.projectKey },
-      });
-      return;
-    }
-
-    if (clicked === "new-thread-on-branch") {
-      const result = await settlePromise(() =>
-        handleNewThread(scopeProjectRef(thread.environmentId, thread.projectId), {
-          branch: thread.branch,
-          worktreePath: thread.worktreePath,
-          envMode: thread.worktreePath ? "worktree" : "local",
-          startFromOrigin: false,
-        }),
-      );
-      if (result._tag === "Failure") {
-        const error = squashAtomCommandFailure(result);
-        toastManager.add(
-          stackedThreadToast({
-            type: "error",
-            title: "Could not create thread",
-            description: error instanceof Error ? error.message : "An error occurred.",
-          }),
-        );
-      }
-      return;
-    }
-
-    if (clicked === "rename") {
-      startThreadRename(threadKey, thread.title);
-      return;
-    }
-
-    if (clicked === "mark-unread") {
-      markThreadUnread(threadRef);
-      return;
-    }
-    if (clicked === "copy-path") {
-      if (!threadWorkspacePath) {
-        toastManager.add(
-          stackedThreadToast({
-            type: "error",
-            title: "Path unavailable",
-            description: "This thread does not have a workspace path to copy.",
-          }),
-        );
-        return;
-      }
-      copyPath(threadWorkspacePath);
-      return;
-    }
-    if (clicked === "copy-thread-id") {
-      copyThreadIdToClipboard(thread.id, { threadId: thread.id });
-      return;
-    }
-    if (clicked === "wake" || clicked === "unarchive") {
-      if (checkTaskPermission(threadRef.environmentId)) {
-        await restoreParkedThread(threadRef, clicked === "wake" ? "snoozed" : "archived");
-      }
-      return;
-    }
-    if (clicked === "archive") {
+    if (clicked.value === "settle") {
       if (!checkTaskPermission(threadRef.environmentId)) return;
       if (appSettingsConfirmThreadArchive) {
-        const confirmed = await api.dialogs.confirm(`Archive thread "${thread.title}"?`);
+        const confirmed = await api.dialogs.confirm(`Archive thread "${thread.title}"?`, {
+          confirmLabel: "Archive",
+        });
         if (!confirmed) return;
       }
       await attemptArchiveThread(threadRef);
       return;
     }
-    if (clicked !== "delete") return;
-    if (!checkTaskPermission(threadRef.environmentId)) return;
-    if (appSettingsConfirmThreadDelete) {
-      const confirmed = await api.dialogs.confirm(
-        [
-          `Delete thread "${thread.title}"?`,
-          "This permanently clears conversation history for this thread.",
-        ].join("\n"),
-        { variant: "destructive" },
-      );
-      if (!confirmed) {
-        return;
-      }
-    }
-    if (!checkTaskPermission(threadRef.environmentId)) return;
-    const result = await deleteThread(threadRef);
-    if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-      const error = squashAtomCommandFailure(result);
-      toastManager.add(
-        stackedThreadToast({
-          type: "error",
-          title: "Failed to delete thread",
-          description: error instanceof Error ? error.message : "An error occurred.",
-        }),
-      );
-    }
+    await menu.run(clicked.value);
   };
 
   // each is a constant, so the compiler caches the object & every row's props with it

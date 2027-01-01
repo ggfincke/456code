@@ -78,15 +78,28 @@ export function restorePullRequestListPosition(
   position: PullRequestListPosition,
   openKey: string | null,
 ): () => void {
-  if (placeList(scroller, position, openKey)) return () => {};
   const stopping = new AbortController();
   const stop = () => stopping.abort();
-  const observer = new MutationObserver(() => {
-    if (placeList(scroller, position, openKey)) stop();
-  });
+  let frame = 0;
+  // Rows off screen only have an estimated height, so placing one brings others to their real
+  // height and moves it. Place again until a frame changes nothing.
+  const settle = () => {
+    const before = scroller.scrollTop;
+    placeList(scroller, position, openKey);
+    if (Math.abs(scroller.scrollTop - before) < 1) stop();
+    else frame = requestAnimationFrame(settle);
+  };
+  const place = () => {
+    if (!placeList(scroller, position, openKey)) return false;
+    observer.disconnect();
+    frame = requestAnimationFrame(settle);
+    return true;
+  };
+  const observer = new MutationObserver(place);
   const timer = setTimeout(stop, RESTORE_WINDOW_MS);
   stopping.signal.addEventListener("abort", () => {
     observer.disconnect();
+    cancelAnimationFrame(frame);
     clearTimeout(timer);
   });
   for (const type of ["wheel", "pointerdown", "touchstart", "keydown"]) {
@@ -96,6 +109,6 @@ export function restorePullRequestListPosition(
       signal: stopping.signal,
     });
   }
-  observer.observe(scroller, { childList: true, subtree: true });
+  if (!place()) observer.observe(scroller, { childList: true, subtree: true });
   return stop;
 }

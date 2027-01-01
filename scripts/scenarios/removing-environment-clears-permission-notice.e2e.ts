@@ -35,7 +35,7 @@ test(
       const actions = screen.getByRole("button", "More actions for Scenario");
       await actions.press("Enter");
       await screen.getByRole("menuitem", "Remove from this device…").press("Enter");
-      await screen.getByRole("button", "Confirm").press("Enter");
+      await screen.getByRole("button", "Remove", { exact: true }).press("Enter");
       await actions.waitFor({ state: "hidden" });
 
       await app.screenshot("after-removing-connection");

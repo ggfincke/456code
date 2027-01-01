@@ -411,6 +411,7 @@ export function useSettingsRestore(onRestored?: () => void) {
 Only the preferences listed below will reset on this device. Settings on your hosts and other devices will stay the same.`,
       {
         variant: "destructive",
+        confirmLabel: gt`Restore`,
         details: (
           <ul className="list-disc ps-5 text-sm">
             {changedSettingLabels.map((label) => (

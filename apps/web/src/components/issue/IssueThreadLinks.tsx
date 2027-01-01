@@ -261,7 +261,7 @@ function HostThreadLinks({
       remove &&
       !(await requestConfirmDialog(
         gt`Unlink ${{ issue: issue.displayKey }} from “${{ thread: removeFrom }}” on ${{ host }}?`,
-        { variant: "destructive" },
+        { variant: "destructive", confirmLabel: gt`Unlink` },
         view,
       ))
     ) {

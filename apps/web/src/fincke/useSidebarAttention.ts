@@ -1,5 +1,6 @@
 // apps/web/src/fincke/useSidebarAttention.ts
 // which threads both sidebar views lift into Needs you & Working, & the number on Needs you
+import { toServerClock } from "@456code/client-runtime/clock";
 import type { EnvironmentThreadShell } from "@456code/client-runtime/state/models";
 import { scopedThreadKey, scopeThreadRef } from "@456code/client-runtime/environment";
 import { effectiveSnoozed, threadWokeAt } from "@456code/client-runtime/state/thread-settled";
@@ -381,6 +382,26 @@ export function useNeedsYouThreads(): readonly EnvironmentThreadShell[] {
   const shown = useShownNeedsYouStore((state) => state.threads);
   const unshown = useUnshownNeedsYou(shown === null);
   return shown ?? unshown;
+}
+
+// a thread that began to wait this recently is news; anything older came w/ a load or a reconnect
+const ARRIVAL_WINDOW_MS = 15_000;
+const NO_KEYS: ReadonlySet<string> = new Set();
+
+const justChanged = (thread: EnvironmentThreadShell) =>
+  toServerClock(thread.environmentId, Date.now()) - Date.parse(thread.updatedAt) <
+  ARRIVAL_WINDOW_MS;
+
+/** Goes up each time another thread starts to need the user while the count is on screen. */
+export function useNeedsYouArrivals(): number {
+  const threads = useNeedsYouThreads();
+  const [seen, setSeen] = useState({ keys: NO_KEYS, arrivals: 0 });
+  const keys = new Set(threads.map(keyOf));
+  if (sameKeys(seen.keys, keys)) return seen.arrivals;
+  const arrived = threads.some((thread) => !seen.keys.has(keyOf(thread)) && justChanged(thread));
+  const next = { keys, arrivals: seen.arrivals + (arrived ? 1 : 0) };
+  setSeen(next);
+  return next.arrivals;
 }
 
 /** The number on Needs you, for the icon strip. Renders only when the number changes. */

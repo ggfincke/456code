@@ -313,7 +313,7 @@ const FanOutRunCard = memo(function FanOutRunCard(props: FanOutRunCardProps) {
     const confirmed = await settlePromise(() =>
       api.dialogs.confirm(
         [gt`Stop all units?`, gt`Units that have not finished are cancelled.`].join("\n"),
-        { variant: "destructive" },
+        { variant: "destructive", confirmLabel: gt`Stop all` },
       ),
     );
     if (confirmed._tag === "Failure" || !confirmed.value) return;

@@ -950,7 +950,7 @@ function ResourceTelemetryDiagnosticsBody({
       try {
         confirmed = await ensureLocalApi().dialogs.confirm(
           gt`Send SIGKILL to process ${{ pid: process.identity.pid }}? This cannot be handled by the process.`,
-          { variant: "destructive" },
+          { variant: "destructive", confirmLabel: gt`Send SIGKILL` },
         );
       } catch (error) {
         clearSignaling();

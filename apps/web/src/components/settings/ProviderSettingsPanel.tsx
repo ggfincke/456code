@@ -75,7 +75,7 @@ import * as Result from "effect/Result";
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import { InfoIcon, PlusIcon } from "lucide-react";
 import { type ComponentProps, useContext, useRef, useState, type ReactNode } from "react";
-import { getMessages, plural, T, useGT, useMessages, Var } from "gt-react";
+import { getMessages, msg, plural, T, useGT, useMessages, Var } from "gt-react";
 
 import {
   useEnvironmentSettings,
@@ -140,9 +140,13 @@ import {
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 async function confirmProviderInstanceRemoval(row: ProviderInstanceRowModel): Promise<boolean> {
-  const { question, consequence } = providerInstanceRemovalPrompt(row, await getMessages());
+  const messages = await getMessages();
+  const { question, consequence } = providerInstanceRemovalPrompt(row, messages);
   const confirmed = await settlePromise(() =>
-    ensureLocalApi().dialogs.confirm(`${question}\n${consequence}`, { variant: "destructive" }),
+    ensureLocalApi().dialogs.confirm(`${question}\n${consequence}`, {
+      variant: "destructive",
+      confirmLabel: messages(msg("Remove")),
+    }),
   );
   return confirmed._tag === "Success" && confirmed.value;
 }

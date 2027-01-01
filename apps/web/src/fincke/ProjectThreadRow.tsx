@@ -58,6 +58,7 @@ import {
   isThreadInterrupted,
   resolveSidebarRowReason,
   SidebarRowContextLine,
+  useVisitInView,
 } from "./sidebar-row-context";
 import type { SidebarParkedKind } from "./sidebar-parked-threads";
 import {
@@ -226,7 +227,10 @@ export const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThr
   // a parked row's action takes it back out instead
   const canArchive = canOperateThread && parked === null && threadRuntimeCanArchive(thread.runtime);
   const canRestore = canOperateThread && parked !== null && onRestore !== undefined;
-  const visitedThread = { ...thread, lastVisitedAt };
+  const visitedThread = {
+    ...thread,
+    lastVisitedAt: useVisitInView(isActive, thread.latestRun?.completedAt, lastVisitedAt),
+  };
   // only Needs you lists a woken thread nobody has opened yet, so its wake time has passed there
   const wokeAt =
     parentRowKey === "section:needs-you" && thread.snoozedUntil != null
@@ -749,7 +753,7 @@ export const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThr
                         "pointer-fine:group-hover/menu-sub-item:invisible pointer-fine:group-focus-within/menu-sub-item:invisible",
                 )}
               >
-                {isRemoteThread && !isDesktopLocalThread && !promoted && (
+                {isRemoteThread && !isDesktopLocalThread && (
                   <Tooltip>
                     <TooltipTrigger
                       render={
@@ -808,7 +812,6 @@ export const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThr
               reason={reason}
               reasonClassName={asksUser ? threadStatus?.colorClass : undefined}
               projectLabel={projectLabel}
-              hostLabel={hostLabel}
               environmentId={thread.environmentId}
             />
           </div>

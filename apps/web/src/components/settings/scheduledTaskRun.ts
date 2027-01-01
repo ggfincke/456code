@@ -9,6 +9,9 @@ export async function confirmScheduledTaskBypass(title: string, messages: M) {
     msg`Run "${{ title }}" without checking the gate script? Scheduled runs will still check it.`,
   );
   return (
-    (await requestConfirmDialog(message, { initialFocus: "cancel" })) ?? window.confirm(message)
+    (await requestConfirmDialog(message, {
+      initialFocus: "cancel",
+      confirmLabel: messages(msg("Run anyway")),
+    })) ?? window.confirm(message)
   );
 }

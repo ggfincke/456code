@@ -65,7 +65,7 @@ test(
       await moreActions.press("Enter");
       await screen.getByRole("menuitem", "Remove from this device…").press("Enter");
       await expect(toast).toBeVisible();
-      await screen.getByRole("button", "Confirm").press("Enter");
+      await screen.getByRole("button", "Remove", { exact: true }).press("Enter");
       try {
         await expect(toast).toBeHidden();
         // Both timers pause together; an older surviving toast rules out auto-dismissal.

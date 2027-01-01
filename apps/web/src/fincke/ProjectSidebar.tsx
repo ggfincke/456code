@@ -239,7 +239,11 @@ import {
   useSidebarParkedThreads,
 } from "./sidebar-parked-threads";
 import { createSidebarShiftGuards } from "./sidebar-shift-guards";
-import { SidebarSection, SidebarSectionCount } from "./SidebarSection";
+import {
+  SidebarSection,
+  SidebarSectionAttentionCount,
+  SidebarSectionCount,
+} from "./SidebarSection";
 import {
   createThreadRowState,
   type ProjectThreadActions,
@@ -444,10 +448,10 @@ function SidebarGroupHeader(props: {
           expanded={props.expanded}
           onToggle={props.onToggle}
           trailing={
-            props.count === undefined ? null : (
-              <SidebarSectionCount attention={props.attention ?? false}>
-                {props.count}
-              </SidebarSectionCount>
+            props.count === undefined ? null : props.attention ? (
+              <SidebarSectionAttentionCount count={props.count} />
+            ) : (
+              <SidebarSectionCount>{props.count}</SidebarSectionCount>
             )
           }
         />
@@ -865,7 +869,7 @@ const SidebarProjectItem = memo(function SidebarProjectItem(props: SidebarProjec
                         "This permanently clears any archived conversation history.",
                         "This removes only this project entry.",
                       ].join("\n"),
-                  { variant: "destructive" },
+                  { variant: "destructive", confirmLabel: "Remove" },
                 );
                 if (!confirmed) {
                   return;
@@ -913,7 +917,10 @@ const SidebarProjectItem = memo(function SidebarProjectItem(props: SidebarProjec
       "This permanently clears any archived conversation history.",
       "This removes only this project entry.",
     ].join("\n");
-    const confirmed = await api.dialogs.confirm(message, { variant: "destructive" });
+    const confirmed = await api.dialogs.confirm(message, {
+      variant: "destructive",
+      confirmLabel: "Remove",
+    });
     if (!confirmed) {
       return;
     }
@@ -2414,8 +2421,6 @@ export default function LegacySidebar({ routeReveal }: { routeReveal: SidebarRou
     openThreadKey,
     pageOpen: modalOpen,
     drawnThreadKeys,
-    memberProjectByKey,
-    handleNewThread,
   });
   const restoreParkedThread = useRestoreParkedThread();
   const threadRowContext: ThreadRowContextValue = {
@@ -2588,6 +2593,7 @@ export default function LegacySidebar({ routeReveal }: { routeReveal: SidebarRou
       try {
         confirmed = await ensureLocalApi().dialogs.confirm(
           getDesktopUpdateInstallConfirmationMessage(desktopUpdateState),
+          { confirmLabel: "Install and restart" },
         );
       } catch (error) {
         setDesktopUpdateActionPending(false);

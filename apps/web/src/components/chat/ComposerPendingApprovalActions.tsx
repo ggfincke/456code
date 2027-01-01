@@ -66,12 +66,17 @@ export const ComposerPendingApprovalActions = memo(function ComposerPendingAppro
   const { decline, approve, more } = groupApprovalOptions(options, canRemember, m);
   // Set before the first await, so a second event in the same frame can't send another answer.
   const sentRequestId = useRef<RuntimeRequestId | null>(null);
+  const [sent, setSent] = useState<{
+    readonly requestId: RuntimeRequestId;
+    readonly decision: ProviderApprovalDecision;
+  } | null>(null);
   const [answeredRequestId, setAnsweredRequestId] = useState<RuntimeRequestId | null>(null);
   const off = disabled || isResponding || !canRespond || answeredRequestId === requestId;
 
   const respond = async (decision: ProviderApprovalDecision, fromMenu: boolean) => {
     if (off || sentRequestId.current === requestId) return;
     sentRequestId.current = requestId;
+    setSent({ requestId, decision });
     const card = focusAfterAnswer?.current;
     if (card && (fromMenu || card.contains(card.ownerDocument.activeElement))) {
       card.focus({ preventScroll: true });
@@ -81,6 +86,7 @@ export const ComposerPendingApprovalActions = memo(function ComposerPendingAppro
       setAnsweredRequestId(requestId);
     } else if (sentRequestId.current === requestId) {
       sentRequestId.current = null;
+      setSent(null);
     }
   };
   const answerProps = (choice: ApprovalChoice, fromMenu: boolean) => ({
@@ -97,6 +103,9 @@ export const ComposerPendingApprovalActions = memo(function ComposerPendingAppro
       <Button
         key={choice.decision}
         {...answerProps(choice, false)}
+        data-answer={
+          sent?.requestId === requestId && sent.decision === choice.decision ? "sent" : ""
+        }
         onMouseDown={ignoreSecondPress}
         onKeyDown={ignoreHeldKey}
         size="sm-multiline"
@@ -132,7 +141,12 @@ export const ComposerPendingApprovalActions = memo(function ComposerPendingAppro
             disabled={off}
             onKeyDown={ignoreHeldKey}
             render={
-              <Button size="icon-sm" variant="outline" aria-label={gt`More approval options`} />
+              <Button
+                size="icon-sm"
+                variant="outline"
+                data-answer=""
+                aria-label={gt`More approval options`}
+              />
             }
           >
             <EllipsisIcon />

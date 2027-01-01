@@ -253,6 +253,11 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   --animate-step-in: step-in 180ms ease-out;
   --animate-step-ping: step-ping 520ms ease-out;
   --animate-check-draw: check-draw 200ms ease-out;
+  /* One-off swaps. `--pop-in-from` sets the starting scale; without it the swap only fades. */
+  --animate-pop-in: pop-in 160ms ease-out;
+  --animate-control-swap: pop-in 120ms ease-out;
+  --animate-summary-in: pop-in 120ms ease-out 200ms backwards;
+  --animate-count-pop: count-pop 160ms ease-out;
   --color-warning-foreground: var(--warning-foreground);
   --color-warning: var(--warning);
   --color-warning-surface: var(--warning-surface);
@@ -368,6 +373,17 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
     from {
       opacity: 0;
       translate: 0 4px;
+    }
+  }
+  @keyframes pop-in {
+    from {
+      opacity: 0;
+      scale: var(--pop-in-from, 1);
+    }
+  }
+  @keyframes count-pop {
+    from {
+      scale: 0.8;
     }
   }
   @keyframes step-ping {
