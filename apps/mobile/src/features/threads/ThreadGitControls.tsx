@@ -1,3 +1,5 @@
+// apps/mobile/src/features/threads/ThreadGitControls.tsx
+// thread & review menus for the active checkout
 import { mSource, useGT, useMessages, select } from "gt-react-native";
 
 import * as Dialog from "../../components/ui/Dialog";
@@ -8,11 +10,7 @@ import { EnvironmentId, ThreadId } from "@456code/contracts/baseSchemas";
 import type { GitRunStackedActionResult, VcsStatusResult } from "@456code/contracts/git";
 import type { ProjectScript } from "@456code/contracts/project";
 import type { ThreadPullRequestLink } from "@456code/contracts/threadPullRequest";
-import {
-  type GitActionRequestInput,
-  requiresDefaultBranchConfirmation,
-  resolveQuickAction,
-} from "@456code/client-runtime/state/vcs";
+import { type GitActionRequestInput, resolveQuickAction } from "@456code/client-runtime/state/vcs";
 import {
   linkedPullRequestMenuTitle,
   selectInlineLinkedPullRequests,
@@ -25,10 +23,13 @@ import { changeRequestTermKind } from "../../lib/changeRequestTerm";
 
 import type { MessageResolver } from "../../i18n/messages";
 import { useThreadShell } from "../../state/entities";
+import { useEnvironmentQuery } from "../../state/query";
+import { vcsEnvironment } from "../../state/vcs";
 import { useReconciledThreadPullRequests } from "../../state/pull-request-observations";
 import { useEnvironmentScope } from "../../state/session";
 import { useRemoteEnvironmentRuntime } from "../../state/use-remote-environment-registry";
 import { PullRequestGlyph } from "../pull-requests/pullRequestGlyphs";
+import { dispatchHardwareKeyboardCommand } from "../keyboard/hardwareKeyboardCommands";
 import { buildThreadTerminalMenu, type TerminalMenuSession } from "../terminal/terminalMenu";
 import {
   compactMenuStatus,
@@ -49,6 +50,7 @@ export type ThreadGitMenuProps = {
   readonly threadId: ThreadId | string;
   readonly currentBranch: string | null;
   readonly hasThread?: boolean;
+  readonly draftCwd?: string | null;
   /** The project tracks repositories besides its folder, which then need not be one itself. */
   readonly tracksRepositories?: boolean;
   readonly gitStatus: VcsStatusResult | null;
@@ -105,6 +107,19 @@ function useThreadGitControlModel(props: ThreadGitMenuProps) {
   const isRepo = gitStatus?.isRepo ?? true;
   const hasPrimaryRemote = gitStatus?.hasPrimaryRemote ?? false;
   const isDefaultRef = gitStatus?.isDefaultRef ?? false;
+  const draftCwd = props.draftCwd ?? gitStatus?.workingTree.rootPath;
+  const draftFiles = useEnvironmentQuery(
+    props.hasThread === false &&
+      canWriteSourceControl &&
+      resolvedEnvironmentId &&
+      draftCwd &&
+      gitStatus?.hasWorkingTreeChanges
+      ? vcsEnvironment.status({
+          environmentId: resolvedEnvironmentId,
+          input: { cwd: draftCwd, omitWorkingTreeFiles: false },
+        })
+      : null,
+  );
 
   const quickAction = (() => {
     if (!isRepo) {
@@ -212,36 +227,64 @@ function useThreadGitControlModel(props: ThreadGitMenuProps) {
 
   const runActionWithPrompt = async (input: GitActionRequestInput) => {
     if (!canWriteSourceControl) return;
-    const confirmableAction =
-      input.action === "push" ||
-      input.action === "create_pr" ||
-      input.action === "commit_push" ||
-      input.action === "commit_push_pr"
-        ? input.action
-        : null;
-    const branchName = gitStatus?.refName;
-    if (
-      branchName &&
-      confirmableAction &&
-      !input.featureBranch &&
-      requiresDefaultBranchConfirmation(input.action, isDefaultRef)
-    ) {
-      if (props.hasThread === false) {
+    if (props.hasThread === false) {
+      const branch = gitStatus?.refName;
+      if (!branch || (isDefaultRef && input.action !== "commit")) {
         Dialog.alert(
           gt`Choose a feature branch`,
           gt`Switch branches before publishing changes from this draft.`,
         );
         return;
       }
+      const committing =
+        input.action === "commit" ||
+        input.action === "commit_push" ||
+        input.action === "commit_push_pr";
+      const tree = draftFiles.data?.workingTree;
+      if (
+        !draftCwd ||
+        (committing &&
+          (!tree?.files.length ||
+            tree.filesOmitted ||
+            draftFiles.error ||
+            draftFiles.isPending ||
+            draftFiles.data?.refName !== branch))
+      ) {
+        Dialog.alert(gt`Review unavailable`, gt`Wait for the checkout to load and try again.`);
+        return;
+      }
+      const filePaths = committing ? tree?.files.map((file) => file.path) : undefined;
+      await Dialog.confirm({
+        title: quickAction.label,
+        message: [
+          draftCwd,
+          branch,
+          input.action === "commit" ? gt`Local commit only` : gt`Publish to the configured remote`,
+          ...(filePaths ?? [gt`Only local commits will be published.`]),
+        ].join("\n"),
+        confirmText: quickAction.label,
+        onConfirm: () =>
+          void onRunAction({
+            ...input,
+            expectedBranch: branch,
+            ...(filePaths ? { filePaths } : {}),
+          }),
+      });
+      return;
+    }
+    if (input.action !== "commit") {
       navigation.navigate("GitConfirm", {
         environmentId: String(environmentId),
         threadId: String(threadId),
-        confirmAction: confirmableAction,
+        confirmAction: input.action,
       });
       return;
     }
 
-    await onRunAction(input);
+    navigation.navigate("GitCommit", {
+      environmentId: String(environmentId),
+      threadId: String(threadId),
+    });
   };
 
   const runQuickAction = async () => {
@@ -260,6 +303,7 @@ function useThreadGitControlModel(props: ThreadGitMenuProps) {
   };
 
   const openReview = () => {
+    if (props.onOpenGitInspector && dispatchHardwareKeyboardCommand("review")) return;
     navigation.navigate("ThreadReview", {
       environmentId: EnvironmentId.make(String(environmentId)),
       threadId: ThreadId.make(String(threadId)),
@@ -390,7 +434,10 @@ export function useThreadGitMenuDefinition(props: ThreadGitMenuProps): AppBarMen
         ? [
             {
               id: "git-quick-action",
-              title: model.quickAction.label,
+              title:
+                model.quickAction.kind === "run_action" && model.quickAction.action === "commit"
+                  ? gt`Commit locally`
+                  : model.quickAction.label,
               icon: model.quickActionIcon,
               disabled: model.quickAction.disabled,
               subtitle: model.quickActionHint ?? undefined,

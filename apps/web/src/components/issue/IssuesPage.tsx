@@ -1,3 +1,5 @@
+// apps/web/src/components/issue/IssuesPage.tsx
+// browse issues and keep the same filtered list beside the selected issue
 import { RegistryContext, useAtom, useAtomValue } from "@effect/atom-react";
 import {
   applyIssueContinuations,
@@ -84,6 +86,7 @@ import { type MessageResolver, type Unresolved } from "~/i18n/messages";
 import { resolveFilterOptions } from "../pullRequest/pullRequestListOptions";
 import { IssueFiltersMenu } from "./IssueListFilterPickers";
 import { issueFilterProjects, issueListTargets, issueProjectKeys } from "./issuesSearch.logic";
+import { useIssueListScroll } from "./issue-list-scroll";
 import { ISSUE_SAVED_VIEWS } from "./issueSavedViews";
 import { SavedViewsMenu } from "~/components/SavedViewsMenu";
 import { PullRequestCompactFilterMenu } from "../pullRequest/PullRequestCompactFilterMenu";
@@ -124,7 +127,7 @@ import { useActiveCopyReferenceReader } from "~/hooks/useActiveCopyReferenceTarg
 import { useLiveRefresh } from "~/hooks/useLiveRefresh";
 import { useIsMobile } from "~/hooks/useMediaQuery";
 import { SIBLING_COLUMN_MIN_WIDTH } from "~/hooks/usePreviewPanelInlineSize";
-import { uncoverList, useRightPanelLayout } from "~/hooks/useRightPanelSheetLayout";
+import { useRightPanelLayout } from "~/hooks/useRightPanelSheetLayout";
 import { cn } from "~/lib/utils";
 import { copyActiveReference } from "~/lib/copyThreadReference";
 import { resolveShortcutCommand, shortcutLabelForCommand } from "~/keybindings";
@@ -504,7 +507,7 @@ export function IssuesPage() {
           key: search.key,
         }
       : null;
-  const panelOpen = rightPanelState.isOpen && linkedIssue !== null;
+  const panelOpen = rightPanelRef !== null && linkedIssue !== null;
   const { active: panelAnimationsActive, durationMs } = usePanelAnimationSettings();
   const presence = usePanelPresence(
     panelOpen,
@@ -524,8 +527,7 @@ export function IssuesPage() {
 
   const [panelRow, setPanelRow] = useState<HTMLDivElement | null>(null);
   const [sidebarList, setSidebarList] = useState<HTMLDivElement | null>(null);
-  const inSidebar = sidebarList !== null;
-  const listScrollRef = useRef<HTMLDivElement>(null);
+  const inSidebar = panelOpen && sidebarList !== null;
   const listId = useId();
   const panelId = useId();
   const [listVisit, setListVisit] = useState(0);
@@ -585,6 +587,10 @@ export function IssuesPage() {
   const panelUrl =
     selectedSurface?.kind === "issue" &&
     selectedSurface.key === renderedIssue?.key &&
+    selectedSurface.environmentId === renderedIssue.environmentId &&
+    selectedSurface.projectId === renderedIssue.projectId &&
+    selectedSurface.tracker === renderedIssue.tracker &&
+    selectedSurface.host === renderedIssue.host?.toLowerCase() &&
     selectedSurface.scope === renderedIssue.scope
       ? selectedSurface.url
       : undefined;
@@ -593,6 +599,11 @@ export function IssuesPage() {
       ? null
       : (groups.flatMap((group) => group.rows).find(matchesPanel) ?? null);
 
+  const attachList = useIssueListScroll(
+    JSON.stringify(issueListPreferences(search)),
+    inSidebar ? "queue" : panelOpen ? "panel" : "full",
+    panelListEntry?.url ?? null,
+  );
   const prefetchEntry = useIssueIntentPrefetch((target) =>
     groups.some((group) =>
       group.rows.some(
@@ -854,7 +865,7 @@ export function IssuesPage() {
               <IssueRow
                 key={entry.url}
                 entry={entry}
-                selected={entry === panelListEntry}
+                selected={panelOpen && entry === panelListEntry}
                 parentRowKey={trackerKey}
                 environmentLabel={
                   capableEnvironments.length > 1
@@ -926,28 +937,34 @@ export function IssuesPage() {
       onToggleRightPanel={toggleRightPanel}
     />
   );
-  const pageHeader = (
-    <WorkspacePageHeader
-      electron={isElectron}
-      reserveNativeControls={!panelOpen}
-      className="relative bg-background"
-    >
-      <WorkspaceBreadcrumb ariaLabel={gt`Issues breadcrumb`}>
-        <WorkspaceBreadcrumbItem current>
-          <h1 className="truncate">
-            <T context="page title, list of issues">Issues</T>
-          </h1>
-        </WorkspaceBreadcrumbItem>
-      </WorkspaceBreadcrumb>
-      <div className="min-w-0 flex-1" />
-      <div
-        className="flex items-center gap-1 [-webkit-app-region:no-drag]"
-        data-workspace-titlebar-controls
-      >
-        {layoutControls}
-      </div>
-    </WorkspacePageHeader>
+  const listTitle = (
+    <h1 className="truncate">
+      <T context="page title, list of issues">Issues</T>
+    </h1>
   );
+  const pageHeader =
+    !isMobile && !panelOpen ? (
+      <MiddleTabsHeader className="pr-3" activeTitle={listTitle}>
+        {layoutControls}
+      </MiddleTabsHeader>
+    ) : (
+      <WorkspacePageHeader
+        electron={isElectron}
+        reserveNativeControls={!panelOpen}
+        className="relative bg-background"
+      >
+        <WorkspaceBreadcrumb ariaLabel={gt`Issues breadcrumb`}>
+          <WorkspaceBreadcrumbItem current>{listTitle}</WorkspaceBreadcrumbItem>
+        </WorkspaceBreadcrumb>
+        <div className="min-w-0 flex-1" />
+        <div
+          className="flex items-center gap-1 [-webkit-app-region:no-drag]"
+          data-workspace-titlebar-controls
+        >
+          {layoutControls}
+        </div>
+      </WorkspacePageHeader>
+    );
   const toolbar = (
     <div className={cn("flex flex-wrap items-center", inSidebar ? "gap-1 p-2" : "gap-2")}>
       <div
@@ -1032,78 +1049,54 @@ export function IssuesPage() {
     </div>
   );
 
-  const backButton = coversList ? (
-    <PanelBackButton
-      label={gt`Back to issues`}
-      onBack={() => uncoverList(listScrollRef.current, toggleRightPanel)}
-    />
-  ) : null;
+  const backButton = (
+    <div className="[-webkit-app-region:no-drag]">
+      <PanelBackButton label={gt`Back to issues`} onBack={toggleRightPanel} />
+    </div>
+  );
+  const fullList = (
+    <div
+      {...workspaceAreaProps("issues", 1)}
+      {...listFocusProps}
+      inert={coversList}
+      className={cn(
+        "@container/issue-list flex min-h-0 min-w-0 flex-col overflow-x-hidden bg-background",
+        coversList ? "w-0 flex-none" : ["flex-1", WORKBENCH_PANEL_CLASS],
+      )}
+    >
+      {pageHeader}
+      <div
+        ref={attachList}
+        className="topbar-scroll-fade scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto"
+      >
+        <WorkspacePageContainer width="expanded" className="min-h-full gap-4">
+          {toolbar}
+          {listBody}
+        </WorkspacePageContainer>
+      </div>
+    </div>
+  );
 
   return (
     <SidebarInset split className="h-dvh min-h-0 overflow-hidden overscroll-y-none">
       <div ref={setPanelRow} className="relative flex min-h-0 flex-1">
-        <SidebarPageSlot
-          label={gt`Issues`}
-          fallback={
+        {panelOpen ? (
+          <SidebarPageSlot label={gt`Issues`} fallback={fullList}>
             <div
-              {...workspaceAreaProps("issues", 1)}
+              ref={setSidebarList}
+              {...workspaceAreaProps("sidebar", 0, gt`Issues`)}
               {...listFocusProps}
-              inert={coversList}
-              className={cn(
-                "@container/issue-list flex min-h-0 min-w-0 flex-col overflow-x-hidden bg-background",
-                coversList ? "w-0 flex-none" : ["flex-1", WORKBENCH_PANEL_CLASS],
-              )}
+              className="@container/issue-list flex min-h-0 min-w-0 flex-1 flex-col"
             >
-              {pageHeader}
-
-              <div
-                ref={listScrollRef}
-                className="topbar-scroll-fade scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto"
-              >
-                <WorkspacePageContainer width="expanded" className="min-h-full gap-4">
-                  {toolbar}
-                  {listBody}
-                </WorkspacePageContainer>
+              {toolbar}
+              <div ref={attachList} data-issue-queue="" className="min-h-0 flex-1 overflow-y-auto">
+                {listBody}
               </div>
             </div>
-          }
-        >
-          <div
-            ref={setSidebarList}
-            {...workspaceAreaProps("sidebar", 0, gt`Issues`)}
-            {...listFocusProps}
-            className="@container/issue-list flex min-h-0 min-w-0 flex-1 flex-col"
-          >
-            {toolbar}
-            <div className="min-h-0 flex-1 overflow-y-auto">{listBody}</div>
-          </div>
-        </SidebarPageSlot>
-        {inSidebar && !presence.present ? (
-          <div
-            {...workspaceAreaProps("issues", 1)}
-            className={cn(WORKBENCH_PANEL_CLASS, "flex min-w-0 flex-1 flex-col bg-background")}
-          >
-            <MiddleTabsHeader
-              className="pr-3"
-              activeTitle={
-                linkedIssue === null ? (
-                  <h1 className="truncate">
-                    <T context="page title, list of issues">Issues</T>
-                  </h1>
-                ) : null
-              }
-            >
-              {layoutControls}
-            </MiddleTabsHeader>
-            {linkedIssue === null ? (
-              <p className="m-auto text-sm text-muted-foreground">
-                <T>Select an issue to see its details.</T>
-              </p>
-            ) : (
-              unavailable
-            )}
-          </div>
-        ) : null}
+          </SidebarPageSlot>
+        ) : (
+          fullList
+        )}
         {presence.present &&
         renderedIssue !== null &&
         panelReference !== null &&

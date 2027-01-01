@@ -6,7 +6,7 @@ Typing `$fan-out` or `/fan-out` in your message works too. Sent without a job, i
 
 ## Pick a lineup
 
-Choosing **Fan-out** turns it on for your current draft and opens the lineup. The control then shows the level, such as **Fan-out · Max**. Send the draft as is, or change the lineup first. Turning Fan-out off keeps the rest of your draft.
+Choose **Fan-out** to inspect the lineup. Turn on **Use Fan-out for this draft** when you want the next message to start a fan-out. Closing the panel leaves the switch as you set it. Turning it off keeps the rest of your draft.
 
 - **Aggression**: How finely to split the job, and how many agents work at once.
 - **Workers**: The models that do the work. Check more than one to share the units between them. Unchecked models are backups.
@@ -25,7 +25,7 @@ With more than one worker checked, choose how the units are split:
 - **Even**: Each checked model gets about the same number of units.
 - **Mostly** one model: It gets twice as many units as each of the others.
 
-456code hands out the units. To put a model on a certain part, say so in your message, such as "Opus on the UI". The agent stops and asks if you want work done by a model that isn't checked. When a checked model runs out of usage, the other checked models take over its units before the backups do.
+456code hands out the units. To put a model on a certain part, say so in your message, such as "Opus on the UI". The agent stops and asks if you want work done by a model that isn't checked. When a worker is unavailable or runs out of usage, the remaining eligible workers take over before the backups do. The lineup shows which models can run and why others are unavailable.
 
 ## Get another take on a unit
 
@@ -65,7 +65,7 @@ With cross-checks off and the final review on, you get one review per job. Try *
 
 While [Plan mode](./composer.md) is on, a fan-out only researches: its agents read and report instead of editing.
 
-When the plan is ready, the button that implements it has two halves. The arrow implements the plan with the thread's own agent. The split icon sets up a fan-out instead: it turns on Fan-out in your draft and opens the lineup, starting from your aggression level in Settings and the models you last sent. On mobile, the button is on the plan itself.
+When the plan is ready, the arrow implements it with the thread's own agent. The split icon opens the lineup with your aggression level from Settings and the models you last sent. Turn on Fan-out for the draft to use that lineup. On mobile, the button is on the plan itself.
 
 Change what you want, then send. Sending approves the plan, how it is split and the models, so agents start right away. Send it as is: with more text, it is a new request. To go back, turn Fan-out off.
 

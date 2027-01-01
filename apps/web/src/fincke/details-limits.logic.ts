@@ -19,7 +19,6 @@ import {
 } from "@456code/shared/usageLimits";
 import { collectExternalUsageLinks, collectLimitNotices } from "@456code/shared/usageLimitsCopy";
 import * as Equal from "effect/Equal";
-import { accountInitials } from "../components/usage/UsageLimitsPooled";
 import type { MessageResolver } from "../i18n/messages";
 
 export interface DetailsLimitGroup {
@@ -67,7 +66,7 @@ export function sameLimitInputs(previous: LimitPresentations, next: LimitPresent
 }
 
 export function privateLabel(label: string) {
-  return label.replace(/[^\s@]+@[^\s@:,]+/gu, accountInitials);
+  return label.replace(/[^\s@]+@[^\s@:,]+/gu, "Account");
 }
 
 function noticeInputs(presentations: LimitPresentations): LimitPresentations {

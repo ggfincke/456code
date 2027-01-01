@@ -1,5 +1,6 @@
 // apps/web/src/fincke/useWorkbenchNavigation.ts
 // shared destinations for the workbench rail & narrow sidebar footer
+import { useClosePage } from "./AppRoutePage";
 import { useAtomValue } from "@effect/atom-react";
 import { useLocation, useRouter } from "@tanstack/react-router";
 import { useGT } from "gt-react";
@@ -20,7 +21,6 @@ import {
   getAppModalReturnHref,
   isAppModalPage,
   isSidebarUtilityPage,
-  useCloseAppModal,
   useNavigateToMainApp,
 } from "../components/sidebar/mainAppLocation";
 import { useSidebar } from "../components/ui/sidebar";
@@ -78,7 +78,7 @@ export function useWorkbenchNavigation(needsYouCount = 0) {
   const pathname = useLocation({ select: (location) => location.pathname.replace(/\/$/, "") });
   const { isMobile, setOpenMobile, setOpen } = useSidebar();
   const navigateToMainApp = useNavigateToMainApp();
-  const closeModal = useCloseAppModal();
+  const closeModal = useClosePage();
   const isOnUtilityPage = isSidebarUtilityPage(pathname);
   const modal = isAppModalPage(pathname);
   const scheduled = pathname === "/settings/scheduled-tasks";

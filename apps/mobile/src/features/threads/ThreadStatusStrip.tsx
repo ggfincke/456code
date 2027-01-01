@@ -52,7 +52,11 @@ export interface ThreadStripFiles {
 export interface ThreadStripContent {
   /** Uncommitted changes in the thread's folder, the same ones Commit would take. */
   readonly files: ThreadStripFiles | null;
-  readonly agents: { readonly count: number; readonly accessibilityLabel: string } | null;
+  readonly agents: {
+    readonly count: number;
+    readonly activeCount?: number;
+    readonly accessibilityLabel: string;
+  } | null;
   readonly sinceYouLeft: boolean;
 }
 
@@ -176,6 +180,7 @@ export function ThreadStatusStrip(props: {
   usePreventHeaderMinimization();
   const { files, agents, sinceYouLeft } = props.content;
   const showsWords = fontScale < WORDLESS_FONT_SCALE;
+  const active = agents?.activeCount ?? 0;
   const showsLines =
     showsWords &&
     files !== null &&
@@ -245,19 +250,24 @@ export function ThreadStatusStrip(props: {
           <StripPart
             icon="robot"
             label={
-              showsWords
-                ? gt`${plural(
-                    { count: agents.count },
-                    {
-                      one: part`${{ count: agents.count }} agent`,
-                      other: part`${{ count: agents.count }} agents`,
-                    },
-                  )}`
-                : String(agents.count)
+              active > 0
+                ? showsWords
+                  ? gt`${{ active }}/${{ total: agents.count }} active`
+                  : gt`${{ active }}/${{ total: agents.count }}`
+                : showsWords
+                  ? gt`${plural(
+                      { count: agents.count },
+                      {
+                        one: part`${{ count: agents.count }} agent`,
+                        other: part`${{ count: agents.count }} agents`,
+                      },
+                    )}`
+                  : String(agents.count)
             }
             accessibilityLabel={agents.accessibilityLabel}
             accessibilityHint={gt`Opens this turn's subagents`}
             onPress={props.onOpenAgents}
+            accent={active > 0}
             last={!sinceYouLeft}
             opensDetails
           />

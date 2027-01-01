@@ -1,3 +1,6 @@
+// apps/web/src/components/chat/ComposerPendingApprovalActions.tsx
+// shares approval decisions and submission state across request cards
+
 import {
   type ApprovalChoice,
   groupApprovalOptions,
@@ -24,6 +27,7 @@ interface ComposerPendingApprovalActionsProps {
   isResponding: boolean;
   canRespond: boolean;
   disabled?: boolean;
+  pendingLabel?: string;
   options?: ReadonlyArray<ProviderApprovalOption> | undefined;
   /** The card, which takes the focus an answered button loses. Without it focus is left alone. */
   focusAfterAnswer?: RefObject<HTMLElement | null>;
@@ -51,6 +55,7 @@ export const ComposerPendingApprovalActions = memo(function ComposerPendingAppro
   isResponding,
   canRespond,
   disabled = false,
+  pendingLabel,
   options,
   focusAfterAnswer,
   onRespondToApproval,
@@ -80,6 +85,7 @@ export const ComposerPendingApprovalActions = memo(function ComposerPendingAppro
   };
   const answerProps = (choice: ApprovalChoice, fromMenu: boolean) => ({
     disabled: off,
+    "aria-busy": isResponding || undefined,
     "aria-description": choice.warning,
     onClick: (event: MouseEvent) => {
       if (event.detail > 1) return;
@@ -109,6 +115,15 @@ export const ComposerPendingApprovalActions = memo(function ComposerPendingAppro
 
   return (
     <>
+      {pendingLabel && canRespond && !disabled ? (
+        <span role="status" className="me-auto text-xs text-muted-foreground wrap-anywhere">
+          {answeredRequestId === requestId
+            ? gt`Decision sent`
+            : isResponding
+              ? gt`Sending your decision…`
+              : pendingLabel}
+        </span>
+      ) : null}
       {decline ? answerButton(decline, "outline") : null}
       {approve ? answerButton(approve, "default") : null}
       {more.length > 0 ? (

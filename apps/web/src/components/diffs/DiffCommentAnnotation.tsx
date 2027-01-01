@@ -31,6 +31,8 @@ interface DiffCommentAnnotationProps {
   placeholder?: string;
   submitLabel?: string;
   pending?: boolean;
+  /** Keeps the text editable while the comment has no lines to be added with. */
+  submitBlocked?: boolean;
   secondaryAction?: DiffCommentSecondaryAction;
   focusOnMount?: boolean;
   /** Set only for pull request comments, where `@` completes the repository's users. */
@@ -48,6 +50,7 @@ export function DiffCommentAnnotation({
   placeholder,
   submitLabel,
   pending = false,
+  submitBlocked = false,
   secondaryAction,
   focusOnMount = true,
   completionScope = null,
@@ -63,7 +66,11 @@ export function DiffCommentAnnotation({
   useLayoutEffect(() => {
     if (kind !== "draft" || !focusOnMount) return;
     const frame = window.requestAnimationFrame(() => {
-      textareaRef.current?.focus({ preventScroll: true });
+      const textarea = textareaRef.current;
+      const form = textarea?.closest("[data-diff-comment-annotation]");
+      // Tabbing back to one of the form's buttons must not jump to its text.
+      if (form?.contains(form.ownerDocument.activeElement)) return;
+      textarea?.focus({ preventScroll: true });
     });
     return () => window.cancelAnimationFrame(frame);
   }, [focusOnMount, kind]);
@@ -88,7 +95,7 @@ export function DiffCommentAnnotation({
             <Button
               variant="ghost-muted"
               size="icon-xs"
-              aria-label={gt`Delete comment`}
+              aria-label={gt`Remove from message`}
               onClick={onDelete}
             >
               <Trash2 className="size-3" />
@@ -146,7 +153,7 @@ export function DiffCommentAnnotation({
             event.stopPropagation();
             return;
           }
-          if (isCommentSubmitShortcut(event, trimmedText, pending)) {
+          if (isCommentSubmitShortcut(event, trimmedText, pending || submitBlocked)) {
             event.preventDefault();
             submit(onComment);
           }
@@ -154,7 +161,11 @@ export function DiffCommentAnnotation({
       />
       <div className="mt-1.5 flex flex-wrap items-center gap-1">
         <span className="mr-auto text-3xs text-muted-foreground/70">
-          {gt`${{ shortcut }} to send`}
+          {submitBlocked
+            ? null
+            : submitLabel === undefined
+              ? gt`${{ shortcut }} to add to message`
+              : shortcut}
         </span>
         <Button variant="ghost-muted" size="xs" onClick={onCancel}>
           <T>Cancel</T>
@@ -170,8 +181,13 @@ export function DiffCommentAnnotation({
             {secondaryAction.label}
           </Button>
         ) : null}
-        <Button size="xs" disabled={pending || !trimmedText} onClick={() => submit(onComment)}>
-          {submitLabel ?? gt({ context: "verb, submit button" })`Comment`}
+        <Button
+          size="xs"
+          disabled={pending || submitBlocked || !trimmedText}
+          onClick={() => submit(onComment)}
+        >
+          {submitLabel ??
+            gt({ context: "verb, adds a code comment to the prompt" })`Add to message`}
         </Button>
       </div>
     </div>

@@ -11,8 +11,8 @@ import type { PullRequestAction } from "@456code/contracts/pullRequest";
 import { type EnvironmentPullRequestEntry } from "@456code/client-runtime/pull-request-list-merge";
 import { contextMenuSourceOf } from "../../contextMenuSource";
 import { sourceControlClients } from "@456code/client-runtime/source-control-clients";
-import { T, useMessages } from "gt-react";
-import { CheckIcon, EyeIcon, SearchIcon } from "lucide-react";
+import { msg, part, plural, T, useGT, useMessages } from "gt-react";
+import { CheckIcon, EyeIcon, MessagesSquareIcon, SearchIcon } from "lucide-react";
 import { PullRequestChangeBreakdownStat } from "./PullRequestChangeBreakdownStat";
 import { PullRequestStackPopover } from "./PullRequestStackPopover";
 import {
@@ -21,9 +21,16 @@ import {
 } from "./PullRequestSpeedActions";
 import { memo, type RefCallback } from "react";
 
+import { LinkedThreadStatus } from "~/fincke/FailedChecksCard";
 import { cn } from "~/lib/utils";
 import { getSourceControlPresentationForKind } from "~/sourceControlPresentation";
 
+import {
+  leadPullRequestAgent,
+  linkedThreadOf,
+  pullRequestAgentsKey,
+  usePullRequestAgents,
+} from "./pullRequestAgents";
 import { PullRequestChecksPopover } from "./PullRequestChecksPopover";
 import { pullRequestPanelReference } from "./usePullRequestDetail";
 import { openOnHostLabel, showPullRequestLinkContextMenu } from "./pullRequestLinkContextMenu";
@@ -75,6 +82,55 @@ function PullRequestRowLabels({ labels }: { labels: EnvironmentPullRequestEntry[
   );
 }
 
+/** The row's first icon is its checks, so they aren't shown again beside the reason. */
+const leadsWithChecks = (cause: PullRequestListCause | undefined) =>
+  cause === "checks-failed" || cause === "checks-running" || cause === "ready";
+
+function RowChecks({
+  entry,
+  checksState,
+}: {
+  entry: EnvironmentPullRequestEntry;
+  checksState: NonNullable<EnvironmentPullRequestEntry["checksState"]>;
+}) {
+  return (
+    <PullRequestChecksPopover
+      checksState={checksState}
+      environmentId={entry.environmentId}
+      reference={{
+        ...pullRequestPanelReference({ ...entry, host: entry.host.toLowerCase() }),
+        allowStale: false,
+      }}
+    />
+  );
+}
+
+/** The agents on this pull request. The row is a button, so they open from its details instead. */
+function RowAgents({ entry }: { entry: EnvironmentPullRequestEntry }) {
+  const gt = useGT();
+  const agents = usePullRequestAgents(pullRequestAgentsKey(entry));
+  const lead = leadPullRequestAgent(agents);
+  if (lead === null) return null;
+  return (
+    <SharedTooltipTrigger
+      render={<span className="flex min-w-3 items-center gap-1 overflow-hidden" />}
+      label={agents.map((agent) => agent.title.trim() || gt`Untitled thread`).join(", ")}
+    >
+      <MessagesSquareIcon aria-hidden className="size-3 shrink-0" />
+      <span className={cn("truncate", agents.length === 1 && "sr-only")}>
+        {gt`${plural(
+          { count: agents.length },
+          {
+            one: part`${{ count: agents.length }} linked agent`,
+            other: part`${{ count: agents.length }} agents`,
+          },
+        )}`}
+      </span>
+      <LinkedThreadStatus environmentId={lead.environmentId} thread={linkedThreadOf(lead)} />
+    </SharedTooltipTrigger>
+  );
+}
+
 function RowStatusIcon({
   entry,
   cause,
@@ -92,20 +148,8 @@ function RowStatusIcon({
     const review = reviewDecisionPresentation(cause);
     return <review.Icon aria-hidden className={cn("size-4", review.toneClassName)} />;
   }
-  if (
-    entry.checksState &&
-    (cause === "checks-failed" || cause === "checks-running" || cause === "ready")
-  ) {
-    return (
-      <PullRequestChecksPopover
-        checksState={entry.checksState}
-        environmentId={entry.environmentId}
-        reference={{
-          ...pullRequestPanelReference({ ...entry, host: entry.host.toLowerCase() }),
-          allowStale: false,
-        }}
-      />
-    );
+  if (entry.checksState && leadsWithChecks(cause)) {
+    return <RowChecks entry={entry} checksState={entry.checksState} />;
   }
   if (cause === "ready") {
     return <CheckIcon aria-hidden className="size-4 text-success-foreground" />;
@@ -163,6 +207,16 @@ function PullRequestRowImpl({
   const status = pullRequestListGroup(entry, null);
   const ownerKey = pullRequestBulkCloseKey(entry, null);
   const section = status?.group ?? entry.state;
+  const repositoryOwner = entry.repository.slice(0, entry.repository.lastIndexOf("/") + 1);
+  // the shared reasons are short enough for a phone, where the icon beside them says the rest.
+  const reason =
+    status?.cause === "ready"
+      ? entry.checksState === "passing"
+        ? msg("Ready, checks passed")
+        : msg("Ready, no checks")
+      : status?.cause === "checks-running"
+        ? msg("Checks running")
+        : status?.reason;
   return (
     <div
       ref={statsRef}
@@ -200,7 +254,7 @@ function PullRequestRowImpl({
           <span className="flex min-w-0 items-center gap-1.5">
             <span
               dir={textDirection(entry.title)}
-              className={cn("truncate text-sm", selected && "font-medium")}
+              className={cn("line-clamp-2 min-w-0 text-sm", selected && "font-medium")}
             >
               {entry.title}
             </span>
@@ -265,7 +319,10 @@ function PullRequestRowImpl({
                 render={<span dir="ltr" className="truncate" />}
                 label={entry.repository}
               >
-                {entry.repository.split("/").at(-1)}
+                {repositoryOwner === "" ? null : (
+                  <span className="hidden @md/pr-row-meta:inline">{repositoryOwner}</span>
+                )}
+                {entry.repository.slice(repositoryOwner.length)}
               </SharedTooltipTrigger>
             ) : null}
             {environmentLabel ? (
@@ -310,10 +367,14 @@ function PullRequestRowImpl({
               />
               {entry.labels.length > 0 ? <PullRequestRowLabels labels={entry.labels} /> : null}
             </span>
+            <RowAgents entry={entry} />
             <span className="ml-auto shrink-0 whitespace-nowrap tabular-nums">
               {age.status === "relative" ? age.value : null}
             </span>
-            {status ? (
+            {status && entry.checksState && !leadsWithChecks(status.cause) ? (
+              <RowChecks entry={entry} checksState={entry.checksState} />
+            ) : null}
+            {status && reason !== undefined ? (
               <span
                 className={cn(
                   "max-w-2/3 truncate",
@@ -325,7 +386,7 @@ function PullRequestRowImpl({
                     pullRequestChecksStatePresentation("passing", m).toneClassName,
                 )}
               >
-                {m(status.reason)}
+                {m(reason)}
               </span>
             ) : null}
           </span>

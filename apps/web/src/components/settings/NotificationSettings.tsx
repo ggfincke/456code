@@ -1,3 +1,5 @@
+// apps/web/src/components/settings/NotificationSettings.tsx
+// system alerts and notification permission feedback for this device
 import { useGT, useMessages } from "gt-react";
 
 import { NOTIFICATION_MODE_LABELS } from "../../threadNotifications";
@@ -16,9 +18,11 @@ export function NotificationSettings() {
   return (
     <SettingsRow
       {...searchableSetting("thread-notifications")}
-      description={
-        permissionMessage ??
-        gt`System alerts when a thread finishes, fails, or needs input or approval. Applies to this device while ${{ app: APP_BASE_NAME }} is open.`
+      description={gt`Play sounds while ${{ app: APP_BASE_NAME }} is open. System notifications appear when the app is in the background.`}
+      status={
+        <span role="status" className="text-warning-foreground">
+          {requesting ? gt`Waiting for notification permission…` : permissionMessage}
+        </span>
       }
       control={
         <Select

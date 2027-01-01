@@ -201,8 +201,11 @@ export function PullRequestsScreen(
     result.updateEntry,
   );
   const paneRole = usePaneRole();
-  const sidebar = props.sidebar === true || (primaryColumn !== null && paneRole === "sidebar");
-  const selectedKey = props.selectedPullRequestKey ?? primaryColumn?.selectedPullRequestKey;
+  const sidebar = props.sidebar ?? (primaryColumn !== null && paneRole === "sidebar");
+  const selectedKey =
+    props.selectedPullRequestKey === undefined
+      ? primaryColumn?.selectedPullRequestKey
+      : props.selectedPullRequestKey;
   const connectedKey = connectedTargets.map((target) => target.environmentId).join("\n");
   const connectedEnvironmentIds = useMemo(
     () => new Set(connectedKey ? connectedKey.split("\n") : []),
@@ -326,7 +329,10 @@ export function PullRequestsScreen(
             getActions={actions}
             onAction={select}
             busy={busyKey === pullRequestKey(item.entry)}
-            selected={selectedKey === pullRequestKey(item.entry)}
+            selected={
+              selectedKey?.startsWith(`${item.entry.environmentId}:`) === true &&
+              selectedKey.toLowerCase() === pullRequestKey(item.entry).toLowerCase()
+            }
           />
         </WorkItemListBox>
       );
@@ -410,6 +416,7 @@ export function PullRequestsScreen(
           paddingBottom: Math.max(bottomSafeArea, workspace.bottomClearance),
         }}
         onScroll={(event) => {
+          if (!items.length && (result.isPending || !targets.length)) return;
           workspace.recordScrollOffset(
             "pullRequests",
             Math.max(0, event.nativeEvent.contentOffset.y + contentTopInset),

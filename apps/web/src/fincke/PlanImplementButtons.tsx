@@ -80,7 +80,7 @@ export function PlanImplementButtons({
               onPointerDown={onPointerDown}
               onClick={onFanOut}
               disabled={disabled}
-              aria-label={gt`Implement with fan-out`}
+              aria-label={gt`Configure Fan-out for this plan`}
               aria-haspopup="dialog"
             />
           }
@@ -116,7 +116,7 @@ function FanOutHint({ fanOut }: { fanOut: PlanFanOut }) {
   return (
     <>
       <div>
-        <T context="verb, builds the plan with several agents">Fan out</T>
+        <T>Configure Fan-out for this plan</T>
       </div>
       <div className="text-muted-foreground">
         {[

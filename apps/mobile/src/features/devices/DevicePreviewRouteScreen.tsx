@@ -31,6 +31,12 @@ import { AppBar } from "../../components/ui/AppBar";
 import { useBarOverlap } from "../../components/ui/useBarInset";
 import type { AppBarMenuItem } from "../../components/ui/AppBar.types";
 import { useAppForeground } from "../../lib/appState";
+import {
+  rememberNativeToolSelection,
+  useNativeToolSelection,
+  type NativeToolTarget,
+} from "../layout/native-tools-selection";
+import { NativeToolsWaitingReturn } from "../layout/native-tools-waiting-return";
 import { useHardwareBack } from "../../lib/backHandler";
 import { deriveBottomControlInsets } from "../../lib/reserved-regions";
 import { useNativeColumnLayoutMetrics } from "../../native/native-layout-metrics";
@@ -99,7 +105,11 @@ export function DevicePreviewScreen({
   const { themeVariables } = useAppearancePreferences();
   const focused = useIsFocused();
   const foreground = useAppForeground();
-  const [selectedKey, setSelectedKey] = useState<string | null>(initialDeviceKey ?? null);
+  const remembered = useNativeToolSelection({ tool: "device", environmentId, threadId });
+  // The full screen shows the device it was opened for. The pane's own params can be older than
+  // what the full screen last showed, so there the remembered device comes first.
+  const [requestedKey, setRequestedKey] = useState(embedded ? null : (initialDeviceKey ?? null));
+  const selectedKey = requestedKey ?? remembered ?? initialDeviceKey ?? null;
   const [inputConnected, setInputConnected] = useState(false);
   const gt = useGT();
   const [streamAttempt, setStreamAttempt] = useState(0);
@@ -111,6 +121,13 @@ export function DevicePreviewScreen({
   const state = useEnvironmentQuery(deviceEnvironment.state({ environmentId, input: {} }));
   const previews = threadDevicePreviews(state.data, threadId);
   const preview = selectedThreadDevicePreview(previews, selectedKey);
+  const shownKey = preview?.key ?? null;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- hands the device on screen to the pane or route that shows it next
+  useEffect(() => {
+    if (!focused || shownKey === null) return;
+    const target: NativeToolTarget = { tool: "device", environmentId, threadId };
+    rememberNativeToolSelection(target, shownKey);
+  }, [environmentId, focused, shownKey, threadId]);
   const onInputConnected = async (connected: boolean) => {
     setInputConnected(connected);
     if (!connected) setControlsVisible(true);
@@ -250,6 +267,14 @@ export function DevicePreviewScreen({
       onPress: () => void shutDownDevice(),
     },
   ];
+  const selectDevice = (key: string) => {
+    setRequestedKey(null);
+    rememberNativeToolSelection({ tool: "device", environmentId, threadId }, key);
+  };
+  // stays while the controls are hidden, over the device like they are
+  const waitingReturn = (
+    <NativeToolsWaitingReturn environmentId={environmentId} threadId={threadId} className="pt-2" />
+  );
   const pressHome = () => streamRef.current?.home();
   const menuItems: AppBarMenuItem[] = [
     ...(previews.length > 1
@@ -263,7 +288,7 @@ export function DevicePreviewScreen({
               title: device.name,
               subtitle: device.description,
               selected: device.key === preview?.key,
-              onPress: () => setSelectedKey(device.key),
+              onPress: () => selectDevice(device.key),
             })),
           },
         ]
@@ -346,25 +371,31 @@ export function DevicePreviewScreen({
               />
               <DeviceOptionsMenu items={menuItems} />
             </GlassSurface>
+            {waitingReturn}
           </View>
         </Animated.View>
       ) : (
         <View
           pointerEvents="box-none"
-          className="absolute self-center"
-          style={{
-            top: Math.max(insets.top, 12),
-            transform: [{ translateX: (handleBounds.left - handleBounds.right) / 2 }],
-          }}
+          className="absolute inset-x-0 px-3"
+          style={{ top: Math.max(insets.top, 12) }}
         >
-          <GlassSurface className="flex-row items-center gap-1 p-1">
-            <SheetCloseButton accessibilityLabel={gt`Close device preview`} onClose={onClose} />
-            <ControlPill
-              accessibilityLabel={gt`Show device controls`}
-              icon="chevron.down"
-              onPress={() => setControlsVisible(true)}
-            />
-          </GlassSurface>
+          <View
+            className="self-center"
+            style={{
+              transform: [{ translateX: (handleBounds.left - handleBounds.right) / 2 }],
+            }}
+          >
+            <GlassSurface className="flex-row items-center gap-1 p-1">
+              <SheetCloseButton accessibilityLabel={gt`Close device preview`} onClose={onClose} />
+              <ControlPill
+                accessibilityLabel={gt`Show device controls`}
+                icon="chevron.down"
+                onPress={() => setControlsVisible(true)}
+              />
+            </GlassSurface>
+          </View>
+          {waitingReturn}
         </View>
       )}
     </View>

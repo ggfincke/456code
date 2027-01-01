@@ -60,6 +60,7 @@ function codexSpeedTier(descriptor: SelectDescriptor | undefined) {
 export const EffortPicker = memo(function EffortPicker(
   props: ComponentProps<typeof TraitsPicker> & {
     isComposerOwned?: boolean;
+    showLabel?: boolean;
     // the chip resizes w/ its level name, so the popover hangs from the edge that stays put
     popupAlign?: "start" | "end";
     popupSide?: "top" | "bottom";
@@ -269,9 +270,11 @@ export const EffortPicker = memo(function EffortPicker(
               />
             ) : null}
             <EffortIcon levels={levels} id={currentValue} size={size} />
-            <span data-composer-control-label className="min-w-0 truncate text-start">
-              {effortLabel}
-            </span>
+            {props.showLabel !== false && (
+              <span data-composer-control-label className="min-w-0 truncate text-start">
+                {effortLabel}
+              </span>
+            )}
           </span>
         </TooltipTrigger>
         <TooltipPopup side="top">

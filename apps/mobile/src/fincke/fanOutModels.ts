@@ -28,7 +28,9 @@ import { buildConsultationModelOptions, resolveConsultationEffortControl } from 
 export interface FanOutModelView {
   /** Null when this environment has no such model; its lineup entry stays. */
   readonly option: ModelOption | null;
+  /** Short where the model has a short name. */
   readonly name: string;
+  readonly fullName: string;
   readonly effort: ReturnType<typeof resolveConsultationEffortControl>;
   readonly driver: string;
   readonly iconUrl: string | undefined;
@@ -52,6 +54,7 @@ export function fanOutModelView(
   return {
     option,
     name: option?.shortName ?? option?.label ?? formatModelSlugName(slug),
+    fullName: option?.label ?? formatModelSlugName(slug),
     effort: option && resolveConsultationEffortControl(option, selection),
     driver:
       provider?.driver ??

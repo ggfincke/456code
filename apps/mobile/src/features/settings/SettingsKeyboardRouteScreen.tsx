@@ -47,7 +47,7 @@ export function SettingsKeyboardRouteScreen() {
     : null;
 
   return (
-    <SettingsScreen title={gt`Keyboard`}>
+    <SettingsScreen title={gt`Keyboard`} subtitle={gt`This device`}>
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         showsVerticalScrollIndicator={false}

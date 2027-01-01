@@ -18,12 +18,12 @@ import { ProviderIcon } from "../components/ProviderIcon";
 import { SymbolView } from "../components/ui/AppSymbol";
 import { AppText as Text } from "../components/ui/AppText";
 import { useAppearancePreferences } from "../features/settings/appearance/AppearancePreferencesProvider";
-import { useNowMinuteMs } from "../lib/clock";
 import { cn } from "../lib/cn";
 import { contextChipAccent } from "../lib/composerChipPresentation";
 import { useEnvironmentServerConfig } from "../state/entities";
 import { FAN_OUT_ACCENT } from "./fanOut";
 import { fanOutModelView, type FanOutModelView } from "./fanOutModels";
+import { useFanOutReadinessSource } from "./fanOutReadiness";
 
 /** From the most to the least said; the chip shows the first one that fits on its line. */
 const DETAILS = ["efforts", "names", "icons"] as const;
@@ -47,18 +47,16 @@ export function FanOutChip(props: {
   const gt = useGT();
   const m = useMessages();
   const config = useEnvironmentServerConfig(props.environmentId);
-  const now = useNowMinuteMs();
   const [available, setAvailable] = useState(0);
   const [widths, setWidths] = useState<Partial<Record<Detail, number>>>({});
   const { lineup } = props;
   const aggression = fanOutAggressionLabel(lineup.aggression, m);
 
-  const source = {
+  const { source } = useFanOutReadinessSource(lineup, {
     providers: config?.providers ?? [],
     settings: config?.settings,
     projectId: props.projectId,
-    now,
-  };
+  });
   const describe = (selection: ModelSelection | undefined) =>
     selection ? fanOutModelView(config, selection, props.projectId) : null;
   const working = fanOutWorkingNow(lineup, source);

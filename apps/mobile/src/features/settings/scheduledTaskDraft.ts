@@ -1,3 +1,6 @@
+// apps/mobile/src/features/settings/scheduledTaskDraft.ts
+// scheduled task drafts and destination-specific defaults
+
 import type { ProjectId, ThreadId } from "@456code/contracts/baseSchemas";
 import type { ModelSelection } from "@456code/contracts/modelSelection";
 import type { RuntimeMode } from "@456code/contracts/providerPolicy";
@@ -8,30 +11,33 @@ import {
   type ScheduledTaskSendMode,
   type ScheduledTaskUpsertSchedule,
 } from "@456code/contracts/scheduledTask";
-import type { ServerConfig } from "@456code/contracts/server";
+import type { ProviderRuntimeModeLimit, ServerConfig } from "@456code/contracts/server";
+import { DEFAULT_SERVER_SETTINGS } from "@456code/contracts/settings";
+import { scheduledTaskPermissions } from "@456code/client-runtime/scheduled-task-permissions";
+import { scheduledTaskDefaultModel as resolveScheduledModel } from "@456code/client-runtime/scheduled-task-model";
+import { isCoralHostedModel } from "@456code/client-runtime/state/coral-usage";
 
-import {
-  buildModelOptions,
-  resolveDefaultableModelSelection,
-  resolveNewTaskModelSelection,
-} from "../../lib/modelOptions";
+import { buildModelOptions, findSelectedModel } from "../../lib/modelOptions";
 
 export function scheduledTaskDefaultModel(
   config: ServerConfig | null,
-  project: { readonly id: ProjectId } | null,
+  project: Parameters<typeof resolveScheduledModel>[1],
 ): ModelSelection | null {
-  const projectId = project?.id ?? null;
-  const defaultSelection = resolveDefaultableModelSelection(
-    config,
-    config?.settings.defaultModelSelection ?? null,
-    projectId,
+  const selection = resolveScheduledModel(config, project);
+  if (!config || !selection || !isCoralHostedModel(selection.model)) return selection;
+  const provider = config.providers.find((entry) => entry.instanceId === selection.instanceId);
+  const configured = [project?.defaultModelSelection, config.settings.defaultModelSelection].some(
+    (entry) => entry?.instanceId === selection.instanceId && entry.model === selection.model,
   );
-  return resolveNewTaskModelSelection({
-    draftSelection: null,
-    defaultSelection,
-    stickySelection: null,
-    modelOptions: buildModelOptions(config, defaultSelection, undefined, projectId),
-  });
+  if (provider?.driver !== "coral" || configured) return selection;
+
+  // a hosted coral model costs money, so only use one when explicitly configured
+  const providers = config.providers.map((entry) =>
+    entry.driver === "coral"
+      ? { ...entry, models: entry.models.filter((model) => !isCoralHostedModel(model.slug)) }
+      : entry,
+  );
+  return resolveScheduledModel({ ...config, providers }, project);
 }
 
 export type ScheduleDraft = {
@@ -117,10 +123,57 @@ export type ScheduledTaskDraft = {
   readonly checkoutPath: string;
   readonly enabled: boolean;
   readonly startFromOrigin: boolean;
-  readonly runtimeMode: RuntimeMode;
+  // null follows the destination's new-thread default until a mode is chosen
+  readonly runtimeMode: RuntimeMode | null;
   readonly sendMode: ScheduledTaskSendMode;
   readonly gateScript: string;
 };
+
+export function draftPermissions(
+  draft: ScheduledTaskDraft,
+  config: ServerConfig | null,
+  limits?: readonly ProviderRuntimeModeLimit[],
+) {
+  const provider = config?.providers.find(
+    (candidate) => candidate.instanceId === draft.modelSelection?.instanceId,
+  );
+  return scheduledTaskPermissions({
+    settings: config?.settings ?? DEFAULT_SERVER_SETTINGS,
+    projectId: draft.projectId,
+    managedPolicy: config?.managedPolicy,
+    supportedRuntimeModes: provider?.supportedRuntimeModes,
+    limits,
+    choice: draft.runtimeMode,
+    savedMode: draft.task?.threadId ? undefined : draft.task?.runtimeMode,
+  });
+}
+
+export function draftModelForDestination(
+  draft: ScheduledTaskDraft,
+  config: ServerConfig | null,
+  projectId: ProjectId | null,
+  defaultModel: ModelSelection | null,
+) {
+  const selection = draft.modelSelection;
+  if (draft.modelSelectionIsExplicit && selection && config) {
+    const provider = config.providers.find((entry) => entry.instanceId === selection.instanceId);
+    const model = findSelectedModel(provider, selection.model);
+    if (
+      model &&
+      !model.isLegacy &&
+      provider?.availability !== "unavailable" &&
+      buildModelOptions(config, null, undefined, projectId).some(
+        (option) =>
+          option.selection.instanceId === selection.instanceId &&
+          option.slug === model.slug &&
+          !option.isUnavailable,
+      )
+    ) {
+      return { modelSelection: selection, modelSelectionIsExplicit: true };
+    }
+  }
+  return { modelSelection: defaultModel, modelSelectionIsExplicit: false };
+}
 
 function draftSignature(draft: ScheduledTaskDraft): string {
   return JSON.stringify([
@@ -216,7 +269,7 @@ export function createDraft(
     checkoutPath: "",
     enabled: true,
     startFromOrigin: true,
-    runtimeMode: "full-access",
+    runtimeMode: null,
     sendMode: "queue",
     gateScript: "",
   };
@@ -235,7 +288,7 @@ export function editDraft(task: ScheduledTask): ScheduledTaskDraft {
     threadMode: scheduledTaskThreadMode(task),
     ...workspaceDraft(task.workspaceStrategy),
     enabled: task.enabled,
-    runtimeMode: task.runtimeMode,
+    runtimeMode: task.threadId ? null : task.runtimeMode,
     sendMode: task.sendMode,
     gateScript: task.gateScript ?? "",
   };

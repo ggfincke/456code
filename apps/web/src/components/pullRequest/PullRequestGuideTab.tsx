@@ -48,7 +48,9 @@ export function PullRequestGuideTab({
   canComment: boolean;
   rangeComments: boolean;
   completionScope: PullRequestCompletionScope | null;
-  onAskAboutLines: ((comment: ReviewCommentContext, request: string) => void) | null;
+  onAskAboutLines:
+    | ((comment: ReviewCommentContext, request: string, onSent: () => void) => void)
+    | null;
   onAskAboutStop:
     | ((stop: PullRequestReviewGuideStop, index: number, question: string) => void)
     | null;

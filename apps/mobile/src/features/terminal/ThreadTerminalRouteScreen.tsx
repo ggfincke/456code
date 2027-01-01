@@ -22,6 +22,7 @@ import { StackActions, useNavigation, type StaticScreenProps } from "@react-navi
 import { useAtomMount } from "@effect/atom-react";
 import { type M, msg, T, useGT, useMessages } from "gt-react-native";
 import {
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -40,6 +41,8 @@ import {
 import { runOnJS, useAnimatedReaction } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppText as Text } from "../../components/ui/AppText";
+import { rememberNativeToolSelection } from "../layout/native-tools-selection";
+import { NativeToolsWaitingReturn } from "../layout/native-tools-waiting-return";
 import { TerminalContextSheet } from "./TerminalContextSheet";
 import { hasNativeTerminalSurface, supportsNativeTerminalOutput } from "./nativeTerminalModule";
 import * as Clipboard from "expo-clipboard";
@@ -124,6 +127,8 @@ function TerminalHeader(props: {
   readonly onIncreaseFontSize: () => void;
   readonly onOpenNewTerminal: () => void;
   readonly onSelectTerminal: (terminalId: string) => void;
+  /** Left out on the full screen. */
+  readonly maximize?: { readonly disabled: boolean; readonly onPress: () => void };
 }) {
   const gt = useGT();
   const resolveMessage = useMessages();
@@ -156,7 +161,16 @@ function TerminalHeader(props: {
                 onPress: props.onCloseTerminal,
               },
             ]
-          : undefined
+          : props.maximize && props.isEnvironmentReady
+            ? [
+                {
+                  accessibilityLabel: gt`Maximize terminal`,
+                  icon: "arrow.up.left.and.arrow.down.right",
+                  disabled: props.maximize.disabled,
+                  onPress: props.maximize.onPress,
+                },
+              ]
+            : undefined
       }
       menus={
         props.isEnvironmentReady
@@ -296,6 +310,8 @@ type ThreadTerminalRouteScreenProps = StaticScreenProps<{
   readonly environmentId: string;
   readonly threadId: string;
   readonly terminalId?: string;
+  /** Set when the inspector hands over a terminal it already shows: never starts a shell. */
+  readonly attachOnly?: boolean;
 }>;
 
 type ThreadSelection = ReturnType<typeof useThreadSelection>;
@@ -473,13 +489,24 @@ function RoutedThreadTerminal(props: {
   const messages = useMessages();
   const navigation = useNavigation();
   const selectedThreadDetail = useSelectedThreadProjection();
+  // captured once, like the session it opens
+  const [attachOnly] = useState(() => params.attachOnly === true);
   const [pendingLaunch] = useState<PendingTerminalLaunch | null>(() =>
-    takePendingTerminalLaunch({
-      environmentId: thread.environmentId,
-      threadId: thread.id,
-      terminalId,
-    }),
+    attachOnly
+      ? null
+      : takePendingTerminalLaunch({
+          environmentId: thread.environmentId,
+          threadId: thread.id,
+          terminalId,
+        }),
   );
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- hands the terminal on screen to the inspector's tab, which shows it next
+  useEffect(() => {
+    rememberNativeToolSelection(
+      { tool: "terminal", environmentId: thread.environmentId, threadId: thread.id },
+      terminalId,
+    );
+  }, [terminalId, thread.environmentId, thread.id]);
   const exitNavigation = useTerminalExitNavigation({
     environmentId: String(thread.environmentId),
     threadId: String(thread.id),
@@ -514,7 +541,14 @@ function RoutedThreadTerminal(props: {
     <ThreadTerminal
       presentation="screen"
       active
-      opensShell
+      opensShell={!attachOnly}
+      waitingReturn={
+        <NativeToolsWaitingReturn
+          environmentId={thread.environmentId}
+          threadId={thread.id}
+          className="px-3 py-2"
+        />
+      }
       thread={thread}
       project={props.selection.selectedThreadProject}
       threadDetailWorktreePath={selectedThreadDetail?.projection.thread.worktreePath ?? null}
@@ -628,6 +662,10 @@ export function ThreadTerminal(props: {
   readonly onExit: () => void;
   readonly onRestart?: () => void;
   readonly onBack?: () => void;
+  /** In the inspector, opens this terminal full screen. */
+  readonly onMaximize?: () => void;
+  /** Leads back to a request the full screen covers. */
+  readonly waitingReturn?: ReactNode;
   readonly onSelectTerminal: (terminalId: string) => void;
   readonly onOpenNewTerminal: (terminalId: string) => void;
   /** Output went into the thread's draft. In the inspector, runs once the output sheet is gone. */
@@ -1123,6 +1161,13 @@ export function ThreadTerminal(props: {
         onIncreaseFontSize={handleIncreaseFontSize}
         onOpenNewTerminal={handleOpenNewTerminal}
         onSelectTerminal={handleSelectTerminal}
+        maximize={
+          props.onMaximize && {
+            // the full screen only attaches, so a shell not up yet has nothing to show there
+            disabled: opensShell && !isRunning,
+            onPress: props.onMaximize,
+          }
+        }
       />
 
       <ScreenContent>
@@ -1142,6 +1187,7 @@ export function ThreadTerminal(props: {
               Platform.OS === "android" && !isKeyboardVisible ? insets.bottom : bodyKeyboardInset,
           }}
         >
+          {props.waitingReturn}
           {!active ? null : notice !== null ? (
             notice
           ) : (

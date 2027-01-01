@@ -6,7 +6,11 @@ import {
   fanOutAggressionHint,
   fanOutAggressionLabel,
   fanOutChecksOwnWork,
+  type FanOutModelProblem,
+  type FanOutModelReadiness,
   fanOutRoleLabel,
+  fanOutRoleReadiness,
+  type FanOutRoleReadiness,
   withFanOutWorker,
   withRankedModels,
   withReplacedModel,
@@ -39,6 +43,7 @@ import { SymbolView } from "../components/ui/AppSymbol";
 import { AppText as Text } from "../components/ui/AppText";
 import { ListToggleRow } from "../components/ui/ListToggleRow";
 import { SettingsSection } from "../features/settings/components/SettingsSection";
+import { pushSettingsPage } from "../features/settings/settings-navigation";
 import { cn } from "../lib/cn";
 import { useEnvironmentServerConfig } from "../state/entities";
 import { withRememberedModelOptions } from "../state/use-model-option-memory";
@@ -50,6 +55,7 @@ import {
   listenForFanOutPick,
   type FanOutModelPick,
 } from "./fanOutModels";
+import { useFanOutReadinessSource } from "./fanOutReadiness";
 import { canSetDepth, canShareFanOut } from "./fanOutSend";
 import { FanOutSplitControl } from "./FanOutSplitControl";
 import { MenuButton } from "./MenuButton";
@@ -69,6 +75,8 @@ export function FanOutLineupFields(props: {
   /** Whose switched-off providers count as unavailable; Settings has no project. */
   readonly projectId?: ProjectId | null;
   readonly disabled?: boolean;
+  /** Off in a sheet, where opening a Settings page would close the screen under it. */
+  readonly linksSettings?: boolean;
   /** Settings names the group over its first card & explains it under the last. */
   readonly title?: string;
   readonly footer?: string;
@@ -80,6 +88,15 @@ export function FanOutLineupFields(props: {
   const { environmentId, projectId = null, pickKey, lineup, disabled = false, onChange } = props;
   const sharing = canShareFanOut(config);
   const aggressionLabel = gt`Aggression`;
+  const readinessSource = useFanOutReadinessSource(lineup, {
+    providers: config?.providers ?? [],
+    settings: config?.settings,
+    projectId,
+  });
+  const openProvider = ({ instanceId }: NonNullable<FanOutModelProblem["settings"]>) =>
+    instanceId === null
+      ? pushSettingsPage(navigation, "SettingsProviderAccounts")
+      : pushSettingsPage(navigation, "SettingsProvider", { environmentId, instanceId });
 
   const setModels = (role: FanOutRole, models: readonly ModelSelection[]) =>
     onChange(
@@ -108,6 +125,17 @@ export function FanOutLineupFields(props: {
       pickKey,
     } satisfies FanOutModelSheetParams);
 
+  const readinessOf = (role: FanOutRole) =>
+    fanOutRoleReadiness(
+      {
+        ...readinessSource,
+        lineup,
+        sharing,
+        nameOf: (selection) => fanOutModelView(config, selection, projectId).name,
+      },
+      role,
+      m,
+    );
   const roleRows = (role: FanOutRole) => (
     <RoleModels
       config={config}
@@ -115,7 +143,9 @@ export function FanOutLineupFields(props: {
       role={role}
       lineup={lineup}
       sharing={sharing}
+      readiness={readinessOf(role)}
       disabled={disabled}
+      onProvider={props.linksSettings === false ? null : openProvider}
       onChange={onChange}
       onModels={(models) => setModels(role, models)}
       onPick={(from) => pickModel(role, from)}
@@ -203,14 +233,7 @@ export function FanOutLineupFields(props: {
           </Text>
         </View>
       </SettingsSection>
-      <SettingsSection
-        title={fanOutRoleLabel("workers", m)}
-        {...(sharing
-          ? {}
-          : {
-              footer: gt`The first model runs. The others take over in order when it is out of usage.`,
-            })}
-      >
+      <SettingsSection title={fanOutRoleLabel("workers", m)}>
         {roleRows("workers")}
         {sharing && working.length > 1 ? (
           <View className="border-t border-border-subtle">
@@ -247,7 +270,10 @@ function RoleModels(props: {
   readonly role: FanOutRole;
   readonly lineup: FanOutLineup;
   readonly sharing: boolean;
+  readonly readiness: FanOutRoleReadiness;
   readonly disabled: boolean;
+  /** Opens where a provider is fixed; null where Settings cannot be opened. */
+  readonly onProvider: ((target: NonNullable<FanOutModelProblem["settings"]>) => void) | null;
   readonly onChange: (lineup: FanOutLineup) => void;
   readonly onModels: (models: readonly ModelSelection[]) => void;
   /** Opens the picker, to change this model or with null to add one. */
@@ -255,7 +281,7 @@ function RoleModels(props: {
 }) {
   const gt = useGT();
   const m = useMessages();
-  const { config, projectId, role, lineup, disabled } = props;
+  const { config, projectId, role, lineup, disabled, readiness, onProvider } = props;
   const roleLabel = fanOutRoleLabel(role, m);
   const models = roleModels(lineup, role);
   const checklist = role === "workers" && props.sharing;
@@ -274,6 +300,26 @@ function RoleModels(props: {
 
   return (
     <>
+      {readiness.rule || readiness.notice ? (
+        <View className="gap-1 border-b border-border-subtle px-4 py-3">
+          {readiness.notice ? (
+            <Text
+              accessibilityLiveRegion="polite"
+              textRole="footnote"
+              className={
+                readiness.notice.tone === "warning" ? "text-warning-foreground" : "text-foreground"
+              }
+            >
+              {readiness.notice.text}
+            </Text>
+          ) : null}
+          {readiness.rule ? (
+            <Text textRole="footnote" className="text-foreground-muted">
+              {readiness.rule}
+            </Text>
+          ) : null}
+        </View>
+      ) : null}
       {models.map((selection, index) => (
         <LineupModelRow
           key={`${selection.instanceId}:${selection.model}`}
@@ -281,6 +327,8 @@ function RoleModels(props: {
           projectId={projectId}
           roleLabel={roleLabel}
           selection={selection}
+          readiness={readiness.models[index]}
+          onProvider={onProvider}
           position={index + 1}
           count={models.length}
           disabled={disabled}
@@ -345,6 +393,8 @@ function LineupModelRow(props: {
   readonly projectId: ProjectId | null;
   readonly roleLabel: string;
   readonly selection: ModelSelection;
+  readonly readiness: FanOutModelReadiness | undefined;
+  readonly onProvider: ((target: NonNullable<FanOutModelProblem["settings"]>) => void) | null;
   readonly position: number;
   readonly count: number;
   readonly disabled: boolean;
@@ -365,9 +415,11 @@ function LineupModelRow(props: {
   const { check, disabled, roleLabel, onMoveUp, onMoveDown } = props;
   const stacked = useWindowDimensions().fontScale >= 1.5;
   const view = fanOutModelView(props.config, props.selection, props.projectId);
-  const backup = check?.works === false;
-  const backupLabel = gt({ context: "a model that takes over when another cannot run" })`Backup`;
-  const unavailableLabel = gt({ context: "model cannot be used" })`Unavailable`;
+  const place = props.readiness?.place ?? null;
+  const problem = props.readiness?.problem ?? null;
+  const urgent = props.readiness?.urgent === true;
+  const idle = props.readiness?.state === "backup";
+  const target = problem?.settings ?? null;
   const position = !check && props.count > 1 ? gt`position ${{ position: props.position }}` : null;
   const actions: MenuAction[] = [
     { id: "change", title: gt`Change model`, image: "arrow.left.arrow.right" },
@@ -390,12 +442,7 @@ function LineupModelRow(props: {
       <View className="min-w-0 flex-1 flex-row flex-wrap items-center">
         <Pressable
           accessibilityRole={check ? "checkbox" : "button"}
-          accessibilityLabel={[
-            roleLabel,
-            view.name,
-            view.unavailable ? unavailableLabel : null,
-            backup ? backupLabel : position,
-          ]
+          accessibilityLabel={[roleLabel, view.fullName, position, place, problem?.label]
             .filter(Boolean)
             .join(", ")}
           {...(check ? {} : { accessibilityHint: gt`Opens the model picker` })}
@@ -410,9 +457,9 @@ function LineupModelRow(props: {
             check.onChange(!check.works);
           }}
           className={cn(
-            // the effort control drops to its own line before the name gets narrower than this
+            // the effort control drops to its own line before a long name has to wrap
             "min-h-12 flex-row items-center gap-3 pl-4 pr-1 active:opacity-70",
-            stacked ? "w-full py-2" : "min-w-[160px] flex-1",
+            stacked ? "w-full py-2" : "min-w-[160px] max-w-full shrink grow py-2",
             disabled && "opacity-45",
           )}
         >
@@ -432,27 +479,31 @@ function LineupModelRow(props: {
               {props.position}
             </Text>
           ) : null}
-          <View
-            className={cn("min-w-0 flex-1 flex-row items-center gap-2", stacked && "flex-wrap")}
-          >
-            <ProviderIcon provider={view.driver} iconUrl={view.iconUrl} size={18} />
+          <ProviderIcon provider={view.driver} iconUrl={view.iconUrl} size={18} />
+          <View className="min-w-0 shrink flex-row flex-wrap items-center gap-x-2">
             <Text
               textRole="footnote"
               className={cn(
                 "min-w-0 shrink font-t3-medium",
-                backup ? "text-foreground-muted" : "text-foreground",
+                idle ? "text-foreground-muted" : "text-foreground",
               )}
-              numberOfLines={1}
             >
-              {view.name}
+              {view.fullName}
             </Text>
-            {view.unavailable ? (
-              <Text textRole="footnote" className="shrink-0 text-warning-foreground">
-                {unavailableLabel}
+            {place ? (
+              <Text
+                textRole="footnote"
+                className={idle ? "text-foreground-muted" : "text-foreground"}
+              >
+                {place}
               </Text>
-            ) : backup ? (
-              <Text textRole="footnote" className="shrink-0 text-foreground-muted">
-                {backupLabel}
+            ) : null}
+            {problem ? (
+              <Text
+                textRole="footnote"
+                className={urgent ? "text-warning-foreground" : "text-foreground-muted"}
+              >
+                {problem.label}
               </Text>
             ) : null}
           </View>
@@ -463,16 +514,35 @@ function LineupModelRow(props: {
               option={view.option}
               selection={props.selection}
               accessibilityLabel={(effort) =>
-                gt`${{ role: roleLabel }}, ${{ model: view.name }} reasoning effort, ${{ effort }}`
+                gt`${{ role: roleLabel }}, ${{ model: view.fullName }} reasoning effort, ${{ effort }}`
               }
               disabled={disabled}
               onChange={props.onEffort}
             />
           </View>
         ) : null}
+        {problem ? (
+          <View className="w-full pb-3 pl-4 pr-1">
+            <Text textRole="footnote" className="text-foreground-muted">
+              {[problem.reason, problem.remedy].filter(Boolean).join(" ")}
+            </Text>
+            {target && props.onProvider ? (
+              <Pressable
+                accessibilityRole="link"
+                accessibilityLabel={gt`Provider settings for ${{ model: view.fullName }}`}
+                onPress={() => props.onProvider?.(target)}
+                className="min-h-11 justify-center self-start active:opacity-70"
+              >
+                <Text textRole="footnote" className="font-t3-medium text-primary-text">
+                  {gt`Provider settings`}
+                </Text>
+              </Pressable>
+            ) : null}
+          </View>
+        ) : null}
       </View>
       <MenuButton
-        accessibilityLabel={gt`${{ role: roleLabel }}, change, move or remove ${{ model: view.name }}`}
+        accessibilityLabel={gt`${{ role: roleLabel }}, change, move or remove ${{ model: view.fullName }}`}
         actions={actions}
         disabled={disabled}
         onSelect={(action) => {

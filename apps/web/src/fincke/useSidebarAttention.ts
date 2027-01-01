@@ -10,6 +10,8 @@ import {
   sortWorkingThreadsBySend,
 } from "@456code/client-runtime/state/thread-inbox";
 import { resolveThreadListSection } from "@456code/client-runtime/state/thread-list";
+import { useAtomValue } from "@effect/atom-react";
+import * as Atom from "effect/reactivity/Atom";
 import { useLayoutEffect, useState, useSyncExternalStore } from "react";
 import { create } from "zustand";
 
@@ -21,8 +23,9 @@ import {
   useSnoozeWakeClock,
 } from "../components/Sidebar.logic";
 import { usePromotingDraftThreadKeys } from "../composerDraftStore";
-import { useClientSettings } from "../hooks/useSettings";
+import { useClientSettings, useLegacySidebarEnabled } from "../hooks/useSettings";
 import { useUiStateStore } from "../uiStateStore";
+import { sidebarListedThreadsAtom } from "./sidebar-listed-threads";
 
 /** One tracker for both sidebar views, so switching views keeps each thread's place. */
 export const inboxReturns = createInboxReturnTracker();
@@ -30,8 +33,9 @@ export const inboxReturns = createInboxReturnTracker();
 export interface SidebarAttention {
   readonly needsYouThreads: readonly EnvironmentThreadShell[];
   readonly workingThreads: readonly EnvironmentThreadShell[];
+  readonly snoozedThreads: readonly EnvironmentThreadShell[];
   readonly needsYouTierByKey: ReadonlyMap<string, SidebarNeedsYouTier>;
-  /** Keys of every thread in the two groups. The same object while its contents don't change. */
+  /** Keys of every thread in the three groups. The same object while its contents don't change. */
   readonly liftedKeys: ReadonlySet<string>;
 }
 
@@ -217,14 +221,16 @@ function deriveSidebarAttention(input: {
   const needsYouTierByKey = new Map<string, SidebarNeedsYouTier>();
   const needsYou: EnvironmentThreadShell[] = [];
   const working: EnvironmentThreadShell[] = [];
+  const snoozed: EnvironmentThreadShell[] = [];
   for (const thread of threads) {
     const key = keyOf(thread);
+    const isSnoozed = effectiveSnoozed(thread, { now });
     let tier: SidebarNeedsYouTier | null = null;
     let isWorking = false;
     if (renameHold?.key === key) ({ tier, working: isWorking } = renameHold);
     else {
       const section = resolveThreadListSection({
-        snoozed: effectiveSnoozed(thread, { now }),
+        snoozed: isSnoozed,
         settled: thread.settledOverride === "settled",
         pinned: false,
         working: observation.isWorking(thread),
@@ -240,6 +246,7 @@ function deriveSidebarAttention(input: {
       needsYouTierByKey.set(key, tier);
       needsYou.push(thread);
     } else if (isWorking && workingEnabled) working.push(thread);
+    else if (isSnoozed) snoozed.push(thread);
   }
   // a group sorts as one block in Activity; here each member stands alone & sorts by its own return
   const ungrouped = new Map(
@@ -254,6 +261,10 @@ function deriveSidebarAttention(input: {
   return {
     needsYouThreads,
     workingThreads: sortWorkingThreadsBySend(working),
+    // soonest wake first, like Activity's shelf
+    snoozedThreads: snoozed.toSorted(
+      (left, right) => Date.parse(left.snoozedUntil ?? "") - Date.parse(right.snoozedUntil ?? ""),
+    ),
     needsYouTierByKey,
   };
 }
@@ -261,7 +272,7 @@ function deriveSidebarAttention(input: {
 const sameKeys = (left: ReadonlySet<string>, right: ReadonlySet<string>) =>
   left.size === right.size && [...left].every((key) => right.has(key));
 
-/** What the Projects view lifts above its folders. */
+/** What the Projects view lists outside its folders. */
 export function useSidebarAttention(input: {
   /** Listed, unarchived, unsettled. */
   readonly threads: readonly EnvironmentThreadShell[];
@@ -283,7 +294,7 @@ export function useSidebarAttention(input: {
   const wakeClock = useSnoozeWakeClock(threads);
   const [needsYouHold, setNeedsYouHold] = useNeedsYouHold();
   const [renameHold, setRenameHold] = useState<RenameHold | null>(null);
-  const { needsYouThreads, workingThreads, needsYouTierByKey } = deriveSidebarAttention({
+  const attention = deriveSidebarAttention({
     threads,
     workingEnabled,
     localLastVisitedAtByKey,
@@ -291,6 +302,7 @@ export function useSidebarAttention(input: {
     renameHold,
     clockKey: `${wakeClock}:${returnsVersion}`,
   });
+  const { needsYouThreads, workingThreads, snoozedThreads, needsYouTierByKey } = attention;
   const nextRoute = nextNeedsYouHold(needsYouHold, routeThreadKey, needsYouTierByKey);
   if (nextRoute !== needsYouHold) setNeedsYouHold(nextRoute);
   const nextRename = nextRenameHold(
@@ -301,27 +313,79 @@ export function useSidebarAttention(input: {
   );
   if (nextRename !== renameHold) setRenameHold(nextRename);
 
-  const freshKeys = new Set([...needsYouThreads, ...workingThreads].map(keyOf));
+  const freshKeys = new Set([...needsYouThreads, ...workingThreads, ...snoozedThreads].map(keyOf));
   const [heldKeys, setHeldKeys] = useState<ReadonlySet<string>>(freshKeys);
   const liftedKeys = sameKeys(heldKeys, freshKeys) ? heldKeys : freshKeys;
   if (liftedKeys !== heldKeys) setHeldKeys(liftedKeys);
 
-  usePublishNeedsYouCount(needsYouThreads.length);
-  return { needsYouThreads, workingThreads, needsYouTierByKey, liftedKeys };
+  usePublishNeedsYou(needsYouThreads);
+  return { needsYouThreads, workingThreads, snoozedThreads, needsYouTierByKey, liftedKeys };
 }
 
-const useNeedsYouCountStore = create<{ readonly count: number }>()(() => ({ count: 0 }));
+// null while no sidebar view is mounted
+const useShownNeedsYouStore = create<{
+  readonly threads: readonly EnvironmentThreadShell[] | null;
+}>()(() => ({ threads: null }));
 
-/** The sidebar view on screen publishes its section's number, so nothing has to count again. */
-export function usePublishNeedsYouCount(count: number) {
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes this view's Needs you number to the module store the icon strip reads
+/** The sidebar view on screen publishes its section, so the strip's number equals its header's. */
+export function usePublishNeedsYou(threads: readonly EnvironmentThreadShell[]) {
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes this view's Needs you rows to the module store the icon strip & the narrow badge read
   useLayoutEffect(() => {
-    useNeedsYouCountStore.setState({ count });
-    return () => useNeedsYouCountStore.setState({ count: 0 });
-  }, [count]);
+    useShownNeedsYouStore.setState({ threads });
+    return () => useShownNeedsYouStore.setState({ threads: null });
+  }, [threads]);
 }
 
-/** The number on Needs you, for the icon strip. Equal to the number in the section's header. */
+const NO_THREADS: readonly EnvironmentThreadShell[] = [];
+const NO_VISITS: Readonly<Record<string, string>> = {};
+const noThreadsAtom = Atom.make(NO_THREADS);
+
+function deriveUnshownNeedsYou(input: {
+  readonly threads: readonly EnvironmentThreadShell[];
+  readonly localLastVisitedAtByKey: Readonly<Record<string, string>>;
+  readonly pinsWaitOnlyForRequests: boolean;
+  /** The wake clock: this reads the time, so a wake derives it again. */
+  readonly clockKey: number;
+}): readonly EnvironmentThreadShell[] {
+  const now = new Date().toISOString();
+  return splitSidebarNeedsYouThreads(input.threads, (thread) => {
+    if (effectiveSnoozed(thread, { now })) return null;
+    const tier = needsYouTier(thread, keyOf(thread), {
+      now,
+      localLastVisitedAtByKey: input.localLastVisitedAtByKey,
+    });
+    return input.pinsWaitOnlyForRequests && thread.pinnedAt != null && tier !== "request"
+      ? null
+      : tier;
+  }).needsYou;
+}
+
+// a narrow window mounts no sidebar until its sheet first opens, & Settings replaces it
+function useUnshownNeedsYou(enabled: boolean): readonly EnvironmentThreadShell[] {
+  const threads = useAtomValue(enabled ? sidebarListedThreadsAtom : noThreadsAtom);
+  const localLastVisitedAtByKey = useUiStateStore((state) =>
+    enabled ? state.threadLastVisitedAtById : NO_VISITS,
+  );
+  const projectsView = useLegacySidebarEnabled();
+  const clockKey = useSnoozeWakeClock(threads);
+  return deriveUnshownNeedsYou({
+    threads,
+    localLastVisitedAtByKey,
+    pinsWaitOnlyForRequests: !projectsView,
+    clockKey,
+  });
+}
+
+/** The threads in Needs you, whether or not a sidebar is mounted. */
+export function useNeedsYouThreads(): readonly EnvironmentThreadShell[] {
+  const shown = useShownNeedsYouStore((state) => state.threads);
+  const unshown = useUnshownNeedsYou(shown === null);
+  return shown ?? unshown;
+}
+
+/** The number on Needs you, for the icon strip. Renders only when the number changes. */
 export function useNeedsYouCount(): number {
-  return useNeedsYouCountStore((state) => state.count);
+  const shown = useShownNeedsYouStore((state) => state.threads?.length ?? null);
+  const unshown = useUnshownNeedsYou(shown === null);
+  return shown ?? unshown.length;
 }

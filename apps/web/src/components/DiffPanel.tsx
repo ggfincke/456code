@@ -20,11 +20,10 @@ import {
   ArrowRightIcon,
   CheckIcon,
   ChevronDownIcon,
-  Columns2Icon,
+  EllipsisIcon,
   FlaskConicalOffIcon,
   FolderTreeIcon,
   PilcrowIcon,
-  Rows3Icon,
   TextWrapIcon,
   ChevronRightIcon,
   ChevronsDownUpIcon,
@@ -60,6 +59,7 @@ import {
   selectThreadDiffPanelSelection,
   useDiffPanelSessionStore,
   useDiffPanelStore,
+  DIFF_FILE_TREE_STORAGE_KEY,
 } from "../diffPanelStore";
 import { useLocalStorage } from "../hooks/useLocalStorage";
 import { isTestChangedFile } from "@456code/shared/changedFileKind";
@@ -72,6 +72,7 @@ import { useRenderedAppearance } from "../hooks/useTheme";
 import { useStableCallback } from "../hooks/useStableCallback";
 import {
   buildFileDiffEntries,
+  fnv1a32,
   getDiffLineStat,
   getRenderablePatch,
   getRenderablePatchSections,
@@ -99,12 +100,15 @@ import { DiffFilePathCopyButton } from "./DiffFilePathCopyButton";
 import { DiffPanelLoadingState, DiffPanelShell, type DiffPanelMode } from "./DiffPanelShell";
 import { useDiffWorkerPool, useDiffWorkerPoolReady } from "./DiffWorkerPoolProvider";
 import { DiffStatLabel } from "./chat/DiffStatLabel";
+import { SavedAnnotationDrafts } from "./diffs/AnnotationDraftForm";
+import { useAnnotationDraftOwner } from "./diffs/annotationDrafts";
 import { AnnotatableCodeView, type AnnotatableCodeViewHandle } from "./diffs/AnnotatableCodeView";
 import { DiffFileTree } from "./diffs/DiffFileTree";
 import { FileExplorerPane } from "./files/FileExplorerPane";
 import { diffFileTreeEntries } from "./diffs/diffFileTree.logic";
 import { getDiffHeaderClickAction, getDiffHeaderTitle } from "./diffs/diffHeaderClick";
 import { Button, InlineButton } from "./ui/button";
+import { Popover, PopoverPopup, PopoverTrigger } from "./ui/popover";
 import { ToggleGroup, Toggle } from "./ui/toggle-group";
 import { Switch } from "./ui/switch";
 import {
@@ -139,6 +143,7 @@ import { buildBaseRefChoices, filterBaseRefChoices } from "../lib/baseRefChoices
 import { createGitDiffFileContentsLoader } from "../lib/diffFileContents";
 
 import { observeIntersection } from "~/lib/observeIntersection";
+import { observeResize } from "~/lib/observeResize";
 import { useReviewFilePatches } from "./diffs/useReviewFilePatches";
 import { DiffFileLoadingBoundary } from "./diffs/DiffFileLoadingBoundary";
 import { DiffFileStatus } from "./diffs/DiffFileStatus";
@@ -155,12 +160,12 @@ import { useOpenLink } from "../browser/useOpenLink";
 
 type DiffThemeType = "light" | "dark";
 const AUTOMATIC_BASE_REF = "__automatic_base_ref__";
+const CENTER_DIFF_LAYOUT = Schema.Literals(["auto", "split", "stacked"]);
 const ALL_REPOSITORIES = "__all_repositories__";
 const THREAD_FOLDER = "__thread_folder__";
 const NO_GIT_REPOSITORIES: ReturnType<typeof threadChangedRepositories> = Object.freeze([]);
 const NO_TURN_DIFF_SECTIONS: ReadonlyArray<TurnDiffSection> = [];
 const EMPTY_FILE_TREE_ENTRIES: ReturnType<typeof diffFileTreeEntries> = [];
-const DIFF_FILE_TREE_STORAGE_KEY = "t3code.diffFileTreeOpen";
 
 const EMPTY_COLLAPSED_DIFF_FILE_KEYS: ReadonlySet<string> = new Set();
 
@@ -274,6 +279,7 @@ function useRetainedScopedValue<T>(
 
 interface DiffPanelProps {
   mode?: DiffPanelMode;
+  center?: boolean;
   /**
    * The thread whose checkout is diffed; null for a new thread, whose draft names it. The chat
    * passes its own thread: the route names the main window's, and a thread pop-out is off it.
@@ -286,6 +292,7 @@ interface DiffPanelProps {
 
 export default function DiffPanel({
   mode = "inline",
+  center = false,
   threadRef,
   composerDraftTarget,
   workspaceMutationId,
@@ -302,7 +309,14 @@ export default function DiffPanel({
     timestampFormat: settings.timestampFormat,
     wordWrap: settings.wordWrap,
   }));
-  const diffLayout = settings.diffLayout;
+  const [wide, setWide] = useState(false);
+  const [centerLayout, setCenterLayout] = useLocalStorage(
+    "456code.centerDiffLayout",
+    "auto",
+    CENTER_DIFF_LAYOUT,
+  );
+  const layoutPreference = center ? centerLayout : settings.diffLayout;
+  const diffLayout = layoutPreference === "auto" ? (wide ? "split" : "stacked") : layoutPreference;
   const [wordWrapOverride, setWordWrapOverride] = useState<boolean | null>(null);
   const wordWrap = wordWrapOverride ?? settings.wordWrap;
   const diffIgnoreWhitespace =
@@ -566,17 +580,28 @@ export default function DiffPanel({
       : (orderedTurnDiffSummaries.find((summary) => summary.runId === selectedRunId) ??
         orderedTurnDiffSummaries[0]);
   const selectedCheckpointTurnCount = selectedTurn?.checkpointTurnCount;
+  // section ids travel with comments, so keep checkout paths local to the viewer
+  const gitSection = selectedCommitSha !== null ? `commit:${selectedCommitSha}` : selectedGitScope;
+  const annotationOwner = useAnnotationDraftOwner(panelThreadRef ?? composerDraftTarget);
   const reviewSectionId = toolCallSelection
     ? `tool-call:${toolCallSelection.threadId}:${toolCallSelection.itemId}`
     : selectedTurn
       ? `turn:${selectedTurn.runId}`
-      : selectedCommitSha !== null
-        ? `commit:${selectedCommitSha}`
-        : selectedGitScope;
-  const collapseScopeKey = panelThreadRef
-    ? `${panelThreadRef.environmentId}:${panelThreadRef.threadId}:${reviewSectionId}`
+      : gitRepository === null && (selectedBaseRef === null || selectedCommitSha !== null)
+        ? gitSection
+        : `${gitSection}:${fnv1a32(JSON.stringify([gitCwd, selectedCommitSha ?? selectedBaseRef]))}`;
+  const repositoryFilter =
+    diffSelection.kind === "turn" ? (diffSelection.repository ?? null) : null;
+  const requestedScopeKey = panelThreadRef
+    ? JSON.stringify([
+        panelThreadRef.environmentId,
+        panelThreadRef.threadId,
+        isGitSelection ? gitCwd : activeCwd,
+        selectedCommitSha === null ? selectedBaseRef : null,
+        reviewSectionId,
+        repositoryFilter,
+      ])
     : null;
-  const codeViewMountKey = collapseScopeKey ?? reviewSectionId;
   const selectedCheckpointRange =
     typeof selectedCheckpointTurnCount === "number"
       ? {
@@ -711,6 +736,12 @@ export default function DiffPanel({
           ? "commit"
           : "branch-range"),
   );
+  // a pending jump knows the requested base before the preview resolves automatic refs
+  const collapseScopeKey =
+    requestedScopeKey && selectedGitSource?.kind === "branch-range"
+      ? JSON.stringify([requestedScopeKey, selectedGitSource.headRef, selectedGitSource.baseRef])
+      : requestedScopeKey;
+  const codeViewMountKey = collapseScopeKey ?? reviewSectionId;
   const comparisonHeadRef =
     selectedGitSource?.headRef ??
     (gitRepository === null ? gitStatusData?.refName : null) ??
@@ -744,6 +775,16 @@ export default function DiffPanel({
     : selectedTurn
       ? selectedTurnLabel
       : selectedGitScopeLabel;
+  const branchDescription = gt`Compare this checkout with the base, including uncommitted work.`;
+  const workingTreeDescription = gt`Staged, unstaged and untracked changes since HEAD.`;
+  const turnDescription = gt`Only changes recorded during this agent turn.`;
+  const scopeDescription = selectedTurn
+    ? turnDescription
+    : !isGitSelection || selectedCommitSha !== null
+      ? undefined
+      : selectedGitScope === "unstaged"
+        ? workingTreeDescription
+        : branchDescription;
   const headerCommitSha = selectedRunId === null ? selectedCommitSha : null;
   // The project's remote is the thread folder's; another repository's commits are not on it.
   const commitLinkIdentity =
@@ -785,8 +826,6 @@ export default function DiffPanel({
   const repositorySections = turnSections.some((section) => section.repositoryPath !== null)
     ? turnSections
     : NO_TURN_DIFF_SECTIONS;
-  const repositoryFilter =
-    diffSelection.kind === "turn" ? (diffSelection.repository ?? null) : null;
   const selectedSection =
     repositorySections.find((section) => section.key === repositoryFilter) ?? null;
   const shownSections = selectedSection ? [selectedSection] : repositorySections;
@@ -1019,10 +1058,18 @@ export default function DiffPanel({
   const testFileCount = renderableFiles.filter((file) =>
     isTestChangedFile(resolveFileDiffPath(file)),
   ).length;
+  const [treeSelection, setTreeSelection] = useState<{
+    scope: string;
+    path: string;
+    revealId: number;
+    showHidden: boolean;
+  } | null>(null);
+  const selection = treeSelection?.scope === codeViewMountKey ? treeSelection : null;
+  const visibleTestPath = selection?.showHidden ? selection.path : null;
   // Hiding is display-only: lazy loading indexes into the full list. A requested file stays visible.
   const isFileShown = (file: FileDiffMetadata) => {
     const path = resolveFileDiffPath(file);
-    return !hideTestFiles || path === selectedFilePath || !isTestChangedFile(path);
+    return !hideTestFiles || path === visibleTestPath || !isTestChangedFile(path);
   };
   const shownFileEntries = renderableFileEntries.filter(({ fileDiff }) => isFileShown(fileDiff));
   const shownFileKeys = shownFileEntries.map((file) => file.fileKey);
@@ -1074,7 +1121,7 @@ export default function DiffPanel({
   const fileTreeEntries = fileTreeOpen
     ? diffFileTreeEntries(shownFileEntries.map((entry) => entry.fileDiff))
     : EMPTY_FILE_TREE_ENTRIES;
-  const codeViewReveal = useCodeViewFileReveal();
+  const codeViewReveal = useCodeViewFileReveal(codeViewMountKey);
   const loadPlaceholderFile = useStableCallback((fileKey: string) => {
     const file = renderableFileEntries.find((entry) => entry.fileKey === fileKey);
     if (!file?.fileDiff.cacheKey?.endsWith(":pending")) return false;
@@ -1097,10 +1144,9 @@ export default function DiffPanel({
     codeViewReveal.flush();
   });
   const revealDiffFile = (filePath: string) => {
-    const index = renderableFileEntries.findIndex(
+    const file = renderableFileEntries.find(
       (candidate) => resolveFileDiffPath(candidate.fileDiff) === filePath,
     );
-    const file = renderableFileEntries[index];
     if (!file) return false;
     codeViewScroll.discard();
     updateCollapsedDiffFiles((current) => {
@@ -1118,6 +1164,12 @@ export default function DiffPanel({
       return next;
     });
     if (lazySource) requestFile(filePath);
+    setTreeSelection((previous) => ({
+      scope: codeViewMountKey,
+      path: filePath,
+      revealId: (previous?.revealId ?? 0) + 1,
+      showHidden: hideTestFiles && isTestChangedFile(filePath),
+    }));
     codeViewReveal.request(file.fileKey);
     return true;
   };
@@ -1131,12 +1183,20 @@ export default function DiffPanel({
       externalRevealRef.current = null;
       return;
     }
+    if (!visible) return;
     const key = JSON.stringify([collapseScopeKey, selectedFilePath, selectedFileRevealRequestId]);
     if (externalRevealRef.current === key) return;
     if (revealDiffFile(selectedFilePath)) {
       externalRevealRef.current = key;
     }
-  }, [collapseScopeKey, selectedFilePath, selectedFileRevealRequestId, revealDiffFile]);
+  }, [
+    visible,
+    collapseScopeKey,
+    selectedFilePath,
+    selectedFileRevealRequestId,
+    revealDiffFile,
+    externalRevealRef,
+  ]);
 
   // The panel unmounts behind another tab, so a file left in the store would jump on every return.
   // Taking it ties the wait for the file to this mount and to the diff it was asked of.
@@ -1144,8 +1204,8 @@ export default function DiffPanel({
   const requestedBranchFile =
     storedDiffSelection.kind === "branch" ? storedDiffSelection.filePath : undefined;
   const branchFileDiffKey =
-    visible && diffSelection.kind === "branch" && threadFolderIsRepo && gitRepositoryPath === null
-      ? JSON.stringify([collapseScopeKey, diffSelection.baseRef])
+    diffSelection.kind === "branch" && threadFolderIsRepo && gitRepositoryPath === null && gitCwd
+      ? requestedScopeKey
       : null;
   // Untracked files are listed last, while the preview is still marked incomplete.
   const branchFilesListed =
@@ -1153,9 +1213,10 @@ export default function DiffPanel({
     (branchDiffPreview.error !== null || (preview !== null && !preview.incomplete));
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reveals a file requested through the store in the diff viewer once the diff lists it
   useEffect(() => {
-    if (visible && panelThreadRef && requestedBranchFile !== undefined) {
+    if (!visible) return;
+    if (panelThreadRef && requestedBranchFile !== undefined && branchFileDiffKey !== null) {
       const filePath = useDiffPanelStore.getState().takeBranchFile(panelThreadRef);
-      if (filePath !== null && branchFileDiffKey !== null) {
+      if (filePath !== null) {
         branchFileRef.current = { filePath, diffKey: branchFileDiffKey };
       }
     }
@@ -1165,10 +1226,7 @@ export default function DiffPanel({
       branchFileRef.current = null;
       return;
     }
-    const isListed = shownFileEntries.some(
-      ({ fileDiff }) => resolveFileDiffPath(fileDiff) === request.filePath,
-    );
-    if (isListed && revealDiffFile(request.filePath)) {
+    if (revealDiffFile(request.filePath)) {
       branchFileRef.current = null;
       return;
     }
@@ -1186,7 +1244,6 @@ export default function DiffPanel({
     requestedBranchFile,
     branchFileDiffKey,
     branchFilesListed,
-    shownFileEntries,
     revealDiffFile,
     branchDiffPreviewIsPending,
   ]);
@@ -1335,6 +1392,7 @@ export default function DiffPanel({
   });
 
   const toggleDiffFileCollapse = () => {
+    codeViewReveal.cancel();
     codeViewScroll.discard();
     updateCollapsedDiffFiles((current) => toggleAllDiffFiles(shownFileKeys, current));
   };
@@ -1421,15 +1479,152 @@ export default function DiffPanel({
             cwd: branchDiffPreview.data.cwd,
           }
         : null;
-  // Two pickers leave no room for these in a phone-width panel, where a split view cannot fit anyway.
-  const narrowHeaderHidden =
-    repositorySections.length > 0 ? "@max-[30rem]/diff-header:hidden" : undefined;
+  const [toolbarSize, setToolbarSize] = useState<"compact" | "medium" | "wide">("compact");
+  const overflow = toolbarSize !== "wide";
+  const compact = toolbarSize === "compact";
+  const stats =
+    codeViewFiles.length > 0 || (isGitSelection && selectedGitSource?.files?.length) ? (
+      <DiffStatLabel
+        additions={diffLineStat.additions}
+        deletions={diffLineStat.deletions}
+        className="mr-1 text-2xs"
+        layout="inline"
+      />
+    ) : null;
+  const layoutPicker = (
+    <ToggleGroup
+      aria-label={gt`Diff layout`}
+      variant="segmented"
+      value={[layoutPreference]}
+      onValueChange={(value) => {
+        const next = value[0];
+        if (center && next === "auto") setCenterLayout(next);
+        if (next !== "stacked" && next !== "split") return;
+        if (center) setCenterLayout(next);
+        else updateClientSettings({ diffLayout: next });
+      }}
+    >
+      {center && (
+        <Toggle
+          value="auto"
+          aria-description={gt`Use split view when the code area is wide enough`}
+        >
+          <T context="diff layout">Auto</T>
+        </Toggle>
+      )}
+      <Toggle value="stacked">
+        <T context="diff layout">Unified</T>
+      </Toggle>
+      <Toggle value="split">
+        <T context="diff layout">Split</T>
+      </Toggle>
+    </ToggleGroup>
+  );
+  const collapseLabel = allDiffFilesCollapsed ? gt`Expand all files` : gt`Collapse all files`;
+  const refreshLabel = isRefreshingDiff ? gt`Refreshing diff` : gt`Refresh diff`;
+  const secondaryActions = (
+    <>
+      {canRefreshGitDiff && canReadFiles && (
+        <SharedTooltipTrigger
+          label={refreshLabel}
+          render={
+            <Button
+              size={overflow ? "sm" : "icon-sm"}
+              variant="ghost"
+              aria-label={refreshLabel}
+              onClick={refreshDiffFromUserAction}
+            />
+          }
+        >
+          <RefreshIcon size="sm" refreshing={isRefreshingDiff} />
+          {overflow && refreshLabel}
+        </SharedTooltipTrigger>
+      )}
+      {shownFileKeys.length > 0 && (
+        <SharedTooltipTrigger
+          label={collapseLabel}
+          render={
+            <Button
+              size={overflow ? "sm" : "icon-sm"}
+              variant="ghost"
+              aria-label={collapseLabel}
+              onClick={toggleDiffFileCollapse}
+            />
+          }
+        >
+          {allDiffFilesCollapsed ? (
+            <ChevronsUpDownIcon className="size-3.5" />
+          ) : (
+            <ChevronsDownUpIcon className="size-3.5" />
+          )}
+          {overflow && collapseLabel}
+        </SharedTooltipTrigger>
+      )}
+      <SharedTooltipTrigger
+        render={
+          <Toggle
+            aria-label={wordWrap ? gt`Disable diff line wrapping` : gt`Enable diff line wrapping`}
+            variant="ghost"
+            size="sm"
+            pressed={wordWrap}
+            onPressedChange={setWordWrapOverride}
+          />
+        }
+        label={wordWrap ? gt`Disable line wrapping` : gt`Enable line wrapping`}
+      >
+        <TextWrapIcon className="size-3.5" />
+        {overflow && <T>Wrap lines</T>}
+      </SharedTooltipTrigger>
+      <SharedTooltipTrigger
+        render={
+          <Toggle
+            aria-label={
+              diffIgnoreWhitespace ? gt`Show whitespace changes` : gt`Hide whitespace changes`
+            }
+            variant="ghost"
+            size="sm"
+            pressed={diffIgnoreWhitespace}
+            onPressedChange={(pressed) => {
+              useDiffPanelSessionStore.getState().setIgnoreWhitespace(pressed);
+            }}
+          />
+        }
+        label={diffIgnoreWhitespace ? gt`Show whitespace changes` : gt`Hide whitespace changes`}
+      >
+        <PilcrowIcon className="size-3.5" />
+        {overflow && <T>Hide whitespace changes</T>}
+      </SharedTooltipTrigger>
+      {testFileCount > 0 && (
+        <SharedTooltipTrigger
+          render={
+            <Toggle
+              aria-label={gt`Hide test files`}
+              variant="ghost"
+              size="sm"
+              pressed={hideTestFiles}
+              onPressedChange={(pressed) => {
+                if (pressed && selection && isTestChangedFile(selection.path)) {
+                  codeViewReveal.cancel();
+                  setTreeSelection(null);
+                }
+                setHideTestFiles(pressed);
+              }}
+            />
+          }
+          label={hideTestFiles ? gt`Show test files` : gt`Hide test files`}
+        >
+          <FlaskConicalOffIcon className="size-3.5" />
+          {overflow && <T>Hide test files</T>}
+        </SharedTooltipTrigger>
+      )}
+      {threadRef && impactComparison && cartographerEnabled && (
+        <AnalyzeImpactButton threadRef={threadRef} comparison={impactComparison} />
+      )}
+    </>
+  );
   const headerRow = (
     <>
-      <div className="@container/diff-refs flex min-w-0 flex-1 items-center gap-3 [-webkit-app-region:no-drag]">
-        {threadRef && impactComparison && cartographerEnabled && (
-          <AnalyzeImpactButton threadRef={threadRef} comparison={impactComparison} />
-        )}
+      <div className="@container/diff-refs flex min-w-0 flex-1 items-center gap-1 [-webkit-app-region:no-drag] @min-[32rem]/diff-header:gap-2">
         <DropdownMenu
           onOpenChange={(open) => {
             setScopeMenuOpen(open);
@@ -1438,12 +1633,9 @@ export default function DiffPanel({
         >
           <DropdownMenuTrigger
             render={<Button size="xs" variant="secondary" />}
-            className={cn(
-              "max-w-full",
-              headerCommitSha !== null && "min-w-0 shrink",
-              repositorySections.length > 0 && "min-w-14 shrink",
-            )}
+            className="min-w-14 max-w-full shrink"
             aria-label={gt`Diff scope: ${{ scope: selectedScopeLabel }}`}
+            aria-description={scopeDescription}
             data-workspace-focus-default
           >
             <span className="truncate" dir={textDirection(selectedScopeLabel)}>
@@ -1473,34 +1665,48 @@ export default function DiffPanel({
               </span>
             )
           ) : null}
-          <DropdownMenuContent align="start">
+          <DropdownMenuContent align="start" className="w-72">
             <DropdownMenuRadioGroup value={selectedScopeValue} onValueChange={selectScopeValue}>
               {turnDiffsOnly ? null : (
                 <>
-                  <DropdownMenuRadioItem value="branch" closeOnClick>
-                    <span>
-                      <T>Changes</T>
-                    </span>
+                  <DropdownMenuRadioItem
+                    value="branch"
+                    aria-label={gt`Changes`}
+                    aria-description={branchDescription}
+                    closeOnClick
+                  >
+                    <T>Changes</T>
+                    <span className="block text-xs text-muted-foreground">{branchDescription}</span>
                   </DropdownMenuRadioItem>
-                  <DropdownMenuRadioItem value="unstaged" closeOnClick>
-                    <span>
-                      <T>Uncommitted</T>
+                  <DropdownMenuRadioItem
+                    value="unstaged"
+                    aria-label={gt`Uncommitted`}
+                    aria-description={workingTreeDescription}
+                    closeOnClick
+                  >
+                    <T>Uncommitted</T>
+                    <span className="block text-xs text-muted-foreground">
+                      {workingTreeDescription}
                     </span>
                   </DropdownMenuRadioItem>
                 </>
               )}
               {latestTurn !== undefined ? (
-                <DropdownMenuRadioItem value="latest" closeOnClick>
-                  <span>
-                    <T>Latest turn</T>
-                  </span>
+                <DropdownMenuRadioItem
+                  value="latest"
+                  aria-label={gt`Latest turn`}
+                  aria-description={turnDescription}
+                  closeOnClick
+                >
+                  <T>Latest turn</T>
+                  <span className="block text-xs text-muted-foreground">{turnDescription}</span>
                 </DropdownMenuRadioItem>
               ) : null}
             </DropdownMenuRadioGroup>
             {orderedTurnDiffSummaries.length > 0 ? (
               <DropdownMenuSub>
                 <DropdownMenuSubTrigger>
-                  <T context="agent turn">Turn</T>
+                  <T>Agent turn</T>
                 </DropdownMenuSubTrigger>
                 <DropdownMenuSubContent>
                   <DropdownMenuRadioGroup
@@ -1731,7 +1937,8 @@ export default function DiffPanel({
         )}
         {canSelectBranchBase && (
           <div
-            className="flex min-w-0 max-w-full items-center gap-2 overflow-hidden text-xs text-muted-foreground"
+            className="flex min-w-20 max-w-full flex-1 items-center gap-1 overflow-hidden text-xs text-muted-foreground"
+            role="group"
             aria-label={gt`Comparing ${{ head: comparisonHeadRef }} against ${{ base: comparisonBaseRef }}`}
           >
             <Tooltip>
@@ -1739,7 +1946,7 @@ export default function DiffPanel({
                 render={
                   // Too narrow for both refs, keep the target readable and drop the head, which
                   // is the thread's own branch.
-                  <span className="flex min-w-[min(3rem,calc(100%-2.75rem))] items-center gap-2 overflow-hidden @max-[20rem]/diff-refs:hidden" />
+                  <span className="flex min-w-0 items-center gap-2 overflow-hidden @max-[26rem]/diff-refs:hidden" />
                 }
               >
                 <span dir="ltr" className="min-w-0 max-w-48 truncate">
@@ -1755,7 +1962,7 @@ export default function DiffPanel({
               render={
                 <span
                   aria-hidden
-                  className="hidden whitespace-nowrap @max-[20rem]/diff-refs:inline"
+                  className="hidden whitespace-nowrap @max-[26rem]/diff-refs:inline"
                 />
               }
               label={<bdi dir="ltr">{`${comparisonHeadRef} → ${comparisonBaseRef}`}</bdi>}
@@ -1778,7 +1985,7 @@ export default function DiffPanel({
             >
               <ComboboxTrigger
                 render={<Button variant="ghost-muted" size="xs" />}
-                className="min-w-9 max-w-48 @max-[20rem]/diff-refs:shrink"
+                className="min-w-14 max-w-48 shrink"
                 aria-label={gt`Change comparison target. Currently ${{ base: comparisonBaseRef }}`}
               >
                 <span dir="ltr" className="min-w-0 truncate">
@@ -1886,138 +2093,18 @@ export default function DiffPanel({
         )}
       </div>
       <div
-        className={cn(
-          "flex shrink-0 items-center gap-1 [-webkit-app-region:no-drag]",
-          headerCommitSha !== null && "gap-0",
-        )}
+        ref={(node) => {
+          const header = node?.parentElement;
+          if (!header) return;
+          return observeResize(header, ([entry]) => {
+            const width = entry?.contentRect.width;
+            if (width) setToolbarSize(width >= 960 ? "wide" : width >= 640 ? "medium" : "compact");
+          });
+        }}
+        className="flex shrink-0 items-center gap-1 [-webkit-app-region:no-drag]"
       >
-        {codeViewFiles.length > 0 || (isGitSelection && selectedGitSource?.files?.length) ? (
-          <span className={cn("contents", narrowHeaderHidden)}>
-            <DiffStatLabel
-              additions={diffLineStat.additions}
-              deletions={diffLineStat.deletions}
-              className="mr-1 text-2xs"
-              layout="inline"
-            />
-          </span>
-        ) : null}
-        {canRefreshGitDiff && (
-          <SharedTooltipTrigger
-            render={
-              <Button
-                type="button"
-                size="icon-sm"
-                variant="ghost"
-                aria-label={isRefreshingDiff ? gt`Refreshing diff` : gt`Refresh diff`}
-                onClick={refreshDiffFromUserAction}
-              />
-            }
-            label={isRefreshingDiff ? gt`Refreshing diff…` : gt`Refresh diff`}
-          >
-            <RefreshIcon size="sm" refreshing={isRefreshingDiff} />
-          </SharedTooltipTrigger>
-        )}
-        {shownFileKeys.length > 0 && (
-          <SharedTooltipTrigger
-            render={
-              <Button
-                type="button"
-                size="icon-sm"
-                variant="ghost"
-                aria-label={allDiffFilesCollapsed ? gt`Expand all files` : gt`Collapse all files`}
-                onClick={toggleDiffFileCollapse}
-              />
-            }
-            label={allDiffFilesCollapsed ? gt`Expand all files` : gt`Collapse all files`}
-          >
-            {allDiffFilesCollapsed ? (
-              <ChevronsUpDownIcon className="size-3.5" />
-            ) : (
-              <ChevronsDownUpIcon className="size-3.5" />
-            )}
-          </SharedTooltipTrigger>
-        )}
-        <span className={cn("contents", narrowHeaderHidden)}>
-          <ToggleGroup
-            aria-label={gt`Diff layout`}
-            className="shrink-0"
-            variant="segmented"
-            value={[diffLayout]}
-            onValueChange={(value) => {
-              const next = value[0];
-              if (next === "stacked" || next === "split") {
-                updateClientSettings({ diffLayout: next });
-              }
-            }}
-          >
-            <Toggle aria-label={gt`Stacked diff view`} value="stacked">
-              <Rows3Icon className="size-3.5" />
-            </Toggle>
-            <Toggle aria-label={gt`Split diff view`} value="split">
-              <Columns2Icon className="size-3.5" />
-            </Toggle>
-          </ToggleGroup>
-        </span>
-        <SharedTooltipTrigger
-          render={
-            <Toggle
-              aria-label={wordWrap ? gt`Disable diff line wrapping` : gt`Enable diff line wrapping`}
-              variant="ghost"
-              size="sm"
-              pressed={wordWrap}
-              onPressedChange={(pressed) => {
-                setWordWrapOverride(Boolean(pressed));
-              }}
-            />
-          }
-          label={wordWrap ? gt`Disable line wrapping` : gt`Enable line wrapping`}
-        >
-          <TextWrapIcon className="size-3.5" />
-        </SharedTooltipTrigger>
-        <SharedTooltipTrigger
-          render={
-            <Toggle
-              aria-label={
-                diffIgnoreWhitespace ? gt`Show whitespace changes` : gt`Hide whitespace changes`
-              }
-              variant="ghost"
-              size="sm"
-              pressed={diffIgnoreWhitespace}
-              onPressedChange={(pressed) => {
-                useDiffPanelSessionStore.getState().setIgnoreWhitespace(Boolean(pressed));
-              }}
-            />
-          }
-          label={diffIgnoreWhitespace ? gt`Show whitespace changes` : gt`Hide whitespace changes`}
-        >
-          <PilcrowIcon className="size-3.5" />
-        </SharedTooltipTrigger>
-        {testFileCount > 0 && (
-          <SharedTooltipTrigger
-            render={
-              <Toggle
-                aria-label={gt`Hide test files`}
-                variant="ghost"
-                size="sm"
-                pressed={hideTestFiles}
-                onPressedChange={(pressed) => setHideTestFiles(Boolean(pressed))}
-              />
-            }
-            label={
-              hideTestFiles
-                ? gt`${plural(
-                    { count: testFileCount },
-                    {
-                      one: part`Show ${{ count: testFileCount }} hidden test file`,
-                      other: part`Show ${{ count: testFileCount }} hidden test files`,
-                    },
-                  )}`
-                : gt`Hide test files`
-            }
-          >
-            <FlaskConicalOffIcon className="size-3.5" />
-          </SharedTooltipTrigger>
-        )}
+        {!compact && stats}
+        {!compact && layoutPicker}
         {shownFileKeys.length > 0 && (
           <SharedTooltipTrigger
             render={
@@ -2033,6 +2120,31 @@ export default function DiffPanel({
           >
             <FolderTreeIcon className="size-3.5" />
           </SharedTooltipTrigger>
+        )}
+        {overflow ? (
+          <Popover>
+            <PopoverTrigger
+              render={<Button size="icon-sm" variant="ghost" />}
+              aria-label={gt`More diff actions`}
+            >
+              <EllipsisIcon className="size-4" />
+            </PopoverTrigger>
+            <PopoverPopup
+              align="end"
+              width="sm"
+              padding="compact"
+              contentResizes
+              aria-label={gt`Diff actions`}
+            >
+              <div className="flex flex-col items-start gap-1">
+                {compact && stats}
+                {compact && layoutPicker}
+                {secondaryActions}
+              </div>
+            </PopoverPopup>
+          </Popover>
+        ) : (
+          secondaryActions
         )}
       </div>
     </>
@@ -2063,6 +2175,13 @@ export default function DiffPanel({
       ) : (
         <>
           <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background">
+            {!renderablePatch && !lazySource && !isLoadingSelectedPatch ? (
+              <SavedAnnotationDrafts
+                owner={annotationOwner}
+                scope={reviewSectionId}
+                message={gt`These comments are saved. Reopen the changed lines to attach them.`}
+              />
+            ) : null}
             {preview?.incomplete && (selectedPatchError || !isLoadingSelectedPatch) && (
               <p className="shrink-0 border-b border-border/70 bg-muted/40 px-3 py-1.5 text-2xs text-muted-foreground">
                 {selectedPatchError
@@ -2136,8 +2255,16 @@ export default function DiffPanel({
             ) : (lazySource || renderablePatch?.kind === "files") && !workerPoolReady ? (
               <DiffPanelLoadingState label={selectedPatchLoadingLabel} />
             ) : lazySource || renderablePatch?.kind === "files" ? (
-              <div className="flex min-h-0 flex-1 overflow-hidden">
+              <div
+                className={cn("flex min-h-0 flex-1 overflow-hidden", center && "flex-row-reverse")}
+              >
                 <div
+                  ref={(element) => {
+                    if (!element || !center) return;
+                    return observeResize(element, ([entry]) => {
+                      if (entry) setWide(entry.contentRect.width >= 720);
+                    });
+                  }}
                   className="min-h-0 min-w-0 flex-1"
                   aria-keyshortcuts="Space Shift+Space"
                   onWheelCapture={codeViewReveal.cancel}
@@ -2172,7 +2299,7 @@ export default function DiffPanel({
                   }}
                 >
                   <AnnotatableCodeView
-                    key={collapseScopeKey ?? reviewSectionId}
+                    key={codeViewMountKey}
                     viewerRef={attachCodeView}
                     onScroll={codeViewScroll.onScroll}
                     codeViewKey={codeViewMountKey}
@@ -2180,6 +2307,14 @@ export default function DiffPanel({
                     files={codeViewFiles}
                     pendingFiles={pendingFiles}
                     renderCodeViewFooter={renderLoadingBoundary}
+                    draftThreadRef={panelThreadRef}
+                    isFileWithheld={(path) =>
+                      (hideTestFiles && path !== visibleTestPath && isTestChangedFile(path)) ||
+                      isLoadingSelectedPatch ||
+                      !!preview?.incomplete ||
+                      isSelectedPatchTruncated ||
+                      (fileStats.has(path) && !fileStates.has(path))
+                    }
                     sectionId={reviewSectionId}
                     sectionTitle={reviewSectionTitle}
                     composerDraftTarget={composerDraftTarget}
@@ -2249,16 +2384,23 @@ export default function DiffPanel({
                 {fileTreeOpen ? (
                   <FileExplorerPane
                     resizable
+                    side={center ? "left" : "right"}
                     storageKey="t3code:diff-file-tree-width"
-                    defaultWidthFraction={0.4}
+                    defaultWidthFraction={center ? 0.23 : 0.4}
                     resizeLabel={gt`Resize Changes files`}
                   >
                     <DiffFileTree
+                      key={codeViewMountKey}
+                      expansionKey={codeViewMountKey}
+                      searchable
                       ariaLabel={gt`${{ section: reviewSectionTitle }} files`}
                       entries={fileTreeEntries}
-                      selectedPath={selectedFilePath}
-                      revealRequestId={selectedFileRevealRequestId}
-                      onSelectFile={revealDiffFile}
+                      selectedPath={selection?.path ?? null}
+                      revealRequestId={selection?.revealId ?? 0}
+                      onSelectFile={(path) => {
+                        branchFileRef.current = null;
+                        revealDiffFile(path);
+                      }}
                     />
                   </FileExplorerPane>
                 ) : null}

@@ -1,9 +1,11 @@
+// apps/mobile/src/features/review/ReviewSheet.tsx
+// full review & the shared virtualized list of changed files
 import { formatDiffCount } from "@456code/client-runtime/diff-count";
 import type { EnvironmentId, ThreadId } from "@456code/contracts/baseSchemas";
 import { LegendList } from "@legendapp/list/react-native";
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import { useGT, plural, part as gtPart } from "gt-react-native";
-import { type Ref, useImperativeHandle, useRef, useState } from "react";
+import { use } from "react";
 import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -21,7 +23,7 @@ import {
 } from "../layout/AdaptiveWorkspaceLayout";
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
 import { getReviewSectionIdForCheckpoint, WORKING_TREE_REVIEW_SECTION_ID } from "./reviewModel";
-import { resolveSelectedReviewFileId } from "./reviewPaneSelection";
+import { InspectorSheetContext } from "../layout/workspace-inspector-sheet";
 import { type ReviewOpenAt, useReviewDiffBody } from "./useReviewDiffBody";
 import type { useReviewDiffMenuItems } from "./useReviewDiffMenuItems";
 import { useReviewHeaderPresentation } from "./useReviewHeaderPresentation";
@@ -103,7 +105,7 @@ const ReviewFileNavigatorRow = function ReviewFileNavigatorRow(props: {
 }) {
   const { file, selected, onSelectFile } = props;
   const handlePress = () => {
-    onSelectFile(selected ? null : file.id);
+    onSelectFile(file.id);
   };
 
   return (
@@ -136,86 +138,61 @@ const ReviewFileNavigatorRow = function ReviewFileNavigatorRow(props: {
   );
 };
 
-interface ReviewFileNavigatorHandle {
-  readonly setVisibleFile: (fileId: string | null) => void;
-}
-
 interface ReviewFileNavigatorProps {
   readonly files: ReadonlyArray<ReviewNavigatorFile>;
-  readonly sectionId: string | null;
+  readonly selectedFileId: string | null;
   readonly onSelectFile: (fileId: string | null) => void;
-  readonly ref?: Ref<ReviewFileNavigatorHandle>;
 }
 
-function ReviewFileNavigator({ files, sectionId, onSelectFile, ref }: ReviewFileNavigatorProps) {
-  const [fileSelection, setFileSelection] = useState<{
-    readonly sectionId: string | null;
-    readonly fileId: string | null;
-  }>({ sectionId: null, fileId: null });
-  const availableFileIds = files.map((file) => file.id);
-  const selectedFileId = resolveSelectedReviewFileId({
-    selection: fileSelection,
-    sectionId,
-    availableFileIds,
-  });
-
-  useImperativeHandle(
-    ref,
-    () => ({
-      setVisibleFile: (fileId) => {
-        if (fileId !== null && !availableFileIds.includes(fileId)) {
-          return;
-        }
-        setFileSelection((current) => {
-          if (current.sectionId === sectionId && current.fileId === fileId) {
-            return current;
-          }
-          return { sectionId, fileId };
-        });
-      },
-    }),
-    [availableFileIds, sectionId],
-  );
-
-  const handleSelectFile = (fileId: string | null) => {
-    setFileSelection({ sectionId, fileId });
-    onSelectFile(fileId);
-  };
-  const gt = useGT();
-
+export function ReviewFileList({ files, selectedFileId, onSelectFile }: ReviewFileNavigatorProps) {
   const renderFile = ({ item }: { readonly item: ReviewNavigatorFile }) => (
     <ReviewFileNavigatorRow
       file={item}
       selected={selectedFileId === item.id}
-      onSelectFile={handleSelectFile}
+      onSelectFile={onSelectFile}
     />
   );
 
+  return (
+    <LegendList
+      renderScrollComponent={NativeScrollView}
+      data={files}
+      // recycled rows need the callback for the latest expansion state
+      extraData={[selectedFileId, onSelectFile]}
+      keyExtractor={(file) => file.id}
+      estimatedItemSize={64}
+      recycleItems
+      contentInsetAdjustmentBehavior="automatic"
+      contentContainerStyle={{ paddingHorizontal: 8, paddingVertical: 8 }}
+      renderItem={renderFile}
+    />
+  );
+}
+
+function ReviewFileNavigator(props: ReviewFileNavigatorProps) {
+  const gt = useGT();
+  const closeSheet = use(InspectorSheetContext);
+  const count = props.files.length;
   return (
     <SheetPane>
       <AppBar
         title={gt`Changed files`}
         subtitle={gt`${plural(
-          { count: files.length },
+          { count },
           {
-            one: gtPart`${{ count: files.length }} file`,
-            other: gtPart`${{ count: files.length }} files`,
+            one: gtPart`${{ count }} file`,
+            other: gtPart`${{ count }} files`,
           },
         )}`}
         hideBottomBorder
       />
       <ScreenContent insetHorizontal>
-        <LegendList
-          renderScrollComponent={NativeScrollView}
-          data={files}
-          // Rows keep their callback until extraData changes; it reads collapsed files.
-          extraData={[selectedFileId, handleSelectFile]}
-          keyExtractor={(file) => file.id}
-          estimatedItemSize={64}
-          recycleItems
-          contentInsetAdjustmentBehavior="automatic"
-          contentContainerStyle={{ paddingHorizontal: 8, paddingVertical: 8 }}
-          renderItem={renderFile}
+        <ReviewFileList
+          {...props}
+          onSelectFile={(fileId) => {
+            props.onSelectFile(fileId);
+            closeSheet?.();
+          }}
         />
       </ScreenContent>
     </SheetPane>
@@ -236,7 +213,7 @@ function routeOpenAt(params: ReviewSheetProps["route"]["params"]): ReviewOpenAt 
   if (path === undefined) return null;
   return {
     path,
-    requestId: path,
+    requestId: JSON.stringify([turnCount, path]),
     sectionId:
       turnCount === undefined
         ? WORKING_TREE_REVIEW_SECTION_ID
@@ -245,12 +222,10 @@ function routeOpenAt(params: ReviewSheetProps["route"]["params"]): ReviewOpenAt 
 }
 
 export function ReviewSheet(props: ReviewSheetProps) {
-  const { panes } = useWorkspacePaneState();
   const navigation = useNavigation();
   const selectDetail = useSelectWorkspaceDetail();
   const insets = useSafeAreaInsets();
   const { environmentId, threadId } = props.route.params;
-  const reviewFileNavigatorRef = useRef<ReviewFileNavigatorHandle>(null);
   const review = useReviewDiffBody({
     environmentId,
     threadId,
@@ -259,14 +234,12 @@ export function ReviewSheet(props: ReviewSheetProps) {
     topContentInset: useContentTopInset(),
     bottomContentInset: useSheetContentBottomInset(),
     overlayBottomInset: insets.bottom,
-    onVisibleFileChange: (fileId) => reviewFileNavigatorRef.current?.setVisibleFile(fileId),
   });
   const { changedFiles, selectedSection, selectedRepository, headerDiffSummary } = review;
   const renderInspector = () => (
     <ReviewFileNavigator
-      ref={reviewFileNavigatorRef}
       files={changedFiles ?? []}
-      sectionId={selectedSection?.id ?? null}
+      selectedFileId={review.selectedFileId}
       onSelectFile={(fileId) => void review.selectFile(fileId)}
     />
   );
@@ -307,7 +280,7 @@ export function ReviewSheet(props: ReviewSheetProps) {
         menuItems={review.menuItems}
         selectedSection={selectedSection}
         showSectionToolbar={review.showSectionToolbar}
-        showChangedFilesToggle={panes.supportsAuxiliaryPane && changedFiles !== null}
+        showChangedFilesToggle={changedFiles !== null}
         onRefresh={review.refresh}
         onReturnToThread={handleReturnToThread}
       />

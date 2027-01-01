@@ -249,6 +249,21 @@ export function PullRequestDetailGhost({
           ) : null}
         </div>
 
+        <div className="col-span-2 flex min-w-0 px-4 pt-1 pb-2">
+          {checksPresentation ? (
+            <PullRequestChecksStatusLine
+              className={checksPresentation.toneClassName}
+              icon={<checksPresentation.Icon aria-hidden className="size-3.5" />}
+              label={checksPresentation.label}
+            />
+          ) : (
+            <PullRequestChecksStatusLine
+              icon={<GhostBar className="my-px size-3.5 rounded-full" />}
+              label={<GhostBar className="w-28" />}
+            />
+          )}
+        </div>
+
         <div className="col-span-2 grid grid-rows-[1fr]">
           <div className="min-h-0 overflow-hidden">
             <PullRequestDetailHeaderBody
@@ -389,20 +404,7 @@ export function PullRequestDetailGhost({
           </div>
         </div>
 
-        <PullRequestDetailTabBar tabs={tabs} value={selectedTab} inert>
-          {checksPresentation ? (
-            <PullRequestChecksStatusLine
-              className={checksPresentation.toneClassName}
-              icon={<checksPresentation.Icon aria-hidden className="size-3.5" />}
-              label={checksPresentation.label}
-            />
-          ) : (
-            <PullRequestChecksStatusLine
-              icon={<GhostBar className="my-px size-3.5 rounded-full" />}
-              label={<GhostBar className="w-28" />}
-            />
-          )}
-        </PullRequestDetailTabBar>
+        <PullRequestDetailTabBar tabs={tabs} value={selectedTab} inert />
       </div>
 
       <div

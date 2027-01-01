@@ -2,7 +2,7 @@ import { useAtomCommand } from "~/state/use-atom-command";
 import type { EnvironmentId } from "@456code/contracts/baseSchemas";
 import type { PullRequestRef, PullRequestReviewVerdict } from "@456code/contracts/pullRequest";
 import { CheckIcon, MessageSquareIcon, XCircleIcon } from "lucide-react";
-import { getMessages, msg, useGT, useMessages, type Msg } from "gt-react";
+import { getMessages, msg, part, plural, useGT, useMessages, type Msg } from "gt-react";
 import { useState, type ReactNode, type RefObject } from "react";
 import { pullRequestEnvironment } from "~/state/pullRequests";
 import { squashAtomCommandFailure } from "@456code/client-runtime/state/runtime";
@@ -167,6 +167,17 @@ export function PullRequestReviewForm({
         </p>
       ) : null}
       <div className="mt-2 flex flex-wrap items-center justify-end gap-2">
+        <p className="min-w-40 flex-1 text-xs text-muted-foreground">
+          {comments.length === 0
+            ? gt`Sends your verdict and summary as one review.`
+            : gt`${plural(
+                { count: comments.length },
+                {
+                  one: part`Sends your verdict, summary and ${{ count: comments.length }} line comment as one review.`,
+                  other: part`Sends your verdict, summary and ${{ count: comments.length }} line comments as one review.`,
+                },
+              )}`}
+        </p>
         {offered.length > 1 ? (
           <Select
             value={selectedVerdict?.value ?? null}

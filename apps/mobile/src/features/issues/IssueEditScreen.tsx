@@ -1,10 +1,12 @@
+// apps/mobile/src/features/issues/IssueEditScreen.tsx
+// edit a tracker field without losing local changes when the sheet closes
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import { useGT, useMessages } from "gt-react-native";
-import { useRef, useState } from "react";
+import { useState } from "react";
 
 import { AppText as Text, AppTextInput as TextInput } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
-import { issueEnvironment, refreshIssueLists } from "../../state/issues";
+import { issueEnvironment, refreshIssueLists, useIssueEditDraft } from "../../state/issues";
 import { useEnvironmentQuery } from "../../state/query";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { PullRequestSheetContent } from "../pull-requests/PullRequestSheetContent";
@@ -25,18 +27,31 @@ export function IssueEditScreen({ route }: StaticScreenProps<IssueEditParams>) {
   const update = useAtomCommand(issueEnvironment.update, { reportFailure: false });
   const isTitle = params.field === "title";
   const original = detail ? (isTitle ? detail.title : detail.body) : null;
-  const [draft, setDraft] = useState<string | null>(null);
-  const value = draft ?? original ?? "";
-  const [busy, setBusy] = useState(false);
+  const { draft, change, discard, beginSave } = useIssueEditDraft(
+    target.environmentId,
+    target.input,
+    params.field,
+  );
+  const value = draft?.text ?? original ?? "";
+  const busy = draft?.saving === true;
   const [error, setError] = useState<string | null>(null);
-  const inFlight = useRef(false);
   const allowed = access?.edit === true;
-  const unchanged = draft === null || draft === original;
+  const unchanged = !draft || value === original;
+  const changedOnHost =
+    draft !== undefined && original !== null && !unchanged && draft.original !== original;
   const invalid = isTitle && value.trim().length === 0;
   const save = async () => {
-    if (!allowed || unchanged || invalid || inFlight.current) return;
-    inFlight.current = true;
-    setBusy(true);
+    if (
+      !allowed ||
+      unchanged ||
+      invalid ||
+      original === null ||
+      detailQuery.isPending ||
+      detailQuery.error
+    )
+      return;
+    const finish = beginSave();
+    if (!finish) return;
     setError(null);
     const failure = issueCommandError(
       await update({
@@ -45,14 +60,13 @@ export function IssueEditScreen({ route }: StaticScreenProps<IssueEditParams>) {
       }),
       m,
     );
-    inFlight.current = false;
-    setBusy(false);
+    finish(failure === null);
     if (failure !== null) {
       setError(failure);
       return;
     }
     refreshIssueLists(target.environmentId, detail?.url);
-    navigation.goBack();
+    if (navigation.isFocused()) navigation.goBack();
   };
   return (
     <PullRequestSheetContent
@@ -63,9 +77,16 @@ export function IssueEditScreen({ route }: StaticScreenProps<IssueEditParams>) {
         <Button
           fullWidth
           tone="contrast"
-          label={busy ? gt`Saving…` : gt`Save`}
+          label={busy ? gt`Saving…` : changedOnHost ? gt`Replace latest version` : gt`Save`}
           loading={busy}
-          disabled={!allowed || unchanged || invalid || original === null}
+          disabled={
+            !allowed ||
+            unchanged ||
+            invalid ||
+            original === null ||
+            detailQuery.isPending ||
+            detailQuery.error !== null
+          }
           onPress={() => void save()}
         />
       }
@@ -79,9 +100,11 @@ export function IssueEditScreen({ route }: StaticScreenProps<IssueEditParams>) {
         placeholderTextColorClassName="accent-foreground-muted"
         maxLength={isTitle ? 1024 : 65536}
         value={value}
-        onChangeText={setDraft}
+        onChangeText={(text) => {
+          if (original !== null) change(original, text);
+        }}
         returnKeyType={isTitle ? "done" : undefined}
-        onSubmitEditing={isTitle ? () => void save() : undefined}
+        onSubmitEditing={isTitle && !changedOnHost ? () => void save() : undefined}
         className={
           isTitle
             ? "min-h-12 rounded-[20px] bg-grouped-card px-4 text-base text-foreground"
@@ -89,6 +112,19 @@ export function IssueEditScreen({ route }: StaticScreenProps<IssueEditParams>) {
         }
         style={isTitle ? undefined : { textAlignVertical: "top" }}
       />
+      {changedOnHost ? (
+        <>
+          <Text accessibilityRole="alert" className="text-sm text-warning-foreground">
+            {gt`This field changed on the tracker. Compare your draft above with the latest version below before replacing it.`}
+          </Text>
+          <Text selectable className="text-sm">
+            {original || gt`Empty description`}
+          </Text>
+        </>
+      ) : null}
+      {draft ? (
+        <Button label={gt`Discard draft`} tone="text" disabled={busy} onPress={discard} />
+      ) : null}
       {detail && !allowed ? (
         <Text className="text-xs text-foreground-muted">
           {access?.blocked ?? gt`You can't edit this issue.`}

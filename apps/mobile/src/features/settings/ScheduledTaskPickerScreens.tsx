@@ -1,3 +1,6 @@
+// apps/mobile/src/features/settings/ScheduledTaskPickerScreens.tsx
+// native model, branch and thread pickers for scheduled tasks
+
 import { msg, T, useGT, useMessages } from "gt-react-native";
 import { NativeScrollView } from "../../native/NativeScrollViewMarker";
 import { LegendList } from "@legendapp/list/react-native";
@@ -18,16 +21,17 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { SelectionRow } from "../../components/ui/SelectionRow";
 import { useSearchToolbarInset } from "../../components/ui/useBarInset";
 import { buildModelOptions, groupByProvider } from "../../lib/modelOptions";
-import {
-  useDestinationThreadShells,
-  useEnvironmentServerConfig,
-  useProjects,
-} from "../../state/entities";
+import { useDestinationThreadShells, useProjects } from "../../state/entities";
 import { useDebouncedValue, usePaginatedBranches, useThreadSearch } from "../../state/queries";
 import { BranchPickerScreen } from "../threads/NewTaskContextPickerScreens";
 import { ThreadSettingsPickerScreen } from "../threads/ThreadSettingsSheet";
 import { SettingsScreen } from "./components/SettingsScreen";
-import { useScheduledTaskDestinationLabel, useScheduledTaskEditor } from "./scheduled-task-editor";
+import {
+  useScheduledTaskDestinationLabel,
+  useScheduledTaskEditor,
+  useScheduledTaskPermissionLimits,
+} from "./scheduled-task-editor";
+import { draftPermissions, unbindDraftFromThread } from "./scheduledTaskDraft";
 
 function MissingTaskDraft() {
   const gt = useGT();
@@ -43,7 +47,14 @@ function MissingTaskDraft() {
 export function ScheduledTaskModelPickerRouteScreen() {
   const navigation = useNavigation();
   const { editor, setEditor } = useScheduledTaskEditor();
-  const config = useEnvironmentServerConfig(editor?.environmentId ?? null);
+  const project = useProjects().find(
+    (entry) => entry.environmentId === editor?.environmentId && entry.id === editor.draft.projectId,
+  );
+  const { config, cwd, limits } = useScheduledTaskPermissionLimits(
+    editor?.environmentId ?? null,
+    editor?.draft,
+    project?.workspaceRoot ?? null,
+  );
   const selectedModel = editor?.draft.modelSelection ?? null;
   const projectId = editor?.draft.projectId ?? null;
   const models = useMemo(
@@ -52,13 +63,14 @@ export function ScheduledTaskModelPickerRouteScreen() {
   );
   const providerGroups = useMemo(() => groupByProvider(models), [models]);
 
-  if (!editor) return <MissingTaskDraft />;
+  if (!editor || editor.draft.threadId !== null) return <MissingTaskDraft />;
 
+  const permissions = draftPermissions(editor.draft, config, limits);
   return (
     <ThreadSettingsPickerScreen
       environmentId={editor.environmentId}
       projectId={projectId}
-      cwd={null}
+      cwd={cwd}
       providerGroups={providerGroups}
       selectedModel={selectedModel}
       prompt={editor.draft.prompt}
@@ -95,17 +107,16 @@ export function ScheduledTaskModelPickerRouteScreen() {
             : current,
         )
       }
-      runtimeMode={editor.draft.runtimeMode}
-      onUpdateRuntimeMode={(runtimeMode) =>
+      runtimeMode={permissions.mode}
+      onUpdateRuntimeMode={(runtimeMode) => {
+        if (!permissions.allowed.includes(runtimeMode)) return;
+        // a model tap also emits a compatibility fallback, which isn't a permission choice
         setEditor((current) =>
-          current
-            ? {
-                ...current,
-                draft: { ...current.draft, runtimeMode },
-              }
+          current && current.draft.modelSelection === selectedModel
+            ? { ...current, draft: { ...current.draft, runtimeMode } }
             : current,
-        )
-      }
+        );
+      }}
       onClose={() => navigation.goBack()}
     />
   );
@@ -240,16 +251,35 @@ export function ScheduledTaskThreadPickerRouteScreen() {
             ? searchToolbarInset + 16
             : Math.max(insets.bottom, 16) + 16,
         }}
+        ListHeaderComponent={
+          !query.trim() ? (
+            <SelectionRow
+              title={gt`Started by the first run`}
+              selected={threadId === null}
+              isFirst
+              isLast={rows.length === 0}
+              onPress={() => {
+                void Haptics.selectionAsync();
+                setEditor((current) =>
+                  current ? { ...current, draft: unbindDraftFromThread(current.draft) } : current,
+                );
+                navigation.goBack();
+              }}
+            />
+          ) : null
+        }
         ListEmptyComponent={
-          <Text className="p-5 text-center text-sm text-foreground-muted">
-            <T>No matching threads</T>
-          </Text>
+          query.trim() ? (
+            <Text className="p-5 text-center text-sm text-foreground-muted">
+              <T>No matching threads</T>
+            </Text>
+          ) : null
         }
         renderItem={({ item, index }) => (
           <SelectionRow
             title={item.title}
             selected={item.id === threadId}
-            isFirst={index === 0}
+            isFirst={index === 0 && Boolean(query.trim())}
             isLast={index === rows.length - 1}
             onPress={() => {
               void Haptics.selectionAsync();

@@ -58,6 +58,11 @@ import {
   type TurnStats,
 } from "@456code/client-runtime/work-log/turn-stats";
 import {
+  interruptedRunLabel,
+  turnItemInterruptionCause,
+  type RunInterruptionCause,
+} from "@456code/client-runtime/work-log/conversation-interruption";
+import {
   deriveRevertTurnCountByUserMessageId,
   isStreamingMessageTextUpdate,
   isStreamingTurnItemTextUpdate,
@@ -595,6 +600,8 @@ type MessagesTimelineRowContent =
       anchorEntryId?: string;
       /** What a closed fold holds, so the thread map can point at it. */
       hiddenWork?: ReadonlyArray<WorkLogEntry>;
+      /** Opening this fold would show nothing, so it has no toggle. */
+      empty?: true;
       /** Set on the turn's first fold only, for the whole turn. */
       stats?: TurnStats;
     }
@@ -609,6 +616,7 @@ type MessagesTimelineRowContent =
       expanded: boolean;
       anchorEntryId?: string;
       hiddenWork?: ReadonlyArray<WorkLogEntry>;
+      empty?: true;
     }
   | {
       kind: "context-compaction";
@@ -1350,9 +1358,26 @@ function deriveTurnFolds(input: {
   statsFor?: (runIds: ReadonlyArray<RunId>, durationMs: number | null) => TurnStats | undefined;
 }): ReadonlyMap<string, TurnFold> {
   const interruptedRunIds = new Set<RunId>();
+  const userStopRequests = new Set<RunId>();
+  const interruptionByRunId = new Map<RunId, RunInterruptionCause>();
   // Interrupt events stay out of turn groups, but a stopped turn ran until its stop landed.
   const stoppedAtByRunId = new Map<RunId, string>();
   for (const entry of input.timelineEntries) {
+    const item =
+      entry.kind === "event"
+        ? entry.projectedItem.item
+        : entry.kind === "work"
+          ? entry.entry.projectedItem?.item
+          : undefined;
+    // A superseded attempt's stop made way for the next attempt, so it didn't end the run.
+    if (item && item.runId !== null && entry.attempt?.status !== "superseded") {
+      if (item.type === "run_interrupt_request") {
+        if (item.stoppedBy) userStopRequests.delete(item.runId);
+        else userStopRequests.add(item.runId);
+      }
+      const cause = turnItemInterruptionCause(item, userStopRequests.has(item.runId));
+      if (cause !== null) interruptionByRunId.set(item.runId, cause);
+    }
     if (
       entry.kind === "event" &&
       entry.projectedItem.item.runId !== null &&
@@ -1445,9 +1470,12 @@ function deriveTurnFolds(input: {
       continue;
     }
 
-    const isStoppedTurn =
-      interruptedRunIds.has(runId) ||
-      (input.latestRun?.runId === runId && input.latestRun.status === "interrupted");
+    const interruption =
+      interruptionByRunId.get(runId) ??
+      (input.latestRun?.runId === runId &&
+      (input.latestRun.status === "interrupted" || input.latestRun.status === "cancelled")
+        ? "unknown"
+        : null);
     // A turn cut short by a steer leaves trailing work entries behind its
     // terminal message — take whichever ended last. A subagent card after it was
     // spawned by background work once the turn settled, so it adds no turn time.
@@ -1495,10 +1523,8 @@ function deriveTurnFolds(input: {
     }, 0);
     const { resolve } = input;
     const duration = elapsedMs !== null ? formatWholeSecondsDuration(elapsedMs, resolve) : null;
-    const label = isStoppedTurn
-      ? duration
-        ? resolve(msg`You stopped after ${{ duration }}`)
-        : resolve(msg("You stopped this response"))
+    const label = interruption
+      ? interruptedRunLabel(interruption, duration, resolve)
       : duration
         ? resolve(msg`Worked for ${{ duration }}`)
         : resolve(msg("Worked"));
@@ -2346,6 +2372,36 @@ export function deriveMessagesTimelineRows(
       isCommandCompletion(entry.structuredPayload)
     );
 
+  const workEntryIsVisibleInItsGroup = (entry: WorkLogEntry) =>
+    workEntryIsVisibleInGroup(
+      entry,
+      workEntryIsInActiveRun(entry) ||
+        (entry.toolLifecycleStatus === "inProgress" &&
+          entry.runId != null &&
+          entry.runId !== unsettledRunId &&
+          failedRunIds.has(entry.runId)),
+    );
+  // Everything except ordinary grouped work always has a row of its own.
+  const openFoldShowsEntry = (entryId: string) => {
+    const entry = timelineEntryById.get(entryId);
+    if (!entry || turnGroups?.completedWakeIds.has(entryId)) return false;
+    if (entry.kind === "event") return entry.projectedItem.item.type !== "run_interrupt_request";
+    if (entry.kind !== "work") return true;
+    if (isHiddenDeferredTurnAnchor(entry.entry)) return false;
+    return (
+      isPendingApproval(entry.entry) ||
+      timelineEntryIsCompaction(entry) ||
+      entry.entry.tone === "error" ||
+      entry.entry.sourceActivityKind === "runtime.error" ||
+      entry.entry.itemType === "system_notice" ||
+      entry.entry.itemType === "todo_list" ||
+      entry.entry.questionAnswer !== undefined ||
+      isStandaloneNotification(entry.entry) ||
+      workEntryIsVisibleInItsGroup(entry.entry)
+    );
+  };
+  const foldIsEmpty = (entryIds: ReadonlySet<string>) => ![...entryIds].some(openFoldShowsEntry);
+
   const activeToolEntries: Array<Extract<TimelineEntry, { kind: "work" }>> = [];
   if (
     input.isWorking &&
@@ -2586,6 +2642,11 @@ export function deriveMessagesTimelineRows(
           ? [String(entry.entry.projectedItem.sourceItemId)]
           : [];
       });
+      const agents = agentsByRun.get(turnFold.runId);
+      const empty =
+        agents === undefined &&
+        deferredWorkItemIds.length === 0 &&
+        foldIsEmpty(turnFold.hiddenEntryIds);
       nextRows.push({
         kind: "turn-fold",
         id: `turn-fold:${turnFold.runId}`,
@@ -2598,10 +2659,11 @@ export function deriveMessagesTimelineRows(
             ),
         runId: turnFold.runId,
         label: turnFold.label,
-        agents: agentsByRun.get(turnFold.runId),
+        agents,
         expanded,
         anchorEntryId: turnFold.anchorEntryId,
         ...(expanded ? {} : { hiddenWork: hiddenWorkOf(turnFold.hiddenEntryIds) }),
+        ...(empty ? { empty: true as const } : {}),
         ...(turnFold.stats ? { stats: turnFold.stats } : {}),
       });
     }
@@ -2645,6 +2707,10 @@ export function deriveMessagesTimelineRows(
         expanded,
         anchorEntryId: supersededFold.anchorEntryId,
         ...(expanded ? {} : { hiddenWork: hiddenWorkOf(supersededFold.hiddenEntryIds) }),
+        ...(supersededFold.deferredWorkItemIds.length === 0 &&
+        foldIsEmpty(supersededFold.hiddenEntryIds)
+          ? { empty: true as const }
+          : {}),
       });
     }
 
@@ -2776,16 +2842,7 @@ export function deriveMessagesTimelineRows(
           cursor += 1;
         }
       }
-      const visibleGroupedEntries = groupedEntries.filter((entry) =>
-        workEntryIsVisibleInGroup(
-          entry,
-          workEntryIsInActiveRun(entry) ||
-            (entry.toolLifecycleStatus === "inProgress" &&
-              entry.runId != null &&
-              entry.runId !== unsettledRunId &&
-              failedRunIds.has(entry.runId)),
-        ),
-      );
+      const visibleGroupedEntries = groupedEntries.filter(workEntryIsVisibleInItsGroup);
       if (visibleGroupedEntries.length > 0) {
         const liveEntry = latestLiveWork(visibleGroupedEntries, (entry) =>
           workEntryIsInActiveRun(entry) ? entry : null,
@@ -3589,6 +3646,7 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
         a.createdAt === bf.createdAt &&
         a.label === bf.label &&
         a.expanded === bf.expanded &&
+        a.empty === bf.empty &&
         a.anchorEntryId === bf.anchorEntryId &&
         (a.kind !== "turn-fold" ||
           (bf.kind === "turn-fold" &&

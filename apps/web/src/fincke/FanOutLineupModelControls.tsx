@@ -17,6 +17,7 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import type { FanOutModelProblem, FanOutModelReadiness } from "@456code/client-runtime/fan-out";
 import type { EnvironmentId } from "@456code/contracts/baseSchemas";
 import { FAN_OUT_RANKED_LIMIT } from "@456code/contracts/fanOut";
 import type { ModelSelection } from "@456code/contracts/modelSelection";
@@ -27,11 +28,11 @@ import { createModelSelection } from "@456code/shared/model";
 import { useNavigate } from "@tanstack/react-router";
 import { T, useGT } from "gt-react";
 import { GripVerticalIcon, XIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useId } from "react";
 
 import { ProviderInstanceIcon } from "../components/chat/ProviderInstanceIcon";
 import { ProviderModelPicker } from "../components/chat/ProviderModelPicker";
-import { Button } from "../components/ui/button";
+import { Button, InlineButton } from "../components/ui/button";
 import { Checkbox } from "../components/ui/checkbox";
 import { SharedTooltipTrigger } from "../components/ui/shared-tooltip";
 import { cn } from "../lib/utils";
@@ -220,6 +221,46 @@ export function FanOutPrimaryModel({
   );
 }
 
+/** Why a model cannot run & what fixes it, with the way there when settings have it. */
+export function FanOutProblemText({
+  id,
+  environmentId,
+  problem,
+  urgent,
+}: {
+  id?: string | undefined;
+  environmentId: EnvironmentId;
+  problem: FanOutModelProblem;
+  urgent: boolean;
+}) {
+  const navigate = useNavigate();
+  const { settings } = problem;
+  return (
+    <div className="flex flex-wrap gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+      <p id={id} className="min-w-0 wrap-anywhere">
+        <span className={cn(urgent && "text-warning-foreground")}>{problem.reason}</span>
+        {problem.remedy ? ` ${problem.remedy}` : null}
+      </p>
+      {settings ? (
+        <InlineButton
+          touchTarget="padded"
+          onClick={() =>
+            void navigate({
+              to: "/settings/providers",
+              search: {
+                environmentId,
+                ...(settings.instanceId === null ? {} : { instanceId: settings.instanceId }),
+              },
+            })
+          }
+        >
+          <T>Provider settings</T>
+        </InlineButton>
+      ) : null}
+    </div>
+  );
+}
+
 const rankedKey = (selection: ModelSelection) =>
   JSON.stringify([selection.instanceId, selection.model]);
 
@@ -233,6 +274,7 @@ interface WorkerChecks {
 
 export function FanOutRankedModels({
   onChange,
+  readiness,
   checks,
   settled,
   canRemove = () => true,
@@ -241,6 +283,8 @@ export function FanOutRankedModels({
   getModelDisabledReason,
   ...props
 }: ModelControlProps & {
+  /** How each of `models` stands now, in the same order. */
+  readiness: ReadonlyArray<FanOutModelReadiness>;
   checks?: WorkerChecks | undefined;
   /** The order a drag really leaves, since backups stay below the workers. Adds drag handles. */
   settled?: ((models: ReadonlyArray<ModelSelection>) => ReadonlyArray<ModelSelection>) | undefined;
@@ -252,7 +296,7 @@ export function FanOutRankedModels({
   onChange: (models: ReadonlyArray<ModelSelection>) => void;
 }) {
   const gt = useGT();
-  const { catalog, models, roleLabel } = props;
+  const { catalog, environmentId, models, roleLabel } = props;
   const removable = (selection: ModelSelection) => models.length > 1 && canRemove(selection);
   const anyRemovable = models.some(removable);
   const list = (
@@ -267,8 +311,10 @@ export function FanOutRankedModels({
         const row = (
           <RankedModelRow
             catalog={catalog}
+            environmentId={environmentId}
             roleLabel={roleLabel}
             selection={selection}
+            readiness={readiness[index]}
             {...(checks === undefined
               ? {}
               : {
@@ -301,7 +347,7 @@ export function FanOutRankedModels({
             {row}
           </SortableRow>
         ) : (
-          <li key={rankedKey(selection)} className="flex min-h-8 items-center gap-2">
+          <li key={rankedKey(selection)} className="flex min-h-8 items-start gap-2 py-0.5">
             {row}
           </li>
         );
@@ -432,7 +478,7 @@ function SortableRow({
       ref={setNodeRef}
       style={{ transform: CSS.Translate.toString(transform), transition }}
       className={cn(
-        "flex min-h-9 items-center gap-2 py-1",
+        "flex min-h-9 items-start gap-2 py-1",
         isDragging && "relative z-10 rounded-md bg-background shadow-md",
       )}
     >
@@ -442,7 +488,7 @@ function SortableRow({
         {...attributes}
         {...listeners}
         aria-label={gt`Reorder ${{ model }}, position ${{ position }}`}
-        className="flex size-6 shrink-0 cursor-grab touch-none items-center justify-center rounded text-muted-foreground/70 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring active:cursor-grabbing"
+        className="mt-0.5 flex size-6 shrink-0 cursor-grab touch-none items-center justify-center rounded text-muted-foreground/70 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring active:cursor-grabbing"
       >
         <GripVerticalIcon className="size-3.5" />
       </button>
@@ -453,16 +499,19 @@ function SortableRow({
 
 function RankedModelRow({
   catalog,
+  environmentId,
   roleLabel,
   selection,
+  readiness,
   check,
   triggerClassName,
   composerOwned,
   onChange,
   onRemove,
   keepRemoveSpace,
-}: Pick<ModelControlProps, "catalog" | "roleLabel"> & {
+}: Pick<ModelControlProps, "catalog" | "environmentId" | "roleLabel"> & {
   selection: ModelSelection;
+  readiness: FanOutModelReadiness | undefined;
   check?: { works: boolean; disabled: boolean; onChange: (works: boolean) => void };
   triggerClassName: string | undefined;
   composerOwned: boolean;
@@ -472,15 +521,19 @@ function RankedModelRow({
   keepRemoveSpace: boolean;
 }) {
   const gt = useGT();
-  const { entry, name: model, offered } = catalog.describe(selection);
-  const backup = check?.works === false;
+  const problemId = useId();
+  const { entry, shortName: model } = catalog.describe(selection);
+  const problem = readiness?.problem ?? null;
+  const place = readiness?.place ?? null;
   const name = (
     <>
-      <FanOutModelIcon entry={entry} />
+      <span className="flex h-lh shrink-0 items-center">
+        <FanOutModelIcon entry={entry} />
+      </span>
       <span
         className={cn(
-          "min-w-0 flex-1 truncate text-sm",
-          (!offered || backup) && "text-muted-foreground",
+          "min-w-0 wrap-anywhere",
+          readiness?.state === "backup" && "text-muted-foreground",
         )}
       >
         {model}
@@ -489,48 +542,64 @@ function RankedModelRow({
   );
   return (
     <>
-      {check ? (
-        <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 has-data-disabled:cursor-default">
-          <Checkbox
-            checked={check.works}
-            disabled={check.disabled}
-            onCheckedChange={check.onChange}
-          />
-          {name}
-        </label>
-      ) : (
-        name
-      )}
-      {backup ? (
-        <span className="shrink-0 text-xs text-muted-foreground">
-          <T context="a worker that only takes over when another runs out of usage">Backup</T>
-        </span>
-      ) : null}
-      <ModelEffort
-        catalog={catalog}
-        roleLabel={roleLabel}
-        selection={selection}
-        triggerClassName={triggerClassName}
-        composerOwned={composerOwned}
-        onChange={onChange}
-      />
-      {onRemove ? (
-        <SharedTooltipTrigger
-          render={
-            <Button
-              variant="ghost-muted"
-              size="icon-xs"
-              aria-label={gt`Remove ${{ model }}`}
-              onClick={(event) => {
-                event.currentTarget.closest("ol")?.focus({ preventScroll: true });
-                onRemove();
-              }}
+      <div className="min-w-0 flex-1">
+        {/* the name keeps its full width, so the effort & place drop below it first */}
+        <div className="flex min-h-7 flex-wrap items-center gap-x-2">
+          {check ? (
+            <label className="flex min-w-0 flex-auto cursor-pointer items-start gap-2 py-1 text-sm has-data-disabled:cursor-default">
+              <span className="flex h-lh shrink-0 items-center">
+                <Checkbox
+                  checked={check.works}
+                  disabled={check.disabled}
+                  onCheckedChange={check.onChange}
+                  aria-describedby={problem ? problemId : undefined}
+                />
+              </span>
+              {name}
+            </label>
+          ) : (
+            <div className="flex min-w-0 flex-auto items-start gap-2 py-1 text-sm">{name}</div>
+          )}
+          <div className="ms-auto flex shrink-0 items-center gap-2 empty:hidden">
+            {place ? <span className="text-xs text-muted-foreground">{place}</span> : null}
+            <ModelEffort
+              catalog={catalog}
+              roleLabel={roleLabel}
+              selection={selection}
+              triggerClassName={triggerClassName}
+              composerOwned={composerOwned}
+              onChange={onChange}
             />
-          }
-          label={<T>Remove model</T>}
-        >
-          <XIcon className="size-3" />
-        </SharedTooltipTrigger>
+          </div>
+        </div>
+        {problem ? (
+          <FanOutProblemText
+            id={problemId}
+            environmentId={environmentId}
+            problem={problem}
+            urgent={readiness?.urgent === true}
+          />
+        ) : null}
+      </div>
+      {onRemove ? (
+        <span className="flex h-7 shrink-0 items-center">
+          <SharedTooltipTrigger
+            render={
+              <Button
+                variant="ghost-muted"
+                size="icon-xs"
+                aria-label={gt`Remove ${{ model }}`}
+                onClick={(event) => {
+                  event.currentTarget.closest("ol")?.focus({ preventScroll: true });
+                  onRemove();
+                }}
+              />
+            }
+            label={<T>Remove model</T>}
+          >
+            <XIcon className="size-3" />
+          </SharedTooltipTrigger>
+        </span>
       ) : keepRemoveSpace ? (
         <span className="size-7 shrink-0 sm:size-6" />
       ) : null}

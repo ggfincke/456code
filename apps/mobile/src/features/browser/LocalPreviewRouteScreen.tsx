@@ -1,5 +1,5 @@
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
-import { EnvironmentId } from "@456code/contracts/baseSchemas";
+import { EnvironmentId, ThreadId } from "@456code/contracts/baseSchemas";
 import { normalizePreviewUrl } from "@456code/shared/preview";
 import { useMessages, msg, useGT } from "gt-react-native";
 import { useRef, useState } from "react";
@@ -19,6 +19,9 @@ import { TunnelWebView, type TunnelNavigation, type TunnelWebViewRef } from "./T
 
 type LocalPreviewRouteScreenProps = StaticScreenProps<{
   readonly environmentId: string;
+  /** The thread it was opened from; a link to the page alone has none. */
+  readonly threadId?: string;
+  readonly resumeKey?: object;
   readonly url: string;
 }>;
 
@@ -28,10 +31,16 @@ export function LocalPreviewRouteScreen({ route }: LocalPreviewRouteScreenProps)
     <LocalPreviewScreen
       environmentId={EnvironmentId.make(route.params.environmentId)}
       url={route.params.url}
+      {...(route.params.resumeKey && typeof route.params.resumeKey === "object"
+        ? { resumeKey: route.params.resumeKey }
+        : {})}
+      {...(route.params.threadId ? { waitingThreadId: ThreadId.make(route.params.threadId) } : {})}
       onClose={() => navigation.goBack()}
     />
   );
 }
+
+const resumableUrls = new WeakMap<object, string>();
 
 /**
  * Another environment's localhost page rendered by this device's own webview, full screen or, with
@@ -42,11 +51,19 @@ export function LocalPreviewScreen(props: {
   readonly url: string;
   readonly onClose: () => void;
   readonly onMaximize?: (url: string) => void;
+  /**
+   * The same object each time one opening of the page is drawn again, such as on the other side
+   * of a fold, which then continues from the page it had reached.
+   */
+  readonly resumeKey?: object;
+  /** The thread the full screen covers. */
+  readonly waitingThreadId?: ThreadId;
 }) {
   const m = useMessages();
-  const { environmentId, onMaximize } = props;
+  const { environmentId, onMaximize, resumeKey } = props;
   const gt = useGT();
-  const initialUrl = forDevice(props.url);
+  const [resumedUrl] = useState(() => (resumeKey ? resumableUrls.get(resumeKey) : undefined));
+  const initialUrl = resumedUrl ?? forDevice(props.url);
   const environmentLabel =
     useEnvironments().presentationById.get(environmentId)?.entry.target.label ??
     gt({ context: "stands in for an environment name in a sentence" })`the environment`;
@@ -92,6 +109,9 @@ export function LocalPreviewScreen(props: {
         scrollsUnderBar
         placement={onMaximize ? "column" : "screen"}
         holdExpanded={failed}
+        waitingThread={
+          props.waitingThreadId ? { environmentId, threadId: props.waitingThreadId } : undefined
+        }
         bar={{
           url: current,
           editable: true,
@@ -116,6 +136,8 @@ export function LocalPreviewScreen(props: {
               onNavigationChange={(next) => {
                 if (next.loading) setFailed(false);
                 setPage(next);
+                const reached = forDevice(next.url);
+                if (resumeKey && reached !== "") resumableUrls.set(resumeKey, reached);
               }}
               onScrollDirection={onScrollDirection}
               onAccess={(available) => setDisconnected(!available)}

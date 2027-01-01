@@ -29,11 +29,12 @@ const usageByWindowAtom = Atom.family((windowKey: string) =>
 
     const statuses: EnvironmentUsageStatus[] = [];
     for (const [environmentId, presentation] of presentations) {
-      const isConnected = presentation.connection.phase === "connected";
+      const { phase } = presentation.connection;
+      const isConnected = phase === "connected";
       const sessionResult = get(environmentSession.sessionStateAtom(environmentId));
       const access = resolveUsageAccess(
         {
-          connectionPhase: presentation.connection.phase,
+          connectionPhase: phase,
           session: AsyncResult.getOrElse(sessionResult, () => null),
           hasSessionError: sessionResult._tag === "Failure",
         },
@@ -76,7 +77,13 @@ const usageByWindowAtom = Atom.family((windowKey: string) =>
                 config: get(serverEnvironment.configValueAtom(environmentId)),
               }),
         isConnected,
-        error: result._tag === "Failure" ? msg("This environment could not report usage.") : null,
+        error:
+          result._tag === "Failure"
+            ? msg("This environment could not report usage.")
+            : // a dropped connection never answers, so without an earlier answer it is not loading
+              summary === null && !isConnected && phase !== "connecting" && phase !== "reconnecting"
+              ? msg("This environment is not connected.")
+              : null,
         summary,
       });
     }
@@ -95,6 +102,8 @@ export interface UsageView {
     readonly environments: readonly EnvironmentUsageStatus[];
   } | null;
   readonly isPartial: boolean;
+  /** No selected environment has usage to add up and none is still reading it, so totals mean nothing. */
+  readonly isUnavailable: boolean;
   readonly refresh: (input?: UsageSummaryInput) => Promise<void>;
 }
 
@@ -173,6 +182,8 @@ export function useUsage(
     (environment) => environment.summary === null && environment.error === null,
   ).length;
   const isPending = answeredCount === 0 && stillReporting > 0;
+  // an answer from an incompatible version adds nothing, like no answer at all
+  const usableCount = answeredCount - merged.contractMismatches.length;
 
   const [lastAnswered, setLastAnswered] = useState<
     | (NonNullable<UsageView["shown"]> & {
@@ -212,6 +223,7 @@ export function useUsage(
     isPending,
     shown,
     isPartial: answeredCount > 0 && stillReporting > 0,
+    isUnavailable: selectedEnvironments.length > 0 && usableCount === 0 && stillReporting === 0,
     refresh,
   };
 }

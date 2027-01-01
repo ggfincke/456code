@@ -526,12 +526,17 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
                               isActive && showHeadings
                                 ? settingsNavChildren(to, searchableItems)
                                 : undefined;
+                            const childIsOpen = children?.some(
+                              (child) => !child.hash && pathname === child.to,
+                            );
                             return (
                               <li key={to}>
                                 <button
                                   type="button"
                                   {...rowFocus(to, to)}
-                                  aria-current={isActive ? "page" : undefined}
+                                  aria-current={
+                                    isActive ? (childIsOpen ? "true" : "page") : undefined
+                                  }
                                   className={cn(
                                     SECTION_ROW,
                                     !showHeadings && "justify-center",
@@ -561,6 +566,7 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
                                       key={key}
                                       type="button"
                                       {...rowFocus(key, child.to)}
+                                      aria-current={selected ? "page" : undefined}
                                       className={cn(
                                         SECTION_ROW,
                                         "relative ps-10 text-xs before:absolute before:inset-y-0 before:start-[19px] before:w-px before:bg-(--frame-border)",

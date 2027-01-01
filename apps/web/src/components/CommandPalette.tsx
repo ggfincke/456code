@@ -1917,31 +1917,30 @@ function OpenCommandPaletteDialog(props: {
     });
   }
 
-  if (
-    activeCopyThreadOrDraft &&
-    serverConfigs.get(activeCopyThreadOrDraft.environmentId)?.environment.capabilities.workDepth ===
-      true
-  ) {
-    actionItems.push(
-      {
-        kind: "action",
-        value: "action:composer-fan-out",
-        searchTerms: ["fan-out", "parallel", "agents", "workers", "lineup"],
-        title: gt`Fan out this message`,
-        icon: <NetworkIcon className={ITEM_ICON_CLASS} />,
-        shortcutCommand: "composer.fanOut",
-        run: async () => openComposerControl("composer.fanOut"),
-      },
-      {
-        kind: "action",
-        value: "action:composer-depth",
-        searchTerms: ["depth", "testing", "investigation", "thorough", "quick", "test now"],
-        title: gt`Set message depth`,
-        icon: <LayersIcon className={ITEM_ICON_CLASS} />,
-        shortcutCommand: "composer.depth",
-        run: async () => openComposerControl("composer.depth"),
-      },
-    );
+  const composerCapabilities = activeCopyThreadOrDraft
+    ? serverConfigs.get(activeCopyThreadOrDraft.environmentId)?.environment.capabilities
+    : undefined;
+  if (composerCapabilities?.fanOut === true) {
+    actionItems.push({
+      kind: "action",
+      value: "action:composer-fan-out",
+      searchTerms: ["fan-out", "parallel", "agents", "workers", "lineup"],
+      title: gt`Configure Fan-out`,
+      icon: <NetworkIcon className={ITEM_ICON_CLASS} />,
+      shortcutCommand: "composer.fanOut",
+      run: async () => openComposerControl("composer.fanOut"),
+    });
+  }
+  if (composerCapabilities?.workDepth === true) {
+    actionItems.push({
+      kind: "action",
+      value: "action:composer-depth",
+      searchTerms: ["depth", "testing", "investigation", "thorough", "quick", "test now"],
+      title: gt`Set message depth`,
+      icon: <LayersIcon className={ITEM_ICON_CLASS} />,
+      shortcutCommand: "composer.depth",
+      run: async () => openComposerControl("composer.depth"),
+    });
   }
 
   if (activeThread !== null) {
@@ -2142,9 +2141,16 @@ function OpenCommandPaletteDialog(props: {
       actionItems.push({
         kind: "action",
         value: `action:start-issue-thread:${choice.key}`,
-        searchTerms: ["start", "thread", "issue", issueStarts.issueKey],
-        title: gt`Start a thread from ${{ issue: issueStarts.issueKey }}`,
-        description: `${choice.projectTitle} · ${choice.host}`,
+        searchTerms: [
+          "start",
+          "thread",
+          "issue",
+          issueStarts.issueKey,
+          issueStarts.issueLabel,
+          choice.label,
+        ],
+        title: gt`Start a thread from ${{ issue: issueStarts.issueLabel }}`,
+        description: choice.label,
         icon: <IssueGlyph.issue className={ITEM_ICON_CLASS} />,
         run: async () => issueStarts.start(choice),
       });

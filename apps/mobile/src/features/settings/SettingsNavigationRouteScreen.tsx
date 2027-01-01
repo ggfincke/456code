@@ -44,7 +44,7 @@ export function SettingsNavigationRouteScreen() {
   const ready = AsyncResult.isSuccess(preferences) && !preferences.waiting;
   const save = useAtomCommand(saveMobilePreferences);
   return (
-    <SettingsScreen title={gt`Navigation tabs`}>
+    <SettingsScreen title={gt`Navigation tabs`} subtitle={gt`This device`}>
       <ScreenScrollView
         contentInsetAdjustmentBehavior="automatic"
         contentContainerClassName="gap-4 px-5 pt-4"

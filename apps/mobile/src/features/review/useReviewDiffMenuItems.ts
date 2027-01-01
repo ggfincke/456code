@@ -24,6 +24,7 @@ export function useReviewDiffMenuItems(props: {
   const sectionAction = (section: ReviewSectionItem | null, title: string): AppBarMenuItem => ({
     id: section ? `section:${section.id}` : `unavailable:${title}`,
     title,
+    ...(section?.subtitle ? { subtitle: section.subtitle } : {}),
     disabled: section === null,
     selected: section !== null && section.id === props.selectedSection?.id,
     onPress: () => {

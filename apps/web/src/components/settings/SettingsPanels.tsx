@@ -34,6 +34,8 @@ import {
 } from "@456code/contracts/settings";
 import { managedUpdatesDenial } from "@456code/client-runtime/contract-labels";
 import { createModelSelection, pickModelSelection } from "@456code/shared/model";
+import { usageLimitDisplayPercent } from "@456code/shared/usageLimits";
+import { formatShortTimestamp } from "../../timestampFormat";
 import { resolvePastedPath } from "@456code/shared/path";
 import * as Equal from "effect/Equal";
 import * as Struct from "effect/Struct";
@@ -116,9 +118,14 @@ import {
   SettingResetButton,
   SettingsPageContainer,
   SettingsRow,
+  SettingsSearchTarget,
   SettingsSection,
 } from "./settingsLayout";
-import { useSearchableSetting } from "./settingsSearch";
+import {
+  isSettingsPathForThisPlatform,
+  keybindingSearchAnchorId,
+  useSearchableSetting,
+} from "./settingsSearch";
 import { BackgroundActivitySettingsRow } from "./BackgroundActivitySettings";
 import { AdvancedSettings } from "./AdvancedSettings";
 import { PullRequestLinksOpenInAppSetting } from "./IntegrationsSettings";
@@ -573,6 +580,25 @@ export function LegacyFeaturesSection() {
   );
 }
 
+function DisplayPreview() {
+  const gt = useGT();
+  const { timestampFormat, usageLimitsShowUsed } = useScopedSettings();
+  const time = formatShortTimestamp("2026-01-01T15:42:00", timestampFormat);
+  const percent = usageLimitDisplayPercent(68, usageLimitsShowUsed);
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 bg-muted/20 px-4 py-3 text-xs tabular-nums">
+      <span className="text-muted-foreground">
+        <T>Example</T>
+      </span>
+      <span className="font-medium">{time}</span>
+      <span aria-hidden className="h-1.5 min-w-12 flex-1 overflow-hidden rounded-full bg-muted">
+        <span className="block h-full rounded-full bg-primary" style={{ width: `${percent}%` }} />
+      </span>
+      <span>{usageLimitsShowUsed ? gt`${{ percent }}% used` : gt`${{ percent }}% left`}</span>
+    </div>
+  );
+}
+
 export function GeneralSettingsPanel() {
   const gt = useGT();
   const m = useMessages();
@@ -586,14 +612,13 @@ export function GeneralSettingsPanel() {
   return (
     <SettingsPageContainer>
       <SettingsLinks
-        title={gt`App`}
+        title={gt`Shortcuts & tools`}
         links={[
           { to: "/settings/keybindings" },
           { to: "/settings/browser" },
-          { to: "/settings/snap-shot" },
-          { to: "/settings/maintenance" },
-          { to: "/settings/labs" },
-          { to: "/settings/about" },
+          ...(isSettingsPathForThisPlatform("/settings/snap-shot")
+            ? [{ to: "/settings/snap-shot" as const }]
+            : []),
         ]}
       />
       <SettingsSection id="sidebar" title={gt`Sidebar`}>
@@ -857,6 +882,7 @@ export function GeneralSettingsPanel() {
       </SettingsSection>
 
       <SettingsSection id="display" title={gt`Display`}>
+        <DisplayPreview />
         <SettingsRow
           {...setting("usage-limits-show-used")}
           description={
@@ -929,6 +955,15 @@ export function GeneralSettingsPanel() {
           }
         />
       </SettingsSection>
+      <SettingsLinks
+        title={gt`Maintenance & information`}
+        links={[
+          { to: "/settings/maintenance" },
+          { to: "/settings/diagnostics" },
+          { to: "/settings/labs" },
+          { to: "/settings/about" },
+        ]}
+      />
     </SettingsPageContainer>
   );
 }
@@ -951,41 +986,6 @@ export function ChatSettingsPanel() {
 
   return (
     <SettingsPageContainer>
-      <SettingsSection id="notifications" title={gt`Notifications`}>
-        <NotificationSettings />
-        <SettingsRow
-          {...setting("notifications-only-when-needed")}
-          description={<T>Approvals, questions and failures. Finished turns stay quiet.</T>}
-          control={
-            <Switch
-              checked={settings.notificationsOnlyWhenNeeded}
-              disabled={settings.notificationMode === "off"}
-              onCheckedChange={(checked) =>
-                updateSettings({ notificationsOnlyWhenNeeded: checked })
-              }
-              aria-label={gt`Only when a thread needs you`}
-            />
-          }
-        />
-
-        <SettingsRow
-          {...setting("in-app-notifications")}
-          description={
-            <T>
-              Show a toast when another thread finishes, fails, or needs input or approval while
-              this app has focus.
-            </T>
-          }
-          control={
-            <Switch
-              checked={settings.inAppNotificationsEnabled}
-              onCheckedChange={(checked) => updateSettings({ inAppNotificationsEnabled: checked })}
-              aria-label={gt`In-app notifications`}
-            />
-          }
-        />
-      </SettingsSection>
-
       <SettingsSection id="composer" title={gt`Composer`}>
         <SettingsRow
           {...setting("composer-rich-text")}
@@ -1015,7 +1015,7 @@ export function ChatSettingsPanel() {
         />
         <SettingsRow
           {...setting("send-shortcut")}
-          description={gt`Choose when Enter sends a prompt or inserts a new line`}
+          description={gt`Choose when Enter sends a prompt. Shift + Enter always inserts a new line.`}
           resetAction={
             settings.sendShortcut !== DEFAULT_UNIFIED_SETTINGS.sendShortcut ? (
               <SettingResetButton
@@ -1108,16 +1108,28 @@ export function ChatSettingsPanel() {
         </AdvancedSettings>
       </SettingsSection>
 
-      <SettingsSection id="follow-ups" title={gt`Follow-ups`}>
+      <SettingsSection
+        id="follow-ups"
+        title={gt`Supervising a run`}
+        headerAction={
+          <Button
+            render={
+              <Link
+                replace
+                to="/settings/keybindings"
+                hash={keybindingSearchAnchorId("composer.sendAlternate")}
+              />
+            }
+            size="sm"
+            variant="ghost"
+          >
+            <T>Follow-up shortcut</T>
+          </Button>
+        }
+      >
         <SettingsRow
           {...setting("follow-up-behavior")}
-          description={
-            settings.sendShortcut === "mod-enter-multiline"
-              ? gt`Queue follow-ups while the agent runs or steer the current run. Press ${{ modifier: modifierLabel }} + Enter for single-line prompts or ${{ modifier: modifierLabel }} + Shift + Enter for multiline prompts to do the opposite for one message.`
-              : settings.sendShortcut === "mod-enter"
-                ? gt`Queue follow-ups while the agent runs or steer the current run. Press ${{ modifier: modifierLabel }} + Shift + Enter to do the opposite for one message.`
-                : gt`Queue follow-ups while the agent runs or steer the current run. Press ${{ modifier: modifierLabel }} + Enter to do the opposite for one message.`
-          }
+          description={gt`Queue a message for the next turn or steer the current one. Use the follow-up shortcut to do the opposite once.`}
           resetAction={
             settings.followUpBehavior !== DEFAULT_UNIFIED_SETTINGS.followUpBehavior ? (
               <SettingResetButton
@@ -1159,107 +1171,62 @@ export function ChatSettingsPanel() {
             </Select>
           }
         />
-      </SettingsSection>
-
-      <SettingsSection id="side-threads" title={gt`Subagents and side chats`}>
-        <SettingsRow
-          {...setting("side-thread-open-target")}
-          description={
-            settings.sideThreadOpenTarget === "panel"
-              ? gt`Where a click opens a subagent, a side chat, or a thread on a linked environment. ${{ modifier: modifierLabel }}-click or middle-click opens it in the main view instead.`
-              : gt`Where a click opens a subagent, a side chat, or a thread on a linked environment. ${{ modifier: modifierLabel }}-click or middle-click opens it in the side panel instead.`
-          }
-          resetAction={
-            settings.sideThreadOpenTarget !== DEFAULT_UNIFIED_SETTINGS.sideThreadOpenTarget ? (
-              <SettingResetButton
-                ariaLabel={gt`Reset where subagents and side chats open to default`}
-                onClick={() =>
-                  updateSettings({
-                    sideThreadOpenTarget: DEFAULT_UNIFIED_SETTINGS.sideThreadOpenTarget,
-                  })
-                }
-              />
-            ) : null
-          }
-          control={
-            <Select
-              value={settings.sideThreadOpenTarget}
-              onValueChange={(value) => {
-                if (value === "panel" || value === "main") {
-                  updateSettings({ sideThreadOpenTarget: value });
-                }
-              }}
-            >
-              <SelectTrigger
-                size="sm"
-                className="w-auto min-w-0"
-                aria-label={gt`Open subagents and side chats in`}
+        <SettingsSearchTarget id="activity">
+          <ToolCallVisibilityRow />
+        </SettingsSearchTarget>
+        <SettingsSearchTarget id="side-threads">
+          <SettingsRow
+            {...setting("side-thread-open-target")}
+            description={
+              settings.sideThreadOpenTarget === "panel"
+                ? gt`Where a click opens a subagent, a side chat, or a thread on a linked environment. ${{ modifier: modifierLabel }}-click or middle-click opens it in the main view instead.`
+                : gt`Where a click opens a subagent, a side chat, or a thread on a linked environment. ${{ modifier: modifierLabel }}-click or middle-click opens it in the side panel instead.`
+            }
+            resetAction={
+              settings.sideThreadOpenTarget !== DEFAULT_UNIFIED_SETTINGS.sideThreadOpenTarget ? (
+                <SettingResetButton
+                  ariaLabel={gt`Reset where subagents and side chats open to default`}
+                  onClick={() =>
+                    updateSettings({
+                      sideThreadOpenTarget: DEFAULT_UNIFIED_SETTINGS.sideThreadOpenTarget,
+                    })
+                  }
+                />
+              ) : null
+            }
+            control={
+              <Select
+                value={settings.sideThreadOpenTarget}
+                onValueChange={(value) => {
+                  if (value === "panel" || value === "main") {
+                    updateSettings({ sideThreadOpenTarget: value });
+                  }
+                }}
               >
-                <SelectValue>
-                  {settings.sideThreadOpenTarget === "panel" ? gt`Side panel` : gt`Main view`}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectPopup align="end" alignItemWithTrigger={false}>
-                <SelectItem value="panel">
-                  <T>Side panel</T>
-                </SelectItem>
-                <SelectItem value="main">
-                  <T>Main view</T>
-                </SelectItem>
-              </SelectPopup>
-            </Select>
-          }
-        />
+                <SelectTrigger
+                  size="sm"
+                  className="w-auto min-w-0"
+                  aria-label={gt`Open subagents and side chats in`}
+                >
+                  <SelectValue>
+                    {settings.sideThreadOpenTarget === "panel" ? gt`Side panel` : gt`Main view`}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectPopup align="end" alignItemWithTrigger={false}>
+                  <SelectItem value="panel">
+                    <T>Side panel</T>
+                  </SelectItem>
+                  <SelectItem value="main">
+                    <T>Main view</T>
+                  </SelectItem>
+                </SelectPopup>
+              </Select>
+            }
+          />
+        </SettingsSearchTarget>
       </SettingsSection>
 
-      <SettingsSection id="file-links" title={gt`File links`}>
-        <SettingsRow
-          {...setting("file-link-open-target")}
-          description={gt`Where a click on a file in the chat opens it. The dialog leaves the side panel as it is.`}
-          resetAction={
-            settings.fileLinkOpenTarget !== DEFAULT_UNIFIED_SETTINGS.fileLinkOpenTarget ? (
-              <SettingResetButton
-                ariaLabel={gt`Reset where file links open to default`}
-                onClick={() =>
-                  updateSettings({
-                    fileLinkOpenTarget: DEFAULT_UNIFIED_SETTINGS.fileLinkOpenTarget,
-                  })
-                }
-              />
-            ) : null
-          }
-          control={
-            <Select
-              value={settings.fileLinkOpenTarget}
-              onValueChange={(value) => {
-                if (value === "dialog" || value === "panel") {
-                  updateSettings({ fileLinkOpenTarget: value });
-                }
-              }}
-            >
-              <SelectTrigger
-                size="sm"
-                className="w-auto min-w-0"
-                aria-label={gt`Open file links in`}
-              >
-                <SelectValue>
-                  {settings.fileLinkOpenTarget === "dialog" ? gt`Dialog` : gt`Side panel`}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectPopup align="end" alignItemWithTrigger={false}>
-                <SelectItem value="dialog">
-                  <T>Dialog</T>
-                </SelectItem>
-                <SelectItem value="panel">
-                  <T>Side panel</T>
-                </SelectItem>
-              </SelectPopup>
-            </Select>
-          }
-        />
-      </SettingsSection>
-
-      <SettingsSection id="opening-threads" title={gt`Opening threads`}>
+      <SettingsSection id="opening-threads" title={gt`Opening threads & files`}>
         <SettingsRow
           {...setting("open-threads-at-last-user-message")}
           description={gt`Show your last message at the top with the reply below it, instead of jumping to the end.`}
@@ -1287,10 +1254,91 @@ export function ChatSettingsPanel() {
             />
           }
         />
+        <SettingsSearchTarget id="file-links">
+          <SettingsRow
+            {...setting("file-link-open-target")}
+            description={gt`Where a click on a file in the chat opens it. The dialog leaves the side panel as it is.`}
+            resetAction={
+              settings.fileLinkOpenTarget !== DEFAULT_UNIFIED_SETTINGS.fileLinkOpenTarget ? (
+                <SettingResetButton
+                  ariaLabel={gt`Reset where file links open to default`}
+                  onClick={() =>
+                    updateSettings({
+                      fileLinkOpenTarget: DEFAULT_UNIFIED_SETTINGS.fileLinkOpenTarget,
+                    })
+                  }
+                />
+              ) : null
+            }
+            control={
+              <Select
+                value={settings.fileLinkOpenTarget}
+                onValueChange={(value) => {
+                  if (value === "dialog" || value === "panel") {
+                    updateSettings({ fileLinkOpenTarget: value });
+                  }
+                }}
+              >
+                <SelectTrigger
+                  size="sm"
+                  className="w-auto min-w-0"
+                  aria-label={gt`Open file links in`}
+                >
+                  <SelectValue>
+                    {settings.fileLinkOpenTarget === "dialog" ? gt`Dialog` : gt`Side panel`}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectPopup align="end" alignItemWithTrigger={false}>
+                  <SelectItem value="dialog">
+                    <T>Dialog</T>
+                  </SelectItem>
+                  <SelectItem value="panel">
+                    <T>Side panel</T>
+                  </SelectItem>
+                </SelectPopup>
+              </Select>
+            }
+          />
+        </SettingsSearchTarget>
       </SettingsSection>
 
-      <SettingsSection id="activity" title={gt`Activity`}>
-        <ToolCallVisibilityRow />
+      <SettingsSection id="notifications" title={gt`Notifications`}>
+        <NotificationSettings />
+        <SettingsRow
+          {...setting("notifications-only-when-needed")}
+          description={
+            settings.notificationMode === "off"
+              ? gt`Turn on sound or system notifications to filter alerts.`
+              : gt`Skip sounds and system notifications for finished turns. Approvals, questions, usage limits and failures still alert you.`
+          }
+          control={
+            <Switch
+              checked={settings.notificationsOnlyWhenNeeded}
+              disabled={settings.notificationMode === "off"}
+              onCheckedChange={(checked) =>
+                updateSettings({ notificationsOnlyWhenNeeded: checked })
+              }
+              aria-label={gt`Only when a thread needs you`}
+            />
+          }
+        />
+
+        <SettingsRow
+          {...setting("in-app-notifications")}
+          description={
+            <T>
+              Show a banner for other threads while this app has focus, even when sounds and system
+              notifications are off.
+            </T>
+          }
+          control={
+            <Switch
+              checked={settings.inAppNotificationsEnabled}
+              onCheckedChange={(checked) => updateSettings({ inAppNotificationsEnabled: checked })}
+              aria-label={gt`In-app notifications`}
+            />
+          }
+        />
       </SettingsSection>
 
       <SettingsSection id="screen-reader" title={gt`Screen reader`}>
@@ -1836,208 +1884,7 @@ export function ThreadsSettingsPanel() {
 
   return (
     <SettingsPageContainer>
-      <SettingsSection id="new-projects" title={gt`New projects`}>
-        <SettingsRow
-          serverScoped
-          settingKeys={["addProjectBaseDirectory"]}
-          {...setting("add-project-starts-in")}
-          description={gt`Leave empty to use "~/" when the Add Project browser opens.`}
-          resetAction={
-            settings.addProjectBaseDirectory !==
-            DEFAULT_UNIFIED_SETTINGS.addProjectBaseDirectory ? (
-              <SettingResetButton
-                ariaLabel={gt`Reset add project base directory to default`}
-                onClick={() =>
-                  updateSettings({
-                    addProjectBaseDirectory: DEFAULT_UNIFIED_SETTINGS.addProjectBaseDirectory,
-                  })
-                }
-              />
-            ) : null
-          }
-          control={
-            <DraftInput
-              size="sm"
-              className="w-full sm:w-72"
-              dir="ltr"
-              value={mixedAddProjectBaseDirectory ? "" : settings.addProjectBaseDirectory}
-              onCommit={(next) => updateSettings({ addProjectBaseDirectory: next })}
-              normalizeDraft={resolvePastedPath}
-              placeholder={mixedAddProjectBaseDirectory ? gt`Mixed` : "~/"}
-              spellCheck={false}
-              aria-label={gt`Add project base directory`}
-            />
-          }
-        />
-        <SettingsRow
-          serverScoped
-          settingKeys={["ghqCloneLayout"]}
-          {...setting("ghq-clone-layout")}
-          description={gt`Clones go to github.com/owner/repo under the folder above, like ghq.`}
-          resetAction={
-            settings.ghqCloneLayout !== DEFAULT_UNIFIED_SETTINGS.ghqCloneLayout ? (
-              <SettingResetButton
-                ariaLabel={gt`Reset clone into host folders to default`}
-                onClick={() =>
-                  updateSettings({ ghqCloneLayout: DEFAULT_UNIFIED_SETTINGS.ghqCloneLayout })
-                }
-              />
-            ) : null
-          }
-          control={
-            <ScopedSwitch
-              settingKeys={["ghqCloneLayout"]}
-              checked={settings.ghqCloneLayout}
-              onCheckedChange={(checked) => updateSettings({ ghqCloneLayout: Boolean(checked) })}
-              aria-label={gt`Clone into host folders`}
-            />
-          }
-        />
-      </SettingsSection>
-
-      {!isProjectScope ? (
-        <SettingsSection id="snooze" title={gt`Snooze`}>
-          <SnoozePresetsRow />
-        </SettingsSection>
-      ) : null}
-
-      <SettingsSection id="usage-limits" title={gt`Usage limits`}>
-        <SettingsRow
-          serverScoped
-          {...setting("auto-resume-limited-threads")}
-          description={gt`Automatically resume threads when their usage limits reset. You can cancel auto-resume in each thread.`}
-          settingKeys={["autoResumeLimitedThreads"]}
-          control={
-            <ScopedSwitch
-              settingKeys={["autoResumeLimitedThreads"]}
-              checked={settings.autoResumeLimitedThreads}
-              onCheckedChange={(checked) =>
-                updateSettings({ autoResumeLimitedThreads: Boolean(checked) })
-              }
-              aria-label={gt`Resume after usage limits`}
-            />
-          }
-        />
-        <SettingsRow
-          serverScoped
-          {...setting("snooze-limited-threads")}
-          description={gt`Snooze threads until their usage limits reset. Enable auto-resume to continue the agent after the reset.`}
-          settingKeys={["snoozeLimitedThreads"]}
-          control={
-            <ScopedSwitch
-              settingKeys={["snoozeLimitedThreads"]}
-              checked={settings.snoozeLimitedThreads}
-              onCheckedChange={(checked) =>
-                updateSettings({ snoozeLimitedThreads: Boolean(checked) })
-              }
-              aria-label={gt`Snooze until limits reset`}
-            />
-          }
-        />
-      </SettingsSection>
-
-      {hasServerTargets ? (
-        <SettingsSection id="auto-settle" title={gt`Auto-archive`}>
-          <SettingsRow
-            serverScoped
-            settingKeys={["sidebarAutoSettleOnMerge"]}
-            {...setting("auto-settle-merged-threads")}
-            description={gt`Archive a thread when its pull request merges or closes.`}
-            resetAction={
-              settings.sidebarAutoSettleOnMerge !==
-              DEFAULT_UNIFIED_SETTINGS.sidebarAutoSettleOnMerge ? (
-                <SettingResetButton
-                  ariaLabel={gt`Reset auto-archive on merge to default`}
-                  onClick={() =>
-                    updateSettings({
-                      sidebarAutoSettleOnMerge: DEFAULT_UNIFIED_SETTINGS.sidebarAutoSettleOnMerge,
-                    })
-                  }
-                />
-              ) : null
-            }
-            control={
-              <ScopedSwitch
-                settingKeys={["sidebarAutoSettleOnMerge"]}
-                checked={settings.sidebarAutoSettleOnMerge}
-                onCheckedChange={(checked) =>
-                  updateSettings({ sidebarAutoSettleOnMerge: Boolean(checked) })
-                }
-                aria-label={gt`Auto-archive merged threads`}
-              />
-            }
-          />
-
-          <SettingsRow
-            serverScoped
-            settingKeys={["sidebarAutoSettleAfterDays"]}
-            {...setting("auto-settle-inactive-threads")}
-            description={gt`Sidebar threads with no activity for this long are archived automatically.`}
-            resetAction={
-              settings.sidebarAutoSettleAfterDays !==
-              DEFAULT_UNIFIED_SETTINGS.sidebarAutoSettleAfterDays ? (
-                <SettingResetButton
-                  ariaLabel={gt`Reset auto-archive to default`}
-                  onClick={() =>
-                    updateSettings({
-                      sidebarAutoSettleAfterDays:
-                        DEFAULT_UNIFIED_SETTINGS.sidebarAutoSettleAfterDays,
-                    })
-                  }
-                />
-              ) : null
-            }
-            control={
-              <ScopedSwitch
-                settingKeys={["sidebarAutoSettleAfterDays"]}
-                checked={settings.sidebarAutoSettleAfterDays !== null}
-                onCheckedChange={(checked) =>
-                  updateSettings({
-                    sidebarAutoSettleAfterDays: checked ? AUTO_SETTLE_DEFAULT_DAYS : null,
-                  })
-                }
-                aria-label={gt`Auto-archive inactive threads`}
-              />
-            }
-          />
-          {settings.sidebarAutoSettleAfterDays !== null ? (
-            <SettingsRow
-              serverScoped
-              settingKeys={["sidebarAutoSettleAfterDays"]}
-              title={setting("days-before-auto-settle").title}
-              description={gt`Any new activity unarchives a thread automatically.`}
-              control={
-                <AutoSettleDaysInput
-                  value={settings.sidebarAutoSettleAfterDays}
-                  onCommit={(days, options) =>
-                    updateSettings({ sidebarAutoSettleAfterDays: days }, options)
-                  }
-                />
-              }
-            />
-          ) : null}
-          {settings.sidebarAutoSettleAfterDays !== null && supportsAutoSettlementScope ? (
-            <SettingsRow
-              serverScoped
-              settingKeys={["sidebarAutoSettleKeepPullRequests"]}
-              title={gt`Keep threads with a PR`}
-              description={gt`Inactivity does not archive threads with a pull request.`}
-              control={
-                <ScopedSwitch
-                  settingKeys={["sidebarAutoSettleKeepPullRequests"]}
-                  checked={settings.sidebarAutoSettleKeepPullRequests}
-                  onCheckedChange={(checked) =>
-                    updateSettings({ sidebarAutoSettleKeepPullRequests: checked })
-                  }
-                  aria-label={gt`Keep threads with a PR`}
-                />
-              }
-            />
-          ) : null}
-        </SettingsSection>
-      ) : null}
-
-      <SettingsSection id="text-generation" title={gt`Text generation`}>
+      <SettingsSection id="text-generation" title={gt`Titles & suggestions`}>
         <SettingsRow
           serverScoped
           settingKeys={["textGenerationModelSelection"]}
@@ -2066,9 +1913,18 @@ export function ThreadsSettingsPanel() {
                 )}
               </span>
             ) : !hasTextGenerationProvider ? (
-              <span className="text-sm text-muted-foreground">
+              <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
                 <T>No text generation providers available.</T>
-              </span>
+                {environmentId ? (
+                  <Button
+                    render={<Link replace to="/settings/providers" search={{ environmentId }} />}
+                    size="sm"
+                    variant="outline"
+                  >
+                    <T>View providers</T>
+                  </Button>
+                ) : null}
+              </div>
             ) : (
               <div className="flex flex-wrap items-center justify-end gap-1.5">
                 <ProviderModelPicker
@@ -2152,63 +2008,291 @@ export function ThreadsSettingsPanel() {
           }
         />
         <PromptSuggestionsRow />
-        <AdvancedSettings
-          targetIds={[setting("thread-title-instructions").id, setting("response-streaming").id]}
-        >
+        <AdvancedSettings targetIds={[setting("thread-title-instructions").id]}>
           <ThreadTitleInstructionsSettings />
+        </AdvancedSettings>
+      </SettingsSection>
+
+      <SettingsSection
+        id="supervision"
+        title={gt`Supervision`}
+        headerAction={
+          !isProjectScope ? (
+            <Button
+              render={<Link replace to="/settings/models" hash="default-permissions" />}
+              size="sm"
+              variant="ghost"
+            >
+              <T>New thread permissions</T>
+            </Button>
+          ) : null
+        }
+      >
+        <SettingsRow
+          serverScoped
+          settingKeys={["responseStreamingMode"]}
+          {...setting("response-streaming")}
+          description={
+            mixedResponseStreamingMode
+              ? gt`The selected targets use different streaming modes.`
+              : messages(RESPONSE_STREAMING_MODE_DESCRIPTIONS[settings.responseStreamingMode])
+          }
+          resetAction={
+            settings.responseStreamingMode !== DEFAULT_UNIFIED_SETTINGS.responseStreamingMode ? (
+              <SettingResetButton
+                ariaLabel={gt`Reset response streaming to default`}
+                onClick={() =>
+                  updateSettings({
+                    responseStreamingMode: DEFAULT_UNIFIED_SETTINGS.responseStreamingMode,
+                  })
+                }
+              />
+            ) : null
+          }
+          control={
+            <Select
+              value={mixedResponseStreamingMode ? null : settings.responseStreamingMode}
+              onValueChange={(value) => {
+                if (value === "turn" || value === "paragraph") {
+                  updateSettings({ responseStreamingMode: value });
+                }
+              }}
+            >
+              <SelectTrigger
+                size="sm"
+                className="w-full sm:w-56"
+                aria-label={gt`Response streaming`}
+              >
+                <SelectValue>
+                  {(value: ResponseStreamingMode | null) =>
+                    value === null ? gt`Mixed` : messages(RESPONSE_STREAMING_MODE_LABELS[value])
+                  }
+                </SelectValue>
+              </SelectTrigger>
+              <SelectPopup align="end" alignItemWithTrigger={false}>
+                <SelectItem hideIndicator value="turn">
+                  {messages(RESPONSE_STREAMING_MODE_LABELS.turn)}
+                </SelectItem>
+                <SelectItem hideIndicator value="paragraph">
+                  {messages(RESPONSE_STREAMING_MODE_LABELS.paragraph)}
+                </SelectItem>
+              </SelectPopup>
+            </Select>
+          }
+        />
+      </SettingsSection>
+
+      <SettingsSection id="usage-limits" title={gt`Usage limits`}>
+        <SettingsRow
+          serverScoped
+          {...setting("auto-resume-limited-threads")}
+          description={gt`Continue the agent automatically when its usage limit resets. You can cancel this in each thread.`}
+          settingKeys={["autoResumeLimitedThreads"]}
+          control={
+            <ScopedSwitch
+              settingKeys={["autoResumeLimitedThreads"]}
+              checked={settings.autoResumeLimitedThreads}
+              onCheckedChange={(checked) =>
+                updateSettings({ autoResumeLimitedThreads: Boolean(checked) })
+              }
+              aria-label={gt`Resume after usage limits`}
+            />
+          }
+        />
+        <SettingsRow
+          serverScoped
+          {...setting("snooze-limited-threads")}
+          description={gt`Hide limited threads until the reset. Turn on auto-resume to continue the agent automatically.`}
+          settingKeys={["snoozeLimitedThreads"]}
+          control={
+            <ScopedSwitch
+              settingKeys={["snoozeLimitedThreads"]}
+              checked={settings.snoozeLimitedThreads}
+              onCheckedChange={(checked) =>
+                updateSettings({ snoozeLimitedThreads: Boolean(checked) })
+              }
+              aria-label={gt`Snooze until limits reset`}
+            />
+          }
+        />
+      </SettingsSection>
+
+      {!isProjectScope ? (
+        <SettingsSection id="snooze" title={gt`Snooze`}>
+          <SnoozePresetsRow />
+        </SettingsSection>
+      ) : null}
+
+      {hasServerTargets ? (
+        <SettingsSection
+          id="auto-settle"
+          title={gt`Auto-archive`}
+          description={gt`New activity brings archived threads back. Separate cleanup rules can delete their worktrees.`}
+          headerAction={
+            <Button
+              render={<Link replace to="/settings/worktrees" hash="storage-worktrees" />}
+              size="sm"
+              variant="ghost"
+            >
+              <T>Worktree cleanup</T>
+            </Button>
+          }
+        >
           <SettingsRow
             serverScoped
-            settingKeys={["responseStreamingMode"]}
-            {...setting("response-streaming")}
-            description={
-              mixedResponseStreamingMode
-                ? gt`The selected targets use different streaming modes.`
-                : messages(RESPONSE_STREAMING_MODE_DESCRIPTIONS[settings.responseStreamingMode])
-            }
+            settingKeys={["sidebarAutoSettleOnMerge"]}
+            {...setting("auto-settle-merged-threads")}
+            description={gt`Archive a thread when its pull request merges or closes.`}
             resetAction={
-              settings.responseStreamingMode !== DEFAULT_UNIFIED_SETTINGS.responseStreamingMode ? (
+              settings.sidebarAutoSettleOnMerge !==
+              DEFAULT_UNIFIED_SETTINGS.sidebarAutoSettleOnMerge ? (
                 <SettingResetButton
-                  ariaLabel={gt`Reset response streaming to default`}
+                  ariaLabel={gt`Reset auto-archive on merge to default`}
                   onClick={() =>
                     updateSettings({
-                      responseStreamingMode: DEFAULT_UNIFIED_SETTINGS.responseStreamingMode,
+                      sidebarAutoSettleOnMerge: DEFAULT_UNIFIED_SETTINGS.sidebarAutoSettleOnMerge,
                     })
                   }
                 />
               ) : null
             }
             control={
-              <Select
-                value={mixedResponseStreamingMode ? null : settings.responseStreamingMode}
-                onValueChange={(value) => {
-                  if (value === "turn" || value === "paragraph") {
-                    updateSettings({ responseStreamingMode: value });
-                  }
-                }}
-              >
-                <SelectTrigger
-                  size="sm"
-                  className="w-full sm:w-56"
-                  aria-label={gt`Response streaming`}
-                >
-                  <SelectValue>
-                    {(value: ResponseStreamingMode | null) =>
-                      value === null ? gt`Mixed` : messages(RESPONSE_STREAMING_MODE_LABELS[value])
-                    }
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectPopup align="end" alignItemWithTrigger={false}>
-                  <SelectItem hideIndicator value="turn">
-                    {messages(RESPONSE_STREAMING_MODE_LABELS.turn)}
-                  </SelectItem>
-                  <SelectItem hideIndicator value="paragraph">
-                    {messages(RESPONSE_STREAMING_MODE_LABELS.paragraph)}
-                  </SelectItem>
-                </SelectPopup>
-              </Select>
+              <ScopedSwitch
+                settingKeys={["sidebarAutoSettleOnMerge"]}
+                checked={settings.sidebarAutoSettleOnMerge}
+                onCheckedChange={(checked) =>
+                  updateSettings({ sidebarAutoSettleOnMerge: Boolean(checked) })
+                }
+                aria-label={gt`Auto-archive merged threads`}
+              />
             }
           />
-        </AdvancedSettings>
+
+          <SettingsRow
+            serverScoped
+            settingKeys={["sidebarAutoSettleAfterDays"]}
+            {...setting("auto-settle-inactive-threads")}
+            description={gt`Archive idle threads after the chosen number of days. Pinned threads, work in progress and threads awaiting an answer stay active.`}
+            resetAction={
+              settings.sidebarAutoSettleAfterDays !==
+              DEFAULT_UNIFIED_SETTINGS.sidebarAutoSettleAfterDays ? (
+                <SettingResetButton
+                  ariaLabel={gt`Reset auto-archive to default`}
+                  onClick={() =>
+                    updateSettings({
+                      sidebarAutoSettleAfterDays:
+                        DEFAULT_UNIFIED_SETTINGS.sidebarAutoSettleAfterDays,
+                    })
+                  }
+                />
+              ) : null
+            }
+            control={
+              <ScopedSwitch
+                settingKeys={["sidebarAutoSettleAfterDays"]}
+                checked={settings.sidebarAutoSettleAfterDays !== null}
+                onCheckedChange={(checked) =>
+                  updateSettings({
+                    sidebarAutoSettleAfterDays: checked ? AUTO_SETTLE_DEFAULT_DAYS : null,
+                  })
+                }
+                aria-label={gt`Auto-archive inactive threads`}
+              />
+            }
+          />
+          {settings.sidebarAutoSettleAfterDays !== null ? (
+            <SettingsRow
+              serverScoped
+              settingKeys={["sidebarAutoSettleAfterDays"]}
+              {...setting("days-before-auto-settle")}
+              control={
+                <AutoSettleDaysInput
+                  value={settings.sidebarAutoSettleAfterDays}
+                  onCommit={(days, options) =>
+                    updateSettings({ sidebarAutoSettleAfterDays: days }, options)
+                  }
+                />
+              }
+            />
+          ) : null}
+          {settings.sidebarAutoSettleAfterDays !== null && supportsAutoSettlementScope ? (
+            <SettingsRow
+              serverScoped
+              settingKeys={["sidebarAutoSettleKeepPullRequests"]}
+              {...setting("keep-threads-with-pull-requests")}
+              description={gt`Inactivity does not archive threads with a pull request.`}
+              control={
+                <ScopedSwitch
+                  settingKeys={["sidebarAutoSettleKeepPullRequests"]}
+                  checked={settings.sidebarAutoSettleKeepPullRequests}
+                  onCheckedChange={(checked) =>
+                    updateSettings({ sidebarAutoSettleKeepPullRequests: checked })
+                  }
+                  aria-label={gt`Keep threads with a PR`}
+                />
+              }
+            />
+          ) : null}
+        </SettingsSection>
+      ) : null}
+
+      <SettingsSection id="new-projects" title={gt`New projects`}>
+        <SettingsRow
+          serverScoped
+          settingKeys={["addProjectBaseDirectory"]}
+          {...setting("add-project-starts-in")}
+          description={gt`Leave empty to use "~/" when the Add Project browser opens.`}
+          resetAction={
+            settings.addProjectBaseDirectory !==
+            DEFAULT_UNIFIED_SETTINGS.addProjectBaseDirectory ? (
+              <SettingResetButton
+                ariaLabel={gt`Reset add project base directory to default`}
+                onClick={() =>
+                  updateSettings({
+                    addProjectBaseDirectory: DEFAULT_UNIFIED_SETTINGS.addProjectBaseDirectory,
+                  })
+                }
+              />
+            ) : null
+          }
+          control={
+            <DraftInput
+              size="sm"
+              className="w-full sm:w-72"
+              dir="ltr"
+              value={mixedAddProjectBaseDirectory ? "" : settings.addProjectBaseDirectory}
+              onCommit={(next) => updateSettings({ addProjectBaseDirectory: next })}
+              normalizeDraft={resolvePastedPath}
+              placeholder={mixedAddProjectBaseDirectory ? gt`Mixed` : "~/"}
+              spellCheck={false}
+              aria-label={gt`Add project base directory`}
+            />
+          }
+        />
+        <SettingsRow
+          serverScoped
+          settingKeys={["ghqCloneLayout"]}
+          {...setting("ghq-clone-layout")}
+          description={gt`Clones go to github.com/owner/repo under the folder above, like ghq.`}
+          resetAction={
+            settings.ghqCloneLayout !== DEFAULT_UNIFIED_SETTINGS.ghqCloneLayout ? (
+              <SettingResetButton
+                ariaLabel={gt`Reset clone into host folders to default`}
+                onClick={() =>
+                  updateSettings({ ghqCloneLayout: DEFAULT_UNIFIED_SETTINGS.ghqCloneLayout })
+                }
+              />
+            ) : null
+          }
+          control={
+            <ScopedSwitch
+              settingKeys={["ghqCloneLayout"]}
+              checked={settings.ghqCloneLayout}
+              onCheckedChange={(checked) => updateSettings({ ghqCloneLayout: Boolean(checked) })}
+              aria-label={gt`Clone into host folders`}
+            />
+          }
+        />
       </SettingsSection>
     </SettingsPageContainer>
   );

@@ -4,11 +4,12 @@ import type { EnvironmentId, ProjectId } from "@456code/contracts/baseSchemas";
 import type { FanOutLineup } from "@456code/contracts/fanOut";
 import { sameFanOutModel, withFanOutModelSet } from "@456code/shared/fanOut";
 import { T, useGT } from "gt-react";
-import type { ComponentProps, ReactNode } from "react";
+import { type ComponentProps, useId } from "react";
 
 import { ComposerHandleContext } from "../composerHandleContext";
+import { Switch } from "../components/ui/switch";
 import { useEnvironmentSettings } from "../hooks/useSettings";
-import { ComposerPanelPopup } from "./ComposerPanel";
+import { ComposerPanelPopup, ComposerPanelRow } from "./ComposerPanel";
 import { useFanOutLineupCatalog } from "./fanOutLineupCatalog";
 import { FanOutLineupFields } from "./FanOutLineupFields";
 import { FanOutRecentMenu } from "./FanOutRecentMenu";
@@ -21,16 +22,30 @@ interface LineupEdit {
   projectId: ProjectId | null;
 }
 
+export interface FanOutDraftSwitch {
+  armed: boolean;
+  blockedReason: string | null;
+  onArmedChange: (armed: boolean) => void;
+}
+
 export function FanOutLineupPopup({
   lineup,
   onChange,
   environmentId,
   projectId,
-  headerEnd,
+  armed,
+  blockedReason,
+  onArmedChange,
   ...popup
-}: Omit<ComponentProps<typeof ComposerPanelPopup>, "title" | "children" | "onChange"> &
-  LineupEdit & { headerEnd?: ReactNode }) {
+}: Omit<
+  ComponentProps<typeof ComposerPanelPopup>,
+  "title" | "children" | "onChange" | "headerEnd"
+> &
+  LineupEdit &
+  FanOutDraftSwitch) {
   const gt = useGT();
+  const switchId = useId();
+  const reasonId = useId();
   const edit = { lineup, onChange, environmentId, projectId };
   // the parts read models & settings themselves, so a closed card costs the composer nothing
   return (
@@ -38,13 +53,25 @@ export function FanOutLineupPopup({
       {...popup}
       aria-label={gt`Fan-out lineup`}
       title={<T>Fan-out lineup</T>}
-      headerEnd={
-        <div className="flex items-center gap-2">
-          <RecentLineups {...edit} />
-          {headerEnd}
-        </div>
-      }
+      headerEnd={<RecentLineups {...edit} />}
     >
+      <ComposerPanelRow
+        title={
+          <label htmlFor={switchId}>
+            <T>Use Fan-out for this draft</T>
+          </label>
+        }
+        description={blockedReason ? <span id={reasonId}>{blockedReason}</span> : null}
+        control={
+          <Switch
+            id={switchId}
+            checked={armed}
+            disabled={blockedReason !== null}
+            aria-describedby={blockedReason ? reasonId : undefined}
+            onCheckedChange={onArmedChange}
+          />
+        }
+      />
       {/* without a composer handle, closing a nested picker returns focus to its trigger */}
       <ComposerHandleContext value={null}>
         <LineupFields {...edit} />

@@ -47,6 +47,8 @@ import { SettingsScreen } from "./components/SettingsScreen";
 import { SettingsSection } from "./components/SettingsSection";
 import { ListActionRow as SettingsActionRow } from "../../components/ui/ListActionRow";
 import { SettingsSwitchRow } from "./components/SettingsSwitchRow";
+import { ProjectSettingsLinks, SettingsProjectList } from "./settings-project-sections";
+import { SettingsScopeNote, useSettingsScopeSubtitle } from "./components/settings-scope";
 import { ProjectRepositoriesSection } from "./ProjectRepositoriesSection";
 import { useSettingsEnvironmentMenu } from "./components/SettingsEnvironmentFilterHeader";
 import { useSettingsEnvironmentFilter, type SettingsTarget } from "./settings-environment-filter";
@@ -58,6 +60,7 @@ import { readUnloadedThreadCount } from "../../state/olderSettledShelf";
 export function SettingsProjectOverviewRouteScreen() {
   const gt = useGT();
   const environmentMenu = useSettingsEnvironmentMenu();
+  const scope = useSettingsScopeSubtitle();
   const insets = useSafeAreaInsets();
   const [isRemoving, setIsRemoving] = useState(false);
   const removalPending = useRef(false);
@@ -95,7 +98,7 @@ export function SettingsProjectOverviewRouteScreen() {
       .filter((project) => selectedEnvironmentIds.has(project.environmentId)) ?? [];
 
   return (
-    <SettingsScreen title={gt`Projects`} menus={[environmentMenu]}>
+    <SettingsScreen title={gt`Projects`} subtitle={scope} menus={[environmentMenu]}>
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
@@ -104,10 +107,18 @@ export function SettingsProjectOverviewRouteScreen() {
         contentContainerClassName="gap-6 px-5 pt-4"
         contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 18) + 18 }}
       >
+        <SettingsScopeNote />
+        {selectedProjectKey === null ? null : (
+          <SettingsSection>
+            <SettingsActionRow
+              icon="chevron.left"
+              label={gt`All projects`}
+              onPress={() => selectProject(null)}
+            />
+          </SettingsSection>
+        )}
         {selectedProjectKey === null ? (
-          <Text className="px-2 text-base text-foreground-muted">
-            <T>Choose a project with the filter above to manage its name, checkouts and removal.</T>
-          </Text>
+          <SettingsProjectList />
         ) : !group || members.length === 0 ? (
           <Text className="px-2 text-base text-foreground-muted">
             <T>
@@ -417,6 +428,8 @@ function ProjectOverviewContent(props: {
           />
         </SettingsSection>
       ) : null}
+
+      <ProjectSettingsLinks members={props.members} />
 
       <SettingsSection title={gt`Checkouts`}>
         {props.members.map((member, index) => {

@@ -104,6 +104,7 @@ import {
   SidebarThreadRowContent,
   type SidebarRowLayout,
 } from "../../fincke/SidebarThreadRowContent";
+import { resolveIosNavRowReason } from "../../fincke/ios-nav-row-reason";
 import { flattenThemeColor, themeColorWithAlpha } from "../../lib/mobileTheme";
 import { useControlTheme } from "../../components/ui/useControlTheme";
 import type { PendingNewTask } from "../../state/use-pending-new-tasks";
@@ -1664,6 +1665,24 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
   const boxedDetail =
     boxedError ??
     (inFolder ? (thread.branch ?? null) : (props.projectTitle ?? props.project?.title ?? null));
+  // a boxed row's Woke badge sits beside its title, so its status column keeps the idle dot
+  const compactStatus =
+    showsWoke && !boxed
+      ? null
+      : resolveSidebarStatus(status, showsUnread && !showsWoke, thread.goal?.status === "active", {
+          planReady: compactPlanReady,
+          showIdle: boxed,
+        });
+  const rowReason =
+    variant === "slim" || snoozedRow || pendingSync
+      ? null
+      : resolveIosNavRowReason({
+          thread,
+          tone: compactStatus?.tone ?? null,
+          wokeAt: showsWoke ? props.wokeAt : null,
+        });
+  const rowProject = props.projectTitle ?? props.project?.title ?? null;
+  const rowContext = [rowProject, cardEnvironmentLabel].filter(Boolean).join(" · ");
   const showsStatusForTime = compactPlanReady || showsWoke || statusLabel !== undefined;
   const baseAccessibilityLabel = threadListRowAccessibilityLabel(
     {
@@ -1671,22 +1690,25 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
       variant,
       woke: !pendingSync && showsWoke,
       // Working and waiting rows show only an icon and a duration, so name them for speech.
-      statusLabel: compactPlanReady
-        ? gt({ context: "thread status" })`Plan ready`
-        : statusLabel &&
-          (statusLabel.label ??
-            (status === "waiting"
-              ? gt({ context: "thread status" })`Waiting`
-              : gt({ context: "thread status" })`Working`)),
+      statusLabel: rowReason
+        ? m(rowReason.label)
+        : compactPlanReady
+          ? gt({ context: "thread status" })`Plan ready`
+          : statusLabel &&
+            (statusLabel.label ??
+              (status === "waiting"
+                ? gt({ context: "thread status" })`Waiting`
+                : gt({ context: "thread status" })`Working`)),
       timeLabel,
       snoozeWakeLabel: snoozedRow && !pendingSync ? snoozeWakeLabelText : undefined,
       providerNameLabel,
       hasQueuedMessages: props.hasQueuedMessages === true,
       regeneratingTitle: isRegeneratingTitle,
-      ...(boxed
+      ...(boxed || rowReason
         ? {
             details: [
-              boxedDetail,
+              rowReason ? rowProject : boxedDetail,
+              rowReason ? boxedError : null,
               cardEnvironmentLabel,
               // the label already ends in the time where no status takes its place
               variant !== "slim" && showsStatusForTime ? timeLabel : null,
@@ -1745,18 +1767,18 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
         ? undefined
         : unread
           ? {
-              accessibilityLabel: `Mark ${thread.title} read`,
+              accessibilityLabel: gt`Mark ${{ title: thread.title }} read`,
               icon: "checkmark.circle" as const,
-              label: "Read",
+              label: gt`Read`,
               onPress: handleToggleRead,
             }
           : {
-              accessibilityLabel: `Mark ${thread.title} unread`,
+              accessibilityLabel: gt`Mark ${{ title: thread.title }} unread`,
               icon: "circle.fill" as const,
-              label: "Unread",
+              label: gt`Unread`,
               onPress: handleToggleRead,
             },
-    [handleToggleRead, readToggleSupported, thread.title, unread],
+    [gt, handleToggleRead, readToggleSupported, thread.title, unread],
   );
   // VoiceOver cannot focus buttons inside the accessible row.
   const rowAccessibilityActions = useMemo(
@@ -2510,18 +2532,18 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
                   selected ? selectedThreadRowColors.foregroundClassName : statusLabel.className,
                 )}
               >
-                {statusLabel.label}
+                {rowReason ? m(rowReason.label) : statusLabel.label}
                 {status === "preparing" || status === "working" ? (
                   <ThreadListDuration
                     environmentId={thread.environmentId}
                     startedAt={resolveThreadWorkingStartedAt(thread)}
-                    leadingSpace={statusLabel.label !== null}
+                    leadingSpace={!!rowReason || statusLabel.label !== null}
                   />
                 ) : status === "waiting" ? (
                   <ThreadListDuration
                     environmentId={thread.environmentId}
                     startedAt={thread.latestRun?.completedAt ?? null}
-                    leadingSpace={statusLabel.label !== null}
+                    leadingSpace={!!rowReason || statusLabel.label !== null}
                   />
                 ) : null}
               </Text>
@@ -2562,7 +2584,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
             >
               {cardError}
             </Text>
-          ) : cardEnvironmentLabel ? (
+          ) : (rowReason ? rowContext : cardEnvironmentLabel) ? (
             <View className="min-w-0 flex-1 flex-row items-center gap-1">
               {props.environmentMachine ? (
                 <EnvironmentMachineSymbol
@@ -2584,7 +2606,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
                 )}
                 numberOfLines={1}
               >
-                {cardEnvironmentLabel}
+                {rowReason ? rowContext : cardEnvironmentLabel}
               </Text>
             </View>
           ) : (
@@ -2653,14 +2675,6 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
     groupDifferences?.model && !groupDifferences.project
       ? formatModelSlugName(thread.modelSelection.model)
       : null;
-  // a boxed row's Woke badge sits beside its title, so its status column keeps the idle dot
-  const compactStatus =
-    showsWoke && !boxed
-      ? null
-      : resolveSidebarStatus(status, showsUnread && !showsWoke, thread.goal?.status === "active", {
-          planReady: compactPlanReady,
-          showIdle: boxed,
-        });
   const compactTimeLabel =
     !pendingSync && snoozedRow && snoozeWakeLabelText !== undefined
       ? snoozeWakeLabelText
@@ -2669,7 +2683,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
     <Pressable
       className="-m-2.5 flex-row items-center gap-1 p-2.5"
       accessibilityRole="button"
-      accessibilityLabel="Dismiss Woke notification"
+      accessibilityLabel={gt`Dismiss Woke notification`}
       onPress={handleAcknowledgeWoke}
       onLongPress={() => undefined}
       style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
@@ -2681,7 +2695,9 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
         type="monochrome"
         weight="semibold"
       />
-      <Text className="text-xs font-t3-bold text-warning-foreground">Woke</Text>
+      <Text className="text-xs font-t3-bold text-warning-foreground">
+        <T>Woke</T>
+      </Text>
     </Pressable>
   ) : null;
   const compactTrailing =
@@ -2712,8 +2728,10 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
   const compactRow = boxed ? (
     <FinckeTwoLineRow
       title={thread.title}
+      reason={rowReason}
       detail={
         boxedError ??
+        (rowReason ? rowContext : null) ??
         [compactModelName ?? boxedDetail, cardEnvironmentLabel].filter(Boolean).join(" · ")
       }
       {...(boxedError && !selected ? { detailClassName: cardErrorClassName } : {})}
@@ -2727,6 +2745,9 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
       theme={theme}
       titleTrailing={
         <>
+          {rowReason && compactModelName ? (
+            <Text className="text-xs text-muted-foreground">{compactModelName}</Text>
+          ) : null}
           {props.hasQueuedMessages ? <QueuedMessageIcon selected={selected} /> : null}
           {pinnedRow ? (
             <SymbolView
@@ -2772,6 +2793,8 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
     />
   ) : (
     <SidebarThreadRowContent
+      reason={rowReason}
+      hostLabel={cardEnvironmentLabel}
       layout={inFolder ? "project" : "activity"}
       thread={thread}
       projectTitle={compactModelName ?? props.projectTitle ?? props.project?.title ?? null}
@@ -3129,7 +3152,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
 
   // sits outside the swipeable so it stays put
   const activeHeading = props.showActiveHeading ? (
-    <ThreadListSection label="Active" pane={props.pane} large />
+    <ThreadListSection label={gt`Active`} pane={props.pane} large />
   ) : null;
 
   if (selectionMode || !canUseMenu)

@@ -1,9 +1,20 @@
+// apps/mobile/src/features/review/useReviewDiffData.ts
+// load the visible patch and match queued annotations against its source
 import { msg, useLocale, useMessages } from "gt-react-native";
+import { findDiffExcerptInRows } from "@456code/shared/diffExcerpt";
 import { useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { formatDiffCount } from "@456code/client-runtime/diff-count";
 
-import { parseReviewInlineComments, relocateDraftReviewComments } from "./reviewCommentSelection";
-import { setComposerDraftContext, setComposerDraftText } from "../../state/use-composer-drafts";
+import {
+  parseReviewInlineComments,
+  relocateDraftReviewComments,
+  type ReviewInlineComment,
+} from "./reviewCommentSelection";
+import {
+  getComposerDraftSnapshot,
+  setComposerDraftContext,
+  setComposerDraftText,
+} from "../../state/use-composer-drafts";
 import { getCachedNativeReviewDiffData } from "./nativeReviewDiffAdapter";
 import { getCachedReviewParsedDiff } from "./reviewState";
 import {
@@ -35,7 +46,7 @@ import {
 } from "../pull-requests/pullRequestFileFilters";
 import { useHideTestFilesPreference } from "../pull-requests/usePullRequestFileFilter";
 
-const EMPTY_INLINE_REVIEW_COMMENTS = Object.freeze([]);
+const EMPTY_INLINE_REVIEW_COMMENTS: ReadonlyArray<ReviewInlineComment> = Object.freeze([]);
 const NO_REVIEW_FILES: ReadonlyArray<ReviewRenderableFile> = Object.freeze([]);
 type ParsedFilePatch = AsyncResult.AsyncResult<
   { source: ReviewDiffPreviewSource; parsed: ReviewParsedDiff },
@@ -330,17 +341,19 @@ export function useReviewDiffData(input: {
   );
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- queued comments live in the composer draft; a refreshed diff moves the lines they quote, so their chip, range and excerpt follow
   useEffect(() => {
-    if (!threadKey || !selectedSectionId || parsedDiff.kind !== "files") return;
+    if (!active || !threadKey || !selectedSectionId || parsedDiff.kind !== "files") return;
+    const current = getComposerDraftSnapshot(threadKey);
+    if (current.text !== draftMessage || current.context !== draftContext) return;
     const moved = relocateDraftReviewComments(
-      draftMessage,
-      draftContext,
+      current.text,
+      current.context,
       selectedSectionId,
       parsedDiff.files,
     );
     if (!moved) return;
     setComposerDraftContext(threadKey, moved.context);
     setComposerDraftText(threadKey, moved.text);
-  }, [draftContext, draftMessage, parsedDiff, selectedSectionId, threadKey]);
+  }, [active, draftContext, draftMessage, parsedDiff, selectedSectionId, threadKey]);
   const inlineReviewComments = parseReviewInlineComments(draftMessage, draftContext, messages);
   const selectedSectionInlineComments = useMemo(() => {
     if (!selectedSectionId || inlineReviewComments.length === 0) {
@@ -350,6 +363,29 @@ export function useReviewDiffData(input: {
       (comment) => comment.sectionId === selectedSectionId && comment.text.trim().length > 0,
     );
   }, [inlineReviewComments, selectedSectionId]);
+  const unmatched = selectedSectionInlineComments.filter((comment) => {
+    if (parsedDiff.kind !== "files")
+      return (
+        parsedDiff.kind === "empty" &&
+        !repositoryFolder &&
+        !lazySource &&
+        !!selectedSection &&
+        !selectedSection.isLoading &&
+        selectedSection.diff !== null
+      );
+    const candidates = parsedDiff.files.filter((file) => file.path === comment.filePath);
+    if (!candidates.length && repositoryFolder !== null) return false;
+    return !candidates.some(
+      (file) =>
+        (file.notice && !file.rows.length) ||
+        findDiffExcerptInRows(
+          file.rows,
+          comment.diff,
+          comment.startIndex,
+          comment.endIndex - comment.startIndex + 1,
+        ).found !== null,
+    );
+  });
   const { includePath } = input;
   const shownDiff = useMemo(
     () => filterPullRequestTestFiles(parsedDiff, hideTestFiles, includePath),
@@ -365,7 +401,7 @@ export function useReviewDiffData(input: {
   };
   const nativeReviewDiffData = getCachedNativeReviewDiffData({
     parsedDiff: fileFilter.parsed,
-    comments: selectedSectionInlineComments,
+    comments: selectedSectionInlineComments.filter((comment) => !unmatched.includes(comment)),
     locale,
     resolve: messages,
   });
@@ -400,5 +436,9 @@ export function useReviewDiffData(input: {
     headerDiffSummary,
     nativeReviewDiffData,
     pendingReviewCommentCount,
+    unmatched,
+    recoverableComment: unmatched.find((comment) =>
+      draftContext?.records.some((record) => record.contextId === comment.id),
+    ),
   };
 }

@@ -357,6 +357,7 @@ import type {
   PendingUserInput,
 } from "../../session-logic";
 import {
+  commandWaitsForTurn,
   composerRunsDraftLocally,
   resolveComposerDispatchMode,
   type ComposerDispatchMode,
@@ -1005,25 +1006,23 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const composerReviewComments = composerDraft.reviewComments;
   const composerThreadContexts = attachmentDraft.threadContexts;
   const composerEnvironmentContexts = composerDraft.environmentContexts;
-  const draftFansOut = fanOutAvailable && draftFanOutNote(prompt) !== null;
-  const fanOutSharing = useFanOutSharing(environmentId);
-  // Loaded before the command is typed, so a quick send still gets the models last sent.
-  const fanOutModels = useFanOutModels(environmentId, fanOutAvailable);
-  const fanOutLineup = fanOutAvailable
-    ? fanOutLineupFor(
-        resolveFanOutLineup({
-          edited: composerDraft.fanOutLineup,
-          last: fanOutModels?.last,
-          settings: settings.fanOutLineup,
-        }),
-        fanOutSharing,
-      )
-    : null;
-  const sendsFanOut = fanOutLineup !== null && draftFansOut;
   const workDepth =
     useWorkDepth(environmentId) && !(activeThread && isDelegatedAppThread(activeThread));
-  // Older servers keep the chip above the text; the rest have the buttons below it.
-  const showFanOutChip = sendsFanOut && !workDepth;
+  const [fanOutPanelDraft, setFanOutPanelDraft] = useState<string | null>(null);
+  const fanOutPanelOpen = fanOutPanelDraft === composerDraftTargetKey;
+  const fanOutSharing = useFanOutSharing(environmentId);
+  // Loaded before the command is typed, so a quick send still gets the models last sent.
+  const fanOutModels = useFanOutModels(environmentId, fanOutAvailable || fanOutPanelOpen);
+  const draftLineup = fanOutLineupFor(
+    resolveFanOutLineup({
+      edited: composerDraft.fanOutLineup,
+      last: fanOutModels?.last,
+      settings: settings.fanOutLineup,
+    }),
+    fanOutSharing,
+  );
+  const fanOutLineup = fanOutAvailable ? draftLineup : null;
+  const sendsFanOut = fanOutAvailable && draftFanOutNote(prompt) !== null;
   const workJob = useWorkJob(environmentId, routeKind === "server" ? activeThreadId : null);
   const depthSelection = resolveDepth({
     edited: composerDraft.depth,
@@ -1520,6 +1519,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const [composerMenuAnchor, setComposerMenuAnchor] = useState<HTMLDivElement | null>(null);
   const [hasWrappedPrompt, observeWrappedPrompt] = useComposerMultilinePrompt();
   const hasMultilinePrompt = prompt.includes("\n") || hasWrappedPrompt;
+  const turnActive = phase === "running" || phase === "connecting";
+  const draftHasContent = composerDraftHasUserContent(composerDraft);
   // A pending question stays expanded: its card moves into the banner dock,
   // so collapsing would leave the surface empty and squashed beneath it.
   const isComposerCollapsedMobile =
@@ -1527,6 +1528,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     keys.length === 0 &&
     !forceExpandedOnMobile &&
     !isComposerFocused &&
+    !(turnActive && (draftHasContent || messageHasPreparingImages)) &&
     !hasMultilinePrompt &&
     pendingUserInputs.length === 0;
 
@@ -1770,6 +1772,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     attachControls: attachExpandedComposerControls,
     hiddenBlockCount: expandedControlsHiddenBlockCount,
     iconOnlyBlockCount: expandedControlsIconOnlyBlockCount,
+    controlsVisible: expandedControlsFit,
     workControlsStep,
   } = useRestingComposerControlsLayout(null, true, isNarrowComposer ? null : workControlsElement);
   const hasMessageToSend = composerSendState.hasSendableContent || messageHasPreparingImages;
@@ -2723,8 +2726,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     return showPlanFollowUpPrompt || hasMessageToSend;
   };
 
-  const turnActive = phase === "running" || phase === "connecting";
-  const draftHasContent = composerDraftHasUserContent(composerDraft);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the server ends the turn, so the draft written during it is marked while both are there
   useLayoutEffect(() => {
     if (turnActive && draftHasContent) markFollowUpDraft(composerDraftTarget);
@@ -2839,52 +2840,58 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     return true;
   };
   const submitComposerStable = useStableCallback(submitComposer);
-  // The draft whose fan-out panel opens by itself, until that panel closes.
-  const [fanOutPanelDraft, setFanOutPanelDraft] = useState<string | null>(null);
-  // Types the command and opens its lineup. Sending that draft is what implements the plan.
-  const fanOutPlan = () => {
-    applyPromptReplacement(0, promptRef.current.length, "$fan-out ", {
-      focusEditorAfterReplace: false,
-    });
-    setFanOutPanelDraft(composerDraftTargetKey);
-  };
-  const fanOutPlanStable = useStableCallback(fanOutPlan);
+  // older servers only have the chip, so a shortcut or plan action can open it before arming
+  const showFanOutChip = !workDepth && fanOutAvailable && (sendsFanOut || fanOutPanelOpen);
+  const openFanOutPanelStable = useStableCallback(() =>
+    setFanOutPanelDraft(composerDraftTargetKey),
+  );
   const onFanOutPanelOpenChangeStable = useStableCallback((open: boolean) => {
-    if (open && draftFanOutNote(promptRef.current) === null) {
-      const command = "$fan-out ";
-      applyPromptReplacement(0, 0, command, {
-        expandedCursorAfterReplace: readComposerSnapshot().expandedCursor + command.length,
-        focusEditorAfterReplace: false,
-      });
-    }
     setFanOutPanelDraft(open ? composerDraftTargetKey : null);
   });
-  const turnOffFanOutStable = useStableCallback(() => {
+  const onFanOutArmedChangeStable = useStableCallback((armed: boolean) => {
+    if (!fanOutAvailable || !canOperateThread || pendingUserInputs.length > 0) return;
     const text = promptRef.current;
+    const note = draftFanOutNote(text);
     const command = "$fan-out ";
-    // Cutting the button's own command off keeps the spacing of the text after it.
-    const rest = text.startsWith(command) ? text.slice(command.length) : text;
-    applyPromptReplacement(0, text.length, draftFanOutNote(rest) ?? rest, {
+    const cursor = readComposerSnapshot().expandedCursor;
+    if (armed) {
+      if (note !== null) return;
+      applyPromptReplacement(0, 0, command, {
+        expandedCursorAfterReplace: cursor + command.length,
+        focusEditorAfterReplace: false,
+      });
+      return;
+    }
+    if (note === null) return;
+    // remove just the inserted prefix to preserve indentation and newlines on a round trip
+    const rest = text.slice(command.length);
+    const prefixOnly = text.startsWith(command) && draftFanOutNote(rest) === null;
+    applyPromptReplacement(0, prefixOnly ? command.length : text.length, prefixOnly ? "" : note, {
+      ...(prefixOnly ? { expandedCursorAfterReplace: Math.max(0, cursor - command.length) } : {}),
       focusEditorAfterReplace: false,
     });
-    setFanOutPanelDraft(null);
   });
-  const handleSubmitMessage = (event: React.MouseEvent<HTMLButtonElement>) => {
-    event.preventDefault();
-    const running = phase === "running" || phase === "connecting";
-    const alternateModifier = isMacPlatform(navigator.platform) ? event.metaKey : event.ctrlKey;
+  const submitMessageAction = (
+    alternateModifier: boolean,
+    event?: React.MouseEvent<HTMLButtonElement>,
+  ) => {
+    event?.preventDefault();
     submitComposer(
       event,
       resolveComposerDispatchMode({
-        running,
+        running: turnActive,
         alternateModifier,
         activeTurnDefault: followUpBehavior,
         canSteer,
       }),
-      running && alternateModifier ? "alternate" : undefined,
+      turnActive && alternateModifier ? "alternate" : undefined,
     );
   };
-  const handleSubmitMessageStable = useStableCallback(handleSubmitMessage);
+  const handleSubmitMessageStable = useStableCallback(
+    (event: React.MouseEvent<HTMLButtonElement>) =>
+      submitMessageAction(isMacPlatform(navigator.platform) ? event.metaKey : event.ctrlKey, event),
+  );
+  const handleSubmitAlternateStable = useStableCallback(() => submitMessageAction(true));
   const submitCitationAndSend = () => {
     return submitComposer(
       undefined,
@@ -3116,7 +3123,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   if (composerMenusClosed && isComposerModelPickerOpen) {
     setIsComposerModelPickerOpen(false);
   }
-  if (workDepth && hiddenThread && fanOutPanelDraft !== null) {
+  if (
+    fanOutPanelDraft !== null &&
+    (hiddenThread || !fanOutPanelOpen || (!workDepth && !fanOutAvailable))
+  ) {
     setFanOutPanelDraft(null);
   }
   const collapsedComposerImagePreviews =
@@ -3308,6 +3318,14 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           hasAttachments: messageHoldsMoreThanText || parseConsultationCommand(prompt) !== null,
         });
   const sendState = approvalSendState(approvalEffect);
+  const offerSteer =
+    canSteer &&
+    !sendQueuesBehindSetup &&
+    (!turnActive ||
+      !commandWaitsForTurn({
+        text: prompt,
+        attachments: [...composerDraft.images, ...composerDraft.files],
+      }));
   const draftHoldsMessage = composerSendState.trimmedPrompt.length > 0 || messageHoldsMoreThanText;
   const sendAnswersRequests =
     approvalEffect.kind === "decline" || approvalEffect.kind === "feedback";
@@ -4576,7 +4594,13 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           (element) =>
             !element.closest("[inert]") && element.checkVisibility({ visibilityProperty: true }),
         );
-        if (!trigger) return;
+        if (!trigger) {
+          if (command === "composer.fanOut" && !workDepth && fanOutAvailable) {
+            closeOpenPopups();
+            openFanOutPanelStable();
+          }
+          return;
+        }
         if (trigger.getAttribute("aria-expanded") !== "true") closeOpenPopups();
         trigger.focus({ preventScroll: true });
         if (command === "composer.mode") markOpenToPermissions(trigger);
@@ -4749,6 +4773,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       composerThreadContexts,
       composerEnvironmentContexts,
       fanOutLineup,
+      fanOutAvailable,
+      workDepth,
+      openFanOutPanelStable,
       depth,
       focusComposer,
       environmentId,
@@ -4839,28 +4866,32 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const fanOutBlockedReason =
     fanOutLineup === null
       ? gt`Fan-out isn't available with this model or thread`
-      : pendingUserInputs.length > 0
-        ? gt`Answer the question first`
-        : draftRunsLocally || parseConsultationCommand(prompt) !== null
-          ? gt`This command can't fan out`
-          : null;
+      : !canOperateThread
+        ? gt`This connection can only view this thread.`
+        : pendingUserInputs.length > 0
+          ? gt`Answer the question first`
+          : draftRunsLocally || parseConsultationCommand(prompt) !== null
+            ? gt`This command can't fan out`
+            : null;
+  const fanOutControl = {
+    lineup: draftLineup,
+    armed: sendsFanOut,
+    blockedReason: fanOutBlockedReason,
+    open: fanOutPanelOpen,
+    onOpenChange: onFanOutPanelOpenChangeStable,
+    onArmedChange: onFanOutArmedChangeStable,
+    onChange: setFanOutLineupStable,
+    environmentId,
+    projectId: activeProjectId,
+  };
   const workControls = workDepth ? (
     <ComposerWorkControls
       ref={setWorkControlsElement}
+      anchor={composerSurfaceRef}
       step={isComposerCollapsedMobile || isNarrowComposer ? 2 : workControlsStep}
       size={isComposerCollapsedMobile ? "xs" : "sm"}
       hidden={hiddenThread}
-      fanOut={{
-        lineup: fanOutLineup,
-        armed: sendsFanOut,
-        blockedReason: fanOutBlockedReason,
-        open: fanOutPanelDraft === composerDraftTargetKey,
-        onOpenChange: onFanOutPanelOpenChangeStable,
-        onTurnOff: turnOffFanOutStable,
-        onChange: setFanOutLineupStable,
-        environmentId,
-        projectId: activeProjectId,
-      }}
+      fanOut={fanOutControl}
       depth={{
         selection: depthSelection,
         edited: composerDraft.depth,
@@ -5032,6 +5063,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                   )}
                 >
                   <ComposerPendingUserInputPanel
+                    activeRunId={activeThread?.runtime?.activeRunId ?? null}
                     pendingUserInputs={pendingUserInputs}
                     cwd={gitCwd ?? undefined}
                     threadRef={routeThreadRef}
@@ -5252,14 +5284,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
 
               {showFanOutChip ? (
                 <div className="mb-2 flex min-w-0">
-                  <FanOutChip
-                    lineup={fanOutLineup}
-                    onChange={setFanOutLineupStable}
-                    environmentId={environmentId}
-                    projectId={activeProjectId}
-                    defaultOpen={fanOutPanelDraft === composerDraftTargetKey}
-                    onClose={() => setFanOutPanelDraft(null)}
-                  />
+                  <FanOutChip {...fanOutControl} anchor={composerSurfaceRef} />
                 </div>
               ) : null}
 
@@ -5418,10 +5443,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                 ) : null}
                 <div
                   data-chat-composer-actions="right"
-                  data-chat-composer-transition-actions="true"
                   className={cn(
-                    "relative flex min-w-0 flex-1 flex-nowrap items-center justify-end gap-2",
-                    isNarrowComposer && keys.length > 0 && "basis-auto",
+                    "relative flex min-w-0 flex-1 items-center justify-end gap-2",
+                    isNarrowComposer && "basis-52 flex-wrap",
                   )}
                 >
                   <div
@@ -5430,69 +5454,74 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     data-chat-composer-footer-controls="true"
                     className={cn(
                       "relative flex min-w-0 flex-1 items-center justify-end gap-0.5",
-                      isNarrowComposer &&
-                        "flex-wrap [&>[data-chat-provider-model-picker]]:max-w-max [&>[data-chat-provider-model-picker]]:flex-1",
+                      "[&>[data-chat-provider-model-picker]]:min-w-20 [&>button:has([data-composer-control-label])]:shrink-0",
+                      isNarrowComposer && "basis-52",
+                      !expandedControlsFit && "flex-wrap",
                     )}
                   >
                     {composerControls}
                   </div>
-                  <ApprovalSendContext value={sendState}>
-                    <ComposerFooterPrimaryActions
-                      // Stop state belongs to one thread; the composer stays mounted across threads.
-                      key={`${environmentId}:${activeThreadId ?? "new"}`}
-                      canOperateThread={canOperateThread}
-                      isRunning={
-                        (phase === "running" || phase === "connecting") && !draftRunsLocally
-                      }
-                      canInterrupt={canInterrupt}
-                      runId={activeThread?.runtime?.activeRunId ?? null}
-                      followUpBehavior={followUpBehavior}
-                      canSteer={canSteer}
-                      alternateShortcutLabel={alternateSendShortcutLabel}
-                      showPlanFollowUpPrompt={
-                        pendingUserInputs.length === 0 && showPlanFollowUpPrompt
-                      }
-                      planFanOut={
-                        fanOutLineup === null
-                          ? null
-                          : {
-                              environmentId,
-                              projectId: activeProjectId,
-                              lineup: fanOutLineup,
-                              lead: selectedModelSelection,
-                            }
-                      }
-                      draftFansOutPlan={
-                        showPlanFollowUpPrompt &&
-                        fanOutLineup !== null &&
-                        startsPlanFanOut(prompt, composerDraft.replyTo)
-                      }
-                      promptHasText={promptHasText || composerDraft.replyTo !== null}
-                      stopShortcutLabel={stopShortcutLabel}
-                      isSendBusy={isSendBusy}
-                      isSendHeld={composerSendHeld}
-                      sendDisabledReason={sendDisabledReason}
-                      isEnvironmentUnavailable={
-                        environmentUnavailable !== null ||
-                        noProviderAvailable ||
-                        projectSelectionRequired
-                      }
-                      isPreparingWorktree={isPreparingWorktree}
-                      hasSendableContent={hasMessageToSend}
-                      canResume={showResumeAction}
-                      preserveComposerFocusOnPointerDown={isMobileViewport}
-                      isEditingQueuedMessage={isEditingQueuedMessage}
-                      onSubmitMessage={handleSubmitMessageStable}
-                      onResume={onResume}
-                      onInterrupt={handleInterruptPrimaryActionStable}
-                      onFanOutPlan={fanOutPlanStable}
-                      stopRef={footerStopRef}
-                      compactBeforeSendTokens={props.resumeCompactionTokens}
-                      hideCompactToggle={false}
-                      keepFullHistory={props.keepFullHistory}
-                      onToggleKeepFullHistory={props.onToggleKeepFullHistory}
-                    />
-                  </ApprovalSendContext>
+                  <div
+                    data-chat-composer-transition-actions="true"
+                    className="flex shrink-0 items-center gap-2"
+                  >
+                    <ApprovalSendContext value={sendState}>
+                      <ComposerFooterPrimaryActions
+                        // Stop state belongs to one thread; the composer stays mounted across threads.
+                        key={`${environmentId}:${activeThreadId ?? "new"}`}
+                        canOperateThread={canOperateThread}
+                        isRunning={turnActive && !draftRunsLocally}
+                        canInterrupt={canInterrupt}
+                        runId={activeThread?.runtime?.activeRunId ?? null}
+                        followUpBehavior={followUpBehavior}
+                        canSteer={offerSteer}
+                        alternateShortcutLabel={alternateSendShortcutLabel}
+                        showPlanFollowUpPrompt={
+                          pendingUserInputs.length === 0 && showPlanFollowUpPrompt
+                        }
+                        planFanOut={
+                          fanOutLineup === null
+                            ? null
+                            : {
+                                environmentId,
+                                projectId: activeProjectId,
+                                lineup: fanOutLineup,
+                                lead: selectedModelSelection,
+                              }
+                        }
+                        draftFansOutPlan={
+                          showPlanFollowUpPrompt &&
+                          fanOutLineup !== null &&
+                          startsPlanFanOut(prompt, composerDraft.replyTo)
+                        }
+                        promptHasText={promptHasText || composerDraft.replyTo !== null}
+                        stopShortcutLabel={stopShortcutLabel}
+                        isSendBusy={isSendBusy}
+                        isSendHeld={composerSendHeld}
+                        sendDisabledReason={sendDisabledReason}
+                        isEnvironmentUnavailable={
+                          environmentUnavailable !== null ||
+                          noProviderAvailable ||
+                          projectSelectionRequired
+                        }
+                        isPreparingWorktree={isPreparingWorktree}
+                        hasSendableContent={hasMessageToSend}
+                        canResume={showResumeAction}
+                        preserveComposerFocusOnPointerDown={isMobileViewport}
+                        isEditingQueuedMessage={isEditingQueuedMessage}
+                        onSubmitMessage={handleSubmitMessageStable}
+                        onSubmitAlternate={handleSubmitAlternateStable}
+                        onResume={onResume}
+                        onInterrupt={handleInterruptPrimaryActionStable}
+                        onFanOutPlan={openFanOutPanelStable}
+                        stopRef={footerStopRef}
+                        compactBeforeSendTokens={props.resumeCompactionTokens}
+                        hideCompactToggle={false}
+                        keepFullHistory={props.keepFullHistory}
+                        onToggleKeepFullHistory={props.onToggleKeepFullHistory}
+                      />
+                    </ApprovalSendContext>
+                  </div>
                 </div>
               </div>
             )}
@@ -5509,7 +5538,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       aria-hidden={restingControlsVisible ? undefined : true}
                       inert={restingControlsVisible ? undefined : true}
                       className={cn(
-                        "relative flex w-max min-w-0 max-w-full items-center gap-1 text-muted-foreground/70 [&_button]:text-xs!",
+                        "relative flex w-max min-w-0 max-w-full items-center gap-1 text-muted-foreground/70 [&_button]:text-xs! [&>button:has([data-composer-control-label])]:shrink-0",
                         !restingControlsVisible && "invisible",
                       )}
                     >

@@ -216,9 +216,15 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
         contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 18) + 18 }}
       >
         {!environment ? (
-          <Text className="text-base text-foreground-muted">
-            <T>This environment is no longer saved on this device.</T>
-          </Text>
+          <SettingsSection
+            footer={gt`This environment is no longer saved on this device. Pair it again to manage it here.`}
+          >
+            <SettingsActionRow
+              icon="plus"
+              label={gt`Add environment`}
+              onPress={() => navigation.navigate("SettingsEnvironmentNew")}
+            />
+          </SettingsSection>
         ) : (
           <>
             <SettingsSection title={gt`Connection`}>
@@ -253,17 +259,21 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
               <ListRow
                 icon="person.2"
                 label={gt`Sharing & access`}
-                description={gt`Clients and pairing links`}
+                description={gt`Who can reach this environment, separate from how this device connects`}
                 onPress={() => navigation.navigate("SettingsAccess", { scope: environmentId })}
               />
             </SettingsSection>
             {outdated ? (
               <SettingsSection title="456code">
                 <View className="gap-1 p-4">
-                  <Text className="text-base text-foreground">Update required</Text>
+                  <Text className="text-base text-foreground">
+                    <T>Update required</T>
+                  </Text>
                   <Text className="text-sm text-foreground-muted">
-                    This app needs a newer version of 456code on this machine. Update the desktop
-                    app there.
+                    <T>
+                      This app needs a newer version of 456code on this machine. Update the desktop
+                      app there.
+                    </T>
                   </Text>
                 </View>
               </SettingsSection>

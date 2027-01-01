@@ -12,7 +12,6 @@ import {
   issueProjectChoices,
   createIssuePageRereader,
   type EnvironmentIssueEntry,
-  type HeldIssuePage,
 } from "@456code/client-runtime/issue-list";
 import { issueTrackerDetailText } from "@456code/client-runtime/state/issue-trackers";
 import { squashAtomCommandFailure } from "@456code/client-runtime/state/runtime";
@@ -25,7 +24,6 @@ import type {
   IssueListState,
 } from "@456code/contracts/issue";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import * as Atom from "effect/reactivity/Atom";
 import { msg, useGT, useMessages, type Msg } from "gt-react-native";
 import { use, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Keyboard, Platform, ScrollView, View } from "react-native";
@@ -60,10 +58,19 @@ import {
 } from "../layout/workspace/WorkspaceTabsContext";
 import { isSelectedIssueRow, issueParamsKey } from "./issueParams";
 import { IssueListRow } from "./IssueListRow";
+import { IssueReference } from "./IssueReference";
 import { listBoxEdge } from "../pull-requests/pullRequestListGroups";
 import { WorkItemListBox } from "../pull-requests/PullRequestListRow";
 import type { PullRequestFilterMenu } from "../pull-requests/PullRequestListFilters";
-import { issueListFiltersAtom, issueProjectFilterAtom, issueSearchQuery } from "./issueListFilters";
+import {
+  issueInvolvementAtom,
+  issueListFiltersAtom,
+  issuePagesFamily,
+  issueProjectFilterAtom,
+  issueSearchQuery,
+  issueSortAtom,
+  issueStateAtom,
+} from "./issueListFilters";
 import { issueViewMatches, type IssueSavedViewScope } from "./issueSavedViews";
 import { SavedViewsMenu } from "../layout/workspace/SavedViewsMenu";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
@@ -146,13 +153,13 @@ export function IssuesScreen(
   });
   const debouncedQuery = useDebouncedValue(issueSearchQuery(tab.query), 300);
   const query = tab.searchMode === "resting" ? "" : debouncedQuery;
-  const [state, setState] = useState<IssueListState>("open");
-  const [involvement, setInvolvement] = useState<IssueInvolvement>("all");
+  const [state, setState] = useAtom(issueStateAtom);
+  const [involvement, setInvolvement] = useAtom(issueInvolvementAtom);
   const [project, setProject] = useAtom(issueProjectFilterAtom);
   const navigation = useNavigation();
   const [{ labels, assignee }, setFilters] = useAtom(issueListFiltersAtom);
   const { themeAppearance } = useAppearancePreferences();
-  const [sort, setSort] = useState<IssueListSort>("updated");
+  const [sort, setSort] = useAtom(issueSortAtom);
   const listInput: IssueListInput = {
     ...DEFAULT_ISSUE_LIST_INPUT,
     state,
@@ -181,11 +188,8 @@ export function IssuesScreen(
     .sort((left, right) => left.environmentId.localeCompare(right.environmentId));
   const list = useIssueList(targets);
 
-  const [pagesAtom] = useState(() =>
-    Atom.make<ReadonlyMap<EnvironmentId, HeldIssuePage>>(new Map()),
-  );
-  const [pages, setPages] = useAtom(pagesAtom);
   const listKey = JSON.stringify(targets);
+  const [pages, setPages] = useAtom(issuePagesFamily(listKey));
   const held = holdIssuePages(list.answers, pages, listKey);
   const activeListKey = useRef<string | null>(null);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Tracks which listing is mounted when a continuation settles.
@@ -194,7 +198,7 @@ export function IssuesScreen(
     return () => {
       activeListKey.current = null;
     };
-  }, [listKey]);
+  }, [listKey, activeListKey]);
   const loadPage = useAtomCommand(issueEnvironment.listPage, { reportFailure: false });
   const readPage = async (environmentId: EnvironmentId, cursors: IssueListCursors) => {
     const result = await loadPage({ environmentId, input: { ...listInput, cursors } });
@@ -279,8 +283,9 @@ export function IssuesScreen(
   ];
 
   const paneRole = usePaneRole();
-  const sidebar = props.sidebar === true || (primaryColumn !== null && paneRole === "sidebar");
-  const selectedKey = props.selectedIssueKey ?? primaryColumn?.selectedIssueKey;
+  const sidebar = props.sidebar ?? (primaryColumn !== null && paneRole === "sidebar");
+  const selectedKey =
+    props.selectedIssueKey === undefined ? primaryColumn?.selectedIssueKey : props.selectedIssueKey;
   const selectDetail = useSelectWorkspaceDetail();
   const selectIssue = (item: EnvironmentIssueEntry) => {
     Keyboard.dismiss();
@@ -436,6 +441,7 @@ export function IssuesScreen(
           paddingBottom: Math.max(bottomSafeArea, workspace.bottomClearance),
         }}
         onScroll={(event) => {
+          if (!entries.length && (list.awaitingFirstAnswer || !targets.length)) return;
           workspace.recordScrollOffset(
             "issues",
             Math.max(0, event.nativeEvent.contentOffset.y + contentTopInset),
@@ -574,6 +580,18 @@ export function IssuesScreen(
                 }}
               />
             </ScrollView>
+            {tab.searchMode !== "resting" && /^https?:\/\//i.test(tab.query.trim())
+              ? scopedConnected.map((environment) => (
+                  <IssueReference
+                    key={environment.environmentId}
+                    url={tab.query.trim()}
+                    environmentId={environment.environmentId}
+                    environmentLabel={environment.environmentLabel}
+                    projects={projects}
+                    preferredProjectId={project?.projectId}
+                  />
+                ))
+              : null}
             {notices.map((notice) => (
               <Text key={notice} selectable className="px-4 py-1.5 text-sm text-foreground-muted">
                 {notice}

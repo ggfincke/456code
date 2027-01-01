@@ -16,6 +16,7 @@ const FILE_CONTENT_MIN_WIDTH = 256;
  */
 export function FileExplorerPane({
   resizable,
+  side = "right",
   children,
   storageKey = "t3code.fileExplorerWidth",
   defaultWidth = 256,
@@ -24,6 +25,7 @@ export function FileExplorerPane({
   resizeLabel,
 }: {
   resizable: boolean;
+  side?: "left" | "right";
   children: ReactNode;
   storageKey?: string;
   defaultWidth?: number;
@@ -39,7 +41,7 @@ export function FileExplorerPane({
     defaultWidth: responsiveDefaultWidth,
     minWidth,
     maxWidth,
-    edge: "left",
+    edge: side === "left" ? "right" : "left",
   });
 
   return (
@@ -66,7 +68,11 @@ export function FileExplorerPane({
       aria-label={gt`File explorer`}
       className={cn(
         "relative flex min-h-0 min-w-0 shrink-0 bg-background",
-        resizable ? "border-l border-border/60" : "flex-1",
+        resizable
+          ? side === "left"
+            ? "border-r border-border/60"
+            : "border-l border-border/60"
+          : "flex-1",
       )}
       style={
         resizable
@@ -79,6 +85,7 @@ export function FileExplorerPane({
     >
       {resizable ? (
         <RightPanelResizeHandle
+          className={cn(side === "left" && "right-0 left-auto rotate-180")}
           handlers={handlers}
           label={resizeLabel ?? gt`Resize file explorer`}
           tabIndex={0}
@@ -90,10 +97,10 @@ export function FileExplorerPane({
             let nextWidth: number;
             switch (event.key) {
               case "ArrowLeft":
-                nextWidth = width + 16;
+                nextWidth = width + (side === "left" ? -16 : 16);
                 break;
               case "ArrowRight":
-                nextWidth = width - 16;
+                nextWidth = width + (side === "left" ? 16 : -16);
                 break;
               case "Home":
                 nextWidth = minWidth;

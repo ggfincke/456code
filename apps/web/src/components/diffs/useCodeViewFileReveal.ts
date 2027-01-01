@@ -1,3 +1,6 @@
+// apps/web/src/components/diffs/useCodeViewFileReveal.ts
+// position a diff viewer as requested files and lines load
+
 import type {
   CodeViewScrollTarget,
   SelectedLineRange,
@@ -60,7 +63,7 @@ const REVEAL_CONTEXT_LINES = 10;
  * positioned once it does. A reveal belongs to the diff it was asked of, so a viewer remounted for
  * another diff scope, which no longer holds the file, drops it.
  */
-export function createCodeViewFileReveal() {
+export function createCodeViewFileReveal(scopeKey?: string) {
   let viewer: FileRevealHandle | null = null;
   let detachedInstance: object | undefined;
   let pending: {
@@ -73,7 +76,15 @@ export function createCodeViewFileReveal() {
   const flush = () => {
     if (pending === null || viewer === null) return;
     const item = viewer.getItem(pending.id);
-    if (!viewer.getInstance() || item === undefined || item.collapsed === true) return;
+    if (!viewer.getInstance() || item === undefined) return;
+    if (item.collapsed === true) {
+      // a deferred patch can fail and leave only its header and retry action
+      if (scopeKey !== undefined && !pending.range && !pending.positionedFile) {
+        pending.positionedFile = true;
+        viewer.scrollTo({ type: "item", id: pending.id, align: "start" });
+      }
+      return;
+    }
     const renderedItems = viewer.getInstance()?.getRenderedItems?.();
     if (pending.range && renderedItems) {
       const rendered = renderedItems.find((entry) => entry.id === pending?.id);
@@ -147,15 +158,18 @@ export function createCodeViewFileReveal() {
   };
   return {
     attach(next: FileRevealHandle | null) {
-      // The viewer rebuilds its handle on every render and can remount during the diff's first
-      // load. Item ids carry the diff's scope, so only a viewer without the item drops the reveal.
+      // unscoped callers use item ids to distinguish a new comparison from a remount
       const previous = viewer?.getInstance() ?? detachedInstance;
       if (next === null) detachedInstance = previous;
       else {
         const instance = next.getInstance();
         if (pending !== null && previous !== undefined && instance !== previous) {
-          if (instance === undefined || next.getItem(pending.id) === undefined) pending = null;
-          else {
+          if (
+            scopeKey === undefined &&
+            (instance === undefined || next.getItem(pending.id) === undefined)
+          ) {
+            pending = null;
+          } else {
             // A new instance starts at the top and from the patch, so it must position and expand again.
             pending.positionedFile = false;
             pending.loadingFile = false;
@@ -178,8 +192,16 @@ export function createCodeViewFileReveal() {
   };
 }
 
-export function useCodeViewFileReveal() {
-  const [reveal] = useState(createCodeViewFileReveal);
+export function useCodeViewFileReveal(scopeKey?: string) {
+  // different comparisons can use the same file key while a lazy patch is loading
+  const [current, setCurrent] = useState(() => ({
+    scopeKey,
+    reveal: createCodeViewFileReveal(scopeKey),
+  }));
+  if (current.scopeKey !== scopeKey) {
+    setCurrent({ scopeKey, reveal: createCodeViewFileReveal(scopeKey) });
+  }
+  const { reveal } = current;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the viewer calls `flush` only after drawing a file on screen, so a requested file that loads off screen is positioned here
   useEffect(() => reveal.flush());
   return reveal;

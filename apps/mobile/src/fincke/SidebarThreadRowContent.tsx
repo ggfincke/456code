@@ -1,12 +1,10 @@
 // apps/mobile/src/fincke/SidebarThreadRowContent.tsx
 // compact sidebar row bodies: desktop's two-line activity row, one-line settled & project rows
 
-import {
-  formatWorkingDurationLabel,
-  resolveThreadWorkingStartedAt,
-} from "@456code/client-runtime/state/models";
+import { resolveThreadWorkingStartedAt } from "@456code/client-runtime/state/models";
 import type { EnvironmentThreadShell } from "@456code/client-runtime/state/shell";
 import { finckeFolderTint } from "@456code/shared/fincke-folder-tint";
+import { useMessages } from "gt-react-native";
 import type { ReactNode } from "react";
 import { View } from "react-native";
 
@@ -14,7 +12,8 @@ import { SymbolView } from "../components/ui/AppSymbol";
 import { AppText as Text } from "../components/ui/AppText";
 import { cn } from "../lib/cn";
 import type { MobileThemeVariables } from "../lib/mobileTheme";
-import { useVisibleSecondClock } from "../features/threads/use-visible-second-clock";
+import type { IosNavRowReason } from "./ios-nav-row-reason";
+import { IosNavInterruptedGlyph, IosNavReasonTime, IosNavRunningTime } from "./IosNavRowParts";
 import { SidebarStatusGlyph, sidebarStatusColor, type SidebarStatus } from "./SidebarStatusGlyph";
 
 export type SidebarRowLayout = "activity" | "project";
@@ -23,13 +22,6 @@ export type SidebarRowLayout = "activity" | "project";
 const OCEAN_ACCENT = "#80cbc4";
 const OCEAN_MUTED = "#8f93a2";
 const OCEAN_EMPHASIS = "#ffffff";
-
-function WorkingDuration(props: { readonly startedAt: string | null }) {
-  const startedAtMs = Date.parse(props.startedAt ?? "");
-  const nowMs = useVisibleSecondClock(Number.isFinite(startedAtMs));
-  if (!Number.isFinite(startedAtMs)) return null;
-  return formatWorkingDurationLabel(nowMs - startedAtMs);
-}
 
 // the open thread gets a straight inset bar over the selected wash, like desktop
 export function SidebarSelectionBar(props: {
@@ -62,6 +54,10 @@ export function SidebarThreadRowContent(props: {
   readonly theme: MobileThemeVariables;
   readonly status: SidebarStatus | null;
   readonly timeLabel: string;
+  // leads line two & dates it; the one-line shapes only take its stop mark
+  readonly reason?: IosNavRowReason | null;
+  // names the machine after the project, where threads come from more than one
+  readonly hostLabel?: string | null;
   readonly pinned: boolean;
   // desktop's one-line settled row, led by the project icon
   readonly slim?: boolean;
@@ -75,6 +71,8 @@ export function SidebarThreadRowContent(props: {
   readonly footer?: ReactNode;
 }) {
   const { ocean, theme, status } = props;
+  const reason = props.reason ?? null;
+  const m = useMessages();
   const hue = ocean && props.projectId ? finckeFolderTint(props.projectId).color : null;
   const titleClassName = props.selected
     ? "text-thread-selected-foreground"
@@ -98,7 +96,9 @@ export function SidebarThreadRowContent(props: {
   ) : null;
   const statusGlyph =
     props.statusSlot ??
-    (status ? (
+    (reason?.interrupted ? (
+      <IosNavInterruptedGlyph />
+    ) : status ? (
       <SidebarStatusGlyph status={status} color={sidebarStatusColor(status.tone, theme)} />
     ) : null);
   const title = (
@@ -153,14 +153,19 @@ export function SidebarThreadRowContent(props: {
 
   // line one carries the glyph instead of a status label, so the working
   // duration (or the usual relative time) moves to line two
-  const timeText =
-    status?.tone === "working" ? (
-      <WorkingDuration startedAt={resolveThreadWorkingStartedAt(props.thread)} />
-    ) : status?.tone === "waiting" ? (
-      <WorkingDuration startedAt={props.thread.latestRun?.completedAt ?? null} />
-    ) : (
-      props.timeLabel
-    );
+  const runningSince =
+    status?.tone === "working" || status?.tone === "preparing"
+      ? resolveThreadWorkingStartedAt(props.thread)
+      : status?.tone === "waiting"
+        ? (props.thread.latestRun?.completedAt ?? null)
+        : null;
+  const timeText = reason ? (
+    <IosNavReasonTime reason={reason} />
+  ) : runningSince !== null ? (
+    <IosNavRunningTime environmentId={props.thread.environmentId} startedAt={runningSince} />
+  ) : (
+    props.timeLabel
+  );
   // the project icon spans both lines, centered on them; a footer stays under the text column
   return (
     <View className="relative flex-row gap-2.5 px-2.5 py-1.5">
@@ -181,6 +186,19 @@ export function SidebarThreadRowContent(props: {
             className="min-w-0 flex-1 text-xs tabular-nums text-drawer-foreground-muted"
             numberOfLines={1}
           >
+            {reason ? (
+              <Text
+                className="text-xs text-drawer-foreground-muted"
+                style={
+                  reason.asksUser && status && !props.selected
+                    ? { color: sidebarStatusColor(status.tone, theme) }
+                    : undefined
+                }
+              >
+                {m(reason.label)}
+              </Text>
+            ) : null}
+            {reason && props.projectTitle ? " · " : null}
             {props.projectTitle ? (
               <Text
                 className="text-xs text-drawer-foreground-muted"
@@ -195,9 +213,15 @@ export function SidebarThreadRowContent(props: {
                 {props.projectTitle}
               </Text>
             ) : null}
-            {props.projectTitle && timeText ? " · " : null}
-            {timeText}
+            {reason && props.hostLabel ? ` · ${props.hostLabel}` : null}
+            {!reason && props.projectTitle && timeText ? " · " : null}
+            {reason ? null : timeText}
           </Text>
+          {reason ? (
+            <Text className="shrink-0 text-xs tabular-nums text-drawer-foreground-muted">
+              {timeText}
+            </Text>
+          ) : null}
           {props.trailing}
         </View>
         {props.footer ? <View className="mt-1">{props.footer}</View> : null}

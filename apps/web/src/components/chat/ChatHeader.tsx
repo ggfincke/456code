@@ -1,3 +1,5 @@
+// apps/web/src/components/chat/ChatHeader.tsx
+// thread actions, workspace tabs & the active checkout
 import { AuthOrchestrationOperateScope } from "@456code/contracts/auth";
 import type { EnvironmentId, ThreadId } from "@456code/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@456code/contracts/environment";
@@ -40,6 +42,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
 import { MiddleTabs } from "../../fincke/MiddleTabs";
+import { useComposerDraftStore } from "../../composerDraftStore";
 import { PanelTitleTab } from "../../fincke/PanelTitleTab";
 import { SidebarStatusIcon, sidebarStatusKindForPill } from "../../fincke/SidebarStatusIcon";
 import { ThreadPathRow, type ThreadCheckoutProps } from "../../fincke/ThreadPathRow";
@@ -271,6 +274,11 @@ export const ChatHeader = memo(function ChatHeader({
   const inMainWindow = useOwnerWindow() === window;
   const isMobile = useIsMobile();
   const showsTabs = inMainWindow && !isMobile;
+  const draftId = useComposerDraftStore((store) =>
+    !isServerThread && inMainWindow && canOperateThread
+      ? store.getDraftIdByRef(activeThreadRef)
+      : null,
+  );
   const title =
     renamingTitle !== null ? (
       <input
@@ -358,6 +366,7 @@ export const ChatHeader = memo(function ChatHeader({
     >
       <ThreadPathRow
         {...checkout}
+        draftId={draftId}
         environmentId={activeThreadEnvironmentId}
         activeProject={activeProject}
         onNewThreadInProject={onNewThreadInProject}

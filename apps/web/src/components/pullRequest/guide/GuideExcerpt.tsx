@@ -63,7 +63,10 @@ export interface ExcerptCommenting {
     readonly body: string;
   }) => void;
   readonly onRemove: (commentId: string) => void;
-  readonly onAskAgent: ((comment: ReviewCommentContext, request: string) => void) | null;
+  /** `onSent` closes the editor, which keeps its text in case the user backs out. */
+  readonly onAskAgent:
+    | ((comment: ReviewCommentContext, request: string, onSent: () => void) => void)
+    | null;
 }
 
 interface ExcerptAnnotation {
@@ -376,8 +379,8 @@ export function GuideCommentDraft({
       range: draft.range,
       text: request,
     });
-    onClose();
-    if (comment !== null) onAskAgent(comment, request);
+    if (comment === null) onClose();
+    else onAskAgent(comment, request, onClose);
   };
   return (
     <DiffCommentAnnotation

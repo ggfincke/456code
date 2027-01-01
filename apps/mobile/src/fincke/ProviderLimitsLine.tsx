@@ -12,6 +12,7 @@ import {
   type LimitSeverity,
 } from "@456code/shared/usageLimits";
 import { formatDuration } from "@456code/shared/usageLimitsCopy";
+import { useGT, useMessages } from "gt-react-native";
 import { Fragment, useState } from "react";
 import { View } from "react-native";
 
@@ -37,23 +38,28 @@ function LimitWindowText(props: {
   readonly numberOfLines?: number;
 }) {
   const { window, remaining } = props.reading;
+  const gt = useGT();
+  const messages = useMessages();
   const resetsAt = window.resetsAt === undefined ? Number.NaN : Date.parse(window.resetsAt);
+  const reset = Number.isFinite(resetsAt) ? formatDuration(resetsAt - props.now, messages) : null;
   return (
     <Text
       className="text-xs tabular-nums text-foreground-muted"
       numberOfLines={props.numberOfLines}
-      accessibilityLabel={`${window.label}: ${remaining}% left${
-        Number.isFinite(resetsAt) ? `, resets in ${formatDuration(resetsAt - props.now)}` : ""
-      }`}
+      accessibilityLabel={
+        reset
+          ? gt`${{ name: window.label }}, ${{ remaining }}% left, resets in ${{ reset }}`
+          : gt`${{ name: window.label }}, ${{ remaining }}% left`
+      }
     >
       {props.name}{" "}
       <Text className="text-xs font-t3-medium" style={{ color: props.color }}>
         {remaining}%
       </Text>
-      {Number.isFinite(resetsAt) ? (
+      {reset ? (
         <Text className="text-xs text-foreground-tertiary">
           {" · "}
-          {formatDuration(resetsAt - props.now)}
+          {reset}
         </Text>
       ) : null}
     </Text>
@@ -67,6 +73,12 @@ function LimitNotes(props: {
   readonly warningColor: string;
 }) {
   const failed = props.readings.filter((reading) => reading.failed);
+  const gt = useGT();
+  const messages = useMessages();
+  const lastRead =
+    failed.length > 0
+      ? formatDuration(props.now - Math.min(...failed.map((reading) => reading.readAt)), messages)
+      : null;
   return (
     <>
       {props.readings.map(({ window, runsOutAt }) => {
@@ -78,15 +90,13 @@ function LimitNotes(props: {
             className="mx-4 px-1 pb-1.5 text-xs"
             style={{ color: props.warningColor }}
           >
-            {window.label} runs out in about {count}
-            {unit}
+            {gt`${{ name: window.label }} runs out in about ${{ count }}${{ unit }}`}
           </Text>
         );
       })}
-      {failed.length > 0 ? (
+      {lastRead ? (
         <Text className="mx-4 px-1 pb-1.5 text-xs text-foreground-muted">
-          Could not refresh. Last read{" "}
-          {formatDuration(props.now - Math.min(...failed.map((reading) => reading.readAt)))} ago
+          {gt`Could not refresh. Last read ${{ lastRead }} ago`}
         </Text>
       ) : null}
     </>

@@ -1,10 +1,16 @@
+// apps/web/src/components/issue/IssueThreadLinks.tsx
+// existing threads for this issue and host-scoped link actions
 import { useAtomValue } from "@effect/atom-react";
 import { squashAtomCommandFailure } from "@456code/client-runtime/state/runtime";
 import { threadWokeAt } from "@456code/client-runtime/state/thread-settled";
 import { visibleLinkedThreads } from "@456code/client-runtime/state/threads";
-import { scopedThreadKey, scopeThreadRef } from "@456code/client-runtime/environment";
+import {
+  scopedThreadKey,
+  scopeProjectRef,
+  scopeThreadRef,
+} from "@456code/client-runtime/environment";
 import { AuthOrchestrationOperateScope, AuthOrchestrationReadScope } from "@456code/contracts/auth";
-import type { EnvironmentId, ThreadId } from "@456code/contracts/baseSchemas";
+import type { EnvironmentId, ProjectId, ThreadId } from "@456code/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@456code/contracts/environment";
 import {
   threadIssueKeysEqual,
@@ -22,6 +28,7 @@ import { requestConfirmDialog } from "~/confirmDialog";
 import { SidebarStatusIcon, sidebarStatusKindForPill } from "~/fincke/SidebarStatusIcon";
 import { useNowMinute } from "~/hooks/useNowMinute";
 import { useOwnerWindow } from "~/lib/ownerWindow";
+import { cn } from "~/lib/utils";
 import { useConnectedEnvironmentIds, useEnvironmentLabel } from "~/state/environments";
 import { orchestrationEnvironment } from "~/state/orchestration";
 import { textDirection } from "~/textDirection";
@@ -29,6 +36,7 @@ import { useUiStateStore } from "~/uiStateStore";
 import {
   useAnyEnvironmentHiding,
   useEnvironmentThreadRefs,
+  useProject,
   useQuietThreadShell,
 } from "~/state/entities";
 import { issueEnvironment } from "~/state/issues";
@@ -60,6 +68,8 @@ function issueWorkspace(url: string): string {
 
 function LinkedThread({
   threadRef,
+  projectId,
+  duplicate,
   title,
   host,
   issueKey,
@@ -68,6 +78,8 @@ function LinkedThread({
   onUnlink,
 }: {
   threadRef: ScopedThreadRef;
+  projectId: ProjectId;
+  duplicate: boolean;
   title: string;
   host: string | null;
   issueKey: ThreadIssueKey;
@@ -88,6 +100,16 @@ function LinkedThread({
       : null,
   );
   const metadata = lookup.data?.[threadRef.threadId];
+  const project = useProject(
+    duplicate
+      ? scopeProjectRef(
+          threadRef.environmentId,
+          shell?.projectId ?? metadata?.projectId ?? projectId,
+        )
+      : null,
+  );
+  const checkout = duplicate ? (shell?.worktreePath ?? project?.workspaceRoot ?? projectId) : null;
+  const context = [host, shell?.branch, checkout].filter(Boolean).join(" · ");
   const missing = shell === null && lookup.isSuccess && !lookup.isPending && !metadata;
   const name = shell?.title.trim() || metadata?.title.trim() || title.trim() || gt`Untitled thread`;
   const key = scopedThreadKey(threadRef);
@@ -112,7 +134,14 @@ function LinkedThread({
         <span className="block truncate" dir={textDirection(name)}>
           {name}
         </span>
-        {host ? <span className="block truncate text-muted-foreground">{host}</span> : null}
+        {context ? (
+          <span
+            dir="ltr"
+            className={cn("block text-muted-foreground", duplicate ? "wrap-anywhere" : "truncate")}
+          >
+            {context}
+          </span>
+        ) : null}
       </span>
       {missing ? (
         <span>
@@ -278,9 +307,29 @@ function HostThreadLinks({
     hiddenKeys,
     hidingAnywhere,
   );
+  const titles = new Set<string>();
+  const duplicateTitles = new Set<string>();
+  for (const row of linkedThreads) {
+    if (titles.has(row.title)) duplicateTitles.add(row.title);
+    titles.add(row.title);
+  }
   const linkLabel = current ? gt`Link to this thread` : gt`Link to thread`;
   return (
     <>
+      {linkedThreads.map((row) => (
+        <LinkedThread
+          key={row.id}
+          threadRef={scopeThreadRef(environmentId, row.id)}
+          title={row.title}
+          projectId={row.projectId}
+          duplicate={duplicateTitles.has(row.title)}
+          host={local ? null : host}
+          issueKey={key}
+          issueUrl={issue.url}
+          pending={pending}
+          onUnlink={canOperate ? (title) => void changeLink(row.id, title) : null}
+        />
+      ))}
       {local && canOperate && !linkedHere ? (
         <Button
           ref={triggerRef}
@@ -293,18 +342,6 @@ function HostThreadLinks({
           {linkLabel}
         </Button>
       ) : null}
-      {linkedThreads.map((row) => (
-        <LinkedThread
-          key={row.id}
-          threadRef={scopeThreadRef(environmentId, row.id)}
-          title={row.title}
-          host={local ? null : host}
-          issueKey={key}
-          issueUrl={issue.url}
-          pending={pending}
-          onUnlink={canOperate ? (title) => void changeLink(row.id, title) : null}
-        />
-      ))}
       {relations.error !== null ? (
         <Button size="xs" variant="ghost" onClick={() => openCommandPalette({ query: issue.url })}>
           <MessagesSquareIcon aria-hidden className="size-3.5" />

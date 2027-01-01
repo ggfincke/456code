@@ -1,3 +1,4 @@
+import { removeThreadAnnotationDrafts } from "../components/diffs/annotationDrafts";
 import {
   gitCommandErrorDetail,
   markedTextEnglish,
@@ -343,6 +344,7 @@ function expireThreadUndos(target: ScopedThreadRef, kinds: readonly string[]) {
 }
 
 function clearDeletedThreadPanelState(ref: ScopedThreadRef) {
+  removeThreadAnnotationDrafts(ref);
   clearThreadPreviewState(ref);
   useRightPanelStore.getState().removeThread(ref);
   useDiffPanelStore.getState().removeThread(ref);

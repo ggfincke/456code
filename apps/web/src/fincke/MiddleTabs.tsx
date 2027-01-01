@@ -1,5 +1,11 @@
 // apps/web/src/fincke/MiddleTabs.tsx
-// the row of open threads, drafts, pull requests & issues above the page
+// the window's open conversations, tools, pull requests & issues
+import { useAtomValue } from "@effect/atom-react";
+import {
+  resolveProjectDisplayTitle,
+  selectProjectGroupingSettings,
+} from "@456code/client-runtime/state/project-grouping";
+import { scratchProjectDefaultLabel } from "@456code/client-runtime/state/scratch-project-title";
 import {
   closestCenter,
   DndContext,
@@ -12,8 +18,19 @@ import {
 import { restrictToFirstScrollableAncestor, restrictToHorizontalAxis } from "@dnd-kit/modifiers";
 import { horizontalListSortingStrategy, SortableContext, useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { useMessages } from "gt-react";
-import { SquarePenIcon, XIcon } from "lucide-react";
+import { T, useGT, useMessages } from "gt-react";
+import {
+  CheckIcon,
+  ChevronDownIcon,
+  FileDiffIcon,
+  FileIcon,
+  GlobeIcon,
+  HistoryIcon,
+  PinIcon,
+  SquarePenIcon,
+  TerminalIcon,
+  XIcon,
+} from "lucide-react";
 import {
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
@@ -31,15 +48,35 @@ import {
   PullRequestGlyph,
 } from "../components/pullRequest/pullRequestIcons";
 import { SharedTooltipTrigger } from "../components/ui/shared-tooltip";
+import { Button } from "../components/ui/button";
+import {
+  Menu,
+  MenuGroup,
+  MenuGroupLabel,
+  MenuItem,
+  MenuPopup,
+  MenuTrigger,
+} from "../components/ui/menu";
+import { environmentCatalog } from "../connection/catalog";
 import { contextMenuSourceOf, openContextMenuFromKeyboard } from "../contextMenuSource";
 import { isElectron } from "../env";
 import { useIsMobile } from "../hooks/useMediaQuery";
+import { useClientSettings } from "../hooks/useSettings";
+import { shortcutLabelForCommand } from "../keybindings";
 import { observeResize } from "../lib/observeResize";
 import { cn } from "../lib/utils";
 import { readLocalApi } from "../localApi";
+import { useProjects } from "../state/entities";
+import { primaryServerKeybindingsAtom } from "../state/server";
 import { textDirection } from "../textDirection";
 import { COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS } from "../workspaceTitlebar";
-import { type MiddleTab, useMiddleTabsStore } from "./middle-tabs";
+import {
+  type MiddleTab,
+  keepMiddleResource,
+  middleResourceOf,
+  useMiddleTabsStore,
+} from "./middle-tabs";
+import { projectHueStyle } from "./projectHue";
 import { SIDEBAR_WAIT_LABELS, SidebarStatusGlyph } from "./SidebarStatusIcon";
 import {
   useMiddleTabActions,
@@ -69,13 +106,15 @@ interface MiddleTabsSlots {
 }
 
 export function MiddleTabs(slots: MiddleTabsSlots) {
-  const { tabs, activeKey } = useMiddleTabs();
-  const { select, close, closeOthers, closeToRight } = useMiddleTabActions();
+  const { tabs, closed, activeKey } = useMiddleTabs();
+  const { select, close, closeOthers, closeToRight, reopen } = useMiddleTabActions();
   const move = useMiddleTabsStore((state) => state.move);
   return (
     <MiddleTabStrip
       {...slots}
       tabs={tabs}
+      closed={closed}
+      onReopen={(tab) => void reopen(tab, {})}
       activeKey={activeKey}
       onSelect={select}
       onClose={close}
@@ -102,6 +141,8 @@ export function MiddleTabsHeader({ className, ...slots }: MiddleTabsSlots) {
 
 export interface MiddleTabStripProps extends MiddleTabsSlots {
   readonly tabs: ReadonlyArray<MiddleTab>;
+  readonly closed: ReadonlyArray<MiddleTab>;
+  readonly onReopen: (tab: MiddleTab) => void;
   readonly activeKey: string | null;
   readonly onSelect: (tab: MiddleTab) => void;
   /** Resolves once the tab is closed, which can take leaving its page first. */
@@ -111,12 +152,25 @@ export interface MiddleTabStripProps extends MiddleTabsSlots {
   readonly onMove: (key: string, targetKey: string) => void;
 }
 
-function tabTitle({ target, look }: MiddleTab): string {
+function tabTitle(
+  { target, look }: MiddleTab,
+  name: string | undefined,
+  gt: ReturnType<typeof useGT>,
+): string {
+  const resource = middleResourceOf(target);
+  if (resource?.kind === "file")
+    return resource.relativePath.split(/[\\/]/).at(-1) || resource.relativePath;
+  if (resource?.kind === "browser") return gt`Browser`;
+  if (resource?.kind === "terminal") return gt`Terminal`;
+  if (resource?.kind === "diff") {
+    const title = look.title ?? name;
+    return title ? gt`Diff · ${{ title }}` : gt`Diff`;
+  }
   switch (target.kind) {
     case "draft":
-      return "New thread";
+      return name ? gt`Draft · ${{ name }}` : gt`New thread`;
     case "thread":
-      return look.title || "Thread";
+      return look.title || gt`Thread`;
     case "pull-request":
       return look.title || `${target.repository.split("/").at(-1)} #${target.number}`;
     case "issue":
@@ -124,21 +178,81 @@ function tabTitle({ target, look }: MiddleTab): string {
   }
 }
 
+interface TabLabel {
+  title: string;
+  detail: string;
+  projectId: string | undefined;
+}
+
+function useTabLabels(tabs: ReadonlyArray<MiddleTab>) {
+  const gt = useGT();
+  const m = useMessages();
+  const projects = useProjects();
+  const settings = useClientSettings(selectProjectGroupingSettings);
+  const catalog = useAtomValue(environmentCatalog.catalogValueAtom);
+  return new Map(
+    tabs.map((tab) => {
+      const { target, look } = tab;
+      const environmentId = "environmentId" in target ? target.environmentId : look.environmentId;
+      const projectId = "projectId" in target ? target.projectId : look.projectId;
+      const project = projects.find(
+        (item) => item.id === projectId && item.environmentId === environmentId,
+      );
+      const name = project
+        ? (scratchProjectDefaultLabel(project, m) ??
+          (target.kind === "draft"
+            ? resolveProjectDisplayTitle(project, projects, settings)
+            : project.title))
+        : undefined;
+      const host = environmentId
+        ? (catalog.entries.get(environmentId)?.target.label ?? environmentId)
+        : undefined;
+      const resource = middleResourceOf(target);
+      const path =
+        resource?.kind === "file"
+          ? resource.relativePath
+          : resource && resource.kind !== "diff"
+            ? resource.resourceId
+            : undefined;
+      const detail = [
+        path,
+        resource ? look.title : undefined,
+        name,
+        host,
+        look.checkout ?? project?.workspaceRoot,
+        "host" in target ? target.host : undefined,
+      ]
+        .filter(Boolean)
+        .join(" · ");
+      return [
+        tab.key,
+        {
+          title: tabTitle(tab, name, gt),
+          detail,
+          projectId: project?.isScratch ? undefined : projectId,
+        },
+      ] as const;
+    }),
+  );
+}
+
 function useTabStatus({ target, look }: MiddleTab, active: boolean) {
   const m = useMessages();
+  const gt = useGT();
+  if (middleResourceOf(target)) return { label: null, glyph: null };
   switch (target.kind) {
     case "draft":
-      return { label: "Unsent draft", glyph: null };
+      return { label: gt`Unsent draft`, glyph: null };
     case "pull-request": {
       const state = look.pullRequestState;
-      const name = `Pull request ${target.number}`;
+      const name = gt`Pull request ${{ number: target.number }}`;
       return {
         label: state ? `${name}, ${m(PULL_REQUEST_STATE_PRESENTATION[state].label)}` : name,
         glyph: null,
       };
     }
     case "issue": {
-      const name = `Issue ${target.key}`;
+      const name = gt`Issue ${{ key: target.key }}`;
       return { label: look.issueState ? `${name}, ${look.issueState.name}` : name, glyph: null };
     }
     case "thread": {
@@ -163,6 +277,11 @@ function useTabStatus({ target, look }: MiddleTab, active: boolean) {
 }
 
 function TabIcon({ tab: { target, look } }: { readonly tab: MiddleTab }) {
+  const resource = middleResourceOf(target);
+  if (resource?.kind === "diff") return <FileDiffIcon className={ICON_CLASS} />;
+  if (resource?.kind === "file") return <FileIcon className={ICON_CLASS} />;
+  if (resource?.kind === "browser") return <GlobeIcon className={ICON_CLASS} />;
+  if (resource?.kind === "terminal") return <TerminalIcon className={ICON_CLASS} />;
   if (target.kind === "pull-request") {
     if (look.pullRequestState === undefined) {
       return <PullRequestGlyph.pullRequest className={cn(ICON_CLASS, "text-muted-foreground")} />;
@@ -194,6 +313,7 @@ function cancelMiddleButton(event: ReactMouseEvent) {
 
 interface MiddleTabItemProps {
   readonly tab: MiddleTab;
+  readonly presentation: TabLabel;
   readonly active: boolean;
   readonly tabStop: boolean;
   readonly activeTitle: ReactNode;
@@ -210,8 +330,14 @@ function MiddleTabItem(props: MiddleTabItemProps) {
   const { tab, active, onSelect, onClose, onMenu, onKey, onFocus } = props;
   const { key } = tab;
   const { listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: key });
-  const title = tabTitle(tab);
+  const gt = useGT();
+  const { title, detail, projectId } = props.presentation;
   const { label, glyph } = useTabStatus(tab, active);
+  const pending = tab.dirty ? gt`Save or finish your work before closing this tab` : null;
+  const detailId = useId();
+  const description = [tab.preview ? gt`Preview` : null, pending, detail]
+    .filter(Boolean)
+    .join(", ");
   return (
     <div
       ref={setNodeRef}
@@ -235,14 +361,21 @@ function MiddleTabItem(props: MiddleTabItemProps) {
       onContextMenu={(event) => onMenu(event, key)}
       style={{ transform: CSS.Translate.toString(transform), transition }}
       className={cn(
-        "group/tab relative flex max-w-[225px] shrink items-center gap-1.75 border-r border-(--frame-border) px-2.75 text-xs select-none",
+        "group/tab relative flex w-max min-w-32 max-w-68 shrink-0 items-center gap-1.75 border-r border-(--frame-border) px-2.75 text-xs whitespace-nowrap select-none",
         active
           ? "min-w-32 bg-background pr-1.5 text-foreground forced-colors:outline-2 forced-colors:-outline-offset-2 forced-colors:outline-solid pointer-coarse:min-w-36"
           : "text-muted-foreground hover:text-foreground",
-        !active && (glyph === null ? "min-w-21" : "min-w-26"),
+        tab.preview && "italic",
         isDragging && "z-20 bg-background shadow-md",
       )}
     >
+      {projectId ? (
+        <span
+          aria-hidden
+          style={projectHueStyle({ id: projectId })}
+          className="pointer-events-none absolute inset-y-2.5 left-0 w-0.5 rounded-full bg-(--project-hue,var(--muted-foreground))"
+        />
+      ) : null}
       <SharedTooltipTrigger
         render={
           <button
@@ -251,28 +384,45 @@ function MiddleTabItem(props: MiddleTabItemProps) {
             aria-selected={active}
             aria-controls={active ? props.panelId : undefined}
             aria-label={label === null ? title : `${title}, ${label}`}
-            aria-describedby={props.hintId}
+            aria-describedby={`${detailId} ${props.hintId}`}
             tabIndex={props.tabStop ? 0 : -1}
             onClick={() => {
               if (!active) onSelect(tab);
             }}
+            onDoubleClick={tab.preview ? () => keepMiddleResource(key) : undefined}
             onFocus={() => onFocus(key)}
             onKeyDown={(event) => onKey(event, key)}
             className="absolute inset-0 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
           />
         }
-        label={<div dir={textDirection(title)}>{title}</div>}
+        label={
+          <>
+            <div dir={textDirection(title)}>{title}</div>
+            {detail ? (
+              <div dir="ltr" className="max-w-96 wrap-anywhere">
+                {detail}
+              </div>
+            ) : null}
+            {pending}
+          </>
+        }
         side="bottom"
       />
+      <span hidden id={detailId}>
+        {description}
+      </span>
       <span aria-hidden className="pointer-events-none relative inline-flex shrink-0">
         <TabIcon tab={tab} />
       </span>
-      {active && props.activeTitle ? (
+      {active &&
+      props.activeTitle &&
+      tab.target.kind !== "draft" &&
+      !middleResourceOf(tab.target) ? (
         <div className="relative flex min-w-0 flex-1 items-center">{props.activeTitle}</div>
       ) : (
         <span
           aria-hidden
-          dir={textDirection(title)}
+          dir={middleResourceOf(tab.target)?.kind === "file" ? "auto" : textDirection(title)}
           className="pointer-events-none relative min-w-0 flex-1 truncate"
         >
           {title}
@@ -283,27 +433,48 @@ function MiddleTabItem(props: MiddleTabItemProps) {
           {glyph}
         </span>
       )}
-      <button
-        type="button"
-        // Delete on the tab does this, so the row stays one stop for the Tab key
-        tabIndex={-1}
-        aria-label={`Close ${title}`}
-        onMouseDown={(event) => {
-          event.stopPropagation();
-          // a click here must not take focus from the page
-          event.preventDefault();
-        }}
-        onTouchStart={(event) => event.stopPropagation()}
-        onClick={() => onClose(key)}
-        className={cn(
-          "flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground hover:bg-accent hover:text-foreground",
-          active
-            ? "relative pointer-coarse:size-7"
-            : "pointer-events-none absolute right-1.5 bg-sidebar opacity-0 group-hover/tab:pointer-events-auto group-hover/tab:opacity-100 pointer-coarse:hidden",
-        )}
-      >
-        <XIcon aria-hidden className="size-3.5" />
-      </button>
+      {tab.preview ? (
+        <div
+          className="relative"
+          onMouseDown={(event) => event.stopPropagation()}
+          onTouchStart={(event) => event.stopPropagation()}
+        >
+          <Button
+            size="icon-xs"
+            variant="ghost-muted"
+            aria-label={gt`Keep ${{ title }} open`}
+            title={gt`Keep open`}
+            onClick={() => keepMiddleResource(key)}
+          >
+            <PinIcon aria-hidden />
+          </Button>
+        </div>
+      ) : null}
+      {tab.dirty ? (
+        <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-current" />
+      ) : (
+        <button
+          type="button"
+          // Delete on the tab does this, so the row stays one stop for the Tab key
+          tabIndex={-1}
+          aria-label={gt`Close ${{ title }}`}
+          onMouseDown={(event) => {
+            event.stopPropagation();
+            // a click here must not take focus from the page
+            event.preventDefault();
+          }}
+          onTouchStart={(event) => event.stopPropagation()}
+          onClick={() => onClose(key)}
+          className={cn(
+            "flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground hover:bg-accent hover:text-foreground",
+            active || tab.preview
+              ? "relative pointer-coarse:size-7"
+              : "pointer-events-none absolute right-1.5 bg-sidebar opacity-0 group-hover/tab:pointer-events-auto group-hover/tab:opacity-100 pointer-coarse:hidden",
+          )}
+        >
+          <XIcon aria-hidden className="size-3.5" />
+        </button>
+      )}
     </div>
   );
 }
@@ -328,7 +499,17 @@ function attachStrip(
   activeKey: string | null,
   order: string,
   showActive: boolean,
+  remounted: boolean,
 ) {
+  const selected = useMiddleTabsStore.getState().tabs.find((tab) => tab.key === activeKey);
+  if (showActive && selected?.scrollLeft !== undefined) strip.scrollLeft = selected.scrollLeft;
+  const remember = () => {
+    if (activeKey && strip.clientWidth > 0) {
+      useMiddleTabsStore.getState().rememberScroll(activeKey, Math.max(0, strip.scrollLeft));
+    }
+  };
+  strip.addEventListener("scrollend", remember);
+  strip.ownerDocument.defaultView?.addEventListener("pagehide", remember);
   // only a plain wheel is translated: sideways input scrolls natively & may turn into Back
   const onWheel = (event: WheelEvent) => {
     if (event.ctrlKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return;
@@ -352,7 +533,7 @@ function attachStrip(
     if (strip.scrollLeft > range.max) strip.scrollLeft = range.max;
     else if (strip.scrollLeft < range.min) strip.scrollLeft = range.min;
   };
-  if (showActive) reveal();
+  if (showActive && (!remounted || selected?.scrollLeft === undefined)) reveal();
   const onResize = () => {
     if (!active || !range) return;
     const offset = strip.scrollLeft;
@@ -363,13 +544,77 @@ function attachStrip(
   };
   const stopObserving = observeResize([strip, ...items.slice(0, index + 1)], onResize);
   return () => {
+    remember();
+    strip.removeEventListener("scrollend", remember);
+    strip.ownerDocument.defaultView?.removeEventListener("pagehide", remember);
     strip.removeEventListener("wheel", onWheel);
     stopObserving();
   };
 }
 
+function TabPicker({
+  tabs,
+  labels,
+  activeKey,
+  onPick,
+  recent,
+}: {
+  tabs: ReadonlyArray<MiddleTab>;
+  labels: ReadonlyMap<string, TabLabel>;
+  activeKey: string | null;
+  onPick: (tab: MiddleTab) => void;
+  recent?: boolean;
+}) {
+  const gt = useGT();
+  const bindings = useAtomValue(primaryServerKeybindingsAtom);
+  const shortcut = shortcutLabelForCommand(bindings, "view.reopenClosed");
+  const label = recent ? gt`Reopen closed tab` : gt`Show open tabs`;
+  const tooltip = recent && shortcut ? gt`Reopen closed tab (${{ shortcut }})` : label;
+  return (
+    <Menu>
+      <MenuTrigger
+        render={<Button variant="ghost-muted" size="icon-sm" aria-label={label} title={tooltip} />}
+      >
+        {recent ? <HistoryIcon aria-hidden /> : <ChevronDownIcon aria-hidden />}
+      </MenuTrigger>
+      <MenuPopup align="end" className="w-88">
+        <MenuGroup>
+          <MenuGroupLabel>{recent ? gt`Recently closed` : gt`Open tabs`}</MenuGroupLabel>
+          {tabs.map((tab) => {
+            const { title, detail } = labels.get(tab.key)!;
+            return (
+              <MenuItem key={tab.key} onClick={() => onPick(tab)}>
+                <TabIcon tab={tab} />
+                <span className="min-w-0 flex-1">
+                  <span
+                    className={cn("block truncate", tab.preview && "italic")}
+                    dir={textDirection(title)}
+                  >
+                    {title}
+                  </span>
+                  {detail ? (
+                    <span
+                      dir="ltr"
+                      className="block text-xs wrap-anywhere whitespace-normal text-muted-foreground"
+                    >
+                      {detail}
+                    </span>
+                  ) : null}
+                </span>
+                {activeKey === tab.key ? <CheckIcon aria-hidden /> : null}
+              </MenuItem>
+            );
+          })}
+        </MenuGroup>
+      </MenuPopup>
+    </Menu>
+  );
+}
+
 function MiddleTabStrip(props: MiddleTabStripProps) {
   const { tabs, activeKey, onMove } = props;
+  const gt = useGT();
+  const labels = useTabLabels([...tabs, ...props.closed]);
   const hintId = useId();
   const stripRef = useRef<HTMLDivElement>(null);
   const [focusedKey, setFocusedKey] = useState<string | null>(null);
@@ -396,10 +641,11 @@ function MiddleTabStrip(props: MiddleTabStripProps) {
     const strip = stripRef.current;
     if (strip === null) return;
     // any other change of the order leaves the strip where the user scrolled it
+    const remounted = shownKeyRef.current === null;
     const showActive = movedActiveRef.current || shownKeyRef.current !== activeKey;
     movedActiveRef.current = false;
     shownKeyRef.current = activeKey;
-    return attachStrip(strip, activeKey, order, showActive);
+    return attachStrip(strip, activeKey, order, showActive, remounted);
   }, [activeKey, order]);
 
   const tabButton = (key: string) =>
@@ -408,8 +654,11 @@ function MiddleTabStrip(props: MiddleTabStripProps) {
       : tabElement(stripRef.current, key)?.querySelector<HTMLElement>("[role='tab']");
 
   const announceMove = (key: string, index: number) => {
-    const moved = tabs.find((tab) => tab.key === key);
-    if (moved) setAnnouncement(`${tabTitle(moved)} moved to ${index + 1} of ${tabs.length}`);
+    const title = labels.get(key)?.title;
+    if (title)
+      setAnnouncement(
+        gt`${{ title }} moved to ${{ position: index + 1 }} of ${{ count: tabs.length }}`,
+      );
   };
 
   const closeFromKeyboard = async (key: string) => {
@@ -417,7 +666,11 @@ function MiddleTabStrip(props: MiddleTabStripProps) {
     const next = key === activeKey ? null : (keys[index + 1] ?? keys[index - 1] ?? null);
     const closing = tabs[index];
     await props.onClose(key);
-    if (closing) setAnnouncement(`Closed ${tabTitle(closing)}`);
+    if (closing?.dirty) {
+      setAnnouncement(gt`Save or finish your work before closing this tab`);
+      return;
+    }
+    if (closing) setAnnouncement(gt`Closed ${{ title: labels.get(key)!.title }}`);
     const target =
       next === null
         ? stripRef.current?.querySelector<HTMLElement>("[aria-selected='true']")
@@ -466,16 +719,19 @@ function MiddleTabStrip(props: MiddleTabStripProps) {
     event.stopPropagation();
     const api = readLocalApi();
     if (!api) return;
+    const current = tabs.find((tab) => tab.key === key);
     const action = await api.contextMenu.show(
       [
-        { id: "close", label: "Close" },
-        { id: "close-others", label: "Close others", disabled: tabs.length < 2 },
-        { id: "close-to-right", label: "Close to the right", disabled: keys.at(-1) === key },
+        ...(current?.preview ? [{ id: "keep", label: gt`Keep open` }] : []),
+        { id: "close", label: gt`Close`, disabled: !!current?.dirty },
+        { id: "close-others", label: gt`Close others`, disabled: tabs.length < 2 },
+        { id: "close-to-right", label: gt`Close to the right`, disabled: keys.at(-1) === key },
       ],
       { x: event.clientX, y: event.clientY },
       contextMenuSourceOf(event),
     );
-    if (action === "close") await props.onClose(key);
+    if (action === "keep") keepMiddleResource(key);
+    else if (action === "close") await props.onClose(key);
     else if (action === "close-others") await props.onCloseOthers(key);
     else if (action === "close-to-right") await props.onCloseToRight(key);
   };
@@ -511,18 +767,19 @@ function MiddleTabStrip(props: MiddleTabStripProps) {
           <div
             ref={stripRef}
             role="tablist"
-            aria-label="Open tabs"
+            aria-label={gt`Open tabs`}
             onBlur={(event) => {
               if (!event.currentTarget.contains(event.relatedTarget)) setFocusedKey(null);
             }}
             // as wide as its tabs, so the rest of the row still drags the desktop window
             data-drag-region-clipped-no-drag=""
-            className="flex min-w-0 items-stretch overflow-x-auto overflow-y-hidden [scrollbar-width:none]"
+            className="flex min-w-0 flex-nowrap items-stretch overflow-x-auto overflow-y-hidden overscroll-x-contain [scrollbar-width:none]"
           >
             {tabs.map((tab) => (
               <MiddleTabItem
                 key={tab.key}
                 tab={tab}
+                presentation={labels.get(tab.key)!}
                 active={tab.key === activeKey}
                 tabStop={tab.key === tabStopKey}
                 activeTitle={tab.key === activeKey ? props.activeTitle : null}
@@ -538,11 +795,25 @@ function MiddleTabStrip(props: MiddleTabStripProps) {
           </div>
         </SortableContext>
       </DndContext>
+      <div className="relative flex shrink-0 items-center" data-drag-region-clipped-no-drag="">
+        {tabs.length > 1 ? (
+          <TabPicker tabs={tabs} labels={labels} activeKey={activeKey} onPick={props.onSelect} />
+        ) : null}
+        {props.closed.length ? (
+          <TabPicker
+            recent
+            tabs={props.closed}
+            labels={labels}
+            activeKey={null}
+            onPick={props.onReopen}
+          />
+        ) : null}
+      </div>
       {props.children ? (
         <div className="ml-auto flex shrink-0 items-center gap-1 pl-2">{props.children}</div>
       ) : null}
       <span id={hintId} hidden>
-        Delete closes. Ctrl or Command with Shift and an arrow key moves.
+        <T>Delete closes. Ctrl or Command with Shift and an arrow key moves.</T>
       </span>
       <span role="status" className="sr-only">
         {announcement}

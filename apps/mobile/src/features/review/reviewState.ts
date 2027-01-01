@@ -1,3 +1,5 @@
+// apps/mobile/src/features/review/reviewState.ts
+// review state shared by the thread inspector & full review
 import { mSource } from "gt-react-native";
 import { useAtomValue } from "@effect/atom-react";
 
@@ -28,6 +30,15 @@ const reviewSelectedSectionIdByThreadKeyAtom = Atom.family((threadKey: string) =
     Atom.keepAlive,
     Atom.withLabel(`mobile:review:selected-section-id:${threadKey}`),
   ),
+);
+
+// native row ids belong to one patch, but paths survive a refreshed patch or a new pane
+export const reviewRepositoryAtom = Atom.family((_section: string) =>
+  Atom.make<string | null>(null).pipe(Atom.keepAlive),
+);
+
+export const reviewFileAtom = Atom.family((_scope: string) =>
+  Atom.make<string | null>(null).pipe(Atom.keepAlive),
 );
 
 const reviewExpandedFileIdsByThreadKeyAtom = Atom.family((threadKey: string) =>

@@ -19,6 +19,7 @@ import {
   fanOutSplitModels,
   fanOutSplittable,
   fanOutStartLabel,
+  fanOutUnitNotice,
   fanOutUnitRows,
   fanOutUnitStatusLabel,
 } from "@456code/client-runtime/fan-out";
@@ -51,6 +52,7 @@ import { cn } from "../lib/cn";
 import type { ModelOption } from "../lib/modelOptions";
 import { useEnvironmentServerConfig, useQuietThreadShellSelector } from "../state/entities";
 import { fanOutModelMenu, fanOutModelOptions, fanOutModelView } from "./fanOutModels";
+import { useFanOutReadinessSource } from "./fanOutReadiness";
 import { canSetDepth, canShareFanOut } from "./fanOutSend";
 import { FanOutSplitControl } from "./FanOutSplitControl";
 import {
@@ -320,6 +322,14 @@ function FanOutRunContent(props: FanOutRunCardProps & { readonly run: FanOutRunV
     projectId,
     now: 0,
   };
+  // the offers above stay on a still clock; only these notices follow usage resets
+  const readiness = useFanOutReadinessSource(
+    run.lineup,
+    source,
+    run.units.some(
+      ({ status }) => status === "waiting" || status === "out_of_usage" || status === "unchecked",
+    ),
+  );
   const splitModels = fanOutSplitModels(run, source);
   const splittable = editsLanes ? fanOutSplittable(run, splitModels) : 0;
   const laneModelsFor = (unit: FanOutUnitView) =>
@@ -389,6 +399,7 @@ function FanOutRunContent(props: FanOutRunCardProps & { readonly run: FanOutRunV
           requestId={run.requestId}
           lineup={run.lineup}
           unit={unit}
+          notice={fanOutUnitNotice(run, unit, { ...readiness, nameOf }, m)}
           config={config}
           projectId={projectId}
           modelOptions={allowed && canChangeFanOutModel(run, unit) ? modelOptions : null}
@@ -466,6 +477,8 @@ interface FanOutUnitRowProps {
   readonly requestId: string;
   readonly lineup: FanOutLineup;
   readonly unit: FanOutUnitView;
+  /** What usage & availability mean for a unit that waits or ran out. */
+  readonly notice: string | null;
   readonly config: ServerConfig | null;
   readonly projectId: ProjectId | null;
   /** What a waiting unit can change to; null when its model is settled. */
@@ -484,6 +497,7 @@ const sameUnitRow = (previous: FanOutUnitRowProps, next: FanOutUnitRowProps) =>
   previous.environmentId === next.environmentId &&
   previous.threadId === next.threadId &&
   previous.requestId === next.requestId &&
+  previous.notice === next.notice &&
   previous.config === next.config &&
   previous.projectId === next.projectId &&
   previous.modelOptions === next.modelOptions &&
@@ -517,7 +531,7 @@ const FanOutUnitRow = memo(function FanOutUnitRow(props: FanOutUnitRowProps) {
   const modelOptions = freeModels.some((option) => option.key !== view.option?.key)
     ? freeModels
     : null;
-  const modelLabel = [view.name, view.effort?.currentLabel].filter(Boolean).join(" · ");
+  const modelLabel = [view.fullName, view.effort?.currentLabel].filter(Boolean).join(" · ");
   const status = fanOutUnitStatusLabel(unit, m);
   const sameModelLabel = fanOutSameModelLabel(unit, m);
   const outcomeLabel = !outcome
@@ -562,6 +576,7 @@ const FanOutUnitRow = memo(function FanOutUnitRow(props: FanOutUnitRowProps) {
     outcomeLabel,
     sameModelLabel,
     ...notes,
+    props.notice,
   ]
     .filter(Boolean)
     .join(", ");
@@ -597,12 +612,7 @@ const FanOutUnitRow = memo(function FanOutUnitRow(props: FanOutUnitRowProps) {
         </Text>
         <View className="flex-row items-center gap-1.5">
           <ProviderIcon provider={view.driver} iconUrl={view.iconUrl} size={12} />
-          <Text
-            numberOfLines={stacked ? 2 : 1}
-            className="min-w-0 shrink text-xs text-foreground-muted"
-          >
-            {modelLabel}
-          </Text>
+          <Text className="min-w-0 shrink text-xs text-foreground-muted">{modelLabel}</Text>
         </View>
         {stacked ? statusText : null}
         {sameModelLabel ? (
@@ -612,6 +622,9 @@ const FanOutUnitRow = memo(function FanOutUnitRow(props: FanOutUnitRowProps) {
           <Text numberOfLines={3} className="text-xs text-warning-foreground">
             {notes.join(" · ")}
           </Text>
+        ) : null}
+        {props.notice ? (
+          <Text className="text-xs text-foreground-muted">{props.notice}</Text>
         ) : null}
       </View>
       {stacked ? null : statusText}

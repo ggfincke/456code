@@ -1,4 +1,7 @@
+// apps/mobile/src/features/pull-requests/PullRequestMergeControls.tsx
+// confirm a merge against the selected request or stack
 import { errorDisplayMessage } from "@456code/client-runtime/errors";
+import { pullRequestReadiness } from "./pullRequestStatus";
 import * as Dialog from "../../components/ui/Dialog";
 import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
 import { squashAtomCommandFailure } from "@456code/client-runtime/state/runtime";
@@ -347,7 +350,16 @@ export function PullRequestMergeControls(props: {
                     other: part`${{ method: method ?? "" }}`,
                   },
                 )}.`;
-    Dialog.alert(title, message, [
+    const context = [
+      `${pr.repository} #${pr.number}`,
+      `${pr.headBranch} → ${pr.baseBranch}`,
+      shownHeadSha?.slice(0, 7),
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    const summary =
+      action === "disable-auto-merge" ? context : [context, pullRequestReadiness(pr, m)].join("\n");
+    Dialog.alert(title, `${summary}\n\n${message}`, [
       { text: gt`Cancel`, style: "cancel" },
       {
         text:

@@ -40,6 +40,8 @@ import { scopedThreadKey } from "../../lib/scopedEntities";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { readNewThreadProject } from "../../state/new-thread-project";
 import { environmentProjects, projectEnvironment } from "../../state/projects";
+import { confirmPullRequestHandoff } from "../pull-requests/pull-request-handoff";
+import type { ComposerDraftWorkspaceSelection } from "../../state/use-composer-drafts";
 import { composerPullRequests } from "../../state/pull-requests";
 import { environmentServerConfigsAtom } from "../../state/server";
 import { environmentThreadShells } from "../../state/threads";
@@ -235,11 +237,7 @@ async function openProjectDraft(project: EnvironmentProject, request: LinkedDraf
     );
     return;
   }
-  const draftKey = createNewTaskDraft({
-    environmentId: project.environmentId,
-    projectId: project.id,
-  });
-  let pullRequestUnavailable: number | null = null;
+  let workspaceSelection: ComposerDraftWorkspaceSelection | undefined;
   if (request.pullRequest) {
     const detail = await runQuery(
       composerPullRequests.detail({
@@ -254,20 +252,47 @@ async function openProjectDraft(project: EnvironmentProject, request: LinkedDraf
         },
       }),
     );
-    if (detail._tag === "Success") {
-      updateComposerDraftSettings(draftKey, {
-        workspaceSelection: {
-          mode: "worktree",
-          branch: detail.value.headBranch,
-          worktreePath: null,
-          startFromOrigin: false,
-          pullRequestReference: detail.value.url,
-        },
+    if (detail._tag !== "Success") {
+      Dialog.alert(
+        m(msg("Could not open link")),
+        m(
+          msg(
+            "Could not check the pull request destination. Try again when the environment is connected.",
+          ),
+        ),
+      );
+      return;
+    }
+    try {
+      const handoff = await confirmPullRequestHandoff({
+        environmentId: project.environmentId,
+        pr: detail.value,
+        thread: undefined,
+        connected: appAtomRegistry
+          .get(workspaceConnections.environmentsAtom)
+          .some(
+            (environment) =>
+              environment.environmentId === project.environmentId &&
+              environment.connectionState === "connected",
+          ),
+        signal: new AbortController().signal,
+        resolve: m,
       });
-    } else {
-      pullRequestUnavailable = request.pullRequest.number;
+      if (!handoff?.workspace) return;
+      workspaceSelection = handoff.workspace;
+    } catch (error) {
+      Dialog.alert(
+        m(msg("Could not open link")),
+        error instanceof Error ? error.message : m(msg("Could not check the checkout.")),
+      );
+      return;
     }
   }
+  const draftKey = createNewTaskDraft({
+    environmentId: project.environmentId,
+    projectId: project.id,
+  });
+  if (workspaceSelection) updateComposerDraftSettings(draftKey, { workspaceSelection });
   const modelUnavailable = writeDraft(draftKey, project.environmentId, request);
   dispatchFromNewTask(
     StackActions.push("Thread", {
@@ -279,14 +304,14 @@ async function openProjectDraft(project: EnvironmentProject, request: LinkedDraf
       },
     }),
   );
-  if (request.prompt || pullRequestUnavailable !== null || modelUnavailable) {
+  if (request.prompt || modelUnavailable) {
     showPromptLinkNotice(
       m,
       promptLinkNotice(
         {
           hiddenCharacters: request.prompt?.hiddenCharacters ?? 0,
           modelUnavailable,
-          pullRequestUnavailable,
+          pullRequestUnavailable: null,
         },
         m,
       ),

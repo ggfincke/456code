@@ -1,9 +1,10 @@
 // apps/mobile/src/fincke/DepthSheet.tsx
 // bottom sheet that sets how deep the draft goes & acts on the thread's current job
+import { timingLabel } from "@456code/client-runtime/fan-out";
 import type { EnvironmentId, ThreadId } from "@456code/contracts/baseSchemas";
 import type { WorkJobView } from "@456code/contracts/fanOut";
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
-import { useGT } from "gt-react-native";
+import { useGT, useMessages } from "gt-react-native";
 import { useState } from "react";
 import { View } from "react-native";
 
@@ -16,7 +17,8 @@ import { SheetScrollView } from "../components/ui/SheetScrollView";
 import { SettingsSection } from "../features/settings/components/SettingsSection";
 import { scopedThreadKey } from "../lib/scopedEntities";
 import { activeComposerDraftKey, useQueuedRunEdit } from "../state/queued-run-edit";
-import { useComposerDraftSettings } from "../state/use-composer-drafts";
+import { useComposerDraft } from "../state/use-composer-drafts";
+import { ComposerWorkPrompt } from "./ComposerWorkPrompt";
 import { setDraftDepth, setDraftOutsideJob, useDraftDepth } from "./depth";
 import { DepthPolicyFields } from "./DepthPolicyFields";
 import { useTestNow } from "./fanOutState";
@@ -36,7 +38,7 @@ export function DepthSheet({ route }: StaticScreenProps<DepthSheetParams>) {
   const queuedEdit = useQueuedRunEdit(threadKey);
   const draftKey =
     threadKey === null ? requestedKey : activeComposerDraftKey(threadKey, requestedKey, queuedEdit);
-  const { depth: edited } = useComposerDraftSettings(draftKey);
+  const { depth: edited, text } = useComposerDraft(draftKey);
   const depth = useDraftDepth({ environmentId, threadId, edited });
   const title = gt({ context: "noun, how much an agent reads and tests" })`Depth`;
   const outsideJob = depth?.selection.outsideJob === true;
@@ -54,6 +56,7 @@ export function DepthSheet({ route }: StaticScreenProps<DepthSheetParams>) {
       >
         {depth ? (
           <View className="gap-5">
+            <ComposerWorkPrompt text={text} />
             <DepthPolicyFields
               policy={depth.selection.policy}
               onChange={(policy) => setDraftDepth(draftKey, { policy, outsideJob }, depth)}
@@ -86,6 +89,7 @@ function JobTests(props: {
   readonly job: WorkJobView;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const { job } = props;
   const { allowed, testNow } = useTestNow(props.environmentId);
   const [asking, setAsking] = useState(false);
@@ -102,9 +106,9 @@ function JobTests(props: {
       case "requested":
         return gt`Tests requested`;
       case "checking":
-        return gt`Running tests`;
+        return gt`Tests running`;
       case "failed":
-        return gt`Tests failed`;
+        return gt`The last tests failed`;
       default:
         return gt`Tests pending across waves`;
     }
@@ -123,6 +127,11 @@ function JobTests(props: {
         <Text textRole="body" className="text-foreground">
           {status}
         </Text>
+        {canAsk && job.policy.testing !== "none" ? (
+          <Text textRole="footnote" className="text-foreground-muted">
+            {timingLabel(job.policy.timing, m)}
+          </Text>
+        ) : null}
         {job.status === "failed" && job.summary ? (
           <Text textRole="footnote" className="text-foreground-muted">
             {job.summary}

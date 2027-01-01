@@ -1,4 +1,5 @@
 import type { EnvironmentId } from "@456code/contracts/baseSchemas";
+import { useAtomValue } from "@effect/atom-react";
 import type { SecretReference } from "@456code/contracts/secretReference";
 import {
   isSecretReference,
@@ -55,6 +56,7 @@ export function SourceControlTokenSettings({
     readonly draft: string | SecretReference;
   } | null>(null);
   const [saving, setSaving] = useState(false);
+  const writable = useAtomValue(serverEnvironment.updateSettings.permissionAtom(environmentId));
   const normalizedHost = host.trim().toLowerCase();
   const savedToken = tokens[normalizedHost];
   const isSaved = hasToken(savedToken);
@@ -67,6 +69,7 @@ export function SourceControlTokenSettings({
   const submission = typeof draft === "string" ? draft.trim() : draft;
 
   const save = async (target: string, token: SettingsSecretValue) => {
+    if (!writable || saving) return;
     setSaving(true);
     const result = await updateSettings({
       environmentId,
@@ -93,7 +96,7 @@ export function SourceControlTokenSettings({
       }}
     >
       {/* Locked while saving: a successful save clears the draft, which would drop edits made mid-request. */}
-      <fieldset disabled={saving} className="contents">
+      <fieldset disabled={saving || !writable} className="contents">
         <p className="max-w-2xl text-xs leading-relaxed text-muted-foreground">
           <T>
             A token saved here is used before{" "}

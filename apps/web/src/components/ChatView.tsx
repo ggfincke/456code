@@ -68,6 +68,8 @@ import { useStableCallback } from "../hooks/useStableCallback";
 import { useProjectScriptEditing } from "./chat/useProjectScriptEditing";
 import {
   ThreadDetailsPanelHost,
+  ThreadCenterDiff,
+  ThreadCenterFile,
   ThreadDetailsTabHost,
   ThreadFilePreviewDialogHost,
   ThreadRightPanelSurfaceContent,
@@ -209,6 +211,11 @@ import {
 import type { AssistantCitationSourceAnchor } from "~/lib/assistantTextSelection";
 import { DraftBranchSync } from "../fincke/DraftBranchSync";
 import { useThreadDetails } from "../fincke/use-thread-details";
+import { keepMiddleResource } from "../fincke/middle-tabs";
+import { useMiddleDiff } from "../fincke/use-middle-tabs";
+import { useCenterSession } from "../fincke/center-sessions";
+import { CenterBrowser } from "./chat/RightPanelSurfaceContent";
+import { DevicePanelOverlay } from "./device/DevicePanelOverlay";
 import { shallow } from "zustand/vanilla/shallow";
 import { useShallow } from "zustand/react/shallow";
 import {
@@ -1145,6 +1152,10 @@ export default function ChatView(props: ChatViewProps) {
   const canResume =
     serverProjection !== null &&
     canResumeThread(serverProjection, resumableRunId, hasHeldQueuedRuns);
+  const resumeBesideDraft = useComposerDraftStore(
+    (store) =>
+      canResume && composerDraftHasUserContent(store.getComposerDraft(composerDraftTarget)),
+  );
   // Workflow threads open with a script; their replacement plan lives on the parent's coordinator row.
   const workflowOpeningParentId =
     serverProjection === null
@@ -1345,6 +1356,43 @@ export default function ChatView(props: ChatViewProps) {
       null)
     : null;
   const diffOpen = activeRightPanelSurface?.kind === "diff";
+  const middleDiff = useMiddleDiff({
+    thread: embedded || poppedOut ? null : activeThreadRef,
+    requested: !backgroundThread && diffOpen,
+    file:
+      !backgroundThread && activeRightPanelSurface?.kind === "file"
+        ? activeRightPanelSurface
+        : null,
+    beside: rightPanelLayout === "beside",
+  });
+  const centerResource = middleDiff.resource;
+  const centerBrowser = centerResource?.kind === "browser" ? centerResource.resourceId : null;
+  const centerTerminal = centerResource?.kind === "terminal";
+  const centerFile = centerResource?.kind === "file" ? centerResource : null;
+  const centerFileKey = centerFile ? middleDiff.key : null;
+  const centerToolOpen =
+    centerFile !== null || middleDiff.active || centerBrowser !== null || centerTerminal;
+  useCenterSession(
+    activeThreadRef,
+    centerResource,
+    rightPanelLayout === "beside",
+    activeRightPanelSurface?.kind === "preview" ? activeRightPanelSurface.resourceId : null,
+  );
+  const moveTerminalToCenter = useStableCallback((resourceId: string) => {
+    if (activeThreadRef)
+      void middleDiff.openResource(activeThreadRef, { kind: "terminal", resourceId });
+  });
+  const moveBrowserToCenter = useStableCallback((resourceId: string) => {
+    if (activeThreadRef)
+      void middleDiff.openResource(activeThreadRef, { kind: "browser", resourceId });
+  });
+  const closeCenterTool = useStableCallback(() => void middleDiff.close());
+  const returnTerminalToDrawer = useStableCallback(() => {
+    if (activeThreadRef && terminalUiState.terminalIds.length > 0) {
+      useTerminalUiStateStore.getState().setTerminalOpen(activeThreadRef, true);
+    }
+    closeCenterTool();
+  });
   const activePreviewMiniPlayer = usePreviewMiniPlayerStore((state) =>
     selectThreadPreviewMiniPlayer(state.byThreadKey, activeThreadRef),
   );
@@ -3023,8 +3071,9 @@ export default function ChatView(props: ChatViewProps) {
     browserAvailable: canOperatePreview && browserAvailable,
     openMap: mapOffered ? addMapSurfaceStable : undefined,
     openFiles: addFilesSurfaceStable,
-    openTerminal: addTerminalSurfaceStable,
-    toggleBrowser: togglePreviewPanelStable,
+    terminalOpen: centerTerminal || terminalUiState.terminalOpen,
+    openTerminal: centerTerminal ? returnTerminalToDrawer : toggleTerminalVisibilityStable,
+    toggleBrowser: centerBrowser ? closeCenterTool : togglePreviewPanelStable,
     openDevice: addDeviceSurfaceStable,
     activate: activateRightPanelSurfaceStable,
     close: closePreviewPanelStable,
@@ -3068,8 +3117,6 @@ export default function ChatView(props: ChatViewProps) {
     runIsLive: (isWorking && activeRuntime?.status !== "waiting") || phase === "connecting",
     pendingBackgroundTasks,
     turnItems: backgroundWorkTurnItems,
-    activePendingApproval,
-    activePendingUserInput,
     localCheckoutBranchMismatch,
     gitStatusQuery,
     composerRef,
@@ -3468,9 +3515,24 @@ export default function ChatView(props: ChatViewProps) {
     commands: {
       ...terminalShortcuts,
       ...rightPanelShortcuts,
+      "terminal.close": (context) => {
+        if (centerTerminal && context.terminalFocusOwner !== "right-panel") {
+          if (!context.event.repeat) closeCenterTool();
+          return;
+        }
+        return terminalShortcuts["terminal.close"](context);
+      },
+      "terminal.toggle": () => {
+        if (centerTerminal) return returnTerminalToDrawer();
+        return terminalShortcuts["terminal.toggle"]();
+      },
+      "diff.toggle": () => {
+        if (middleDiff.active) void middleDiff.close();
+        else return rightPanelShortcuts["diff.toggle"]();
+      },
       ...threadLifecycleShortcuts,
       "rightPanel.close": ({ event }) => {
-        if (!activeRightPanelSurface) return false;
+        if (centerToolOpen || !activeRightPanelSurface) return false;
         if (!event.repeat) closeActiveRightPanelSurfaceStable();
       },
       "thread.copyReference": ({ event }) => {
@@ -3534,8 +3596,10 @@ export default function ChatView(props: ChatViewProps) {
       if (action === "rightPanel.toggle") toggleRightPanelStable();
       else if (action === "threadPanel.toggle") toggleThreadPanelStable();
       else if (action === "rightPanel.toggleMaximized") toggleRightPanelMaximizedStable();
-      else if (action === "rightPanel.close") closeActiveRightPanelSurfaceStable();
-      else if (action === "thread.copyReference" && !isCommandPaletteOpen()) {
+      else if (action === "rightPanel.close") {
+        if (centerBrowser) closeCenterTool();
+        else closeActiveRightPanelSurfaceStable();
+      } else if (action === "thread.copyReference" && !isCommandPaletteOpen()) {
         copyActiveThreadReferenceStable();
       }
     });
@@ -3546,6 +3610,8 @@ export default function ChatView(props: ChatViewProps) {
     toggleThreadPanelStable,
     toggleRightPanelStable,
     toggleRightPanelMaximizedStable,
+    centerBrowser,
+    closeCenterTool,
     closeActiveRightPanelSurfaceStable,
     copyActiveThreadReferenceStable,
   ]);
@@ -4171,6 +4237,20 @@ export default function ChatView(props: ChatViewProps) {
     runShellCommand: runShellCommandStable,
   };
 
+  const openWorkspaceFile: typeof openFileSurfaceStable = (path, mode) => {
+    if (!middleDiff.enabled || !activeThreadRef || path === "." || !path) {
+      openFileSurfaceStable(path, mode);
+      return;
+    }
+    if (rightPanelLayout !== "beside") useRightPanelStore.getState().close(activeThreadRef);
+    void middleDiff.openResource(
+      activeThreadRef,
+      { kind: "file", relativePath: path },
+      mode === "preview" ? "preview" : "keep",
+    );
+  };
+  const openWorkspaceFileStable = useStableCallback(openWorkspaceFile);
+
   if (!activeThread) {
     return embedded ? null : <NoActiveThreadState />;
   }
@@ -4322,7 +4402,14 @@ export default function ChatView(props: ChatViewProps) {
     <ThreadRightPanelSurfaceContent
       details={detailsProps && <ThreadDetailsTabHost {...detailsProps} />}
       cartographerAvailable={serverConfig?.environment.capabilities.cartographer === true}
-      surface={renderedRightPanelSurface}
+      surface={
+        (middleDiff.enabled && renderedRightPanelSurface?.kind === "diff") ||
+        (centerBrowser !== null &&
+          renderedRightPanelSurface?.kind === "preview" &&
+          renderedRightPanelSurface.resourceId === centerBrowser)
+          ? null
+          : renderedRightPanelSurface
+      }
       surfaces={renderedRightPanelSurfaces}
       activeSurfaceId={activeRightPanelSurface?.id ?? null}
       threadRef={activeThreadRef}
@@ -4373,7 +4460,7 @@ export default function ChatView(props: ChatViewProps) {
         workspaceRoot: activeWorkspaceRoot,
         availableEditors,
         pendingSurfaceIds: pendingFileSurfaceIds,
-        onOpenFile: openFileSurfaceStable,
+        onOpenFile: openWorkspaceFileStable,
         onAttachFile: canAttachPreviewFile ? onAttachPreviewFile : undefined,
         onPendingChange: handleFilePendingChangeStable,
       }}
@@ -4390,7 +4477,7 @@ export default function ChatView(props: ChatViewProps) {
     rightPanelAvailable: activeProject !== null,
     rightPanelOpen,
     rightPanelShortcutLabel: shortcutLabelForCommand(keybindings, "rightPanel.toggle"),
-    onToggleTerminal: toggleTerminalVisibilityStable,
+    onToggleTerminal: centerTerminal ? returnTerminalToDrawer : toggleTerminalVisibilityStable,
     onToggleThreadPanel: toggleThreadPanelStable,
     onToggleRightPanel: toggleRightPanelStable,
   } satisfies PanelLayoutControlsProps;
@@ -4439,7 +4526,7 @@ export default function ChatView(props: ChatViewProps) {
       {rightPanelControlsAtRoot && !embedded ? panelLayoutControls : null}
       <div
         className={cn(
-          "flex min-h-0 min-w-0 flex-col overflow-x-hidden [--chat-path-row-height:0px] md:[--chat-path-row-height:max(30px,1.875rem)]",
+          "relative flex min-h-0 min-w-0 flex-col overflow-x-hidden [--chat-path-row-height:0px] md:[--chat-path-row-height:max(30px,1.875rem)]",
           rightPanelCoversChat ? "w-0 flex-none" : "flex-1",
           !embedded && "bg-background",
           !embedded && !rightPanelCoversChat && WORKBENCH_PANEL_CLASS,
@@ -4514,7 +4601,65 @@ export default function ChatView(props: ChatViewProps) {
           </header>
         )}
 
-        <div className="relative flex min-h-0 min-w-0 flex-1">
+        {centerFile && centerFileKey && activeThreadRef && activeWorkspaceRoot ? (
+          <div className="min-h-0 min-w-0 flex-1 overflow-hidden">
+            <ThreadCenterFile
+              key={centerFileKey}
+              tabKey={centerFileKey}
+              center
+              workspace={threadWorkspace}
+              filesHead={filesHead}
+              threadRef={activeThreadRef}
+              environmentId={activeThreadRef.environmentId}
+              cwd={activeWorkspaceRoot}
+              projectName={activeProject?.title ?? ""}
+              composerDraftTarget={composerDraftTarget}
+              keybindings={keybindings}
+              availableEditors={availableEditors}
+              openInShortcutEnabled={!backgroundThread && !rightPanelCoversChat}
+              relativePath={centerFile.relativePath}
+              revealLine={centerFile.revealLine ?? null}
+              revealRequestId={centerFile.revealRequestId ?? 0}
+              onOpenFile={openWorkspaceFileStable}
+              onAttachFile={canAttachPreviewFile ? onAttachPreviewFile : undefined}
+              onKeepFile={() => keepMiddleResource(centerFileKey)}
+              onNavigateFolder={(path, trail) => {
+                const panels = useRightPanelStore.getState();
+                panels.open(activeThreadRef, "files");
+                panels.navigateFolder(activeThreadRef, "files", path, trail);
+              }}
+              folderTrail={undefined}
+              onPendingChange={handleFilePendingChangeStable}
+              selectedFilePending={pendingFileSurfaceIds.has(`file:${centerFile.relativePath}`)}
+            />
+          </div>
+        ) : null}
+        {centerBrowser && activeThreadRef ? (
+          <CenterBrowser
+            key={middleDiff.key}
+            tabId={centerBrowser}
+            threadRef={activeThreadRef}
+            visible={!backgroundThread && !rightPanelCoversChat}
+            onReturnToPanel={closeCenterTool}
+            previewScripts={activeProject ? activeProjectScripts : undefined}
+            onSendAnnotation={sendPreviewAnnotationStable}
+          />
+        ) : null}
+        {middleDiff.active ? (
+          <div className="min-h-0 min-w-0 flex-1 overflow-hidden">
+            <ThreadCenterDiff
+              key={activeThreadKey}
+              workspace={threadWorkspace}
+              threadRef={routeKind === "server" ? routeThreadRef : null}
+              composerDraftTarget={composerDraftTarget}
+              visible={!rightPanelCoversChat}
+            />
+          </div>
+        ) : null}
+        <div
+          className={cn("relative min-h-0 min-w-0 flex-1", centerToolOpen ? "hidden" : "flex")}
+          inert={centerToolOpen}
+        >
           <ThreadFindCanvas
             findOptions={{
               skills: timelineSkills,
@@ -4567,6 +4712,11 @@ export default function ChatView(props: ChatViewProps) {
             >
               <ThreadWorkspaceMutationIdProvider workspace={threadWorkspace}>
                 <ThreadTimeline
+                  onResumeThread={
+                    resumeBesideDraft && missingWorkspace === null
+                      ? onComposerResumeStable
+                      : undefined
+                  }
                   turnNavigationRef={turnNavigationRef}
                   visitThreadRef={routeThreadRef}
                   worktreePath={activeThreadWorktreePath}
@@ -4788,6 +4938,15 @@ export default function ChatView(props: ChatViewProps) {
                                 modelLabel={providerSubagentModelLabel}
                                 effortLabel={providerSubagentEffortLabel}
                                 status={providerSubagentStatus}
+                                parentTitle={originLink?.title ?? null}
+                                pendingRequest={
+                                  activePendingApproval || activeThreadShell?.hasPendingApprovals
+                                    ? "approval"
+                                    : activePendingUserInput ||
+                                        activeThreadShell?.hasPendingUserInput
+                                      ? "user_input"
+                                      : null
+                                }
                                 onOpenParent={
                                   originLink?.open === undefined ? null : openOriginStable
                                 }
@@ -5090,7 +5249,7 @@ export default function ChatView(props: ChatViewProps) {
             {canOperatePreview && activeThreadRef && activeEnvironmentServerBrowser ? (
               <PreviewSessionSync threadRef={activeThreadRef} />
             ) : null}
-            {activeThreadRef && shownPreviewMiniPlayer && !embedded ? (
+            {activeThreadRef && shownPreviewMiniPlayer && !embedded && !centerToolOpen ? (
               <ThreadPreviewMiniPlayerHost
                 key={`${activeThreadKey}:${previewMiniPlayerSourceKey(shownPreviewMiniPlayer.source)}`}
                 threadRef={activeThreadRef}
@@ -5138,7 +5297,10 @@ export default function ChatView(props: ChatViewProps) {
         {embedded ? null : (
           <ChatTerminalDrawers
             activeThreadKey={activeThreadKey}
-            activeTerminalOpen={Boolean(terminalUiState.terminalOpen)}
+            activeTerminalOpen={centerTerminal || terminalUiState.terminalOpen}
+            centered={centerTerminal}
+            onMoveToCenter={middleDiff.enabled ? moveTerminalToCenter : undefined}
+            onReturnToDrawer={returnTerminalToDrawer}
             composerHeight={composerReservedHeight}
             launchContext={activeTerminalLaunchContext ?? null}
             onTerminalOpenChange={setTerminalOpenStable}
@@ -5154,6 +5316,16 @@ export default function ChatView(props: ChatViewProps) {
         {activeThreadRef && !embedded ? (
           <RightPanelTerminalReconciler threadRef={activeThreadRef} />
         ) : null}
+        {centerToolOpen && activeThreadRef && shownPreviewMiniPlayer ? (
+          <div className="pointer-events-none absolute inset-x-0 top-(--chat-header-height) bottom-0">
+            <DevicePanelOverlay
+              threadRef={activeThreadRef}
+              miniPlayer={shownPreviewMiniPlayer}
+              preview={canvasPreview}
+              rightPanelOpen={rightPanelOpen}
+            />
+          </div>
+        ) : null}
       </div>
 
       {rightPanelPresent && activeThreadRef && !embedded ? (
@@ -5165,6 +5337,16 @@ export default function ChatView(props: ChatViewProps) {
           sharedPanelWidth={settings.sharedPanelWidth}
           sheetAnimationDurationMs={panelAnimationsActive ? panelAnimationDurationMs : 0}
           onCloseSheet={closePreviewPanelStable}
+          pendingRequest={
+            approvalWaiting && questionWaiting
+              ? "both"
+              : approvalWaiting
+                ? "approval"
+                : questionWaiting
+                  ? "question"
+                  : null
+          }
+          onReturnToPending={backToChatStable}
           open={rightPanelOpen}
           keybindings={keybindings}
           getShortcutContext={getShortcutContextStable}
@@ -5220,6 +5402,7 @@ export default function ChatView(props: ChatViewProps) {
           onAddBrowser={() => createBrowserSurface()}
           onAddBrowserInProfile={createBrowserSurfaceStable}
           onDuplicateBrowser={duplicateBrowserSurfaceStable}
+          onMoveBrowserToCenter={middleDiff.enabled ? moveBrowserToCenter : undefined}
           onAddTerminal={addTerminalSurfaceStable}
           onAddDetails={placement === "tab" ? addDetailsSurfaceStable : undefined}
           onAddDiff={addDiffSurfaceStable}

@@ -1,3 +1,5 @@
+// apps/web/src/components/chat/restingComposerControlsMeasurement.ts
+// measure the model row and work controls independently of their compact state
 import type { RestingComposerControlsMeasurement } from "../composerFooterLayout";
 
 function elementOuterWidth(element: HTMLElement): number {
@@ -106,8 +108,14 @@ export function measureRestingComposerControls(
   const overflow = controls.querySelector<HTMLElement>("[data-resting-controls-overflow]");
   const separatorAndGapWidth = separatorWidth > 0 ? separatorWidth + gap : 0;
   const limitIndicator = controls.querySelector<HTMLElement>("[data-composer-limit-indicator]");
+  // EffortPicker can fall back to TraitsPicker, which has no effort shortcut.
+  const effort = controls.querySelector<HTMLElement>(
+    ":scope > button:has([data-composer-control-label])",
+  );
   const fixedExtraWidth =
-    separatorAndGapWidth + (limitIndicator ? elementOuterWidth(limitIndicator) + gap : 0);
+    separatorAndGapWidth +
+    (limitIndicator ? elementOuterWidth(limitIndicator) + gap : 0) +
+    (effort ? elementOuterWidth(effort) + gap : 0);
   const blocks = Array.from(controls.querySelectorAll<HTMLElement>("[data-resting-block]"));
   const widths = blocks.map(controlBlockWidths);
   return {

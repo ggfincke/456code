@@ -30,7 +30,7 @@ import { formatDuration, limitsNotice, resetCreditChoices } from "@456code/share
 import { msg, T, useGT, useMessages, Var } from "gt-react-native";
 import { type ReactNode, use, useContext, useRef, useState } from "react";
 import * as Atom from "effect/reactivity/Atom";
-import { Pressable, View } from "react-native";
+import { AccessibilityInfo, Pressable, View } from "react-native";
 import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
 
 import { AppText as Text } from "../../components/ui/AppText";
@@ -48,6 +48,7 @@ import {
   limitsRefreshFailuresAtom,
   refreshEnvironmentLimits,
 } from "./usageLimitsRefresh";
+import { runsOutLabel } from "./usageLimitReadings";
 import { usageProviderKind, useProviderColors, useUsageLimitBarColor } from "./usageProviders";
 
 const PACE_LABEL = {
@@ -76,7 +77,8 @@ function WindowRow(props: {
   const { window, now } = props;
   const showUsed = useAtomValue(usageLimitsShowUsedAtom) === true;
   const remaining = remainingPercent(window);
-  const severity = usageWindowSeverity(window, now, limitRunsOutAt(window, props.limits, now));
+  const runsOutAt = limitRunsOutAt(window, props.limits, now);
+  const severity = usageWindowSeverity(window, now, runsOutAt);
   const barColor = useUsageLimitBarColor(
     severity ? SEVERITY_PERCENT[severity] : 100,
     severity ? null : props.color,
@@ -87,6 +89,7 @@ function WindowRow(props: {
   const pace = paceOf(window, now);
   const m = useMessages();
   const resetsIn = resetLabels(window, now, m)?.full;
+  const runsOut = runsOutLabel(runsOutAt, window.resetsAt, now, m);
   const [barWidth, setBarWidth] = useState(0);
   const tickX =
     tick === null || barWidth < 6
@@ -158,10 +161,13 @@ function WindowRow(props: {
           />
         ) : null}
       </View>
+      {runsOut ? (
+        <Text className="text-xs tabular-nums text-warning-foreground">{runsOut}</Text>
+      ) : null}
       {pace || resetsIn ? (
         <View className="flex-row justify-between gap-3">
           <Text className="text-xs text-foreground-tertiary">
-            {pace ? m(PACE_LABEL[pace]) : ""}
+            {pace && !runsOut ? m(PACE_LABEL[pace]) : ""}
           </Text>
           <Text className="text-xs tabular-nums text-foreground-tertiary">{resetsIn ?? ""}</Text>
         </View>
@@ -292,11 +298,12 @@ export function ResetCredits(props: {
     setStatus(null);
     const result = await consume({ environmentId, input: choice.input });
     setBusyKey(null);
-    if (result._tag === "Success") {
-      setStatus(result.value.warning ?? m(OUTCOME_TEXT[result.value.outcome]));
-      return;
-    }
-    setStatus(resetCreditFailureText(result, m));
+    const outcome =
+      result._tag === "Success"
+        ? (result.value.warning ?? m(OUTCOME_TEXT[result.value.outcome]))
+        : resetCreditFailureText(result, m);
+    setStatus(outcome);
+    if (outcome) AccessibilityInfo.announceForAccessibility(outcome);
   };
 
   const confirm = (choice: ResetCreditChoice) => {
@@ -315,7 +322,12 @@ export function ResetCredits(props: {
           {choice.availableCount > 0 ? (
             <Pressable
               accessibilityRole="button"
-              accessibilityState={{ disabled: busyKey !== null || !canManageProviders }}
+              accessibilityLabel={`${choice.actionLabel}, ${choice.summary}`}
+              accessibilityState={{
+                disabled: busyKey !== null || !canManageProviders,
+                busy: busyKey === choice.key,
+              }}
+              hitSlop={dense ? 10 : undefined}
               disabled={busyKey !== null || !canManageProviders}
               onPress={() => confirm(choice)}
               className={

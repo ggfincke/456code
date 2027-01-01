@@ -19,6 +19,7 @@ import { tryCopyTextWithHaptic } from "../../lib/copyTextWithHaptic";
 import { ListActionRow as SettingsActionRow } from "../../components/ui/ListActionRow";
 import { SettingsScreen } from "../settings/components/SettingsScreen";
 import { SettingsSection } from "../settings/components/SettingsSection";
+import { HostDiagnostics } from "./HostDiagnostics";
 import {
   formatStartupCrashReport,
   parseStartupCrashRecords,
@@ -100,7 +101,9 @@ export function SettingsDiagnosticsRouteScreen() {
         contentContainerClassName="gap-6 px-5 pt-4"
         contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 18) + 18 }}
       >
-        <SettingsSection title={gt`Startup crashes`}>
+        <HostDiagnostics />
+
+        <SettingsSection title={gt`Startup crashes on this device`}>
           {state.status === "loading" ? (
             <View className="items-center gap-3 px-6 py-8">
               <AppActivityIndicator />
@@ -128,7 +131,7 @@ export function SettingsDiagnosticsRouteScreen() {
         </SettingsSection>
 
         <View className="gap-3">
-          <SettingsSection title={gt`Actions`}>
+          <SettingsSection>
             <SettingsActionRow
               icon={copied ? "checkmark" : "doc.on.doc"}
               label={copied ? gt`Copied` : gt`Copy crash report`}

@@ -1,42 +1,8 @@
 // apps/web/src/fincke/ComposerPanel.tsx
 // the card composer controls open, w/ a title row & rows of settings below it
 import type { ComponentProps, ReactNode } from "react";
-import { useRef, useState } from "react";
 
 import { PopoverPopup } from "../components/ui/popover";
-
-const PANEL_GAP = 4;
-
-/**
- * Edits resize both the trigger and the panel, so the panel keeps the corner it opened at and only
- * its bottom edge moves. A new window size places it again.
- */
-export function usePanelCorner() {
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const panelRef = useRef<HTMLDivElement>(null);
-  const heldRef = useRef<{ panel: HTMLElement; window: string; corner: DOMRect }>(null);
-  const [anchor] = useState(() => ({
-    getBoundingClientRect: () => {
-      const size = `${window.innerWidth}x${window.innerHeight}`;
-      const panel = panelRef.current;
-      const held = heldRef.current;
-      // Every opening mounts a new panel, so a corner from the last one never carries over.
-      if (held && held.panel === panel && held.window === size) return held.corner;
-      const trigger = triggerRef.current?.getBoundingClientRect() ?? new DOMRect();
-      if (!panel) return trigger;
-      const above = trigger.top - PANEL_GAP - panel.offsetHeight;
-      const below = trigger.bottom + PANEL_GAP;
-      const y =
-        above >= PANEL_GAP || trigger.top > window.innerHeight - trigger.bottom
-          ? Math.max(PANEL_GAP, above)
-          : below;
-      const corner = new DOMRect(trigger.x, y, trigger.width, 0);
-      heldRef.current = { panel, window: size, corner };
-      return corner;
-    },
-  }));
-  return { triggerRef, panelRef, anchor };
-}
 
 export function ComposerPanelPopup({
   title,
@@ -52,8 +18,8 @@ export function ComposerPanelPopup({
     <PopoverPopup
       {...popup}
       align="start"
-      sideOffset={0}
-      collisionAvoidance={{ side: "none", align: "shift" }}
+      side="top"
+      collisionAvoidance={{ side: "flip", align: "shift" }}
       className="w-100 max-w-[calc(100vw-2rem)] before:hidden"
       padding="none"
       contentResizes

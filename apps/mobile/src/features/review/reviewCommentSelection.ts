@@ -1,3 +1,5 @@
+// apps/mobile/src/features/review/reviewCommentSelection.ts
+// line selections and the quoted code in queued annotations
 import { useSyncExternalStore } from "react";
 import {
   type OrchestrationMessageContext,
@@ -72,6 +74,7 @@ export interface PendingReviewCommentRange extends Pick<
 /** The sheet, thread and section a selection was made in, and the diff it was made over. */
 export interface ReviewCommentSelectionScope {
   readonly key: string;
+  readonly threadKey: string;
   /** Compared by `===`: a git section's diff hash, or a turn's diff as answered. */
   readonly content: string | null;
 }
@@ -120,7 +123,11 @@ export function reviewCommentSelectionScope(
 ): ReviewCommentSelectionScope | null {
   return threadKey === null || section === null
     ? null
-    : { key: JSON.stringify([sheetId, threadKey, section.id]), content: section.content };
+    : {
+        key: JSON.stringify([sheetId, threadKey, section.id]),
+        threadKey,
+        content: section.content,
+      };
 }
 
 function isSameScope(
@@ -193,12 +200,13 @@ export function useReviewCommentSelection(
   );
 }
 
-export function useReviewCommentTarget(): ReviewCommentTarget | null {
-  return useSyncExternalStore(
+export function useReviewCommentTarget(threadKey: string): ReviewCommentTarget | null {
+  const current = useSyncExternalStore(
     subscribeReviewCommentSelection,
     getReviewCommentSelection,
     getReviewCommentSelection,
-  ).target;
+  );
+  return current.scope?.threadKey === threadKey ? current.target : null;
 }
 
 function unescapeReviewCommentAttribute(value: string): string {
@@ -394,6 +402,40 @@ export function relocateDraftReviewComments(
       return record ? formatComposerContextReference(record) : reference.source;
     }),
     context: { ...context, records },
+  };
+}
+
+export function reattachDraftReviewComment(
+  draft: { readonly text: string; readonly context?: OrchestrationMessageContext | undefined },
+  comment: ReviewInlineComment,
+  target: ReviewCommentTarget,
+) {
+  const context = draft.context;
+  if (!context || target.sectionId !== comment.sectionId) return null;
+  const record = context.records.find((entry) => entry.contextId === comment.id);
+  if (
+    record?.kind !== "review-comment" ||
+    "payload" in record ||
+    record.sectionId !== comment.sectionId ||
+    record.diff !== comment.diff ||
+    record.filePath !== comment.filePath ||
+    record.text !== comment.text
+  )
+    return null;
+  const moved = buildReviewCommentContextRecord(target, record.text, record.contextId);
+  let referenced = false;
+  const text = replaceComposerContextReferences(draft.text, (reference) => {
+    if (reference.contextId !== record.contextId) return reference.source;
+    referenced = true;
+    return formatComposerContextReference(moved);
+  });
+  if (!referenced) return null;
+  return {
+    text,
+    context: {
+      ...context,
+      records: context.records.map((entry) => (entry === record ? moved : entry)),
+    },
   };
 }
 

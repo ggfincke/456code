@@ -1,7 +1,9 @@
-import { T, useGT } from "gt-react-native";
-import { TextInput, View } from "react-native";
+// apps/mobile/src/features/settings/components/ScheduledTaskPromptField.tsx
+// multiline prompt for the scheduled task editor
 
-import { AppText as Text } from "../../../components/ui/AppText";
+import { useGT } from "gt-react-native";
+import { TextInput } from "react-native";
+
 export function ScheduledTaskPromptField(props: {
   readonly value: string;
   readonly onChange: (value: string) => void;
@@ -9,22 +11,17 @@ export function ScheduledTaskPromptField(props: {
 }) {
   const gt = useGT();
   return (
-    <View className="gap-2 border-t border-border-subtle px-4 py-3">
-      <Text className="text-sm text-foreground-muted">
-        <T>Prompt</T>
-      </Text>
-      <TextInput
-        accessibilityLabel={gt`Prompt`}
-        value={props.value}
-        onChangeText={props.onChange}
-        readOnly={props.disabled}
-        multiline
-        scrollEnabled
-        textAlignVertical="top"
-        placeholder={gt`What should the agent do each time?`}
-        placeholderTextColorClassName="accent-foreground-muted"
-        className="max-h-40 min-h-24 min-w-0 font-sans text-base text-foreground"
-      />
-    </View>
+    <TextInput
+      accessibilityLabel={gt`Prompt`}
+      value={props.value}
+      onChangeText={props.onChange}
+      readOnly={props.disabled}
+      multiline
+      scrollEnabled
+      textAlignVertical="top"
+      placeholder={gt`What should the agent do each time?`}
+      placeholderTextColorClassName="accent-foreground-muted"
+      className="max-h-40 min-h-24 min-w-0 px-4 py-3 font-sans text-base text-foreground"
+    />
   );
 }

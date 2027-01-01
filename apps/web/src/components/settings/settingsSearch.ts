@@ -1487,6 +1487,12 @@ const SETTINGS_SEARCH_ITEMS = [
     ],
   },
   {
+    id: "active-connection",
+    title: msg("This device's connection"),
+    to: "/settings/connections",
+    searchTerms: [msg("current active route host address saved server")],
+  },
+  {
     id: "connections-environment",
     title: msg("This machine"),
     to: "/settings/access",
@@ -1729,6 +1735,13 @@ export function settingsForThisPlatform(
       (!item.nonMacOnly || !isMacPlatform(platform)) &&
       (!item.windowsOnly || isWindowsPlatform(platform)),
   );
+}
+
+/** False for a page with no setting on this platform, such as SnapShots in a browser. */
+export function isSettingsPathForThisPlatform(pathname: string): boolean {
+  const path = pathname.replace(/\/+$/, "");
+  const items = SETTINGS_SEARCH_ITEMS.filter((item) => item.to === path);
+  return items.length === 0 || settingsForThisPlatform(items).length > 0;
 }
 
 function titleMatchRank(title: string, query: string, queryTokens: ReadonlyArray<string>): number {

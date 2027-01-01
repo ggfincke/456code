@@ -5,7 +5,13 @@ import { selectEnvironmentUsage } from "@456code/client-runtime/state/usage-sele
 import { formatTokens } from "@456code/shared/usageFormat";
 import type { MergedUsage } from "@456code/shared/usageMerge";
 import { useAtomValue } from "@effect/atom-react";
-import { CircleGaugeIcon, CoinsIcon, SigmaIcon, SlidersHorizontalIcon } from "lucide-react";
+import {
+  CircleGaugeIcon,
+  CoinsIcon,
+  FunnelXIcon,
+  SigmaIcon,
+  SlidersHorizontalIcon,
+} from "lucide-react";
 import { T, useGT, useLocale, useMessages } from "gt-react";
 import type { ComponentProps, ReactNode } from "react";
 
@@ -255,6 +261,16 @@ export function UsageSidebar({
           label={gt`Model prices`}
           onClick={props.onOpenModelPrices}
         />
+        {props.onClearFilters ? (
+          <SidebarRow
+            rowKey="clear-filters"
+            icon={
+              <FunnelXIcon aria-hidden className="size-4 shrink-0 text-(--sidebar-icon-color)" />
+            }
+            label={gt`Clear filters`}
+            onClick={props.onClearFilters}
+          />
+        ) : null}
       </div>
     </div>
   );

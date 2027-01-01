@@ -3,6 +3,7 @@
 
 import { groupIconFallbacks } from "@456code/client-runtime/state/project-grouping";
 import type { EnvironmentProject } from "@456code/client-runtime/state/shell";
+import { useMessages } from "gt-react-native";
 import { memo, type ReactNode } from "react";
 import { Pressable, useWindowDimensions, View, type ViewStyle } from "react-native";
 
@@ -13,6 +14,8 @@ import type { HomeProjectScope } from "../features/home/homeThreadList";
 import { useAppearancePreferences } from "../features/settings/appearance/AppearancePreferencesProvider";
 import { cn } from "../lib/cn";
 import type { MobileThemeVariables } from "../lib/mobileTheme";
+import type { IosNavRowReason } from "./ios-nav-row-reason";
+import { IosNavInterruptedGlyph, IosNavReasonTime } from "./IosNavRowParts";
 import { ProjectDiffStat, projectChangesSpeech, useProjectChanges } from "./ProjectDiffStat";
 import type {
   FinckeProjectHeaderItem,
@@ -250,7 +253,7 @@ function useTitleLines() {
 }
 
 function RowTime(props: {
-  readonly label: string;
+  readonly label: ReactNode;
   readonly fontFamily: string;
   readonly className?: string;
 }) {
@@ -269,18 +272,23 @@ function RowTime(props: {
   );
 }
 
-/** Two lines beside a status slot that stays centered on them. */
+/**
+ * Two lines beside a status slot that stays centered on them. Under its project's header the
+ * title says enough, so a nested row keeps to one.
+ */
 export function FinckeTwoLineRow(props: {
   readonly title: string;
-  /** The project, or the branch where the project is already plain. */
+  /** The project & host. A nested row doesn't draw it. */
   readonly detail: string | null;
   /** Replaces the detail's color, for an error. */
   readonly detailClassName?: string;
   readonly timeLabel: string;
   readonly status: SidebarStatus | null;
+  /** Leads the detail & replaces the time with its own, which ticks. */
+  readonly reason?: IosNavRowReason | null;
   /** Replaces the status glyph, for a draft's pencil. */
   readonly statusSlot?: ReactNode;
-  /** Under its project's header, so it steps in. */
+  /** Under its project's header, so it steps in & takes one line. */
   readonly nested?: boolean;
   readonly selected: boolean;
   readonly recede: boolean;
@@ -295,20 +303,31 @@ export function FinckeTwoLineRow(props: {
   readonly footer?: ReactNode;
 }) {
   const { status, ocean, theme } = props;
+  const reason = props.reason ?? null;
+  const m = useMessages();
   const mutedText = props.selected
     ? "text-thread-selected-foreground-muted"
     : "text-drawer-foreground-muted";
   const titleLines = useTitleLines();
   const { monoFontFamily } = useAppearancePreferences();
+  const time = (
+    <RowTime
+      label={reason ? <IosNavReasonTime reason={reason} /> : props.timeLabel}
+      fontFamily={monoFontFamily}
+      className={mutedText}
+    />
+  );
   return (
     <View
-      className="relative flex-row items-center gap-[11px]"
+      className={cn("relative flex-row items-center gap-[11px]", props.nested && "min-h-11")}
       style={props.nested ? NESTED_ROW_STYLE : ROW_STYLE}
     >
       {props.selected ? <SidebarSelectionBar ocean={ocean} theme={theme} /> : null}
       <View className="w-5 items-center justify-center">
         {props.statusSlot ??
-          (status ? (
+          (reason?.interrupted ? (
+            <IosNavInterruptedGlyph />
+          ) : status ? (
             <SidebarStatusGlyph status={status} color={sidebarStatusColor(status.tone, theme)} />
           ) : null)}
       </View>
@@ -329,18 +348,40 @@ export function FinckeTwoLineRow(props: {
             {props.title}
           </Text>
           {props.titleTrailing}
+          {props.nested && !reason?.asksUser && !reason?.running ? (
+            <>
+              {props.detailTrailing}
+              {time}
+            </>
+          ) : null}
         </View>
-        <View className="flex-row items-center gap-1.5">
-          {props.detailLeading}
-          <Text
-            className={cn("min-w-0 flex-1 text-xs", props.detailClassName ?? mutedText)}
-            numberOfLines={1}
-          >
-            {props.detail}
-          </Text>
-          {props.detailTrailing}
-          <RowTime label={props.timeLabel} fontFamily={monoFontFamily} className={mutedText} />
-        </View>
+        {props.nested && !reason?.asksUser && !reason?.running ? null : (
+          <View className="flex-row items-center gap-1.5">
+            {props.detailLeading}
+            <Text
+              className={cn("min-w-0 flex-1 text-xs", props.detailClassName ?? mutedText)}
+              // the reason leads, so a narrow row cuts the host off first
+              numberOfLines={reason ? titleLines : 1}
+            >
+              {reason ? (
+                <Text
+                  className={cn("text-xs", mutedText)}
+                  style={
+                    reason.asksUser && status && !props.selected
+                      ? { color: sidebarStatusColor(status.tone, theme) }
+                      : undefined
+                  }
+                >
+                  {m(reason.label)}
+                </Text>
+              ) : null}
+              {reason && props.detail ? " · " : null}
+              {props.detail}
+            </Text>
+            {props.detailTrailing}
+            {time}
+          </View>
+        )}
         {props.footer}
       </View>
       {props.trailing}

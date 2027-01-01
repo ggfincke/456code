@@ -38,9 +38,21 @@ import { formatModelSlugName } from "@456code/shared/model";
 import { msg, part, plural } from "gt-i18n";
 import type { M } from "gt-i18n";
 
+import {
+  type FanOutReadinessContext,
+  fanOutModelProblem,
+  fanOutStaffing,
+} from "./fanOutReadiness.ts";
 import { buildPlanImplementationPrompt } from "./proposedPlan.ts";
 
 export { takeFanOutCommand } from "@456code/shared/composerContextReferences";
+export {
+  type FanOutModelProblem,
+  type FanOutModelReadiness,
+  type FanOutReadinessContext,
+  fanOutRoleReadiness,
+  type FanOutRoleReadiness,
+} from "./fanOutReadiness.ts";
 
 /** What the chip opens with: this draft's edits, else Settings with the last models sent. */
 export function resolveFanOutLineup(input: {
@@ -145,11 +157,15 @@ export function fanOutWorkingNow(
   lineup: FanOutLineup,
   source: FanOutModelSource,
 ): readonly ModelSelection[] {
-  const working = workingFanOutModels(lineup);
-  const usable = working.filter((selection) => nextFanOutModel([selection], source) !== null);
-  if (usable.length > 0) return usable;
-  const backup = nextFanOutModel(lineup.workers, source);
-  return backup === null ? working.slice(0, 1) : [backup];
+  const staffing = fanOutStaffing(lineup, "workers", source);
+  switch (staffing.kind) {
+    case "chosen":
+      return staffing.models;
+    case "backup":
+      return [staffing.model];
+    case "none":
+      return workingFanOutModels(lineup).slice(0, 1);
+  }
 }
 
 /** The model a review would run on right now, else its first choice. */
@@ -434,6 +450,53 @@ export const canSendFanOutUnitOn = (run: FanOutRunView, unit: FanOutUnitView) =>
             (handoff) => handoff.reason !== "out_of_usage" && sameFanOutModel(handoff.from, model),
           ),
       )));
+
+/**
+ * What usage and availability mean for a unit that waits or ran out, or null. It only knows what
+ * providers report, so it never says that a model is free to take the unit.
+ */
+export function fanOutUnitNotice(
+  run: FanOutRunView,
+  unit: FanOutUnitView,
+  context: FanOutReadinessContext,
+  resolve: M,
+): string | null {
+  if (run.status === "stopped") return null;
+  const { source, nameOf, formatReset } = context;
+  if (unit.status === "waiting") {
+    const problem = fanOutModelProblem(unit.selection, context, resolve);
+    // No remedy means the provider's state is still unknown.
+    if (problem === null || problem.remedy === null) return null;
+    const tried = unit.handoffs.map((handoff) => handoff.from);
+    return nextFanOutModel(rankedFor(run, unit), source, tried) === null
+      ? resolve(
+          msg`${{ reason: problem.reason }} No other model in the lineup can take this right now. It won't run if that hasn't changed when its turn comes.`,
+        )
+      : resolve(
+          msg`${{ reason: problem.reason }} Another model in the lineup takes this if that hasn't changed when its turn comes.`,
+        );
+  }
+  if (unit.status !== "out_of_usage" && unit.status !== "unchecked") return null;
+  if (!canSendFanOutUnitOn(run, unit)) return null;
+  const left = rankedFor(run, unit).filter(
+    (model) =>
+      !unit.handoffs.some(
+        (handoff) => handoff.reason !== "out_of_usage" && sameFanOutModel(handoff.from, model),
+      ),
+  );
+  if (nextFanOutModel(left, source) !== null) return null;
+  const [first] = left
+    .flatMap((selection) => {
+      const at = fanOutModelProblem(selection, context, resolve)?.resetsAt ?? null;
+      return at === null ? [] : [{ selection, at }];
+    })
+    .sort((a, b) => a.at - b.at);
+  return first === undefined
+    ? null
+    : resolve(
+        msg`${{ model: nameOf(first.selection) }} gets usage back first. Resets ${{ time: formatReset(first.at) }}. You can send this on then.`,
+      );
+}
 
 export function fanOutAggressionLabel(level: FanOutAggression, resolve: M): string {
   switch (level) {

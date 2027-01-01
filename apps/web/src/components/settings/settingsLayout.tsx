@@ -24,7 +24,6 @@ import { Spinner } from "../ui/spinner";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { useOptionalSettingsScope } from "./SettingsScopeContext";
-import { SettingsScopeSentence } from "./SettingsScopeSentence";
 import {
   isProjectScopedSettingKey,
   listProjectOverrides,
@@ -751,7 +750,7 @@ export function SettingsPageContainer({
   width = "readable",
   searchTargetFallbacks,
 }: {
-  /** Goes above the scope sentence. */
+  /** Goes above the page's sections. */
   banner?: ReactNode;
   children: ReactNode;
   className?: string;
@@ -786,7 +785,6 @@ export function SettingsPageContainer({
       >
         <WorkspacePageContainer width={width} className={cn("gap-8", className)}>
           {banner}
-          <SettingsScopeSentence />
           {children}
         </WorkspacePageContainer>
       </div>

@@ -26,7 +26,7 @@ export const IssueListRow = memo(function IssueListRow(props: {
       accessibilityRole="button"
       accessibilityState={{ selected: props.selected }}
       accessibilityLabel={[
-        gt`Issue ${{ key: item.displayKey }}`,
+        gt`Issue ${{ key: issueDisplayKey(item) }}`,
         item.title,
         status.label,
         gt`by ${{ author: item.author?.login ?? gt`unknown author` }}`,

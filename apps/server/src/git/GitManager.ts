@@ -34,6 +34,7 @@ import {
   GitRunStackedActionResult,
   GitStackedAction,
   VcsStatusInput,
+  type VcsListRefsResult,
   type VcsStatusLocalResult,
   type VcsStatusRemoteResult,
   VcsStatusResult,
@@ -217,6 +218,10 @@ export class GitManager extends Context.Service<
     readonly status: (
       input: VcsStatusInput,
     ) => Effect.Effect<VcsStatusResult, GitManagerServiceError>;
+    readonly reviewPublishTarget?: (
+      cwd: string,
+      branch: string,
+    ) => Effect.Effect<VcsListRefsResult["publishTarget"]>;
     readonly readNonDefaultBranch: GitVcsDriver.GitVcsDriver["Service"]["readNonDefaultBranch"];
     readonly localStatus: (
       input: VcsStatusInput,
@@ -2926,6 +2931,32 @@ export const make = Effect.gen(function* () {
     return { baseBranch: "main", baseRef: "main" };
   });
 
+  const reviewPublishTarget = Effect.fn("GitManager.reviewPublishTarget")(
+    function* (cwd: string, branch: string) {
+      const status = yield* gitCore.statusDetailsRemote(cwd, { refreshUpstream: false });
+      if (status.branch !== branch) return undefined;
+      const target = yield* gitCore.resolvePushTarget(cwd, {
+        branch,
+        hasUpstream: status.hasUpstream,
+      });
+      if (!target) return undefined;
+      const context = yield* resolveBranchHeadContext(cwd, {
+        branch,
+        remoteName: target.remoteName,
+        upstreamRef: `${target.remoteName}/${target.branchName}`,
+      });
+      const { baseBranch } = yield* resolvePrBase(cwd, branch, status.upstreamRef, context);
+      return {
+        branch,
+        remote: target.remoteName,
+        head: target.branchName,
+        repository: context.headRepositoryNameWithOwner,
+        base: baseBranch,
+      };
+    },
+    Effect.orElseSucceed(() => undefined),
+  );
+
   const resolveBaseRangeRef = Effect.fn("resolveBaseRangeRef")(function* (
     cwd: string,
     baseBranch: string,
@@ -3111,6 +3142,7 @@ export const make = Effect.gen(function* () {
         ...(expectedBranch !== undefined ? { expectedBranch } : {}),
         stage: {
           ...(filePaths ? { filePaths } : {}),
+          ...(action !== "commit" && expectedBranch && filePaths ? { reviewedPublish: true } : {}),
           ...(!preResolvedSuggestion && customCommit ? { unverified: true } : {}),
         },
         ...(commitProgress ? { progress: commitProgress } : {}),
@@ -5298,6 +5330,7 @@ export const make = Effect.gen(function* () {
     createWorktree,
     prepareWorktreeCheckout,
     updateWorktreeSubmodules,
+    reviewPublishTarget,
     readNonDefaultBranch: gitCore.readNonDefaultBranch,
     localStatus,
     remoteStatus,

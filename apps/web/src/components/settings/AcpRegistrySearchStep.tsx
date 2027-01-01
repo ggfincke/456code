@@ -21,7 +21,8 @@ import {
 } from "@456code/client-runtime/acp-agents";
 import { ChevronDownIcon, ExternalLinkIcon, SearchIcon } from "lucide-react";
 import { type M, msg, T, useGT, useMessages, Var, plural, part } from "gt-react";
-import { type FormEvent, type Ref, useState } from "react";
+import { type FormEvent, type Ref, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 
 import { useDeadlinePassed } from "../../hooks/useDeadline";
 import { serverEnvironment } from "../../state/server";
@@ -31,14 +32,16 @@ import { Alert, AlertAction, AlertDescription } from "../ui/alert";
 import { Button } from "../ui/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "../ui/input-group";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
+import { ScrollArea } from "../ui/scroll-area";
 import { Spinner } from "../ui/spinner";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { AcpRegistryReview } from "./AcpRegistryReview";
 
 function errorMessage(error: unknown, m: M): string {
   return error instanceof Error && error.message.trim()
     ? error.message
-    : m(msg("The agent could not be downloaded. Try again."));
+    : m(msg("The agent could not be installed. Try again."));
 }
 
 const ACP_REGISTRY_SEARCH_DEBOUNCE_MS = 300;
@@ -55,12 +58,7 @@ function applyAcpRegistryPrepareResult(
   };
 }
 
-/**
- * Registry search and agent preparation. Owned by the dialog, which needs the
- * loading and preparing state for its layout and navigation, and rendered by
- * AcpRegistrySearchStep. Pass `enabled: false` while the step is hidden so the
- * search is not kept subscribed.
- */
+/** Only preparing a selected agent starts its download. */
 export function useAcpRegistrySearch(environmentId: EnvironmentId, enabled: boolean) {
   const [input, setInput] = useState<{
     readonly text: string;
@@ -71,6 +69,8 @@ export function useAcpRegistrySearch(environmentId: EnvironmentId, enabled: bool
     input.typedAt === null ? null : input.typedAt + ACP_REGISTRY_SEARCH_DEBOUNCE_MS,
   );
   const submittedQuery = typingSettled ? input.text.trim() : input.submitted;
+  const [selected, setSelected] = useState<AcpRegistrySearchAgent | null>(null);
+  const [prepared, setPrepared] = useState<AcpRegistryPrepareResult | null>(null);
   const [preparingId, setPreparingId] = useState<string | null>(null);
   const [prepareError, setPrepareError] = useState<{
     readonly agentId: string;
@@ -93,10 +93,19 @@ export function useAcpRegistrySearch(environmentId: EnvironmentId, enabled: bool
   return {
     query: input.text,
     search,
+    /** The agent under review, which may not be installed. */
+    selected,
+    /** What was installed last, whether or not it was added since. */
+    prepared,
     preparingId,
     prepareError,
+    select: (agent: AcpRegistrySearchAgent | null) => {
+      setPrepareError(null);
+      setSelected(agent);
+    },
     type: (text: string) => {
       setPrepareError(null);
+      setSelected(null);
       setInput({
         text: text.slice(0, ACP_REGISTRY_SEARCH_QUERY_MAX_LENGTH),
         submitted: submittedQuery,
@@ -106,28 +115,25 @@ export function useAcpRegistrySearch(environmentId: EnvironmentId, enabled: bool
     submit: () => {
       const trimmed = input.text.trim();
       setPrepareError(null);
+      setSelected(null);
       setInput({ text: trimmed, submitted: trimmed, typedAt: null });
       if (trimmed === submittedQuery) search.refresh();
     },
-    prepare: async (
-      agent: AcpRegistrySearchAgent,
-      onPrepared: (agent: AcpRegistrySearchAgent) => void,
-    ) => {
-      if (!readEnvironmentScope(environmentId, AuthProvidersManageScope)) return;
+    /** Downloads the agent to the environment, without adding a provider. Null when it failed. */
+    prepare: async (agentId: string): Promise<AcpRegistryPrepareResult | null> => {
+      if (!readEnvironmentScope(environmentId, AuthProvidersManageScope)) return null;
       setPrepareError(null);
-      setPreparingId(agent.id);
-      const result = await prepareAgent({ environmentId, input: { agentId: agent.id } });
+      setPreparingId(agentId);
+      const result = await prepareAgent({ environmentId, input: { agentId } });
       setPreparingId(null);
       if (result._tag === "Success") {
-        onPrepared(applyAcpRegistryPrepareResult(agent, result.value));
-        return;
+        setPrepared(result.value);
+        return result.value;
       }
       if (!isAtomCommandInterrupted(result)) {
-        setPrepareError({
-          agentId: agent.id,
-          message: errorMessage(squashAtomCommandFailure(result), m),
-        });
+        setPrepareError({ agentId, message: errorMessage(squashAtomCommandFailure(result), m) });
       }
+      return null;
     },
   };
 }
@@ -136,8 +142,10 @@ export type AcpRegistrySearch = ReturnType<typeof useAcpRegistrySearch>;
 
 interface AcpRegistrySearchStepProps {
   readonly environmentId: EnvironmentId;
+  readonly environmentLabel: string;
   readonly registry: AcpRegistrySearch;
   readonly providerInstances: Readonly<Record<string, ProviderInstanceConfig>>;
+  /** The agent is installed and ready to be added. */
   readonly onPrepared: (agent: AcpRegistrySearchAgent) => void;
   readonly onManualConfiguration: () => void;
   readonly onLocalConfiguration: () => void;
@@ -146,6 +154,7 @@ interface AcpRegistrySearchStepProps {
 
 export function AcpRegistrySearchStep({
   environmentId,
+  environmentLabel,
   registry,
   providerInstances,
   onPrepared,
@@ -155,15 +164,30 @@ export function AcpRegistrySearchStep({
 }: AcpRegistrySearchStepProps) {
   const gt = useGT();
   const canManageProviders = useEnvironmentScope(environmentId, AuthProvidersManageScope);
-  const { query, search, preparingId, prepareError } = registry;
+  const { query, search, selected, prepared, preparingId, prepareError } = registry;
+  const sectionRef = useRef<HTMLElement>(null);
 
   const handleSearch = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     registry.submit();
   };
 
-  const handlePrepare = (agent: AcpRegistrySearchAgent) => {
-    void registry.prepare(agent, onPrepared);
+  const installed = selected !== null && prepared?.agentId === selected.id ? prepared : null;
+
+  // Rendered before focusing: the review and the list replace each other.
+  const handleChoose = (agent: AcpRegistrySearchAgent) => {
+    flushSync(() => registry.select(agent));
+    sectionRef.current?.querySelector<HTMLElement>("[data-acp-review-heading]")?.focus();
+  };
+  const handleBackToList = (agent: AcpRegistrySearchAgent) => {
+    flushSync(() => registry.select(null));
+    sectionRef.current
+      ?.querySelector<HTMLElement>(`[data-acp-choose="${CSS.escape(agent.id)}"]`)
+      ?.focus();
+  };
+  const handleInstall = async (agent: AcpRegistrySearchAgent) => {
+    const result = await registry.prepare(agent.id);
+    if (result !== null) onPrepared(applyAcpRegistryPrepareResult(agent, result));
   };
 
   const results = search.data?.agents.filter((agent) => !isFirstClassAcpAgent(agent)) ?? null;
@@ -172,14 +196,17 @@ export function AcpRegistrySearchStep({
   const resultCount = results?.length ?? 0;
 
   return (
-    <section className="grid gap-3" aria-labelledby="acp-registry-search-heading">
+    <section ref={sectionRef} className="grid gap-3" aria-labelledby="acp-registry-search-heading">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h3 className="text-sm font-medium text-foreground" id="acp-registry-search-heading">
             <T>More agents</T>
           </h3>
           <p className="mt-0.5 text-xs text-muted-foreground">
-            <T>Agents from the ACP Registry, an open list of coding agents.</T>
+            <T>
+              Agents from the ACP Registry, an open list of coding agents. Choosing one shows its
+              details first.
+            </T>
           </p>
         </div>
         <Menu>
@@ -248,55 +275,71 @@ export function AcpRegistrySearchStep({
               : ""}
       </div>
 
-      {search.error ? (
-        <Alert variant="error" role="status" aria-live="polite">
-          <AlertDescription>{search.error}</AlertDescription>
-          <AlertAction>
-            <Button
-              size="xs"
-              variant="outline"
-              disabled={search.isPending}
-              onClick={search.refresh}
-            >
-              <T>Try again</T>
-            </Button>
-          </AlertAction>
-        </Alert>
-      ) : null}
-
-      {isInitialSearch ? (
-        <div className="flex min-h-28 items-center justify-center gap-2 text-sm text-muted-foreground">
-          <Spinner aria-hidden size="sm" />
-          <T>Loading agents…</T>
-        </div>
-      ) : null}
-
-      {results ? (
-        results.length === 0 ? (
-          <div className="flex min-h-28 flex-col items-center justify-center rounded-2xl border border-dashed px-4 text-center">
-            <p className="text-sm font-medium">
-              <T>No compatible agents found</T>
-            </p>
-            <p className="mt-1 text-xs text-muted-foreground">
-              <T>Try a broader search.</T>
-            </p>
+      {/* One fixed height for every state, so results arriving never move the dialog. */}
+      <div className="h-88 overflow-hidden rounded-xl border border-border/60 bg-card/40">
+        {selected !== null ? (
+          <AcpRegistryReview
+            key={selected.id}
+            agent={selected}
+            environmentLabel={environmentLabel}
+            installedVersion={installed?.version ?? null}
+            isInstalling={preparingId === selected.id}
+            canInstall={canManageProviders}
+            error={prepareError?.agentId === selected.id ? prepareError.message : null}
+            onBack={() => handleBackToList(selected)}
+            onInstall={() => void handleInstall(selected)}
+            onContinue={() => {
+              if (installed) onPrepared(applyAcpRegistryPrepareResult(selected, installed));
+            }}
+          />
+        ) : isInitialSearch ? (
+          <div className="flex h-full items-center justify-center gap-2 text-sm text-muted-foreground">
+            <Spinner aria-hidden size="sm" />
+            <T>Loading agents…</T>
           </div>
         ) : (
-          <div>
-            {results.map((agent) => (
-              <AcpRegistryAgentRow
-                agent={agent}
-                alreadyAdded={isConfiguredAcpRegistryAgent(providerInstances, agent.id)}
-                canAdd={canManageProviders && preparingId === null}
-                error={prepareError?.agentId === agent.id ? prepareError.message : null}
-                isPreparing={preparingId === agent.id}
-                key={agent.id}
-                onChoose={handlePrepare}
-              />
-            ))}
-          </div>
-        )
-      ) : null}
+          <ScrollArea chainVerticalScroll observeContent radius="none">
+            {search.error ? (
+              <div className="p-3">
+                <Alert variant="error" role="status" aria-live="polite">
+                  <AlertDescription>{search.error}</AlertDescription>
+                  <AlertAction>
+                    <Button
+                      size="xs"
+                      variant="outline"
+                      disabled={search.isPending}
+                      onClick={search.refresh}
+                    >
+                      <T>Try again</T>
+                    </Button>
+                  </AlertAction>
+                </Alert>
+              </div>
+            ) : null}
+            {results === null ? null : results.length === 0 ? (
+              <div className="flex min-h-80 flex-col items-center justify-center px-4 text-center">
+                <p className="text-sm font-medium">
+                  <T>No compatible agents found</T>
+                </p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  <T>Try a broader search.</T>
+                </p>
+              </div>
+            ) : (
+              <div className="px-3 py-1">
+                {results.map((agent) => (
+                  <AcpRegistryAgentRow
+                    agent={agent}
+                    alreadyAdded={isConfiguredAcpRegistryAgent(providerInstances, agent.id)}
+                    key={agent.id}
+                    onChoose={handleChoose}
+                  />
+                ))}
+              </div>
+            )}
+          </ScrollArea>
+        )}
+      </div>
     </section>
   );
 }
@@ -304,20 +347,13 @@ export function AcpRegistrySearchStep({
 function AcpRegistryAgentRow({
   agent,
   alreadyAdded,
-  canAdd,
-  error,
-  isPreparing,
   onChoose,
 }: {
   readonly agent: AcpRegistrySearchAgent;
   readonly alreadyAdded: boolean;
-  readonly canAdd: boolean;
-  readonly error: string | null;
-  readonly isPreparing: boolean;
   readonly onChoose: (agent: AcpRegistrySearchAgent) => void;
 }) {
   const gt = useGT();
-  const progressLabel = agent.distribution === "binary" ? gt`Downloading…` : gt`Preparing…`;
   const aboutUrl = agent.website || agent.repository;
   return (
     <article className="min-w-0 py-2.5">
@@ -365,35 +401,17 @@ function AcpRegistryAgentRow({
             </span>
           ) : (
             <Button
-              aria-label={
-                isPreparing
-                  ? agent.distribution === "binary"
-                    ? gt`Downloading ${{ name: agent.name }}`
-                    : gt`Preparing ${{ name: agent.name }}`
-                  : gt`Choose ${{ name: agent.name }}`
-              }
-              disabled={!canAdd}
+              aria-label={gt`Choose ${{ name: agent.name }}`}
+              data-acp-choose={agent.id}
               onClick={() => onChoose(agent)}
               size="sm"
               variant="outline"
             >
-              {isPreparing ? (
-                <>
-                  <Spinner aria-hidden />
-                  {progressLabel}
-                </>
-              ) : (
-                gt({ context: "verb, picks an agent" })`Choose`
-              )}
+              {gt({ context: "verb, picks an agent" })`Choose`}
             </Button>
           )}
         </div>
       </div>
-      {error ? (
-        <p role="alert" className="mt-1 ps-9 text-xs text-destructive">
-          {error}
-        </p>
-      ) : null}
     </article>
   );
 }

@@ -6,9 +6,10 @@ import {
   deduplicateWrappedEnvironments,
   type EnvironmentWrappedStatus,
 } from "@456code/client-runtime/state/wrapped";
+import { WRAPPED_FROM, WRAPPED_UNTIL } from "@456code/shared/wrappedEveryone";
 import { WRAPPED_MIN_PROMPTS, type WrappedReport } from "@456code/shared/wrappedReport";
 import { useNavigate } from "@tanstack/react-router";
-import { T, useGT } from "gt-react";
+import { T, useGT, useLocale } from "gt-react";
 import { type ReactNode, useEffect, useEffectEvent, useState } from "react";
 
 import { isElectron } from "~/env";
@@ -24,6 +25,7 @@ import { useWrapped } from "../../state/wrapped";
 import { useNavigateToMainApp } from "../sidebar/mainAppLocation";
 import { UsageAccessDialog } from "../usage/UsageAccessDialog";
 import { Button } from "../ui/button";
+import * as format from "./format";
 import { ENDING } from "./slides";
 import { cssVars } from "./stage";
 import { WrappedStory } from "./WrappedStory";
@@ -59,13 +61,55 @@ function Mark({ className }: { readonly className: string }) {
   );
 }
 
+/** The days a year covers, and whether this person has the prompts a story takes. */
+function Eligibility({
+  prompts,
+  isReading,
+  hasMachines,
+}: {
+  /** Null while no computer's history is known. */
+  readonly prompts: number | null;
+  readonly isReading: boolean;
+  readonly hasMachines: boolean;
+}) {
+  const gt = useGT();
+  const locale = useLocale();
+  const dates = format.yearDays(
+    WRAPPED_FROM,
+    // the end is the first moment that no longer counts
+    new Date(Date.parse(WRAPPED_UNTIL) - 1).toISOString(),
+    locale,
+  );
+  const least = format.count(WRAPPED_MIN_PROMPTS, locale);
+  const found = prompts === null ? "" : format.count(prompts, locale);
+  return (
+    <>
+      <p>{gt`Covers ${{ dates }} (UTC).`}</p>
+      <p role="status">
+        {prompts !== null && !isReading
+          ? prompts < WRAPPED_MIN_PROMPTS
+            ? gt`It takes at least ${{ least }} prompts. Prompts found so far: ${{ found }}.`
+            : gt`Prompts found: ${{ found }}. It takes at least ${{ least }}.`
+          : isReading
+            ? gt`It takes at least ${{ least }} prompts. Your history is still being read.`
+            : hasMachines
+              ? gt`It takes at least ${{ least }} prompts. No computer’s history could be read.`
+              : gt`It takes at least ${{ least }} prompts. Connect a device to read its history.`}
+      </p>
+    </>
+  );
+}
+
 /** The first slide: a sentence, the app mark on its own reflection, and what to do next. */
 function StartSlide({
   title,
+  detail,
   machines,
   actions,
 }: {
   readonly title: ReactNode;
+  /** What the year covers and takes, known before the story starts. */
+  readonly detail: ReactNode;
   readonly machines?: ReactNode;
   readonly actions: ReactNode;
 }) {
@@ -106,7 +150,10 @@ function StartSlide({
       </div>
       <div className="absolute inset-x-0 bottom-0 flex flex-col gap-4 px-[inherit] pb-[clamp(20px,4vh,44px)]">
         <div className="max-h-[24vh] overflow-y-auto sm:hidden">{machines}</div>
-        {actions}
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between sm:gap-8">
+          <div className="max-w-[36rem] text-sm leading-snug font-semibold">{detail}</div>
+          <div className="sm:shrink-0">{actions}</div>
+        </div>
       </div>
     </div>
   );
@@ -140,7 +187,7 @@ export function WrappedPage() {
 
   return (
     <div className="fixed inset-0 z-50">
-      {playing !== null && playing.prompts >= WRAPPED_MIN_PROMPTS ? (
+      {playing !== null ? (
         <WrappedStory
           report={playing}
           threadTitles={threadTitles}
@@ -149,7 +196,6 @@ export function WrappedPage() {
         />
       ) : (
         <StartPage
-          hasTried={playing !== null}
           onStart={setPlaying}
           onTitles={(titles) => setThreadTitles((known) => ({ ...known, ...titles }))}
           onClose={close}
@@ -160,13 +206,10 @@ export function WrappedPage() {
 }
 
 function StartPage({
-  hasTried,
   onStart,
   onTitles,
   onClose: close,
 }: {
-  /** Start was pressed, and the report had too few prompts for a story. */
-  readonly hasTried: boolean;
   readonly onStart: (report: WrappedReport) => void;
   readonly onTitles: (titles: Readonly<Record<string, string>>) => void;
   readonly onClose: () => void;
@@ -189,13 +232,14 @@ function StartPage({
   const machines = deduplicateWrappedEnvironments(live.environments);
   const isBusy = live.isPending;
   // Another computer can still bring enough, and there is no report while one is being read.
-  const isTooFew = hasTried && live.report !== null && live.report.prompts < WRAPPED_MIN_PROMPTS;
+  const hasEnough = live.report !== null && live.report.prompts >= WRAPPED_MIN_PROMPTS;
+  const isTooFew = live.report !== null && !hasEnough && !isBusy && !live.isLoading;
   // A slower machine can bring its question after the first ones were answered or closed.
   const openPrompts = live.accessPrompts.filter(
     (prompt) => !dismissedPrompts.has(usageAccessPromptKey(prompt)),
   );
   const asksForUsage = openPrompts.length > 0;
-  const canStart = !isBusy && !isTooFew && live.report !== null;
+  const canStart = !isBusy && hasEnough;
   const canRetry = machines.some(({ status }) => status === "offline" || status === "failed");
   // The report has no titles, so nothing that is made from it can show one.
   const nameThreads = ({ away, longestThread, workday }: WrappedReport) => {
@@ -243,6 +287,13 @@ function StartPage({
     <>
       <StartSlide
         title={isTooFew ? <T>Not enough prompts.</T> : <T>Your year in 456code.</T>}
+        detail={
+          <Eligibility
+            prompts={live.report?.prompts ?? null}
+            isReading={isBusy || live.isLoading}
+            hasMachines={machines.length > 0}
+          />
+        }
         machines={machines.map((env) => (
           <Machine key={env.environmentId} env={env} />
         ))}

@@ -24,6 +24,7 @@ import { scopedThreadKey } from "../lib/scopedEntities";
 import { useEnvironmentServerConfig } from "../state/entities";
 import { activeComposerDraftKey, useQueuedRunEdit } from "../state/queued-run-edit";
 import { updateComposerDraftSettings, useComposerDraft } from "../state/use-composer-drafts";
+import { ComposerWorkPrompt } from "./ComposerWorkPrompt";
 import { canArmFanOut, draftFanOutNote } from "./fanOut";
 import { setDraftFanOut } from "./fanOutDraft";
 import { FanOutLineupFields } from "./FanOutLineupFields";
@@ -37,6 +38,8 @@ export type FanOutSheetParams = {
   /** Null for a new task, which has no queued message to edit. */
   readonly threadId: ThreadId | null;
   readonly draftKey: string;
+  /** Why the composer that opened this cannot start a fan-out right now. */
+  readonly blockedReason?: string | null;
 };
 
 export function FanOutSheet({ route }: StaticScreenProps<FanOutSheetParams>) {
@@ -53,9 +56,11 @@ export function FanOutSheet({ route }: StaticScreenProps<FanOutSheetParams>) {
   const [showsRecent, setShowsRecent] = useState(false);
   const lineup = config && draftFanOutLineup({ config, edited, last });
   const title = gt`Fan-out lineup`;
-  // Older servers open this from the chip, which only an armed draft has.
+  // Older servers open this from the chip, which only an armed draft has, so there is no way back on.
   const switches = canSetDepth(config);
   const armed = draftFanOutNote(text) !== null;
+  const blockedReason =
+    route.params.blockedReason ?? (canArmFanOut(text) ? null : gt`This command can't fan out`);
 
   return (
     <View className="flex-1 bg-sheet">
@@ -64,7 +69,7 @@ export function FanOutSheet({ route }: StaticScreenProps<FanOutSheetParams>) {
         onClose={() => navigation.goBack()}
         accessibilityLabel={gt`Close ${{ title }}`}
         actions={
-          recent.length > 0 && (armed || !switches)
+          recent.length > 0
             ? [
                 {
                   icon: "clock",
@@ -81,12 +86,14 @@ export function FanOutSheet({ route }: StaticScreenProps<FanOutSheetParams>) {
       >
         {lineup ? (
           <View className="gap-5">
+            <ComposerWorkPrompt text={text} />
             {switches ? (
               <SettingsSection>
                 <ListToggleRow
-                  label={gt`Fan out this message`}
+                  label={gt`Use Fan-out for this draft`}
+                  {...(blockedReason === null ? {} : { description: blockedReason })}
                   value={armed}
-                  disabled={!armed && !canArmFanOut(text)}
+                  disabled={!armed && blockedReason !== null}
                   onValueChange={(on) => setDraftFanOut(draftKey, on)}
                 />
               </SettingsSection>
@@ -96,13 +103,13 @@ export function FanOutSheet({ route }: StaticScreenProps<FanOutSheetParams>) {
               projectId={projectId}
               pickKey={`draft:${draftKey}`}
               lineup={lineup}
-              disabled={switches && !armed}
+              linksSettings={false}
               onChange={(fanOutLineup) => updateComposerDraftSettings(draftKey, { fanOutLineup })}
             />
           </View>
         ) : null}
       </SheetScrollView>
-      {lineup && showsRecent && (armed || !switches) && recent.length > 0 ? (
+      {lineup && showsRecent && recent.length > 0 ? (
         <RecentLineups
           recent={recent}
           config={config}

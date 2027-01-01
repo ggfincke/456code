@@ -6,11 +6,14 @@ import * as Atom from "effect/reactivity/Atom";
 import type { EnvironmentId } from "@456code/contracts/baseSchemas";
 import type { UsageProviderKind, UsageSummaryInput } from "@456code/contracts/usage";
 
-import { ArrowDownIcon, ArrowUpIcon, InfoIcon } from "lucide-react";
-import { T, useGT, useLocale, useMessages, Var, plural, part } from "gt-react";
+import { AlertTriangleIcon, ArrowDownIcon, ArrowUpIcon } from "lucide-react";
+import { T, useGT, useLocale, useMessages, plural, part } from "gt-react";
 import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
 import { environmentIdsKey, refreshUsageLimits } from "@456code/client-runtime/state/usage";
-import { usageLoadingState } from "@456code/client-runtime/state/usage-progress";
+import {
+  usageEnvironmentProgress,
+  usageLoadingState,
+} from "@456code/client-runtime/state/usage-progress";
 
 import {
   isModelCostUnknown,
@@ -30,7 +33,11 @@ import { environmentPresentations } from "../../state/presentation";
 import { primaryServerKeybindingsAtom, serverEnvironment } from "../../state/server";
 import { isCommandPaletteOpen } from "../../commandPaletteBus";
 import { isModelPickerOpen } from "../../modelPickerVisibility";
-import type { EnvironmentUsageStatus } from "@456code/client-runtime/state/usage-selection";
+import { isAtomCommandInterrupted } from "@456code/client-runtime/state/runtime";
+import {
+  selectEnvironmentUsage,
+  type EnvironmentUsageStatus,
+} from "@456code/client-runtime/state/usage-selection";
 import { useUsage } from "../../state/usage";
 import { useAtomCommand } from "../../state/use-atom-command";
 import {
@@ -56,28 +63,33 @@ import {
   spansYears,
 } from "@456code/shared/usageFormat";
 import { formatCacheSavings, usageSourceMessages } from "@456code/shared/usageFormatCopy";
-import { Button, InlineButton } from "../ui/button";
+import { Alert, AlertTitle } from "../ui/alert";
+import { Button } from "../ui/button";
 import { ScrollArea } from "../ui/scroll-area";
 import { Skeleton } from "../ui/skeleton";
 import { Toggle, ToggleGroup } from "../ui/toggle-group";
-import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { WorkspacePageContainer } from "../WorkspacePageContainer";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { isElectron } from "../../env";
-import { AppRoutePage, AppRoutePageClose } from "../../fincke/AppRoutePage";
+import { AppRoutePage, AppRoutePageClose, useClosePage } from "../../fincke/AppRoutePage";
 import { SidebarPageSlot } from "../../fincke/SidebarPageSlot";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { workspaceAreaProps } from "../../lib/workspaceFocus";
-import { useCloseAppModal } from "../sidebar/mainAppLocation";
 import type { UsageAccessPrompt } from "@456code/client-runtime/state/usage-access";
 import { UsageAccessQuestion } from "./UsageAccessDialog";
-import { ProviderMark, UsageCompactControls, type UsageControlsProps } from "./UsageControls";
+import {
+  ProviderMark,
+  UsageCompactControls,
+  UsageCoverageNotice,
+  type UsageControlsProps,
+} from "./UsageControls";
 import { UsageLimitsSection } from "./UsageLimits";
 import { UsagePriceOverrides } from "./UsagePriceOverrides";
 import { UsageProviderChart } from "./UsageProviderChart";
 import { SpeedPremium, UsageModelDialog } from "./UsageModelDialog";
 import { UsageShareBar } from "./UsageShareBar";
 import { UsageSidebar } from "./UsageSidebar";
+import { UsageStateMessage } from "./UsageStateMessage";
 import {
   breakdownHourLabel,
   costTypeSegments,
@@ -120,6 +132,14 @@ function usageLoading(
     everyProvider: state.everyProvider,
     providers,
   };
+}
+
+/** Everything is hidden by the filters: the same period has usage once they are cleared. */
+function isFilteredOut(
+  environments: readonly EnvironmentUsageStatus[],
+  onClearFilters: (() => void) | null,
+): boolean {
+  return onClearFilters !== null && selectEnvironmentUsage(environments, null).merged.records > 0;
 }
 
 /** Keep dialog selection outside UsagePage so opening/closing rerenders only its host. */
@@ -166,8 +186,9 @@ export function UsagePage() {
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const hour12 = usePrimarySettings((settings) => resolveHour12(settings.timestampFormat));
   const gt = useGT();
+  const m = useMessages();
   const locale = useLocale();
-  const close = useCloseAppModal();
+  const close = useClosePage();
   const now = Date.parse(`${useNowMinute()}:00Z`);
   const [windowSelection, setWindowSelection] = useState(() => ({
     days: preferences.windowDays,
@@ -181,6 +202,9 @@ export function UsagePage() {
   const showingLimits = metric === "limits";
   const [refreshingUsage, setRefreshingUsage] = useState(false);
   const [refreshingLimits, setRefreshingLimits] = useState(false);
+  const [limitsNotRefreshed, setLimitsNotRefreshed] = useState<ReadonlySet<EnvironmentId>>(
+    new Set(),
+  );
   const isRefreshing = refreshingUsage || refreshingLimits;
   const [priceDialog, setPriceDialog] = useState<{ readonly model?: string } | null>(null);
   const [selectedEnvironmentIds, setSelectedEnvironmentIds] =
@@ -194,6 +218,7 @@ export function UsagePage() {
     selectedEnvironments,
     shown,
     isPartial,
+    isUnavailable,
     refresh,
   } = useUsage(window, selectedEnvironmentIds, hiddenProviders);
   const merged = shown?.merged ?? answeredUsage;
@@ -245,20 +270,33 @@ export function UsagePage() {
   const selectMetric = (nextMetric: UsageMetric) => {
     updatePreferences({ metric: nextMetric });
   };
+  const refreshEnvironmentLimits = async (environmentId: EnvironmentId, automatic: boolean) => {
+    const result = await refreshUsageLimits(
+      environmentId,
+      () =>
+        refreshProviders({
+          environmentId,
+          input: { limitsOnly: true, fresh: !automatic },
+        }),
+      automatic,
+    );
+    // an automatic refresh that was not due says nothing about the last one
+    if (result === undefined || isAtomCommandInterrupted(result)) return;
+    setLimitsNotRefreshed((current) => {
+      const failed = result._tag === "Failure";
+      if (current.has(environmentId) === failed) return current;
+      const next = new Set(current);
+      if (failed) next.add(environmentId);
+      else next.delete(environmentId);
+      return next;
+    });
+  };
   const refreshLimits = (automatic = false) =>
     Promise.all(
       Array.from(presentations, ([environmentId, presentation]) => {
         if (selectedEnvironmentIds !== null && !selectedEnvironmentIds.has(environmentId)) return;
         if (presentation.connection.phase === "connected" && presentation.serverConfig !== null) {
-          return refreshUsageLimits(
-            environmentId,
-            () =>
-              refreshProviders({
-                environmentId,
-                input: { limitsOnly: true, fresh: !automatic },
-              }),
-            automatic,
-          );
+          return refreshEnvironmentLimits(environmentId, automatic);
         }
       }),
     );
@@ -350,6 +388,18 @@ export function UsagePage() {
       ? gt`${{ start: formatDateTimeShort(shownWindow.sinceTime, shownWindow.timeZone, hour12, locale) }} to ${{ end: formatDateTimeShort(shownWindow.untilTime, shownWindow.timeZone, hour12, locale) }}`
       : gt`${{ start: formatDayShort(sinceDay, locale, spansYears(sinceDay, shownWindow.untilDay)) }} to ${{ end: formatDayShort(shownWindow.untilDay, locale, spansYears(sinceDay, shownWindow.untilDay)) }}`;
 
+  const hasFilters = hiddenProviders.size > 0 || selectedEnvironmentIds !== null;
+  const clearFilters = hasFilters
+    ? () => {
+        updatePreferences({ hiddenProviders: [] });
+        setSelectedEnvironmentIds(null);
+      }
+    : null;
+  const limitsNotRefreshedLabels = selectedEnvironments
+    .filter(({ environmentId }) => limitsNotRefreshed.has(environmentId))
+    .map(({ label }) => label);
+  const periodOption = WINDOW_OPTIONS.find((option) => option.days === windowDays);
+
   const controls: UsageControlsProps = {
     metric,
     onSelectMetric: selectMetric,
@@ -361,6 +411,7 @@ export function UsagePage() {
     onSelectEnvironments: setSelectedEnvironmentIds,
     hiddenProviders,
     onHideProviders: (next) => updatePreferences({ hiddenProviders: next }),
+    onClearFilters: clearFilters,
     refreshing: refreshingUsage,
     isPartial,
     duplicateSources: merged.duplicateSources,
@@ -368,41 +419,89 @@ export function UsagePage() {
     onOpenModelPrices: () => setPriceDialog({}),
   };
   const limits = (
-    <UsageLimitsSection
-      selectedEnvironmentIds={selectedEnvironmentIds}
-      hiddenProviders={hiddenProviders}
-      now={now}
-    />
-  );
-  const spending =
-    shown === null ? (
-      <UsageSkeleton />
-    ) : !canReadDiagnostics ? (
-      <div className="space-y-2 py-12 text-center text-sm text-muted-foreground">
-        {selectedEnvironments.map((environment) => (
-          <p key={environment.environmentId}>
-            {selectedEnvironments.length > 1
-              ? gt`${{ environment: environment.label }}: ${{ error: environment.error }}`
-              : environment.error}
-          </p>
-        ))}
-      </div>
-    ) : (
-      <UsageOverview
-        merged={merged}
-        shownWindow={shownWindow}
-        hour12={hour12}
-        days={days}
-        hours={hours}
-        showingKept={showingKept}
-        metric={metric === "tokens" ? "tokens" : "cost"}
-        selectedEnvironments={selectedEnvironments}
+    <>
+      {limitsNotRefreshedLabels.length > 0 ? (
+        <div className="pb-6">
+          <Alert variant="warning" size="compact">
+            <AlertTriangleIcon />
+            <AlertTitle>
+              {gt`Could not refresh limits on ${{ environments: limitsNotRefreshedLabels.join(", ") }}. Any limits shown are from the last reading.`}
+            </AlertTitle>
+          </Alert>
+        </div>
+      ) : null}
+      <UsageLimitsSection
+        selectedEnvironmentIds={selectedEnvironmentIds}
         hiddenProviders={hiddenProviders}
-        refreshingUsage={refreshingUsage}
-        showChatGptSharing={showChatGptSharing}
-        onSelectModel={selectUsageModel}
+        now={now}
+        onClearFilters={clearFilters ?? undefined}
+      />
+    </>
+  );
+  const isStillReading =
+    !refreshingUsage &&
+    selectedEnvironments.some((environment) => {
+      const progress = usageEnvironmentProgress(environment);
+      return (
+        progress.phase === "partway" &&
+        progress.providers.some((provider) => !hiddenProviders.has(provider))
+      );
+    });
+  const isEmpty = merged.records === 0 && !showingKept;
+  let spending: ReactNode;
+  if (isUnavailable) {
+    spending = (
+      <UsageStateMessage title={gt`Usage is unavailable`}>
+        <UsageCoverageNotice
+          environments={selectedEnvironments}
+          duplicateSources={[]}
+          contractMismatches={merged.contractMismatches}
+          plain
+        />
+      </UsageStateMessage>
+    );
+  } else if (shown === null || (isEmpty && isStillReading)) {
+    spending = <UsageSkeleton />;
+  } else if (isEmpty && isFilteredOut(environments, clearFilters)) {
+    spending = (
+      <UsageStateMessage
+        title={gt`Your filters hide all usage in this period`}
+        onClearFilters={clearFilters ?? undefined}
       />
     );
+  } else if (isEmpty) {
+    spending = (
+      <NoUsage
+        selectedEnvironments={selectedEnvironments}
+        hiddenProviders={hiddenProviders}
+        isPartial={isPartial}
+      />
+    );
+  } else {
+    spending = (
+      <div className="flex flex-col gap-4">
+        {showingKept && periodOption ? (
+          <p role="status" className="text-sm text-muted-foreground">
+            {gt`Still showing ${{ range: windowLabel }}. Loading ${{ period: m(periodOption.label) }}…`}
+          </p>
+        ) : null}
+        <UsageOverview
+          merged={merged}
+          shownWindow={shownWindow}
+          hour12={hour12}
+          days={days}
+          hours={hours}
+          showingKept={showingKept}
+          metric={metric === "tokens" ? "tokens" : "cost"}
+          selectedEnvironments={selectedEnvironments}
+          hiddenProviders={hiddenProviders}
+          refreshingUsage={refreshingUsage}
+          showChatGptSharing={showChatGptSharing}
+          onSelectModel={selectUsageModel}
+        />
+      </div>
+    );
+  }
 
   return (
     <AppRoutePage label={gt`Usage`}>
@@ -438,7 +537,7 @@ export function UsagePage() {
           <SidebarPageSlot label={gt`Usage`} fallback={<UsageCompactControls {...controls} />}>
             <UsageSidebar
               {...controls}
-              merged={shown === null || showingKept ? null : merged}
+              merged={shown === null || showingKept || isUnavailable ? null : merged}
               periods={derivedPeriods(loadedPeriods, selectedEnvironmentIds, hiddenProviders)}
             />
           </SidebarPageSlot>
@@ -450,33 +549,39 @@ export function UsagePage() {
               </WorkspacePageContainer>
             ) : selectedEnvironments.length === 0 ? (
               <WorkspacePageContainer width="wide">
-                <p className="text-sm text-muted-foreground">
-                  {environments.length === 0
-                    ? showingLimits
-                      ? gt`Connect an environment to see limits.`
-                      : gt`Connect an environment to see usage.`
-                    : showingLimits
-                      ? gt`Select an environment to see limits.`
-                      : gt`Select an environment to see usage.`}
-                </p>
+                <UsageStateMessage
+                  title={
+                    environments.length === 0
+                      ? showingLimits
+                        ? gt`Connect an environment to see limits.`
+                        : gt`Connect an environment to see usage.`
+                      : showingLimits
+                        ? gt`Select an environment to see limits.`
+                        : gt`Select an environment to see usage.`
+                  }
+                  onClearFilters={
+                    environments.length === 0 ? undefined : (clearFilters ?? undefined)
+                  }
+                />
               </WorkspacePageContainer>
             ) : showingLimits ? (
               <WorkspacePageContainer width="wide">{limits}</WorkspacePageContainer>
             ) : (
               <div className="@container/usage">
-                <div className="flex flex-col @5xl/usage:flex-row">
-                  <WorkspacePageContainer width="wide" className="min-w-0 flex-1">
-                    {spending}
-                  </WorkspacePageContainer>
+                {/* limits come first when stacked; beside the amounts they keep the right rail */}
+                <div className="flex flex-col @5xl/usage:flex-row-reverse">
                   <section
                     aria-labelledby="usage-limits-heading"
-                    className="flex shrink-0 flex-col gap-4 border-t border-(--frame-border) px-5 pt-6 pb-12 sm:px-6 @5xl/usage:w-80 @5xl/usage:border-s @5xl/usage:border-t-0"
+                    className="flex shrink-0 flex-col gap-4 border-b border-(--frame-border) px-5 pt-6 pb-8 sm:px-6 @5xl/usage:w-80 @5xl/usage:border-s @5xl/usage:border-b-0 @5xl/usage:pb-12"
                   >
                     <h2 id="usage-limits-heading" className="text-sm font-medium text-foreground">
                       <T context="provider usage limits">Limits</T>
                     </h2>
                     {limits}
                   </section>
+                  <WorkspacePageContainer width="wide" className="min-w-0 flex-1">
+                    {spending}
+                  </WorkspacePageContainer>
                 </div>
               </div>
             )}
@@ -513,6 +618,107 @@ export function UsagePage() {
         />
       ) : null}
     </AppRoutePage>
+  );
+}
+
+/** Nothing was recorded, unless a source says why it could not be read. */
+function NoUsage({
+  selectedEnvironments,
+  hiddenProviders,
+  isPartial,
+}: {
+  /** Another environment has yet to answer, which can take as long as it stays out of reach. */
+  readonly isPartial: boolean;
+  readonly selectedEnvironments: readonly EnvironmentUsageStatus[];
+  readonly hiddenProviders: ReadonlySet<UsageProviderKind>;
+}) {
+  const gt = useGT();
+  const m = useMessages();
+  const sources = selectedEnvironments.flatMap(
+    (environment) =>
+      environment.summary?.sources.filter(
+        (source) => !hiddenProviders.has(source.fingerprint.provider),
+      ) ?? [],
+  );
+  const messages = usageSourceMessages(sources, m);
+  const unread =
+    selectedEnvironments.some(({ error }) => error !== null) ||
+    sources.some(({ status }) => status === "failed" || status === "partial");
+  return (
+    <UsageStateMessage
+      title={
+        isPartial
+          ? gt`No usage in this period so far`
+          : unread
+            ? gt`No usage could be read for this period`
+            : gt`No usage in this period`
+      }
+    >
+      {isPartial ? (
+        <p>
+          <T>Totals are partial while selected environments scan.</T>
+        </p>
+      ) : null}
+      {messages.length === 0 && !unread && !isPartial ? (
+        <p>
+          <T>Nothing was recorded on the selected environments.</T>
+        </p>
+      ) : (
+        <>
+          {messages.map((message) => (
+            <p key={message}>{message}</p>
+          ))}
+          <UsageCoverageNotice
+            environments={selectedEnvironments}
+            duplicateSources={[]}
+            contractMismatches={[]}
+            plain
+          />
+        </>
+      )}
+    </UsageStateMessage>
+  );
+}
+
+/** What the headline cost stands for: an API-price estimate, and how much of the usage it covers. */
+function EstimateNote({ merged }: { readonly merged: MergedUsage }) {
+  const gt = useGT();
+  const locale = useLocale();
+  return (
+    <p className="text-xs text-muted-foreground">
+      {isUsageCostUnknown(merged)
+        ? gt`No price is known for this usage, so its cost cannot be estimated.`
+        : merged.unpricedRecords > 0
+          ? gt`Estimated at API prices, not your actual bill. ${{ share: formatPercent(merged.costQuality.unpricedShare, undefined, locale) }} of records have no price and are left out.`
+          : gt`Estimated at API prices, not your actual bill. Every record has a price.`}
+    </p>
+  );
+}
+
+/** How many of the selected environments the amounts include, when that is not all of them. */
+function EnvironmentCoverageNote({
+  environments,
+  merged,
+}: {
+  readonly environments: readonly EnvironmentUsageStatus[];
+  readonly merged: MergedUsage;
+}) {
+  const gt = useGT();
+  const scanning = environments.filter(
+    ({ summary, error }) => summary === null && error === null,
+  ).length;
+  const included =
+    environments.filter(({ summary }) => summary !== null).length -
+    merged.contractMismatches.length;
+  if (included >= environments.length) return null;
+  return (
+    <p
+      className={cn("text-xs", scanning > 0 ? "text-muted-foreground" : "text-warning-foreground")}
+    >
+      {scanning > 0
+        ? gt`Includes ${{ included }} of ${{ total: environments.length }} selected environments so far.`
+        : gt`Includes ${{ included }} of ${{ total: environments.length }} selected environments. The others could not report.`}
+    </p>
   );
 }
 
@@ -554,7 +760,6 @@ function UsageOverview({
   // Copy the primitive; JSX reads of loading.partial would merge all derivations into one compiler cache
   // scope.
   const loadingPartial = loading.partial === true;
-  const unpricedShare = formatPercent(merged.costQuality.unpricedShare, undefined, locale);
   const loadingProviders = new Set(
     PROVIDER_ORDER.filter((provider) => loading.everyProvider || loading.providers.has(provider)),
   );
@@ -628,40 +833,19 @@ function UsageOverview({
                   : formatUsd(merged.costUsd, locale)
                 : formatTokens(merged.totalTokens, locale)}
             </p>
-            <p className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-              <span>
-                <span className={figureClass(loadingPartial)}>
-                  {gt`${plural(
-                    { count: merged.sessions },
-                    {
-                      one: part`${{ formatted: formatCount(merged.sessions, locale) }} session`,
-                      other: part`${{ formatted: formatCount(merged.sessions, locale) }} sessions`,
-                    },
-                  )}`}
-                </span>
-                {metric === "cost" && !allUsageUnpriced && ` · ${gt`API estimate`}`}
-                {metric === "cost" &&
-                  !allUsageUnpriced &&
-                  merged.unpricedRecords > 0 &&
-                  ` · ${gt`${{ share: unpricedShare }} unpriced`}`}
-              </span>
-              {metric === "cost" && !allUsageUnpriced && merged.costQuality.unpricedShare > 0 && (
-                <Popover>
-                  <PopoverTrigger
-                    openOnHover
-                    render={<InlineButton tone="muted" />}
-                    aria-label={gt`Unpriced usage details`}
-                  >
-                    <InfoIcon className="size-3" aria-hidden />
-                  </PopoverTrigger>
-                  <PopoverPopup side="top" tooltipStyle>
-                    <T>
-                      API estimate excludes <Var>{unpricedShare}</Var> unpriced records.
-                    </T>
-                  </PopoverPopup>
-                </Popover>
-              )}
+            <p className={cn("text-xs text-muted-foreground", figureClass(loadingPartial))}>
+              {gt`${plural(
+                { count: merged.sessions },
+                {
+                  one: part`${{ formatted: formatCount(merged.sessions, locale) }} session`,
+                  other: part`${{ formatted: formatCount(merged.sessions, locale) }} sessions`,
+                },
+              )}`}
             </p>
+            {metric === "cost" ? <EstimateNote merged={merged} /> : null}
+            {showingKept ? null : (
+              <EnvironmentCoverageNote environments={selectedEnvironments} merged={merged} />
+            )}
           </div>
 
           {showChatGptSharing ? (

@@ -1,6 +1,6 @@
 // apps/mobile/src/fincke/ComposerWorkControls.tsx
 // the composer's Fan-out & Depth buttons, which say as much as the toolbar has room for
-import { depthLabel, testingLabel } from "@456code/client-runtime/fan-out";
+import { depthLabel, testingLabel, timingLabel } from "@456code/client-runtime/fan-out";
 import { DEFAULT_DEPTH_POLICY } from "@456code/contracts/fanOut";
 import * as Equal from "effect/Equal";
 import { useGT, useMessages } from "gt-react-native";
@@ -24,7 +24,8 @@ interface WorkControl {
   readonly name: string;
   /** What the button says while its choice is active. */
   readonly active: string | null;
-  readonly pending: boolean;
+  /** Tests are still owed, or wait for a push. */
+  readonly clock: boolean;
 }
 
 export function ComposerWorkControls(props: {
@@ -51,6 +52,28 @@ export function ComposerWorkControls(props: {
   const pending =
     job != null &&
     (job.status === "requested" || job.status === "checking" || job.policy.testing !== "none");
+  const timing = policy.testing === "none" ? null : timingLabel(policy.timing, m);
+  const testing = gt`Testing: ${{ level: testingLabel(policy.testing, m) }}`;
+  // when the tests run matters most once some are owed or the user moved them
+  const depthValue =
+    timing !== null && (pending || policy.timing !== DEFAULT_DEPTH_POLICY.timing)
+      ? timing
+      : policy.testing !== DEFAULT_DEPTH_POLICY.testing
+        ? testing
+        : level;
+  const testStatus = (() => {
+    if (!pending) return null;
+    switch (job.status) {
+      case "checking":
+        return gt`Tests running`;
+      case "requested":
+        return gt`Tests requested`;
+      case "failed":
+        return gt`The last tests failed`;
+      default:
+        return gt`Tests pending across waves`;
+    }
+  })();
   const depthActive =
     pending || selection.outsideJob === true || !Equal.equals(policy, DEFAULT_DEPTH_POLICY);
 
@@ -58,13 +81,13 @@ export function ComposerWorkControls(props: {
     icon: "fan-out",
     name: gt`Fan-out`,
     active: fanOut.level === null ? null : gt`Fan-out · ${{ level: fanOut.level }}`,
-    pending: false,
+    clock: false,
   };
   const depthControl: WorkControl = {
     icon: "depth",
     name: gt({ context: "noun, how much an agent reads and tests" })`Depth`,
-    active: depthActive ? gt`Depth · ${{ level }}` : null,
-    pending,
+    active: depthActive ? gt`Depth · ${{ level: depthValue }}` : null,
+    clock: pending || (timing !== null && policy.timing === "before-push"),
   };
   const detail =
     DETAILS.find((candidate) => {
@@ -79,11 +102,7 @@ export function ComposerWorkControls(props: {
         accessibilityLabel={
           fanOut.level === null ? gt`Fan-out, off` : gt`Fan-out, ${{ level: fanOut.level }}`
         }
-        accessibilityHint={
-          fanOut.level === null
-            ? gt`Turns fan-out on for this message and opens its lineup`
-            : gt`Opens the fan-out lineup`
-        }
+        accessibilityHint={gt`Opens the fan-out lineup`}
         accessibilityState={{ disabled: fanOut.disabled, selected: fanOut.level !== null }}
         disabled={fanOut.disabled}
         onPress={fanOut.onPress}
@@ -93,11 +112,7 @@ export function ComposerWorkControls(props: {
       </Pressable>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={[
-          gt`Depth, ${{ level }}`,
-          gt`Testing: ${{ level: testingLabel(policy.testing, m) }}`,
-          pending ? gt`Tests pending` : null,
-        ]
+        accessibilityLabel={[gt`Depth, ${{ level }}`, testing, timing, testStatus]
           .filter(Boolean)
           .join(". ")}
         accessibilityHint={gt`Opens investigation and testing choices`}
@@ -145,7 +160,7 @@ function ControlFace({
   readonly size: "regular" | "large";
 }) {
   const { themeVariables } = useAppearancePreferences();
-  const { icon, active, pending } = control;
+  const { icon, active, clock } = control;
   const accent =
     active === null
       ? undefined
@@ -177,7 +192,7 @@ function ControlFace({
             {detail === "values" ? (active ?? control.name) : control.name}
           </Text>
         )}
-        {pending ? (
+        {clock ? (
           <View className={iconsOnly ? "absolute -right-1 -top-0.5" : undefined}>
             <SymbolView name="clock" size={12} tintColor={color} type="monochrome" />
           </View>

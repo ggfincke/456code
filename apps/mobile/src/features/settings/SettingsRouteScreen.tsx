@@ -16,6 +16,7 @@ import {
   useWorkspaceTabsSelector,
 } from "../layout/workspace/WorkspaceTabsContext";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
+import { AppText as Text } from "../../components/ui/AppText";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { useNavigationState } from "@react-navigation/native";
 import { use, type ComponentProps } from "react";
@@ -32,6 +33,7 @@ import { SettingsSection, SettingsSidebarContext } from "./components/SettingsSe
 import { SettingsScreen } from "./components/SettingsScreen";
 import type { SettingsPageTarget } from "./components/settings-page-targets";
 import { useSettingsEnvironmentMenu } from "./components/SettingsEnvironmentFilterHeader";
+import { useSettingsScopeSubtitle } from "./components/settings-scope";
 import { useSettingsEnvironmentFilter } from "./settings-environment-filter";
 import {
   ACTIVITY_VIEW_SEARCH_TERMS,
@@ -52,7 +54,7 @@ export function WorkspaceSettingsList() {
   return (
     <SettingsSidebarContext value={list.sidebar ? { selected: list.selected } : null}>
       <View className="flex-1 bg-screen">
-        <SettingsRouteContent />
+        <SettingsRouteContent showScope />
       </View>
     </SettingsSidebarContext>
   );
@@ -80,11 +82,13 @@ export function SettingsListScreen(props: {
   const workspace = useWorkspaceTabControls();
   const settingsQuery = useWorkspaceTabsSelector((state) => state.tabs.settings.query);
   const environmentMenu = useSettingsEnvironmentMenu();
+  const scope = useSettingsScopeSubtitle();
   return (
     <SettingsSidebarContext value={props.sidebar ? { selected: props.selected } : null}>
       <View className="flex-1 bg-screen">
         <SettingsScreen
           title={gt`Settings`}
+          subtitle={scope}
           workspaceRoot={props.sidebar}
           menus={[environmentMenu]}
           search={
@@ -112,11 +116,12 @@ interface SettingsListSection {
   readonly rows: readonly SettingsListRow[];
 }
 
-function SettingsRouteContent() {
+function SettingsRouteContent(props: { readonly showScope?: boolean }) {
   const gt = useGT();
   const { savedConnectionsById } = useSavedRemoteConnections();
   return (
     <SettingsList
+      showScope={props.showScope === true}
       connections={[
         environmentsRow(gt`Environments`, Object.keys(savedConnectionsById).length),
         accessRow(gt`Sharing & access`, Object.keys(savedConnectionsById).length),
@@ -146,7 +151,11 @@ function accessRow(label: string, environmentCount: number): SettingsListRow {
   };
 }
 
-function SettingsList(props: { readonly connections: readonly SettingsListRow[] }) {
+function SettingsList(props: {
+  readonly connections: readonly SettingsListRow[];
+  /** Names the scope above the rows, where no bar of ours can. */
+  readonly showScope: boolean;
+}) {
   const gt = useGT();
   const m = useMessages();
   // UIKit's scroll-edge material takes the scroll view's own color; like the chat list, match
@@ -159,8 +168,12 @@ function SettingsList(props: { readonly connections: readonly SettingsListRow[] 
   const workspace = useWorkspaceTabControls();
   const query = useWorkspaceTabsSelector((state) => state.tabs.settings.query) ?? "";
   const overflowRows = useOverflowRows();
+  const scope = useSettingsScopeSubtitle();
   const indexSections = useSettingsIndexSections(props.connections);
-  const sections = filterSettingsSections([{ rows: overflowRows }, ...indexSections], query, m);
+  const allSections = [{ rows: overflowRows }, ...indexSections];
+  const matches = filterSettingsSections(allSections, query, m);
+  // A search that finds nothing keeps every page within reach.
+  const sections = matches.length > 0 ? matches : filterSettingsSections(allSections, "", m);
 
   return (
     <View collapsable={false} className="flex-1">
@@ -179,21 +192,25 @@ function SettingsList(props: { readonly connections: readonly SettingsListRow[] 
               : Math.max(Math.max(insets.bottom, 18) + 18, workspace?.bottomClearance ?? 0),
         }}
       >
-        {sections.length ? (
-          sections.map((section, index) => (
-            <SettingsSection key={section.title ?? `untitled-${index}`} title={section.title}>
-              {section.rows.map(({ id, ...row }) => (
-                <SettingsRow key={id} {...row} />
-              ))}
-            </SettingsSection>
-          ))
-        ) : (
+        {props.showScope ? (
+          <Text textRole="footnote" className="px-2 text-foreground-muted">
+            {gt`Showing: ${{ scope }}`}
+          </Text>
+        ) : null}
+        {matches.length > 0 ? null : (
           <EmptyState
             variant="plain"
             title={gt`No results`}
-            detail={gt`No settings match “${{ query: query.trim() }}”.`}
+            detail={gt`No settings match “${{ query: query.trim() }}”. All settings are below.`}
           />
         )}
+        {sections.map((section, index) => (
+          <SettingsSection key={section.title ?? `untitled-${index}`} title={section.title}>
+            {section.rows.map(({ id, ...row }) => (
+              <SettingsRow key={id} {...row} />
+            ))}
+          </SettingsSection>
+        ))}
       </ScrollView>
     </View>
   );
@@ -241,6 +258,7 @@ function useSettingsIndexSections(connections: readonly SettingsListRow[]): Sett
         ...connections,
         serverPage("SettingsTools", "wrench.and.screwdriver", gt`Tools`),
         serverPage("SettingsEnvironmentMaintenance", "arrow.clockwise", gt`Maintenance`),
+        page("SettingsDiagnostics", "stethoscope", gt`Diagnostics`),
       ],
     },
     {

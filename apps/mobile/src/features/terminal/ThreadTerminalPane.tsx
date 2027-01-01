@@ -2,8 +2,9 @@
 // the thread's terminals as a tab of the inspector
 import type { EnvironmentId, ThreadId } from "@456code/contracts/baseSchemas";
 import { AuthTerminalOperateScope, AuthTerminalReadScope } from "@456code/contracts/auth";
+import { useNavigation } from "@react-navigation/native";
 import { useGT } from "gt-react-native";
-import { use, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { View } from "react-native";
 
 import { AppBar } from "../../components/ui/AppBar";
@@ -16,8 +17,12 @@ import { readEnvironmentScope } from "../../state/session";
 import { useKnownTerminalSessions } from "../../state/use-terminal-session";
 import { useSelectedThreadWorktreePath } from "../../state/use-thread-detail";
 import { useThreadSelection } from "../../state/use-thread-selection";
-import { useWorkspacePaneState } from "../layout/AdaptiveWorkspaceLayout";
-import { InspectorSheetContext } from "../layout/workspace-inspector-sheet";
+import { useNativeToolsInspector } from "../layout/native-tools-inspector";
+import {
+  rememberNativeToolSelection,
+  useNativeToolSelection,
+  type NativeToolTarget,
+} from "../layout/native-tools-selection";
 import {
   buildTerminalMenuSessions,
   nextOpenTerminalId,
@@ -47,10 +52,9 @@ export function ThreadTerminalPane(props: ThreadTerminalPaneProps): ReactNode {
 function ThreadTerminals(props: ThreadTerminalPaneProps) {
   const { environmentId, threadId } = props;
   const gt = useGT();
-  const { panes } = useWorkspacePaneState();
-  const closeInspectorSheet = use(InspectorSheetContext);
-  // the column keeps its panes mounted while it is hidden
-  const active = props.active && (panes.auxiliaryPaneVisible || closeInspectorSheet !== null);
+  const navigation = useNavigation();
+  const inspector = useNativeToolsInspector();
+  const active = props.active && inspector.open;
   const { selectedThread, selectedThreadProject, selectedEnvironmentConnection } =
     useThreadSelection();
   const threadDetailWorktreePath = useSelectedThreadWorktreePath();
@@ -62,13 +66,31 @@ function ThreadTerminals(props: ThreadTerminalPaneProps) {
     access,
   });
   const knownSessions = useKnownTerminalSessions({ environmentId, threadId });
-  const [chosen, setChosen] = useState(NOTHING_CHOSEN);
-  const { selection, shownId } = resolveTerminalPaneSelection(chosen, {
+  const remembered = useNativeToolSelection({ tool: "terminal", environmentId, threadId });
+  const [followed, setFollowed] = useState(remembered);
+  const [chosen, setChosen] = useState<TerminalPaneSelection>(() => ({
+    ...NOTHING_CHOSEN,
+    terminalId: remembered,
+  }));
+  // the full screen, or the pane on the other side of a fold, moved to another terminal
+  const moved = remembered !== followed && remembered !== null && remembered !== chosen.terminalId;
+  if (remembered !== followed) setFollowed(remembered);
+  const wanted = moved ? { ...NOTHING_CHOSEN, terminalId: remembered } : chosen;
+  const { selection: resolved, shownId } = resolveTerminalPaneSelection(wanted, {
     sessions: knownSessions.sessions,
     canOperate: access.canOperate,
     attached: active && isEnvironmentReady,
   });
+  // Out of sight it only drops a start request: the list can lag behind a terminal that the full
+  // screen just opened, and settling on another one here would lose it.
+  const selection = active ? resolved : wanted.started ? { ...wanted, started: false } : wanted;
   if (selection !== chosen) setChosen(selection);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- hands the terminal on screen to the pane or route that shows it next
+  useEffect(() => {
+    if (!active || shownId === null) return;
+    const target: NativeToolTarget = { tool: "terminal", environmentId, threadId };
+    rememberNativeToolSelection(target, shownId);
+  }, [active, environmentId, shownId, threadId]);
 
   const startTerminal = (terminalId: string) =>
     setChosen({ terminalId, started: true, endedId: null });
@@ -95,7 +117,7 @@ function ThreadTerminals(props: ThreadTerminalPaneProps) {
         <ThreadTerminal
           key={`${shownId}:${selection.started ? "started" : "existing"}`}
           presentation="inspector"
-          besideChat={closeInspectorSheet === null}
+          besideChat={inspector.placement === "column"}
           active={active}
           opensShell={selection.started}
           thread={selectedThread}
@@ -112,8 +134,18 @@ function ThreadTerminals(props: ThreadTerminalPaneProps) {
             setChosen((current) => ({ ...current, terminalId, started: false }))
           }
           onOpenNewTerminal={startTerminal}
+          onMaximize={() =>
+            inspector.leave(() =>
+              navigation.navigate("ThreadTerminal", {
+                environmentId: String(environmentId),
+                threadId: String(threadId),
+                terminalId: shownId,
+                attachOnly: true,
+              }),
+            )
+          }
           // the draft is behind the sheet; a column leaves it in view
-          onOutputAttached={() => closeInspectorSheet?.()}
+          onOutputAttached={() => inspector.leave(() => {})}
         />
       </SheetPane>
     );

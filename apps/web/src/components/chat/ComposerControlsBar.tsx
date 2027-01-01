@@ -353,6 +353,7 @@ export function ComposerControlsBar(props: {
         <EffortPicker
           {...traitsInput}
           isComposerOwned
+          showLabel={props.effortDisplay === "label"}
           popupAlign={composerControlsCollapsed ? "start" : "end"}
           // fincke: a new thread's headline sits right above the composer, so open downward there
           popupSide={routeKind === "draft" ? "bottom" : "top"}

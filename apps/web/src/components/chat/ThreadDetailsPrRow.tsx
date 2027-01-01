@@ -1,4 +1,17 @@
 import { resolvePullRequestDetailChecks } from "@456code/client-runtime/pull-request-checks";
+import { scopeThreadRef } from "@456code/client-runtime/environment";
+import {
+  AuthOrchestrationOperateScope,
+  AuthSourceControlWriteScope,
+} from "@456code/contracts/auth";
+import { useNavigate } from "@tanstack/react-router";
+import { useEnvironmentLabel } from "~/state/environments";
+import { useEnvironmentScope } from "~/state/session";
+import { buildThreadRouteParams } from "~/threadRoutes";
+import { PullRequestHandoffDialog } from "../pullRequest/PullRequestHandoffDialog";
+import type { PullRequestHandoffDestination } from "../pullRequest/pullRequestHandoffPreview.logic";
+import { usePullRequestHandoffPreview } from "../pullRequest/usePullRequestHandoffPreview";
+import { useLinkedPullRequestThreads } from "./useLinkedPullRequestThreads";
 import { sourceControlClients } from "@456code/client-runtime/source-control-clients";
 import { changeRequestTermKind } from "../pullRequest/changeRequestTerm";
 import { T, useGT, useMessages, Var, select, plural, part as gtPart } from "gt-react";
@@ -57,7 +70,6 @@ import {
   usePullRequestDefaultMergeMethodResolver,
   usePullRequestHandoffs,
   writeHandoffToComposer,
-  type PullRequestThreadTask,
 } from "../pullRequest/usePullRequestActions";
 import {
   ChangeRequestStatusIcon,
@@ -112,7 +124,7 @@ export function ThreadDetailsPrRow({
   onOpen: (event: ReactMouseEvent<HTMLElement>) => void;
   onActed?: () => void;
   onStopWatching?: (() => void) | undefined;
-  /** Fix and Resolve write here instead of checking the pull request out in a new thread. */
+  /** Offer this composer alongside the linked threads and checkout choices. */
   composerTarget?: ComposerThreadTarget | undefined;
 }) {
   const gt = useGT();
@@ -201,6 +213,28 @@ export function ThreadDetailsPrRow({
     rowAction === "merge" && detail?.unresolvedThreadsBlockMerge
       ? gt`Resolve all threads before merging`
       : null;
+  const navigate = useNavigate();
+  const machine = useEnvironmentLabel(environmentId);
+  const canOperateThread = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
+  const canWrite = useEnvironmentScope(environmentId, AuthSourceControlWriteScope);
+  const canPrepareWorktree = canOperateThread && canWrite;
+  const canHandOff = rowAction === "resolve" || rowAction === "fix";
+  const linked = useLinkedPullRequestThreads(
+    environmentId,
+    reference,
+    canHandOff ? (detail?.url ?? "") : "",
+  );
+  const preview = usePullRequestHandoffPreview({
+    scopeKey: refreshKey,
+    environmentId,
+    actingEnvironmentId: environmentId,
+    subject: detail,
+    composerTarget: canOperateThread ? (composerTarget ?? null) : null,
+    linked,
+    checkoutRoot: detail?.workspaceRoot ?? null,
+    canPrepareWorktree,
+    canOperateThread,
+  });
   if (confirmingMerge && (rowAction !== "merge" || mergeBlockedReason !== null)) {
     setConfirmingMerge(false);
   }
@@ -216,51 +250,52 @@ export function ThreadDetailsPrRow({
   const mergeMethodKey =
     selectedMergeMethod === "fast-forward" ? "fastForward" : selectedMergeMethod;
 
-  const handOff = (kind: "conflicts" | "findings", task: PullRequestThreadTask) => {
-    if (composerTarget === undefined) {
-      void startHandoff(kind, task);
+  const confirmHandoff = async (destination: PullRequestHandoffDestination) => {
+    if (!detail || handoff !== null || !preview.canStart) return;
+    const request = await preview.confirm(destination);
+    if (!request || (request.kind !== "conflicts" && request.kind !== "findings")) return;
+    const linkedTarget =
+      destination.kind === "thread" ? scopeThreadRef(environmentId, destination.thread.id) : null;
+    const target = destination.kind === "beside" ? composerTarget : linkedTarget;
+    const context = {
+      number: detail.number,
+      url: detail.url,
+      headBranch: detail.headBranch,
+      baseBranch: detail.baseBranch,
+      inThisThread: target != null,
+    };
+    const task =
+      request.kind === "conflicts"
+        ? { prompt: buildResolveConflictsPrompt(context) }
+        : buildFixFindingsHandoff({
+            ...context,
+            title: detail.title,
+            state: detail.state,
+            isDraft: detail.isDraft,
+            reviewThreads: [],
+            comments: [],
+            checks: detail.checks,
+            commentsTruncated: false,
+          });
+    if (destination.kind === "new") {
+      if (canPrepareWorktree && destination.mode !== "none") {
+        void startHandoff(request.kind, task, destination.mode);
+      }
       return;
     }
-    writeHandoffToComposer(composerTarget, task);
+    if (!target || !canOperateThread) return;
+    writeHandoffToComposer(target, task);
+    if (linkedTarget) {
+      void navigate({
+        to: "/$environmentId/$threadId",
+        params: buildThreadRouteParams(linkedTarget),
+      });
+    }
     toastManager.add({
       type: "success",
       title: gt`Added to the composer`,
       description: gt`The task is in the composer. Read it over, then send.`,
     });
-  };
-
-  const startResolveConflicts = () => {
-    if (detail === null) return;
-    handOff("conflicts", {
-      prompt: buildResolveConflictsPrompt({
-        number: detail.number,
-        url: detail.url,
-        headBranch: detail.headBranch,
-        baseBranch: detail.baseBranch,
-        inThisThread: composerTarget !== undefined,
-      }),
-    });
-  };
-
-  const startFixChecks = () => {
-    if (detail === null) return;
-    handOff(
-      "findings",
-      buildFixFindingsHandoff({
-        number: detail.number,
-        title: detail.title,
-        url: detail.url,
-        headBranch: detail.headBranch,
-        baseBranch: detail.baseBranch,
-        state: detail.state,
-        isDraft: detail.isDraft,
-        reviewThreads: [],
-        comments: [],
-        checks: detail.checks,
-        commentsTruncated: false,
-        inThisThread: composerTarget !== undefined,
-      }),
-    );
   };
 
   const statePresentation =
@@ -446,11 +481,8 @@ export function ThreadDetailsPrRow({
           pending: handoff === "conflicts",
           destructive: true,
           suffix: newThreadSuffix,
-          tooltip:
-            composerTarget === undefined
-              ? gt`Check the branch out and resolve the conflicts in a new thread`
-              : gt`Resolve the conflicts in this thread`,
-          onClick: startResolveConflicts,
+          tooltip: gt`Choose where to resolve conflicts`,
+          onClick: () => preview.open({ kind: "conflicts" }),
         }
       : rowAction === "ready"
         ? {
@@ -481,11 +513,8 @@ export function ThreadDetailsPrRow({
                 ) : (
                   newThreadSuffix
                 ),
-              tooltip:
-                composerTarget === undefined
-                  ? gt`Fix the failing checks in a new thread`
-                  : gt`Fix the failing checks in this thread`,
-              onClick: startFixChecks,
+              tooltip: gt`Choose where to fix the failing checks`,
+              onClick: () => preview.open({ kind: "findings", checksOnly: true }),
             }
           : rowAction === "merge"
             ? {
@@ -622,7 +651,9 @@ export function ThreadDetailsPrRow({
                     size="sm"
                     part="meta"
                     tone={trailingAction.destructive ? "destructive" : "primary"}
-                    disabled={actionPending || handoff !== null}
+                    disabled={
+                      actionPending || handoff !== null || (canHandOff && !preview.canStart)
+                    }
                     aria-disabled={mergeBlockedReason !== null || undefined}
                     aria-description={mergeBlockedReason ?? undefined}
                     onClick={mergeBlockedReason === null ? trailingAction.onClick : undefined}
@@ -645,6 +676,17 @@ export function ThreadDetailsPrRow({
       ) : (
         openRow(label, "row")
       )}
+      {detail && preview.preview ? (
+        <PullRequestHandoffDialog
+          environmentId={environmentId}
+          subject={detail}
+          preview={preview.preview}
+          machine={machine}
+          onSelect={preview.select}
+          onConfirm={(destination) => void confirmHandoff(destination)}
+          onCancel={preview.cancel}
+        />
+      ) : null}
       {rowAction === "merge" ? (
         <AlertDialog open={confirmingMerge} onOpenChange={(open) => setConfirmingMerge(open)}>
           <AlertDialogPopup>

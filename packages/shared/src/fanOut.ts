@@ -153,26 +153,101 @@ export const withFanOutModelSet = (lineup: FanOutLineup, set: FanOutModelSet): F
   finalReview: { ...lineup.finalReview, models: set.finalReview },
 });
 
-/** Whether a provider offers this model here; says nothing about usage. */
-export function offersFanOutModel(selection: ModelSelection, source: FanOutModelSource): boolean {
-  const provider = source.providers.find((entry) => entry.instanceId === selection.instanceId);
-  return (
-    provider !== undefined &&
-    provider.enabled &&
-    provider.installed &&
-    provider.auth.status !== "unauthenticated" &&
-    isProviderAvailable(provider) &&
-    provider.models.some(
-      (model) =>
-        model.slug === selection.model || model.aliases?.includes(selection.model) === true,
-    ) &&
-    (source.settings === undefined ||
-      resolveProjectProviderInstanceEnabled(
-        source.settings,
-        source.projectId ?? null,
-        selection.instanceId,
-      ))
+/** Why a model cannot run here right now. */
+export type FanOutModelBlock =
+  | { readonly kind: "providers_unknown" }
+  | { readonly kind: "provider_missing" }
+  /** `project` is set when only this project turned the provider off. */
+  | { readonly kind: "provider_off"; readonly project: boolean }
+  | { readonly kind: "provider_unavailable" }
+  | { readonly kind: "not_installed" }
+  | { readonly kind: "signed_out" }
+  | { readonly kind: "update_required"; readonly minVersion: string }
+  | { readonly kind: "model_missing" }
+  /** `resetsAt` is epoch ms, or null when the provider gives no time. */
+  | { readonly kind: "out_of_usage"; readonly resetsAt: number | null };
+
+const providerFor = (selection: ModelSelection, providers: readonly ServerProvider[]) =>
+  providers.find((entry) => entry.instanceId === selection.instanceId);
+
+function offerBlock(
+  selection: ModelSelection,
+  { providers, settings, projectId = null }: FanOutModelSource,
+): FanOutModelBlock | null {
+  const provider = providerFor(selection, providers);
+  if (provider === undefined) {
+    return { kind: providers.length === 0 ? "providers_unknown" : "provider_missing" };
+  }
+  const enabledFor = (project: ProjectId | null) =>
+    settings === undefined ||
+    resolveProjectProviderInstanceEnabled(settings, project, selection.instanceId);
+  if (!isProviderAvailable(provider)) return { kind: "provider_unavailable" };
+  if (!enabledFor(projectId)) return { kind: "provider_off", project: enabledFor(null) };
+  if (!provider.enabled) return { kind: "provider_off", project: false };
+  if (!provider.installed) return { kind: "not_installed" };
+  if (provider.auth.status === "unauthenticated") return { kind: "signed_out" };
+  const offered = provider.models.some(
+    (model) => model.slug === selection.model || model.aliases?.includes(selection.model) === true,
   );
+  if (offered) return null;
+  const gated = provider.updateRequiredModels?.find((model) => model.slug === selection.model);
+  return gated === undefined
+    ? { kind: "model_missing" }
+    : { kind: "update_required", minVersion: gated.minVersion };
+}
+
+/** Whether a provider offers this model here; says nothing about usage. */
+export const offersFanOutModel = (selection: ModelSelection, source: FanOutModelSource): boolean =>
+  offerBlock(selection, source) === null;
+
+/**
+ * When every limit on this model has reset, or null when one of them gives no time. Each pass
+ * looks again from the reset it found, since a longer window can outlast a shorter one.
+ */
+function usageBackAt(
+  provider: ServerProvider | undefined,
+  model: string,
+  now: number,
+): number | null {
+  let at = now;
+  for (;;) {
+    const window = exhaustedUsageWindow(provider, at, model);
+    if (window === undefined) return at;
+    const resetsAt = Date.parse(window.resetsAt ?? "");
+    if (!Number.isFinite(resetsAt)) return null;
+    at = resetsAt;
+  }
+}
+
+/** Why `nextFanOutModel` would skip this model, or null when it would take it. */
+export function fanOutModelBlock(
+  selection: ModelSelection,
+  source: FanOutModelSource,
+): FanOutModelBlock | null {
+  const block = offerBlock(selection, source);
+  if (block !== null) return block;
+  const provider = providerFor(selection, source.providers);
+  return exhaustedUsageWindow(provider, source.now, selection.model) === undefined
+    ? null
+    : { kind: "out_of_usage", resetsAt: usageBackAt(provider, selection.model, source.now) };
+}
+
+/**
+ * The times (epoch ms) a lineup's models get usage back, some maybe past. They need no clock, so
+ * a client can wait for the next one and only then read `now` again.
+ */
+export function fanOutResetDeadlines(
+  {
+    workers,
+    crossCheck,
+    finalReview,
+  }: Pick<FanOutLineup, "workers" | "crossCheck" | "finalReview">,
+  providers: readonly ServerProvider[],
+): readonly number[] {
+  const times = [...workers, ...crossCheck.models, ...finalReview.models].map((selection) =>
+    usageBackAt(providerFor(selection, providers), selection.model, 0),
+  );
+  return [...new Set(times)].flatMap((at) => (at === null || at === 0 ? [] : [at]));
 }
 
 /**

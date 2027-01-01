@@ -4,6 +4,7 @@ import { msg, useMessages } from "gt-react";
 import {
   AlarmClockIcon,
   CheckIcon,
+  CircleStopIcon,
   ClipboardListIcon,
   GaugeIcon,
   UnplugIcon,
@@ -30,7 +31,8 @@ export type SidebarStatusKind =
   | "limited"
   | "woke"
   | "plan"
-  | "connection";
+  | "connection"
+  | "interrupted";
 
 // spoken & tooltip names of the icons that wait on the user
 export const SIDEBAR_WAIT_LABELS = {
@@ -109,6 +111,9 @@ function StatusGlyph({ kind }: { kind: SidebarStatusKind }) {
       return <AlarmClockIcon aria-hidden className="size-3.5" />;
     case "done":
       return <CheckIcon aria-hidden className="size-3.5" />;
+    // a stop is neither a result nor rest, so it gets its own shape in the muted color
+    case "interrupted":
+      return <CircleStopIcon aria-hidden className="size-3.5" />;
     case "plan":
       return <ClipboardListIcon aria-hidden className="size-3.5" />;
     case "idle":

@@ -102,6 +102,10 @@ vi.mock(import("~/state/presentation"), async (original) => {
     },
   };
 });
+vi.mock(import("~/state/environments"), async (original) => ({
+  ...(await original()),
+  useEnvironmentConnected: () => true,
+}));
 vi.mock(import("~/state/query"), async (original) => ({
   ...(await original()),
   useEnvironmentQuery: (() => ({

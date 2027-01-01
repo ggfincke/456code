@@ -14,6 +14,8 @@ import { createJSONStorage, persist } from "zustand/middleware";
 import { withNewFilesFolded } from "./lib/diffCollapse";
 import { resolveStorage } from "./lib/storage";
 
+export const DIFF_FILE_TREE_STORAGE_KEY = "t3code.diffFileTreeOpen";
+
 export interface ToolCallDiffTarget {
   readonly threadId: ThreadId;
   readonly itemId: TurnItemId;

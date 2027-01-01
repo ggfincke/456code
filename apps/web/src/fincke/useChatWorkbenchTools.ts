@@ -17,6 +17,7 @@ interface ChatWorkbenchTools {
   readonly shown: RightPanelSurface | null;
   readonly hasProject: boolean;
   readonly canOperateTerminal: boolean;
+  readonly terminalOpen: boolean;
   readonly browserAvailable: boolean;
   readonly openMap: (() => void) | undefined;
   readonly openFiles: () => void;
@@ -60,12 +61,14 @@ export function useChatWorkbenchTools(chat: ChatWorkbenchTools): void {
   const needsProject = chat.hasProject ? null : gt`Available when a project is open.`;
   const tools: readonly WorkbenchTool[] = [
     panelTool("files", ["files", "file"], needsProject, chat.openFiles),
-    panelTool(
-      "terminal",
-      ["terminal"],
-      needsProject ?? (chat.canOperateTerminal ? null : gt`You can't use terminals on this host.`),
-      chat.openTerminal,
-    ),
+    {
+      id: "terminal",
+      active: chat.terminalOpen,
+      disabledReason:
+        needsProject ??
+        (chat.canOperateTerminal ? null : gt`You can't use terminals on this host.`),
+      run: chat.openTerminal,
+    },
     {
       id: "browser",
       active: shown?.kind === "preview",

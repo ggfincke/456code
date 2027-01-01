@@ -818,7 +818,7 @@ export function EnvironmentProviderSettings({
         <SettingsRow
           {...searchableSetting("provider-auto-update")}
           settingKeys={["autoUpdateProviders"]}
-          description={gt`Install newer provider CLIs when no agent is working. Needs provider update checks; pinned or manually installed CLIs are left alone.`}
+          description={gt`Install newer provider CLIs when no agent is working. Needs provider update checks; pinned or manually installed CLIs are left alone. ACP Registry agents update on their own, whether this is on or off.`}
           control={
             <Switch
               checked={settings.autoUpdateProviders}
@@ -1131,8 +1131,10 @@ function ProviderInstanceEntry({
   return (
     <ProviderInstanceDetail
       environmentId={environmentId}
+      environmentLabel={environmentLabel}
       instanceId={instanceId}
       instance={instance}
+      saved={saves.reply ? saves.reply.instance !== undefined : explicitInstance !== undefined}
       driverOption={driverOption}
       provider={liveProvider}
       readOnly={readOnly}

@@ -1,5 +1,6 @@
 // apps/web/src/fincke/DetailsLimits.tsx
 // shows limits across connected hosts with the thread's account first
+import { resolveProviderInstanceDisplayName } from "@456code/client-runtime/state/provider-instance-display";
 import type { EnvironmentId } from "@456code/contracts/baseSchemas";
 import type { ProviderInstanceId } from "@456code/contracts/providerInstance";
 import type { LimitPresentations } from "@456code/shared/usageLimits";
@@ -21,17 +22,10 @@ import {
 } from "../components/chat/ThreadDetailsUsage";
 import { providerClients } from "../components/settings/providerDriverMeta";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../components/ui/collapsible";
-import { AccountChip, accountInitials } from "../components/usage/UsageLimitsPooled";
 import { useNowMinute } from "../hooks/useNowMinute";
 import { useClientSettings } from "../hooks/useSettings";
 import { cn } from "../lib/utils";
 import { ensureLocalApi } from "../localApi";
-import {
-  deriveProviderInstanceEntries,
-  resolveProviderInstanceInitials,
-  shouldShowInstanceBadge,
-  sortProviderInstanceEntries,
-} from "../providerInstances";
 import { environmentPresentations } from "../state/presentation";
 import {
   collectDetailsLimits,
@@ -90,7 +84,14 @@ export function DetailsLimits(props: {
       <div className="flex min-w-0 flex-col gap-1 text-xs">
         {rows.map((row) =>
           "windows" in row ? (
-            <AccountLimits key={row.key} group={row} hosts={hosts} now={now} showUsed={showUsed} />
+            <AccountLimits
+              key={row.key}
+              group={row}
+              accountNumber={accountNumber(row, rows)}
+              hosts={hosts}
+              now={now}
+              showUsed={showUsed}
+            />
           ) : (
             <LimitMessage key={row.key} text={row.text} url={row.url} />
           ),
@@ -125,29 +126,39 @@ function LimitMessage({ text, url }: { readonly text: string; readonly url: stri
   );
 }
 
-function accountIdentity(group: DetailsLimitGroup, hosts: LimitPresentations) {
-  if (!group.namedBy) return undefined;
+function accountName(group: DetailsLimitGroup, hosts: LimitPresentations) {
+  if (!group.namedBy) return group.name;
   const { environmentId, instanceId } = group.namedBy;
-  const entries = sortProviderInstanceEntries(
-    deriveProviderInstanceEntries(hosts.get(environmentId)?.serverConfig?.providers ?? []),
-  );
-  const entry = entries.find((candidate) => candidate.instanceId === instanceId);
-  if (!entry) return undefined;
-  return {
-    name: entry.displayName,
-    badge: shouldShowInstanceBadge(entry, entries)
-      ? resolveProviderInstanceInitials(entry, entries)
-      : undefined,
-  };
+  const provider = hosts
+    .get(environmentId)
+    ?.serverConfig?.providers.find((entry) => entry.instanceId === instanceId);
+  return provider ? resolveProviderInstanceDisplayName(provider) : group.name;
+}
+
+/** Tells a provider's accounts apart w/o their emails. Null for its only account. */
+function accountNumber(
+  group: DetailsLimitGroup,
+  rows: ReturnType<typeof collectDetailsLimits>["rows"],
+) {
+  const provider = group.driver ?? group.source;
+  // sorted, so an account keeps its number when another thread puts it first
+  const keys = rows
+    .flatMap((row) =>
+      "windows" in row && (row.driver ?? row.source) === provider ? [row.key] : [],
+    )
+    .toSorted();
+  return keys.length > 1 ? keys.indexOf(group.key) + 1 : null;
 }
 
 function AccountLimits({
   group,
+  accountNumber,
   hosts,
   now,
   showUsed,
 }: {
   readonly group: DetailsLimitGroup;
+  readonly accountNumber: number | null;
   readonly hosts: LimitPresentations;
   readonly now: number;
   readonly showUsed: boolean;
@@ -164,19 +175,12 @@ function AccountLimits({
   const provider = privateLabel(
     group.driver ? (providerClients.get(group.driver)?.label ?? group.driver) : group.source,
   );
-  const identity = accountIdentity(group, hosts);
-  const badge = identity?.badge;
-  const displayName = identity?.name ?? group.name;
-  const chip = displayName?.includes("@") ? displayName : group.email;
-  const name =
+  const displayName = accountName(group, hosts);
+  const ownName =
     displayName && !displayName.includes("@") && displayName !== provider ? displayName : null;
-  const account = [
-    provider,
-    name,
-    badge,
-    chip ? gt`Account ${{ initials: accountInitials(chip) }}` : null,
-    group.driver ? privateLabel(group.source) : null,
-  ]
+  const name =
+    ownName ?? (accountNumber === null ? null : gt`Account ${{ number: accountNumber }}`);
+  const account = [provider, name, group.driver ? privateLabel(group.source) : null]
     .filter(Boolean)
     .join(" · ");
   const value = showUsed ? gt`${{ displayed }}% used` : gt`${{ displayed }}% left`;
@@ -203,13 +207,10 @@ function AccountLimits({
                 driverKind={group.driver}
                 displayName={provider}
                 accentColor={group.accentColor}
-                badgeText={badge}
-                showBadge={!!badge}
                 size="compact"
                 iconClassName="size-4"
               />
             ) : null}
-            {chip && !badge ? <AccountChip email={chip} /> : null}
             <span dir="auto" className="truncate">
               {provider}
             </span>

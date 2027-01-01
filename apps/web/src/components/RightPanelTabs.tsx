@@ -42,6 +42,7 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import {
+  ArrowLeftToLine,
   Network,
   Bot,
   CircleDotIcon,
@@ -175,6 +176,7 @@ export interface RightPanelTabsProps {
   onMoveSurfaces?: (surfaceIds: readonly string[], targetId: string) => void;
   onCopyFilePath: (relativePath: string) => void;
   onDuplicateBrowser?: (surface: RightPanelSurface) => void;
+  onMoveBrowserToCenter?: ((tabId: string) => void) | undefined;
   onAddBrowser: () => void;
   /** Keep separate from the DOM click handler so a MouseEvent cannot become a profile id. */
   onAddBrowserInProfile: (profileId: string) => void;
@@ -263,6 +265,7 @@ const SURFACE_UNAVAILABLE_HINTS = {
 
 type TabContextMenuAction =
   | "open-in-main-view"
+  | "move-browser-to-center"
   | "keep-open"
   | "rename"
   | "copy-path"
@@ -1350,6 +1353,11 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
   const gt = useGT();
   const messages = useMessages();
   const focusedSurface = props.surfaces.find((surface) => surface.id === props.activeSurfaceId);
+  const movableBrowserId = (surface: RightPanelSurface | undefined) =>
+    surface && props.browserAvailable && props.onMoveBrowserToCenter
+      ? previewTabIdOf(surface, props.previewSessions)
+      : null;
+  const focusedBrowserId = movableBrowserId(focusedSurface);
   const ownsDesktopTitleBar = isElectron && props.mode === "inline";
   const browserProfiles = useBrowserDefaults().profiles;
   const { resolvedTheme } = useTheme();
@@ -1615,6 +1623,9 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
     const menuOverlay = menuPreviewTabId ? (props.desktopByTabId[menuPreviewTabId] ?? null) : null;
     const menuMuted = menuOverlay?.audioMuted ?? false;
     if (surface.kind === "preview") {
+      if (movableBrowserId(surface)) {
+        items.push({ id: "move-browser-to-center", label: gt`Move browser to center` });
+      }
       items.push({
         id: "duplicate",
         label: gt`Duplicate`,
@@ -1675,6 +1686,9 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
         if (surface.kind === "file" && surface.attachment === undefined) {
           props.onCopyFilePath(surface.relativePath);
         }
+        break;
+      case "move-browser-to-center":
+        if (menuPreviewTabId) props.onMoveBrowserToCenter?.(menuPreviewTabId);
         break;
       case "duplicate":
         props.onDuplicateBrowser?.(surface);
@@ -2052,6 +2066,23 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
             </div>
           ) : null}
         </div>
+        {focusedBrowserId && props.open !== false ? (
+          <SharedTooltipTrigger
+            render={
+              <Button
+                variant="ghost-muted"
+                size="icon-xs"
+                className="shrink-0 [-webkit-app-region:no-drag]"
+                aria-label={gt`Move browser to center`}
+                onClick={() => props.onMoveBrowserToCenter?.(focusedBrowserId)}
+              />
+            }
+            label={gt`Move browser to center`}
+            side="bottom"
+          >
+            <ArrowLeftToLine />
+          </SharedTooltipTrigger>
+        ) : null}
         {props.layoutControls}
         {ownsDesktopTitleBar && !props.layoutControls ? (
           <span aria-hidden className="hidden w-24 shrink-0 wco:block" />

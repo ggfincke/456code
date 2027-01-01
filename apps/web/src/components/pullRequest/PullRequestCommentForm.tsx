@@ -133,6 +133,9 @@ export function PullRequestCommentForm({
         }}
       />
       <div className="flex flex-wrap items-center justify-end gap-2">
+        <p className="min-w-40 flex-1 text-xs text-muted-foreground">
+          <T>Posts right away, separate from any review.</T>
+        </p>
         {followUpAction === null ? null : (
           <Button
             size="xs"
@@ -175,9 +178,7 @@ export function PullRequestCommentForm({
           onClick={() => void submit("comment", body)}
         >
           <SendIcon className="size-3.5" />
-          {submitting === "comment"
-            ? gt`Posting...`
-            : gt({ context: "verb, submit button" })`Comment`}
+          {submitting === "comment" ? gt`Posting...` : gt`Post comment`}
         </Button>
       </div>
     </div>

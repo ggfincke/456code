@@ -1967,6 +1967,60 @@ useRightPanelStore.subscribe(() => {
   show?.();
 });
 
+/** Moving a live preview changes only its presentation, never its runtime session. */
+export function moveBrowserOutOfPanel(ref: ScopedThreadRef, tabId: string, beside: boolean) {
+  const key = scopedThreadKey(ref);
+  useRightPanelStore.setState((state) =>
+    automaticUpdate(state, key, (panel) => {
+      const id = `browser:${tabId}`;
+      const remaining = withoutSurfaces(panel, new Set([id]));
+      if (panel.activeSurfaceId !== id) return remaining;
+      const { maximized: _maximized, ...rest } = remaining;
+      return beside ? rest : { ...rest, isOpen: false };
+    }),
+  );
+}
+
+export function returnBrowserToPanel(ref: ScopedThreadRef, tabId: string) {
+  useRightPanelStore.setState((state) =>
+    automaticUpdate(state, scopedThreadKey(ref), (panel) =>
+      upsertSurface(panel, browserSurface(tabId)),
+    ),
+  );
+}
+
+/** Moving a diff into a center tab must not create a second entry in Reopen Closed. */
+export function moveDiffOutOfPanel(ref: ScopedThreadRef, beside: boolean): boolean {
+  const key = scopedThreadKey(ref);
+  const current = useRightPanelStore.getState().byThreadKey[key];
+  if (!current?.isOpen || current.activeSurfaceId !== "diff") return false;
+  useRightPanelStore.setState((state) =>
+    automaticUpdate(state, key, (panel) => {
+      const { maximized: _maximized, ...rest } = withoutSurfaces(panel, new Set(["diff"]));
+      if (!beside) return { ...rest, isOpen: false };
+      if (rest.surfaces.some((surface) => surface.kind === "details")) {
+        return { ...rest, activeSurfaceId: "details" };
+      }
+      return rest;
+    }),
+  );
+  return true;
+}
+
+export function moveFileOutOfPanel(ref: ScopedThreadRef, file: FileSurface, beside: boolean) {
+  const key = scopedThreadKey(ref);
+  const panel = useRightPanelStore.getState().byThreadKey[key];
+  if (!panel?.isOpen || panel.activeSurfaceId !== file.id || !panel.surfaces.includes(file))
+    return false;
+  useRightPanelStore.setState((state) =>
+    automaticUpdate(state, key, (current) => {
+      const { maximized: _maximized, ...rest } = withoutSurfaces(current, new Set([file.id]));
+      return { ...upsertSurface(rest, singletonSurface("files")), isOpen: beside };
+    }),
+  );
+  return true;
+}
+
 function isConversationSurface(surface: RightPanelSurface) {
   return surface.kind === "thread" || surface.kind === "linked-thread";
 }

@@ -1,4 +1,7 @@
+// apps/mobile/src/features/pull-requests/usePullRequestAction.ts
+// submit permitted provider actions for the displayed change request
 import { errorDisplayMessage } from "@456code/client-runtime/errors";
+import { pullRequestReadiness } from "./pullRequestStatus";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Dialog from "../../components/ui/Dialog";
 import { useAtomRefresh } from "@effect/atom-react";
@@ -58,14 +61,24 @@ export function usePullRequestAction(params: PullRequestParams, pr: PullRequestD
     refreshActivity();
   };
   const confirm = (action: PullRequestAction, title: string, message: string) =>
-    Dialog.alert(title, message, [
-      { text: gt`Cancel`, style: "cancel" },
-      {
-        text: title,
-        style: action === "close" || action === "delete-branch" ? "destructive" : "default",
-        onPress: () => void perform(action),
-      },
-    ]);
+    Dialog.alert(
+      title,
+      pr && action === "approve-workflows"
+        ? [
+            `${pr.repository} #${pr.number} · ${pr.headBranch}`,
+            pullRequestReadiness(pr, m),
+            message,
+          ].join("\n\n")
+        : message,
+      [
+        { text: gt`Cancel`, style: "cancel" },
+        {
+          text: title,
+          style: action === "close" || action === "delete-branch" ? "destructive" : "default",
+          onPress: () => void perform(action),
+        },
+      ],
+    );
   const confirmClose = () => {
     const terminology = sourceControlClients.get(pr?.provider).changeRequest;
     confirm(

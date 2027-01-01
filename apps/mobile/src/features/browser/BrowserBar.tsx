@@ -1,6 +1,7 @@
 import { BlurView } from "expo-blur";
 import { GlassView, isGlassEffectAPIAvailable } from "expo-glass-effect";
 import { useNavigation } from "@react-navigation/native";
+import type { EnvironmentId, ThreadId } from "@456code/contracts/baseSchemas";
 import { use, useEffect, useState, type ReactNode } from "react";
 import { Platform, Pressable, StyleSheet, TextInput, View } from "react-native";
 import Animated, {
@@ -23,6 +24,7 @@ import { useBarInset } from "../../components/ui/useBarInset";
 import { WorkspaceColumnMetricsContext } from "../../native/v5-workspace-context";
 import { isDuoDevice } from "../../lib/device-type";
 import { useDeviceType, useNativeColumnLayoutMetrics } from "../../native/native-layout-metrics";
+import { NativeToolsWaitingReturn } from "../layout/native-tools-waiting-return";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 
 /**
@@ -59,6 +61,10 @@ export function BrowserChrome(props: {
   readonly placement: BrowserPlacement;
   /** Keeps the whole bar showing, such as over an error. */
   readonly holdExpanded?: boolean;
+  /** The thread the full screen covers, to lead back to when it waits on the user. */
+  readonly waitingThread?:
+    | { readonly environmentId: EnvironmentId; readonly threadId: ThreadId }
+    | undefined;
   readonly children: (page: {
     readonly topInset: number;
     readonly onScrollDirection: (direction: "up" | "down") => void;
@@ -78,6 +84,7 @@ export function BrowserChrome(props: {
   // The page stays inset by the whole bar, so the bar shrinking never moves it, like Safari's.
   const fullBarHeight = useBrowserBarLayout(props.placement).height;
   const [barHeight, setBarHeight] = useState(fullBarHeight);
+  const [waitingHeight, setWaitingHeight] = useState(0);
   if (!compact && fullBarHeight !== barHeight) setBarHeight(fullBarHeight);
 
   const bar = (
@@ -89,14 +96,20 @@ export function BrowserChrome(props: {
       placement={props.placement}
     />
   );
+  const waitingReturn = props.waitingThread ? (
+    <View onLayout={(event) => setWaitingHeight(event.nativeEvent.layout.height)}>
+      <NativeToolsWaitingReturn {...props.waitingThread} className="px-3 py-2" />
+    </View>
+  ) : null;
   const page = props.children({
-    topInset: overlay ? barHeight : 0,
+    topInset: overlay ? barHeight + (waitingReturn ? waitingHeight : 0) : 0,
     onScrollDirection: (direction) => setScrolledDown(direction === "down"),
   });
   if (!overlay) {
     return (
       <>
         {bar}
+        {waitingReturn}
         <View className="flex-1">{page}</View>
       </>
     );
@@ -104,7 +117,10 @@ export function BrowserChrome(props: {
   return (
     <View className="flex-1">
       {page}
-      <View className="absolute inset-x-0 top-0">{bar}</View>
+      <View pointerEvents="box-none" className="absolute inset-x-0 top-0">
+        {bar}
+        {waitingReturn}
+      </View>
     </View>
   );
 }
@@ -264,6 +280,7 @@ function BrowserBar(
               icon="arrow.up.left.and.arrow.down.right"
               label={gt`Maximize page`}
               ink={ink}
+              fullTarget={fullTargets}
               onPress={props.onMaximize}
             />
           ) : null}

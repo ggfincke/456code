@@ -1,5 +1,5 @@
 import { workspaceAreaProps } from "../lib/workspaceFocus";
-import { Outlet, createFileRoute, useLocation, useRouter } from "@tanstack/react-router";
+import { Outlet, createFileRoute, redirect, useLocation, useRouter } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
 import { T, useGT, useMessages, Var } from "gt-react";
 import { RotateCcwIcon } from "lucide-react";
@@ -18,6 +18,7 @@ import {
   useSettingsScope,
 } from "../components/settings/SettingsScopeContext";
 import { useEnvironments } from "../state/environments";
+import { SettingsScopeBar } from "../components/settings/SettingsScopeBar";
 import { SettingsScopeNotice } from "../components/settings/SettingsScopeNotice";
 import { SETTINGS_DEVICE_ONLY_PATHS } from "../components/settings/SettingsScopeSentence";
 import {
@@ -33,8 +34,16 @@ import {
 import {
   getSettingsSearchTargetScope,
   getThreadAutoSettlementSearchAvailability,
+  isSettingsPathForThisPlatform,
   isSettingsSearchScopeAvailable,
 } from "../components/settings/settingsSearch";
+
+const SINGLE_HOST_PATHS: ReadonlySet<string> = new Set([
+  "/settings/diagnostics",
+  "/settings/providers",
+  "/settings/secrets",
+  "/settings/tools",
+]);
 
 function RestoreDeviceDefaultsButton({ onRestored }: { onRestored: () => void }) {
   const { changedSettingLabels, restoreDefaults } = useSettingsRestore(onRestored);
@@ -181,6 +190,7 @@ function SettingsContentLayout() {
               <AppRoutePageClose />
             </div>
           </WorkspacePageHeader>
+          <SettingsScopeBar />
           <div key={`${contentScopeKey}:${restoreSignal}`} className="min-h-0 flex flex-1 flex-col">
             <SettingsScopeBoundary pathname={pathname}>
               <Outlet />
@@ -200,11 +210,8 @@ function SettingsRouteLayout() {
   return (
     <SettingsScopeProvider
       search={rawSearch}
-      singleEnvironment={
-        pathname === "/settings/providers" ||
-        pathname === "/settings/secrets" ||
-        pathname === "/settings/tools"
-      }
+      singleEnvironment={SINGLE_HOST_PATHS.has(pathname)}
+      hostOnly={pathname === "/settings/diagnostics"}
       deviceOnly={SETTINGS_DEVICE_ONLY_PATHS.has(pathname)}
       onChange={(next) => {
         // Send every axis so retain middleware recognizes "all" as an explicit target.
@@ -231,6 +238,11 @@ function SettingsRouteLayout() {
 export const Route = createFileRoute("/_chat/settings")({
   validateSearch: validateSettingsRouteSearch,
   search: { middlewares: [retainSettingsScope] },
-  beforeLoad: redirectSettingsEntry,
+  beforeLoad: (context) => {
+    redirectSettingsEntry(context);
+    if (!isSettingsPathForThisPlatform(context.location.pathname)) {
+      throw redirect({ to: "/settings/general", search: true, replace: true });
+    }
+  },
   component: SettingsRouteLayout,
 });

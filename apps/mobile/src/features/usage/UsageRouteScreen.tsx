@@ -2,6 +2,8 @@ import { useEnvironmentSymbol } from "../../state/environmentSymbol";
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { ChatGptUsageSummary } from "./ChatGptUsageSummary";
+import { Button } from "../../components/ui/Button";
+import { EmptyState } from "../../components/ui/EmptyState";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
 import { EnvironmentId } from "@456code/contracts/baseSchemas";
 import { USAGE_CONTRACT_VERSION, type UsageProviderKind } from "@456code/contracts/usage";
@@ -46,6 +48,10 @@ import {
   part,
   type Msg,
 } from "gt-react-native";
+import { useAtomValue } from "@effect/atom-react";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
+import { useAtomCommand } from "../../state/use-atom-command";
 import { use, useRef, useState, type ReactNode } from "react";
 import { Pressable, View } from "react-native";
 import { RefreshControl } from "../../components/ui/RefreshControl";
@@ -62,9 +68,15 @@ import { useFormattingLocale } from "../../i18n/formattingLocale";
 import type { MessageResolver } from "../../i18n/messages";
 import { SettingsScreen } from "../settings/components/SettingsScreen";
 import { NativeWorkspaceTabActivityContext } from "../../native/v5-workspace-context";
-import { useUsage, type EnvironmentUsageStatus } from "../../state/usage";
+import {
+  type EnvironmentUsageStatus,
+  hasReportedUsage,
+  useUsage,
+  type UsageView,
+} from "../../state/usage";
 import { useWrappedUnopened } from "../../state/wrapped-notice";
 import { SettingsSection } from "../settings/components/SettingsSection";
+import { wrappedDates } from "../wrapped/wrappedDates";
 import { usageAxisDayLabel, usageAxisHourLabel } from "./usageAxisLabels";
 import type { UsageAccessPrompt } from "@456code/client-runtime/state/usage-access";
 import { UsageAccessCard } from "./UsageAccessCard";
@@ -73,6 +85,7 @@ import { toggleUsageEnvironment } from "./usageEnvironmentSelection";
 import { useRefreshLimits } from "./UsageLimitsSection";
 import { UsageLimitsSection } from "./UsageLimitsPooled";
 import type { UsageChartMetric } from "./usageChartData";
+import { type UsageSection, usageSectionForTab } from "./usageSection";
 import {
   PROVIDER_LABEL,
   PROVIDER_ORDER,
@@ -80,12 +93,11 @@ import {
   useUsageMixColors,
 } from "./usageProviders";
 
-type UsageView = UsageChartMetric | "limits";
 const VIEW_OPTIONS = [
+  { value: "limits", label: msg({ context: "usage view tab, subscription limits" })`Limits` },
   { value: "cost", label: msg({ context: "usage view tab" })`Cost` },
   { value: "tokens", label: msg({ context: "usage view tab" })`Tokens` },
-  { value: "limits", label: msg({ context: "usage view tab, subscription limits" })`Limits` },
-] as const satisfies readonly { value: UsageView; label: string | Msg }[];
+] as const satisfies readonly { value: UsageSection; label: string | Msg }[];
 
 const WINDOW_OPTIONS = [
   {
@@ -142,8 +154,6 @@ function UsageScreen(props: {
   readonly tabParam: string | undefined;
 }) {
   const gt = useGT();
-  const isWrappedUnopened = useWrappedUnopened();
-  const navigation = useNavigation();
   const m = useMessages();
   const viewOptions = VIEW_OPTIONS.map((option) => ({ ...option, label: m(option.label) }));
   const windowOptions = WINDOW_OPTIONS.map((option) => ({
@@ -153,18 +163,21 @@ function UsageScreen(props: {
   }));
   const insets = useSafeAreaInsets();
   const headerOnly = use(NativeWorkspaceTabActivityContext)?.headerOnly === true;
-  const [selection, setSelection] = useState(() => ({
-    params: props.tabParam,
-    view: (props.tabParam === "usage" ? "cost" : "limits") as UsageView,
-  }));
-  if (selection.params !== props.tabParam) {
-    setSelection({
-      params: props.tabParam,
-      view: props.tabParam === "usage" ? "cost" : "limits",
-    });
-  }
-  const { view } = selection;
-  const setView = (view: UsageView) => setSelection({ params: props.tabParam, view });
+  const preferences = useAtomValue(mobilePreferencesAtom);
+  const savePreferences = useAtomCommand(saveMobilePreferences);
+  const lastSection = AsyncResult.isSuccess(preferences)
+    ? preferences.value.usageSection
+    : undefined;
+  const [selection, setSelection] = useState<{
+    params: typeof props.tabParam;
+    view: UsageSection;
+  } | null>(null);
+  if (selection && selection.params !== props.tabParam) setSelection(null);
+  const view = selection?.view ?? usageSectionForTab(props.tabParam, lastSection ?? "limits");
+  const setView = (view: UsageSection) => {
+    setSelection({ params: props.tabParam, view });
+    void savePreferences({ usageSection: view });
+  };
   const [measuredWidth, setWidth] = useState(0);
   // A workspace pane knows its width in the render that resizes it; measuring lags a frame.
   const width = useWorkspaceSettledContentWidth() ?? measuredWidth;
@@ -174,26 +187,17 @@ function UsageScreen(props: {
     window: makeWindow(30),
   }));
   const { days: windowDays, window } = windowSelection;
-  const isPast24Hours = windowDays === 1;
   const [selectedEnvironmentIds, setSelectedEnvironmentIds] =
     useState<ReadonlySet<EnvironmentId> | null>(null);
   const [hiddenProviders, setHiddenProviders] = useState<ReadonlySet<UsageProviderKind>>(
     () => new Set(),
   );
-  const { merged, environments, selectedEnvironments, isPending, refresh } = useUsage(
-    window,
-    selectedEnvironmentIds,
-    hiddenProviders,
-    !headerOnly,
-  );
+  const usage = useUsage(window, selectedEnvironmentIds, hiddenProviders, !headerOnly);
+  const { environments, selectedEnvironments, refresh } = usage;
   const isFocused = useIsFocused();
   const limits = useRefreshLimits(
     selectedEnvironmentIds,
     isFocused && view === "limits" && !headerOnly,
-  );
-  const sourceMessages = usageSourceMessages(
-    selectedEnvironments.flatMap((environment) => environment.summary?.sources ?? []),
-    m,
   );
   const canReadDiagnostics = selectedEnvironments.some(
     (environment) => environment.canReadDiagnostics,
@@ -206,33 +210,10 @@ function UsageScreen(props: {
     })),
   );
 
-  const sinceDay = shownSinceDay(window, merged.daily);
-  const days = enumerateDays(sinceDay, window.untilDay);
-  const chartDays =
-    isPast24Hours && window.sinceTime !== undefined && window.untilTime !== undefined
-      ? enumerateHourStarts(window.sinceTime, window.untilTime)
-      : days;
-  const chartTotals: readonly DailyTotals[] = isPast24Hours
-    ? merged.hourly.map((hour) => ({
-        day: hour.hourStart,
-        costUsd: hour.costUsd,
-        totalTokens: hour.totalTokens,
-        byProvider: hour.byProvider,
-      }))
-    : merged.daily;
-
   const [refreshingUsage, setRefreshingUsage] = useState(false);
   const refreshingRef = useRef(false);
   const showingLimits = view === "limits";
   const metric: UsageChartMetric = view === "tokens" ? "tokens" : "cost";
-  const progress = usageProgress(
-    selectedEnvironments,
-    {
-      refreshing: refreshingUsage,
-      providerLabel,
-    },
-    m,
-  );
   const selectWindow = (days: UsageWindowDays) => {
     setWindowSelection({
       days,
@@ -241,7 +222,7 @@ function UsageScreen(props: {
   };
   const refreshWindow = () => {
     if (refreshingRef.current) return;
-    const nextWindow = makeWindow(windowDays, undefined, isPast24Hours ? "hour" : "day");
+    const nextWindow = makeWindow(windowDays, undefined, windowDays === 1 ? "hour" : "day");
     if (
       nextWindow.sinceDay !== window.sinceDay ||
       nextWindow.untilDay !== window.untilDay ||
@@ -258,16 +239,21 @@ function UsageScreen(props: {
     });
   };
 
-  const chart = {
-    merged,
-    days: chartDays,
-    daily: chartTotals,
-    metric,
-    sinceDay,
-    untilDay: window.untilDay,
-    isPast24Hours,
-    timeZone: window.timeZone,
+  const clearFilters = () => {
+    setSelectedEnvironmentIds(null);
+    setHiddenProviders(new Set());
   };
+  const hidesProviders = !showingLimits && hiddenProviders.size > 0;
+  const filterSummary = [
+    selectedEnvironmentIds === null
+      ? null
+      : gt`${{ shown: selectedEnvironments.length }} of ${{ total: environments.length }} environments`,
+    hidesProviders
+      ? gt`${{ shown: PROVIDER_ORDER.length - hiddenProviders.size }} of ${{ total: PROVIDER_ORDER.length }} providers`
+      : null,
+  ]
+    .filter(Boolean)
+    .join(", ");
 
   const showEnvironmentFilter = environments.length > 0 || selectedEnvironmentIds !== null;
   const providerGroup = {
@@ -335,31 +321,6 @@ function UsageScreen(props: {
           }
         >
           <View className="w-full gap-4 self-center" style={{ maxWidth: MAX_CONTENT_WIDTH }}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={gt`Open Wrapped 2026`}
-              onPress={() =>
-                (navigation as { navigate: (name: string) => void }).navigate("Wrapped")
-              }
-              className="flex-row items-center justify-between rounded-[24px] border-continuous bg-grouped-card px-4 py-3.5 active:opacity-80"
-            >
-              <View className="flex-1 gap-0.5 pr-3">
-                <View className="flex-row items-center gap-1.5">
-                  <Text className="text-xs font-t3-semibold text-primary">
-                    <T>Wrapped 2026</T>
-                  </Text>
-                  {isWrappedUnopened ? <View className="size-2 rounded-full bg-primary" /> : null}
-                </View>
-                <Text className="text-base font-t3-medium text-foreground">
-                  <T>See your year across connected machines</T>
-                </Text>
-              </View>
-              <SymbolView
-                name="chevron.right"
-                size={13}
-                tintColorClassName="accent-foreground-tertiary"
-              />
-            </Pressable>
             {wide ? (
               <View className="flex-row items-center gap-3">
                 {showingLimits ? (
@@ -390,6 +351,16 @@ function UsageScreen(props: {
                 role="tab"
               />
             )}
+            {filterSummary !== "" ? (
+              <View className="flex-row items-center justify-between gap-3">
+                <Text className="min-w-0 shrink text-sm text-foreground-muted">
+                  <T>
+                    Showing <Var>{filterSummary}</Var>
+                  </T>
+                </Text>
+                <Button size="compact" label={gt`Clear filters`} onPress={clearFilters} />
+              </View>
+            ) : null}
             <Animated.View
               key={showingLimits ? "limits" : "usage"}
               entering={FadeIn.duration(160).reduceMotion(ReduceMotion.System)}
@@ -403,6 +374,7 @@ function UsageScreen(props: {
                   failedLabels={limits.failedLabels}
                   selectedEnvironmentIds={selectedEnvironmentIds}
                   wide={wide}
+                  onClearFilters={clearFilters}
                 />
               ) : (
                 <>
@@ -417,111 +389,340 @@ function UsageScreen(props: {
                   {hiddenProviders.has("codex") ? null : (
                     <ChatGptUsageSummary selectedEnvironmentIds={selectedEnvironmentIds} />
                   )}
-                  {merged.duplicateSources.length > 0 ? (
-                    <Text className="text-sm text-foreground-muted">
-                      <T>
-                        Counted once across environments sharing a transcript directory:{" "}
-                        <Var>{merged.duplicateSources.join(", ")}</Var>
-                      </T>
-                    </Text>
-                  ) : null}
-                  {isPending ? (
-                    <Text className="py-16 text-center text-base text-foreground-muted">
-                      <T>Scanning provider transcripts…</T>
-                    </Text>
-                  ) : selectedEnvironments.length === 0 ? (
-                    <Text className="py-16 text-center text-base text-foreground-muted">
-                      {environments.length === 0
-                        ? gt`Connect an environment to see usage.`
-                        : gt`Select an environment to see usage.`}
-                    </Text>
-                  ) : !canReadDiagnostics ? (
-                    <View className="gap-2 py-16">
-                      {selectedEnvironments.map((environment) => (
-                        <Text
-                          key={environment.environmentId}
-                          className="text-center text-base text-foreground-muted"
-                        >
-                          {selectedEnvironments.length > 1 ? `${environment.label}: ` : null}
-                          {environment.error}
-                        </Text>
-                      ))}
-                    </View>
-                  ) : hiddenProviders.size > 0 &&
-                    merged.providers.length === 0 &&
-                    sourceMessages.length === 0 &&
-                    progress.label === null ? (
-                    <Text className="py-16 text-center text-base text-foreground-muted">
-                      <T>No activity matches these filters.</T>
-                    </Text>
-                  ) : (
-                    <>
-                      {sourceMessages.map((message) => (
-                        <Text key={message} className="text-sm text-foreground-muted">
-                          {message}
-                        </Text>
-                      ))}
-                      <UsageUpdating dimmed={progress.dimmed} label={progress.label}>
-                        {wide ? (
-                          <View className="flex-row gap-6">
-                            <View className="w-72 gap-4 rounded-[24px] border-continuous bg-grouped-card p-4">
-                              <UsageSummary merged={merged} metric={metric} />
-                              <UsageRows
-                                entries={rankProviders(merged.providers, metric)}
-                                metric={metric}
-                              />
-                            </View>
-                            <View className="min-w-0 flex-1">
-                              <ChartCard
-                                {...chart}
-                                height={WIDE_CHART_HEIGHT}
-                                fill
-                                title={
-                                  isPast24Hours
-                                    ? metric === "cost"
-                                      ? gt`Hourly cost`
-                                      : gt`Hourly processed tokens`
-                                    : metric === "cost"
-                                      ? gt`Daily cost`
-                                      : gt`Daily processed tokens`
-                                }
-                              />
-                            </View>
-                          </View>
-                        ) : (
-                          <ChartCard {...chart} height={CHART_HEIGHT} />
-                        )}
-                        <TotalsSection
-                          merged={merged}
-                          isPast24Hours={isPast24Hours}
-                          columns={width >= 900 ? 6 : wide ? 3 : 2}
-                        />
-                        <BreakdownSection merged={merged} metric={metric} wide={wide} />
-                        {merged.models.length > 0 ? (
-                          <SettingsSection title={gt`By model`}>
-                            <View className="p-4">
-                              <UsageRows
-                                entries={sortModels(
-                                  merged.models,
-                                  { column: metric, descending: true },
-                                  metric,
-                                )}
-                                metric={metric}
-                                columns={wide ? 2 : 1}
-                              />
-                            </View>
-                          </SettingsSection>
-                        ) : null}
-                      </UsageUpdating>
-                    </>
-                  )}
+                  <UsageSpending
+                    hiddenProviders={hiddenProviders}
+                    usage={usage}
+                    metric={metric}
+                    refreshing={refreshingUsage}
+                    period={
+                      windowOptions.find(({ value }) => value === windowDays)?.accessibilityLabel
+                    }
+                    width={width}
+                    onClearFilters={filterSummary === "" ? undefined : clearFilters}
+                  />
                 </>
               )}
             </Animated.View>
+            <WrappedCard />
           </View>
         </ScrollView>
       )}
     </SettingsScreen>
+  );
+}
+
+/** The amounts for the picked period, or why there are none. */
+function UsageSpending({
+  hiddenProviders,
+  usage,
+  metric,
+  refreshing,
+  period,
+  width,
+  onClearFilters,
+}: {
+  readonly hiddenProviders: ReadonlySet<UsageProviderKind>;
+  readonly usage: UsageView;
+  readonly metric: UsageChartMetric;
+  readonly refreshing: boolean;
+  /** The name of the period picked last. */
+  readonly period: string | undefined;
+  readonly width: number;
+  /** Given only while a filter is set. */
+  readonly onClearFilters: (() => void) | undefined;
+}) {
+  const gt = useGT();
+  const m = useMessages();
+  const { environments, selectedEnvironments, shown } = usage;
+  if (selectedEnvironments.length === 0) {
+    return environments.length === 0 ? (
+      <EmptyState
+        variant="plain"
+        title={gt`No environments`}
+        detail={gt`Connect an environment to see usage.`}
+      />
+    ) : (
+      <EmptyState
+        variant="plain"
+        title={gt`No environment selected`}
+        detail={gt`Select an environment to see usage.`}
+      />
+    );
+  }
+  if (usage.isUnavailable) {
+    return (
+      <EmptyState
+        variant="plain"
+        title={gt`Usage is unavailable`}
+        detail={environmentProblems(selectedEnvironments, m).join("\n")}
+      />
+    );
+  }
+  const isEmpty = shown !== null && !shown.isKept && shown.merged.records === 0;
+  const isStillReading =
+    !refreshing &&
+    selectedEnvironments.some((environment) => {
+      const progress = usageEnvironmentProgress(environment);
+      return (
+        progress.phase === "partway" &&
+        progress.providers.some((provider) => !hiddenProviders.has(provider))
+      );
+    });
+  if (shown === null || (isEmpty && isStillReading)) {
+    return (
+      <View className="items-center gap-3 py-16">
+        <AppActivityIndicator colorClassName="accent-foreground-muted" />
+        <Text className="text-center text-base text-foreground-muted">
+          <T>Scanning provider transcripts…</T>
+        </Text>
+      </View>
+    );
+  }
+  if (isEmpty && onClearFilters && hasReportedUsage(environments)) {
+    return (
+      <EmptyState
+        variant="plain"
+        title={gt`Your filters hide all usage in this period`}
+        detail={gt`There is usage outside them.`}
+        action={<Button label={gt`Clear filters`} onPress={onClearFilters} />}
+      />
+    );
+  }
+  if (isEmpty) {
+    return <NoUsage selectedEnvironments={selectedEnvironments} isPartial={usage.isPartial} />;
+  }
+  return (
+    <UsageOverview
+      shown={shown}
+      period={period}
+      selectedEnvironments={selectedEnvironments}
+      metric={metric}
+      progress={usageProgress(selectedEnvironments, { refreshing, providerLabel }, m)}
+      width={width}
+    />
+  );
+}
+
+function WrappedCard() {
+  const gt = useGT();
+  const navigation = useNavigation();
+  const isUnopened = useWrappedUnopened();
+  const dates = wrappedDates(useLocale());
+  const covers = gt`${{ from: dates.from }} to ${{ until: dates.until }}`;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={gt`Open Wrapped 2026`}
+      accessibilityHint={covers}
+      onPress={() => (navigation as { navigate: (name: string) => void }).navigate("Wrapped")}
+      className="flex-row items-center justify-between rounded-[24px] border-continuous bg-grouped-card px-4 py-3.5 active:opacity-80"
+    >
+      <View className="flex-1 gap-0.5 pr-3">
+        <View className="flex-row items-center gap-1.5">
+          <Text className="text-xs font-t3-semibold text-primary">
+            <T>Wrapped 2026</T>
+          </Text>
+          {isUnopened ? <View className="size-2 rounded-full bg-primary" /> : null}
+        </View>
+        <Text className="text-base font-t3-medium text-foreground">
+          <T>See your year across connected machines</T>
+        </Text>
+        <Text className="text-sm text-foreground-muted">{covers}</Text>
+      </View>
+      <SymbolView name="chevron.right" size={13} tintColorClassName="accent-foreground-tertiary" />
+    </Pressable>
+  );
+}
+
+/** One line per environment whose usage is missing, left out, or only a saved copy. */
+function environmentProblems(
+  environments: readonly EnvironmentUsageStatus[],
+  resolve: MessageResolver,
+): readonly string[] {
+  return environments.flatMap((environment) => {
+    const mismatch = environmentMismatch(environment, resolve);
+    if (mismatch !== null) return [mismatch];
+    if (environment.error === null && environment.isConnected) return [];
+    return [`${environment.label}: ${usageEnvironmentStatus(environment, false, resolve)}`];
+  });
+}
+
+/** Nothing was recorded, unless a source says why it could not be read. */
+function NoUsage({
+  selectedEnvironments,
+  isPartial,
+}: {
+  /** Another environment has yet to answer, which can take as long as it stays out of reach. */
+  readonly isPartial: boolean;
+  readonly selectedEnvironments: readonly EnvironmentUsageStatus[];
+}) {
+  const gt = useGT();
+  const m = useMessages();
+  const sources = selectedEnvironments.flatMap(({ summary }) => summary?.sources ?? []);
+  const isUnread =
+    selectedEnvironments.some(({ error }) => error !== null) ||
+    sources.some(({ status }) => status === "failed" || status === "partial");
+  const reasons = [
+    ...(isPartial ? [gt`Totals are partial while selected environments scan.`] : []),
+    ...usageSourceMessages(sources, m),
+    ...environmentProblems(selectedEnvironments, m),
+  ];
+  return (
+    <EmptyState
+      variant="plain"
+      title={
+        isPartial
+          ? gt`No usage in this period so far`
+          : isUnread
+            ? gt`No usage could be read for this period`
+            : gt`No usage in this period`
+      }
+      detail={
+        reasons.length > 0
+          ? reasons.join("\n")
+          : gt`Nothing was recorded on the selected environments.`
+      }
+    />
+  );
+}
+
+/** How many of the selected environments the amounts include, and why the others are missing. */
+function CoverageNotes({
+  environments,
+  merged,
+}: {
+  readonly environments: readonly EnvironmentUsageStatus[];
+  readonly merged: MergedUsage;
+}) {
+  const gt = useGT();
+  const m = useMessages();
+  const total = environments.length;
+  const included =
+    environments.filter(({ summary }) => summary !== null).length -
+    merged.contractMismatches.length;
+  const isScanning = environments.some(({ summary, error }) => summary === null && error === null);
+  const notes = [
+    included >= total
+      ? null
+      : isScanning
+        ? gt`Includes ${{ included }} of ${{ total }} selected environments so far.`
+        : gt`Includes ${{ included }} of ${{ total }} selected environments.`,
+    ...environmentProblems(environments, m),
+    merged.duplicateSources.length > 0
+      ? gt`Counted once across environments sharing a transcript directory: ${{ sources: merged.duplicateSources.join(", ") }}`
+      : null,
+    ...usageSourceMessages(
+      environments.flatMap(({ summary }) => summary?.sources ?? []),
+      m,
+    ),
+  ].filter((note) => note !== null);
+  // two machines can share a name, and so a note
+  return [...new Set(notes)].map((note) => (
+    <Text key={note} className="text-sm text-foreground-muted">
+      {note}
+    </Text>
+  ));
+}
+
+function UsageOverview({
+  shown,
+  period,
+  selectedEnvironments,
+  metric,
+  progress,
+  width,
+}: {
+  readonly shown: NonNullable<UsageView["shown"]>;
+  /** The period picked last, which `shown` stands in for while it loads. */
+  readonly period: string | undefined;
+  readonly selectedEnvironments: readonly EnvironmentUsageStatus[];
+  readonly metric: UsageChartMetric;
+  readonly progress: ReturnType<typeof usageProgress>;
+  readonly width: number;
+}) {
+  const gt = useGT();
+  const locale = useLocale();
+  const wide = width >= WIDE_WIDTH;
+  const { merged, window, isKept } = shown;
+  const isPast24Hours = window.resolution === "hour";
+  const sinceDay = shownSinceDay(window, merged.daily);
+  const chart = {
+    merged,
+    days:
+      isPast24Hours && window.sinceTime !== undefined && window.untilTime !== undefined
+        ? enumerateHourStarts(window.sinceTime, window.untilTime)
+        : enumerateDays(sinceDay, window.untilDay),
+    daily: isPast24Hours
+      ? merged.hourly.map((hour) => ({
+          day: hour.hourStart,
+          costUsd: hour.costUsd,
+          totalTokens: hour.totalTokens,
+          byProvider: hour.byProvider,
+        }))
+      : merged.daily,
+    metric,
+    sinceDay,
+    untilDay: window.untilDay,
+    isPast24Hours,
+    timeZone: window.timeZone,
+  };
+  const withYear = spansYears(sinceDay, window.untilDay);
+  const range = gt`${{ start: usageAxisDayLabel(sinceDay, locale, withYear) }} to ${{ end: usageAxisDayLabel(window.untilDay, locale, withYear) }}`;
+  return (
+    <>
+      {isKept && period !== undefined ? (
+        <Text accessibilityLiveRegion="polite" className="text-sm text-foreground-muted">
+          {gt`Still showing ${{ range }}. Loading ${{ period: period }}…`}
+        </Text>
+      ) : (
+        <CoverageNotes environments={selectedEnvironments} merged={merged} />
+      )}
+      <UsageUpdating dimmed={progress.dimmed || isKept} label={isKept ? null : progress.label}>
+        {wide ? (
+          <View className="flex-row gap-6">
+            <View className="w-72 gap-4 rounded-[24px] border-continuous bg-grouped-card p-4">
+              <UsageSummary merged={merged} metric={metric} />
+              <UsageRows entries={rankProviders(merged.providers, metric)} metric={metric} />
+            </View>
+            <View className="min-w-0 flex-1">
+              <ChartCard
+                {...chart}
+                height={WIDE_CHART_HEIGHT}
+                fill
+                title={
+                  isPast24Hours
+                    ? metric === "cost"
+                      ? gt`Hourly cost`
+                      : gt`Hourly processed tokens`
+                    : metric === "cost"
+                      ? gt`Daily cost`
+                      : gt`Daily processed tokens`
+                }
+              />
+            </View>
+          </View>
+        ) : (
+          <ChartCard {...chart} height={CHART_HEIGHT} />
+        )}
+        <TotalsSection
+          merged={merged}
+          isPast24Hours={isPast24Hours}
+          columns={width >= 900 ? 6 : wide ? 3 : 2}
+        />
+        <BreakdownSection merged={merged} metric={metric} wide={wide} />
+        {merged.models.length > 0 ? (
+          <SettingsSection title={gt`By model`}>
+            <View className="p-4">
+              <UsageRows
+                entries={sortModels(merged.models, { column: metric, descending: true }, metric)}
+                metric={metric}
+                columns={wide ? 2 : 1}
+              />
+            </View>
+          </SettingsSection>
+        ) : null}
+      </UsageUpdating>
+    </>
   );
 }
 
@@ -691,17 +892,14 @@ function UsageSummary({
             : formatUsd(merged.costUsd, locale)
           : formatTokens(merged.totalTokens, locale)}
       </Text>
-      <Text className="text-sm text-foreground-muted">
-        {sessions}
-        {cost && merged.unpricedRecords === 0 ? ` · ${gt`API estimate`}` : null}
-      </Text>
-      {cost && !unpriced && merged.unpricedRecords > 0 ? (
+      <Text className="text-sm text-foreground-muted">{sessions}</Text>
+      {cost ? (
         <Text className="text-sm text-foreground-muted">
-          <T>
-            API estimate excludes{" "}
-            <Var>{formatPercent(merged.costQuality.unpricedShare, undefined, locale)}</Var> unpriced
-            records.
-          </T>
+          {unpriced
+            ? gt`No price is known for this usage, so its cost cannot be estimated.`
+            : merged.unpricedRecords > 0
+              ? gt`Estimated at API prices, not your actual bill. ${{ share: formatPercent(merged.costQuality.unpricedShare, undefined, locale) }} of records have no price and are left out.`
+              : gt`Estimated at API prices, not your actual bill. Every record has a price.`}
         </Text>
       ) : null}
     </View>
@@ -1083,26 +1281,36 @@ function MetricCell(props: {
   );
 }
 
+/** Why a version difference keeps this environment out of the totals, or null when it counts. */
+function environmentMismatch(
+  environment: EnvironmentUsageStatus,
+  resolve: MessageResolver,
+): string | null {
+  if (
+    !environment.summary ||
+    isCompatibleUsageContractVersion(environment.summary.contractVersion, USAGE_CONTRACT_VERSION)
+  ) {
+    return null;
+  }
+  return formatUsageContractMismatch(
+    environment.label,
+    {
+      direction:
+        environment.summary.contractVersion < USAGE_CONTRACT_VERSION
+          ? "serverBehind"
+          : "clientBehind",
+    },
+    resolve,
+  );
+}
+
 function usageEnvironmentStatus(
   environment: EnvironmentUsageStatus,
   refreshing: boolean,
   resolve: MessageResolver,
 ): string {
-  if (
-    environment.summary &&
-    !isCompatibleUsageContractVersion(environment.summary.contractVersion, USAGE_CONTRACT_VERSION)
-  ) {
-    return formatUsageContractMismatch(
-      environment.label,
-      {
-        direction:
-          environment.summary.contractVersion < USAGE_CONTRACT_VERSION
-            ? "serverBehind"
-            : "clientBehind",
-      },
-      resolve,
-    );
-  }
+  const mismatch = environmentMismatch(environment, resolve);
+  if (mismatch !== null) return mismatch;
   if (environment.error)
     return environment.summary
       ? resolve(msg`${{ error: environment.error }} Showing saved totals.`)

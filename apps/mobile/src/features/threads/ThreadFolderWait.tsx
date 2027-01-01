@@ -18,11 +18,12 @@ export function ThreadFolderWaitText(props: { readonly state: WaitingFolderState
     <Text
       textRole="footnote"
       accessibilityLiveRegion="polite"
+      accessibilityState={{ busy: props.state === "loading" }}
       className="px-2 text-foreground-muted"
     >
       {props.state === "loading"
         ? gt`Loading this thread’s folder…`
-        : gt`This thread’s worktree isn’t ready yet. Its changes, files and terminals show here once it is.`}
+        : gt`This thread’s worktree isn’t ready. Check setup in the thread before opening files, changes or terminals.`}
     </Text>
   );
 }

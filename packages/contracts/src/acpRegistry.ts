@@ -77,6 +77,8 @@ export const AcpRegistrySearchAgent = Schema.Struct({
   repository: Schema.NullOr(AcpRegistryUrl),
   icon: Schema.NullOr(AcpRegistryUrl),
   distribution: AcpRegistryDistribution,
+  /** Exact npm or PyPI specification selected for this host. */
+  packageSpec: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(256))),
   integrity: AcpRegistryIntegrity,
 });
 export type AcpRegistrySearchAgent = typeof AcpRegistrySearchAgent.Type;

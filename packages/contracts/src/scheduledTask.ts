@@ -1,3 +1,6 @@
+// packages/contracts/src/scheduledTask.ts
+// scheduled task wire formats and run status
+
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -148,6 +151,10 @@ export const ScheduledTask = Schema.Struct({
   updatedAt: IsoDateTime,
   nextRunAt: Schema.NullOr(IsoDateTime),
   lastRunAt: Schema.NullOr(IsoDateTime),
+  /** The thread that accepted the latest dispatch, independent of the next destination. */
+  lastRunThreadId: Schema.optional(ThreadId),
+  /** A gate skipped a later attempt without superseding the last dispatch's outcome. */
+  lastGateSkippedAt: Schema.optional(IsoDateTime),
   lastRunStatus: ScheduledTaskRunStatus,
   lastRunError: Schema.NullOr(Schema.String),
   /** The last run's message still waits in the thread queue, so the agent has not read it. */

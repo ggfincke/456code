@@ -1,3 +1,5 @@
+// apps/mobile/src/features/issues/IssueRouteScreen.tsx
+// inspect a tracker issue and follow the work linked to it
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import { StackActions, useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import { issueEventSentence } from "@456code/client-runtime/issue-presentation";
@@ -16,8 +18,15 @@ import type {
 } from "@456code/contracts/issue";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { T, useGT, useMessages, plural, part } from "gt-react-native";
-import { useContext, useState } from "react";
-import { Platform, Pressable, Share, View } from "react-native";
+import { useContext, useRef, useState } from "react";
+import {
+  Platform,
+  Pressable,
+  Share,
+  View,
+  type ScrollViewInstance,
+  type ViewInstance,
+} from "react-native";
 import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
 import { KeyboardStickyView } from "react-native-keyboard-controller";
 
@@ -42,7 +51,9 @@ import {
 } from "@456code/client-runtime/relative-time";
 import { deriveBottomControlInsets, type NativeLayoutMetrics } from "../../lib/reserved-regions";
 import { NativeLayoutObserver } from "../../native/NativeLayoutObserver";
-import { useOpenThread } from "../threads/thread-inspector-navigation";
+import { useContentTopInset } from "../../components/ui/useBarInset";
+import { useNavigateToPullRequest } from "../../native/useOpenPullRequest";
+import { PullRequestLinkedAgents } from "../pull-requests/PullRequestLinkedAgents";
 import { useNativeWorkspaceColumnsSupported } from "../../native/NativeWorkspaceColumns";
 import { useDeviceType, useNativeColumnLayoutMetrics } from "../../native/native-layout-metrics";
 import { NativeScrollView } from "../../native/NativeScrollViewMarker";
@@ -243,9 +254,7 @@ function LinkedPullRequests(props: {
 }) {
   const m = useMessages();
   const gt = useGT();
-  const navigation = useNavigation();
-  // Only a git host's tracker shares its host with the change request it links.
-  const sameHost = sourceControlClients.find(props.params.tracker) !== undefined;
+  const openPullRequest = useNavigateToPullRequest();
   return (
     <View className="gap-2">
       <PullRequestSectionHeading>
@@ -257,20 +266,8 @@ function LinkedPullRequests(props: {
           <Pressable
             key={`${link.repository}#${link.number}`}
             accessibilityRole="button"
-            accessibilityLabel={gt`${{ status: status.label }} pull request ${{ number: String(link.number) }}, ${{ title: link.title }}`}
-            onPress={() =>
-              sameHost
-                ? navigation.dispatch(
-                    StackActions.push("PullRequest", {
-                      environmentId: props.params.environmentId,
-                      projectId: props.params.projectId,
-                      repository: link.repository,
-                      number: link.number,
-                      ...(props.params.host ? { host: props.params.host } : {}),
-                    }),
-                  )
-                : void tryOpenExternalUrl(link.url)
-            }
+            accessibilityLabel={gt`${{ status: status.label }} pull request ${{ repo: link.repository }} #${{ number: String(link.number) }}, ${{ title: link.title }}`}
+            onPress={() => void openPullRequest(link.url, props.params)}
             className="flex-row items-center gap-2 rounded-2xl bg-grouped-card p-3 active:opacity-70"
           >
             <SymbolView name={status.icon} size={15} tintColorClassName={status.tint} />
@@ -295,8 +292,6 @@ function LinkedPullRequests(props: {
 
 /** The threads this issue is linked to, most recently active first; hidden while there are none. */
 function LinkedThreads(props: { readonly params: IssueParams; readonly host: string }) {
-  const gt = useGT();
-  const openThread = useOpenThread();
   const { environmentId, input } = issueTarget(props.params);
   const listsThreads =
     useEnvironmentServerConfig(environmentId)?.environment.capabilities.issueLinkedThreads === true;
@@ -320,41 +315,7 @@ function LinkedThreads(props: { readonly params: IssueParams; readonly host: str
     hiddenKeys,
     hidingAnywhere,
   );
-  if (threads.length === 0) return null;
-  return (
-    <View className="gap-2">
-      <PullRequestSectionHeading>
-        <T>Linked threads</T>
-      </PullRequestSectionHeading>
-      {threads.map((thread) => {
-        const title = thread.title || gt`Untitled thread`;
-        return (
-          <Pressable
-            key={thread.id}
-            accessibilityRole="button"
-            accessibilityLabel={gt`Open thread ${{ title }}`}
-            onPress={() =>
-              openThread({ environmentId: props.params.environmentId, threadId: thread.id })
-            }
-            className="flex-row items-center gap-2 rounded-2xl bg-grouped-card p-3 active:opacity-70"
-          >
-            <SymbolView name="bubble.left" size={15} tintColorClassName="accent-icon-muted" />
-            <View className="min-w-0 flex-1">
-              <Text className="text-sm" numberOfLines={2}>
-                {title}
-              </Text>
-              {thread.archivedAt !== null ? (
-                <Text className="text-2xs text-foreground-muted" numberOfLines={1}>
-                  <T>Archived thread</T>
-                </Text>
-              ) : null}
-            </View>
-            <SymbolView name="chevron.right" size={12} tintColorClassName="accent-icon-muted" />
-          </Pressable>
-        );
-      })}
-    </View>
-  );
+  return <PullRequestLinkedAgents threads={threads} environmentId={environmentId} />;
 }
 
 function IssueCommentCard(props: {
@@ -503,13 +464,17 @@ function IssueLoadingBody() {
 
 // Selecting another issue reuses this route, so the draft, older comments and errors are keyed.
 export function IssueRouteScreen({ route }: StaticScreenProps<IssueParams>) {
-  return <IssueRoute key={issueParamsKey(route.params)} params={route.params} />;
+  return (
+    <IssueRoute
+      key={JSON.stringify([issueParamsKey(route.params), route.params.tracker, route.params.url])}
+      params={route.params}
+    />
+  );
 }
 
 function IssueRoute({ params }: { readonly params: IssueParams }) {
   const m = useMessages();
   const gt = useGT();
-  const identity = issueIdentity(params);
   const target = issueTarget(params);
   const navigation = useNavigation();
   const returnToList = useWorkspaceBackNavigation();
@@ -532,6 +497,7 @@ function IssueRoute({ params }: { readonly params: IssueParams }) {
   const [pager] = useState(() => createIssueCommentPager(detailAtom));
   const { comments, nextCursor, loadingOlder, canLoadOlder } = useAtomValue(pager.view);
   const detail = detailQuery.data;
+  const identity = issueIdentity(detail ? { ...params, host: detail.host } : params);
   const issue: IssueSummary | null = detail ?? params.initialSummary ?? null;
   const access = useIssueAccess(params, detail);
 
@@ -542,6 +508,15 @@ function IssueRoute({ params }: { readonly params: IssueParams }) {
   const [mutationError, setMutationError] = useState<string | null>(null);
   const [olderCommentsError, setOlderCommentsError] = useState<string | null>(null);
   const [composerHeight, setComposerHeight] = useState(0);
+  const scroll = useRef<ScrollViewInstance>(null);
+  const body = useRef<ViewInstance>(null);
+  const commentRef = useRef<ViewInstance>(null);
+  const topInset = useContentTopInset();
+  const fragment = params.url?.split("#")[1];
+  const linkedComment = fragment
+    ? comments.find((comment) => comment.url?.split("#")[1] === fragment)
+    : undefined;
+  const followed = useRef(false);
 
   const timeline = detail
     ? [
@@ -599,6 +574,7 @@ function IssueRoute({ params }: { readonly params: IssueParams }) {
         ? CHAT_CONTENT_MAX_WIDTH
         : undefined;
   const url = issue?.url ?? params.url;
+  const missingComment = fragment && !linkedComment && params.url;
   return (
     <PullRequestMarkdownRepository
       params={{
@@ -673,6 +649,7 @@ function IssueRoute({ params }: { readonly params: IssueParams }) {
           ) : null}
           {/* Not a bare marker: Android wraps a refreshable scroll view, which the marker rejects. */}
           <NativeScrollView
+            ref={scroll}
             className="flex-1"
             contentInsetAdjustmentBehavior="automatic"
             keyboardShouldPersistTaps="handled"
@@ -706,7 +683,7 @@ function IssueRoute({ params }: { readonly params: IssueParams }) {
                 <AppActivityIndicator className="my-12" colorClassName="accent-icon" />
               )
             ) : (
-              <View className="gap-5">
+              <View ref={body} collapsable={false} className="gap-5">
                 <IssueIdentity
                   issue={issue}
                   access={access}
@@ -732,6 +709,17 @@ function IssueRoute({ params }: { readonly params: IssueParams }) {
                   )
                 ) : (
                   <>
+                    {detail.linkedPullRequests.length > 0 ? (
+                      <LinkedPullRequests params={params} links={detail.linkedPullRequests} />
+                    ) : null}
+                    <LinkedThreads params={params} host={detail.host} />
+                    {missingComment ? (
+                      <Button
+                        label={gt`Open linked section on the tracker`}
+                        tone="text"
+                        onPress={() => void tryOpenExternalUrl(missingComment)}
+                      />
+                    ) : null}
                     <PullRequestDescription
                       markdown={detail.body}
                       footer={
@@ -744,10 +732,6 @@ function IssueRoute({ params }: { readonly params: IssueParams }) {
                         ) : undefined
                       }
                     />
-                    {detail.linkedPullRequests.length > 0 ? (
-                      <LinkedPullRequests params={params} links={detail.linkedPullRequests} />
-                    ) : null}
-                    <LinkedThreads params={params} host={detail.host} />
                     <View className="gap-3">
                       <PullRequestSectionHeading>
                         {detail.commentCount > 0
@@ -777,7 +761,28 @@ function IssueRoute({ params }: { readonly params: IssueParams }) {
                         </Text>
                       ) : null}
                       {timeline.map((item) => (
-                        <View key={item.key}>{item.content}</View>
+                        <View
+                          key={item.key}
+                          ref={
+                            linkedComment && item.key === `c:${linkedComment.id}`
+                              ? commentRef
+                              : undefined
+                          }
+                          onLayout={
+                            linkedComment && item.key === `c:${linkedComment.id}`
+                              ? () => {
+                                  if (!body.current || followed.current) return;
+                                  commentRef.current?.measureLayout(body.current, (_, y) => {
+                                    if (followed.current) return;
+                                    followed.current = true;
+                                    scroll.current?.scrollTo({ y: y - topInset, animated: false });
+                                  });
+                                }
+                              : undefined
+                          }
+                        >
+                          {item.content}
+                        </View>
                       ))}
                     </View>
                   </>

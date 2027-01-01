@@ -1,3 +1,6 @@
+// apps/mobile/src/features/threads/ThreadQueueControl.tsx
+// manages queued messages and distinguishes steering from starting a turn
+
 import { type StaticScreenProps, useNavigation } from "@react-navigation/native";
 import { errorDisplayMessage } from "@456code/client-runtime/errors";
 import { useAtomValue } from "@effect/atom-react";
@@ -9,6 +12,7 @@ import { composerModelMentionsToPlainText } from "@456code/client-runtime/compos
 import { scopeThreadRef } from "@456code/client-runtime/environment";
 import {
   isAtomCommandInterrupted,
+  isAtomCommandOutcomeUnknown,
   squashAtomCommandFailure,
 } from "@456code/client-runtime/state/runtime";
 import { queuedRunMoves } from "@456code/client-runtime/state/thread-workflows";
@@ -16,6 +20,8 @@ import { resolveUserMessagePresentation } from "@456code/client-runtime/user-mes
 import { AuthOrchestrationOperateScope } from "@456code/contracts/auth";
 import type { EnvironmentId, RunId, ThreadId } from "@456code/contracts/baseSchemas";
 import type { ChatAttachment } from "@456code/contracts/chatAttachment";
+import { parseGoalCommand } from "@456code/contracts/orchestrationV2";
+import { isMaintenanceSlashCommand } from "@456code/shared/composerTrigger";
 import * as Atom from "effect/reactivity/Atom";
 import { Image } from "expo-image";
 import * as Haptics from "expo-haptics";
@@ -43,7 +49,8 @@ import { useMissingWorkspace } from "./useThreadWorkspace";
 import { useQuietThreadShell } from "../../state/entities";
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
-import { useEnvironmentScope } from "../../state/session";
+import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
+import { readThreadIsCurrent, useThreadIsCurrent } from "../../state/thread-freshness";
 import { useModelMentions } from "../../state/model-mentions";
 import { assetImageSource } from "../../lib/assetImageSource";
 import { appAtomRegistry } from "../../state/atom-registry";
@@ -178,7 +185,36 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
     queuedRuns.map(({ text }) => text).join("\n"),
   );
   const canOperate = useEnvironmentScope(target.environmentId, AuthOrchestrationOperateScope);
+  const current = useThreadIsCurrent(target);
+  const busy = resuming || busyRunId !== null || !canOperate || !current;
+  const canAct = () =>
+    !busy &&
+    !busyRef.current &&
+    readThreadIsCurrent(target) &&
+    readEnvironmentScope(target.environmentId, AuthOrchestrationOperateScope) &&
+    appAtomRegistry.get(environmentThreadDetails.queueWorkflowAtom(target)) === workflow;
   const movesFor = (index: number) => (canOperate ? queuedRunMoves(queuedRuns, index, m) : []);
+  const rowControls = queuedRuns.map((entry) =>
+    resolveThreadQueueRowControls({
+      busy,
+      canPromoteToSteer:
+        !workspaceMissing &&
+        workflow?.canPromoteToSteer === true &&
+        !entry.stopBlocksPromotion &&
+        (!entry.startsOwnTurn || workflow.promoteSkipsCompaction),
+      canSendNow: !workspaceMissing && workflow?.canSendNow === true,
+      editBlocked: editBlockedReason !== null,
+      isEditing: editing?.runId === entry.run.id,
+      isSavingEdit,
+      isGuestMessage: entry.context?.guest !== undefined,
+      text: entry.text,
+    }),
+  );
+  const showUnknownOutcome = () =>
+    Dialog.alert(
+      gt`Queue change unconfirmed`,
+      gt`Check the thread and queue after reconnecting before trying again.`,
+    );
 
   const hadQueuedRuns = useRef(queuedRuns.length > 0);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- pops the navigator once the server-side queue empties after it had runs
@@ -187,15 +223,16 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
       hadQueuedRuns.current = true;
       return;
     }
-    if (hadQueuedRuns.current) navigation.goBack();
-  }, [navigation, queuedRuns.length]);
+    if (current && workflow && hadQueuedRuns.current) navigation.goBack();
+  }, [current, workflow, navigation, queuedRuns.length]);
 
   const act = async (runId: RunId, action: QueueAction) => {
-    if (busyRef.current) return;
+    if (!canAct()) return;
     const index = queuedRuns.findIndex(({ run }) => run.id === runId);
-    if (index < 0) return;
+    const controls = rowControls[index];
+    if (!controls) return;
     if (action === "edit") {
-      if (editBlockedReason !== null || isSavingEdit || isQueuedRunEditSaving(threadKey)) return;
+      if (!controls.canEdit || isQueuedRunEditSaving(threadKey)) return;
       const entry = queuedRuns[index]!;
       void Haptics.selectionAsync();
       beginQueuedRunEdit(
@@ -229,7 +266,8 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
     }
     const beforeRunId = movesFor(index).find(({ id }) => id === action)?.beforeRunId;
     if (action !== "steer" && action !== "remove" && beforeRunId === undefined) return;
-    if (action === "steer" && workspaceMissing) return;
+    if (action === "steer" && !controls.canSend) return;
+    if (action === "remove" && !controls.canDismiss) return;
     busyRef.current = true;
     setBusyRunId(runId);
     void Haptics.selectionAsync();
@@ -255,6 +293,10 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
               : null;
     busyRef.current = false;
     setBusyRunId(null);
+    if (result && isAtomCommandOutcomeUnknown(result)) {
+      showUnknownOutcome();
+      return;
+    }
     if (action !== "remove" && result?._tag === "Failure" && !isAtomCommandInterrupted(result)) {
       const error = squashAtomCommandFailure(result);
       Dialog.alert(
@@ -275,16 +317,26 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
       contentContainerClassName="pb-6"
       contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 16) + 8 }}
     >
+      {!current || !canOperate ? (
+        <Text accessibilityLiveRegion="polite" className="px-5 py-3 text-sm text-foreground-muted">
+          {!canOperate
+            ? gt`This connection can view the queue but cannot change it.`
+            : gt`Reconnecting. Wait for the queue to update before making changes.`}
+        </Text>
+      ) : null}
       {workflow?.isHeld && queuedRuns.length > 0 ? (
         <View className="gap-2 px-5 py-3">
           <Text className="text-sm text-foreground-muted">
-            <T>Queue paused</T>
+            {workflow.canSendNow && canOperate
+              ? gt`Queue paused. Send now starts with that message and resumes the queue.`
+              : gt`Queue paused`}
           </Text>
           <Button
             label={gt`Resume queue`}
-            disabled={workspaceMissing || resuming || busyRunId !== null}
+            disabled={workspaceMissing || busy}
+            loading={resuming}
             onPress={async () => {
-              if (workspaceMissing || busyRef.current) return;
+              if (workspaceMissing || !canAct()) return;
               busyRef.current = true;
               setResuming(true);
               const result = await resumeHeldQueue({
@@ -295,7 +347,9 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
               setResuming(false);
               // A usage limit holds the queue until the composer's Resume thread continues the run.
               if (result._tag === "Failure") {
-                if (!isAtomCommandInterrupted(result)) {
+                if (isAtomCommandOutcomeUnknown(result)) {
+                  showUnknownOutcome();
+                } else if (!isAtomCommandInterrupted(result)) {
                   const error = squashAtomCommandFailure(result);
                   Dialog.alert(
                     gt`Could not resume queue`,
@@ -311,26 +365,26 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
       {editBlockedReason !== null && queuedRuns.length > 0 ? (
         <Text className="px-5 py-3 text-sm text-foreground-muted">{editBlockedReason}</Text>
       ) : null}
-      {queuedRuns.length === 0 ? (
+      {current && workflow && queuedRuns.length === 0 ? (
         <Text className="px-5 pt-6 text-center text-sm text-foreground-muted">
           <T>No messages waiting in this queue.</T>
         </Text>
       ) : null}
       {queuedRuns.map(({ run, text, attachments, context, message }, index) => {
-        const controls = resolveThreadQueueRowControls({
-          busy: busyRunId !== null,
-          canPromoteToSteer:
-            !workspaceMissing &&
-            (workflow?.canPromoteToSteer ?? false) &&
-            !queuedRuns[index]!.stopBlocksPromotion &&
-            (!queuedRuns[index]!.startsOwnTurn || workflow?.promoteSkipsCompaction === true),
-          canSendNow: !workspaceMissing && workflow?.canSendNow === true,
-          editBlocked: editBlockedReason !== null,
-          isEditing: editing?.runId === run.id,
-          isSavingEdit,
-          isGuestMessage: context?.guest !== undefined,
-          text,
-        });
+        const controls = rowControls[index]!;
+        const queuedMessage = { text, attachments };
+        const movesFirst =
+          isMaintenanceSlashCommand(queuedMessage) || parseGoalCommand(queuedMessage) !== null;
+        const sendAction = workflow?.canSendNow
+          ? { label: gt`Send now`, hint: gt`Starts a turn with this message` }
+          : workflow?.promoteSkipsCompaction
+            ? { label: gt`Skip and send`, hint: gt`Skips compaction and sends this message` }
+            : movesFirst
+              ? { label: gt`Move first`, hint: gt`Moves this command to the front of the queue` }
+              : {
+                  label: gt({ context: "send a queued message into the current turn" })`Steer`,
+                  hint: gt`Sends this message into the current turn and may interrupt the agent`,
+                };
         const title =
           composerModelMentionsToPlainText(
             controls.displayText,
@@ -339,7 +393,7 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
         return (
           <View key={run.id} className="flex-row items-center bg-sheet">
             <QueueRowSwipeable
-              enabled={busyRunId === null && controls.canDismiss}
+              enabled={controls.canDismiss}
               background={theme["--color-sheet"]}
               onRemove={() => void act(run.id, "remove")}
             >
@@ -353,7 +407,7 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
                       ? [
                           {
                             id: "steer",
-                            title: gt`Send now`,
+                            title: sendAction.label,
                             attributes: { disabled: !controls.canSend },
                             image: "arrow.up",
                           },
@@ -364,7 +418,7 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
                       title,
                       image: id === "moveUp" ? "chevron.up" : "chevron.down",
                       attributes: {
-                        disabled: resuming || busyRunId !== null || beforeRunId === undefined,
+                        disabled: busy || beforeRunId === undefined,
                       },
                     })),
                     {
@@ -433,7 +487,9 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
                   // Outside the edit row and full row height, so a near miss never opens the editor.
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel={gt`Send now, queued message ${{ number: index + 1 }}`}
+                    accessibilityLabel={gt`${{ action: sendAction.label }}, queued message ${{ number: index + 1 }}`}
+                    accessibilityHint={sendAction.hint}
+                    accessibilityState={{ disabled: !controls.canSend, busy: busyRunId === run.id }}
                     disabled={!controls.canSend}
                     onPress={() => void act(run.id, "steer")}
                     className="shrink-0 justify-center self-stretch pl-4 active:opacity-70 disabled:opacity-40"
@@ -445,7 +501,7 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
                         tintColorClassName="accent-primary-foreground"
                       />
                       <Text className="font-t3-medium text-sm text-primary-foreground">
-                        <T>Send now</T>
+                        {sendAction.label}
                       </Text>
                     </View>
                   </Pressable>

@@ -1,7 +1,12 @@
 import type { LineAnnotation, SelectedLineRange } from "@pierre/diffs";
 import { mSource, msg } from "gt-react";
 import type { MessageResolver } from "~/i18n/messages";
-import { fileReviewCommentMatches, type ReviewCommentContext } from "~/reviewCommentContext";
+import {
+  buildFileReviewComment,
+  fileLineRange,
+  fileReviewCommentMatches,
+  type ReviewCommentContext,
+} from "~/reviewCommentContext";
 
 export interface FileCommentAnnotationEntry {
   id: string;
@@ -94,10 +99,69 @@ export function restoreFileCommentAnnotations(
   }));
 }
 
-/** Drafts and the comments still in the prompt; sent or removed ones are not shown or re-added. */
-export function promptFileCommentEntries(
+/**
+ * The draft on the lines it quotes now: where they were, or at their only other copy. Null when
+ * the code is gone or repeats, because then only the user knows which lines were meant.
+ */
+export function relocateFileCommentDraft(
+  comment: ReviewCommentContext,
+  contents: string,
+): ReviewCommentContext | null {
+  if (fileReviewCommentMatches(comment, contents)) return comment;
+  if (comment.diff.trim().length === 0) return null;
+  const quoted = comment.diff.split("\n");
+  const lines = fileLineRange(contents, 1, Number.POSITIVE_INFINITY);
+  let found = -1;
+  for (let start = 0; start + quoted.length <= lines.length; start += 1) {
+    if (!quoted.every((line, offset) => lines[start + offset] === line)) continue;
+    if (found >= 0) return null;
+    found = start;
+  }
+  return found < 0
+    ? null
+    : buildFileReviewComment({
+        id: comment.id,
+        filePath: comment.filePath,
+        startLine: found + 1,
+        endLine: found + quoted.length,
+        text: "",
+        contents,
+      });
+}
+
+export function annotateFileCommentDraft(
+  annotations: ReadonlyArray<FileCommentLineAnnotation>,
+  comment: ReviewCommentContext,
+): FileCommentLineAnnotation[] {
+  const endLine = comment.endIndex + 1;
+  const entry: FileCommentAnnotationEntry = {
+    id: comment.id,
+    kind: "draft",
+    startLine: comment.startIndex + 1,
+    endLine,
+    text: "",
+  };
+  const index = annotations.findIndex((annotation) => annotation.lineNumber === endLine);
+  if (index < 0) return [...annotations, { lineNumber: endLine, metadata: { entries: [entry] } }];
+  return annotations.map((annotation, candidate) =>
+    candidate === index
+      ? { ...annotation, metadata: { entries: [...annotation.metadata.entries, entry] } }
+      : annotation,
+  );
+}
+
+/**
+ * What to show for the annotated entries. An undo can bring back an entry from before it was
+ * added, sent or discarded, so its id decides: an open draft, a comment in the prompt, or nothing.
+ */
+export function currentFileCommentEntries(
   entries: ReadonlyArray<FileCommentAnnotationEntry>,
-  promptCommentIds: ReadonlySet<string>,
+  draftIds: ReadonlySet<string>,
+  promptTexts: ReadonlyMap<string, string>,
 ): FileCommentAnnotationEntry[] {
-  return entries.filter((entry) => entry.kind === "draft" || promptCommentIds.has(entry.id));
+  return entries.flatMap<FileCommentAnnotationEntry>((entry) => {
+    if (draftIds.has(entry.id)) return [{ ...entry, kind: "draft" as const, text: "" }];
+    const text = promptTexts.get(entry.id);
+    return text ? [{ ...entry, kind: "comment" as const, text }] : [];
+  });
 }

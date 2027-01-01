@@ -1,4 +1,7 @@
-import { cn } from "~/lib/utils";
+// apps/web/src/components/chat/ThreadActivityBanners.tsx
+// shows active work and requests alongside the thread timeline
+
+import { cn, isMacPlatform } from "~/lib/utils";
 import type { EnvironmentId, ThreadId } from "@456code/contracts/baseSchemas";
 import type {
   OrchestrationV2PendingBackgroundTask,
@@ -31,7 +34,6 @@ import {
 import { Fragment } from "react";
 import type { MessageResolver } from "~/i18n/messages";
 import { tickLiveDuration } from "~/lib/tickTextContent";
-import { isMacPlatform } from "~/lib/utils";
 import { BackgroundWorkDetailsPanel, BackgroundWorkDetailsTrigger } from "./BackgroundWorkDetails";
 import { UserExclamationIcon } from "../UserExclamationIcon";
 import { Button, InlineButton } from "../ui/button";
@@ -40,11 +42,10 @@ import type { ComposerBannerStackItem } from "./ComposerBannerStack";
 import type { ThreadNowItem } from "./ThreadNow";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
-/** Subagents and side chats waiting on the user, unless the parent is itself waiting on them. */
+/** A child can need a decision while the parent has a separate request in the composer. */
 export function childInputNowItem(
   input: {
     readonly childThreadInputs: ReadonlyArray<EnvironmentThreadShell>;
-    readonly parentAwaitingUser: boolean;
     // A task delegated to a linked environment lives there, not where the parent runs.
     readonly onOpenThread: (
       threadId: ThreadId,
@@ -56,21 +57,30 @@ export function childInputNowItem(
 ): (ThreadNowItem & { readonly waitingLabel: string }) | null {
   const { childThreadInputs, onOpenThread } = input;
   const first = childThreadInputs[0];
-  if (!first || input.parentAwaitingUser) return null;
+  if (!first) return null;
+  const delegated = childThreadInputs.every((child) => child.delegatedFrom != null);
+  const onlySideChats = childThreadInputs.every((child) => child.lineage.sideChat === true);
   return {
-    id: `child-input:${first.id}`,
+    id: `child-input:${first.environmentId}:${first.id}`,
     // The only line at the end of the timeline that needs you gets the info color.
     icon: first.hasPendingApprovals ? (
       <ShieldQuestionIcon className="text-info-foreground" />
     ) : (
       <MessageCircleIcon className="text-info-foreground" />
     ),
-    title: childThreadInputsTitle(childThreadInputs, resolve),
-    waitingLabel: childThreadInputs.every((child) => child.lineage.sideChat === true)
-      ? resolve(msg("Side chat waiting"))
-      : resolve(msg("Subagent waiting")),
+    title:
+      delegated && childThreadInputs.length === 1
+        ? first.hasPendingApprovals
+          ? resolve(msg("Delegated task needs approval"))
+          : resolve(msg("Delegated task needs input"))
+        : childThreadInputsTitle(childThreadInputs, resolve),
+    waitingLabel: delegated
+      ? resolve(msg("Delegated task waiting"))
+      : onlySideChats
+        ? resolve(msg("Side chat waiting"))
+        : resolve(msg("Subagent waiting")),
     description: childThreadInputs.map((child, index) => (
-      <Fragment key={child.id}>
+      <Fragment key={`${child.environmentId}:${child.id}`}>
         {index > 0 ? " " : null}
         <span className="whitespace-nowrap">
           <InlineButton
@@ -83,7 +93,12 @@ export function childInputNowItem(
               )
             }
           >
-            {child.title}
+            <bdi>{child.title}</bdi>
+            {childThreadInputs.length > 1 ? (
+              <span className="text-secondary-label">
+                {child.hasPendingApprovals ? <T>Approval</T> : <T>Question</T>}
+              </span>
+            ) : null}
           </InlineButton>
           {index < childThreadInputs.length - 1 ? "," : null}
         </span>
@@ -312,7 +327,11 @@ function backgroundWorkNowItem(
                   <span className="whitespace-nowrap">
                     <InlineButton
                       tone="muted"
-                      aria-label={`${presentation.items.length === 1 ? "Show" : "Open"} subagent ${item.label}`}
+                      aria-label={
+                        presentation.items.length === 1
+                          ? resolve(msg`Show subagent ${{ name: item.label }}`)
+                          : resolve(msg`Open subagent ${{ name: item.label }}`)
+                      }
                       onClick={() => onOpenThread(childThreadId)}
                     >
                       {presentation.items.length === 1 ? resolve(msg("Show")) : item.label}
@@ -333,7 +352,11 @@ function backgroundWorkNowItem(
           lineLabel={lineLabel}
         />
         {input.showStop ? (
-          <InlineButton disabled={input.stopDisabled} onClick={() => void input.onStop()}>
+          <InlineButton
+            disabled={input.stopDisabled}
+            aria-description={resolve(msg("Interrupts the whole run."))}
+            onClick={() => void input.onStop()}
+          >
             {input.stopping ? (
               <T>Stopping...</T>
             ) : (

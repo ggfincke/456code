@@ -1,6 +1,8 @@
-import { T } from "gt-react";
+import { T, useGT } from "gt-react";
+import { ArrowLeftIcon } from "lucide-react";
 import { type ReactNode } from "react";
 
+import { Button } from "./ui/button";
 import { Sheet, SheetHeader, SheetPopup, SheetTitle } from "./ui/sheet";
 
 export function RightPanelSheet(props: {
@@ -8,7 +10,13 @@ export function RightPanelSheet(props: {
   children: ReactNode;
   open: boolean;
   onClose: () => void;
+  /** What waits in the chat under this sheet. Shows a labelled way back to it. */
+  pendingRequest?: "approval" | "question" | "both" | null;
+  /** Closes the sheet and focuses the waiting card. Without it the button only closes the sheet. */
+  onReturnToPending?: () => void;
 }) {
+  const gt = useGT();
+  const pendingRequest = props.pendingRequest ?? null;
   return (
     <Sheet
       open={props.open}
@@ -33,6 +41,23 @@ export function RightPanelSheet(props: {
             <T>Workspace panel</T>
           </SheetTitle>
         </SheetHeader>
+        {pendingRequest === null ? null : (
+          <div className="flex shrink-0 items-center border-b border-border p-1">
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={props.onReturnToPending ?? props.onClose}
+              data-sheet-pending={pendingRequest}
+            >
+              <ArrowLeftIcon />
+              {pendingRequest === "both"
+                ? gt`Approval and question waiting`
+                : pendingRequest === "approval"
+                  ? gt`Approval waiting`
+                  : gt`Question waiting`}
+            </Button>
+          </div>
+        )}
         {props.children}
       </SheetPopup>
     </Sheet>

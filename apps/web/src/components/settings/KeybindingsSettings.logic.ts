@@ -1,3 +1,5 @@
+// apps/web/src/components/settings/KeybindingsSettings.logic.ts
+// group, search and describe shortcuts for the current platform
 import {
   STATIC_KEYBINDING_COMMANDS,
   type KeybindingCommand,
@@ -273,8 +275,11 @@ const KEYBINDING_GROUPS = [
     title: msg("Navigation"),
     prefixes: [
       "navigation",
+      "workspace",
+      "view",
       "sidebar",
       "rightPanel",
+      "threadPanel",
       "commandPalette",
       "filePicker",
       "projectSearch",
@@ -290,6 +295,7 @@ const KEYBINDING_GROUPS = [
     title: msg("Appearance"),
     prefixes: ["theme", "appearance", "themeEditor"],
   },
+  { id: "usage", title: msg("Usage"), prefixes: ["usage"] },
   { id: "scripts", title: msg("Project scripts"), prefixes: ["script"] },
 ] as const;
 const OTHER_KEYBINDING_GROUP = {
@@ -459,6 +465,63 @@ function shortcutMatchesQuery(
   return tokens.every((token) => parts.includes(token));
 }
 
+// only a required condition can rule out the current client
+function requiresCondition(node: KeybindingWhenNode | undefined, name: string): boolean {
+  if (node?.type === "and") {
+    return requiresCondition(node.left, name) || requiresCondition(node.right, name);
+  }
+  if (node?.type === "or") {
+    return requiresCondition(node.left, name) && requiresCondition(node.right, name);
+  }
+  if (node?.type === "not" && node.node.type === "identifier") {
+    return name === `!${node.node.name}`;
+  }
+  return node?.type === "identifier" && node.name === name;
+}
+
+export function keybindingPlatformNote(
+  row: KeybindingRow,
+  desktop: boolean,
+  resolve: MessageResolver,
+  platform = navigator.platform,
+): string | null {
+  if (row.command === "thread.popout" && !desktop) return resolve(msg("Desktop app only"));
+  if (!row.binding || row.isUnassigned) return null;
+  const { whenAst, shortcut } = row.binding;
+  if (
+    !desktop &&
+    (requiresCondition(whenAst, "isDesktop") || requiresCondition(whenAst, "!isWeb"))
+  ) {
+    return resolve(msg("Desktop app only"));
+  }
+  if (
+    desktop &&
+    (requiresCondition(whenAst, "isWeb") || requiresCondition(whenAst, "!isDesktop"))
+  ) {
+    return resolve(msg("Browser only"));
+  }
+  const mac = isMacPlatform(platform);
+  if (!mac && requiresCondition(whenAst, "isMac")) return resolve(msg("macOS only"));
+  if (mac && requiresCondition(whenAst, "!isMac")) return resolve(msg("Unavailable on macOS"));
+  if (
+    !desktop &&
+    (shortcut.modKey || (mac ? shortcut.metaKey : shortcut.ctrlKey)) &&
+    !(mac ? shortcut.ctrlKey : shortcut.metaKey) &&
+    !shortcut.altKey &&
+    ["n", "t", "w"].includes(shortcut.key)
+  ) {
+    return resolve(msg("Your browser may use this shortcut for tabs or windows."));
+  }
+  const configured = formatShortcutLabel(shortcut, platform);
+  const alternate = row.previewLabels.find((label) => label !== configured);
+  if (alternate) {
+    return row.previewLabels.includes(configured)
+      ? resolve(msg`For multiline prompts, press ${{ shortcut: alternate }}.`)
+      : resolve(msg`With your send preference, press ${{ shortcut: alternate }}.`);
+  }
+  return null;
+}
+
 export function filterKeybindingRows(
   rows: ReadonlyArray<KeybindingRow>,
   query: string,
@@ -484,6 +547,8 @@ export function filterKeybindingRows(
     return (
       matches(row.command) ||
       matches(commandLabel(row.command, resolve)) ||
+      matches(resolve(keybindingGroupFor(row.command).title)) ||
+      row.previewLabels.some(matches) ||
       matches(row.key) ||
       ((row.isUnassigned || row.binding === null) && matchesUnassigned) ||
       (row.binding !== null &&

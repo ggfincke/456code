@@ -126,8 +126,6 @@ function RestoreBranchHarness(props: {
     runIsLive: false,
     pendingBackgroundTasks: [{ taskId: "background-command", kind: "command" }] as never,
     turnItems: [],
-    activePendingApproval: null as never,
-    activePendingUserInput: null as never,
     gitStatusQuery: { refresh: props.refreshGitStatus },
     composerRef: {
       current: {

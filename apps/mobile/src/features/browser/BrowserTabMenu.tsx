@@ -58,12 +58,15 @@ export function BrowserTabMenu({
   environmentId,
   tab,
   streaming,
+  pictureInPicture,
   onPaste,
   onReleaseControl,
 }: {
   readonly environmentId: EnvironmentId;
   readonly tab: PreviewSessionSnapshot;
   readonly streaming: boolean;
+  /** Where the bar has no room for its button. */
+  readonly pictureInPicture?: { readonly active: boolean; readonly onToggle: () => void };
   readonly onPaste?: () => void;
   readonly onReleaseControl?: () => void;
 }) {
@@ -104,6 +107,15 @@ export function BrowserTabMenu({
     : [];
   const actions: MenuAction[] = [
     ...openOnDevice,
+    ...(pictureInPicture
+      ? [
+          {
+            id: "picture-in-picture",
+            title: pictureInPicture.active ? gt`Exit picture in picture` : gt`Picture in picture`,
+            image: pictureInPicture.active ? "pip.exit" : "pip.enter",
+          },
+        ]
+      : []),
     ...(onPaste
       ? [{ id: "paste", title: gt({ context: "verb" })`Paste`, image: "doc.on.clipboard" }]
       : []),
@@ -173,6 +185,7 @@ export function BrowserTabMenu({
       else open();
       return;
     }
+    if (id === "picture-in-picture") return pictureInPicture?.onToggle();
     if (id === "paste") return onPaste?.();
     if (id === "release-control") return onReleaseControl?.();
     if (id === "hard-reload") return void run({ hardReload: true });

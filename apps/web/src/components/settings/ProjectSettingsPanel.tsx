@@ -8,7 +8,7 @@ import { useEnvironmentsWithScope } from "../../state/session";
 import { useProjectGroupUpdate, type ProjectGroupUpdate } from "../../hooks/useProjectGroupUpdate";
 import { useRemoveProjectMembers } from "../../hooks/useRemoveProjectMembers";
 import { Navigate, useLocation, useNavigate, useRouter } from "@tanstack/react-router";
-import { InfoIcon, Trash2Icon } from "lucide-react";
+import { Trash2Icon } from "lucide-react";
 import { lazy, Suspense, useRef, useState, type ReactNode } from "react";
 import { T, useGT, useMessages, plural, part } from "gt-react";
 
@@ -24,7 +24,6 @@ import {
 import { useEnvironments, usePrimaryEnvironmentId } from "../../state/environments";
 import { refreshProjectFaviconUrl } from "../../state/assets";
 import { ProjectFavicon } from "../ProjectFavicon";
-import { Alert, AlertDescription } from "../ui/alert";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
@@ -51,9 +50,14 @@ import {
   scopeProjectSettingsGroup,
 } from "./ProjectSettingsPanel.logic";
 import { useSettingsProjectGroups } from "./useSettingsProjectGroups";
-import { settingsScopeEnvironmentLabels } from "./settingsScopeAxis";
-import { SharedTooltipTrigger } from "../ui/shared-tooltip";
-import { TooltipPath } from "../ui/tooltip";
+import type { ScopedSettingsTarget } from "./scopedSettings";
+import { useOptionalSettingsScope } from "./SettingsScopeContext";
+import {
+  ALL_PROJECTS_VALUE,
+  selectCheckoutAxis,
+  selectProjectAxis,
+  settingsScopeEnvironmentLabel,
+} from "./settingsScopeAxis";
 
 const ProjectIconPickerDialog = lazy(() =>
   import("./ProjectIconPickerDialog").then((module) => ({
@@ -135,6 +139,27 @@ function CheckoutGroupingSelect({ member }: { member: SidebarProjectGroupMember 
         </SelectItem>
       </SelectPopup>
     </Select>
+  );
+}
+
+function CheckoutGitDefaults({ target }: { target: ScopedSettingsTarget }) {
+  const gt = useGT();
+  const { settings, sources } = target;
+  const autoPull = settings.defaultAutoPull ? gt`On` : gt`Off`;
+  const remote = settings.newWorktreesStartFromOrigin ? gt`On` : gt`Off`;
+  return (
+    <>
+      <span className="block">
+        {sources.defaultAutoPull === "project"
+          ? gt`Automatic pull · ${{ autoPull }} (project override)`
+          : gt`Automatic pull · ${{ autoPull }} (inherited from host)`}
+      </span>
+      <span className="block">
+        {sources.newWorktreesStartFromOrigin === "project"
+          ? gt`Start from remote · ${{ remote }} (project override)`
+          : gt`Start from remote · ${{ remote }} (inherited from host)`}
+      </span>
+    </>
   );
 }
 
@@ -352,105 +377,76 @@ function ProjectDetail({
     }
   };
 
-  const checkoutsByEnvironment = new Map<EnvironmentId, SidebarProjectGroupMember[]>();
-  for (const member of group.memberProjects) {
-    const members = checkoutsByEnvironment.get(member.environmentId);
-    if (members) members.push(member);
-    else checkoutsByEnvironment.set(member.environmentId, [member]);
-  }
-  // A lone checkout is removed from the Danger section, but it still needs its grouping
-  // rule here so "Keep separate" can be undone.
-  const checkoutControls = (member: SidebarProjectGroupMember) => (
-    <div className="flex w-full min-w-0 items-center gap-2 @min-[32rem]/settings-row:w-auto">
-      <div className="min-w-0 flex-1 @min-[32rem]/settings-row:w-72 @min-[32rem]/settings-row:flex-none">
-        <CheckoutGroupingSelect member={member} />
-      </div>
-      {hasMultipleCheckouts ? (
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={!editableIds.has(member.environmentId)}
-          onClick={() => void removeMembers([member])}
-          aria-label={gt`Remove checkout ${{ path: member.workspaceRoot }}`}
-        >
-          {gt({ context: "verb, removes a checkout" })`Remove`}
-        </Button>
-      ) : null}
-    </div>
-  );
+  const context = useOptionalSettingsScope();
   const checkoutChoices = (
-    <SettingsSection title={gt`Checkouts`}>
-      <p className="px-3 py-2.5 text-xs text-muted-foreground sm:px-4">
-        <T>
-          Grouping rule decides how each checkout joins project groups in the sidebar. Changing it
-          can move a checkout to a different project.
-        </T>
-      </p>
-      {Array.from(checkoutsByEnvironment, ([environmentId, members]) => {
-        if (checkoutsByEnvironment.size === 1) {
-          return members.map((member) => (
-            <SettingsRow
-              key={member.physicalProjectKey}
-              title={member.environmentLabel ?? gt`Environment`}
-              description={member.workspaceRoot}
-              control={checkoutControls(member)}
-            />
-          ));
-        }
-        const firstMember = members[0]!;
-        const hasMultiple = members.length > 1;
-        const environment = environmentById.get(environmentId);
-        const labels = environment
-          ? settingsScopeEnvironmentLabels(environment, environments)
-          : {
-              primary: firstMember.environmentLabel ?? gt`Environment`,
-              secondary: environmentId,
-            };
+    <SettingsSection
+      title={gt`Checkouts`}
+      description={gt`Change these defaults under Git below. Grouping rules apply on this device and can move a checkout to another sidebar project.`}
+    >
+      {group.memberProjects.map((member) => {
+        const environment = environmentById.get(member.environmentId);
+        const host = environment
+          ? settingsScopeEnvironmentLabel(environment, environments)
+          : member.environmentId;
+        const target = context?.targets.find(
+          (entry) => entry.environmentId === member.environmentId && entry.projectId === member.id,
+        );
+        const repeatedPath = group.memberProjects.some(
+          (other) => other !== member && other.workspaceRoot === member.workspaceRoot,
+        );
         return (
           <SettingsRow
-            key={environmentId}
-            title={labels.primary}
+            key={member.physicalProjectKey}
+            title={<bdi className="wrap-anywhere">{host}</bdi>}
             description={
-              <>
-                {labels.secondary ? (
-                  <span className="block truncate">{labels.secondary}</span>
-                ) : null}
-                {!hasMultiple ? (
-                  <SharedTooltipTrigger
-                    render={<span dir="ltr" className="block truncate" />}
-                    label={<TooltipPath>{firstMember.workspaceRoot}</TooltipPath>}
-                  >
-                    {firstMember.workspaceRoot}
-                  </SharedTooltipTrigger>
-                ) : null}
-              </>
+              <span dir="ltr" className="block wrap-anywhere font-mono">
+                {member.workspaceRoot}
+              </span>
             }
-            control={hasMultiple ? undefined : checkoutControls(firstMember)}
-          >
-            {hasMultiple ? (
-              <div className="space-y-3 pb-2 pt-1">
-                {members.map((member) => (
-                  <div
-                    key={member.physicalProjectKey}
-                    className="flex min-w-0 flex-col gap-1.5 @min-[36rem]/settings-row:flex-row @min-[36rem]/settings-row:items-center @min-[36rem]/settings-row:justify-between @min-[36rem]/settings-row:gap-3"
-                  >
-                    <SharedTooltipTrigger
-                      render={
-                        <span
-                          dir="ltr"
-                          className="min-w-0 max-w-full truncate text-xs text-muted-foreground/80"
-                        />
+            status={
+              target ? (
+                <CheckoutGitDefaults target={target} />
+              ) : context ? (
+                gt`Git settings unavailable`
+              ) : null
+            }
+            control={
+              <div className="flex w-full min-w-0 flex-wrap items-center gap-2 @min-[32rem]/settings-row:w-auto">
+                <div className="min-w-40 flex-1 @min-[32rem]/settings-row:w-48 @min-[32rem]/settings-row:flex-none">
+                  <CheckoutGroupingSelect member={member} />
+                </div>
+                {hasMultipleCheckouts ? (
+                  <>
+                    {context ? (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        aria-label={gt`Select checkout ${{ path: member.workspaceRoot }} on ${{ host }}`}
+                        onClick={() =>
+                          context.selectScope(selectCheckoutAxis(context.search, member))
+                        }
+                      >
+                        <T context="verb, selects a checkout">Select</T>
+                      </Button>
+                    ) : null}
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={!editableIds.has(member.environmentId)}
+                      onClick={() => void removeMembers([member])}
+                      aria-label={
+                        repeatedPath
+                          ? gt`Remove checkout ${{ path: member.workspaceRoot }} on ${{ host }}`
+                          : gt`Remove checkout ${{ path: member.workspaceRoot }}`
                       }
-                      label={<TooltipPath>{member.workspaceRoot}</TooltipPath>}
                     >
-                      {member.workspaceRoot}
-                    </SharedTooltipTrigger>
-                    <div className="shrink-0">{checkoutControls(member)}</div>
-                  </div>
-                ))}
+                      {gt({ context: "verb, removes a checkout" })`Remove`}
+                    </Button>
+                  </>
+                ) : null}
               </div>
-            ) : null}
-          </SettingsRow>
+            }
+          />
         );
       })}
     </SettingsSection>
@@ -459,16 +455,23 @@ function ProjectDetail({
   return (
     <>
       <SettingsPageContainer className="gap-6">
-        <Alert variant="info">
-          <InfoIcon aria-hidden />
-          <AlertDescription>
-            <T>
-              Can't find a setting? Keep this project picked above and hop to any other settings
-              page.
-            </T>
-          </AlertDescription>
-        </Alert>
-        <SettingsSection id="project-overview" title={gt`Project`} hideTitle>
+        <SettingsSection
+          id="project-overview"
+          title={group.displayName}
+          headerAction={
+            context ? (
+              <Button
+                size="xs"
+                variant="outline"
+                onClick={() =>
+                  context.selectScope(selectProjectAxis(context.search, ALL_PROJECTS_VALUE))
+                }
+              >
+                <T>All projects</T>
+              </Button>
+            ) : null
+          }
+        >
           {!canEditGroup ? (
             <p className="px-3 py-2 text-sm text-muted-foreground sm:px-4">
               {group.memberProjects.length > 1
@@ -478,7 +481,11 @@ function ProjectDetail({
           ) : null}
           <SettingsRow
             title={gt`Name`}
-            description={gt`The shared name for this project group in the sidebar and thread lists.`}
+            description={
+              hasOtherMembers
+                ? gt`Name and icon changes apply only to the selected checkouts. Pin and archive affect the whole project.`
+                : gt`The shared name for this project group in the sidebar and thread lists.`
+            }
             resetAction={
               canResetScratchTitle ? (
                 <SettingResetButton
@@ -617,11 +624,11 @@ function ProjectDetail({
             </>
           ) : null}
         </SettingsSection>
+        {checkoutChoices}
         <GitSettingsLinks />
         <ProjectActionsSettings />
         <ProjectRepositoriesSettings members={group.memberProjects} />
         <ProjectWorktreeLayoutSettings members={group.memberProjects} />
-        {checkoutChoices}
         <SettingsSection title={gt`Danger`}>
           <SettingsRow
             title={
@@ -633,7 +640,7 @@ function ProjectDetail({
             }
             description={
               hasOtherMembers
-                ? gt`Deletes the selected machine's checkout entries and their threads. Other machines and files on disk are not touched.`
+                ? gt`Deletes only the selected checkout entries and their threads. Other checkouts and files on disk are kept.`
                 : group.memberProjects.length > 1
                   ? gt`${plural(
                       { count: group.memberProjects.length },

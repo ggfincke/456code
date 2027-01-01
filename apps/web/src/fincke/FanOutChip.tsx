@@ -11,32 +11,36 @@ import type { ModelSelection } from "@456code/contracts/modelSelection";
 import { mostlyFanOutModel, sameFanOutModel } from "@456code/shared/fanOut";
 import { T, useGT, useMessages } from "gt-react";
 import { ArrowRightIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import type { ReactNode, RefObject } from "react";
 
 import { composerFloatingLayerProps } from "../components/chat/composerEventScope";
 import { Popover, PopoverTrigger } from "../components/ui/popover";
 import { useNowMinute } from "../hooks/useNowMinute";
 import { cn } from "../lib/utils";
 import type { ProviderInstanceEntry } from "../providerInstances";
-import { usePanelCorner } from "./ComposerPanel";
 import { useFanOutLineupCatalog } from "./fanOutLineupCatalog";
 import { FanOutModelIcon } from "./FanOutLineupModelControls";
-import { FanOutLineupPopup } from "./FanOutLineupPopup";
+import { type FanOutDraftSwitch, FanOutLineupPopup } from "./FanOutLineupPopup";
 
 export function FanOutChip({
   lineup,
   onChange,
   environmentId,
   projectId = null,
-  defaultOpen = false,
-  onClose,
-}: {
+  anchor,
+  open,
+  onOpenChange,
+  armed,
+  blockedReason,
+  onArmedChange,
+}: FanOutDraftSwitch & {
   lineup: FanOutLineup;
   onChange: (lineup: FanOutLineup) => void;
   environmentId: EnvironmentId;
   projectId?: ProjectId | null;
-  defaultOpen?: boolean;
-  onClose?: () => void;
+  anchor: RefObject<HTMLDivElement | null>;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -65,26 +69,19 @@ export function FanOutChip({
     return { ...stage, text: check ? gt`${{ model }} check` : gt`${{ model }} final` };
   };
 
-  const { triggerRef, panelRef, anchor } = usePanelCorner();
-
   return (
-    <Popover
-      defaultOpen={defaultOpen}
-      onOpenChange={(open) => {
-        if (!open) onClose?.();
-      }}
-    >
+    <Popover open={open} onOpenChange={onOpenChange}>
       <PopoverTrigger
-        ref={triggerRef}
         render={
           <button
             type="button"
+            data-composer-shortcut="composer.fanOut"
             className="flex max-w-full min-w-0 cursor-pointer flex-wrap items-center gap-x-1.5 gap-y-0.5 rounded-md border border-(--fan-out-accent)/40 bg-(--fan-out-accent)/10 px-2 py-1 text-start text-xs outline-none [--fan-out-accent:var(--fincke-purple,var(--context-chip-skill))] hover:bg-(--fan-out-accent)/20 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-popup-open:bg-(--fan-out-accent)/20"
           />
         }
       >
         <span className="font-medium text-(--fan-out-accent)">
-          <T>Fan-out</T>
+          {armed ? <T>Fan-out</T> : <T>Fan-out, off</T>}
         </span>
         <span aria-hidden="true" className="text-muted-foreground">
           ·
@@ -120,8 +117,10 @@ export function FanOutChip({
       </PopoverTrigger>
       <FanOutLineupPopup
         {...composerFloatingLayerProps}
-        ref={panelRef}
         anchor={anchor}
+        armed={armed}
+        blockedReason={blockedReason}
+        onArmedChange={onArmedChange}
         lineup={lineup}
         onChange={onChange}
         environmentId={environmentId}

@@ -1,11 +1,13 @@
 import { workspaceAreaProps } from "../lib/workspaceFocus";
-import { T, useGT } from "gt-react";
+import { T, useGT, Var } from "gt-react";
 import { MessageSquareDashedIcon, PlusIcon } from "lucide-react";
 
 import { openCommandPalette } from "../commandPaletteBus";
 import { isElectron } from "../env";
 import { useScratchProject } from "../hooks/useScratchProject";
-import { usePrimaryEnvironmentId } from "../state/environments";
+import { useEnvironments, usePrimaryEnvironmentId } from "../state/environments";
+import { disconnectedHosts } from "./HostRecovery.logic";
+import { HostRecoveryList } from "./HostRecovery";
 import { Button } from "./ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "./ui/empty";
 import { SidebarInset } from "./ui/sidebar";
@@ -17,6 +19,11 @@ export function NoProjectsHero() {
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const { scratchEnvironmentId, startScratchThread } = useScratchProject();
   const scratchTargetEnvironmentId = scratchEnvironmentId(primaryEnvironmentId);
+  const { environments } = useEnvironments();
+  const scratchHost =
+    environments.find(({ environmentId }) => environmentId === scratchTargetEnvironmentId)?.label ??
+    null;
+  const disconnected = disconnectedHosts(environments);
 
   return (
     <SidebarInset
@@ -34,9 +41,19 @@ export function NoProjectsHero() {
                 <T>What should we work on?</T>
               </EmptyTitle>
               <EmptyDescription>
-                {scratchTargetEnvironmentId === null
-                  ? gt`Add a project to start your first thread.`
-                  : gt`Add a project, or start without one.`}
+                {scratchTargetEnvironmentId === null ? (
+                  gt`Add a project to start your first thread.`
+                ) : scratchHost === null ? (
+                  gt`Add a project, or start without one.`
+                ) : (
+                  <T>
+                    Add a project, or start without one on{" "}
+                    <bdi>
+                      <Var>{scratchHost}</Var>
+                    </bdi>
+                    .
+                  </T>
+                )}
               </EmptyDescription>
               <div className="mt-6 flex justify-center gap-2">
                 <Button size="sm" onClick={() => openCommandPalette({ open: "add-project" })}>
@@ -55,6 +72,14 @@ export function NoProjectsHero() {
                 )}
               </div>
             </EmptyHeader>
+            {disconnected.length > 0 ? (
+              <div className="mt-8 flex flex-col items-center gap-2">
+                <p className="text-sm text-muted-foreground">
+                  <T>Projects on these hosts appear once they reconnect.</T>
+                </p>
+                <HostRecoveryList hosts={disconnected} />
+              </div>
+            ) : null}
           </div>
         </Empty>
       </div>

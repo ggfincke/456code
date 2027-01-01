@@ -1,3 +1,5 @@
+// apps/mobile/src/features/threads/git/GitCommitSheet.tsx
+// choose files and a message for a local commit
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import * as Atom from "effect/reactivity/Atom";
 import { FitSheet } from "../../../components/ui/FitSheet";
@@ -210,6 +212,14 @@ export function GitCommitSheet(props: GitCommitSheetProps) {
       automaticallyAdjustKeyboardInsets
       contentContainerClassName="px-5 pt-4 gap-5"
     >
+      <View className="gap-1">
+        <Text className="text-sm text-foreground">
+          <T>This creates a local commit. You can push it separately.</T>
+        </Text>
+        <Text selectable className="font-mono text-xs text-foreground-muted">
+          {selectedThreadCwd}
+        </Text>
+      </View>
       {isDefaultRef ? (
         <Text className="text-sm text-warning-foreground">
           <T>You’re on the default branch. You can create a new branch when committing.</T>

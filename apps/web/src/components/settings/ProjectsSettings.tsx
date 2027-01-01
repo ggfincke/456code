@@ -7,6 +7,7 @@ import { FolderOpenIcon, FolderPlusIcon, LayersIcon, Trash2Icon } from "lucide-r
 
 import { openCommandPalette } from "../../commandPaletteBus";
 import { useRemoveProjectMembers } from "../../hooks/useRemoveProjectMembers";
+import { useEnvironments } from "../../state/environments";
 import { useEnvironmentsWithScope } from "../../state/session";
 import { PageEmptyState } from "../PageEmptyState";
 import { Button } from "../ui/button";
@@ -19,19 +20,43 @@ import { SettingsScopeNotice } from "./SettingsScopeNotice";
 import { SettingsPageContainer, SettingsRow, SettingsSection } from "./settingsLayout";
 import {
   ALL_ENVIRONMENTS_VALUE,
+  ALL_PROJECTS_VALUE,
+  countProjectDisplayNames,
   projectScopeMenuGroups,
   selectEnvironmentAxis,
+  selectProjectAxis,
+  settingsScopeProjectMachines,
 } from "./settingsScopeAxis";
 import { textDirection } from "~/textDirection";
 
 export function ProjectsSettings() {
   const gt = useGT();
   const { search: value, scope, selectScope, groups } = useSettingsScope();
+  const hasProjects = projectScopeMenuGroups(groups, value).length > 0;
+  const addProject = (
+    <Button size="sm" variant="outline" onClick={() => openCommandPalette({ open: "add-project" })}>
+      <FolderPlusIcon />
+      <T>Add project</T>
+    </Button>
+  );
   const unavailable =
     scope.kind === "unavailable" ? (
       <SettingsPageContainer>
         <div className="flex flex-col items-start gap-3">
           <p className="text-sm text-muted-foreground">{scope.message}</p>
+          <Button
+            variant="outline"
+            size="xs"
+            onClick={() =>
+              selectScope(
+                scope.reason === "environment-missing"
+                  ? {}
+                  : selectProjectAxis(value, ALL_PROJECTS_VALUE),
+              )
+            }
+          >
+            <T>All projects</T>
+          </Button>
           {value.machine || value.checkout ? (
             <Button
               variant="outline"
@@ -64,31 +89,28 @@ export function ProjectsSettings() {
       ) : unavailable ? (
         unavailable
       ) : (
-        <SettingsPageContainer className="min-h-full">
-          <GitSettingsLinks />
-          <div className="flex flex-1 flex-col justify-center gap-4">
+        <SettingsPageContainer>
+          {hasProjects ? (
+            <SettingsSection
+              title={gt`Your projects`}
+              variant="plain"
+              headerAction={addProject}
+              description={gt`Choose a project to manage its checkouts, actions and Git settings.`}
+            >
+              <ProjectList />
+            </SettingsSection>
+          ) : (
             <PageEmptyState
               icon={<FolderOpenIcon />}
-              title={gt`Choose a project`}
-              description={gt`Choose a project to manage its name, icon, checkouts and actions.`}
+              title={gt`No projects here`}
+              description={gt`Add a project to manage its checkouts, actions and Git settings.`}
             >
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => openCommandPalette({ open: "add-project" })}
-              >
-                <FolderPlusIcon />
-                <T>Add project</T>
-              </Button>
+              {addProject}
             </PageEmptyState>
-            <ImportProjectsSection />
-            {projectScopeMenuGroups(groups, value).length > 0 ? (
-              <SettingsSection title={gt`Your projects`} variant="plain">
-                <ProjectList />
-              </SettingsSection>
-            ) : null}
-            <ProjectActionsSettings />
-          </div>
+          )}
+          <GitSettingsLinks />
+          <ProjectActionsSettings />
+          <ImportProjectsSection />
         </SettingsPageContainer>
       )}
     </div>
@@ -98,6 +120,8 @@ export function ProjectsSettings() {
 function ProjectList() {
   const gt = useGT();
   const { search, groups } = useSettingsScope();
+  const { environments } = useEnvironments();
+  const names = countProjectDisplayNames(projectScopeMenuGroups(groups, search));
   const removeProjectMembers = useRemoveProjectMembers();
   const editableIds = useEnvironmentsWithScope(
     groups.flatMap((group) => group.memberProjects),
@@ -113,13 +137,21 @@ function ProjectList() {
         );
         if (!members.every((member) => editableIds.has(member.environmentId))) return null;
         const scopedGroup = scopeProjectSettingsGroup(group, members);
+        const name =
+          (names.get(group.displayName) ?? 0) > 1
+            ? [
+                scopedGroup.displayName,
+                ...settingsScopeProjectMachines(scopedGroup, environments),
+                scopedGroup.workspaceRoot,
+              ].join(" · ")
+            : scopedGroup.displayName;
         return (
           <SharedTooltipTrigger
             render={
               <Button
                 size="icon-xs"
                 variant="ghost-destructive"
-                aria-label={gt`Remove ${{ name: scopedGroup.displayName }}`}
+                aria-label={gt`Remove ${{ name }}`}
                 onClick={() =>
                   void removeProjectMembers(members, scopedGroup, group.memberProjects)
                 }

@@ -1,3 +1,5 @@
+// apps/web/src/components/settings/SnoozePresetsSettings.tsx
+// edit snooze choices and preview the next available wake times
 import { useState } from "react";
 import {
   DEFAULT_SNOOZE_PRESETS,
@@ -337,10 +339,12 @@ function SnoozePresetList(props: {
           </div>
         );
       })}
-      <p className="text-xs text-muted-foreground">
-        {menuOrder.length === 0
-          ? gt`Menus offer only Custom…`
-          : gt`Menu now: ${{ options: menuOrder.join(" · ") }}`}
+      <p role="status" className="text-xs text-muted-foreground">
+        {props.presets.length === 0
+          ? gt`Only Custom… is available. Add an option below or reset to restore the defaults.`
+          : menuOrder.length === 0
+            ? gt`All times have passed for today. Choose a later time or use Custom… in the snooze menu.`
+            : gt`Menu now: ${{ options: menuOrder.join(" · ") }}`}
       </p>
       <div>
         <Button

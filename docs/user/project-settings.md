@@ -2,10 +2,10 @@
 
 Open **Settings → Models & agents** to change the default model, effort, permissions and workspace for new threads. These defaults apply to every project; a project cannot override them. On web and desktop, **If out of usage** picks the model new threads use when the first choice has none left. Open **Accounts & models** to manage providers. Search Settings to go straight to less common controls.
 
-On web and desktop, the "Applying settings for …" sentence at the top of Settings pages picks
-the project and environment a change applies to. Pages that only hold device preferences, such as
-Appearance, don't show it. They start at **All projects** and **All environments**
-and stay selected as you move between categories or search for a setting.
+On web and desktop, the bar at the top of Settings shows where changes apply.
+Choose a project and environment there. Your selection starts at **All projects** and
+**All environments** and stays with you as you browse or search. Pages such as Appearance
+show **This device** and keep your previous selection for when you return.
 
 Preferences saved on this device, such as appearance, confirmations and browser profiles, ignore
 the environment selection. On the Browser page they are read-only while a project is selected,

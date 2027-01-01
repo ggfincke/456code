@@ -138,6 +138,7 @@ export interface Preferences {
   readonly hiddenNavigationTabs?: readonly string[];
   /** Whether pull requests or issues last held the tab bar slot they share. */
   readonly sharedSlotTab?: "pullRequests" | "issues";
+  readonly usageSection?: "cost" | "tokens" | "limits";
   readonly pullRequestHideTestFiles?: boolean;
   readonly pullRequestHideViewedFiles?: boolean;
   /** Which hidden-by-default PR activity is shown: bot comments and resolved or dismissed ones. */
@@ -262,6 +263,7 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     navigationTabOrder?: readonly string[];
     hiddenNavigationTabs?: readonly string[];
     sharedSlotTab?: "pullRequests" | "issues";
+    usageSection?: "cost" | "tokens" | "limits";
     pullRequestHideTestFiles?: boolean;
     pullRequestHideViewedFiles?: boolean;
     pullRequestActivityVisibility?: PullRequestActivityVisibility;
@@ -339,6 +341,13 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     preferences.sharedSlotTab = parsed.sharedSlotTab;
   }
 
+  if (
+    parsed.usageSection === "cost" ||
+    parsed.usageSection === "tokens" ||
+    parsed.usageSection === "limits"
+  ) {
+    preferences.usageSection = parsed.usageSection;
+  }
   if (typeof parsed.pullRequestHideTestFiles === "boolean") {
     preferences.pullRequestHideTestFiles = parsed.pullRequestHideTestFiles;
   }

@@ -1,6 +1,11 @@
 // apps/web/src/fincke/ComposerWorkControls.tsx
 // the composer's Fan-out & Depth buttons, each opening its own card
-import { depthLabel, fanOutAggressionLabel } from "@456code/client-runtime/fan-out";
+import {
+  depthLabel,
+  fanOutAggressionLabel,
+  testingLabel,
+  timingLabel,
+} from "@456code/client-runtime/fan-out";
 import type { EnvironmentId, ProjectId, ThreadId } from "@456code/contracts/baseSchemas";
 import {
   DEFAULT_DEPTH_POLICY,
@@ -12,7 +17,7 @@ import {
 import * as Equal from "effect/Equal";
 import { T, useGT, useMessages } from "gt-react";
 import { ClockIcon, LayersIcon, NetworkIcon } from "lucide-react";
-import type { ComponentProps, ComponentType, Ref, SVGProps } from "react";
+import type { ComponentProps, ComponentType, Ref, RefObject, SVGProps } from "react";
 
 import {
   ComposerControl,
@@ -27,12 +32,14 @@ import { Popover, PopoverTrigger } from "../components/ui/popover";
 import { Switch } from "../components/ui/switch";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../components/ui/tooltip";
 import { cn } from "../lib/utils";
-import { ComposerPanelPopup, ComposerPanelRow, usePanelCorner } from "./ComposerPanel";
+import { ComposerPanelPopup, ComposerPanelRow } from "./ComposerPanel";
 import { DepthFields } from "./DepthFields";
-import { FanOutLineupPopup } from "./FanOutLineupPopup";
+import { type FanOutDraftSwitch, FanOutLineupPopup } from "./FanOutLineupPopup";
 import { useTestNow } from "./fanOutState";
 
 interface ControlLook {
+  /** Anchor outside the whole editor so the prompt stays in view as the card grows. */
+  anchor: RefObject<HTMLDivElement | null>;
   /** 0 shows labels and values, 1 labels, 2 icons alone. */
   step: WorkControlsStep;
   size: ComposerControlSize;
@@ -64,33 +71,29 @@ function FanOutControl({
   blockedReason,
   open,
   onOpenChange,
-  onTurnOff,
+  onArmedChange,
   onChange,
   environmentId,
   projectId,
+  anchor,
   step,
   size,
   hidden,
-}: ControlLook & {
-  lineup: FanOutLineup | null;
-  /** The draft holds `$fan-out`. */
-  armed: boolean;
-  /** Why this draft cannot fan out; null when it can. */
-  blockedReason: string | null;
-  open: boolean;
-  /** Opening it also arms the draft. */
-  onOpenChange: (open: boolean) => void;
-  onTurnOff: () => void;
-  onChange: (lineup: FanOutLineup) => void;
-  environmentId: EnvironmentId;
-  projectId: ProjectId | null;
-}) {
+}: ControlLook &
+  FanOutDraftSwitch & {
+    lineup: FanOutLineup;
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    onChange: (lineup: FanOutLineup) => void;
+    environmentId: EnvironmentId;
+    projectId: ProjectId | null;
+  }) {
   const gt = useGT();
   const m = useMessages();
   const menuProps = useComposerMenuProps();
-  const { triggerRef, panelRef, anchor } = usePanelCorner();
   const label = gt`Fan-out`;
-  const value = armed && lineup ? fanOutAggressionLabel(lineup.aggression, m) : null;
+  const value = armed ? fanOutAggressionLabel(lineup.aggression, m) : null;
+  const summary = value ? `${label} · ${value}` : gt`Fan-out, off`;
   const control = (
     <WorkControl
       icon={NetworkIcon}
@@ -101,33 +104,25 @@ function FanOutControl({
       step={step}
       size={size}
       shortcut="composer.fanOut"
-      disabled={blockedReason !== null}
+      summary={summary}
     />
   );
-  if (blockedReason !== null || lineup === null) {
-    return (
-      <Tooltip>
-        {/* a disabled button takes no pointer, so its wrapper explains it */}
-        <TooltipTrigger render={<span className="inline-flex" />}>{control}</TooltipTrigger>
-        <TooltipPopup side="top">{blockedReason ?? label}</TooltipPopup>
-      </Tooltip>
-    );
-  }
   return (
-    <Popover open={open && armed && !hidden} onOpenChange={(next) => onOpenChange(next)}>
+    <Popover open={open && !hidden} onOpenChange={onOpenChange}>
       <Tooltip>
-        <TooltipTrigger render={<PopoverTrigger ref={triggerRef} render={control} />} />
-        <TooltipPopup side="top">{value ? `${label} · ${value}` : label}</TooltipPopup>
+        <TooltipTrigger render={<PopoverTrigger render={control} />} />
+        <TooltipPopup side="top">{blockedReason ?? summary}</TooltipPopup>
       </Tooltip>
       <FanOutLineupPopup
         {...menuProps}
-        ref={panelRef}
         anchor={anchor}
         lineup={lineup}
         onChange={onChange}
         environmentId={environmentId}
         projectId={projectId}
-        headerEnd={<Switch aria-label={label} checked={armed} onCheckedChange={onTurnOff} />}
+        armed={armed}
+        blockedReason={blockedReason}
+        onArmedChange={onArmedChange}
       />
     </Popover>
   );
@@ -141,6 +136,7 @@ function DepthControl({
   onChange,
   environmentId,
   threadId,
+  anchor,
   step,
   size,
   hidden,
@@ -159,26 +155,46 @@ function DepthControl({
   const m = useMessages();
   const menuProps = useComposerMenuProps();
   const [open, setOpen] = useComposerMenuState(hidden);
-  const { triggerRef, panelRef, anchor } = usePanelCorner();
   const { policy, outsideJob = false } = selection;
-  const pending = job !== null && job.policy.testing !== "none";
+  const pending =
+    job !== null &&
+    (job.policy.testing !== "none" || job.status === "requested" || job.status === "checking");
   const active = pending || outsideJob || !Equal.equals(policy, DEFAULT_DEPTH_POLICY);
   const label = gt`Depth`;
-  const value = depthLabel(policy.investigation, m);
+  const investigation = depthLabel(policy.investigation, m);
+  const testing = gt`Testing: ${{ level: testingLabel(policy.testing, m) }}`;
+  const timing = policy.testing === "none" ? null : timingLabel(policy.timing, m);
+  const deferred = timing !== null && policy.timing === "before-push";
+  const value =
+    timing && (pending || policy.timing !== DEFAULT_DEPTH_POLICY.timing)
+      ? timing
+      : policy.testing !== DEFAULT_DEPTH_POLICY.testing
+        ? testing
+        : investigation;
+  const status = pending
+    ? job.status === "checking"
+      ? gt`Tests running`
+      : job.status === "requested"
+        ? gt`Tests requested`
+        : job.status === "failed"
+          ? gt`The last tests failed`
+          : gt`Tests pending across waves`
+    : null;
+  const summary = [label, investigation, testing, timing, status].filter(Boolean).join(" · ");
   return (
     <Popover open={open} onOpenChange={(next) => setOpen(next)}>
       <Tooltip>
         <TooltipTrigger
           render={
             <PopoverTrigger
-              ref={triggerRef}
               render={
                 <WorkControl
                   icon={LayersIcon}
                   label={label}
                   value={active ? value : null}
                   active={active}
-                  pendingLabel={pending ? gt`tests pending` : null}
+                  summary={summary}
+                  showClock={pending || deferred}
                   accentClassName="[--work-accent:var(--fincke-teal,var(--primary))]"
                   step={step}
                   size={size}
@@ -188,11 +204,10 @@ function DepthControl({
             />
           }
         />
-        <TooltipPopup side="top">{`${label} · ${value}`}</TooltipPopup>
+        <TooltipPopup side="top">{summary}</TooltipPopup>
       </Tooltip>
       <ComposerPanelPopup
         {...menuProps}
-        ref={panelRef}
         anchor={anchor}
         aria-label={label}
         title={
@@ -235,8 +250,13 @@ function DepthControl({
             }
           />
         ) : null}
-        {pending ? (
-          <PendingTestsRow job={job} environmentId={environmentId} threadId={threadId} />
+        {pending && status ? (
+          <PendingTestsRow
+            job={job}
+            status={status}
+            environmentId={environmentId}
+            threadId={threadId}
+          />
         ) : null}
       </ComposerPanelPopup>
     </Popover>
@@ -245,28 +265,23 @@ function DepthControl({
 
 function PendingTestsRow({
   job,
+  status,
   environmentId,
   threadId,
 }: {
   job: WorkJobView;
+  status: string;
   environmentId: EnvironmentId;
   threadId: ThreadId | null;
 }) {
   const { allowed, testNow } = useTestNow(environmentId, threadId);
+  const m = useMessages();
   const underway = job.status === "requested" || job.status === "checking";
   return (
     <div className="flex min-h-11 items-center justify-between gap-3 px-3 py-2 text-xs text-muted-foreground">
       <span className="flex min-w-0 items-center gap-1.5">
         <ClockIcon aria-hidden="true" className="size-3.5 shrink-0" />
-        {job.status === "checking" ? (
-          <T>Tests running</T>
-        ) : job.status === "requested" ? (
-          <T>Tests requested</T>
-        ) : job.status === "failed" ? (
-          <T>The last tests failed</T>
-        ) : (
-          <T>Tests pending across waves</T>
-        )}
+        {job.status === "pending" ? `${status} · ${timingLabel(job.policy.timing, m)}` : status}
       </span>
       <Button
         size="xs"
@@ -285,7 +300,8 @@ function WorkControl({
   label,
   value,
   active,
-  pendingLabel = null,
+  summary,
+  showClock = false,
   accentClassName,
   step,
   size,
@@ -296,8 +312,8 @@ function WorkControl({
   label: string;
   value: string | null;
   active: boolean;
-  /** Keeps the clock visible when only the icon fits. */
-  pendingLabel?: string | null;
+  summary: string;
+  showClock?: boolean;
   accentClassName: string;
   step: WorkControlsStep;
   size: ComposerControlSize;
@@ -309,7 +325,7 @@ function WorkControl({
     <ComposerControl
       {...props}
       size={size}
-      aria-label={[label, value, pendingLabel].filter(Boolean).join(" · ")}
+      aria-label={summary}
       data-composer-shortcut={shortcut}
       className={cn(
         accentClassName,
@@ -334,7 +350,7 @@ function WorkControl({
           · {value}
         </span>
       )}
-      {pendingLabel === null ? null : (
+      {showClock ? (
         <>
           <span data-work-part="label" className={labelClassName}>
             <ComposerControlIcon icon={ClockIcon} size="xs" className="text-(--work-accent)" />
@@ -346,7 +362,7 @@ function WorkControl({
             />
           ) : null}
         </>
-      )}
+      ) : null}
     </ComposerControl>
   );
 }

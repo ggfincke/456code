@@ -3,7 +3,6 @@ import { ChevronDownIcon } from "lucide-react";
 import { useAtomValue } from "@effect/atom-react";
 import * as Option from "effect/Option";
 import { useState, type ReactNode } from "react";
-import { textDirection } from "../../textDirection";
 import type {
   SourceControlDiscoveryResult,
   SourceControlProviderAuth,
@@ -12,6 +11,7 @@ import type {
 } from "@456code/contracts/sourceControl";
 import type { VcsDriverKind } from "@456code/contracts/vcs";
 import { useSettingsScope } from "./SettingsScopeContext";
+import { SettingsScopeNotice } from "./SettingsScopeNotice";
 import { ProjectDefaultsSettings } from "./ProjectDefaultsSettings";
 import { useLiveRefresh } from "../../hooks/useLiveRefresh";
 import { cn } from "../../lib/utils";
@@ -431,20 +431,53 @@ function EmptySourceControlDiscovery({
 }
 
 export function SourceControlSettingsPanel() {
+  const gt = useGT();
+  const { scope } = useSettingsScope();
+  const hostScope =
+    scope.kind === "environment" || (scope.kind === "all" && scope.environmentIds.length <= 1);
+  return (
+    <SettingsPageContainer>
+      <ProjectDefaultsSettings category="source-control" />
+      {hostScope ? (
+        <HostIntegrations />
+      ) : (
+        <SettingsSection title={gt`Providers, accounts and issue trackers`} variant="plain">
+          <HostSelection />
+        </SettingsSection>
+      )}
+      <SourceControlWritingSettingsSection />
+    </SettingsPageContainer>
+  );
+}
+
+function HostSelection() {
+  const gt = useGT();
+  const { scope } = useSettingsScope();
+  const targetId = useSettingsSearchTargetId();
+  const hostTarget =
+    targetId === "source-control" ||
+    targetId === "issue-trackers" ||
+    targetId?.startsWith("source-control-host-");
+  return (
+    <SettingsScopeNotice
+      inline
+      target="environment"
+      eligibleEnvironmentIds={scope.environmentIds}
+      {...(hostTarget && targetId ? { targetId } : {})}
+    >
+      {scope.kind === "all"
+        ? gt`Choose one host to manage its integrations.`
+        : gt`Choose a host to switch to All projects. Changes to integrations apply across that host.`}
+    </SettingsScopeNotice>
+  );
+}
+
+function HostIntegrations() {
   const searchableSetting = useSearchableSetting();
   const gt = useGT();
-  const { scope, environment, connectedEnvironments, configPending } = useSettingsScope();
-
+  const { environment, configPending } = useSettingsScope();
   const environmentId =
     environment?.connection.phase === "connected" ? environment.environmentId : null;
-  const aggregate = scope.environmentIds.length !== 1 && connectedEnvironments.length > 1;
-  const environmentSuffix =
-    aggregate && environment ? (
-      <>
-        {" · "}
-        <span dir={textDirection(environment.label)}>{environment.label}</span>
-      </>
-    ) : null;
   const discovery = useEnvironmentQuery(
     environmentId === null
       ? null
@@ -542,8 +575,7 @@ export function SourceControlSettingsPanel() {
   );
 
   return (
-    <SettingsPageContainer>
-      <ProjectDefaultsSettings category="source-control" />
+    <>
       {environmentId === null && !configPending ? (
         <SettingsSection id={searchableSetting("source-control").id} title={gt`Server environment`}>
           <p className="px-4 py-3 text-sm text-muted-foreground">
@@ -556,12 +588,7 @@ export function SourceControlSettingsPanel() {
         <>
           <SourceControlSectionSkeleton
             id={environmentId === null ? searchableSetting("source-control").id : undefined}
-            title={
-              <>
-                {gt`Version Control`}
-                {environmentSuffix}
-              </>
-            }
+            title={gt`Version Control`}
             headerAction={environmentId === null ? undefined : scanButton}
           />
           <SourceControlSectionSkeleton title={gt`Source control providers`} />
@@ -571,12 +598,7 @@ export function SourceControlSettingsPanel() {
           {hasVersionControlSystems ? (
             <SettingsSection
               id={searchableSetting("source-control").id}
-              title={
-                <>
-                  {gt`Version Control`}
-                  {environmentSuffix}
-                </>
-              }
+              title={gt`Version Control`}
               headerAction={scanButton}
             >
               {result.versionControlSystems.map((item) => (
@@ -588,16 +610,7 @@ export function SourceControlSettingsPanel() {
           {result.sourceControlProviders.length > 0 ? (
             <SettingsSection
               id={hasVersionControlSystems ? undefined : searchableSetting("source-control").id}
-              title={
-                hasVersionControlSystems ? (
-                  gt`Source control providers`
-                ) : (
-                  <>
-                    {gt`Source control providers`}
-                    {environmentSuffix}
-                  </>
-                )
-              }
+              title={gt`Source control providers`}
               headerAction={hasVersionControlSystems ? null : scanButton}
             >
               {result.sourceControlProviders.map((item) => (
@@ -607,13 +620,15 @@ export function SourceControlSettingsPanel() {
                   offered={{
                     checked: isSourceControlProviderOffered(offeredProviders, item.kind),
                     disabled: !canUpdateSettings,
-                    onChange: (checked) =>
+                    onChange: (checked) => {
+                      if (!canUpdateSettings) return;
                       void updateSettings({
                         environmentId,
                         input: {
                           patch: { offeredSourceControlProviders: { [item.kind]: checked } },
                         },
-                      }),
+                      });
+                    },
                   }}
                 >
                   {hostSettingsPanel(item)}
@@ -632,8 +647,6 @@ export function SourceControlSettingsPanel() {
       {environmentId === null ? null : (
         <IssueTrackerSettings key={environmentId} environmentId={environmentId} />
       )}
-
-      <SourceControlWritingSettingsSection />
-    </SettingsPageContainer>
+    </>
   );
 }

@@ -104,6 +104,7 @@ import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { PULL_REQUEST_SAVED_VIEWS, pullRequestSavedViewPatch } from "./pullRequestSavedViews";
 import { environmentMachineIcon } from "../EnvironmentMachineIcon";
 import { PullRequestDetailPanel } from "./PullRequestDetailPanel";
+import type { PullRequestListPosition } from "./pullRequestListPosition";
 import {
   PullRequestFiltersMenu,
   PullRequestSearchInput,
@@ -347,6 +348,8 @@ export function PullRequestsPage() {
     panelAnimationDurationMs,
   );
   const rightPanelPresent = rightPanelPresence.present;
+  // the list has the page to itself until a pull request is open, or its link is still resolving.
+  const queueOpen = urlNamesPullRequest || rightPanelPresent;
   const renderedPullRequestSurface = rightPanelPresence.value;
   const panelEnvironmentId =
     (renderedPullRequestSurface?.environmentId as EnvironmentId | undefined) ??
@@ -888,6 +891,7 @@ export function PullRequestsPage() {
   const shownHeldAuthored = usePendingListEntries(overlayInput, heldPartitions?.authored);
   const shownHeldReviewing = usePendingListEntries(overlayInput, heldPartitions?.reviewing);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const listPositionRef = useRef<PullRequestListPosition | null>(null);
   const { entries, groups, entriesByStatsKey, heldPullRequestsBySurface } = pullRequestGroups({
     known: shownEntries,
     // The baseline was read without typed qualifiers, and rows cannot be checked for `checks:`.
@@ -1051,7 +1055,7 @@ export function PullRequestsPage() {
       if (statsObserver.current === observer) statsObserver.current = null;
     };
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- the portal remounts the scroll root when the sidebar opens or closes
-  }, [filterKey, statsPolicy, sidebarList]);
+  }, [filterKey, statsPolicy, sidebarList, queueOpen]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- prunes stats batches to the observer's visible rows once a stats request settles
   useEffect(() => {
     if (statsPolicy !== "visible" || statsQuery.isPending) return;
@@ -1199,7 +1203,7 @@ export function PullRequestsPage() {
   useEffect(
     () => () => closeSensorRef.current?.cancel(),
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- The pointer sensor lives outside React; a new list under a sweep in progress must end it.
-    [filterKey, search.q, sort, sidebarList],
+    [filterKey, search.q, sort, sidebarList, queueOpen],
   );
   const startCloseSweep = useStableCallback(
     (entry: EnvironmentPullRequestEntry, event: PointerEvent) => {
@@ -1380,11 +1384,15 @@ export function PullRequestsPage() {
           host: activePullRequestSurface.host,
         };
 
-  const selectionInList = sections.some(
-    (section) =>
-      (!section.label || !folded.includes(section.key)) &&
-      section.entries.some((entry) => isSelectedPullRequest(entry, selected)),
-  );
+  const selectedEntry = sections
+    .filter((section) => !section.label || !folded.includes(section.key))
+    .flatMap((section) => section.entries)
+    .find((entry) => isSelectedPullRequest(entry, selected));
+  const selectionInList = selectedEntry !== undefined;
+  const selectedKey = selectedEntry === undefined ? null : pullRequestEntryKey(selectedEntry);
+  // kept once the selection clears, so the full list comes back at the row that was open.
+  const [openKey, setOpenKey] = useState(selectedKey);
+  if (selectedKey !== null && selectedKey !== openKey) setOpenKey(selectedKey);
 
   const toggleRightPanel = () => {
     if (rightPanelRef === null) return;
@@ -1797,11 +1805,14 @@ export function PullRequestsPage() {
           openPanelControls
         )
       ) : null,
+    tabsControls: isMobile || rightPanelPresent ? null : panelToggleControls,
     rightPanelOpen: panelOpen,
     maximizedAway: coversList,
     listBody,
     scrollRef,
     selectionInList,
+    positionRef: listPositionRef,
+    openKey,
   };
 
   const copyPullRequestFromShortcut = useEffectEvent((event: KeyboardEvent) => {
@@ -1868,34 +1879,27 @@ export function PullRequestsPage() {
     <SidebarInset split className="h-dvh min-h-0 overflow-hidden overscroll-y-none">
       <div ref={setPanelRow} className="relative flex min-h-0 flex-1">
         {!inSidebar && pullRequestsSupported && rightPanelPresent ? openPanelControls : null}
-        <SidebarPageSlot
-          label={gt`Pull requests`}
-          fallback={<PullRequestsColumn {...columnProps} />}
-        >
-          <PullRequestsColumn {...columnProps} sidebarRef={setSidebarList} maximizedAway={false} />
-        </SidebarPageSlot>
-        {inSidebar && !rightPanelPresent ? (
+        {queueOpen ? (
+          <SidebarPageSlot
+            label={gt`Pull requests`}
+            fallback={<PullRequestsColumn {...columnProps} />}
+          >
+            <PullRequestsColumn
+              {...columnProps}
+              sidebarRef={setSidebarList}
+              maximizedAway={false}
+            />
+          </SidebarPageSlot>
+        ) : (
+          <PullRequestsColumn {...columnProps} />
+        )}
+        {inSidebar && urlNamesPullRequest && !rightPanelPresent ? (
           <div
             {...workspaceAreaProps("pull-requests", 1)}
             className={cn(WORKBENCH_PANEL_CLASS, "flex min-w-0 flex-1 flex-col bg-background")}
           >
-            <MiddleTabsHeader
-              className="pr-3"
-              activeTitle={
-                urlNamesPullRequest ? null : (
-                  <h1 className="truncate">
-                    <T>Pull requests</T>
-                  </h1>
-                )
-              }
-            >
-              {panelToggleControls}
-            </MiddleTabsHeader>
-            {!urlNamesPullRequest ? (
-              <p className="m-auto text-sm text-muted-foreground">
-                <T>Select a pull request to see its details.</T>
-              </p>
-            ) : !capabilityKnown || (pullRequestsSupported && !projectsKnown) ? (
+            <MiddleTabsHeader className="pr-3">{panelToggleControls}</MiddleTabsHeader>
+            {!capabilityKnown || (pullRequestsSupported && !projectsKnown) ? (
               <PullRequestDetailGhost number={search.number!} />
             ) : (
               <PullRequestsUnavailableState

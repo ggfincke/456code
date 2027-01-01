@@ -1,6 +1,7 @@
 // apps/mobile/src/features/review/ThreadReviewPane.tsx
 // the thread's diffs as one tab of the inspector
 import type { EnvironmentId, ThreadId } from "@456code/contracts/baseSchemas";
+import { StackActions, useIsFocused, useNavigation } from "@react-navigation/native";
 import * as Haptics from "expo-haptics";
 import { useGT } from "gt-react-native";
 import { use, useEffect, useState, type ReactNode } from "react";
@@ -24,11 +25,13 @@ import {
 } from "../../components/ui/useBarInset";
 import { useWorkspacePaneState } from "../layout/AdaptiveWorkspaceLayout";
 import { InspectorSheetContext } from "../layout/workspace-inspector-sheet";
-import { WORKING_TREE_REVIEW_SECTION_ID } from "./reviewModel";
+import { getReviewSectionIdForCheckpoint, WORKING_TREE_REVIEW_SECTION_ID } from "./reviewModel";
+import { ReviewFileList } from "./ReviewSheet";
 import { useReviewDiffBody } from "./useReviewDiffBody";
 
 export interface ReviewPaneTarget {
   readonly path: string;
+  readonly turnCount?: number;
   /** Changes on every request, so the same file can be asked for twice. */
   readonly requestId: number;
 }
@@ -41,17 +44,31 @@ export function ThreadReviewPane(props: {
   readonly threadId: ThreadId;
   /** False while another tab of the inspector is in front; the pane stays mounted. */
   readonly active: boolean;
-  /** A file of the uncommitted changes to open at. */
+  /** A file in a turn, or in uncommitted changes when the turn is absent. */
   readonly target: ReviewPaneTarget | null;
 }): ReactNode {
   const { environmentId, threadId, target } = props;
   const gt = useGT();
   const { panes } = useWorkspacePaneState();
-  const inSheet = use(InspectorSheetContext) !== null;
+  const closeSheet = use(InspectorSheetContext);
+  const navigation = useNavigation();
+  const isFocused = useIsFocused();
+  const [showFiles, setShowFiles] = useState(false);
+  const openFullReview = () => {
+    const open = () =>
+      navigation.dispatch(StackActions.push("ThreadReview", { environmentId, threadId }));
+    if (closeSheet) closeSheet(open);
+    else open();
+  };
   const [openedBefore] = useState(() =>
     target !== null && openedTargets.has(target) ? target.requestId : null,
   );
   const openAt = target === null || target.requestId === openedBefore ? null : target;
+  const [lastTarget, setLastTarget] = useState(target);
+  if (lastTarget !== target) {
+    setLastTarget(target);
+    if (target) setShowFiles(false);
+  }
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- remembers the request past this mount, which the sheet ends
   useEffect(() => {
     if (openAt !== null) openedTargets.add(openAt);
@@ -60,12 +77,16 @@ export function ThreadReviewPane(props: {
   const review = useReviewDiffBody({
     environmentId,
     threadId,
-    active: props.active && (panes.auxiliaryPaneVisible || inSheet),
+    active: isFocused && props.active && (panes.auxiliaryPaneVisible || closeSheet !== null),
+    showFiles,
     openAt:
       openAt === null
         ? null
         : {
-            sectionId: WORKING_TREE_REVIEW_SECTION_ID,
+            sectionId:
+              openAt.turnCount === undefined
+                ? WORKING_TREE_REVIEW_SECTION_ID
+                : getReviewSectionIdForCheckpoint({ checkpointTurnCount: openAt.turnCount }),
             path: openAt.path,
             requestId: openAt.requestId,
           },
@@ -74,14 +95,42 @@ export function ThreadReviewPane(props: {
     bottomContentInset: useSheetContentBottomInset(),
     overlayBottomInset: useContentBottomInset(),
   });
-  const { menuItems } = review;
+  const { menuItems, changedFiles } = review;
   return (
     <SheetPane surface="screen">
-      <AppBar title={gt`Changes`} subtitle={review.subtitle} />
+      <AppBar
+        title={gt`Changes`}
+        subtitle={review.subtitle}
+        actions={[
+          {
+            icon: "arrow.up.left.and.arrow.down.right",
+            accessibilityLabel: gt`Full review`,
+            onPress: openFullReview,
+          },
+        ]}
+      />
       <ScreenContent insetHorizontal>
         <View className="flex-1" style={{ paddingTop: topInset }}>
           {review.showSectionToolbar ? (
             <View className="flex-row items-center gap-2 border-b border-border px-3 pb-2">
+              {changedFiles !== null ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={showFiles ? gt`Show diff` : gt`Show changed files`}
+                  accessibilityState={{ expanded: showFiles }}
+                  className="min-h-[44px] min-w-[44px] flex-row items-center justify-center gap-1 rounded-xl bg-subtle px-2 active:opacity-70"
+                  onPress={() => setShowFiles(!showFiles)}
+                >
+                  <SymbolView
+                    name={showFiles ? "file.diff" : "list.bullet"}
+                    size={16}
+                    tintColorClassName="accent-icon-muted"
+                  />
+                  <Text className="text-xs tabular-nums text-foreground">
+                    {changedFiles.length}
+                  </Text>
+                </Pressable>
+              ) : null}
               <ReviewPicker
                 accessibilityLabel={gt`Select diff`}
                 label={review.title}
@@ -96,7 +145,18 @@ export function ThreadReviewPane(props: {
               ) : null}
             </View>
           ) : null}
-          {review.body}
+          {showFiles && changedFiles !== null ? (
+            <ReviewFileList
+              files={changedFiles}
+              selectedFileId={review.selectedFileId}
+              onSelectFile={(fileId) => {
+                void review.selectFile(fileId);
+                setShowFiles(false);
+              }}
+            />
+          ) : (
+            review.body
+          )}
         </View>
       </ScreenContent>
     </SheetPane>

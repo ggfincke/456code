@@ -97,7 +97,7 @@ export type WrappedRanking =
   | "weekendPrompts"
   | "phonePrompts";
 
-/** A job title for the person's year, from their rarest place or else from what they do most. */
+/** A job title for the person's year, from their own habits. */
 export type WrappedTitle =
   | "airTrafficController"
   | "middleManager"
@@ -109,17 +109,6 @@ export type WrappedTitle =
   | "remoteWorker"
   | "freeAgent"
   | "regular";
-
-const RANKING_TITLE: Readonly<Record<WrappedRanking, WrappedTitle>> = {
-  agentsAtOnce: "airTrafficController",
-  tasksHandedOff: "middleManager",
-  agentMinutesPerPrompt: "absenteeBoss",
-  busiestDay: "speedrunner",
-  nightPrompts: "nightShift",
-  earlyPrompts: "openingShift",
-  weekendPrompts: "weekendWarrior",
-  phonePrompts: "remoteWorker",
-};
 
 /** With fewer prompts than this, the longest thread is an ordinary one. */
 const LONG_THREAD_PROMPTS = 40;
@@ -290,23 +279,6 @@ const weekday = (day: string) => (DateTime.getPartUtc(DateTime.makeUnsafe(day), 
 
 /** The top percent a cutoff at `index` stands for: 50% at the first, 0.1% at the last. */
 const cutoffPercent = (index: number, count: number) => 50 * (0.1 / 50) ** (index / (count - 1));
-
-/**
- * The share of people who had started by each day since January 1. The table stops at the median,
- * so the later half is one straight line up to the day it was taken.
- */
-export function startedCurve(): ReadonlyArray<{ readonly day: number; readonly share: number }> {
-  const days = EVERYONE.started;
-  const byDay = new Map<number, number>();
-  for (const [index, day] of days.entries()) {
-    byDay.set(day, Math.max(byDay.get(day) ?? 0, cutoffPercent(index, days.length) / 100));
-  }
-  return [
-    { day: 0, share: 0 },
-    ...Array.from(byDay, ([day, share]) => ({ day, share })).sort((a, b) => a.day - b.day),
-    { day: daysBetween(`${WRAPPED_YEAR}-01-01`, WRAPPED_UNTIL.slice(0, 10)), share: 1 },
-  ];
-}
 
 /**
  * The top percent a value is in, or null below the median. Usage falls off on a curve, so between
@@ -975,6 +947,19 @@ export function buildWrappedReport(
   const runs = workingRuns(history.turns);
   const families = new Set(prompts.map((prompt) => prompt.family));
   const hours = hoursOfDay(prompts);
+  const majority = (matches: (prompt: (typeof prompts)[number]) => boolean) =>
+    prompts.filter(matches).length > prompts.length / 2;
+  const title: WrappedTitle = majority(({ fromPhone }) => fromPhone)
+    ? "remoteWorker"
+    : majority(({ hour }) => hour < 5)
+      ? "nightShift"
+      : majority(({ hour }) => hour >= 5 && hour < 9)
+        ? "openingShift"
+        : majority(({ day }) => weekday(day) >= 5)
+          ? "weekendWarrior"
+          : families.size >= 3
+            ? "freeAgent"
+            : "regular";
 
   const optional = {
     peak,
@@ -1006,11 +991,7 @@ export function buildWrappedReport(
   return {
     ...base,
     rankings,
-    title: rankings[0]
-      ? RANKING_TITLE[rankings[0].stat]
-      : families.size >= 3
-        ? "freeAgent"
-        : "regular",
+    title,
     ...(Object.fromEntries(
       Object.entries(optional).filter(([, value]) => value !== undefined),
     ) as Partial<WrappedReport>),

@@ -13,6 +13,7 @@ import type * as Atom from "effect/reactivity/Atom";
 import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 
 import { readRightPanelLayout } from "../../hooks/useRightPanelSheetLayout";
+import { centeredBrowserIds } from "../../fincke/center-sessions";
 import { getClientSettings } from "../../hooks/useSettings";
 import {
   browserMiniPlayerSource,
@@ -53,7 +54,9 @@ export function revealServerTabs(
 ): void {
   if (!readEnvironmentSupportsServerBrowser(threadRef.environmentId)) return;
   const hostRef = rightPanelHostRef(threadRef);
+  const centered = centeredBrowserIds(threadRef);
   for (const session of sessions) {
+    if (centered.has(session.tabId)) continue;
     const force = session.revealRequest?.force === true;
     if (!options.autoShowFloatingPreview && !force) continue;
     if (hostRef !== threadRef) {
@@ -126,12 +129,16 @@ export function followPreviewSessions(
     threadRef,
   );
   const panelTabId = panelSurface?.kind === "preview" ? panelSurface.resourceId : null;
+  const centered = centeredBrowserIds(threadRef);
   useRightPanelStore.getState().reconcileBrowserSurfaces(
     threadRef,
     sessions.map((session) => session.tabId),
     new Set(
       sessions
-        .filter((session) => isHiddenFromPanel(session, state.closingTabIds))
+        .filter(
+          (session) =>
+            centered.has(session.tabId) || isHiddenFromPanel(session, state.closingTabIds),
+        )
         .map((session) => session.tabId),
     ),
     openerTabIds,

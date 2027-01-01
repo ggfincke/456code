@@ -35,6 +35,8 @@ import type { useNewThreadHandler } from "../hooks/useHandleNewThread";
 import { useClientSettings } from "../hooks/useSettings";
 import { useStableCallback } from "../hooks/useStableCallback";
 import { useThreadActions } from "../hooks/useThreadActions";
+import { effectiveSnoozed } from "@456code/client-runtime/state/thread-settled";
+import { useRestoreParkedThread } from "./sidebar-parked-threads";
 import { useOpenPrLink } from "../lib/openPullRequestLink";
 import { refocusThreadFromSidebar } from "../lib/terminalFocus";
 import { isMacPlatform } from "../lib/utils";
@@ -135,6 +137,7 @@ export function useProjectThreadActions(input: {
       ? input.openThreadKey
       : null;
   const { archiveThread, deleteThread, markThreadUnread } = useThreadActions();
+  const restoreParkedThread = useRestoreParkedThread();
   const threadPopoutWindowsEnabled = useClientSettings<boolean>(
     (settings) => settings.threadPopoutWindowsEnabled,
   );
@@ -485,6 +488,8 @@ export function useProjectThreadActions(input: {
       AuthOrchestrationOperateScope,
     );
     const wasPoppedOut = isThreadPoppedOut(threadRef);
+    const archived = thread.settledOverride === "settled";
+    const snoozed = effectiveSnoozed(thread, { now: new Date().toISOString() });
     const clicked = await api.contextMenu.show(
       [
         // w/ the Labs switch off, an open window still offers its way back
@@ -504,12 +509,15 @@ export function useProjectThreadActions(input: {
         { id: "copy-path", label: "Copy Path" },
         { id: "copy-thread-id", label: "Copy Thread ID" },
         { id: "project-settings", label: "Project settings", disabled: owner === undefined },
-        {
-          id: "archive",
-          label: "Archive thread",
-          icon: "archive",
-          disabled: !canOperateThread || !threadRuntimeCanArchive(thread.runtime),
-        },
+        ...(snoozed ? [{ id: "wake", label: "Wake thread", disabled: !canOperateThread }] : []),
+        archived
+          ? { id: "unarchive", label: "Unarchive thread", disabled: !canOperateThread }
+          : {
+              id: "archive",
+              label: "Archive thread",
+              icon: "archive",
+              disabled: !canOperateThread || !threadRuntimeCanArchive(thread.runtime),
+            },
         {
           id: "delete",
           label: "Delete",
@@ -583,6 +591,12 @@ export function useProjectThreadActions(input: {
     }
     if (clicked === "copy-thread-id") {
       copyThreadIdToClipboard(thread.id, { threadId: thread.id });
+      return;
+    }
+    if (clicked === "wake" || clicked === "unarchive") {
+      if (checkTaskPermission(threadRef.environmentId)) {
+        await restoreParkedThread(threadRef, clicked === "wake" ? "snoozed" : "archived");
+      }
       return;
     }
     if (clicked === "archive") {

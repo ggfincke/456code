@@ -124,16 +124,18 @@ If a turn fails because its workspace folder is missing, 456code pauses sending 
 ## Choose a sidebar view
 
 On web and desktop, the sidebar has two views. **Projects** nests each project's
-recent threads under it and leaves archived threads out. **Activity** shows threads from every
+recent threads under it. Expand **Snoozed** or **Archived** below the projects to wake or
+unarchive a thread. **Activity** shows threads from every
 project in one list, grouped by state, with archived threads in the **Archived** shelf. Switch with the
 bell in the search row, press `mod+alt+u`, or run **Toggle sidebar view** from the command palette. To give
 projects without their own icon a colored folder, turn on **Settings → Appearance →
 Color project folders**.
 
 In **Projects**, a thread moves up to **Needs you** when it waits on you or has something you haven't
-seen, and to **Working** while it runs. It goes back to its project afterwards. The numbers beside a
-project are the lines changed but not committed in its folder; a thread with its own worktree doesn't
-count toward them. **Activity**'s project and environment filters apply only while that view is open.
+seen, and to **Working** while it runs. It goes back to its project afterwards. The project's thread
+count includes threads shown in other sections and older threads that haven't loaded yet. The
+plus and minus counts show uncommitted line changes in the project folder, excluding separate
+worktrees. **Activity**'s project and environment filters apply only while that view is open.
 
 To leave search in **Activity**, press `Esc` or click the **X** in the search field.
 

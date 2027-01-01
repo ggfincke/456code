@@ -1,6 +1,6 @@
 import { thrownErrorMessage } from "@456code/client-runtime/errors";
 import { sourceControlInstallHintText } from "@456code/client-runtime/contract-labels";
-import { mSource, msg, T, useGT, useMessages, Var, select } from "gt-react";
+import { mSource, msg, part, plural, T, useGT, useMessages, Var, select } from "gt-react";
 import type { MessageResolver } from "../i18n/messages";
 import { changeRequestTermKind } from "./pullRequest/changeRequestTerm";
 import { useDiffTotalFormat } from "./chat/DiffStatLabel";
@@ -24,6 +24,7 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@456code/client-runtime/state/runtime";
+import { scopeProjectRef } from "@456code/client-runtime/environment";
 import { useNavigate } from "@tanstack/react-router";
 import * as Option from "effect/Option";
 import { memo, useId, useRef, useState, type MouseEvent } from "react";
@@ -51,12 +52,17 @@ import { cn } from "~/lib/utils";
 import {
   buildMenuItems,
   formatGitActionElapsed,
+  gitActionCommits,
+  gitActionFinishedCommit,
   GIT_ACTION_SUCCESS_VISIBLE_MS,
   hasUsableGitMenuContent,
   type GitActionProgressPresentation,
+  type GitActionReach,
   type GitActionIconName,
   type GitActionMenuItem,
   type GitQuickAction,
+  type GitReviewAction,
+  isGitReviewAction,
   type DefaultBranchConfirmableAction,
   requiresDefaultBranchConfirmation,
   resolveChangesTotals,
@@ -64,6 +70,11 @@ import {
   resolveFeatureBranchUnavailableReason,
   resolveGitActionProgressPresentation,
   resolveGitActionResultToastTiming,
+  resolveGitPartialFailureText,
+  resolveGitReviewBlockedReason,
+  resolveGitReviewCopy,
+  resolveGitReviewDestination,
+  resolveGitReviewSteps,
   getMenuActionDisabledReason,
   resolveThreadBranchMetadataPatch,
   resolveGitSplitButtons,
@@ -101,7 +112,8 @@ import {
   useVcsInitAction,
   useVcsPullAction,
 } from "../state/sourceControlActions";
-import { useQuietThreadProjection, useQuietThreadShell } from "~/state/entities";
+import { useProject, useQuietThreadProjection, useQuietThreadShell } from "~/state/entities";
+import { useEnvironmentLabel } from "~/state/environments";
 import { readEnvironmentScope, useEnvironmentScope } from "~/state/session";
 import { useEnvironmentQuery } from "~/state/query";
 import { useFilesystemReadAccess } from "~/state/filesystem";
@@ -148,6 +160,7 @@ import { ChangeBreakdownGrid } from "./pullRequest/ChangeBreakdownGrid";
 import { useOpenLink } from "~/browser/useOpenLink";
 import { DetailsChangedFiles } from "~/fincke/DetailsChangedFiles";
 import { DetailsGitButton } from "~/fincke/DetailsGitButtons";
+import { DetailsGitReview } from "~/fincke/DetailsGitReview";
 import { useOpenPrLink } from "~/lib/openPullRequestLink";
 
 /** The folder a Git actions control acts on: a thread's own folder or a tracked repository. */
@@ -189,6 +202,8 @@ interface GitActionsControlProps extends GitActionsViewProps {
   quietUntilWork?: boolean;
   /** The ref the Changes row compares against, when the viewer picked one. */
   changesBaseRef?: string | null;
+  /** The repository's own name, such as owner/name. Absent: the folder's name stands in. */
+  repositoryName?: string | undefined;
 }
 
 interface ThreadGitActionsControlProps extends GitActionsViewProps {
@@ -212,12 +227,19 @@ interface RunGitActionWithToastInput {
   commitMessage?: string;
   onConfirmed?: () => void;
   skipDefaultBranchPrompt?: boolean;
+  /** Set by the review, which a combined action can't run without. */
+  reviewed?: boolean;
   expectedBranch?: string;
   statusOverride?: VcsStatusResult | null;
   featureBranch?: boolean;
   filePaths?: string[];
-  onFailed?: (createdBranch: string | undefined) => void;
+  onFailed?: (createdBranch: string | undefined, commitFinished: boolean) => void;
 }
+
+/** What the commit dialog is open for. A review remembers the branch it was opened on. */
+type GitDialogState =
+  | { readonly action: "commit" }
+  | { readonly action: GitReviewAction; readonly branch: string | null };
 
 interface InlineGitActionSuccess {
   readonly title: string;
@@ -300,7 +322,7 @@ function getPublishProviderReadiness(
 
 const COMMIT_DIALOG_TITLE = msg("Commit changes");
 const COMMIT_DIALOG_DESCRIPTION = msg(
-  "Review and confirm your commit. Leave the message blank to auto-generate one.",
+  "Review and confirm your commit. Leave the message blank to auto-generate one. The commit stays in this checkout until you push it.",
 );
 
 function GitActionItemIcon({
@@ -1016,6 +1038,36 @@ function PublishRepositoryDialog(props: PublishRepositoryDialogProps) {
   );
 }
 
+/** On the default branch a new branch is the main choice, and running there is the quiet one. */
+function GitReviewRunButtons(props: {
+  confirmLabel: string;
+  /** The default branch, when it is the one checked out. */
+  defaultBranch: string | null;
+  canRun: boolean;
+  canRunOnNewBranch: boolean;
+  onRun: (featureBranch: boolean) => void;
+}) {
+  const { confirmLabel, defaultBranch, canRun, canRunOnNewBranch, onRun } = props;
+  const gt = useGT();
+  if (defaultBranch === null) {
+    return (
+      <Button size="sm-multiline" disabled={!canRun} onClick={() => onRun(false)}>
+        {confirmLabel}
+      </Button>
+    );
+  }
+  return (
+    <>
+      <Button variant="outline" size="sm-multiline" disabled={!canRun} onClick={() => onRun(false)}>
+        {gt`Run on ${{ branch: defaultBranch }}`}
+      </Button>
+      <Button size="sm-multiline" disabled={!canRunOnNewBranch} onClick={() => onRun(true)}>
+        <T>Run on a new branch</T>
+      </Button>
+    </>
+  );
+}
+
 interface FailedCommit {
   readonly message: string;
   readonly excludedFiles: ReadonlySet<string>;
@@ -1043,6 +1095,7 @@ function CheckoutGitActionsControl({
   branchFollower,
   quietUntilWork = false,
   changesBaseRef = null,
+  repositoryName,
   compact = false,
   showActions = true,
   showChanges = true,
@@ -1077,7 +1130,11 @@ function CheckoutGitActionsControl({
   const openPrLink = useOpenPrLink(activeThreadRef ?? undefined);
   const threadToastData = activeThreadRef ? { threadRef: activeThreadRef } : undefined;
   const canCreateFeatureBranch = canWriteSourceControl && (branchFollower?.canFollow() ?? true);
+  const environmentLabel = useEnvironmentLabel(activeEnvironmentId);
   const [isCommitDialogOpen, setIsCommitDialogOpen] = useState(false);
+  // Kept after closing, so the dialog doesn't change shape while it fades out.
+  const [gitDialog, setGitDialog] = useState<GitDialogState>({ action: "commit" });
+  const review = gitDialog.action === "commit" ? null : gitDialog;
   const [dialogCommitMessage, setDialogCommitMessage] = useState("");
   const [excludedFiles, setExcludedFiles] = useState<ReadonlySet<string>>(new Set());
   const failedCommitKey = JSON.stringify([activeEnvironmentId, gitCwd]);
@@ -1153,6 +1210,11 @@ function CheckoutGitActionsControl({
       ? gt`Uncommitted`
       : gt`vs ${{ ref: resolvedChangesTotals.baseRef }}`
     : null;
+  const changesScope = resolvedChangesTotals
+    ? resolvedChangesTotals.baseRef === null
+      ? gt`Everything uncommitted in this checkout, not only the latest turn`
+      : gt`Everything in this checkout compared with ${{ ref: resolvedChangesTotals.baseRef }}, not only the latest turn`
+    : null;
 
   const commitFilesStatusQuery = useEnvironmentQuery(
     isCommitDialogOpen && activeEnvironmentId !== null && gitCwd !== null
@@ -1218,6 +1280,76 @@ function CheckoutGitActionsControl({
     RUNNING_SOURCE_CONTROL_ACTIONS,
   );
   const isDefaultRef = gitStatusForActions?.isDefaultRef ?? false;
+  const dialogCommits = gitActionCommits(gitDialog.action);
+  const reviewCopy = review
+    ? resolveGitReviewCopy({ action: review.action, status: commitFilesStatus }, messages)
+    : null;
+  const reviewRefs = useEnvironmentQuery(
+    review?.branch && isCommitDialogOpen && activeEnvironmentId && gitCwd
+      ? vcsEnvironment.listRefs({
+          environmentId: activeEnvironmentId,
+          input: { cwd: gitCwd, reviewBranch: review.branch, limit: 1 },
+        })
+      : null,
+  );
+  const publishTarget = reviewRefs.data?.publishTarget;
+  const reviewBlockedReason =
+    review && isCommitDialogOpen
+      ? reviewRefs.isPending
+        ? gt`Checking the publish destination…`
+        : resolveGitReviewBlockedReason(
+            {
+              action: review.action,
+              reviewedBranch: review.branch,
+              status: commitFilesStatus,
+              filesReady: hasCurrentCommitFiles,
+              fileCount: allFiles.length,
+              selectedFileCount: selectedFiles.length,
+              isBusy: isGitActionRunning,
+              canWrite: canWriteSourceControl,
+            },
+            messages,
+          )
+      : null;
+  // The server names the new branch from the commit, so only a committing action can offer one.
+  const reviewNewBranchUnavailableReason =
+    review?.branch && commitDialogIsDefaultRef
+      ? resolveFeatureBranchUnavailableReason(
+          {
+            action: review.action,
+            branchName: review.branch,
+            hasWorkingTreeChanges: commitFilesStatus?.hasWorkingTreeChanges ?? true,
+          },
+          messages,
+        )
+      : null;
+  const leftOutFileCount =
+    review && !dialogCommits
+      ? (commitFilesStatus?.workingTree.fileCount ??
+        commitFilesStatus?.workingTree.files.length ??
+        0)
+      : 0;
+  const reviewNotes = [
+    leftOutFileCount > 0
+      ? messages(
+          msg`${plural(
+            { count: leftOutFileCount },
+            {
+              one: part`${{ count: leftOutFileCount }} uncommitted file is left out and stays in this checkout.`,
+              other: part`${{ count: leftOutFileCount }} uncommitted files are left out and stay in this checkout.`,
+            },
+          )}`,
+        )
+      : null,
+    dialogCommits && commitDialogIsDefaultRef
+      ? gt`On a new branch, every step uses that branch. It is named from the commit when the run starts.`
+      : null,
+  ].filter((note) => note !== null);
+  const canRunDialogAction =
+    isCommitDialogOpen &&
+    canWriteSourceControl &&
+    reviewBlockedReason === null &&
+    (!dialogCommits || (hasCurrentCommitFiles && !noneSelected));
 
   const gitActionMenuItems = buildMenuItems(
     gitStatusForActions,
@@ -1286,11 +1418,32 @@ function CheckoutGitActionsControl({
     ),
   );
 
+  const openGitDialog = (dialog: GitDialogState) => {
+    const saved = failedCommits.get(failedCommitKey);
+    if (
+      gitActionCommits(dialog.action) &&
+      saved &&
+      !dialogCommitMessage &&
+      excludedFiles.size === 0
+    ) {
+      setDialogCommitMessage(saved.message);
+      setExcludedFiles(saved.excludedFiles);
+      setSelectionBranch(saved.selectionBranch);
+      setFeatureCommitSelection(
+        saved.createdBranch ? { createdBranch: saved.createdBranch } : null,
+      );
+    }
+    setIsEditingFiles(false);
+    setGitDialog(dialog);
+    setIsCommitDialogOpen(true);
+  };
+
   async function runGitActionWithToast({
     action,
     commitMessage,
     onConfirmed,
     skipDefaultBranchPrompt = false,
+    reviewed = false,
     expectedBranch,
     statusOverride,
     featureBranch = false,
@@ -1304,6 +1457,10 @@ function CheckoutGitActionsControl({
     )
       return false;
     const actionStatus = statusOverride ?? gitStatusForActions;
+    if (!reviewed && isGitReviewAction(action)) {
+      openGitDialog({ action, branch: actionStatus?.refName ?? null });
+      return false;
+    }
     const actionBranch = actionStatus?.refName ?? null;
     const actionIsDefaultBranch = featureBranch ? false : (actionStatus?.isDefaultRef ?? false);
     const actionCanCommit =
@@ -1339,9 +1496,10 @@ function CheckoutGitActionsControl({
 
     const scopedToastData = threadToastData ? { ...threadToastData } : undefined;
     const actionId = randomUUID();
-    const submittedSelection =
-      action === "commit" && featureBranch && filePaths ? { createdBranch: null } : null;
+    const submittedSelection = featureBranch && filePaths ? { createdBranch: null } : null;
     let createdBranch: string | undefined;
+    let reachedPhase: GitActionReach["phase"] = null;
+    let reportedEnd = false;
     if (submittedSelection) setFeatureCommitSelection(submittedSelection);
 
     const result = await runImmediateGitAction.run({
@@ -1354,6 +1512,11 @@ function CheckoutGitActionsControl({
       ...(owner?.threadId ? { threadId: owner.threadId } : {}),
       ...(owner?.projectId ? { projectId: owner.projectId } : {}),
       onProgress: (event) => {
+        if (event.kind === "phase_started") reachedPhase = event.phase;
+        if (event.kind === "action_failed") {
+          reportedEnd = true;
+          reachedPhase = event.phase ?? reachedPhase;
+        }
         if (action !== "commit_push" && event.kind !== "action_failed") return;
         if ("createdBranch" in event) createdBranch = event.createdBranch;
       },
@@ -1370,8 +1533,22 @@ function CheckoutGitActionsControl({
     }
 
     if (result._tag === "Failure") {
-      onFailed?.(submittedSelection ? createdBranch : undefined);
+      const reach: GitActionReach = { phase: reachedPhase, reportedEnd, createdBranch };
+      const commitFinished = gitActionFinishedCommit(action, reach);
+      if (commitFinished) {
+        failedCommits.delete(failedCommitKey);
+        setExcludedFiles((current) => (current === excludedFiles ? new Set() : current));
+      }
+      onFailed?.(submittedSelection ? createdBranch : undefined, commitFinished);
       if (isAtomCommandInterrupted(result)) {
+        if (commitFinished) {
+          toastManager.add({
+            type: "info",
+            title: gt`Stopped after the commit step`,
+            description: gt`The commit is in this checkout. Check whether the push went through before you push again.`,
+            data: threadToastData,
+          });
+        }
         if (featureBranch && createdBranch && gitCwd !== null && branchFollower?.canFollow()) {
           const status = await refreshVcsStatus({
             environmentId: activeEnvironmentId,
@@ -1391,13 +1568,20 @@ function CheckoutGitActionsControl({
 
       const error = squashAtomCommandFailure(result);
       const errorToastTiming = resolveGitActionResultToastTiming("error");
+      const partialFailure = resolveGitPartialFailureText(
+        { action, status: actionStatus, reach },
+        messages,
+      );
+      const errorText = toBranchActionErrorMessage(error, messages);
       toastManager.add(
         stackedThreadToast({
           type: "error",
           title: gt`Action failed`,
-          description: toBranchActionErrorMessage(error, messages),
+          description: partialFailure ? `${partialFailure} ${errorText}` : errorText,
           timeout: errorToastTiming.timeout,
-          ...(scopedToastData !== undefined ? { data: scopedToastData } : {}),
+          ...(scopedToastData !== undefined || partialFailure
+            ? { data: { ...scopedToastData, ...(partialFailure ? { fullDescription: true } : {}) } }
+            : {}),
         }),
       );
       return false;
@@ -1447,23 +1631,35 @@ function CheckoutGitActionsControl({
   };
 
   const runDialogAction = async (featureBranch: boolean) => {
-    if (!isCommitDialogOpen || !hasCurrentCommitFiles || noneSelected) return;
-    const commitMessage = dialogCommitMessage.trim();
+    if (!canRunDialogAction) return;
+    if (
+      featureBranch &&
+      (!canCreateFeatureBranch || !dialogCommits || reviewNewBranchUnavailableReason !== null)
+    )
+      return;
+    const { action } = gitDialog;
+    const commitMessage = dialogCommits ? dialogCommitMessage.trim() : "";
+    // A publishing action names every reviewed file, so one made after the review stays out.
+    const sendsFilePaths = dialogCommits && (review !== null || !allSelected);
+    let commitFinished = false;
 
-    failedCommits.delete(failedCommitKey);
+    if (dialogCommits) failedCommits.delete(failedCommitKey);
     setIsCommitDialogOpen(false);
     setDialogCommitMessage("");
     setIsEditingFiles(false);
 
     const committed = await runGitActionWithToast({
-      action: "commit",
+      action,
+      reviewed: true,
       ...(commitMessage ? { commitMessage } : {}),
-      ...(!allSelected ? { filePaths: selectedFiles.map((f) => f.path) } : {}),
+      ...(sendsFilePaths ? { filePaths: selectedFiles.map((f) => f.path) } : {}),
       ...(commitFilesStatus?.refName ? { expectedBranch: commitFilesStatus.refName } : {}),
       statusOverride: commitFilesStatus,
       featureBranch,
-      skipDefaultBranchPrompt: featureBranch,
-      onFailed: (createdBranch) => {
+      skipDefaultBranchPrompt: true,
+      onFailed: (createdBranch, finished) => {
+        commitFinished = finished;
+        if (finished || !dialogCommits) return;
         failedCommits.set(failedCommitKey, {
           message: commitMessage,
           excludedFiles,
@@ -1472,15 +1668,17 @@ function CheckoutGitActionsControl({
         });
       },
     });
-    if (!committed && commitMessage) {
+    if (!committed && !commitFinished && commitMessage) {
       // Keep a typed message for the retry unless the user already started a new one.
       setDialogCommitMessage((current) => current || commitMessage);
     }
   };
 
   const closeCommitDialog = () => {
-    failedCommits.delete(failedCommitKey);
     setIsCommitDialogOpen(false);
+    // Without a file list there is no commit draft to drop.
+    if (!dialogCommits) return;
+    failedCommits.delete(failedCommitKey);
     setDialogCommitMessage("");
     setExcludedFiles(new Set());
     setIsEditingFiles(false);
@@ -1538,6 +1736,10 @@ function CheckoutGitActionsControl({
       });
       return;
     }
+    if (quickAction.action === "commit") {
+      openGitDialog({ action: "commit" });
+      return;
+    }
     if (quickAction.action) {
       void runGitActionWithToast({ action: quickAction.action });
     }
@@ -1553,17 +1755,7 @@ function CheckoutGitActionsControl({
       void runGitActionWithToast({ action: "create_pr" });
       return;
     }
-    const saved = failedCommits.get(failedCommitKey);
-    if (saved && !dialogCommitMessage && excludedFiles.size === 0) {
-      setDialogCommitMessage(saved.message);
-      setExcludedFiles(saved.excludedFiles);
-      setSelectionBranch(saved.selectionBranch);
-      setFeatureCommitSelection(
-        saved.createdBranch ? { createdBranch: saved.createdBranch } : null,
-      );
-    }
-    setIsEditingFiles(false);
-    setIsCommitDialogOpen(true);
+    openGitDialog({ action: "commit" });
   };
 
   const runSplitButton = (button: GitSplitButton, event: MouseEvent<HTMLElement>) => {
@@ -1878,6 +2070,7 @@ function CheckoutGitActionsControl({
                 variant="ghost"
                 size="sm"
                 part="row"
+                aria-description={changesScope ?? undefined}
                 disabled={!onOpenChanges}
                 onClick={onOpenChanges}
               />
@@ -1896,7 +2089,7 @@ function CheckoutGitActionsControl({
                       className="pointer-events-auto min-w-0 truncate font-normal text-muted-foreground"
                     />
                   }
-                  label={<bdi dir="ltr">{changesBaseLabel}</bdi>}
+                  label={changesScope}
                   className="max-w-96 break-words"
                 >
                   {changesBaseLabel}
@@ -1971,33 +2164,64 @@ function CheckoutGitActionsControl({
       >
         <DialogPopup>
           <DialogHeader>
-            <DialogTitle>{messages(COMMIT_DIALOG_TITLE)}</DialogTitle>
-            <DialogDescription>{messages(COMMIT_DIALOG_DESCRIPTION)}</DialogDescription>
+            <DialogTitle>{reviewCopy?.title ?? messages(COMMIT_DIALOG_TITLE)}</DialogTitle>
+            <DialogDescription>
+              {reviewCopy?.description ?? messages(COMMIT_DIALOG_DESCRIPTION)}
+            </DialogDescription>
           </DialogHeader>
           <DialogPanel>
             <div className="space-y-3 rounded-xl bg-zinc-25 p-3 text-sm ring-1 ring-black/5 dark:bg-white/[0.035] dark:ring-white/5">
-              <div className="grid grid-cols-[auto_1fr] items-center gap-x-2 gap-y-1">
-                <span className="text-muted-foreground">
-                  <T context="the folder Git actions run in">Folder</T>
-                </span>
-                <span dir="ltr" className="min-w-0 truncate font-medium">
-                  {target?.name}
-                </span>
-                <span className="text-muted-foreground">
-                  <T context="git branch">Branch</T>
-                </span>
-                <span className="flex min-w-0 items-center justify-between gap-2">
-                  <span className="min-w-0 font-medium wrap-anywhere">
-                    {commitFilesStatus?.refName ?? gt`(detached HEAD)`}
-                  </span>
-                  {commitDialogIsDefaultRef && (
-                    <span className="text-right text-warning">
-                      <T>Default branch</T>
-                    </span>
+              {review && commitFilesStatus ? (
+                <DetailsGitReview
+                  place={{
+                    repository:
+                      publishTarget?.repository ?? repositoryName ?? target?.name ?? gitCwd,
+                    checkout: workingTreeRoot ?? gitCwd,
+                    host: environmentLabel,
+                    branch: commitFilesStatus.refName,
+                    isDefaultBranch: commitDialogIsDefaultRef,
+                    destination: publishTarget
+                      ? `${publishTarget.remote}/${publishTarget.head}`
+                      : resolveGitReviewDestination(commitFilesStatus),
+                  }}
+                  steps={resolveGitReviewSteps(
+                    {
+                      action: review.action,
+                      status: commitFilesStatus,
+                      base: publishTarget?.base,
+                      selectedFileCount: hasCurrentCommitFiles
+                        ? selectedFiles.length
+                        : (commitFilesStatus.workingTree.fileCount ?? 0),
+                    },
+                    messages,
                   )}
-                </span>
-              </div>
-              <div className="space-y-1">
+                  notes={reviewNotes}
+                />
+              ) : (
+                <div className="grid grid-cols-[auto_1fr] items-center gap-x-2 gap-y-1">
+                  <span className="text-muted-foreground">
+                    <T context="the folder Git actions run in">Folder</T>
+                  </span>
+                  <span dir="ltr" className="min-w-0 truncate font-medium">
+                    {target?.name}
+                  </span>
+                  <span className="text-muted-foreground">
+                    <T context="git branch">Branch</T>
+                  </span>
+                  <span className="flex min-w-0 items-center justify-between gap-2">
+                    <span className="min-w-0 font-medium wrap-anywhere">
+                      {commitFilesStatus?.refName ?? gt`(detached HEAD)`}
+                    </span>
+                    {commitDialogIsDefaultRef && (
+                      <span className="text-right text-warning">
+                        <T>Default branch</T>
+                      </span>
+                    )}
+                  </span>
+                </div>
+              )}
+              {/* Hidden when nothing is committed, so the file list keeps one place in this dialog. */}
+              <div className="space-y-1" hidden={!dialogCommits}>
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     {isEditingFiles && allFiles.length > 0 && (
@@ -2162,7 +2386,7 @@ function CheckoutGitActionsControl({
                 )}
               </div>
             </div>
-            <div className="space-y-1">
+            <div className="space-y-1" hidden={!dialogCommits}>
               <p className="text-sm font-medium">
                 <T>Commit message (optional)</T>
               </p>
@@ -2173,26 +2397,47 @@ function CheckoutGitActionsControl({
                 size="sm"
               />
             </div>
+            {reviewBlockedReason || reviewNewBranchUnavailableReason ? (
+              <p role="status" className="text-xs text-warning">
+                {reviewBlockedReason ?? reviewNewBranchUnavailableReason}
+              </p>
+            ) : null}
           </DialogPanel>
           <DialogFooter variant="bare">
             <Button variant="outline" size="sm" onClick={closeCommitDialog}>
               <T>Cancel</T>
             </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={!canCreateFeatureBranch || noneSelected}
-              onClick={() => void runDialogAction(true)}
-            >
-              <T>Commit on new branch</T>
-            </Button>
-            <Button
-              size="sm"
-              disabled={!canWriteSourceControl || noneSelected}
-              onClick={() => void runDialogAction(false)}
-            >
-              <T context="verb">Commit</T>
-            </Button>
+            {review && reviewCopy ? (
+              <GitReviewRunButtons
+                confirmLabel={reviewCopy.confirmLabel}
+                defaultBranch={commitDialogIsDefaultRef ? review.branch : null}
+                canRun={canRunDialogAction}
+                canRunOnNewBranch={
+                  canRunDialogAction &&
+                  canCreateFeatureBranch &&
+                  reviewNewBranchUnavailableReason === null
+                }
+                onRun={(featureBranch) => void runDialogAction(featureBranch)}
+              />
+            ) : (
+              <>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={!canRunDialogAction || !canCreateFeatureBranch}
+                  onClick={() => void runDialogAction(true)}
+                >
+                  <T>Commit on new branch</T>
+                </Button>
+                <Button
+                  size="sm"
+                  disabled={!canRunDialogAction}
+                  onClick={() => void runDialogAction(false)}
+                >
+                  <T context="verb">Commit</T>
+                </Button>
+              </>
+            )}
           </DialogFooter>
         </DialogPopup>
       </Dialog>
@@ -2317,6 +2562,12 @@ export default function ThreadGitActionsControl({
   const activeServerThread =
     activeServerThreadShell ?? activeServerThreadProjection?.projection.thread ?? null;
   const isLocalDraftThread = activeDraftThread !== null && activeServerThread === null;
+  const projectId = activeServerThread?.projectId ?? activeDraftThread?.projectId ?? null;
+  const repositoryIdentity = useProject(
+    activeEnvironmentId !== null && projectId !== null
+      ? scopeProjectRef(activeEnvironmentId, projectId)
+      : null,
+  )?.repositoryIdentity;
   const changesBaseRef = useDiffPanelStore((state) =>
     selectThreadBranchBaseRef(state, activeThreadRef),
   );
@@ -2368,6 +2619,8 @@ export default function ThreadGitActionsControl({
       }}
       quietUntilWork={draftId !== undefined || activeServerThreadShell?.latestRun === null}
       changesBaseRef={changesBaseRef}
+      // A fork's identity is its upstream; pushes go to origin.
+      repositoryName={repositoryIdentity?.origin?.displayName ?? repositoryIdentity?.displayName}
     />
   );
 }

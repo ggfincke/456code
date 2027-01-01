@@ -9,7 +9,8 @@ import {
 import type { ScopedThreadRef } from "@456code/contracts/environment";
 import * as Option from "effect/Option";
 import { Link, Navigate, useNavigate, useRouterState } from "@tanstack/react-router";
-import { T, useMessages } from "gt-react";
+import { T, useGT, useMessages } from "gt-react";
+import { toastManager } from "./ui/toast";
 import { isValidElement, useEffect, useState } from "react";
 
 import ChatView from "./ChatView";
@@ -22,7 +23,7 @@ import { SidebarInset } from "./ui/sidebar";
 import { useComposerDraftStore } from "../composerDraftStore";
 import { isElectron } from "../env";
 import { MiddleTabsHeader } from "../fincke/MiddleTabs";
-import { forgetThreadTab } from "../fincke/use-middle-tabs";
+import { forgetThreadTab, middleHistoryForPromotion } from "../fincke/use-middle-tabs";
 import { useIsMobile } from "../hooks/useMediaQuery";
 import { useSidebarPendingFileDropStore } from "../sidebarPendingFileDropStore";
 import { useThreadPopout } from "../threadPopoutStore";
@@ -94,6 +95,7 @@ export function ThreadRouteView({
   background?: boolean;
 }) {
   const navigate = useNavigate();
+  const gt = useGT();
   const isMobile = useIsMobile();
   // Matches still name the thread being left while a navigation away from it loads.
   const navigating = useRouterState({ select: (state) => state.isLoading });
@@ -195,10 +197,14 @@ export function ThreadRouteView({
       // A navigation under way, such as archive opening the project's draft, is not replaced.
       if (!background && !navigating) {
         const { threadRef } = target;
+        toastManager.add({
+          type: "warning",
+          title: gt`This thread no longer exists on the selected environment.`,
+        });
         void navigate({ to: "/", replace: true }).then(() => forgetThreadTab(threadRef));
       }
     }
-  }, [background, bootstrapComplete, navigate, navigating, renderState, target]);
+  }, [background, bootstrapComplete, gt, navigate, navigating, renderState, target]);
 
   let view: React.ReactNode = null;
   let redirect: React.ReactNode = null;
@@ -231,6 +237,7 @@ export function ThreadRouteView({
         <Navigate
           to="/$environmentId/$threadId"
           params={buildThreadRouteParams(draftRedirect)}
+          state={(state) => middleHistoryForPromotion(state, target.draftId, draftRedirect)}
           replace
         />
       );
@@ -248,6 +255,7 @@ export function ThreadRouteView({
         <Navigate
           to="/$environmentId/$threadId"
           params={buildThreadRouteParams(draftRedirect)}
+          state={(state) => middleHistoryForPromotion(state, target.draftId, draftRedirect)}
           replace
         />
       );

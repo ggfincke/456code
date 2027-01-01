@@ -1,5 +1,5 @@
 import { Radio as RadioPrimitive } from "@base-ui/react/radio";
-import { acpRegistryAgentConfig } from "@456code/client-runtime/acp-agents";
+import { acpAgentToPrepare, acpRegistryAgentConfig } from "@456code/client-runtime/acp-agents";
 import { thrownErrorMessage } from "@456code/client-runtime/errors";
 import {
   acpManualProblems,
@@ -29,7 +29,7 @@ import {
 import type { ProviderClientDefinition } from "@456code/provider-core/client";
 import * as Schema from "effect/Schema";
 import { T, useGT, useMessages, Var } from "gt-react";
-import { CheckIcon, ChevronRightIcon, ExternalLinkIcon } from "lucide-react";
+import { CheckIcon, ChevronRightIcon } from "lucide-react";
 import { type FormEvent, type KeyboardEvent, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
@@ -51,6 +51,7 @@ import { Radio, RadioGroup } from "../ui/radio-group";
 import { Spinner } from "../ui/spinner";
 import { toastManager } from "../ui/toast";
 import { WizardFooter, WizardHeader, WizardPanel, WizardPopup, WizardSteps } from "../ui/wizard";
+import { AcpRegistryAgentLinks, AcpRegistryIdInstallRow } from "./AcpRegistryReview";
 import { AcpRegistrySearchStep, useAcpRegistrySearch } from "./AcpRegistrySearchStep";
 import { AddManagedCodexAccountDialog } from "./CodexSetupSection";
 import { MultipleAccountsNote } from "./MultipleAccountsNote";
@@ -224,48 +225,6 @@ function CodexAccountChoice({
   );
 }
 
-function AgentLinks({ agent }: { readonly agent: AcpRegistrySearchAgent }) {
-  const gt = useGT();
-  return (
-    <div className="flex shrink-0 flex-wrap justify-end gap-2">
-      {agent.website ? (
-        <Button
-          size="sm"
-          variant="outline"
-          render={
-            <a
-              aria-label={gt`Open documentation for ${{ name: agent.name }} (${{ id: agent.id }})`}
-              href={agent.website}
-              rel="noreferrer"
-              target="_blank"
-            />
-          }
-        >
-          <T>Docs</T>
-          <ExternalLinkIcon aria-hidden />
-        </Button>
-      ) : null}
-      {agent.repository ? (
-        <Button
-          size="sm"
-          variant="outline"
-          render={
-            <a
-              aria-label={gt`Open source for ${{ name: agent.name }} (${{ id: agent.id }})`}
-              href={agent.repository}
-              rel="noreferrer"
-              target="_blank"
-            />
-          }
-        >
-          {gt({ context: "link to source code" })`Source`}
-          <ExternalLinkIcon aria-hidden />
-        </Button>
-      ) : null}
-    </div>
-  );
-}
-
 interface AddProviderInstanceDialogProps {
   readonly open: boolean;
   readonly environmentId: EnvironmentId;
@@ -342,6 +301,8 @@ export function AddProviderInstanceDialog({
     agentsAllowed && step === 0 && !addingChatGptAccount,
   );
   const isPreparingAgent = registry.preparingId !== null;
+  // Looking at a registry agent takes the choice from the tiles until it is put back.
+  const reviewing = agentsAllowed ? registry.selected : null;
 
   const key = choiceKey(choice);
   const driver = choice.kind === "provider" ? choice.driver : ACP_DRIVER_KIND;
@@ -390,6 +351,22 @@ export function AddProviderInstanceDialog({
           : gt`Enter the agent's ID as the ACP Registry lists it, such as ${{ example: "devin" }}.`
       : null;
 
+  // Saving an ID the environment has no files for would download them without being asked.
+  const agentToInstall =
+    choice.kind === "agentId" ? acpAgentToPrepare({ driver, config: draft.config }) : null;
+  const typedAgentInstalled =
+    agentToInstall !== null && registry.prepared?.agentId === agentToInstall
+      ? registry.prepared
+      : null;
+  const installProblem =
+    agentToInstall !== null && typedAgentInstalled === null
+      ? gt`Install the agent before you add it.`
+      : null;
+  const typedAgentError =
+    registry.prepareError !== null && registry.prepareError.agentId === agentToInstall
+      ? registry.prepareError.message
+      : null;
+
   // A policy that owns this driver's launch settings also rules out ChatGPT's own runtime.
   const driverLocks = managedInstanceLocks(managedPolicy, driver, m);
   const choosesCodexAccount =
@@ -397,6 +374,10 @@ export function AddProviderInstanceDialog({
     offerChatGptAccount &&
     !driverLocks?.configKeys.has("setupMode");
   const usesChatGpt = choosesCodexAccount && codexAccount === "chatgpt";
+
+  const signsInNext =
+    signInAfterAdding &&
+    (driver === CODEX_DRIVER_KIND || choice.kind === "agent" || choice.kind === "agentId");
 
   const close = () => {
     closed.current = true;
@@ -421,29 +402,45 @@ export function AddProviderInstanceDialog({
   };
 
   const goBack = () => {
-    if (isSaving) return;
+    if (isSaving || isPreparingAgent) return;
     setStep(0);
+  };
+
+  const requiredInput = () =>
+    formRef.current?.querySelector<HTMLElement>("[data-required] input") ?? null;
+
+  const installTypedAgent = () => {
+    if (requiredProblem !== null || agentToInstall === null) {
+      flushSync(() => setAttempted(true));
+      requiredInput()?.focus();
+      return;
+    }
+    void registry.prepare(agentToInstall);
   };
 
   const handleSave = async () => {
     if (!readEnvironmentScope(environmentId, AuthProvidersManageScope)) return;
-    if (isSaving || created) return;
+    if (isSaving || isPreparingAgent || created) return;
     if (usesChatGpt) {
       setAddingChatGptAccount(true);
       return;
     }
     const firstInvalid = () =>
       formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]') ?? null;
-    const hasProblem = idProblem !== null || nameProblem !== null || requiredProblem !== null;
+    const hasProblem =
+      idProblem !== null ||
+      nameProblem !== null ||
+      requiredProblem !== null ||
+      installProblem !== null;
     // A provider field keeps text it rejected to itself, so the page is asked for those.
     if (hasProblem || firstInvalid() !== null) {
       flushSync(() => {
         setAttempted(true);
         if (idProblem !== null || firstInvalid()?.closest("[data-advanced]")) setAdvancedOpen(true);
       });
-      const requiredInput = formRef.current?.querySelector<HTMLElement>("[data-required] input");
-      const target = nameProblem === null && requiredProblem !== null ? requiredInput : null;
-      (target ?? firstInvalid())?.focus();
+      const target = nameProblem === null && requiredProblem !== null ? requiredInput() : null;
+      const installButton = formRef.current?.querySelector<HTMLElement>("[data-acp-install]");
+      (target ?? firstInvalid() ?? installButton)?.focus();
       return;
     }
 
@@ -475,11 +472,7 @@ export function AddProviderInstanceDialog({
       return;
     }
     onCreated?.(id, driver);
-    if (
-      signInAfterAdding &&
-      !closed.current &&
-      (driver === CODEX_DRIVER_KIND || choice.kind === "agent" || choice.kind === "agentId")
-    ) {
+    if (signsInNext && !closed.current) {
       setCreated({ instanceId: id, name });
       return;
     }
@@ -571,7 +564,9 @@ export function AddProviderInstanceDialog({
                 summaries={[choiceName, null]}
                 showSummaries
                 isStepDisabled={(index) =>
-                  isSaving || isPreparingAgent || (index === 1 && options.length === 0)
+                  isSaving ||
+                  isPreparingAgent ||
+                  (index === 1 && step === 0 && (options.length === 0 || reviewing !== null))
                 }
                 onStepChange={(next) => {
                   if (next === step) return;
@@ -588,14 +583,18 @@ export function AddProviderInstanceDialog({
                     <ProviderOptionGrid
                       options={options}
                       added={addedDrivers}
-                      value={selectedDriver}
+                      value={reviewing === null ? selectedDriver : null}
                       disabled={isPreparingAgent}
-                      onValueChange={(value) => setSelectedDriver(ProviderDriverKind.make(value))}
+                      onValueChange={(value) => {
+                        setSelectedDriver(ProviderDriverKind.make(value));
+                        registry.select(null);
+                      }}
                     />
                   ) : null}
                   {agentsAllowed ? (
                     <AcpRegistrySearchStep
                       environmentId={environmentId}
+                      environmentLabel={environmentLabel}
                       registry={registry}
                       providerInstances={settings.providerInstances}
                       onPrepared={(agent) => openDetails({ kind: "agent", agent })}
@@ -625,11 +624,12 @@ export function AddProviderInstanceDialog({
                       </p>
                       <p className="mt-0.5 text-xs text-muted-foreground">
                         <T>
-                          Version <Var>{choice.agent.version}</Var>
+                          Version <Var>{choice.agent.version}</Var> is installed on{" "}
+                          <Var>{environmentLabel}</Var> and updates automatically.
                         </T>
                       </p>
                     </div>
-                    <AgentLinks agent={choice.agent} />
+                    <AcpRegistryAgentLinks agent={choice.agent} />
                   </div>
                 ) : null}
                 {choosesCodexAccount ? (
@@ -699,6 +699,23 @@ export function AddProviderInstanceDialog({
                             </p>
                           ) : null}
                         </div>
+                      ) : null}
+                      {choice.kind === "agentId" ? (
+                        <AcpRegistryIdInstallRow
+                          key={agentToInstall ?? "none"}
+                          environmentId={environmentId}
+                          agentId={agentToInstall}
+                          environmentLabel={environmentLabel}
+                          runsOwnCommand={requiredProblem === null && agentToInstall === null}
+                          installed={typedAgentInstalled}
+                          isInstalling={isPreparingAgent}
+                          canInstall={canManageProviders}
+                          problem={
+                            typedAgentError ??
+                            (attempted && requiredProblem === null ? installProblem : null)
+                          }
+                          onInstall={installTypedAgent}
+                        />
                       ) : null}
                       <SettingsRow
                         title={gt`Accent color`}
@@ -807,6 +824,14 @@ export function AddProviderInstanceDialog({
                         </SettingsGroup>
                       </CollapsiblePanel>
                     </Collapsible>
+
+                    <p className="px-3 text-xs text-muted-foreground sm:px-4">
+                      {choice.kind === "provider"
+                        ? signsInNext
+                          ? gt`Adding it saves these settings on ${{ environment: environmentLabel }}. It doesn't install a program. You sign in on the next step.`
+                          : gt`Adding it saves these settings on ${{ environment: environmentLabel }}. It doesn't install a program or sign in. The provider is ready once 456code finds both there.`
+                        : gt`Adding it saves these settings on ${{ environment: environmentLabel }}. 456code then starts the agent there to read its models and check its sign-in. It is ready once that works.`}
+                    </p>
                   </>
                 )}
               </form>
@@ -831,7 +856,7 @@ export function AddProviderInstanceDialog({
               <Button
                 size="sm"
                 variant="ghost"
-                disabled={isSaving}
+                disabled={isSaving || (step === 1 && isPreparingAgent)}
                 onClick={step === 0 ? close : goBack}
               >
                 {step === 0 ? gt`Cancel` : gt`Back`}
@@ -842,7 +867,7 @@ export function AddProviderInstanceDialog({
                   type="submit"
                   form={formId}
                   size="sm"
-                  disabled={isSaving || !canManageProviders}
+                  disabled={isSaving || isPreparingAgent || !canManageProviders}
                 >
                   {isSaving ? (
                     <>
@@ -855,11 +880,10 @@ export function AddProviderInstanceDialog({
                     <T>Add provider</T>
                   )}
                 </Button>
-              ) : options.length > 0 ? (
+              ) : options.length > 0 && reviewing === null ? (
                 <Button
                   key="next"
                   size="sm"
-                  disabled={isPreparingAgent}
                   onClick={() => openDetails({ kind: "provider", driver: selectedDriver })}
                 >
                   <T>Next</T>

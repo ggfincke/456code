@@ -1,13 +1,17 @@
+// apps/web/src/components/chat/TimelinePendingApprovalRow.tsx
+// shows a request and its response state in the timeline
+
 import {
   FULL_ACCESS_OVERRIDE_QUESTION,
   fullAccessOverrideExplanation,
   PUSH_HOOKS_APPROVAL_LABEL,
   PUSH_HOOKS_APPROVAL_QUESTION,
 } from "@456code/client-runtime/state/thread-requests";
-import { msg, T, useMessages, type Msg } from "gt-react";
+import { msg, T, useGT, useMessages, type Msg } from "gt-react";
 import { ShieldIcon } from "lucide-react";
-import { memo, use } from "react";
+import { memo, use, useRef } from "react";
 import { type PendingApproval } from "../../session-logic";
+import { useEnvironmentConnected } from "../../state/environments";
 import { InlineButton } from "../ui/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { ApprovalText } from "./ApprovalText";
@@ -35,6 +39,9 @@ export const TimelinePendingApprovalRow = memo(function TimelinePendingApprovalR
   const { respondingRequestIds, canOperateThread, onRespondToApproval, activeThreadEnvironmentId } =
     use(TimelineRowCtx);
   const m = useMessages();
+  const gt = useGT();
+  const cardRef = useRef<HTMLDivElement>(null);
+  const connected = useEnvironmentConnected(activeThreadEnvironmentId);
   const presentation = APPROVAL_PRESENTATION[approval.requestKind];
   // 456code's own question reads as the app asking: a plain sentence, then what it names.
   const { pushHooks } = approval;
@@ -42,10 +49,12 @@ export const TimelinePendingApprovalRow = memo(function TimelinePendingApprovalR
   const canRespond = approval.responseCapability === "live";
   return (
     <div
+      ref={cardRef}
+      tabIndex={-1}
       role="group"
       aria-label={m(label)}
       data-v2-item-type="approval_request"
-      className="my-1.5 flex min-w-0 flex-col gap-2.5 rounded-xl border border-border/60 bg-card p-3 text-xs"
+      className="my-1.5 flex min-w-0 flex-col gap-2.5 rounded-xl border border-border/60 bg-card p-3 text-xs outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
     >
       <div className="flex min-w-0 flex-wrap items-start gap-x-2 gap-y-1">
         <div className="flex min-w-0 flex-1 items-start gap-2">
@@ -98,25 +107,34 @@ export const TimelinePendingApprovalRow = memo(function TimelinePendingApprovalR
       {approval.reason ? (
         <p className="text-muted-foreground select-text wrap-anywhere">{approval.reason}</p>
       ) : null}
-      {canRespond ? (
-        onRespondToApproval ? (
-          <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
-            <ComposerPendingApprovalActions
-              environmentId={activeThreadEnvironmentId}
-              requestId={approval.requestId}
-              disabled={!canOperateThread}
-              isResponding={respondingRequestIds.includes(approval.requestId)}
-              canRespond={canRespond}
-              options={approval.options}
-              onRespondToApproval={onRespondToApproval}
-            />
-          </div>
-        ) : null
-      ) : (
-        <p className="text-warning-foreground">
+      {!canRespond ? (
+        <p role="status" className="text-warning-foreground">
           <T>Provider process is gone. Interrupt or restart the run to respond.</T>
         </p>
-      )}
+      ) : !connected ? (
+        <p role="status" className="text-warning-foreground">
+          <T>The agent's computer is disconnected. You can answer once it reconnects.</T>
+        </p>
+      ) : !canOperateThread || !onRespondToApproval ? (
+        <p role="status" className="text-muted-foreground">
+          <T>Awaiting approval. You can only view this request here.</T>
+        </p>
+      ) : null}
+      {canRespond && onRespondToApproval ? (
+        <div className="flex min-w-0 flex-wrap items-center justify-end gap-2 *:max-w-full pointer-coarse:gap-y-3">
+          <ComposerPendingApprovalActions
+            environmentId={activeThreadEnvironmentId}
+            requestId={approval.requestId}
+            pendingLabel={gt`Awaiting approval`}
+            disabled={!canOperateThread || !connected}
+            isResponding={respondingRequestIds.includes(approval.requestId)}
+            canRespond={canRespond}
+            options={approval.options}
+            focusAfterAnswer={cardRef}
+            onRespondToApproval={onRespondToApproval}
+          />
+        </div>
+      ) : null}
     </div>
   );
 });

@@ -1,6 +1,8 @@
+// apps/web/src/components/settings/AppearanceSettingsPanel.tsx
+// theme, layout and reading preferences with live previews
 import type { CSSProperties } from "react";
 import { useState } from "react";
-import { msg, useGT, useMessages, type Msg } from "gt-react";
+import { msg, T, useGT, useMessages, type Msg } from "gt-react";
 import {
   DEFAULT_ENVIRONMENT_IDENTIFICATION_MODE,
   DEFAULT_UNIFIED_SETTINGS,
@@ -33,12 +35,12 @@ import {
   SettingsSection,
 } from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";
-import { AdvancedSettings } from "./AdvancedSettings";
 import { PanelAnimationsPreview } from "./PanelAnimationsPreview";
 import { TypographySection } from "./TypographySettings";
 import { CodeThemeSetting } from "../../fincke/CodeThemeSetting";
 import { EffortControlSetting } from "../../fincke/EffortControlSetting";
 import { ProjectFolderTintSetting } from "../../fincke/ProjectFolderTintSetting";
+import { EffortIcon } from "../../fincke/EffortSegments";
 import { ThreadDetailsItemsRow } from "./ThreadDetailsItemsRow";
 
 const ENVIRONMENT_IDENTIFICATION_LABELS = {
@@ -63,6 +65,70 @@ const EFFORT_DISPLAY_LABELS: Record<EffortDisplay, string | Msg> = {
   label: msg({ context: "show effort as a word" })`Word`,
   bars: msg({ context: "show effort as bars" })`Bars`,
 };
+
+// a 96rem canvas shows how the 46rem and 72rem lanes fit even on a small screen
+const PREVIEW_WIDTHS = { comfortable: "w-[48%]", wide: "w-3/4", full: "w-full" };
+
+function ChatLayoutPreview() {
+  const gt = useGT();
+  const { chatWidth, htmlPreviewWidth, persistComposerContextStrip, effortDisplay } =
+    useScopedSettings();
+  const previewWidth =
+    htmlPreviewWidth === "chat" || chatWidth === "full" ? chatWidth : htmlPreviewWidth;
+  const levels = [
+    { id: "low", label: gt`Low`, ultra: false },
+    { id: "medium", label: gt`Medium`, ultra: false },
+    { id: "high", label: gt`High`, ultra: false },
+  ];
+  return (
+    <figure className="space-y-2 bg-background/60 px-4 py-3 text-xs">
+      <figcaption className="text-muted-foreground">
+        <T>Wide screen preview</T>
+      </figcaption>
+      <div className={`mx-auto space-y-2 ${PREVIEW_WIDTHS[chatWidth]}`}>
+        <div className="ms-auto w-fit rounded-xl bg-muted px-3 py-1.5">
+          <T>Show the test results.</T>
+        </div>
+        <p>
+          <T>All 24 tests passed.</T>
+        </p>
+      </div>
+      <div
+        className={`mx-auto rounded-lg border border-border bg-card px-3 py-2 ${PREVIEW_WIDTHS[previewWidth]}`}
+      >
+        <div className="flex flex-wrap justify-between gap-1">
+          <span className="font-medium">
+            <T>Test report</T>
+          </span>
+          <span className="text-muted-foreground">
+            <T>HTML preview</T>
+          </span>
+        </div>
+        <div aria-hidden className="mt-2 flex gap-0.5">
+          {Array.from({ length: 24 }, (_, index) => (
+            <span key={index} className="h-2 flex-1 rounded-xs bg-success" />
+          ))}
+        </div>
+      </div>
+      <div className={`mx-auto ${PREVIEW_WIDTHS[chatWidth]}`}>
+        <div className="surface-glass flex flex-wrap items-center justify-between gap-1 rounded-xl border border-border px-3 py-2">
+          <span className="text-muted-foreground">
+            <T>Follow up…</T>
+          </span>
+          <span className="flex items-center gap-1">
+            <EffortIcon levels={levels} id="high" size="sm" />
+            <span className={effortDisplay === "bars" ? "sr-only" : undefined}>{gt`High`}</span>
+          </span>
+        </div>
+        {persistComposerContextStrip ? (
+          <div className="mt-1 px-2 font-mono text-muted-foreground">
+            <code>main</code>
+          </div>
+        ) : null}
+      </div>
+    </figure>
+  );
+}
 
 export function AppearanceSettingsPanel() {
   const searchableSetting = useSearchableSetting();
@@ -231,28 +297,53 @@ export function AppearanceSettingsPanel() {
           }
         />
 
+        <ProjectFolderTintSetting />
         <SettingsRow
-          {...searchableSetting("shared-panel-width")}
-          description={gt`Use the same right panel widths in every thread. When off, each thread keeps its own.`}
+          {...searchableSetting("environment-identification")}
+          description={
+            hasVersionPill
+              ? gt`Show a wave in the sidebar header and on the Send button, or a pill that names this Dev or Nightly build.`
+              : gt`Show a wave in the sidebar header and on the Send button.`
+          }
           resetAction={
-            settings.sharedPanelWidth !== DEFAULT_UNIFIED_SETTINGS.sharedPanelWidth ? (
+            environmentIdentification !== DEFAULT_ENVIRONMENT_IDENTIFICATION_MODE ? (
               <SettingResetButton
-                ariaLabel={gt`Reset shared panel width to default`}
+                ariaLabel={gt`Reset header artwork to default`}
                 onClick={() =>
-                  updateSettings({ sharedPanelWidth: DEFAULT_UNIFIED_SETTINGS.sharedPanelWidth })
+                  updateSettings({
+                    environmentIdentificationMode: DEFAULT_ENVIRONMENT_IDENTIFICATION_MODE,
+                  })
                 }
               />
             ) : null
           }
           control={
-            <Switch
-              checked={settings.sharedPanelWidth}
-              onCheckedChange={(checked) => updateSettings({ sharedPanelWidth: Boolean(checked) })}
-              aria-label={gt`Use the same right panel width in every thread`}
-            />
+            <Select
+              value={environmentIdentification}
+              onValueChange={(value) => {
+                const option = environmentIdentificationOptions.find((mode) => mode === value);
+                if (option) updateSettings({ environmentIdentificationMode: option });
+              }}
+            >
+              <SelectTrigger size="sm" className="w-full sm:w-40" aria-label={gt`Header artwork`}>
+                <SelectValue>
+                  {m(ENVIRONMENT_IDENTIFICATION_LABELS[environmentIdentification])}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectPopup align="end" alignItemWithTrigger={false}>
+                {environmentIdentificationOptions.map((mode) => (
+                  <SelectItem hideIndicator key={mode} value={mode}>
+                    {m(ENVIRONMENT_IDENTIFICATION_LABELS[mode])}
+                  </SelectItem>
+                ))}
+              </SelectPopup>
+            </Select>
           }
         />
+      </SettingsSection>
 
+      <SettingsSection id="appearance-layout" title={gt`Chat & panels`}>
+        <ChatLayoutPreview />
         <SettingsRow
           {...searchableSetting("chat-width")}
           description={gt`Set how wide messages and the composer can grow on large screens.`}
@@ -325,7 +416,82 @@ export function AppearanceSettingsPanel() {
             </div>
           }
         />
+        <SettingsRow
+          {...searchableSetting("shared-panel-width")}
+          description={gt`Use the same right panel widths in every thread. When off, each thread keeps its own.`}
+          resetAction={
+            settings.sharedPanelWidth !== DEFAULT_UNIFIED_SETTINGS.sharedPanelWidth ? (
+              <SettingResetButton
+                ariaLabel={gt`Reset shared panel width to default`}
+                onClick={() =>
+                  updateSettings({ sharedPanelWidth: DEFAULT_UNIFIED_SETTINGS.sharedPanelWidth })
+                }
+              />
+            ) : null
+          }
+          control={
+            <Switch
+              checked={settings.sharedPanelWidth}
+              onCheckedChange={(checked) => updateSettings({ sharedPanelWidth: Boolean(checked) })}
+              aria-label={gt`Use the same right panel width in every thread`}
+            />
+          }
+        />
         <ThreadDetailsItemsRow />
+        <SettingsRow
+          {...searchableSetting("panel-animations")}
+          description={gt`Set how fast panels open and close.`}
+          control={
+            <div className="grid w-full grid-cols-[5rem_minmax(0,1fr)] items-center gap-3 sm:w-auto sm:grid-cols-[7rem_13rem] sm:gap-4">
+              <PanelAnimationsPreview durationMs={settings.panelAnimationDurationMs} />
+              <div className="flex w-full items-center gap-3">
+                <output
+                  className="min-w-16 rounded-md bg-muted px-2 py-1 text-center font-mono text-xs font-medium tabular-nums text-foreground"
+                  htmlFor="panel-animation-duration"
+                >
+                  {settings.panelAnimationDurationMs} ms
+                </output>
+                <input
+                  aria-label={gt`Panel animation duration`}
+                  className="settings-slider min-w-0 flex-1"
+                  id="panel-animation-duration"
+                  max={MAX_PANEL_ANIMATION_DURATION_MS}
+                  min={MIN_PANEL_ANIMATION_DURATION_MS}
+                  onChange={(event) => {
+                    const panelAnimationDurationMs = Number(event.currentTarget.value);
+                    if (
+                      Number.isInteger(panelAnimationDurationMs) &&
+                      panelAnimationDurationMs >= MIN_PANEL_ANIMATION_DURATION_MS &&
+                      panelAnimationDurationMs <= MAX_PANEL_ANIMATION_DURATION_MS
+                    ) {
+                      updateSettings({ panelAnimationDurationMs });
+                    }
+                  }}
+                  step={25}
+                  style={panelAnimationDurationSliderStyle}
+                  type="range"
+                  value={settings.panelAnimationDurationMs}
+                />
+              </div>
+            </div>
+          }
+          resetAction={
+            settings.panelAnimationDurationMs !==
+            DEFAULT_UNIFIED_SETTINGS.panelAnimationDurationMs ? (
+              <SettingResetButton
+                ariaLabel={gt`Reset panel animations to default`}
+                onClick={() =>
+                  updateSettings({
+                    panelAnimationDurationMs: DEFAULT_UNIFIED_SETTINGS.panelAnimationDurationMs,
+                  })
+                }
+              />
+            ) : null
+          }
+        />
+      </SettingsSection>
+
+      <SettingsSection id="appearance-composer" title={gt`Composer`}>
         <SettingsRow
           {...searchableSetting("effort-display")}
           description={gt`Show reasoning effort in the composer as its name, such as High, or as bars.`}
@@ -359,6 +525,38 @@ export function AppearanceSettingsPanel() {
             </div>
           }
         />
+        <EffortControlSetting />
+        <SettingsRow
+          {...searchableSetting("composer-context")}
+          description={gt`Keep branch and worktree controls below the composer after a thread starts.`}
+          resetAction={
+            settings.persistComposerContextStrip !==
+            DEFAULT_UNIFIED_SETTINGS.persistComposerContextStrip ? (
+              <SettingResetButton
+                ariaLabel={gt`Reset composer context to default`}
+                onClick={() =>
+                  updateSettings({
+                    persistComposerContextStrip:
+                      DEFAULT_UNIFIED_SETTINGS.persistComposerContextStrip,
+                  })
+                }
+              />
+            ) : null
+          }
+          control={
+            <Switch
+              checked={settings.persistComposerContextStrip}
+              onCheckedChange={(checked) =>
+                updateSettings({ persistComposerContextStrip: Boolean(checked) })
+              }
+              aria-label={gt`Keep composer context visible in active threads`}
+            />
+          }
+        />
+      </SettingsSection>
+
+      <SettingsSection id="appearance-reading" title={gt`Code & math`}>
+        <CodeThemeSetting />
         <SettingsRow
           {...searchableSetting("math-rendering")}
           description={gt`Typeset LaTeX math, such as $x^2$ or \\[x^2\\], in messages and Markdown previews. The composer keeps TeX source editable.`}
@@ -384,137 +582,6 @@ export function AppearanceSettingsPanel() {
             />
           }
         />
-        <CodeThemeSetting />
-        <EffortControlSetting />
-        <ProjectFolderTintSetting />
-        <AdvancedSettings
-          targetIds={[
-            searchableSetting("panel-animations").id,
-            searchableSetting("environment-identification").id,
-            searchableSetting("composer-context").id,
-          ]}
-        >
-          <SettingsRow
-            {...searchableSetting("panel-animations")}
-            description={gt`Set how fast panels open and close.`}
-            control={
-              <div className="grid w-full grid-cols-[5rem_minmax(0,1fr)] items-center gap-3 sm:w-auto sm:grid-cols-[7rem_13rem] sm:gap-4">
-                <PanelAnimationsPreview durationMs={settings.panelAnimationDurationMs} />
-                <div className="flex w-full items-center gap-3">
-                  <output
-                    className="min-w-16 rounded-md bg-muted px-2 py-1 text-center font-mono text-xs font-medium tabular-nums text-foreground"
-                    htmlFor="panel-animation-duration"
-                  >
-                    {settings.panelAnimationDurationMs} ms
-                  </output>
-                  <input
-                    aria-label={gt`Panel animation duration`}
-                    className="settings-slider min-w-0 flex-1"
-                    id="panel-animation-duration"
-                    max={MAX_PANEL_ANIMATION_DURATION_MS}
-                    min={MIN_PANEL_ANIMATION_DURATION_MS}
-                    onChange={(event) => {
-                      const panelAnimationDurationMs = Number(event.currentTarget.value);
-                      if (
-                        Number.isInteger(panelAnimationDurationMs) &&
-                        panelAnimationDurationMs >= MIN_PANEL_ANIMATION_DURATION_MS &&
-                        panelAnimationDurationMs <= MAX_PANEL_ANIMATION_DURATION_MS
-                      ) {
-                        updateSettings({ panelAnimationDurationMs });
-                      }
-                    }}
-                    step={25}
-                    style={panelAnimationDurationSliderStyle}
-                    type="range"
-                    value={settings.panelAnimationDurationMs}
-                  />
-                </div>
-              </div>
-            }
-            resetAction={
-              settings.panelAnimationDurationMs !==
-              DEFAULT_UNIFIED_SETTINGS.panelAnimationDurationMs ? (
-                <SettingResetButton
-                  ariaLabel={gt`Reset panel animations to default`}
-                  onClick={() =>
-                    updateSettings({
-                      panelAnimationDurationMs: DEFAULT_UNIFIED_SETTINGS.panelAnimationDurationMs,
-                    })
-                  }
-                />
-              ) : null
-            }
-          />
-          <SettingsRow
-            {...searchableSetting("environment-identification")}
-            description={
-              hasVersionPill
-                ? gt`Show a wave in the sidebar header and on the Send button, or a pill that names this Dev or Nightly build.`
-                : gt`Show a wave in the sidebar header and on the Send button.`
-            }
-            resetAction={
-              environmentIdentification !== DEFAULT_ENVIRONMENT_IDENTIFICATION_MODE ? (
-                <SettingResetButton
-                  ariaLabel={gt`Reset header artwork to default`}
-                  onClick={() =>
-                    updateSettings({
-                      environmentIdentificationMode: DEFAULT_ENVIRONMENT_IDENTIFICATION_MODE,
-                    })
-                  }
-                />
-              ) : null
-            }
-            control={
-              <Select
-                value={environmentIdentification}
-                onValueChange={(value) => {
-                  const option = environmentIdentificationOptions.find((mode) => mode === value);
-                  if (option) updateSettings({ environmentIdentificationMode: option });
-                }}
-              >
-                <SelectTrigger size="sm" className="w-full sm:w-40" aria-label={gt`Header artwork`}>
-                  <SelectValue>
-                    {m(ENVIRONMENT_IDENTIFICATION_LABELS[environmentIdentification])}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectPopup align="end" alignItemWithTrigger={false}>
-                  {environmentIdentificationOptions.map((mode) => (
-                    <SelectItem hideIndicator key={mode} value={mode}>
-                      {m(ENVIRONMENT_IDENTIFICATION_LABELS[mode])}
-                    </SelectItem>
-                  ))}
-                </SelectPopup>
-              </Select>
-            }
-          />
-          <SettingsRow
-            {...searchableSetting("composer-context")}
-            description={gt`Keep branch and worktree controls below the composer after a thread starts.`}
-            resetAction={
-              settings.persistComposerContextStrip !==
-              DEFAULT_UNIFIED_SETTINGS.persistComposerContextStrip ? (
-                <SettingResetButton
-                  ariaLabel={gt`Reset composer context to default`}
-                  onClick={() =>
-                    updateSettings({
-                      persistComposerContextStrip:
-                        DEFAULT_UNIFIED_SETTINGS.persistComposerContextStrip,
-                    })
-                  }
-                />
-              ) : null
-            }
-            control={
-              <Switch
-                checked={settings.persistComposerContextStrip}
-                onCheckedChange={(checked) =>
-                  updateSettings({ persistComposerContextStrip: Boolean(checked) })
-                }
-                aria-label={gt`Keep composer context visible in active threads`}
-              />
-            }
-          />
-        </AdvancedSettings>
       </SettingsSection>
 
       <TypographySection />

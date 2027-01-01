@@ -47,6 +47,30 @@ import {
 const PreviewPanel = lazyPanel(async () => ({
   default: (await import("../preview/PreviewPanel")).PreviewPanel,
 }));
+
+export function CenterBrowser(
+  props: Pick<
+    RightPanelSurfaceContentProps,
+    "threadRef" | "visible" | "onSendAnnotation" | "previewScripts"
+  > & {
+    tabId: string;
+    onReturnToPanel: () => void;
+  },
+) {
+  return (
+    <Suspense fallback={null}>
+      <PreviewPanel
+        mode="center"
+        threadRef={props.threadRef}
+        visible={props.visible}
+        tabId={props.tabId}
+        configuredUrls={getConfiguredPreviewUrls(props.previewScripts)}
+        onSendAnnotation={props.onSendAnnotation}
+        onReturnToPanel={props.onReturnToPanel}
+      />
+    </Suspense>
+  );
+}
 const DiffPanel = lazyPanel(() => import("../DiffPanel"));
 const DevicePanel = lazyPanel(async () => ({
   default: (await import("../device/DevicePanel")).DevicePanel,

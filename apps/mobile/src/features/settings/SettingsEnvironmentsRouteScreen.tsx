@@ -34,6 +34,7 @@ export function SettingsEnvironmentsRouteScreen() {
   return (
     <SettingsScreen
       title={gt`Environments`}
+      subtitle={gt`Connections from this device`}
       actions={[
         {
           accessibilityLabel: gt`Add environment`,

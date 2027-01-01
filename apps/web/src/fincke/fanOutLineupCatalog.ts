@@ -1,24 +1,32 @@
 // apps/web/src/fincke/fanOutLineupCatalog.ts
 // names, effort & picker options for a lineup's models on one environment
+import type { FanOutReadinessContext } from "@456code/client-runtime/fan-out";
 import { getDescriptorStringValue, isReasoningSelect } from "@456code/client-runtime/model-traits";
 import type { EnvironmentId, ProjectId } from "@456code/contracts/baseSchemas";
 import type { FanOutLineup, FanOutRole } from "@456code/contracts/fanOut";
 import type { ModelSelection } from "@456code/contracts/modelSelection";
-import { offersFanOutModel } from "@456code/shared/fanOut";
+import {
+  fanOutResetDeadlines,
+  type FanOutModelSource,
+  offersFanOutModel,
+} from "@456code/shared/fanOut";
 import {
   formatModelSlugName,
   getProviderOptionDescriptors,
   resolveSelectableModel,
 } from "@456code/shared/model";
-import { useGT } from "gt-react";
+import { useGT, useMessages } from "gt-react";
 
 import { getTriggerDisplayModelName } from "../components/chat/providerIconUtils";
-import { useEnvironmentSettings } from "../hooks/useSettings";
+import { useNowAfterDeadlines } from "../hooks/useDeadline";
+import { useNowMinute } from "../hooks/useNowMinute";
+import { useEnvironmentSettings, usePrimarySettings } from "../hooks/useSettings";
 import { getAppModelOptionsForInstance, getCustomModelOptionsByInstance } from "../modelSelection";
 import { providerInstanceEntriesFor } from "../providerInstances";
 import { getProviderModelCapabilities } from "../providerModels";
 import { useEnvironmentProvidersIgnoringCheckedAt } from "../state/environments";
 import { EMPTY_SERVER_PROVIDERS } from "../state/server";
+import { formatUpcomingTimestamp } from "../timestampFormat";
 
 export const fanOutRankedModels = (lineup: FanOutLineup, role: FanOutRole) =>
   role === "workers" ? lineup.workers : lineup[role].models;
@@ -95,3 +103,22 @@ export function useFanOutLineupCatalog(
 }
 
 export type FanOutLineupCatalog = ReturnType<typeof useFanOutLineupCatalog>;
+
+/**
+ * A lineup's providers as of now. It looks again the moment a model's limits reset, and each
+ * minute so that "tomorrow" stays right.
+ */
+export function useFanOutReadinessSource(
+  lineup: Pick<FanOutLineup, "workers" | "crossCheck" | "finalReview">,
+  source: Omit<FanOutModelSource, "now">,
+): Pick<FanOutReadinessContext, "source" | "formatReset"> {
+  const m = useMessages();
+  const timestampFormat = usePrimarySettings((settings) => settings.timestampFormat);
+  const afterReset = useNowAfterDeadlines(fanOutResetDeadlines(lineup, source.providers));
+  const now = Math.max(afterReset, Date.parse(`${useNowMinute()}:00Z`));
+  return {
+    source: { ...source, now },
+    formatReset: (at) =>
+      formatUpcomingTimestamp(new Date(at).toISOString(), timestampFormat, now, undefined, m),
+  };
+}

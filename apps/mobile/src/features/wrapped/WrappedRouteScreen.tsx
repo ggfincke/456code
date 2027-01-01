@@ -28,6 +28,7 @@ import { useWrapped } from "../../state/wrapped";
 import { markWrappedOpened } from "../../state/wrapped-notice";
 import { UsageAccessCard } from "../usage/UsageAccessCard";
 import { BrandReflection } from "./WrappedHorizonVisuals";
+import { wrappedDates } from "./wrappedDates";
 import wrappedBundle from "./wrappedWebBundle.generated.json";
 
 const EASE = Easing.bezier(0.22, 1, 0.36, 1);
@@ -37,12 +38,13 @@ function SlideButton(props: {
   readonly label: string;
   readonly primary?: boolean;
   readonly disabled?: boolean;
+  readonly busy?: boolean;
   readonly onPress: () => void;
 }) {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityState={{ disabled: props.disabled === true }}
+      accessibilityState={{ disabled: props.disabled === true, busy: props.busy === true }}
       disabled={props.disabled}
       onPress={props.onPress}
       className="min-h-12 items-center justify-center rounded-full px-6 active:opacity-70"
@@ -58,6 +60,44 @@ function SlideButton(props: {
         {props.label}
       </Text>
     </Pressable>
+  );
+}
+
+/** The days the year covers, and whether there are the prompts a story takes. */
+function Eligibility({
+  prompts,
+  isReading,
+  hasMachines,
+}: {
+  /** Null while no computer's history is known. */
+  readonly prompts: number | null;
+  readonly isReading: boolean;
+  readonly hasMachines: boolean;
+}) {
+  const gt = useGT();
+  const locale = useLocale();
+  const dates = wrappedDates(locale);
+  const least = WRAPPED_MIN_PROMPTS.toLocaleString(locale);
+  const found = prompts === null ? "" : prompts.toLocaleString(locale);
+  const requirement = isReading
+    ? gt`It takes at least ${{ least }} prompts. Your history is still being read.`
+    : prompts !== null
+      ? prompts < WRAPPED_MIN_PROMPTS
+        ? gt`It takes at least ${{ least }} prompts. Prompts found so far: ${{ found }}.`
+        : gt`Prompts found: ${{ found }}. It takes at least ${{ least }}.`
+      : hasMachines
+        ? gt`It takes at least ${{ least }} prompts. No computer’s history could be read.`
+        : gt`It takes at least ${{ least }} prompts. Connect a device to read its history.`;
+  const style = { color: START.ink, fontSize: 14, fontWeight: "600" } as const;
+  return (
+    <View style={{ paddingHorizontal: 24, gap: 4 }}>
+      <Text style={style}>
+        {gt`Covers ${{ from: dates.from }} to ${{ until: dates.until }} (UTC).`}
+      </Text>
+      <Text accessibilityLiveRegion="polite" style={style}>
+        {requirement}
+      </Text>
+    </View>
   );
 }
 
@@ -101,6 +141,7 @@ function WrappedWebViewStage({
   const gt = useGT();
   const locale = useLocale();
   const [fileUri, setFileUri] = useState<string | null>(null);
+  const [hasFailed, setHasFailed] = useState(false);
   const [isDarkSlide, setIsDarkSlide] = useState(false);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- sync native stack statusBarStyle with active WebView slide contrast
@@ -112,8 +153,7 @@ function WrappedWebViewStage({
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- load the standalone report in the WebView from its local cache
   useEffect(() => {
     let active = true;
-    const dir = FileSystem.cacheDirectory ?? FileSystem.documentDirectory;
-    if (!dir) return;
+    const dir = FileSystem.cacheDirectory ?? FileSystem.documentDirectory ?? "";
     const uri = `${dir}456code-wrapped-${report.year}-${appearance}-${locale}-${bundleVersion}.html`;
     const html = wrappedWebDocument({
       bundle: wrappedBundle,
@@ -126,9 +166,14 @@ function WrappedWebViewStage({
     });
     void FileSystem.writeAsStringAsync(uri, html, {
       encoding: FileSystem.EncodingType.UTF8,
-    }).then(() => {
-      if (active) setFileUri(uri);
-    });
+    }).then(
+      () => {
+        if (active) setFileUri(uri);
+      },
+      () => {
+        if (active) setHasFailed(true);
+      },
+    );
     return () => {
       active = false;
     };
@@ -153,18 +198,31 @@ function WrappedWebViewStage({
     }
   };
 
-  if (!fileUri) {
+  // The story brings its own close button, so until it shows this screen needs one.
+  if (!fileUri || hasFailed) {
     return (
       <View
         style={{
           flex: 1,
           alignItems: "center",
           justifyContent: "center",
+          gap: 24,
+          paddingHorizontal: 24,
           backgroundColor: START.bg,
         }}
       >
         <StatusBar barStyle="dark-content" />
-        <AppActivityIndicator />
+        {hasFailed ? (
+          <Text
+            accessibilityRole="alert"
+            style={{ color: START.ink, fontSize: 16, textAlign: "center" }}
+          >
+            <T>Wrapped could not be opened.</T>
+          </Text>
+        ) : (
+          <AppActivityIndicator />
+        )}
+        <SlideButton label={gt`Back`} onPress={onClose} />
       </View>
     );
   }
@@ -187,6 +245,8 @@ function WrappedWebViewStage({
         javaScriptEnabled
         domStorageEnabled
         onMessage={handleMessage}
+        onError={() => setHasFailed(true)}
+        onContentProcessDidTerminate={() => setHasFailed(true)}
       />
     </View>
   );
@@ -218,10 +278,9 @@ export function WrappedRouteScreen() {
   }, [navigation, playing, statusBarDark]);
 
   const isBusy = live.isPending;
-  const hasStory = playing !== null && playing.prompts >= WRAPPED_MIN_PROMPTS;
+  const hasEnough = live.report !== null && live.report.prompts >= WRAPPED_MIN_PROMPTS;
   // Another computer can still bring enough, and there is no report while one is being read.
-  const isTooFew =
-    playing !== null && live.report !== null && live.report.prompts < WRAPPED_MIN_PROMPTS;
+  const isTooFew = live.report !== null && !hasEnough && !isBusy && !live.isLoading;
   const unread = machines.filter(({ status }) => status === "offline" || status === "failed");
   const notes: Record<WrappedMachineStatus, string | null> = {
     ready: null,
@@ -246,7 +305,7 @@ export function WrappedRouteScreen() {
     }
   };
 
-  if (hasStory) {
+  if (playing !== null) {
     return (
       <WrappedWebViewStage
         report={playing}
@@ -294,6 +353,7 @@ export function WrappedRouteScreen() {
       <StatusBar barStyle="dark-content" />
 
       <Text
+        accessibilityRole="header"
         className="font-t3-bold"
         style={{
           color: START.ink,
@@ -314,7 +374,6 @@ export function WrappedRouteScreen() {
           {machines.map((machine) => (
             <Text
               key={machine.environmentId}
-              numberOfLines={1}
               style={{
                 color: machine.status === "ready" ? START.ink : START.dim,
                 fontSize: 14,
@@ -338,6 +397,12 @@ export function WrappedRouteScreen() {
         </View>
       </Animated.View>
 
+      <Eligibility
+        prompts={live.report?.prompts ?? null}
+        isReading={isBusy || live.isLoading}
+        hasMachines={machines.length > 0}
+      />
+
       <View
         style={{
           paddingHorizontal: 24,
@@ -347,12 +412,12 @@ export function WrappedRouteScreen() {
           gap: 12,
         }}
       >
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
           <SlideButton label={gt`Back`} onPress={handleClose} />
 
           {unread.length > 0 ? <SlideButton label={gt`Reconnect`} onPress={reconnect} /> : null}
 
-          {live.isLoading && !isBusy && !isTooFew && live.report !== null ? (
+          {live.isLoading && !isBusy && hasEnough ? (
             <SlideButton label={gt`Start anyway`} onPress={() => setPlaying(live.report)} />
           ) : null}
         </View>
@@ -362,7 +427,8 @@ export function WrappedRouteScreen() {
             <SlideButton
               label={isBusy || live.isLoading ? gt`Reading your year…` : gt`Start`}
               primary
-              disabled={isBusy || live.isLoading || live.report === null}
+              disabled={isBusy || live.isLoading || !hasEnough}
+              busy={isBusy || live.isLoading}
               onPress={() => setPlaying(live.report)}
             />
           )}

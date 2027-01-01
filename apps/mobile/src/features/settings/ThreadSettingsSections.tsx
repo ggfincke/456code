@@ -2,6 +2,7 @@ import { backgroundCompactionDescription } from "@456code/client-runtime/contrac
 import { T, useGT, useMessages } from "gt-react-native";
 import { Button } from "../../components/ui/Button";
 import { Notice } from "../../components/ui/Notice";
+import * as Dialog from "../../components/ui/Dialog";
 import { AuthSettingsWriteScope } from "@456code/contracts/auth";
 import { isManagedSettingPath } from "@456code/contracts/managedPolicy";
 import { DEFAULT_SERVER_SETTINGS, type ServerSettingsPatch } from "@456code/contracts/settings";
@@ -16,7 +17,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { supportsSharedSettingsSync } from "@456code/client-runtime/state/shared-settings";
 import { AppText as Text } from "../../components/ui/AppText";
-import { useEnvironments } from "../../state/environments";
 import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -24,6 +24,12 @@ import { SettingsSection } from "./components/SettingsSection";
 import { SettingsSwitchRow } from "./components/SettingsSwitchRow";
 import { SettingsScreen } from "./components/SettingsScreen";
 import { planAutoSettleSettingsSync, type AutoSettleSettings } from "./autoSettleSettingsSync";
+import { useSettingsEnvironmentMenu } from "./components/SettingsEnvironmentFilterHeader";
+import {
+  SettingsHostWideNote,
+  SettingsScopeNote,
+  useSettingsScopeSubtitle,
+} from "./components/settings-scope";
 import { useSettingsEnvironmentFilter } from "./settings-environment-filter";
 import {
   managedSettingReason,
@@ -35,6 +41,9 @@ export function SettingsLabsRouteScreen() {
   const m = useMessages();
   const gt = useGT();
   const insets = useSafeAreaInsets();
+  const environmentMenu = useSettingsEnvironmentMenu();
+  const scope = useSettingsScopeSubtitle();
+  const { selectedProjectKey } = useSettingsEnvironmentFilter();
   const savePreferences = useAtomCommand(saveMobilePreferences);
   const preferences = useAtomValue(mobilePreferencesAtom);
   const boringSidebarEnabled =
@@ -42,12 +51,16 @@ export function SettingsLabsRouteScreen() {
 
   // Preference load errors resolve to empty preferences, so this only waits out the first read.
   if (!AsyncResult.isSuccess(preferences))
-    return <SettingsScreen title={gt`Labs`}>{null}</SettingsScreen>;
+    return (
+      <SettingsScreen title={gt`Labs`} subtitle={scope} menus={[environmentMenu]}>
+        {null}
+      </SettingsScreen>
+    );
   // Projects has its own folders, so the Boring sidebar only changes Activity.
   const activityView = preferences.value.sidebarProjectsView === false;
 
   return (
-    <SettingsScreen title={gt`Labs`}>
+    <SettingsScreen title={gt`Labs`} subtitle={scope} menus={[environmentMenu]}>
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         showsVerticalScrollIndicator={false}
@@ -66,7 +79,7 @@ export function SettingsLabsRouteScreen() {
           />
         )}
         <View className="gap-3">
-          <SettingsSection title={gt`Sidebar`}>
+          <SettingsSection title={gt`Sidebar on this device`}>
             {activityView ? (
               <SettingsSwitchRow
                 icon="folder"
@@ -90,34 +103,44 @@ export function SettingsLabsRouteScreen() {
             </Text>
           ) : null}
         </View>
-        <MachineBetaSection
-          title={gt`Thread groups`}
-          icon="square.grid.2x2"
-          capability="threadGroups"
-          setting="threadGroupsEnabled"
-          description={gt`Long-press a thread. Choose More → Add to group, or More → Group if already grouped. Forks and agent-started threads join automatically. Subagents stay separate.`}
-        />
-        <MachineBetaSection
-          title={gt`Fast worktree checkout`}
-          icon="bolt.circle"
-          capability="fastWorktreeCheckout"
-          setting="fastWorktreeCheckout"
-          description={gt`On Windows and Linux, prepares a new thread’s worktree while you type. If you don’t send, it’s deleted after five minutes. On a Mac, clones new worktrees from a cached checkout, which is deleted when you turn this off.`}
-        />
-        <MachineBetaSection
-          title={gt`Delete old tool calls`}
-          icon="trash"
-          capability="deleteOldToolCalls"
-          setting="deleteOldToolCalls"
-          description={gt`Permanently delete tool calls and reasoning after a subagent is idle for 2 days or another thread for 30 days, and long tool input and output from before a compaction after 2 days. Messages and answers stay. Runs only when the database is over 1 GiB.`}
-        />
-        <MachineBetaSection
-          title={gt`Background compaction`}
-          icon="arrow.down.right.and.arrow.up.left"
-          setting="backgroundCompactionEnabled"
-          description={m(backgroundCompactionDescription)}
-        />
         <LegacySettingsSection />
+        {selectedProjectKey !== null ? (
+          <SettingsHostWideNote
+            settings={gt`The other experiments change whole environments, not one project.`}
+          />
+        ) : (
+          <>
+            <SettingsScopeNote />
+            <MachineBetaSection
+              title={gt`Thread groups`}
+              icon="square.grid.2x2"
+              capability="threadGroups"
+              setting="threadGroupsEnabled"
+              description={gt`Long-press a thread. Choose More → Add to group, or More → Group if already grouped. Forks and agent-started threads join automatically. Subagents stay separate.`}
+            />
+            <MachineBetaSection
+              title={gt`Background compaction`}
+              icon="arrow.down.right.and.arrow.up.left"
+              setting="backgroundCompactionEnabled"
+              description={m(backgroundCompactionDescription)}
+            />
+            <MachineBetaSection
+              title={gt`Fast worktree checkout`}
+              icon="bolt.circle"
+              capability="fastWorktreeCheckout"
+              setting="fastWorktreeCheckout"
+              description={gt`On Windows and Linux, prepares a new thread’s worktree while you type. If you don’t send, it’s deleted after five minutes. On a Mac, clones new worktrees from a cached checkout, which is deleted when you turn this off.`}
+            />
+            <MachineBetaSection
+              title={gt`Delete old tool calls`}
+              icon="trash"
+              capability="deleteOldToolCalls"
+              setting="deleteOldToolCalls"
+              description={gt`Permanently delete tool calls and reasoning after a subagent is idle for 2 days or another thread for 30 days, and long tool input and output from before a compaction after 2 days. Messages and answers stay. Runs only when the database is over 1 GiB.`}
+              confirmOn={gt`Old tool calls and reasoning are deleted for good. Turning this off later does not bring them back.`}
+            />
+          </>
+        )}
       </ScrollView>
     </SettingsScreen>
   );
@@ -319,28 +342,29 @@ type MachineBetaSetting =
   | "threadGroupsEnabled"
   | "backgroundCompactionEnabled";
 
-/** One switch per connected machine that offers the beta, since each machine's own setting decides. */
+/** One switch per environment in scope that offers the beta, since its own setting decides. */
 function MachineBetaSection({
   title,
   icon,
   capability,
   setting,
   description,
+  confirmOn,
 }: {
   readonly title: string;
   readonly icon: ComponentProps<typeof SettingsSwitchRow>["icon"];
   readonly capability?: "fastWorktreeCheckout" | "deleteOldToolCalls" | "threadGroups";
   readonly setting: MachineBetaSetting;
   readonly description: string;
+  /** What turning it on can't undo, asked about first. */
+  readonly confirmOn?: string;
 }) {
   const gt = useGT();
-  const { environments } = useEnvironments();
-  const supported = environments.filter(
+  const { selectedTargets } = useSettingsEnvironmentFilter();
+  const supported = selectedTargets.filter(
     (environment) =>
-      environment.connection.phase === "connected" &&
-      environment.serverConfig != null &&
-      (capability === undefined ||
-        environment.serverConfig.environment.capabilities[capability] === true),
+      capability === undefined ||
+      environment.serverConfig.environment.capabilities[capability] === true,
   );
   const writable = useEnvironmentsWithScope(supported, AuthSettingsWriteScope);
   const updateSettings = useAtomCommand(serverEnvironment.updateSettings, {
@@ -352,8 +376,13 @@ function MachineBetaSection({
     <View className="gap-3">
       <SettingsSection title={gt`Beta: ${{ feature: title }}`}>
         {supported.map((environment) => {
-          const policy = environment.serverConfig?.managedPolicy;
+          const policy = environment.serverConfig.managedPolicy;
           const managed = isManagedSettingPath(policy, setting);
+          const save = (value: boolean) =>
+            void updateSettings({
+              environmentId: environment.environmentId,
+              input: { patch: { [setting]: value } },
+            });
           return (
             <SettingsSwitchRow
               key={environment.environmentId}
@@ -364,16 +393,18 @@ function MachineBetaSection({
                     subtitle: gt`Managed by ${{ organization: policy?.organization }}.`,
                   }
                 : {})}
-              value={environment.serverConfig?.settings[setting] === true}
+              value={environment.serverConfig.settings[setting] === true}
               disabled={managed || !writable.has(environment.environmentId)}
-              onValueChange={(value) =>
-                void updateSettings({
-                  environmentId: environment.environmentId,
-                  input: {
-                    patch: { [setting]: value },
-                  },
-                })
-              }
+              onValueChange={(value) => {
+                if (!value || confirmOn === undefined) return save(value);
+                void Dialog.confirm({
+                  title: gt`Turn on for ${{ environment: environment.label }}?`,
+                  message: confirmOn,
+                  confirmText: gt`Turn on`,
+                  destructive: true,
+                  onConfirm: () => save(true),
+                });
+              }}
             />
           );
         })}
@@ -384,6 +415,7 @@ function MachineBetaSection({
 }
 
 function LegacySettingsSection() {
+  const gt = useGT();
   const savePreferences = useAtomCommand(saveMobilePreferences);
   const preferences = useAtomValue(mobilePreferencesAtom);
   const planModeEnabled =
@@ -391,10 +423,10 @@ function LegacySettingsSection() {
 
   return (
     <View className="gap-3">
-      <SettingsSection title="Legacy">
+      <SettingsSection title={gt`Legacy on this device`}>
         <SettingsSwitchRow
           icon="hammer"
-          label="Plan Mode"
+          label={gt`Plan Mode`}
           value={planModeEnabled}
           onValueChange={(value) => {
             void savePreferences({ planModeEnabled: value });
@@ -402,8 +434,7 @@ function LegacySettingsSection() {
         />
       </SettingsSection>
       <Text className="px-2 text-sm text-foreground-muted">
-        Opt into retired interfaces kept for compatibility. Plan Mode enables /plan and the plan
-        mode chip; otherwise every task runs in Build mode.
+        {gt`Opt into retired interfaces kept for compatibility. Plan Mode enables /plan and the plan mode chip. Otherwise every task runs in Build mode.`}
       </Text>
     </View>
   );

@@ -1,3 +1,5 @@
+// apps/mobile/src/features/files/ThreadFilesRouteScreen.tsx
+// browse a checkout & preview its files in the inspector or a full page
 import { formatFilePathForClipboard } from "@456code/client-runtime/media-actions";
 import { projectEntryPath, projectPanelPath } from "@456code/client-runtime/project-entry-path";
 import { resolvePathLinkTarget } from "@456code/shared/fileLinks";
@@ -10,11 +12,12 @@ import {
   type StaticScreenProps,
 } from "@react-navigation/native";
 import { useGT, useMessages } from "gt-react-native";
-import { type ReactNode, useEffect, useId, useMemo, useState } from "react";
+import { lazy, Suspense, type ReactNode, use, useEffect, useId, useMemo, useState } from "react";
 import { Platform, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
-import { useAtomValue } from "@effect/atom-react";
+import { useAtom, useAtomValue } from "@effect/atom-react";
+import * as Atom from "effect/reactivity/Atom";
 import type { AssetResource } from "@456code/contracts/assets";
 import { EnvironmentId, ThreadId } from "@456code/contracts/baseSchemas";
 import { ProjectReadFileError, type ProjectReadFileResult } from "@456code/contracts/project";
@@ -31,6 +34,7 @@ import {
 import { mediaFileReference } from "@456code/client-runtime/media-reference";
 
 import { ScreenContent } from "../../components/ui/ScreenContent";
+import { SheetPane } from "../../components/ui/SheetPane";
 import { filePreviewDelimiter, parseDelimitedPreview } from "@456code/shared/delimitedPreview";
 import { DelimitedFilePreview } from "./DelimitedFilePreview";
 import { AudioFilePreview } from "./AudioFilePreview";
@@ -62,7 +66,6 @@ import {
 import { InspectorSheetContext } from "../layout/workspace-inspector-sheet";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { fileReturnToThread } from "../threads/thread-inspector-navigation";
-import { ThreadRouteScreen } from "../threads/ThreadRouteScreen";
 import { FilePreviewLoading, FilePreviewNotice } from "./FilePreviewFeedback";
 import { FileMarkdownPreview } from "./FileMarkdownPreview";
 import { FileTreeBrowser } from "./FileTreeBrowser";
@@ -96,6 +99,11 @@ import {
 import { useWorkspaceFileAssetUrlState } from "./workspaceFileAssetUrl";
 import { MOBILE_FULL_FILE_MAX_BYTES, useFullFileText } from "./useFullFileText";
 
+// the thread also imports the file inspector for its own files tab
+const ThreadRouteScreen = lazy(async () => ({
+  default: (await import("../threads/ThreadRouteScreen")).ThreadRouteScreen,
+}));
+
 function FilesBrowserHeader(props: {
   readonly projectName: string;
   readonly searchQuery: string;
@@ -128,6 +136,7 @@ function FileHeader(props: {
   readonly subtitle: string;
   readonly activeMode: string;
   readonly fileInspectorSupported: boolean;
+  readonly onFullPreview?: (() => void) | undefined;
   readonly onBack: () => void;
   readonly onReturnToThread: () => void;
   readonly actions: ReadonlyArray<{
@@ -149,27 +158,37 @@ function FileHeader(props: {
       onBack={props.onBack}
       hideBottomBorder
       backInSplitView={
-        props.fileInspectorSupported
-          ? {
-              accessibilityLabel: gt`Return to chat`,
-              icon: "chevron.left",
-              onPress: props.onReturnToThread,
-            }
-          : undefined
+        props.onFullPreview
+          ? { accessibilityLabel: gt`Back to files`, icon: "chevron.left", onPress: props.onBack }
+          : props.fileInspectorSupported
+            ? {
+                accessibilityLabel: gt`Return to chat`,
+                icon: "chevron.left",
+                onPress: props.onReturnToThread,
+              }
+            : undefined
       }
       actions={
-        props.fileInspectorSupported
+        props.onFullPreview
           ? [
               {
-                accessibilityLabel: panes.auxiliaryPaneVisible
-                  ? gt`Hide file navigator`
-                  : gt`Show file navigator`,
-                icon: "sidebar.right",
-                selected: panes.auxiliaryPaneVisible,
-                onPress: toggleAuxiliaryPane,
+                accessibilityLabel: gt`Full preview`,
+                icon: "arrow.up.left.and.arrow.down.right",
+                onPress: props.onFullPreview,
               },
             ]
-          : undefined
+          : props.fileInspectorSupported
+            ? [
+                {
+                  accessibilityLabel: panes.auxiliaryPaneVisible
+                    ? gt`Hide file navigator`
+                    : gt`Show file navigator`,
+                  icon: "sidebar.right",
+                  selected: panes.auxiliaryPaneVisible,
+                  onPress: toggleAuxiliaryPane,
+                },
+              ]
+            : undefined
       }
       menus={[
         {
@@ -577,22 +596,14 @@ export function ThreadFilesTreeScreen(props: ThreadFilesRouteScreenProps) {
     navigation.navigate("ThreadFile", params);
   };
   const renderInspector = () =>
-    environmentId !== null && cwd !== null ? (
-      <InspectorSheetContext.Consumer>
-        {(closeInspectorSheet) => (
-          <ThreadFileNavigatorPane
-            cwd={cwd}
-            environmentId={environmentId}
-            projectName={projectName}
-            selectedPath={null}
-            onSelectFile={(path) =>
-              closeInspectorSheet
-                ? closeInspectorSheet(() => handleSelectFile(path))
-                : handleSelectFile(path)
-            }
-          />
-        )}
-      </InspectorSheetContext.Consumer>
+    environmentId !== null && cwd !== null && threadId !== null ? (
+      <ThreadFilesInspectorPane
+        cwd={cwd}
+        environmentId={environmentId}
+        threadId={threadId}
+        projectName={projectName}
+        onFullPreview={handleSelectFile}
+      />
     ) : null;
   const handlePreviewFile = (relativePath: string) => {
     if (environmentId === null || cwd === null) {
@@ -606,12 +617,16 @@ export function ThreadFilesTreeScreen(props: ThreadFilesRouteScreenProps) {
     });
   };
   const chat = showChat ? (
-    <ThreadRouteScreen
-      onReturnToThread={handleReturnToThread}
-      // without a column the chat shows this in its sheet
-      renderInspector={renderInspector}
-      route={props.route}
-    />
+    <Suspense
+      fallback={<LoadingScreen message={gt`Opening files...`} messagePlacement="above-spinner" />}
+    >
+      <ThreadRouteScreen
+        onReturnToThread={handleReturnToThread}
+        // without a column the chat shows this in its sheet
+        renderInspector={renderInspector}
+        route={props.route}
+      />
+    </Suspense>
   ) : null;
   if (environmentId === null || (threadId !== null && selectedThread === null)) {
     return (
@@ -677,7 +692,79 @@ export function ThreadFilesTreeScreen(props: ThreadFilesRouteScreenProps) {
   );
 }
 
+const inspectorFileAtom = Atom.family((_workspace: string) =>
+  Atom.make<string | null>(null).pipe(Atom.keepAlive),
+);
+
+export function ThreadFilesInspectorPane(props: {
+  readonly environmentId: EnvironmentId;
+  readonly threadId: ThreadId;
+  readonly cwd: string;
+  readonly projectName: string;
+  readonly onFullPreview: (path: string) => void;
+}) {
+  const { environmentId, threadId, cwd, projectName } = props;
+  const closeSheet = use(InspectorSheetContext);
+  const key = JSON.stringify([environmentId, threadId, cwd]);
+  const [path, selectPath] = useAtom(inspectorFileAtom(key));
+  if (path === null) {
+    return (
+      <ThreadFileNavigatorPane
+        environmentId={environmentId}
+        cwd={cwd}
+        projectName={projectName}
+        selectedPath={null}
+        onSelectFile={selectPath}
+      />
+    );
+  }
+  const openFull = () => props.onFullPreview(path);
+  return (
+    <SheetPane surface="screen">
+      <ThreadFileContent
+        key={JSON.stringify([key, path])}
+        route={{
+          params: {
+            environmentId,
+            threadId,
+            cwd,
+            projectName,
+            path: fileRoutePathSegments(projectPanelPath(path)),
+          },
+        }}
+        inspectorPreview={{
+          back: () => selectPath(null),
+          openFull: () => (closeSheet ? closeSheet(openFull) : openFull()),
+        }}
+      />
+    </SheetPane>
+  );
+}
+
 export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
+  return <ThreadFileContent {...props} />;
+}
+
+// only a routed file owns a stack entry that can be popped
+function FileTextSelectionGuard(props: { readonly clear: () => void }) {
+  const navigation = useNavigation();
+  usePreventRemove(true, ({ data }) => {
+    props.clear();
+    if (data.action.type !== "GO_BACK" && data.action.type !== "POP") {
+      navigation.dispatch(data.action);
+    }
+  });
+  return null;
+}
+
+function ThreadFileContent(
+  props: ThreadFileRouteScreenProps & {
+    readonly inspectorPreview?: {
+      readonly back: () => void;
+      readonly openFull: () => void;
+    };
+  },
+) {
   const navigation = useNavigation();
   const gt = useGT();
   const insets = useSafeAreaInsets();
@@ -889,13 +976,6 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
     // One selectable view lays out the whole text; past the 1 MB preview that stalls.
     fileContents.length <= 1024 * 1024;
   const selectingText = canSelectText && textSelectionPath === relativePath;
-  usePreventRemove(selectingText, ({ data }) => {
-    setTextSelectionPath(null);
-    // The re-dispatched action skips this guard, so "Return to chat" still leaves in one tap.
-    if (data.action.type !== "GO_BACK" && data.action.type !== "POP") {
-      navigation.dispatch(data.action);
-    }
-  });
   const canQuoteLines =
     threadId !== null &&
     resolvedActiveMode === "source" &&
@@ -985,17 +1065,21 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
         }}
       />
     ) : undefined;
-  const inspector = fileInspector.supported ? (
-    <Inspector
-      content={{
-        active: "files",
-        resetKeys: [threadId, cwd],
-        panes: [{ key: "files", render: renderInspector }],
-      }}
-    />
-  ) : null;
+  const inspector =
+    fileInspector.supported && !props.inspectorPreview ? (
+      <Inspector
+        content={{
+          active: "files",
+          resetKeys: [threadId, cwd],
+          panes: [{ key: "files", render: renderInspector }],
+        }}
+      />
+    ) : null;
   const withInspector = (content: ReactNode) => (
     <>
+      {selectingText && !props.inspectorPreview ? (
+        <FileTextSelectionGuard clear={() => setTextSelectionPath(null)} />
+      ) : null}
       {inspector}
       {content}
     </>
@@ -1144,6 +1228,10 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
     }
   };
   const handleBack = () => {
+    if (props.inspectorPreview) {
+      props.inspectorPreview.back();
+      return;
+    }
     if (navigation.canGoBack()) {
       navigation.goBack();
       return;
@@ -1236,7 +1324,8 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
         title={basename(relativePath)}
         subtitle={headerSubtitle}
         activeMode={resolvedActiveMode}
-        fileInspectorSupported={fileInspector.supported}
+        fileInspectorSupported={fileInspector.supported && !props.inspectorPreview}
+        onFullPreview={props.inspectorPreview?.openFull}
         onBack={handleBack}
         onReturnToThread={handleReturnToThread}
         actions={fileMenuActions}

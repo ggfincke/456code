@@ -17,6 +17,7 @@ import { SettingsPageContainer, SettingsSection } from "./settingsLayout";
 import { useSettingsScope } from "./SettingsScopeContext";
 import type { SettingsScopeSearch } from "./settingsScope";
 import {
+  ALL_PROJECTS_VALUE,
   countProjectDisplayNames,
   projectScopeMenuGroups,
   selectProjectAxis,
@@ -33,6 +34,11 @@ interface ScopeChoice {
   icon: ReactNode;
   search: SettingsScopeSearch;
   action?: ReactNode;
+}
+
+// The setting a search opened is missing here, so its explanation takes the focus instead.
+function focusNotice(notice: HTMLElement | null) {
+  notice?.focus({ preventScroll: true });
 }
 
 export function SettingsScopeNotice({
@@ -101,10 +107,15 @@ export function SettingsScopeNotice({
             label: group.displayName,
             secondary: [
               ...(group.archived ? [gt({ context: "project state" })`Archived`] : []),
-              ...((projectNameCounts?.get(group.displayName) ?? 0) > 1
+              ...(search.machine === undefined &&
+              (projectNameCounts?.get(group.displayName) ?? 0) > 1
                 ? settingsScopeProjectMachines(group, environments)
                 : []),
-              group.workspaceRoot,
+              ...(search.machine === undefined
+                ? [group.workspaceRoot]
+                : group.memberProjects
+                    .filter((member) => member.environmentId === search.machine)
+                    .map((member) => member.workspaceRoot)),
             ].join(" · "),
             icon: <ProjectFavicon project={group} className="size-4 shrink-0" defer />,
             search: selectProjectAxis(search, group.projectKey),
@@ -128,9 +139,9 @@ export function SettingsScopeNotice({
               })
           : [
               {
-                label: gt`Open all environments`,
+                label: search.project ? gt`Switch to All projects` : gt`Open all environments`,
                 icon: <LayersIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />,
-                search: {},
+                search: search.project ? selectProjectAxis(search, ALL_PROJECTS_VALUE) : {},
               },
             ];
     return choices.map((choice) => {
@@ -202,7 +213,12 @@ export function SettingsScopeNotice({
   const notice = (
     <div className="space-y-3">
       {children ? (
-        <p role="status" className="px-3 text-sm text-muted-foreground sm:px-4">
+        <p
+          role="status"
+          ref={targetId ? focusNotice : undefined}
+          tabIndex={targetId ? -1 : undefined}
+          className="px-3 text-sm text-muted-foreground outline-none sm:px-4"
+        >
           {children}
         </p>
       ) : null}

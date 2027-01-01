@@ -1,6 +1,34 @@
+// apps/mobile/src/features/settings/scheduledTaskPresentation.ts
+// localized scheduled task attempts, intervals and next runs
+
+import { reportedScheduledRunStatus, type ScheduledTask } from "@456code/contracts/scheduledTask";
 import { mSource, msg, plural, part, select } from "gt-react-native";
 
 import type { MessageResolver } from "../../i18n/messages";
+
+const RUN_OUTCOMES = {
+  never: msg("Never run"),
+  running: msg({ context: "scheduled task outcome" })`Running`,
+  queued: msg({ context: "scheduled task outcome" })`Queued`,
+  succeeded: msg("Succeeded"),
+  failed: msg({ context: "scheduled task outcome" })`Failed`,
+};
+
+export function formatScheduledTaskAttempt(task: ScheduledTask, resolve: MessageResolver) {
+  if (task.lastGateSkippedAt) {
+    const time = new Date(task.lastGateSkippedAt).toLocaleString();
+    return resolve(msg`Skipped by gate ${{ time }}`);
+  }
+  const outcome = resolve(RUN_OUTCOMES[reportedScheduledRunStatus(task)]);
+  if (!task.lastRunAt) return outcome;
+  const time = new Date(task.lastRunAt).toLocaleString([], {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+  return resolve(msg`Last attempt ${{ time }} · ${{ outcome }}`);
+}
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;

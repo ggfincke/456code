@@ -210,10 +210,7 @@ export function WorkspaceToolbar(props: {
                   onBlur: () => workspace.dispatch({ type: "expand", tab: selectedTab }),
                   onSearchButtonPress: () => {
                     if (selectedTab === "threads") rememberSearch(tab.query);
-                    if (selectedTab === "pullRequests" && openPullRequestReference(tab.query)) {
-                      workspace.dispatch({ type: "query", query: "", tab: selectedTab });
-                      searchRef.current?.setText("");
-                    }
+                    if (selectedTab === "pullRequests") openPullRequestReference(tab.query);
                     searchRef.current?.blur();
                   },
                   onChangeText: ({ nativeEvent }) => {

@@ -1,3 +1,5 @@
+// apps/mobile/src/features/threads/git/GitConfirmSheet.tsx
+// review the host checkout & the steps that will publish it before any write
 import {
   resolveDefaultBranchActionDialogCopy,
   type DefaultBranchConfirmableAction,
@@ -5,14 +7,16 @@ import {
 import { sourceControlClients } from "@456code/client-runtime/source-control-clients";
 import { resolveAutoFeatureBranchName } from "@456code/shared/git";
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
-import { useGT, useMessages } from "gt-react-native";
-import { useCallback, useMemo } from "react";
+import { T, useGT, useMessages } from "gt-react-native";
+import { useRef, useState } from "react";
 import { View } from "react-native";
 
+import { AppText as Text } from "../../../components/ui/AppText";
 import { SheetHeader } from "../../../components/ui/SheetHeader";
 import { FitSheet } from "../../../components/ui/FitSheet";
 import { SheetIntro } from "../../../components/ui/SheetIntro";
 import { useSelectedThreadGitActions } from "../../../state/use-selected-thread-git-actions";
+import { useSelectedThreadGitState } from "../../../state/use-selected-thread-git-state";
 import { useSelectedThreadWorktree } from "../../../state/use-selected-thread-worktree";
 import { useThreadSelection } from "../../../state/use-thread-selection";
 import { useEnvironmentQuery } from "../../../state/query";
@@ -23,6 +27,7 @@ import {
 import { vcsEnvironment } from "../../../state/vcs";
 import { useReturnToThread } from "../thread-inspector-navigation";
 import { SheetActionButton } from "./gitSheetComponents";
+import { GitPublishFiles, useGitBranchFiles } from "./GitPublishFiles";
 
 type GitConfirmSheetProps = StaticScreenProps<
   {
@@ -44,112 +49,250 @@ export function GitConfirmSheet(props: GitConfirmSheetProps) {
   const messages = useMessages();
   const navigation = useNavigation();
   const returnToThread = useReturnToThread();
-  const repository = gitRepositoryTargetFromRoute(props.route.params);
+  const params = props.route.params;
+  const { environmentId, threadId } = params;
+  const repository = gitRepositoryTargetFromRoute(params);
   const gitActions = useSelectedThreadGitActions(repository);
-  const { canWriteSourceControl, canCreateFeatureBranch } = gitActions;
+  const { gitOperationLabel, selectedThreadBranches } = useSelectedThreadGitState(repository);
   const { selectedThread, selectedThreadProject } = useThreadSelection();
   const threadWorktree = useSelectedThreadWorktree();
-  const selectedThreadCwd = repository?.cwd ?? threadWorktree.selectedThreadCwd;
-  // The Git controls that opened this sheet already hold the checkout's status subscription.
-  const gitStatus = useEnvironmentQuery(
-    selectedThread !== null && selectedThreadCwd !== null
+  const cwd = repository?.cwd ?? threadWorktree.selectedThreadCwd;
+  const currentThread =
+    selectedThread?.environmentId === environmentId && selectedThread.id === threadId
+      ? selectedThread
+      : null;
+  const action = CONFIRMABLE_ACTIONS.find((candidate) => candidate === params.confirmAction);
+  const includesCommit = action === "commit_push" || action === "commit_push_pr";
+  const createsRequest = action === "create_pr" || action === "commit_push_pr";
+  const slim = useEnvironmentQuery(
+    currentThread && cwd
+      ? vcsEnvironment.status({ environmentId: currentThread.environmentId, input: { cwd } })
+      : null,
+  );
+  const full = useEnvironmentQuery(
+    includesCommit && currentThread && cwd
       ? vcsEnvironment.status({
-          environmentId: selectedThread.environmentId,
-          input: { cwd: selectedThreadCwd },
+          environmentId: currentThread.environmentId,
+          input: { cwd, omitWorkingTreeFiles: false },
         })
       : null,
   );
-  const terminology = sourceControlClients.get(
-    repository === undefined
-      ? selectedThreadProject?.repositoryIdentity?.provider
-      : gitStatus.data?.sourceControlProvider?.kind,
-  ).changeRequest;
-
-  const params = props.route.params;
-
-  // The route only names the action; what the sheet says about it comes from the checkout.
-  const confirmAction = CONFIRMABLE_ACTIONS.find((action) => action === params.confirmAction);
-  const branchName = gitStatus.data?.refName ?? null;
-  const includesCommit = confirmAction === "commit_push" || confirmAction === "commit_push_pr";
-  const environmentId = params.environmentId ?? "";
-  const threadId = params.threadId ?? "";
-
-  const copy = useMemo(
-    () =>
-      confirmAction && branchName
-        ? resolveDefaultBranchActionDialogCopy(
-            {
-              action: confirmAction,
-              branchName,
-              includesCommit,
-              terminology,
-            },
-            messages,
-          )
-        : null,
-    [branchName, confirmAction, includesCommit, messages, terminology],
+  const status = slim.data;
+  const branch = status?.refName;
+  const reviewRefs = useEnvironmentQuery(
+    branch && currentThread && cwd
+      ? vcsEnvironment.listRefs({
+          environmentId: currentThread.environmentId,
+          input: { cwd, reviewBranch: branch, limit: 1 },
+        })
+      : null,
   );
-
-  const continuePendingAction = async () => {
-    if (!canWriteSourceControl || !confirmAction || !copy || !branchName) return;
+  const publishTarget = reviewRefs.data?.publishTarget;
+  const branchLabel = branch ?? gt`Detached HEAD`;
+  const compareBranch =
+    (status?.aheadCount ?? 0) > 0 ||
+    action === "create_pr" ||
+    (createsRequest && (status?.aheadOfDefaultCount ?? 0) > 0);
+  const comparison = useGitBranchFiles({
+    environmentId: currentThread?.environmentId ?? null,
+    cwd,
+    status: compareBranch ? status : null,
+  });
+  const identity = repository ? null : selectedThreadProject?.repositoryIdentity;
+  const terminology = sourceControlClients.get(
+    status?.sourceControlProvider?.kind ?? identity?.provider,
+  ).changeRequest;
+  const { shortLabel } = terminology;
+  const files = full.data?.workingTree;
+  const staleFiles =
+    includesCommit &&
+    (!files ||
+      files.filesOmitted ||
+      !files.files.length ||
+      full.data?.refName !== branch ||
+      full.data?.headSha !== status?.headSha ||
+      (status?.workingTree.filesDigest !== undefined &&
+        files.filesDigest !== undefined &&
+        status.workingTree.filesDigest !== files.filesDigest));
+  const revision =
+    status && !staleFiles && !slim.isPending && !full.isPending
+      ? JSON.stringify([
+          cwd,
+          branch,
+          status.headSha,
+          status.aheadCount,
+          status.pr?.url,
+          includesCommit ? status.workingTree.filesDigest : null,
+          includesCommit ? files?.files : null,
+        ])
+      : null;
+  const [reviewedRevision, setReviewedRevision] = useState(revision);
+  if (reviewedRevision === null && revision !== null) setReviewedRevision(revision);
+  const disabledReason =
+    !currentThread || !cwd || !action
+      ? gt`Return to the thread and reopen this action.`
+      : !gitActions.canWriteSourceControl
+        ? gt`This connection cannot change source control.`
+        : (slim.error ??
+          full.error ??
+          gitOperationLabel ??
+          (!status || slim.isPending || full.isPending || comparison.pending || reviewRefs.isPending
+            ? gt`Checking the checkout…`
+            : !branch ||
+                !status.isRepo ||
+                !status.hasPrimaryRemote ||
+                status.behindCount > 0 ||
+                staleFiles ||
+                revision !== reviewedRevision ||
+                (createsRequest && status.pr?.state === "open")
+              ? gt`The checkout changed. Refresh Git status and review the action again.`
+              : null));
+  const defaultCopy =
+    action && branch && status?.isDefaultRef
+      ? resolveDefaultBranchActionDialogCopy(
+          { action, branchName: branch, includesCommit, terminology },
+          messages,
+        )
+      : null;
+  const label =
+    action === "commit_push_pr"
+      ? gt`Commit, push & create ${{ shortLabel }}`
+      : action === "commit_push"
+        ? gt`Commit & push`
+        : action === "create_pr"
+          ? gt`Create ${{ shortLabel }}`
+          : gt`Push commits`;
+  const checkout = selectedThreadBranches.find((ref) => ref.name === branch);
+  const upstream = checkout?.upstreamRef?.replace(/^refs\/remotes\//u, "");
+  const destination = [
+    status?.sourceControlProvider?.name,
+    publishTarget
+      ? `${publishTarget.remote}/${publishTarget.head}`
+      : (upstream ??
+        [checkout?.remoteName ?? identity?.locator.remoteName ?? gt`Configured remote`, branch]
+          .filter(Boolean)
+          .join(" · ")),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const submitted = useRef(false);
+  const publish = async (featureBranch: boolean) => {
+    if (
+      submitted.current ||
+      disabledReason ||
+      !action ||
+      !branch ||
+      (featureBranch && !gitActions.canCreateFeatureBranch)
+    )
+      return;
+    submitted.current = true;
     returnToThread({ environmentId, threadId });
+    if (featureBranch && !includesCommit) {
+      const branches = await gitActions.refreshSelectedThreadBranches();
+      if (!branches) return;
+      const name = resolveAutoFeatureBranchName(branches.map((ref) => ref.name));
+      const created = await gitActions.onCreateSelectedThreadBranch(name);
+      if (!created) return;
+      await gitActions.onRunSelectedThreadGitAction({ action, expectedBranch: name });
+      return;
+    }
     await gitActions.onRunSelectedThreadGitAction({
-      action: confirmAction,
-      expectedBranch: branchName,
+      action,
+      expectedBranch: branch,
+      ...(featureBranch ? { featureBranch: true } : {}),
+      ...(includesCommit && files ? { filePaths: files.files.map((file) => file.path) } : {}),
     });
   };
 
-  const movePendingActionToFeatureBranch = useCallback(async () => {
-    if (!canCreateFeatureBranch || !confirmAction || !copy) return;
-    returnToThread({ environmentId, threadId });
-
-    if (includesCommit) {
-      await gitActions.onRunSelectedThreadGitAction({ action: confirmAction, featureBranch: true });
-      return;
-    }
-
-    const branches = await gitActions.refreshSelectedThreadBranches();
-    if (branches === null) return;
-    const newBranchName = resolveAutoFeatureBranchName(branches.map((branch) => branch.name));
-    const created = await gitActions.onCreateSelectedThreadBranch(newBranchName);
-    if (created === null) return;
-    await gitActions.onRunSelectedThreadGitAction({ action: confirmAction });
-  }, [
-    canCreateFeatureBranch,
-    confirmAction,
-    copy,
-    gitActions,
-    includesCommit,
-    returnToThread,
-    environmentId,
-    threadId,
-  ]);
-
   return (
     <FitSheet
-      header={<SheetHeader title={gt`Confirm action`} onClose={() => navigation.goBack()} />}
-      showsVerticalScrollIndicator={false}
+      header={
+        <SheetHeader title={gt`Review before publishing`} onCancel={() => navigation.goBack()} />
+      }
     >
       <SheetIntro
-        eyebrow={gt({ context: "eyebrow label above a confirmation title" })`Confirm`}
-        title={copy?.title ?? gt`Run action on default branch?`}
-        description={copy?.description ?? gt`Choose how to continue.`}
+        title={defaultCopy?.title ?? label}
+        description={
+          defaultCopy?.description ??
+          (includesCommit
+            ? gt`The host will generate the commit message. A local commit can remain if a later step fails.`
+            : gt`Uncommitted files stay in this checkout.`)
+        }
       />
-
+      {status && currentThread && cwd ? (
+        <View className="gap-2">
+          <Text className="font-t3-medium text-foreground">
+            {publishTarget?.repository ??
+              repository?.name ??
+              identity?.displayName ??
+              selectedThreadProject?.title}
+          </Text>
+          <Text selectable className="font-mono text-xs text-foreground-muted">
+            {status.workingTree.rootPath ?? cwd}
+          </Text>
+          <Text className="text-sm text-foreground">{gt`Branch: ${{ name: branchLabel }}`}</Text>
+          <Text className="text-sm text-foreground">{gt`Destination: ${{ destination }}`}</Text>
+          {createsRequest ? (
+            <Text className="text-sm text-foreground-muted">
+              {publishTarget
+                ? gt`Proposed target: ${{ branch: publishTarget.base }}`
+                : gt`The host resolves the default branch when creating the ${{ shortLabel }}.`}
+            </Text>
+          ) : null}
+          <Text className="text-sm font-t3-medium text-foreground">
+            {[
+              includesCommit ? gt`Commit locally` : null,
+              action === "create_pr" ? gt`Push if needed` : gt`Push`,
+              createsRequest ? gt`Create ${{ shortLabel }}` : null,
+            ]
+              .filter(Boolean)
+              .join(" → ")}
+          </Text>
+          {includesCommit && !staleFiles && files ? (
+            <GitPublishFiles title={gt`Files to commit`} files={files.files} />
+          ) : null}
+          {compareBranch && !comparison.pending ? (
+            comparison.files && !comparison.error ? (
+              <GitPublishFiles title={comparison.title} files={comparison.files} />
+            ) : (
+              <Text className="text-xs text-foreground-muted">{comparison.error}</Text>
+            )
+          ) : null}
+        </View>
+      ) : null}
+      {disabledReason ? (
+        <Text accessibilityRole="alert" className="text-sm text-warning-foreground">
+          {disabledReason}
+        </Text>
+      ) : null}
       <View className="gap-3">
+        {revision !== null && reviewedRevision !== revision ? (
+          <SheetActionButton
+            icon="arrow.clockwise"
+            label={gt`Review updated checkout`}
+            onPress={() => setReviewedRevision(revision)}
+          />
+        ) : null}
         <SheetActionButton
           icon="arrow.right.circle"
-          label={copy?.continueLabel ?? gt`Continue`}
-          disabled={!canWriteSourceControl || !copy}
-          onPress={() => void continuePendingAction()}
+          label={defaultCopy?.continueLabel ?? label}
+          disabled={disabledReason !== null}
+          onPress={() => void publish(false)}
         />
-        <SheetActionButton
-          icon="arrow.branch"
-          label={gt`Feature branch & continue`}
-          disabled={!canCreateFeatureBranch || !copy}
-          tone="primary"
-          onPress={() => void movePendingActionToFeatureBranch()}
-        />
+        {defaultCopy ? (
+          <>
+            <Text className="text-xs text-foreground-muted">
+              <T>Choosing a new branch publishes that branch instead.</T>
+            </Text>
+            <SheetActionButton
+              icon="arrow.branch"
+              label={gt`Feature branch & continue`}
+              disabled={!gitActions.canCreateFeatureBranch || disabledReason !== null}
+              tone="primary"
+              onPress={() => void publish(true)}
+            />
+          </>
+        ) : null}
       </View>
     </FitSheet>
   );

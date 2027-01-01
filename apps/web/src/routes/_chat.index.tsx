@@ -11,6 +11,8 @@ import { isElectron } from "../env";
 import { NoProjectsHero } from "../components/NoProjectsHero";
 import { Button } from "../components/ui/button";
 import { HostedEmptyState } from "../components/HostedEmptyState";
+import { hostsBlockingHome } from "../components/HostRecovery.logic";
+import { HostRecoveryHome, HostRecoveryPageHost } from "../components/HostRecovery";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "../components/ui/empty";
 import { SidebarInset } from "../components/ui/sidebar";
 import { WorkspacePageHeader } from "../components/WorkspacePageHeader";
@@ -68,7 +70,7 @@ function IndexDraftLanding() {
     !primaryHasSnapshot &&
     (starting || phase === "connected") &&
     expectsPrimaryEnvironment();
-  const timedOut = useDeadlinePassed(waitingForPrimary ? deadline : null);
+  const timedOut = useDeadlinePassed(deadline);
 
   const homeProject = pickHomeProject({
     projects,
@@ -113,6 +115,24 @@ function IndexDraftLanding() {
       />
     ) : null;
   }
+  return <HomeWithoutProjects bootstrapped={bootstrapped} timedOut={timedOut} />;
+}
+
+function HomeWithoutProjects({
+  bootstrapped,
+  timedOut,
+}: {
+  readonly bootstrapped: boolean;
+  readonly timedOut: boolean;
+}) {
+  const { environments } = useEnvironments();
+  const primary = usePrimaryEnvironment();
+  const connected = useConnectedEnvironmentIds();
+  if (primary === null && expectsPrimaryEnvironment()) {
+    return timedOut && connected.length === 0 ? <HostRecoveryPageHost /> : null;
+  }
+  const blocking = hostsBlockingHome(environments, timedOut);
+  if (blocking.length > 0) return <HostRecoveryHome hosts={blocking} />;
   // A pending environment cannot prove the workspace is empty.
   return bootstrapped ? <NoProjectsHero /> : null;
 }

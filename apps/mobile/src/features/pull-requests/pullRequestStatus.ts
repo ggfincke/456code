@@ -1,3 +1,5 @@
+// apps/mobile/src/features/pull-requests/pullRequestStatus.ts
+// present the provider's lifecycle, checks and review decisions
 import { pullRequestReviewerEntries } from "@456code/client-runtime/pull-request-reviewers";
 import type {
   PullRequestActivity,
@@ -225,6 +227,31 @@ export function pullRequestChecksSummary(
     icon: "minus",
     tint: "accent-icon-muted",
   } as const;
+}
+
+export function pullRequestReadiness(pr: PullRequestDetail, resolve: MessageResolver) {
+  const checks = pullRequestChecksSummary(pr, resolve);
+  const reviews =
+    pr.reviewDecision === "changes-requested"
+      ? resolve(msg("Changes requested"))
+      : pr.reviewDecision === "review-required"
+        ? resolve(msg("Review required"))
+        : pr.reviewDecision === "approved"
+          ? resolve(msg("Reviews approved"))
+          : null;
+  return [
+    pr.state !== "open" || pr.isDraft ? pullRequestStatus(pr, resolve).label : null,
+    checks.title,
+    (pr.workflowApprovalsRequired ?? 0) > 0 ? resolve(msg("Workflow approval required")) : null,
+    reviews,
+    pr.unresolvedThreadsBlockMerge ? resolve(msg("Unresolved threads")) : null,
+    pr.rebaseRequired ? resolve(msg("Rebase required")) : null,
+    pr.mergeability === "unknown" && (pr.baseComparison ?? "unknown") === "unknown"
+      ? resolve(msg("Mergeability unknown"))
+      : pullRequestBranchSummary(pr, resolve),
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 export function normalizedReviewState(reviewState: string | null) {

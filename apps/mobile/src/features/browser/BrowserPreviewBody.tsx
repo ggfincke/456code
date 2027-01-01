@@ -4,7 +4,7 @@ import type { EnvironmentId, ThreadId } from "@456code/contracts/baseSchemas";
 import { normalizePreviewUrl, previewPdfAssetUrl } from "@456code/shared/preview";
 import * as Option from "effect/Option";
 import { msg, useGT, useMessages } from "gt-react-native";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Platform, View } from "react-native";
 
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
@@ -16,6 +16,11 @@ import { useAppForeground } from "../../lib/appState";
 import { previewEnvironment, useThreadServerBrowserTabs } from "../../state/preview";
 import { useEnvironmentQuery } from "../../state/query";
 import { usePreparedConnection } from "../../state/session";
+import {
+  rememberNativeToolSelection,
+  useNativeToolSelection,
+  type NativeToolTarget,
+} from "../layout/native-tools-selection";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { BrowserChrome } from "./BrowserBar";
 import { BrowserTabMenu } from "./BrowserTabMenu";
@@ -34,14 +39,18 @@ export function BrowserPreviewBody({
   initialTabId,
   visible,
   onClose,
+  onMaximize,
 }: {
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
+  /** A tab asked for by name. Without one it shows the tab this thread last showed. */
   readonly initialTabId: string | null;
   /** Whether the page can be seen. Nothing streams otherwise, except picture in picture. */
   readonly visible: boolean;
   /** Only the full screen has one. Without it this is a tool under the inspector's strip. */
   readonly onClose?: () => void;
+  /** In the inspector, opens the tab on screen full screen. */
+  readonly onMaximize?: (tabId: string) => void;
 }) {
   const gt = useGT();
   const resolveMessage = useMessages();
@@ -49,7 +58,8 @@ export function BrowserPreviewBody({
   const prepared = usePreparedConnection(environmentId);
   const httpBaseUrl = Option.isSome(prepared) ? prepared.value.httpBaseUrl : null;
   const foreground = useAppForeground();
-  const [selectedTabId, setSelectedTabId] = useState(initialTabId);
+  const remembered = useNativeToolSelection({ tool: "browser", environmentId, threadId });
+  const [requestedTabId, setRequestedTabId] = useState(initialTabId);
   const [pictureInPicture, setPictureInPicture] = useState(NO_PICTURE_IN_PICTURE);
   const [streaming, setStreaming] = useState(false);
   const [canControl, setCanControl] = useState(false);
@@ -58,21 +68,31 @@ export function BrowserPreviewBody({
   // the tabs never report a list that failed, so its error is read from the request itself
   const list = useEnvironmentQuery(previewEnvironment.list({ environmentId, input: { threadId } }));
   const listError = loaded || list.isPending ? null : list.error;
-  const tab = tabs.find((entry) => entry.tabId === selectedTabId) ?? latestBrowserTab(tabs);
+  const tab =
+    tabs.find((entry) => entry.tabId === requestedTabId) ??
+    tabs.find((entry) => entry.tabId === remembered) ??
+    latestBrowserTab(tabs);
   const pdfUri =
     tab?.navStatus._tag === "Success" ? previewPdfAssetUrl(tab.navStatus.url, httpBaseUrl) : null;
   const tabId = tab?.tabId ?? null;
-  if (tabId !== null && tabId !== selectedTabId) {
+  const [shownTabId, setShownTabId] = useState(tabId);
+  if (tabId !== null && tabId !== shownTabId) {
     setPictureInPicture(NO_PICTURE_IN_PICTURE);
-    setSelectedTabId(tabId);
+    setShownTabId(tabId);
   }
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- hands the tab on screen to the pane or route that shows it next
+  useEffect(() => {
+    if (!visible || tabId === null) return;
+    const target: NativeToolTarget = { tool: "browser", environmentId, threadId };
+    rememberNativeToolSelection(target, tabId);
+  }, [environmentId, tabId, threadId, visible]);
   const onPictureInPicture = (state: PreviewPictureInPictureState, detail?: string) => {
     setPictureInPicture({ supported: state.supported, active: state.active });
     if (detail) Dialog.alert(resolveMessage(msg("Picture in picture is unavailable")), detail);
   };
   const selectTab = (next: string) => {
-    setPictureInPicture(NO_PICTURE_IN_PICTURE);
-    setSelectedTabId(next);
+    setRequestedTabId(null);
+    rememberNativeToolSelection({ tool: "browser", environmentId, threadId }, next);
   };
   const live = (visible && foreground) || pictureInPicture.active;
 
@@ -113,11 +133,13 @@ export function BrowserPreviewBody({
       key={tab ? `address:${tab.tabId}` : "address"}
       placement={onClose ? "screen" : "underStrip"}
       scrollsUnderBar={false}
+      waitingThread={onClose ? { environmentId, threadId } : undefined}
       bar={{
         url: tab ? browserTabUrl(tab) : "",
         editable: ready,
         canGoBack: ready && (tab?.canGoBack ?? false),
         onClose,
+        onMaximize: onMaximize && tabId !== null ? () => onMaximize(tabId) : undefined,
         onBack: () => command({ type: "history", delta: -1 }),
         onReload: () => command({ type: "reload" }),
         onSubmit: (value) => {
@@ -131,7 +153,8 @@ export function BrowserPreviewBody({
         },
         trailing: (
           <>
-            {showPictureInPicture ? (
+            {/* the inspector's narrow bar keeps it in the tab menu */}
+            {showPictureInPicture && onMaximize === undefined ? (
               <ControlPill
                 icon={{
                   ios: pictureInPicture.active ? "pip.exit" : "pip.enter",
@@ -167,6 +190,14 @@ export function BrowserPreviewBody({
                 environmentId={environmentId}
                 tab={tab}
                 streaming={streaming}
+                pictureInPicture={
+                  showPictureInPicture && onMaximize !== undefined
+                    ? {
+                        active: pictureInPicture.active,
+                        onToggle: () => streamRef.current?.togglePictureInPicture(),
+                      }
+                    : undefined
+                }
                 onPaste={ready ? () => streamRef.current?.paste() : undefined}
                 onReleaseControl={ready ? () => command({ type: "releaseControl" }) : undefined}
               />

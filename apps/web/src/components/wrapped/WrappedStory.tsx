@@ -2,7 +2,14 @@
 
 import type { WrappedReport } from "@456code/shared/wrappedReport";
 import { part, plural, T, useGT, useLocale } from "gt-react";
-import { ChevronLeftIcon, ChevronRightIcon, PauseIcon, PlayIcon, RotateCwIcon } from "lucide-react";
+import {
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  PauseIcon,
+  PlayIcon,
+  RotateCwIcon,
+  XIcon,
+} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { useStableCallback } from "~/hooks/useStableCallback";
@@ -25,7 +32,7 @@ import {
   MachinesSlide,
   MainModelSlide,
   PromptsPerDaySlide,
-  RankingSlide,
+  RecentSlide,
   type SlideId,
   type SlideLook,
   slidesOf,
@@ -69,7 +76,6 @@ function useShareCopy(report: WrappedReport): ShareCardCopy {
   const gt = useGT();
   const locale = useLocale();
   const days = report.mainModel?.ranking[0]?.days ?? 0;
-  const place = report.rankings.find(({ stat }) => stat === "agentsAtOnce");
   const agents = Math.max(1, report.peakAgents);
   return {
     locale,
@@ -88,7 +94,6 @@ function useShareCopy(report: WrappedReport): ShareCardCopy {
     )}`,
     threads: gt`${plural({ count: report.settledThreads }, { one: "thread done", other: "threads done" })}`,
     agents: gt`${plural({ count: agents }, { one: "agent at once", other: "agents at once" })}`,
-    agentsRank: place ? gt`Top ${{ percent: format.topPercent(place.topPercent, locale) }}` : null,
     activeDays: gt`${plural(
       { count: report.daily.length },
       { one: "active day", other: "active days" },
@@ -123,6 +128,7 @@ export function WrappedStory({
 }) {
   const gt = useGT();
   const locale = useLocale();
+  const rootRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLDivElement>(null);
   const [vp, setVp] = useState(() => metrics(window.innerWidth, window.innerHeight));
   const [at, setAt] = useState(() => ({ index: 0, run: 1 }));
@@ -167,6 +173,9 @@ export function WrappedStory({
     read();
     return observeResize(element, read);
   }, []);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the button that started the story is gone, so focus moves into it
+  useEffect(() => rootRef.current?.focus({ preventScroll: true }), []);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the card measures its text, so it is drawn again once fonts load
   useEffect(() => {
@@ -224,8 +233,8 @@ export function WrappedStory({
         return <HoursSlide {...props} />;
       case "promptsPerDay":
         return <PromptsPerDaySlide {...props} />;
-      case "ranking":
-        return <RankingSlide {...props} />;
+      case "recent":
+        return <RecentSlide {...props} />;
       case "agents":
         return <AgentsSlide {...props} />;
       case "away":
@@ -262,7 +271,11 @@ export function WrappedStory({
 
   return (
     <div
-      className="hz-root hg-root"
+      ref={rootRef}
+      className="hz-root hg-root outline-none"
+      role="region"
+      aria-label={gt`Your year in 456code`}
+      tabIndex={-1}
       lang={locale}
       onClick={(event) => {
         // A pointer click must not leave a control focused, or the next Space presses it again.
@@ -300,19 +313,26 @@ export function WrappedStory({
           {slide()}
         </div>
 
+        {/* While the story plays by itself, each slide would interrupt what is being read. */}
+        <p className="sr-only" aria-live={paused ? "polite" : "off"}>
+          {gt`Slide ${{ number: at.index + 1 }} of ${{ total: slides.length }}`}
+        </p>
+
         <div className="hg-chrome">
           {hideTransport ? null : (
             <div className="hz-transport [--control-radius:999px]">
               <Button
                 variant="secondary"
                 size="touch"
-                onClick={() => (at.index === 0 ? close() : step(-1))}
+                // a real `disabled` would drop the focus of someone who just pressed it
+                aria-disabled={at.index === 0}
+                onClick={() => step(-1)}
               >
                 <ChevronLeftIcon />
                 <T>Back</T>
               </Button>
               {at.index === last ? null : (
-                <Button variant="secondary" size="touch" aria-pressed={paused} onClick={toggle}>
+                <Button variant="secondary" size="touch" onClick={toggle}>
                   <span className="absolute inset-0 overflow-hidden rounded-[inherit]">
                     <span
                       key={at.run}
@@ -334,6 +354,11 @@ export function WrappedStory({
                 <Button variant="secondary" size="touch" onClick={() => step(1)}>
                   <T>Next</T>
                   <ChevronRightIcon />
+                </Button>
+              )}
+              {at.index === last ? null : (
+                <Button variant="secondary" size="touch" aria-label={gt`Close`} onClick={close}>
+                  <XIcon />
                 </Button>
               )}
             </div>
