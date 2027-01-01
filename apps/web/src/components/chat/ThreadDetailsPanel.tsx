@@ -9,6 +9,7 @@ import { scopeProjectRef } from "@456code/client-runtime/environment";
 import { isScratchProject } from "@456code/client-runtime/state/projects";
 
 import type { ComposerThreadTarget, DraftId } from "../../composerDraftStore";
+import { DetailsLimits } from "../../fincke/DetailsLimits";
 import { useT3ProjectFileState } from "../../hooks/useT3ProjectFileScripts";
 import { type EnvMode, type EnvironmentOption } from "../BranchToolbar.logic";
 import { BranchToolbar } from "../BranchToolbar";
@@ -96,6 +97,7 @@ export interface ThreadDetailsContentProps {
   onCheckoutPullRequestRequest?: (reference: string) => void;
   onComposerFocusRequest: () => void;
   onOpenChanges?: () => void;
+  onOpenChangedFile?: (path: string) => void;
   onRunProjectScript: (script: ProjectScript) => void;
   onAddProjectScript: ComponentProps<typeof ProjectScriptsControl>["onAddScript"];
   onUpdateProjectScript: ComponentProps<typeof ProjectScriptsControl>["onUpdateScript"];
@@ -168,15 +170,19 @@ export function ThreadDetailsTab(props: ThreadDetailsContentProps) {
       data-thread-details-panel="tab"
       data-density="full"
     >
-      <ThreadDetailsContent {...props} density="full" />
+      <ThreadDetailsContent {...props} density="full" inTab />
     </ScrollArea>
   );
 }
 
 function ThreadDetailsContent(
-  props: ThreadDetailsContentProps & { density: "full" | "compact" | "essential" },
+  props: ThreadDetailsContentProps & {
+    density: "full" | "compact" | "essential";
+    /** The pop-up drops rows that don't fit, so the long sections are only in the tab. */
+    inTab?: boolean;
+  },
 ) {
-  const { density } = props;
+  const { density, inTab = false } = props;
   const providers =
     useAtomValue(serverEnvironment.providersValueAtom(props.environmentId)) ??
     EMPTY_SERVER_PROVIDERS;
@@ -344,6 +350,8 @@ function ThreadDetailsContent(
           activeThreadRef={activeThreadRef}
           {...(props.draftId ? { draftId: props.draftId } : {})}
           {...(props.onOpenChanges ? { onOpenChanges: props.onOpenChanges } : {})}
+          showChangedFiles={inTab}
+          {...(props.onOpenChangedFile ? { onOpenChangedFile: props.onOpenChangedFile } : {})}
         />
       ) : null,
     repositories: show.repositories ? (
@@ -375,6 +383,13 @@ function ThreadDetailsContent(
           threadId={props.threadId}
           showLineage={visible.lineage}
           showSideChats={visible.sideChats}
+        />
+      ) : null,
+    limits:
+      inTab && visible.limits ? (
+        <DetailsLimits
+          environmentId={props.environmentId}
+          providerInstanceId={props.usage.providerInstanceId}
         />
       ) : null,
     tasks:

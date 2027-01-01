@@ -530,6 +530,105 @@ export function resolveQuickAction(
   };
 }
 
+export interface GitSplitButton {
+  label: string;
+  /** The whole action in words, where the label is shorter than what a press does. */
+  title: string;
+  disabledReason: string | null;
+  run:
+    | { kind: "quick_action" }
+    | { kind: "menu_item"; item: GitActionMenuItem }
+    | { kind: "view_pr"; url: string }
+    | null;
+}
+
+/**
+ * Splits today's quick action over a commit button and a pull request button. Neither gets an
+ * action the quick action or the menu doesn't offer in the same state.
+ */
+export function resolveGitSplitButtons(
+  input: {
+    quickAction: GitQuickAction;
+    menuItems: readonly GitActionMenuItem[];
+    gitStatus: VcsStatusResult | null;
+    isBusy: boolean;
+    hasPrimaryRemote: boolean;
+  },
+  resolve: MessageResolver = mSource,
+): { main: GitSplitButton; pullRequest: GitSplitButton | null } {
+  const { quickAction, menuItems, gitStatus, isBusy, hasPrimaryRemote } = input;
+  const reasonFor = (item: GitActionMenuItem) =>
+    getMenuActionDisabledReason({ item, gitStatus, isBusy, hasPrimaryRemote }, resolve);
+  const quickReason = quickAction.disabled
+    ? (quickAction.hint ?? resolve(msg("This action is currently unavailable.")))
+    : null;
+  const makesPullRequest =
+    quickAction.action === "commit_push_pr" || quickAction.action === "create_pr";
+  const firstHalf = makesPullRequest
+    ? menuItems.find((item) => item.id === (quickAction.action === "create_pr" ? "push" : "commit"))
+    : undefined;
+  const main: GitSplitButton = firstHalf
+    ? {
+        label: firstHalf.label,
+        title: firstHalf.label,
+        disabledReason: reasonFor(firstHalf),
+        run: { kind: "menu_item", item: firstHalf },
+      }
+    : {
+        label: quickAction.label,
+        title: quickAction.label,
+        disabledReason: quickReason,
+        run: { kind: "quick_action" },
+      };
+
+  // Until a status loads, a missing remote only means that nobody has looked yet.
+  if (gitStatus && !hasPrimaryRemote) return { main, pullRequest: null };
+
+  const term = changeRequestTermKind(changeRequestTerminologyFor(gitStatus));
+  if (gitStatus?.pr?.state === "open") {
+    const label = resolve(
+      msg`View ${select({ term }, { mr: "MR", cr: "change request", other: "PR" })}`,
+    );
+    return {
+      main,
+      pullRequest: {
+        label,
+        title: label,
+        disabledReason: isBusy ? quickReason : null,
+        run: { kind: "view_pr", url: gitStatus.pr.url },
+      },
+    };
+  }
+
+  const label = resolve(msg`${select({ term }, { mr: "MR", cr: "Change request", other: "PR" })}`);
+  if (makesPullRequest) {
+    return {
+      main,
+      pullRequest: {
+        label,
+        title: quickAction.label,
+        disabledReason: quickReason,
+        run: { kind: "quick_action" },
+      },
+    };
+  }
+  const item = menuItems.find((candidate) => candidate.id === "pr");
+  if (!item) {
+    return { main, pullRequest: { label, title: label, disabledReason: quickReason, run: null } };
+  }
+  // The menu's item leaves uncommitted files out, so a button that never says so can't run it.
+  const leavesOutChanges = gitStatus?.hasWorkingTreeChanges === true;
+  return {
+    main,
+    pullRequest: {
+      label,
+      title: item.label,
+      disabledReason: reasonFor(leavesOutChanges ? { ...item, disabled: true } : item),
+      run: { kind: "menu_item", item },
+    },
+  };
+}
+
 export function resolveDefaultBranchActionDialogCopy(
   input: {
     action: DefaultBranchConfirmableAction;

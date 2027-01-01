@@ -26,7 +26,7 @@ import {
 } from "@456code/client-runtime/state/runtime";
 import { useNavigate } from "@tanstack/react-router";
 import * as Option from "effect/Option";
-import { memo, useId, useRef, useState } from "react";
+import { memo, useId, useRef, useState, type MouseEvent } from "react";
 import { useDeadlinePassed } from "../hooks/useDeadline";
 import { useNowSecond } from "../hooks/useNowSecond";
 import { flushSync } from "react-dom";
@@ -66,8 +66,10 @@ import {
   resolveGitActionResultToastTiming,
   getMenuActionDisabledReason,
   resolveThreadBranchMetadataPatch,
+  resolveGitSplitButtons,
   resolveQuickAction,
   resolveThreadBranchUpdate,
+  type GitSplitButton,
 } from "./GitActionsControl.logic";
 import { toBranchActionErrorMessage } from "./BranchToolbar.logic";
 import { WizardPopup, WizardHeader, WizardSteps, WizardPanel, WizardFooter } from "./ui/wizard";
@@ -141,8 +143,12 @@ import {
 } from "@456code/client-runtime/operations/projects";
 import { sourceControlClients } from "@456code/client-runtime/source-control-clients";
 import { useFormattingLocale } from "~/i18n/I18nProvider";
+import { PullRequestGlyph } from "./pullRequest/pullRequestIcons";
 import { ChangeBreakdownGrid } from "./pullRequest/ChangeBreakdownGrid";
 import { useOpenLink } from "~/browser/useOpenLink";
+import { DetailsChangedFiles } from "~/fincke/DetailsChangedFiles";
+import { DetailsGitButton } from "~/fincke/DetailsGitButtons";
+import { useOpenPrLink } from "~/lib/openPullRequestLink";
 
 /** The folder a Git actions control acts on: a thread's own folder or a tracked repository. */
 export interface GitActionsTarget {
@@ -164,6 +170,10 @@ interface GitActionsViewProps {
   showActions?: boolean;
   showChanges?: boolean;
   onOpenChanges?: () => void;
+  /** Lists the changed files under the Changes row. */
+  showChangedFiles?: boolean;
+  /** Opens one file of that list. Absent: the list is plain text. */
+  onOpenChangedFile?: (path: string) => void;
   workspaceMutationId?: string | null;
 }
 
@@ -1037,6 +1047,8 @@ function CheckoutGitActionsControl({
   showActions = true,
   showChanges = true,
   onOpenChanges,
+  showChangedFiles = false,
+  onOpenChangedFile,
   workspaceMutationId = null,
 }: GitActionsControlProps) {
   const gt = useGT();
@@ -1062,6 +1074,7 @@ function CheckoutGitActionsControl({
     activeEnvironmentId,
     availableEditors ?? [],
   );
+  const openPrLink = useOpenPrLink(activeThreadRef ?? undefined);
   const threadToastData = activeThreadRef ? { threadRef: activeThreadRef } : undefined;
   const canCreateFeatureBranch = canWriteSourceControl && (branchFollower?.canFollow() ?? true);
   const [isCommitDialogOpen, setIsCommitDialogOpen] = useState(false);
@@ -1129,10 +1142,10 @@ function CheckoutGitActionsControl({
         )
       : null,
   );
-  const resolvedChangesTotals = resolveChangesTotals(
-    gitStatusForActions,
-    changesPreview.data?.sources.find((source) => source.kind === "branch-range"),
+  const branchPreview = changesPreview.data?.sources.find(
+    (source) => source.kind === "branch-range",
   );
+  const resolvedChangesTotals = resolveChangesTotals(gitStatusForActions, branchPreview);
   const changesTotals = resolvedChangesTotals ?? { insertions: 0, deletions: 0 };
   const changesBreakdown = resolvedChangesTotals?.breakdown ?? null;
   const changesBaseLabel = resolvedChangesTotals
@@ -1219,11 +1232,20 @@ function CheckoutGitActionsControl({
     hasPrimaryRemote,
     messages,
   );
-  const quickActionDisabledReason = !canWriteSourceControl
-    ? gt`This connection cannot change source control.`
-    : quickAction.disabled
-      ? (quickAction.hint ?? gt`This action is currently unavailable.`)
-      : null;
+  const splitButtons = resolveGitSplitButtons(
+    {
+      quickAction,
+      menuItems: gitActionMenuItems,
+      gitStatus: gitStatusForActions,
+      isBusy: isGitActionRunning,
+      hasPrimaryRemote,
+    },
+    messages,
+  );
+  const splitButtonDisabledReason = (button: GitSplitButton) =>
+    !canWriteSourceControl && button.run?.kind !== "view_pr"
+      ? gt`This connection cannot change source control.`
+      : button.disabledReason;
   const gitActionProgress = resolveGitActionProgressPresentation(vcsActionState, messages);
   // A fresh draft or a thread with no turns hides commit, push, and diff rows until there is work.
   const quietEmptyDraft =
@@ -1544,6 +1566,12 @@ function CheckoutGitActionsControl({
     setIsCommitDialogOpen(true);
   };
 
+  const runSplitButton = (button: GitSplitButton, event: MouseEvent<HTMLElement>) => {
+    if (button.run?.kind === "quick_action") runQuickAction();
+    else if (button.run?.kind === "menu_item") openDialogForMenuItem(button.run.item);
+    else if (button.run?.kind === "view_pr") openPrLink(event, button.run.url);
+  };
+
   const openChangedFileInEditor = (filePath: string) => {
     if (workingTreeRoot === null) {
       toastManager.add({
@@ -1689,7 +1717,8 @@ function CheckoutGitActionsControl({
 
   if (!gitCwd) return null;
 
-  return (
+  const showsSplitButtons = !gitActionProgress && !visibleInlineSuccess;
+  const actionsRow = (
     <>
       {!showActions ? null : !isRepo ? (
         <ThreadDetailsControl
@@ -1714,7 +1743,9 @@ function CheckoutGitActionsControl({
           onFocus={hasGitMenuContent ? undefined : refreshStatusForEmptyMenu}
           className={cn(
             "shrink-0",
-            THREAD_DETAILS_PANEL_SPLIT_GROUP_CLASS,
+            showsSplitButtons
+              ? "flex w-full items-center pt-1 *:border-input *:first:border-e-0"
+              : THREAD_DETAILS_PANEL_SPLIT_GROUP_CLASS,
             gitActionProgress && "bg-black/[0.035] dark:bg-white/[0.055]",
           )}
         >
@@ -1738,67 +1769,28 @@ function CheckoutGitActionsControl({
             <ThreadDetailsControl part="primary" multiline disabled size="xs" variant="ghost">
               <GitActionSuccessButtonContent success={visibleInlineSuccess} />
             </ThreadDetailsControl>
-          ) : quickActionDisabledReason ? (
-            <Popover>
-              <PopoverTrigger
-                openOnHover
-                render={
-                  <ThreadDetailsControl
-                    aria-disabled="true"
-                    part="primary"
-                    panel
-                    size="xs"
-                    variant="ghost"
-                  />
-                }
-              >
-                <GitQuickActionIcon
-                  quickAction={quickAction}
-                  SourceControlIcon={SourceControlIcon}
-                  className={THREAD_DETAILS_PANEL_ICON_CLASS}
-                />
-                <span
-                  className={cn(
-                    "sr-only @3xl/header-actions:not-sr-only @3xl/header-actions:ml-0.5",
-                    cn("not-sr-only ml-0 truncate", THREAD_DETAILS_PANEL_LABEL_CLASS),
-                  )}
-                >
-                  {quickAction.label}
-                </span>
-              </PopoverTrigger>
-              <PopoverPopup tooltipStyle side="bottom" align="start">
-                {quickActionDisabledReason}
-              </PopoverPopup>
-            </Popover>
           ) : (
-            <SharedTooltipTrigger
-              render={
-                <ThreadDetailsControl
-                  data-toolbar-control=""
-                  variant="ghost"
-                  size="xs"
-                  part="primary"
-                  panel
-                  disabled={!canWriteSourceControl || isGitActionRunning || quickAction.disabled}
-                  onClick={runQuickAction}
-                />
+            <DetailsGitButton
+              part="main"
+              icon={
+                splitButtons.main.run?.kind === "menu_item" ? (
+                  <GitActionItemIcon
+                    icon={splitButtons.main.run.item.icon}
+                    SourceControlIcon={SourceControlIcon}
+                  />
+                ) : (
+                  <GitQuickActionIcon
+                    quickAction={quickAction}
+                    SourceControlIcon={SourceControlIcon}
+                    className={THREAD_DETAILS_PANEL_ICON_CLASS}
+                  />
+                )
               }
-              label={quickAction.label}
-            >
-              <GitQuickActionIcon
-                quickAction={quickAction}
-                SourceControlIcon={SourceControlIcon}
-                className={THREAD_DETAILS_PANEL_ICON_CLASS}
-              />
-              <span
-                className={cn(
-                  "sr-only @3xl/header-actions:not-sr-only @3xl/header-actions:ml-0.5",
-                  cn("not-sr-only ml-0 truncate", THREAD_DETAILS_PANEL_LABEL_CLASS),
-                )}
-              >
-                {quickAction.label}
-              </span>
-            </SharedTooltipTrigger>
+              label={splitButtons.main.label}
+              title={splitButtons.main.title}
+              disabledReason={splitButtonDisabledReason(splitButtons.main)}
+              onClick={(event) => runSplitButton(splitButtons.main, event)}
+            />
           )}
           {gitActionProgress && vcsActionState.cancel ? (
             <div className="flex h-8 shrink-0 items-center self-start overflow-clip pe-2">
@@ -1814,7 +1806,9 @@ function CheckoutGitActionsControl({
           ) : null}
           {!gitActionProgress ? (
             <>
-              <span aria-hidden="true" className={THREAD_DETAILS_PANEL_SPLIT_SEPARATOR_CLASS} />
+              {showsSplitButtons ? null : (
+                <span aria-hidden="true" className={THREAD_DETAILS_PANEL_SPLIT_SEPARATOR_CLASS} />
+              )}
               <Menu
                 onOpenChange={(open) => {
                   if (open) {
@@ -1855,9 +1849,26 @@ function CheckoutGitActionsControl({
               </Menu>
             </>
           ) : null}
+          {showsSplitButtons && splitButtons.pullRequest ? (
+            <DetailsGitButton
+              part="pullRequest"
+              icon={<PullRequestGlyph.pullRequest />}
+              label={splitButtons.pullRequest.label}
+              title={splitButtons.pullRequest.title}
+              disabledReason={splitButtonDisabledReason(splitButtons.pullRequest)}
+              onClick={(event) =>
+                splitButtons.pullRequest && runSplitButton(splitButtons.pullRequest, event)
+              }
+            />
+          ) : null}
         </div>
       )}
+    </>
+  );
 
+  return (
+    <>
+      {compact ? actionsRow : null}
       {showChanges && isRepo && !quietEmptyDraft ? (
         <Tooltip>
           <TooltipTrigger
@@ -1941,6 +1952,16 @@ function CheckoutGitActionsControl({
           ) : null}
         </Tooltip>
       ) : null}
+      {showChangedFiles && showChanges && isRepo && !quietEmptyDraft ? (
+        <DetailsChangedFiles
+          key={JSON.stringify([activeEnvironmentId, gitCwd])}
+          files={branchPreview?.files ?? null}
+          tooMany={branchPreview?.truncated ?? false}
+          onOpenFile={onOpenChangedFile}
+          onOpenChanges={onOpenChanges}
+        />
+      ) : null}
+      {compact ? null : actionsRow}
 
       <Dialog
         open={isCommitDialogOpen}

@@ -150,9 +150,12 @@ On mobile, **Thread settings** lists each provider's remaining limits and reset 
 its name. A remaining-percentage indicator also appears above the input when the current model's
 tightest reported allowance reaches 25% or less; tap it to open Thread settings. An absent
 indicator can mean the provider has no readable limits; it does not confirm unlimited usage.
-To keep them in view on web and desktop, turn on **Usage limits** in **Settings → Appearance → Thread details**, or right-click inside **Details**.
-The bottom of Details then shows how much is left in each limit window of the
-current provider account. Some windows, such as a weekly Opus limit, count only one model. Hover a
+On web and desktop, the bottom of the **Details** tab lists the limits of every account on your connected
+environments, with this thread's account first and the age of the reading. Turn off **All limits** in
+**Settings → Appearance → Thread details**, or right-click inside **Details**, to hide them.
+
+For more on the current account, turn on **Usage limits** in the same place. Details then shows how
+much is left in each of its limit windows. Some windows, such as a weekly Opus limit, count only one model. Hover a
 row to see when it resets and your pace. Turn on **Context window** to also show the thread's
 context use against the model's limit. A tick on the bar marks where the provider compacts
 automatically, when it reports that point.
