@@ -12,6 +12,7 @@ Install and authenticate at least one provider on the host before starting a thr
 
 - Codex: install [Codex CLI](https://developers.openai.com/codex/cli) and run `codex login`
 - Claude: install [Claude Code](https://claude.com/product/claude-code) and run `claude auth login`
+- Coral: build and link [Coral](https://github.com/ggfincke/coral), have [Ollama](https://ollama.com) running with a model pulled, then enable it in Settings. No sign-in is needed.
 - OpenCode: install [OpenCode](https://opencode.ai) and run `opencode auth login`
 - Antigravity: enable it in Settings, then use **Install Antigravity** and **Sign in with Google**. No CLI is required.
 
