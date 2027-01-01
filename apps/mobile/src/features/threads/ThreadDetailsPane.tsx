@@ -56,6 +56,7 @@ export function ThreadDetailsPane(props: {
     <SheetPane surface="screen">
       <AppBar
         title={gt({ context: "screen title, thread details" })`Details`}
+        onClose={closeInspectorSheet ?? undefined}
         refresh={{
           accessibilityLabel: gt`Refresh details`,
           disabled: refreshing,

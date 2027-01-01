@@ -379,6 +379,7 @@ import {
   useEnvironmentScope,
   usePreparedConnection,
 } from "../../state/session";
+import { formatRelativeTimeLabel } from "@456code/client-runtime/relative-time";
 import { useThreadIsCurrent } from "../../state/thread-freshness";
 import { useThreadStructureValue } from "../../state/use-thread-detail";
 import { environmentProjects, projectEnvironment } from "../../state/projects";
@@ -400,6 +401,7 @@ import {
   useLiveThreadLinkLabels,
   useQuietThreadShellSelector,
   useEnvironmentServerConfig,
+  useThreadShell,
 } from "../../state/entities";
 import { useThreadChipIcons } from "./useThreadChipIcons";
 import { useEnvironmentPresentation } from "../../state/presentation";
@@ -594,6 +596,7 @@ export interface ThreadFeedProps {
   readonly usesAutomaticContentInsets?: boolean;
   readonly onHeaderMaterialVisibilityChange?: (visible: boolean) => void;
   readonly onIsAtEndChange?: (isAtEnd: boolean) => void;
+  readonly onSinceYouLeftSeen?: () => void;
   readonly skills?: ReadonlyArray<SelectableMarkdownSkill>;
   readonly onUseArtifactTemplate?: (template: CodexArtifactTemplate) => void;
   readonly canCiteInThread?: boolean;
@@ -2145,13 +2148,31 @@ function InterruptedTurnHint({ thread }: { readonly thread: ScopedThreadRef }) {
 
 function RunFoldWorking(props: {
   environmentId: EnvironmentId;
+  threadId: ThreadId;
   startedAt: string;
   waitingFor: WaitingFor | undefined;
   rowSizing: ReturnType<typeof deriveThreadWorkLogSizing>;
 }) {
-  const nowMs = toServerClock(props.environmentId, useVisibleSecondClock(true));
+  const ref = { environmentId: props.environmentId, threadId: props.threadId };
+  const current = useThreadIsCurrent(ref);
+  const updatedAt = useThreadShell(ref)?.updatedAt ?? null;
+  const nowMs = toServerClock(props.environmentId, useVisibleSecondClock(current));
   const gt = useGT();
   const messages = useMessages();
+  if (!current) {
+    const offlineUpdated = updatedAt ? formatRelativeTimeLabel(updatedAt, messages, nowMs) : "";
+    return (
+      <Text
+        key={props.rowSizing.textSizeKey}
+        numberOfLines={1}
+        className="shrink font-t3-medium text-sm tabular-nums text-foreground-muted"
+      >
+        {offlineUpdated
+          ? gt`Working when last updated, ${{ when: offlineUpdated }}`
+          : gt`Working when last updated`}
+      </Text>
+    );
+  }
   const duration = formatWholeSecondsDuration(nowMs - Date.parse(props.startedAt), messages);
   return (
     <Text
@@ -2160,9 +2181,9 @@ function RunFoldWorking(props: {
       className="shrink font-t3-medium text-sm tabular-nums text-foreground-muted"
     >
       {props.waitingFor === "approval"
-        ? gt`Waiting for approval · ${{ duration }} elapsed`
+        ? gt`Needs approval · ${{ duration }} elapsed`
         : props.waitingFor === "question"
-          ? gt`Waiting for your answer · ${{ duration }} elapsed`
+          ? gt`Needs answer · ${{ duration }} elapsed`
           : gt`Working for ${{ duration }}`}
     </Text>
   );
@@ -2294,6 +2315,7 @@ function RunFoldButton({
   const label = entry.workingSince ? (
     <RunFoldWorking
       environmentId={environmentId}
+      threadId={threadId}
       startedAt={entry.workingSince}
       waitingFor={entry.waitingFor}
       rowSizing={rowSizing}
@@ -2664,6 +2686,7 @@ function renderFeedEntry(
           <View className="min-h-11 min-w-0 flex-1 flex-row items-center">
             <RunFoldWorking
               environmentId={props.environmentId}
+              threadId={props.threadId}
               startedAt={entry.workingSince}
               waitingFor={entry.waitingFor}
               rowSizing={props.workRowSizing}
@@ -2718,6 +2741,7 @@ function renderFeedEntry(
         ) : (
           <RunFoldWorking
             environmentId={props.environmentId}
+            threadId={props.threadId}
             startedAt={entry.createdAt}
             waitingFor={entry.waitingFor}
             rowSizing={props.workRowSizing}
@@ -5067,23 +5091,6 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   // still leave it hundreds of points short of the end; isAtEnd stays true through that.
   const settling = props.feed.length > 0 && landedListKey !== feedThreadKey;
   const landingFallback = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const reportMetrics = (ready: boolean) => {
-    const state = listRef.current?.getState();
-    if (!state) return;
-    // Opening at the last user message lands when that scroll does, not at the end it starts from.
-    if (
-      settling &&
-      ready &&
-      !jumpsToOpenAnchor &&
-      (state.distanceFromEnd <= 2 || !state.isFollowingEnd || jumpSourceId)
-    ) {
-      setLandedListKey(feedThreadKey);
-    }
-    // Offset 0 before the first positioning, and the gaps while rows measure in, are not the
-    // user leaving the end; only a scroll away stops end following.
-    onIsAtEndChange?.(settling || state.isAtEnd || state.isFollowingEnd);
-  };
-  const handleMetricsChange = () => reportMetrics(loadedListKey === feedThreadKey);
   const historyAutoLoadRef = useRef<ThreadHistoryAutoLoadState>(
     INITIAL_THREAD_HISTORY_AUTO_LOAD_STATE,
   );
@@ -5158,6 +5165,44 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     props,
     gapEntryIds,
   );
+  const sinceYouLeftRowId =
+    sinceYouLeftIndex >= 0 ? (presentedFeed[sinceYouLeftIndex]?.id ?? null) : null;
+  const reportMetrics = (ready: boolean) => {
+    const state = listRef.current?.getState();
+    if (!state) return;
+    // Opening at the last user message lands when that scroll does, not at the end it starts from.
+    if (
+      settling &&
+      ready &&
+      !jumpsToOpenAnchor &&
+      (state.distanceFromEnd <= 2 || !state.isFollowingEnd || jumpSourceId)
+    ) {
+      setLandedListKey(feedThreadKey);
+    }
+    // Offset 0 before the first positioning, and the gaps while rows measure in, are not the
+    // user leaving the end; only a scroll away stops end following.
+    onIsAtEndChange?.(settling || state.isAtEnd || state.isFollowingEnd);
+    if (!settling && ready && sinceYouLeftRowId !== null && props.onSinceYouLeftSeen) {
+      const rowIndex = state.indexByKey(sinceYouLeftRowId);
+      const rowTop = rowIndex !== undefined ? state.positionAtIndex(rowIndex) : undefined;
+      if (rowTop !== undefined && Number.isFinite(rowTop)) {
+        const rowSize = rowIndex !== undefined ? state.sizeAtIndex(rowIndex) : 0;
+        const dividerTop = headerSizeRef.current + rowTop;
+        const dividerBottom = dividerTop + Math.max(1, rowSize);
+        const visibleTop = state.scroll + anchorTopInset;
+        const visibleBottom =
+          state.scroll + state.scrollLength - Math.max(0, props.contentInsetEndAdjustment.get());
+        if (
+          visibleBottom > visibleTop &&
+          dividerBottom > visibleTop &&
+          dividerTop < visibleBottom
+        ) {
+          props.onSinceYouLeftSeen();
+        }
+      }
+    }
+  };
+  const handleMetricsChange = () => reportMetrics(loadedListKey === feedThreadKey);
   const pendingFoldMessageId =
     presentedFeed.findLast((entry) => entry.type === "pending-fold")?.messageId ?? null;
   const jumpStep = jumpReady

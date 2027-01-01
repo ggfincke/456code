@@ -872,8 +872,8 @@ export function NewTaskDraftScreen(props: {
       if (AsyncResult.isFailure(queued)) {
         const error = squashAtomCommandFailure(queued);
         Dialog.alert(
-          gt`Could not queue task`,
-          errorDisplayMessage(error, m) ?? gt`The task could not be saved to the outbox.`,
+          gt`Could not queue thread`,
+          errorDisplayMessage(error, m) ?? gt`The thread could not be saved to the outbox.`,
         );
         return null;
       }
@@ -999,7 +999,7 @@ export function NewTaskDraftScreen(props: {
   );
   const shareUnavailableNotice = isIncomingShareUnavailable ? (
     <Text textRole="footnote" className="text-center text-foreground-muted">
-      <T>The shared content is no longer in the inbox. You can continue editing this task draft.</T>
+      <T>The shared content is no longer in the inbox. You can continue editing this draft.</T>
     </Text>
   ) : null;
   const projectHeadline = finckeProjectHeadline(flow.draftKey);
@@ -1308,7 +1308,12 @@ export function NewTaskDraftScreen(props: {
       <ThreadScreenBinding
         environmentId={selectedProject.environmentId}
         header={
-          <DraftThreadHeader thread={thread} project={selectedProject} cwd={flow.workspaceCwd} />
+          <DraftThreadHeader
+            thread={thread}
+            project={selectedProject}
+            cwd={flow.workspaceCwd}
+            awaitsNewWorktree={flow.awaitsNewWorktree}
+          />
         }
         draftMode={{
           content: heroViewport,

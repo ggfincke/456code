@@ -167,7 +167,9 @@ import {
   useReanimatedKeyboardAnimation,
 } from "react-native-keyboard-controller";
 import Animated, {
+  cancelAnimation,
   Easing,
+  FadeIn,
   FadeInDown,
   FadeOut,
   measure,
@@ -178,6 +180,7 @@ import Animated, {
   useDerivedValue,
   useReducedMotion,
   useSharedValue,
+  withDelay,
   withTiming,
 } from "react-native-reanimated";
 import { scheduleOnUI } from "react-native-worklets";
@@ -703,6 +706,10 @@ function useFeedSteps(input: {
   const jumpsRef = useRef<ThreadFeedJumps | null>(null);
   const [hasStops, setHasStops] = useState(false);
   const [hasSinceYouLeft, setHasSinceYouLeft] = useState(false);
+  const [seenVisit, setSeenVisit] = useState<ThreadVisitWindow | null>(null);
+  const markSinceYouLeftSeen = useStableCallback(() => {
+    if (visit !== null) setSeenVisit((current) => (current === visit ? current : visit));
+  });
   const [isAtStart, setIsAtStart] = useState(false);
   const [busy, setBusy] = useState<ThreadFeedJumpDirection | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -802,7 +809,9 @@ function useFeedSteps(input: {
     if (!list || key === null) return;
     void Haptics.selectionAsync();
     setEnded(null);
-    void list.scrollToKey({ key, viewPosition: 0, viewOffset, animated: false });
+    void Promise.resolve(
+      list.scrollToKey({ key, viewPosition: 0, viewOffset, animated: false }),
+    ).then(() => markSinceYouLeftSeen());
   };
   const controls: FeedStepControls | null =
     ready && hasStops
@@ -821,7 +830,8 @@ function useFeedSteps(input: {
     jumpsRef,
     controls,
     notice,
-    hasSinceYouLeft: ready && hasSinceYouLeft,
+    hasSinceYouLeft: ready && hasSinceYouLeft && seenVisit !== visit,
+    markSinceYouLeftSeen,
     onFeedCommit,
     showSinceYouLeft,
     /** The reader scrolled, so an edge the last step reached no longer holds. */
@@ -1874,14 +1884,99 @@ function ThreadDetailBody(
           composerOverlapHeight,
         });
   });
-  const approvalHeightStyle = useAnimatedStyle(() => ({
-    maxHeight: approvalMaxHeight.value,
-    marginBottom: questionRise.value,
-    flexGrow: 0,
-  }));
+  const reduceMotion = useReducedMotion();
+  const [approvalMeasuredHeight, setApprovalMeasuredHeight] = useState(0);
+  const [trackedApproval, setTrackedApproval] = useState<{
+    readonly threadKey: string;
+    readonly approval: PendingApproval;
+  } | null>(() =>
+    shownApproval ? { threadKey: selectedThreadKey, approval: shownApproval } : null,
+  );
+  const [exitingApproval, setExitingApproval] = useState<{
+    readonly threadKey: string;
+    readonly approval: PendingApproval;
+    readonly height: number;
+  } | null>(null);
+  if (shownApproval !== null) {
+    if (
+      trackedApproval === null ||
+      trackedApproval.threadKey !== selectedThreadKey ||
+      trackedApproval.approval !== shownApproval
+    ) {
+      setTrackedApproval({ threadKey: selectedThreadKey, approval: shownApproval });
+    }
+    if (exitingApproval !== null) setExitingApproval(null);
+  } else if (trackedApproval !== null) {
+    const previous = trackedApproval;
+    setTrackedApproval(null);
+    if (previous.threadKey === selectedThreadKey && !reduceMotion && approvalMeasuredHeight > 0) {
+      setExitingApproval({
+        threadKey: selectedThreadKey,
+        approval: previous.approval,
+        height: approvalMeasuredHeight,
+      });
+    } else if (exitingApproval !== null) {
+      setExitingApproval(null);
+    }
+  } else if (
+    exitingApproval !== null &&
+    (exitingApproval.threadKey !== selectedThreadKey || reduceMotion)
+  ) {
+    setExitingApproval(null);
+  }
+  const activeExitingApproval =
+    !reduceMotion && exitingApproval !== null && exitingApproval.threadKey === selectedThreadKey
+      ? exitingApproval
+      : null;
+  const renderedApproval = shownApproval ?? activeExitingApproval?.approval ?? null;
+  const isApprovalExiting = shownApproval === null && activeExitingApproval !== null;
+  const approvalExitOpacity = useSharedValue(1);
+  const approvalExitHeight = useSharedValue<number | null>(null);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- drives the outgoing approval's fade-then-collapse exit animation and clears it once finished
+  useEffect(() => {
+    if (activeExitingApproval === null) {
+      cancelAnimation(approvalExitOpacity);
+      cancelAnimation(approvalExitHeight);
+      approvalExitOpacity.set(1);
+      approvalExitHeight.set(null);
+      return;
+    }
+    const fadeMs = 140;
+    const collapseMs = 140;
+    approvalExitOpacity.set(1);
+    approvalExitHeight.set(activeExitingApproval.height);
+    approvalExitOpacity.set(withTiming(0, { duration: fadeMs, reduceMotion: ReduceMotion.System }));
+    approvalExitHeight.set(
+      withDelay(
+        fadeMs,
+        withTiming(0, {
+          duration: collapseMs,
+          easing: Easing.out(Easing.cubic),
+          reduceMotion: ReduceMotion.System,
+        }),
+      ),
+    );
+    const timer = setTimeout(() => {
+      setExitingApproval((current) => (current === activeExitingApproval ? null : current));
+    }, fadeMs + collapseMs);
+    return () => {
+      clearTimeout(timer);
+      cancelAnimation(approvalExitOpacity);
+      cancelAnimation(approvalExitHeight);
+    };
+  }, [activeExitingApproval, approvalExitHeight, approvalExitOpacity]);
+  const approvalHeightStyle = useAnimatedStyle(() => {
+    const exitHeight = approvalExitHeight.value;
+    return {
+      maxHeight: exitHeight !== null ? exitHeight : approvalMaxHeight.value,
+      ...(exitHeight !== null ? { height: exitHeight, overflow: "hidden" as const } : {}),
+      opacity: approvalExitOpacity.value,
+      marginBottom: questionRise.value,
+      flexGrow: 0,
+    };
+  });
   const composerPopoverHeight = useSharedValue(0);
   const { freeze, scrollMessageToEnd } = useKeyboardScrollToEnd({ listRef });
-  const reduceMotion = useReducedMotion();
   const floatingCoverageTarget = showFloatingStatus ? FLOATING_WORKING_CONTROL_COVERAGE : 0;
   const floatingControlCoverage = useDerivedValue(
     () => withTiming(floatingCoverageTarget, { duration: 180, reduceMotion: ReduceMotion.System }),
@@ -2456,6 +2551,7 @@ function ThreadDetailBody(
     usesAutomaticContentInsets: props.usesAutomaticContentInsets,
     onHeaderMaterialVisibilityChange: props.onHeaderMaterialVisibilityChange,
     onIsAtEndChange: setIsAtEnd,
+    onSinceYouLeftSeen: feedSteps.markSinceYouLeftSeen,
     skills: selectedProviderSkills,
     canCiteInThread,
     onCiteAssistantText: canCiteAssistantText ? handleCiteAssistantText : undefined,
@@ -2723,10 +2819,12 @@ function ThreadDetailBody(
                         onClose={props.onCloseBackground}
                       />
                     ) : null}
-                    {!isSplitLayout && !props.draftMode ? (
+                    {!isSplitLayout &&
+                    !props.draftMode &&
+                    !(activeUserInputRequestId !== null && !userInputCollapsed) ? (
                       <WaitingThreadReturnNotice
                         openThreadKey={selectedThreadKey}
-                        className="mb-2"
+                        className="mx-[12px] mb-2"
                       />
                     ) : null}
                     {freshSessionAvailable ? (
@@ -2788,7 +2886,7 @@ function ThreadDetailBody(
                         />
                       </Animated.View>
                     ) : null}
-                    {shownApproval || props.activePendingUserInput ? (
+                    {renderedApproval || props.activePendingUserInput ? (
                       <Animated.View
                         className="shrink-0 gap-3 px-4 pb-3"
                         style={
@@ -2801,24 +2899,43 @@ function ThreadDetailBody(
                             ? (event) => userInputPanelsTop.set(event.nativeEvent.layout.y)
                             : undefined
                         }
-                        entering={FadeInDown.duration(220)}
-                        exiting={FadeOut.duration(140)}
+                        entering={reduceMotion ? FadeIn.duration(140) : FadeInDown.duration(180)}
+                        exiting={
+                          props.activePendingUserInput !== null && !reduceMotion
+                            ? FadeOut.duration(140)
+                            : undefined
+                        }
                       >
-                        {shownApproval ? (
+                        {renderedApproval ? (
                           <Animated.ScrollView
-                            key={shownApproval.requestId}
+                            key={renderedApproval.requestId}
                             style={approvalHeightStyle}
+                            pointerEvents={isApprovalExiting ? "none" : "auto"}
+                            accessibilityElementsHidden={isApprovalExiting}
+                            importantForAccessibility={
+                              isApprovalExiting ? "no-hide-descendants" : "auto"
+                            }
+                            onLayout={
+                              isApprovalExiting
+                                ? undefined
+                                : (event) => {
+                                    const nextHeight = event.nativeEvent.layout.height;
+                                    setApprovalMeasuredHeight((current) =>
+                                      current === nextHeight ? current : nextHeight,
+                                    );
+                                  }
+                            }
                             keyboardShouldPersistTaps="handled"
                             nestedScrollEnabled
                           >
                             <ComposerApprovalCard
                               environmentId={props.environmentId}
-                              canOperateThread={props.canOperateThread}
-                              approval={shownApproval}
+                              canOperateThread={props.canOperateThread && !isApprovalExiting}
+                              approval={renderedApproval}
                               hostLabel={props.environmentLabel}
                               threadFolder={props.threadCwd ?? props.projectWorkspaceRoot}
                               pager={
-                                approvals.length > 1
+                                !isApprovalExiting && approvals.length > 1
                                   ? {
                                       index: shownIndex,
                                       count: approvals.length,
@@ -2834,7 +2951,7 @@ function ThreadDetailBody(
                               onRespond={props.onRespondToApproval}
                               maxHeight={approvalMaxHeight}
                               error={
-                                composerError === null
+                                composerError === null || isApprovalExiting
                                   ? null
                                   : {
                                       message: composerError,
@@ -2843,6 +2960,7 @@ function ThreadDetailBody(
                               }
                               draftKey={selectedThreadKey}
                               canSend={
+                                !isApprovalExiting &&
                                 !composerSlotHidden &&
                                 props.canOperateThread &&
                                 props.queuedRunEdit === null
@@ -2855,7 +2973,7 @@ function ThreadDetailBody(
                               }
                               runsInApp={runsInApp}
                               onQueueInstead={
-                                props.activeThreadBusy
+                                !isApprovalExiting && props.activeThreadBusy
                                   ? () => composerSendRef.current?.queue()
                                   : null
                               }
@@ -3005,7 +3123,7 @@ function ThreadDetailBody(
                               ? gt`Workspace folder missing`
                               : props.creationState?.kind === "preparing" &&
                                   !props.creationState.serverOwned
-                                ? gt`Starting the task…`
+                                ? gt`Starting the thread…`
                                 : null
                         }
                         interactionLocked={props.draftMode?.interactionLocked}

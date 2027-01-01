@@ -188,13 +188,13 @@ const STATUS_LABEL_BY_STATUS: Partial<Record<ThreadListStatus, StatusLabel>> = {
     iconTintClassName: "accent-status-idle",
   },
   approval: {
-    label: msg({ context: "thread status, waiting for approval" })`Approval`,
+    label: msg({ context: "thread status, waiting for approval" })`Needs approval`,
     icon: "exclamationmark.shield.fill",
     className: "text-status-approval",
     iconTintClassName: "accent-status-approval",
   },
   input: {
-    label: msg({ context: "thread status, waiting for user input" })`Input`,
+    label: msg({ context: "thread status, waiting for user input" })`Needs answer`,
     icon: "questionmark.circle.fill",
     className: "text-status-question",
     iconTintClassName: "accent-status-question",
@@ -244,7 +244,7 @@ const STATUS_LABEL_BY_STATUS: Partial<Record<ThreadListStatus, StatusLabel>> = {
 const SYNC_DIMMED_STYLE = { opacity: 0.76 } as const;
 const FADED_CARD_STYLE = { opacity: 0.55 } as const;
 const DONE_STATUS_LABEL: StatusLabel = {
-  label: msg({ context: "thread status, turn finished" })`Done`,
+  label: msg({ context: "thread status, turn finished" })`Finished`,
   icon: "checkmark.circle.fill",
   className: "text-status-finished",
   iconTintClassName: "accent-status-finished",
@@ -339,6 +339,8 @@ function ThreadListSection(props: {
   // fincke: the projects view draws the heading as the top of its section's box
   readonly boxed?: boolean;
   readonly count?: number;
+  /** Drawn beside the count, so only a boxed heading shows it. */
+  readonly note?: string | undefined;
   readonly disclosure?: {
     readonly expanded: boolean;
     readonly disabled?: boolean;
@@ -349,7 +351,12 @@ function ThreadListSection(props: {
 }) {
   if (props.boxed) {
     return (
-      <FinckeSectionHeader label={props.label} count={props.count} disclosure={props.disclosure} />
+      <FinckeSectionHeader
+        label={props.label}
+        count={props.count}
+        note={props.note}
+        disclosure={props.disclosure}
+      />
     );
   }
   const snoozed = props.tone === "snoozed";
@@ -515,14 +522,24 @@ function ThreadListShelfHeader(
 // fincke: Needs you always lists its rows, so it has no disclosure and always shows its count
 export const ThreadListNeedsYouHeader = memo(function ThreadListNeedsYouHeader(props: {
   readonly count: number;
+  /** How many of them the threads tab badge counts. */
+  readonly waitingCount: number;
   readonly pane?: "screen" | "sidebar";
   readonly boxed?: boolean;
 }) {
   const gt = useGT();
+  const { count, waitingCount } = props;
+  const note =
+    waitingCount > 0 && waitingCount !== count ? gt`${{ count: waitingCount }} waiting` : undefined;
   return (
     <ThreadListSection
-      label={props.boxed ? gt`Needs you` : gt`Needs you (${{ count: props.count }})`}
-      count={props.count}
+      label={
+        props.boxed
+          ? gt`Needs you`
+          : [gt`Needs you (${{ count }})`, note].filter(Boolean).join(" · ")
+      }
+      count={count}
+      note={note}
       boxed={props.boxed ?? false}
       pane={props.pane}
       tone="working"
@@ -1385,8 +1402,8 @@ export const ThreadListPendingRow = memo(function ThreadListPendingRow(props: {
               <RowPressable
                 accessibilityHint={
                   isDraft
-                    ? gt`Opens the draft in the new task composer. Swipe left to discard.`
-                    : gt`Sends when the environment reconnects. Opens the task for editing. Swipe left to delete.`
+                    ? gt`Opens the draft in the new thread composer. Swipe left to discard.`
+                    : gt`Sends when the environment reconnects. Opens the thread for editing. Swipe left to delete.`
                 }
                 accessibilityLabel={pendingTask.title}
                 accessibilityRole="button"
@@ -2586,7 +2603,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
             </Text>
           ) : (rowReason ? rowContext : cardEnvironmentLabel) ? (
             <View className="min-w-0 flex-1 flex-row items-center gap-1">
-              {props.environmentMachine ? (
+              {props.environmentMachine && !cardEnvironmentLabel ? (
                 <EnvironmentMachineSymbol
                   kind={props.environmentMachine}
                   size={machineIconSize}
@@ -2659,10 +2676,15 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
     </>
   );
 
-  // fincke: sidebar panes use desktop's compact rows. A project-less thread names
-  // its machine up front, so the trailing machine icon is not repeated
+  // fincke: sidebar panes use desktop's compact rows. The machine icon stands in for a host
+  // name the row doesn't draw, & a project-less thread shows it up front instead of at the end
+  const oneLineRow = inFolder && !(boxed && (rowReason?.asksUser || rowReason?.running));
+  const compactNamesHost =
+    Boolean(cardEnvironmentLabel) &&
+    !oneLineRow &&
+    (boxed ? boxedError === null : rowReason !== null);
   const compactMachine =
-    props.environmentLabel && props.environmentMachine ? (
+    props.environmentLabel && props.environmentMachine && !compactNamesHost ? (
       <EnvironmentMachineSymbol
         kind={props.environmentMachine}
         size={11}

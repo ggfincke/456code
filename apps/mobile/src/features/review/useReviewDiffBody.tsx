@@ -478,6 +478,16 @@ export function useReviewDiffBody(options: {
       );
     }
 
+    if (selectedSection?.kind === "turn") {
+      children.push(
+        <ContentBand key="review-turn-attribution">
+          <Text className="text-xs leading-normal text-foreground-muted">
+            <T>Changes recorded in this folder during the turn may include edits by others.</T>
+          </Text>
+        </ContentBand>,
+      );
+    }
+
     if (selectedSection?.unlistedRepositories) {
       children.push(
         <ContentBand key="review-unlisted-repositories">

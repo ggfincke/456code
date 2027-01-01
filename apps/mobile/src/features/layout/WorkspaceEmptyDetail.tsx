@@ -70,9 +70,7 @@ export function WorkspaceEmptyDetail(props: {
                   ? gt`Choose a pull request from the sidebar to review it.`
                   : issues
                     ? gt`Choose an issue from the sidebar to read it.`
-                    : Platform.OS === "android"
-                      ? gt`Choose a thread from the sidebar or start a new thread.`
-                      : gt`Choose a thread from the sidebar or start a new task.`}
+                    : gt`Choose a thread from the sidebar or start a new thread.`}
             </Text>
             {props.onStartNewTask && !pullRequests && !issues && !settings ? (
               Platform.OS === "android" ? (

@@ -7,7 +7,7 @@ import { SheetHeader } from "../../../components/ui/SheetHeader";
 import { Button } from "../../../components/ui/Button";
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import { T, useGT, Var } from "gt-react-native";
-import { useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, View } from "react-native";
 import { formatDiffCount } from "@456code/client-runtime/diff-count";
 
@@ -32,7 +32,7 @@ type GitCommitSheetProps = StaticScreenProps<
   } & GitRepositoryRouteParams
 >;
 
-// The sheet unmounts on submit, but a reopened sheet needs to observe the action settling.
+// Survives unmount when a commit is in flight, failed, or dismissed without cancelling.
 const retainedCommitDraftAtom = Atom.make<
   ReadonlyMap<
     string,
@@ -144,6 +144,45 @@ export function GitCommitSheet(props: GitCommitSheetProps) {
   const selectedInsertions = selectedFiles.reduce((sum, file) => sum + file.insertions, 0);
   const selectedDeletions = selectedFiles.reduce((sum, file) => sum + file.deletions, 0);
 
+  const exitActionRef = useRef<"dismiss" | "cancel" | "submit">("dismiss");
+  const persistDraftOnDismiss = useEffectEvent(() => {
+    if (exitActionRef.current !== "dismiss" || selectionKey === null) return;
+    setRetainedCommitDraft((entries) => {
+      if (entries.get(selectionKey)?.createdBranch === null) return entries;
+      const next = new Map(entries);
+      if (dialogCommitMessage.length > 0 || excludedFiles.size > 0) {
+        next.set(selectionKey, {
+          refName: selectionBranch,
+          excluded: excludedFiles,
+          commitMessage: dialogCommitMessage,
+          createdBranch,
+        });
+      } else if (next.has(selectionKey)) {
+        next.delete(selectionKey);
+      } else {
+        return entries;
+      }
+      return next;
+    });
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- persist an unsubmitted commit draft across non-cancel sheet dismissal
+  useEffect(() => () => persistDraftOnDismiss(), []);
+
+  const handleCancel = () => {
+    exitActionRef.current = "cancel";
+    if (selectionKey !== null) {
+      setRetainedCommitDraft((entries) => {
+        if (!entries.has(selectionKey) || entries.get(selectionKey)?.createdBranch === null) {
+          return entries;
+        }
+        const next = new Map(entries);
+        next.delete(selectionKey);
+        return next;
+      });
+    }
+    navigation.goBack();
+  };
+
   const runCommitAction = async (featureBranch: boolean) => {
     if (
       !canWriteSourceControl ||
@@ -153,6 +192,7 @@ export function GitCommitSheet(props: GitCommitSheetProps) {
       busy
     )
       return;
+    exitActionRef.current = "submit";
     const commitMessage = dialogCommitMessage.trim();
     const submitted = {
       refName: selectionBranch,
@@ -203,7 +243,7 @@ export function GitCommitSheet(props: GitCommitSheetProps) {
           ]
             .filter(Boolean)
             .join(" · ")}
-          onCancel={() => navigation.goBack()}
+          onCancel={handleCancel}
           accessibilityLabel={gt`Cancel commit`}
         />
       }

@@ -319,14 +319,14 @@ export function V5StackHeader(props: {
     };
     const compose = props.onCompose && {
       id: "workspace-compose",
-      title: gt`New task`,
+      title: gt`New thread`,
       icon: { type: "sfSymbol" as const, name: "square.and.pencil" },
       onPress: props.onCompose,
     };
     const search = props.onSearch && {
       id: "workspace-search",
-      title: gt`Search`,
-      icon: { type: "sfSymbol" as const, name: "magnifyingglass" },
+      title: gt`Command palette`,
+      icon: { type: "sfSymbol" as const, name: "command" },
       onPress: props.onSearch,
     };
     const foldedActions: StackHeaderMenuElementIOS[] = [

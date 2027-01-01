@@ -3,7 +3,9 @@ import {
   editHeldPullRequestListEntries,
   createPullRequestStackAtomFamily,
   patchPullRequestListEntries,
+  pullRequestHeldWorkflowsAtom,
   pullRequestPendingEditsAtom,
+  withObservedHeldWorkflows,
   withObservedPullRequestMergeability,
 } from "@456code/client-runtime/state/pull-requests";
 import type { EnvironmentId } from "@456code/contracts/baseSchemas";
@@ -109,6 +111,7 @@ export const composerPullRequests = createPullRequestEnvironmentAtoms(connection
   detail: (target, value, registry) =>
     Effect.sync(() => {
       observePullRequestSummary(registry, target.environmentId, value);
+      const held = registry.get(pullRequestHeldWorkflowsAtom(target.environmentId));
       // The head is reconciled where it is cached; pages past it hold their own rows.
       for (const atom of registry.getNodes().keys()) {
         const listing =
@@ -116,13 +119,31 @@ export const composerPullRequests = createPullRequestEnvironmentAtoms(connection
         if (listing === undefined || listing[0] !== target.environmentId) continue;
         registry.update(atom as Atom.Writable<PullRequestListPages | null>, (pages) => {
           if (pages === null) return pages;
-          const entries = withObservedPullRequestMergeability(pages.entries, target.input, value);
+          const entries = withObservedHeldWorkflows(
+            withObservedPullRequestMergeability(pages.entries, target.input, value),
+            held,
+          );
           return entries === pages.entries ? pages : { ...pages, entries };
         });
       }
       const previous = AsyncResult.value(registry.get(composerPullRequests.detail(target)));
       if (Option.isSome(previous) && previous.value.headSha !== value.headSha)
         registry.refresh(composerPullRequests.filesViewed(target));
+    }),
+  checks: (target, value, registry) =>
+    Effect.sync(() => {
+      if (value === null) return;
+      const held = registry.get(pullRequestHeldWorkflowsAtom(target.environmentId));
+      for (const atom of registry.getNodes().keys()) {
+        const listing =
+          typeof atom === "string" ? undefined : pullRequestListPagesTargets.get(atom);
+        if (listing === undefined || listing[0] !== target.environmentId) continue;
+        registry.update(atom as Atom.Writable<PullRequestListPages | null>, (pages) => {
+          if (pages === null) return pages;
+          const entries = withObservedHeldWorkflows(pages.entries, held);
+          return entries === pages.entries ? pages : { ...pages, entries };
+        });
+      }
     }),
   filesViewed: (target, _value, registry) =>
     Effect.sync(() =>
@@ -137,10 +158,15 @@ export const composerPullRequests = createPullRequestEnvironmentAtoms(connection
         registry.refresh(
           composerPullRequests.listStats({ environmentId: target.environmentId, input }),
         );
-      if (target.input.cursors === undefined)
-        registry.update(pullRequestListPagesFamily(pullRequestListPagesKey(target)), (previous) =>
-          pullRequestListHead(previous, value),
-        );
+      if (target.input.cursors === undefined) {
+        const held = registry.get(pullRequestHeldWorkflowsAtom(target.environmentId));
+        registry.update(pullRequestListPagesFamily(pullRequestListPagesKey(target)), (previous) => {
+          const next = pullRequestListHead(previous, value);
+          if (next === null || held.length === 0) return next;
+          const entries = withObservedHeldWorkflows(next.entries, held);
+          return entries === next.entries ? next : { ...next, entries };
+        });
+      }
     }),
   listStats: (target, value, registry) =>
     Effect.sync(() =>

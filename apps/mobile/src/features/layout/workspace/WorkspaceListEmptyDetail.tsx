@@ -9,7 +9,7 @@ import { WorkspaceEmptyDetail } from "../WorkspaceEmptyDetail";
 
 /**
  * The thread list's route in split view, where the list is the sidebar beside it: an empty
- * detail. iOS clears the list's bar and keeps only New task.
+ * detail. iOS clears the list's bar and keeps only New thread.
  */
 export function WorkspaceListEmptyDetail(props: {
   readonly hasConnections: boolean;
@@ -32,7 +32,7 @@ export function WorkspaceListEmptyDetail(props: {
       />
       <Toolbar placement="left">
         <Toolbar.Button
-          accessibilityLabel={gt`New task`}
+          accessibilityLabel={gt`New thread`}
           icon="square.and.pencil"
           onPress={props.onStartNewTask}
         />

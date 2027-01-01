@@ -8,5 +8,5 @@ export function useWorkspaceCompose() {
   const workspace = useWorkspaceTabControls();
   const { startNewTask } = useAdaptiveWorkspaceLayout();
   if (!workspace) return null;
-  return { label: gt`New chat`, onPress: startNewTask } as const;
+  return { label: gt`New thread`, onPress: startNewTask } as const;
 }

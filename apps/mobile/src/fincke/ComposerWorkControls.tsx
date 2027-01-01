@@ -100,9 +100,11 @@ export function ComposerWorkControls(props: {
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={
-          fanOut.level === null ? gt`Fan-out, off` : gt`Fan-out, ${{ level: fanOut.level }}`
+          fanOut.level === null ? gt`Fan-out, off` : gt`Fan-out, on, ${{ level: fanOut.level }}`
         }
-        accessibilityHint={gt`Opens the fan-out lineup`}
+        accessibilityHint={
+          fanOut.level === null ? gt`Turns Fan-out on and opens the lineup` : gt`Turns Fan-out off`
+        }
         accessibilityState={{ disabled: fanOut.disabled, selected: fanOut.level !== null }}
         disabled={fanOut.disabled}
         onPress={fanOut.onPress}

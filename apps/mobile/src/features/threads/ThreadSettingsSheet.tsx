@@ -1066,7 +1066,7 @@ function ThreadSettingsOptionsItem(props: {
         <Animated.View layout={THREAD_SETTINGS_OPTIONS_LAYOUT_TRANSITION}>
           <OptionMenu
             isLast
-            label={gt({ context: "agent permission mode setting" })`Runtime`}
+            label={gt({ context: "agent permission mode setting" })`Permissions`}
             disabled={session.optionsDisabled}
             value={(() => {
               const label = session.runtimeModeChoices.find(

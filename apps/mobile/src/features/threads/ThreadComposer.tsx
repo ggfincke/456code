@@ -52,8 +52,9 @@ import { fanOutAggressionLabel } from "@456code/client-runtime/fan-out";
 import { ComposerWorkControls } from "../../fincke/ComposerWorkControls";
 import { useDraftDepth } from "../../fincke/depth";
 import type { DepthSheetParams } from "../../fincke/DepthSheet";
-import { draftFanOutNote } from "../../fincke/fanOut";
+import { canArmFanOut, draftFanOutNote } from "../../fincke/fanOut";
 import { FanOutChip } from "../../fincke/FanOutChip";
+import { setDraftFanOut } from "../../fincke/fanOutDraft";
 import { draftFanOutLineup } from "../../fincke/fanOutSend";
 import type { FanOutSheetParams } from "../../fincke/FanOutSheet";
 import { useFanOutModels } from "../../fincke/fanOutState";
@@ -76,7 +77,7 @@ import {
   useState,
   type RefObject,
 } from "react";
-import { Keyboard, Platform, useWindowDimensions, View } from "react-native";
+import { AccessibilityInfo, Keyboard, Platform, View } from "react-native";
 import { useNowMinuteMs } from "../../lib/clock";
 import { composerImageGallery } from "../../lib/composerImageGallery";
 import { filePreviewGallery } from "../../lib/filePreviewGallery";
@@ -203,12 +204,6 @@ const NO_MACHINES: ReadonlyArray<ComposerEnvironmentCandidate> = [];
 const WORK_COMMANDS: ReadonlyArray<HardwareKeyboardCommand> = ["composer.fanOut", "composer.depth"];
 const NO_COMMANDS: ReadonlyArray<HardwareKeyboardCommand> = [];
 const TOOLBAR_BUTTON_WIDTH = 44;
-/** One row this wide names its send action without growing first. */
-const NAMED_SEND_ROW_WIDTH = 500;
-/** What the model control keeps before the other way to send shows beside Steer or Queue. */
-const ALTERNATE_SEND_MODEL_ROOM = 125;
-const NAMED_ALTERNATE_MODEL_ROOM = 230;
-const ALTERNATE_SEND_WIDTH = { hidden: 0, icon: 46, named: 64 } as const;
 /** Below this the model control keeps the model's name whole & leaves effort to its own chip. */
 const NAME_ONLY_MODEL_WIDTH = 170;
 
@@ -318,12 +313,6 @@ const FOLLOW_UP_ACTION_SUBTITLE = {
   restart: msg("Start the turn over with this message"),
 } as const;
 
-const FOLLOW_UP_ACTION_NAME = {
-  queue: msg({ context: "verb, sends the message after the current turn" })`Queue`,
-  steer: msg({ context: "verb, sends the message into the running turn" })`Steer`,
-  restart: msg({ context: "verb, restarts the turn with the message" })`Restart`,
-} as const;
-
 /** What the send menu & the keyboard call an action, which may answer a waiting request instead. */
 const followUpTitle = (
   action: ActiveTurnComposerAction,
@@ -337,10 +326,6 @@ const followUpTitle = (
 function SendActionButton(props: {
   readonly size?: "regular" | "large";
   readonly accessibilityLabel: string;
-  /** Names the action on the button where its icon alone could be mistaken for another one. */
-  readonly label: string | null;
-  /** How the other way to send shows beside the button; it is always in the long-press menu. */
-  readonly alternate: "hidden" | "icon" | "named";
   readonly presentation: ComposerSendPresentation;
   readonly disabled: boolean;
   readonly onSend: (followUp?: ActiveTurnComposerAction) => void;
@@ -348,14 +333,11 @@ function SendActionButton(props: {
   const { presentation } = props;
   const gt = useGT();
   const m = useMessages();
-  const other = props.alternate === "hidden" || props.disabled ? null : presentation.alternate;
   const button = (
     <ComposerActionButton
       accessibilityLabel={props.accessibilityLabel}
       size={props.size}
       icon={presentation.icon}
-      {...(props.label === null ? {} : { label: props.label })}
-      {...(other === null ? {} : { half: "end" as const })}
       variant="primary"
       appearance="send"
       disabled={props.disabled}
@@ -368,7 +350,7 @@ function SendActionButton(props: {
   const actions = [presentation.action, presentation.alternate].filter(
     (action): action is ActiveTurnComposerAction => action !== null,
   );
-  const menu = (
+  return (
     <Menu
       accessibilityLabel={gt`Choose how to send this message`}
       shouldOpenOnLongPress
@@ -387,22 +369,6 @@ function SendActionButton(props: {
       {button}
     </Menu>
   );
-  if (other === null) return menu;
-  return (
-    <View className="shrink-0 flex-row items-center gap-0.5">
-      <ComposerActionButton
-        accessibilityLabel={m(FOLLOW_UP_ACTION_LABEL[other])}
-        accessibilityHint={m(FOLLOW_UP_ACTION_SUBTITLE[other])}
-        size={props.size}
-        icon={other === "steer" ? "arrow.turn.left.up" : "list.number"}
-        {...(props.alternate === "named" ? { label: m(FOLLOW_UP_ACTION_NAME[other]) } : {})}
-        half="start"
-        variant="secondary"
-        onPress={() => props.onSend(other)}
-      />
-      {menu}
-    </View>
-  );
 }
 
 export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps) {
@@ -413,7 +379,6 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
   const { themeVariables: materialTheme } = useAppearancePreferences();
   const composerPanel = materialTheme["--color-composer-panel"];
   const navigation = useNavigation();
-  const { fontScale } = useWindowDimensions();
   const foregroundColor = useUniwindTheme()["--color-foreground"];
   const bodyText = useComposerTextRole();
   const fallbackInputRef = useRef<ComposerEditorHandle>(null);
@@ -474,7 +439,6 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     draftAttachments.length > 0 ||
     queuedEditAttachments.length > 0;
   const showStopAction = props.canStopThread;
-  const showSendAction = hasContent || queuedEdit !== null || !showStopAction;
   const onResumeQueue = props.onResumeQueue;
   const [resumingQueue, setResumingQueue] = useState(false);
   const showResumeAction =
@@ -560,8 +524,9 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
       ? props.serverConfig
       : null;
   const { last: lastFanOutModels } = useFanOutModels(props.environmentId);
+  const fanOutArmed = draftFanOutNote(draftMessage) !== null;
   const fanOutLineup =
-    fanOutConfig !== null && draftFanOutNote(draftMessage) !== null
+    fanOutConfig !== null && fanOutArmed
       ? draftFanOutLineup({
           config: fanOutConfig,
           edited: editedFanOutLineup,
@@ -646,7 +611,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
         ? gt`Fan-out isn't available with this model or thread`
         : operateDenied
           ? gt`This connection can only view this thread.`
-          : draftRunsLocally
+          : draftRunsLocally || !canArmFanOut(draftMessage)
             ? gt`This command can't fan out`
             : null;
   const sendPresentation = resolveComposerSendPresentation(
@@ -781,10 +746,24 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
       activeProviderThread.contextUsage?.coral?.canCompact === true,
     ...(canAddSecret ? { onAddSecret: openAddSecret } : {}),
   });
+  const toggleFanOut = () => {
+    if (fanOutBlockedReason !== null) {
+      openFanOut(fanOutBlockedReason);
+      return;
+    }
+    if (fanOutArmed) {
+      setDraftFanOut(composerDraftKey, false);
+      AccessibilityInfo.announceForAccessibility(gt`Fan-out off`);
+      return;
+    }
+    setDraftFanOut(composerDraftKey, true);
+    AccessibilityInfo.announceForAccessibility(gt`Fan-out on`);
+    openFanOut(null);
+  };
   const composerLocked = props.interactionLocked === true || queuedEdit?.saving === true;
   useHardwareKeyboardCommand(depth === null ? NO_COMMANDS : WORK_COMMANDS, (command) => {
     if (composerLocked) return false;
-    if (command === "composer.fanOut") openFanOut(fanOutBlockedReason);
+    if (command === "composer.fanOut") toggleFanOut();
     else openDepth();
   });
   const isEditorLocked = composerLocked;
@@ -1153,24 +1132,8 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
   const compactThumbnails = showAttachmentStrip
     ? 0
     : Math.min(stripAttachments.length, compactAttachmentLimit + 1);
-  const answersRequest =
-    sendPresentation.answerLabel !== undefined && sendPresentation.action !== "queue";
-  const namesSend =
-    showSendAction &&
-    (compactEditor.isExpanded || compactRowWidth >= NAMED_SEND_ROW_WIDTH) &&
-    fontScale < 1.5 &&
-    !answersRequest &&
-    queuedEdit === null &&
-    (sendPresentation.action !== null || sendPresentation.icon === "tray.and.arrow.up");
-  const sendName =
-    !namesSend || ((redirectsApproval || implementsPlan) && sendPresentation.action === null)
-      ? null
-      : sendPresentation.label;
-  const sendWidth =
-    TOOLBAR_BUTTON_WIDTH +
-    (showStopAction && showSendAction ? TOOLBAR_BUTTON_WIDTH : 0) +
-    (sendName === null ? 0 : 16);
-  const roomBesideSend =
+  const sendWidth = TOOLBAR_BUTTON_WIDTH + (showStopAction ? TOOLBAR_BUTTON_WIDTH : 0);
+  const modelRoom =
     compactRowWidth -
     (usesLargeControls ? 60 : 0) -
     TOOLBAR_BUTTON_WIDTH -
@@ -1179,23 +1142,11 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     (compactControl === null ? 0 : 90) -
     (depth === null ? 0 : 2 * TOOLBAR_BUTTON_WIDTH) -
     (compactEditor.isExpanded ? 0 : compactRowWidth * 0.4);
-  const alternateSend =
-    sendName === null ||
-    sendPresentation.alternate === null ||
-    sendPresentation.answerLabel !== undefined
-      ? "hidden"
-      : roomBesideSend >= NAMED_ALTERNATE_MODEL_ROOM + ALTERNATE_SEND_WIDTH.named
-        ? "named"
-        : roomBesideSend >= ALTERNATE_SEND_MODEL_ROOM + ALTERNATE_SEND_WIDTH.icon
-          ? "icon"
-          : "hidden";
-  const modelRoom = roomBesideSend - ALTERNATE_SEND_WIDTH[alternateSend];
   // What the row keeps for everything else, so the buttons say less before the draft gets cramped.
   const workControlsRoom =
     compactRowWidth -
     TOOLBAR_BUTTON_WIDTH -
     sendWidth -
-    ALTERNATE_SEND_WIDTH[alternateSend] -
     compactThumbnails * 34 -
     (compactControl === null ? 0 : 90) -
     (compactEditor.isExpanded ? 110 : TOOLBAR_BUTTON_WIDTH + compactRowWidth * 0.4);
@@ -1400,7 +1351,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                       ? fanOutAggressionLabel(fanOutLineup.aggression, messages)
                       : null,
                     disabled: composerLocked,
-                    onPress: () => openFanOut(fanOutBlockedReason),
+                    onPress: toggleFanOut,
                   }}
                   depth={depth}
                   disabled={composerLocked}
@@ -1651,17 +1602,15 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                     disabled={!props.canOperateThread || resumingQueue}
                     onPress={() => void handleResumeQueue()}
                   />
-                ) : showSendAction ? (
+                ) : (
                   <SendActionButton
                     size={usesLargeControls ? "large" : "regular"}
                     accessibilityLabel={sendBlockedReason ?? sendLabel}
-                    label={sendName}
-                    alternate={alternateSend}
                     presentation={sendPresentation}
                     disabled={!canSend}
                     onSend={(followUp) => handleSend(followUp)}
                   />
-                ) : null}
+                )}
               </View>
             </View>
           </View>
@@ -1669,7 +1618,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
 
         {props.connectionState === "connected" && operateDenied ? (
           <Text className="pt-2 text-xs text-foreground-muted">
-            <T>This connection cannot control this task. You can still edit your draft.</T>
+            <T>This connection cannot control this thread. You can still edit your draft.</T>
           </Text>
         ) : null}
       </Animated.View>

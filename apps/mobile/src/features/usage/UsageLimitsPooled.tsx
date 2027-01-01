@@ -5,7 +5,6 @@ import { useAtomValue } from "@effect/atom-react";
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import { EnvironmentId } from "@456code/contracts/baseSchemas";
 import { providerClients } from "@456code/client-runtime/provider-clients";
-import { normalizeProviderAccentColor } from "@456code/client-runtime/state/provider-instance-display";
 import {
   collectHttpQuotaSources,
   collectLimitAccounts,
@@ -47,6 +46,7 @@ import { ProviderIcon } from "../../components/ProviderIcon";
 import { RowPressable } from "../../components/ui/RowPressable";
 import type { MessageResolver } from "../../i18n/messages";
 import { InspectorSheetContext } from "../layout/workspace-inspector-sheet";
+import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { SettingsScreen } from "../settings/components/SettingsScreen";
 import { environmentPresentations } from "../../state/presentation";
 import { NativeWorkspaceTabActivityContext } from "../../native/v5-workspace-context";
@@ -62,7 +62,7 @@ import {
   windowResetLabel,
 } from "./usageLimitReadings";
 import { refillLabel, ResetCredits, resetLabels } from "./UsageLimitsSection";
-import { usageProviderKind, useLimitSeverityColor, useProviderColors } from "./usageProviders";
+import { limitBarColor } from "./usageProviders";
 
 const PACE_LABEL = {
   ahead: msg("Ahead of pace"),
@@ -186,17 +186,16 @@ function PaceGap({
 function AccountSegment({
   remaining,
   severity,
-  color,
   refillPercent,
   solid = false,
 }: {
   readonly remaining: number;
   readonly severity: LimitSeverity | null;
-  readonly color: string;
   readonly refillPercent: number;
   readonly solid?: boolean;
 }) {
-  const fillColor = useLimitSeverityColor(severity, color) ?? color;
+  const { themeVariables } = useAppearancePreferences();
+  const fillColor = limitBarColor(severity, themeVariables);
   const showUsed = useAtomValue(usageLimitsShowUsedAtom) === true;
   const patternId = useId().replace(/:/g, "");
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -253,7 +252,6 @@ function AccountSegment({
 
 function PoolWindowRow({
   pool,
-  color,
   now,
   environmentIds,
   label,
@@ -263,7 +261,6 @@ function PoolWindowRow({
   wide,
 }: {
   readonly pool: LimitPoolWindow;
-  readonly color: string;
   readonly now: number;
   readonly environmentIds: readonly string[] | null;
   readonly label?: string | null;
@@ -272,6 +269,7 @@ function PoolWindowRow({
   readonly description?: string;
   readonly wide: boolean;
 }) {
+  const { themeVariables } = useAppearancePreferences();
   const showUsed = useAtomValue(usageLimitsShowUsedAtom) === true;
   const navigation = useNavigation();
   const gt = useGT();
@@ -331,7 +329,6 @@ function PoolWindowRow({
               <AccountSegment
                 remaining={pool.remainingPercent}
                 severity={usageWindowSeverity(pool, now, runsOutAt)}
-                color={normalizeProviderAccentColor(single.account.accentColor) ?? color}
                 refillPercent={single.window.resetsAt ? single.refillPercent : 0}
                 solid
               />
@@ -423,7 +420,6 @@ function PoolWindowRow({
                 <AccountSegment
                   remaining={remainingPercent(window)}
                   severity={usageWindowSeverity(window, now, runsOutAt)}
-                  color={normalizeProviderAccentColor(account.accentColor) ?? color}
                   refillPercent={window.resetsAt ? member.refillPercent : 0}
                 />
               </View>
@@ -494,7 +490,10 @@ function PoolWindowRow({
     <View>
       {pool.columns.map(({ account, window }, index) => {
         if (!window) return null;
-        const segmentColor = normalizeProviderAccentColor(account.accentColor) ?? color;
+        const segmentColor = limitBarColor(
+          usageWindowSeverity(window, now, runsOutAt),
+          themeVariables,
+        );
         const remaining = remainingPercent(window);
         const used = usageLimitDisplayPercent(remaining, true);
         const credits = account.limits.resetCredits?.availableCount ?? 0;
@@ -745,7 +744,6 @@ export function UsageLimitsSection({
   const m = useMessages();
   const notices = collectLimitNotices(selected, m);
   const externalLinks = collectExternalUsageLinks(selected, m);
-  const colors = useProviderColors();
   const gt = useGT();
   const keptLabels = [...selected.values()]
     .filter(
@@ -867,7 +865,6 @@ export function UsageLimitsSection({
               <PoolWindowRow
                 key={`${window.kind}:${window.id}`}
                 pool={window}
-                color={colors[usageProviderKind(pool.driver) ?? "codex"]}
                 now={now}
                 environmentIds={
                   selectedEnvironmentIds === null ? null : [...selectedEnvironmentIds]
@@ -919,24 +916,19 @@ interface DetailsLimitReading {
 function DetailsLimitRow(props: {
   readonly driver: LimitAccount["driver"] | null;
   readonly name: string;
-  readonly accentColor?: string | undefined;
   readonly readings: readonly DetailsLimitReading[];
   readonly onPress?: ((readingIndex: number) => void) | undefined;
 }) {
   const gt = useGT();
   const showUsed = useAtomValue(usageLimitsShowUsedAtom) === true;
-  const colors = useProviderColors();
+  const { themeVariables } = useAppearancePreferences();
   const tightest = props.readings.reduce(
     (best, reading, index) =>
       reading.remaining < (props.readings[best]?.remaining ?? 101) ? index : best,
     0,
   );
   const { label = "", remaining = 0, severity = null } = props.readings[tightest] ?? {};
-  const kind = props.driver === null ? null : usageProviderKind(props.driver);
-  const barColor = useLimitSeverityColor(
-    severity,
-    normalizeProviderAccentColor(props.accentColor) ?? colors[kind ?? "codex"],
-  );
+  const barColor = limitBarColor(severity, themeVariables);
   const amount = (value: number) =>
     showUsed
       ? gt`${{ used: usageLimitDisplayPercent(value, true) }}% used`
@@ -971,7 +963,7 @@ function DetailsLimitRow(props: {
           className="h-full rounded-full"
           style={{
             width: `${usageLimitDisplayPercent(remaining, showUsed)}%`,
-            ...(barColor === null ? {} : { backgroundColor: barColor }),
+            backgroundColor: barColor,
           }}
         />
       </View>
@@ -1119,7 +1111,6 @@ export function DetailsLimitsSection(props: {
                 key={account.key}
                 driver={account.driver}
                 name={!name || name === provider ? provider : `${provider} · ${name}`}
-                accentColor={account.accentColor}
                 readings={readings}
                 onPress={(index) => {
                   const reading = readings[index];

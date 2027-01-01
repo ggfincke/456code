@@ -21,6 +21,7 @@ export function DraftThreadHeader(props: {
   readonly thread: EnvironmentThreadShell;
   readonly project: EnvironmentProject;
   readonly cwd: string | null;
+  readonly awaitsNewWorktree?: boolean;
 }) {
   const gt = useGT();
   const messages = useMessages();
@@ -28,10 +29,11 @@ export function DraftThreadHeader(props: {
   const environmentId = props.thread.environmentId;
   const canReadFiles = useEnvironmentScope(environmentId, AuthFilesystemReadScope);
   const canWriteGit = useEnvironmentScope(environmentId, AuthSourceControlWriteScope);
+  const gitCwd = props.awaitsNewWorktree ? null : props.cwd;
   const status = useEnvironmentQuery(
-    props.cwd ? vcsEnvironment.status({ environmentId, input: { cwd: props.cwd } }) : null,
+    gitCwd ? vcsEnvironment.status({ environmentId, input: { cwd: gitCwd } }) : null,
   );
-  const target = { environmentId, cwd: props.cwd };
+  const target = { environmentId, cwd: gitCwd };
   const progress = useVcsActionState(target);
   const runAction = useAtomCommand(vcsActionManager.runStackedAction(target), {
     reportFailure: false,
@@ -60,10 +62,13 @@ export function DraftThreadHeader(props: {
         environmentId,
         threadId: props.thread.id,
         hasThread: false,
-        draftCwd: props.cwd,
+        draftCwd: gitCwd,
+        gitActionsBlockedReason: props.awaitsNewWorktree
+          ? gt`Available after the new worktree is created.`
+          : null,
         tracksRepositories: (props.project.trackedFolders?.length ?? 0) > 0,
         currentBranch: props.thread.branch,
-        gitStatus: status.data,
+        gitStatus: gitCwd ? status.data : null,
         gitOperationLabel: vcsActionLabelText(progress, messages),
         canOpenTerminal: false,
         canOperateTerminal: false,
@@ -78,13 +83,13 @@ export function DraftThreadHeader(props: {
           requiresThread();
         },
         onPull: async () => {
-          if (!canWriteGit || !props.cwd) return;
-          const result = await pull({ environmentId, input: { cwd: props.cwd } });
+          if (!canWriteGit || !gitCwd) return;
+          const result = await pull({ environmentId, input: { cwd: gitCwd } });
           if (AsyncResult.isFailure(result))
             Dialog.alert(gt`Could not pull`, atomCommandFailureMessage(result, messages));
         },
         onRunAction: async (input) => {
-          if (!canWriteGit || !props.cwd) return null;
+          if (!canWriteGit || !gitCwd) return null;
           const result = await runAction({
             ...input,
             projectId: props.project.id,

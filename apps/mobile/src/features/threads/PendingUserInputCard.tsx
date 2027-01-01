@@ -4,6 +4,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
   isPendingUserInputOptionSelected,
+  normalizeSelectedOptionValues,
   type PendingUserInputDraftAnswer,
 } from "@456code/client-runtime/state/pending-user-input";
 import { Button } from "../../components/ui/Button";
@@ -93,6 +94,24 @@ function proseDirectionStyle(text: string, setDirection: TextDirection | undefin
 // Long enough for the selection and the next step chip to visibly change before the question does.
 const SINGLE_SELECT_ADVANCE_DELAY_MS = 300;
 
+function hasExplicitQuestionAnswer(
+  question: ThreadUserInputQuestion,
+  draft: PendingUserInputDraftAnswer | undefined,
+): boolean {
+  if (!draft) return false;
+  if (normalizeSelectedOptionValues(question, draft.selectedOptionValues).length > 0) {
+    return true;
+  }
+  if (question.allowCustomAnswer !== false) {
+    const customAnswer = draft.customAnswer ?? "";
+    if ((question.initialAnswer !== undefined ? customAnswer : customAnswer.trim()).length > 0) {
+      return true;
+    }
+    if ((draft.attachmentCount ?? 0) > 0) return true;
+  }
+  return false;
+}
+
 function QuestionText(props: {
   readonly markdown: string;
   readonly environmentId: EnvironmentId;
@@ -174,7 +193,7 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
       ? gt`Your answer goes to the current turn.`
       : gt`Your answer goes directly to the waiting agent.`;
   })();
-  const isAnswered = (index: number) => {
+  const isResolved = (index: number) => {
     const question = questions[index];
     return (
       question !== undefined &&
@@ -182,10 +201,14 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
     );
   };
   const needsAnswer = (question: ThreadUserInputQuestion, index: number) =>
-    !isAnswered(index) &&
+    !isResolved(index) &&
     (question.required !== false || props.drafts[question.id]?.attachmentsBlocked === true);
   const [questionIndex, setQuestionIndex] = useState(() => {
-    const unanswered = questions.findIndex((_, index) => !isAnswered(index));
+    const unanswered = questions.findIndex(
+      (question) =>
+        !isPendingUserInputQuestionAnswered(question, props.drafts[question.id]) ||
+        !hasExplicitQuestionAnswer(question, props.drafts[question.id]),
+    );
     return unanswered === -1 ? Math.max(questionCount - 1, 0) : unanswered;
   });
   const remaining = questions.filter(needsAnswer).length;
@@ -206,6 +229,27 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
   const [advancingTo, setAdvancingTo] = useState<number | null>(null);
   const activeIndex = Math.min(questionIndex, Math.max(questionCount - 1, 0));
   const activeQuestion = questions[activeIndex];
+  const [lastActiveQuestionId, setLastActiveQuestionId] = useState<string | null>(
+    () => activeQuestion?.id ?? null,
+  );
+  const [leftQuestionIds, setLeftQuestionIds] = useState<ReadonlySet<string>>(() => new Set());
+  if (activeQuestion && lastActiveQuestionId !== activeQuestion.id) {
+    if (lastActiveQuestionId !== null && !leftQuestionIds.has(lastActiveQuestionId)) {
+      const next = new Set(leftQuestionIds);
+      next.add(lastActiveQuestionId);
+      setLeftQuestionIds(next);
+    }
+    setLastActiveQuestionId(activeQuestion.id);
+  }
+  const isAnswered = (index: number) => {
+    const question = questions[index];
+    if (question === undefined) return false;
+    const draft = props.drafts[question.id];
+    return (
+      isPendingUserInputQuestionAnswered(question, draft) &&
+      (leftQuestionIds.has(question.id) || hasExplicitQuestionAnswer(question, draft))
+    );
+  };
   const isLastQuestion = activeIndex >= questionCount - 1;
   const canGoNext =
     !responseDisabled &&
@@ -389,7 +433,7 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
           </ScrollView>
         ) : (
           <Text className="flex-1 font-t3-bold text-xs uppercase tracking-[1px] text-foreground-muted">
-            {activeQuestion?.header ?? gt`User input needed`}
+            {activeQuestion?.header ?? gt`Needs answer`}
           </Text>
         )}
         <Pressable
@@ -555,6 +599,7 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
         <Button
           label={gt`Dismiss without answering`}
           tone="text"
+          fullWidth
           disabled={!current || responseDisabled}
           onPress={() => void send(props.onDismiss)}
         />

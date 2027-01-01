@@ -55,7 +55,18 @@ export function FinckeListBox(props: {
         marginBottom: last ? BOX_GAP : 0,
       }}
     >
-      {props.children}
+      {/* with mixed corner radii the border draws behind the rows, so they clip to its inner edge */}
+      <View
+        className="overflow-hidden"
+        style={{
+          borderTopLeftRadius: first ? BOX_RADIUS - 1 : 0,
+          borderTopRightRadius: first ? BOX_RADIUS - 1 : 0,
+          borderBottomLeftRadius: last ? BOX_RADIUS - 1 : 0,
+          borderBottomRightRadius: last ? BOX_RADIUS - 1 : 0,
+        }}
+      >
+        {props.children}
+      </View>
     </View>
   );
 }
@@ -63,6 +74,8 @@ export function FinckeListBox(props: {
 export function FinckeSectionHeader(props: {
   readonly label: string;
   readonly count?: number | string | undefined;
+  /** Says what part of the count means, just before it. */
+  readonly note?: string | undefined;
   readonly disclosure?:
     | {
         readonly expanded: boolean;
@@ -73,12 +86,15 @@ export function FinckeSectionHeader(props: {
       }
     | undefined;
 }) {
-  const { label, count, disclosure } = props;
+  const { label, count, note, disclosure } = props;
   const content = (
     <>
       <Text className="min-w-0 flex-1 text-xs font-t3-bold text-drawer-foreground-muted">
         {label}
       </Text>
+      {note === undefined ? null : (
+        <Text className="text-xs tabular-nums text-drawer-foreground-muted">{note}</Text>
+      )}
       {count === undefined ? null : (
         <View className="min-w-5 items-center rounded-full bg-frame-border px-1.5">
           <Text className="text-2xs font-t3-medium tabular-nums text-drawer-foreground">
@@ -116,7 +132,7 @@ export function FinckeSectionHeader(props: {
   ) : (
     <View
       accessible
-      accessibilityLabel={count === undefined ? label : `${label}, ${count}`}
+      accessibilityLabel={[label, count, note].filter((part) => part !== undefined).join(", ")}
       accessibilityRole="header"
       className={className}
     >

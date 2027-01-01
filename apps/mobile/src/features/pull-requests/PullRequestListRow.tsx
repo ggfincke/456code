@@ -95,7 +95,7 @@ function pullRequestRowStatus(
     icon: checks?.icon ?? lifecycle.icon,
     tint: checks?.tint ?? lifecycle.tint,
     text: null,
-    covers: group.cause === "checks-running" ? "checks" : null,
+    covers: group.cause === "checks-running" || group.cause === "checks-waiting" ? "checks" : null,
   };
 }
 

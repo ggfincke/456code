@@ -309,7 +309,7 @@ export function AppBar(props: AppBarProps) {
       visibleMenus.length ||
       props.trailing ||
       props.confirm ||
-      closeInspector ? (
+      (closeInspector && !props.onClose) ? (
         <Toolbar placement="right">
           {actions.map(({ loading, ...action }) =>
             loading ? (
@@ -354,7 +354,7 @@ export function AppBar(props: AppBarProps) {
               onPress={props.confirm.onPress}
             />
           ) : null}
-          {closeInspector ? (
+          {closeInspector && !props.onClose ? (
             <ScreenHeaderButton
               accessibilityLabel={gt`Close inspector`}
               icon="xmark"

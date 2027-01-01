@@ -51,6 +51,7 @@ export type ThreadGitMenuProps = {
   readonly currentBranch: string | null;
   readonly hasThread?: boolean;
   readonly draftCwd?: string | null;
+  readonly gitActionsBlockedReason?: string | null;
   /** The project tracks repositories besides its folder, which then need not be one itself. */
   readonly tracksRepositories?: boolean;
   readonly gitStatus: VcsStatusResult | null;
@@ -110,6 +111,7 @@ function useThreadGitControlModel(props: ThreadGitMenuProps) {
   const draftCwd = props.draftCwd ?? gitStatus?.workingTree.rootPath;
   const draftFiles = useEnvironmentQuery(
     props.hasThread === false &&
+      !props.gitActionsBlockedReason &&
       canWriteSourceControl &&
       resolvedEnvironmentId &&
       draftCwd &&
@@ -122,6 +124,14 @@ function useThreadGitControlModel(props: ThreadGitMenuProps) {
   );
 
   const quickAction = (() => {
+    if (props.gitActionsBlockedReason) {
+      return {
+        label: gt`Git unavailable`,
+        disabled: true,
+        kind: "show_hint" as const,
+        hint: props.gitActionsBlockedReason,
+      };
+    }
     if (!isRepo) {
       return {
         label: gt`Git unavailable`,
@@ -226,7 +236,7 @@ function useThreadGitControlModel(props: ThreadGitMenuProps) {
   };
 
   const runActionWithPrompt = async (input: GitActionRequestInput) => {
-    if (!canWriteSourceControl) return;
+    if (!canWriteSourceControl || props.gitActionsBlockedReason) return;
     if (props.hasThread === false) {
       const branch = gitStatus?.refName;
       if (!branch || (isDefaultRef && input.action !== "commit")) {
@@ -397,9 +407,8 @@ export function useThreadGitMenuDefinition(props: ThreadGitMenuProps): AppBarMen
     icon: "point.topleft.down.curvedto.point.bottomright.up",
     separateBackground: false,
     items: [
-      ...(repositoriesOnly
-        ? // A worktree thread of such a folder still has a branch: its repositories are on it.
-          props.currentBranch === null
+      ...(props.gitActionsBlockedReason
+        ? props.currentBranch === null
           ? []
           : [
               {
@@ -407,20 +416,34 @@ export function useThreadGitMenuDefinition(props: ThreadGitMenuProps): AppBarMen
                 title: compactBranchLabel(props.currentBranch),
                 icon: "point.topleft.down.curvedto.point.bottomright.up",
                 disabled: true,
-                subtitle: gt`Repository worktrees`,
+                subtitle: gt`New worktree`,
                 onPress: () => {},
               },
             ]
-        : [
-            {
-              id: "git-status",
-              title: compactBranchLabel(model.currentBranchLabel),
-              icon: "point.topleft.down.curvedto.point.bottomright.up",
-              disabled: true,
-              subtitle: compactMenuStatus(props.gitStatus, messages),
-              onPress: () => {},
-            },
-          ]),
+        : repositoriesOnly
+          ? // A worktree thread of such a folder still has a branch: its repositories are on it.
+            props.currentBranch === null
+            ? []
+            : [
+                {
+                  id: "git-status",
+                  title: compactBranchLabel(props.currentBranch),
+                  icon: "point.topleft.down.curvedto.point.bottomright.up",
+                  disabled: true,
+                  subtitle: gt`Repository worktrees`,
+                  onPress: () => {},
+                },
+              ]
+          : [
+              {
+                id: "git-status",
+                title: compactBranchLabel(model.currentBranchLabel),
+                icon: "point.topleft.down.curvedto.point.bottomright.up",
+                disabled: true,
+                subtitle: compactMenuStatus(props.gitStatus, messages),
+                onPress: () => {},
+              },
+            ]),
       ...(linkedPrItems.length > 0
         ? [
             {

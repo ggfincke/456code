@@ -133,7 +133,7 @@ export function WorkspaceConnectionTitle(props: {
         disabled={props.onPress === undefined}
         hitSlop={8}
         onPress={status.syncing ? undefined : props.onPress}
-        className="flex-row items-center gap-2"
+        className="flex-row items-center gap-2 rounded-full border border-border bg-card px-3 py-1"
         style={[
           { flexShrink: 1, marginLeft: props.statusOffset ?? 0 },
           Platform.OS === "android" && { gap: 7 },
