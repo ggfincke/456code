@@ -38,7 +38,6 @@ import {
 } from "@456code/client-runtime/state/thread-settled";
 import {
   asLaunchingThread,
-  createInboxReturnTracker,
   inboxActiveOrder,
   isThreadWorking,
 } from "@456code/client-runtime/state/thread-inbox";
@@ -221,8 +220,6 @@ import {
   resolveSidebarSweepKeys,
   resolveSidebarDropTarget,
   resolveSidebarDropVerb,
-  resolveSidebarNeedsYouTier,
-  resolveThreadLastVisitedAt,
   resolveSidebarReorderableThreadKeys,
   shouldCreateNewThreadInCurrentProject,
   resolveScopedNewThreadProjectRef,
@@ -230,12 +227,10 @@ import {
   sidebarListItemId,
   sidebarThreadKeyAtY,
   sortInboxThreadsByReturn,
-  splitSidebarNeedsYouThreads,
   useSnoozeWakeClock,
   threadShortcutContext,
   useThreadJumpHintsVisible,
   type SidebarListItem,
-  type SidebarNeedsYouTier,
   type SidebarSection,
 } from "./Sidebar.logic";
 import {
@@ -297,6 +292,18 @@ import {
 } from "./sidebar/SidebarSearchResults";
 import { type SidebarProviderEntry, type SidebarSweepAction } from "./sidebar/SidebarThreadRow";
 import { SortableThreadRow } from "../fincke/ActivityThreadRow";
+import { ScheduledSidebar } from "../fincke/ScheduledSidebar";
+import {
+  inboxReturns,
+  liftActivityThreads,
+  type NeedsYouHold,
+  nextNeedsYouHold,
+  nextRenameHold,
+  type RenameHold,
+  resolvePinnedPlace,
+  restoreLiftedPins,
+  useNeedsYouHold,
+} from "../fincke/useSidebarAttention";
 import { threadRuntimeCanArchive } from "@456code/client-runtime/state/models";
 import { SidebarViewToggle } from "../fincke/SidebarViewToggle";
 import { SidebarDraftBlock } from "../fincke/ActivityDraftBlock";
@@ -424,7 +431,6 @@ const SETTLED_SHELF_EXPANDED_KEY = "t3code:sidebar:settled-expanded";
 const SNOOZED_SHELF_EXPANDED_KEY = "t3code:sidebar:snoozed-expanded";
 const WORKING_SHELF_EXPANDED_KEY = "t3code:sidebar:working-expanded";
 
-const inboxReturns = createInboxReturnTracker();
 const sortSettled = createMemoizedSettledThreadSorter<EnvironmentThreadShell>();
 
 type SidebarOptimisticDrop = {
@@ -450,20 +456,14 @@ interface SidebarThreadPartitionInput {
   readonly optimisticDrop: SidebarOptimisticDrop | null;
   readonly workingShelfEnabled: boolean;
   readonly localLastVisitedAtByKey: Readonly<Record<string, string>>;
-  readonly needsYouHold: SidebarNeedsYouHold | null;
+  readonly needsYouHold: NeedsYouHold | null;
+  readonly renameHold: RenameHold | null;
   /** Boring mode: folders list active threads by the user's latest message. */
   readonly sortActiveBySend: boolean;
   // Snooze wakes and the Working shelf's exit grace depend on the clock, so the
   // precise snooze-wake tick and the inbox tracker's expiry version are inputs:
   // a new key repartitions without waking the root on every wall-clock minute.
   readonly clockKey: string;
-}
-
-// The open thread keeps the Needs you tier it was opened with until the route moves on,
-// since opening it records the visit that would otherwise drop it into Active.
-interface SidebarNeedsYouHold {
-  readonly routeKey: string | null;
-  readonly tier: SidebarNeedsYouTier | null;
 }
 
 const EMPTY_ORDER_KEYS: ReadonlyMap<string, string | null> = new Map();
@@ -552,6 +552,7 @@ function useSidebarThreads(input: {
   readonly threads: readonly EnvironmentThreadShell[];
   readonly delegatedUnderParent: ReadonlySet<string>;
   readonly routeRowThreadKey: string | null;
+  readonly renamingThreadKey: string | null;
   readonly departingThreadKey: string | null;
   // Set in boring mode: the project groups to fold active threads into, in order.
   readonly folderGroups: readonly SidebarProjectSnapshot[] | null;
@@ -567,6 +568,7 @@ function useSidebarThreads(input: {
     threads,
     delegatedUnderParent,
     routeRowThreadKey,
+    renamingThreadKey,
     departingThreadKey,
     folderGroups,
     keepEmptyFolders: keepEmpty,
@@ -576,7 +578,8 @@ function useSidebarThreads(input: {
   const workingShelfEnabled =
     useClientSettings((s) => s.sidebarWorkingShelfEnabled) && folderGroups === null;
   const localLastVisitedAtByKey = useUiStateStore((state) => state.threadLastVisitedAtById);
-  const [needsYouHold, setNeedsYouHold] = useState<SidebarNeedsYouHold | null>(null);
+  const [needsYouHold, setNeedsYouHold] = useNeedsYouHold();
+  const [renameHold, setRenameHold] = useState<RenameHold | null>(null);
   const inboxReturnsVersion = useSyncExternalStore(
     inboxReturns.subscribe,
     inboxReturns.getSnapshot,
@@ -624,20 +627,20 @@ function useSidebarThreads(input: {
     workingShelfEnabled,
     localLastVisitedAtByKey,
     needsYouHold,
+    renameHold,
     sortActiveBySend: folderGroups !== null,
     clockKey: `${snoozeWakeClock}:${inboxReturnsVersion}`,
   });
-  const routeNeedsYouTier =
-    routeRowThreadKey === null
-      ? null
-      : (partition.needsYouTierByKey.get(routeRowThreadKey) ?? null);
-  if (
-    needsYouHold === null ||
-    needsYouHold.routeKey !== routeRowThreadKey ||
-    (needsYouHold.tier !== null && needsYouHold.tier !== routeNeedsYouTier)
-  ) {
-    setNeedsYouHold({ routeKey: routeRowThreadKey, tier: routeNeedsYouTier });
-  }
+  const { needsYouTierByKey } = partition;
+  const nextRoute = nextNeedsYouHold(needsYouHold, routeRowThreadKey, needsYouTierByKey);
+  if (nextRoute !== needsYouHold) setNeedsYouHold(nextRoute);
+  const nextRename = nextRenameHold(
+    renameHold,
+    renamingThreadKey,
+    needsYouTierByKey,
+    partition.workingThreads.some((thread) => threadShellKey(thread) === renamingThreadKey),
+  );
+  if (nextRename !== renameHold) setRenameHold(nextRename);
 
   const {
     pinnedThreads,
@@ -773,7 +776,6 @@ function useSidebarThreads(input: {
     settledThreadKeys: new Set(settledThreads.map(threadShellKey)),
     snoozedThreadKeys: new Set(snoozedThreads.map(threadShellKey)),
     sectionByThreadKey,
-    pinnedKeys: pinnedThreads.map(threadShellKey),
     activeKeys: activeThreads.map(threadShellKey),
   };
 }
@@ -787,6 +789,7 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
     workingShelfEnabled,
     localLastVisitedAtByKey,
     needsYouHold,
+    renameHold,
     delegatedUnderParent,
     sortActiveBySend,
   } = input;
@@ -800,7 +803,10 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
     delegatedUnderParent,
     workingShelfEnabled,
     sortActiveBySend,
-    isWorking: inboxObservation.isWorking,
+    isWorking: (thread) =>
+      renameHold?.key === threadShellKey(thread)
+        ? renameHold.working
+        : inboxObservation.isWorking(thread),
     inboxReturnAt: inboxObservation.returnedAt,
     sortSettled,
     overrideThread:
@@ -853,46 +859,38 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
     serverConfigs,
     connectedEnvironmentIds: input.connectedEnvironmentIds,
   });
-  const needsYouTierByKey = new Map<string, SidebarNeedsYouTier>();
+  const orderedPins =
+    optimisticDrop?.section !== "pinned" || optimisticDrop.order === null
+      ? partition.pinnedThreads
+      : orderItemsByPreferredIds({
+          items: partition.pinnedThreads,
+          preferredIds: optimisticDrop.order,
+          getId: threadShellKey,
+        });
   // fincke: active threads always sort by return, where a manual move holds until the thread
-  // returns; Needs you then lifts the threads waiting on the user out of active
-  const { needsYou, rest: sortedActive } = splitSidebarNeedsYouThreads(
-    sortActiveBySend || workingShelfEnabled
-      ? partition.activeThreads
-      : adjacentGroupMembers(
-          sortInboxThreadsByReturn(
-            partition.activeThreads,
-            inboxObservation.returnedAt,
-            partition.visibleThreads,
+  // returns; Needs you then lifts the threads waiting on the user out of active & pinned
+  const { activeThreads: sortedActive, ...lifted } = liftActivityThreads({
+    pinnedThreads: orderedPins,
+    activeThreads:
+      sortActiveBySend || workingShelfEnabled
+        ? partition.activeThreads
+        : adjacentGroupMembers(
+            sortInboxThreadsByReturn(
+              partition.activeThreads,
+              inboxObservation.returnedAt,
+              partition.visibleThreads,
+            ),
+            true,
           ),
-          true,
-        ),
-    (thread) => {
-      const threadKey = threadShellKey(thread);
-      const lastVisitedAt = resolveThreadLastVisitedAt(
-        thread.lastVisitedAt,
-        localLastVisitedAtByKey[threadKey],
-      );
-      const tier =
-        resolveSidebarNeedsYouTier(
-          { ...thread, lastVisitedAt },
-          threadWokeAt(thread, { now: preciseNow }),
-        ) ?? (needsYouHold?.routeKey === threadKey ? needsYouHold.tier : null);
-      if (tier !== null) needsYouTierByKey.set(threadKey, tier);
-      return tier;
-    },
-  );
+    now: preciseNow,
+    localLastVisitedAtByKey,
+    needsYouHold,
+    renameHold,
+  });
   return {
-    pinnedThreads:
-      optimisticDrop?.section !== "pinned" || optimisticDrop.order === null
-        ? partition.pinnedThreads
-        : orderItemsByPreferredIds({
-            items: partition.pinnedThreads,
-            preferredIds: optimisticDrop.order,
-            getId: threadShellKey,
-          }),
-    needsYouThreads: needsYou,
-    needsYouTierByKey,
+    ...lifted,
+    // drops & holds need every pin's place, so this keeps the lifted ones
+    pinnedKeys: orderedPins.map(threadShellKey),
     draggableThreadKeys,
     activeThreads:
       optimisticDrop?.section !== "active" || optimisticDrop.order === null
@@ -1297,6 +1295,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const isSearchingThreads = threadSearchQuery.trim().length > 0;
   const showRecentSearches = searchFocused && !isSearchingThreads && recentSearches.length > 0;
   const showThreadList = !isSearchingThreads && !showRecentSearches;
+  const searchOpen = searchFocused || threadSearchQuery !== "";
   const allThreads = useQuietThreadShells(isSearchingThreads);
   const threads =
     excludedEnvironmentIds.size === 0
@@ -1589,6 +1588,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     snoozedThreadKeys,
     sectionByThreadKey,
     pinnedKeys,
+    liftedPinKeys,
     activeKeys,
   } = useSidebarThreads({
     projectScopeKey,
@@ -1599,6 +1599,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     threads: listedThreads,
     delegatedUnderParent,
     routeRowThreadKey,
+    renamingThreadKey,
     departingThreadKey,
     folderGroups: boringSidebarEnabled
       ? scopedProjectGroups.length === 0
@@ -1852,9 +1853,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     setThreadSearchQuery(query);
     searchHighlight.setState({ key: null, isKeyboard: false, scrollIntoView: true });
   };
-  const clearThreadSearch = () => {
+  const closeThreadSearch = () => {
     useSearchQueryHistoryStore.getState().remember(threadSearchQuery);
     changeThreadSearch("");
+    setSearchFocused(false);
+    threadSearchInputRef.current?.blur();
   };
   const selectThreadSearchResult = useStableCallback((thread: EnvironmentThreadShell) => {
     useSearchQueryHistoryStore.getState().remember(threadSearchQuery);
@@ -1869,11 +1872,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   });
   const handleThreadSearchKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
     if (event.nativeEvent.isComposing || event.keyCode === 229) return;
-    if (event.key === "Escape" && !showThreadList) {
+    if (event.key === "Escape" && searchOpen) {
       event.preventDefault();
       event.stopPropagation();
-      if (isSearchingThreads) clearThreadSearch();
-      else event.currentTarget.blur();
+      closeThreadSearch();
       return;
     }
     const count = searchResultKeys.length;
@@ -2762,16 +2764,41 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const dragActivationY = dragState?.activationY;
   // What dropping the dragged row on `overId` does. Null when the drop changes nothing.
   const planDrop = (activeKey: string, overId: string) => {
-    const target = resolveSidebarDropTarget(sidebarListItems, activeKey, overId);
-    if (target === null) return null;
+    const shown = resolveSidebarDropTarget(sidebarListItems, activeKey, overId);
+    if (shown === null) return null;
     const outline = groupOutlines.get(activeKey);
+    const moved = new Set(outline ? outline.members.map(threadShellKey) : [activeKey]);
+    const placeOf = (key: string | null) =>
+      resolvePinnedPlace(key, pinnedKeys, moved, (pin) => threadByKey.get(pin)?.group?.id);
+    // inside a group, the rows next to the drop bound it themselves
+    const joins = outline === undefined && shown.group !== null;
+    const target = {
+      ...shown,
+      pinnedOrder: restoreLiftedPins(shown.pinnedOrder, pinnedKeys, liftedPinKeys, moved),
+      ...(shown.section === "pinned" && shown.bounds && liftedPinKeys.size > 0
+        ? {
+            bounds: {
+              before: shown.above?.length ? shown.bounds.before : placeOf(shown.bounds.before),
+              after: joins ? shown.bounds.after : placeOf(shown.bounds.after),
+            },
+          }
+        : {}),
+    };
     if (outline) {
       const pinned = target.section === "pinned";
       const order = pinned ? target.pinnedOrder : target.activeOrder;
       const current = pinned ? pinnedKeys : activeKeys;
       if (order.every((key, index) => key === current[index])) return null;
       // Unpinned members of a pinned group follow its pinned members and hold no place of their own.
-      const members = outline.members.filter((member) => !pinned || member.pinnedAt != null);
+      // One lifted into Needs you still does, so it moves along and can't pull the group back.
+      const members = pinned
+        ? pinnedKeys.flatMap((key) => {
+            const member = threadByKey.get(key);
+            return member?.group?.id === outline.group.id && member.pinnedAt != null
+              ? [member]
+              : [];
+          })
+        : outline.members;
       const assignments = planSidebarGroupMove({
         members: members.map(threadShellKey),
         target,
@@ -3890,7 +3917,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               isSearching={isSearchingThreads}
               searchResultKeys={searchResultKeys}
               searchHighlight={searchHighlight}
-              onClearSearch={clearThreadSearch}
+              searchOpen={searchOpen}
+              onCloseSearch={(fromKeyboard) => {
+                closeThreadSearch();
+                // Closing unmounts the button; a keyboard press keeps focus in the header.
+                if (fromKeyboard) projectScopeTriggerRef.current?.focus();
+              }}
             />
             {scopedProjectGroups.length > 0 && !showEmptyState ? (
               <div className="mt-1 flex px-2">
@@ -4563,6 +4595,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           ) : null}
         </SidebarGroup>
       </SidebarContent>
+      <ScheduledSidebar />
       <SidebarChromeFooter isElectron={isElectron} />
     </div>
   );

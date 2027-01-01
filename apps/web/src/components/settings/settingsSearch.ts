@@ -524,13 +524,13 @@ const SETTINGS_SEARCH_ITEMS = [
     id: "working-shelf",
     title: msg("Working section"),
     to: "/settings/general",
-    searchTerms: [msg("hide fold running monitoring threads inbox sidebar shelf")],
+    searchTerms: [msg("group running monitoring threads projects activity sidebar shelf")],
   },
   {
     id: "boring-sidebar",
     title: msg("Boring sidebar (group by project)"),
     to: "/settings/labs",
-    searchTerms: [msg("beta folders project tree classic sidebar")],
+    searchTerms: [msg("beta activity folders project sidebar")],
   },
   {
     id: "thread-groups",
@@ -539,7 +539,7 @@ const SETTINGS_SEARCH_ITEMS = [
     scope: "environment-defaults",
     searchTerms: [
       msg(
-        "beta group related threads sidebar machines add to group move to group organize by topic projects forks subagents",
+        "beta group related threads activity sidebar machines add to group move to group organize by topic projects forks subagents",
       ),
     ],
   },
@@ -547,7 +547,7 @@ const SETTINGS_SEARCH_ITEMS = [
     id: "thread-group-tint",
     title: msg("Group color background"),
     to: "/settings/labs",
-    searchTerms: [msg("beta thread group tint colour background highlight sidebar")],
+    searchTerms: [msg("beta activity thread group tint colour background highlight sidebar")],
   },
   {
     id: "boring-sidebar-multiline",
@@ -555,7 +555,9 @@ const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/labs",
     // Shown inside the boring sidebar row only while it is on, so search lands on the parent.
     targetId: "boring-sidebar",
-    searchTerms: [msg("beta boring sidebar folder rows multiline branch pull request details")],
+    searchTerms: [
+      msg("beta activity boring sidebar folder rows multiline environment pull request details"),
+    ],
   },
   {
     id: "broadcast-mode",
@@ -900,7 +902,10 @@ const SETTINGS_SEARCH_ITEMS = [
     id: "archive-confirmation",
     title: msg("Archive confirmation"),
     to: "/settings/general",
-    searchTerms: [msg("Confirmations"), msg("ask before thread second click inline action")],
+    searchTerms: [
+      msg("Confirmations"),
+      msg("ask before thread second click inline action projects sidebar"),
+    ],
   },
   {
     id: "delete-confirmation",
@@ -1014,9 +1019,9 @@ const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "legacy-sidebar",
-    title: msg("Group sidebar by project"),
+    title: msg("Projects view"),
     to: "/settings/labs",
-    searchTerms: [msg("sidebar projects view thread tree activity flat list")],
+    searchTerms: [msg("group sidebar by project folders thread tree activity view")],
   },
   {
     id: "keybindings",

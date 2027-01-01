@@ -53,7 +53,7 @@ export function hasUnseenCompletion(thread: ThreadUnseenCompletionInput): boolea
 }
 
 /** Input with no question to answer: the agent waits on work only the user can finish. */
-export function waitsOnlyOnUserAction(
+function waitsOnlyOnUserAction(
   thread: Pick<
     ThreadListStatusInput,
     "pendingSubagentRequest" | "source" | "pendingBackgroundTasks"

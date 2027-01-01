@@ -576,7 +576,14 @@ export function startThreadNotifications(
   };
 
   const syncProjectScope = () => {
-    const settings = selectProjectGroupingSettings(getClientSettings());
+    const clientSettings = getClientSettings();
+    // The Projects view doesn't show Activity's saved filter, so it must not silence anything there.
+    if (clientSettings.legacySidebarEnabled) {
+      scopedProjectKeys = null;
+      closeHiddenPending();
+      return;
+    }
+    const settings = selectProjectGroupingSettings(clientSettings);
     const groups = buildSidebarProjectSnapshots(
       {
         projects: registry.get(environmentProjects.projectsAtom),

@@ -95,10 +95,20 @@ If a turn fails because its workspace folder is missing, 456code pauses sending 
 
 On web and desktop, the sidebar has two views. **Projects** nests each project's
 recent threads under it and leaves archived threads out. **Activity** shows threads from every
-project in one list, grouped by state, with archived threads in the **Archived** shelf. Switch with the two buttons next to the app name, press
-`mod+alt+u`, or run **Toggle sidebar view** from the command palette. To give
+project in one list, grouped by state, with archived threads in the **Archived** shelf. Switch with the
+bell in the search row, press `mod+alt+u`, or run **Toggle sidebar view** from the command palette. To give
 projects without their own icon a colored folder, turn on **Settings → Appearance →
 Color project folders**.
+
+In **Projects**, a thread moves up to **Needs you** when it waits on you or has something you haven't
+seen, and to **Working** while it runs. It goes back to its project afterwards. The numbers beside a
+project are the lines changed but not committed in its folder; a thread with its own worktree doesn't
+count toward them. **Activity**'s project and environment filters apply only while that view is open.
+
+To leave search in **Activity**, press `Esc` or click the **X** in the search field.
+
+**Scheduled**, at the bottom of both views, lists your scheduled tasks. It appears once you have
+one and starts folded, showing the next run.
 
 On iPad and the iPhone Duo's sidebar column, the same two views switch with the two
 buttons above the filters, and tapping a project folds its threads away. On the Duo, the
@@ -113,7 +123,7 @@ Choose **Snooze → Indefinitely** to keep a thread snoozed until you wake it or
 Pin a thread from its menu to keep it above your active work. Active threads are ordered by
 last activity: the most recent message, run start, or run finish puts a thread at the top.
 
-On web and desktop, drag a thread in **Active** to change its position. When a thread returns from **Working**, it goes to the top of **Active**. The other threads keep their order.
+On web and desktop, drag a thread in **Active** to change its position. In **Activity**, a thread that returns from **Working** goes to the top of **Active**. The other threads keep their order.
 
 On web and desktop, unpinning, archiving, and snoozing a thread each show
 a notification with **Undo** for five seconds. Undo restores the thread's previous
@@ -121,7 +131,7 @@ state, including its pinned position. Discarding an unsent draft from the sideba
 back its text and attachments. `mod+z` triggers the most recent Undo, even from the composer; see
 [Keybindings](./keybindings.md#commands-with-special-behavior).
 
-Enable **Settings → Labs → Boring sidebar (group by project)** on web, desktop, or iPhone (per device) to group active threads into collapsible project folders. Pinned threads stay above; Snoozed and Archived stay below. In this mode, the Working section and active thread reordering are disabled (dragging a thread onto the composer on web/desktop still works). On web and desktop, drop a thread on another project's folder to open **Move to project…** with that project chosen.
+Enable **Settings → Labs → Boring sidebar (group by project)** on web, desktop, or iPhone (per device) to group active threads into collapsible project folders in **Activity**. Pinned threads stay above; Snoozed and Archived stay below. In this mode, the Working section and active thread reordering are disabled (dragging a thread onto the composer on web/desktop still works). On web and desktop, drop a thread on another project's folder to open **Move to project…** with that project chosen.
 
 On web and desktop, you can also drag files from your computer onto any thread row:
 the thread opens and the files are attached in its composer, ready for
@@ -185,20 +195,22 @@ open.
 
 ### Fold working threads (beta)
 
-Threads that are working or waiting on work they will resume from move into a collapsed
-**Working** section below pinned threads and above the active list.
+Threads that are working or waiting on work they will resume from move into a **Working** section.
+In **Projects** it sits above the project folders. In **Activity** it starts folded, below pinned
+threads and above the active list.
 That includes subagents, watched pull requests with checks still running, Claude monitors and
 `sleep` timers, and background commands or other monitors the agent says it is waiting on. A dev server or other process an agent leaves running does not keep a thread
-there. A thread returns to the top of the active list when it finishes, fails, or needs an approval or
-answer. The Working section lists the thread you last sent work to first. Pinned threads stay in
-the pinned section, and threads in a [group](#thread-groups-beta) stay with their group.
+there. A thread leaves when it finishes, fails, or needs an approval or answer. The Working section
+lists the thread you last sent work to first. In **Activity**, pinned threads stay in the pinned
+section unless they need an approval or answer, and threads in a [group](#thread-groups-beta) stay
+with their group.
 
 This is on by default. Turn it off with **Settings → App → Working section** on web and desktop,
 or **Settings → General → Working section** on iOS. Each device keeps its own
 choice.
 
-While this is on, a thread that leaves the Working section counts as new activity, so it
-returns to the top of the active list.
+While this is on, a thread that leaves the Working section counts as new activity, so in
+**Activity** it returns to the top of the active list.
 
 ### Thread groups (beta)
 

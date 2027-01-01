@@ -38,7 +38,8 @@ export interface SidebarThreadHeaderProps {
   isSearching: boolean;
   searchResultKeys: ReadonlyArray<string>;
   searchHighlight: SearchHighlight;
-  onClearSearch: () => void;
+  searchOpen: boolean;
+  onCloseSearch: (fromKeyboard: boolean) => void;
 }
 
 export function SidebarThreadHeader({
@@ -59,7 +60,8 @@ export function SidebarThreadHeader({
   isSearching,
   searchResultKeys,
   searchHighlight,
-  onClearSearch,
+  searchOpen,
+  onCloseSearch,
 }: SidebarThreadHeaderProps) {
   const gt = useGT();
   const newThreadLabel = newThreadShortcutLabel
@@ -68,8 +70,14 @@ export function SidebarThreadHeader({
 
   return (
     <div className="isolate flex items-center gap-1">
-      <div className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-sm font-medium text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-within:bg-sidebar-row-hover focus-within:text-sidebar-foreground focus-within:ring-1 focus-within:ring-inset focus-within:ring-ring/70">
-        <SearchIcon className="size-4 shrink-0 text-(--sidebar-icon-color)" />
+      <div className="@container/search flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-sm font-medium text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-within:bg-sidebar-row-hover focus-within:text-sidebar-foreground focus-within:ring-1 focus-within:ring-inset focus-within:ring-ring/70">
+        <SearchIcon
+          className={cn(
+            "size-4 shrink-0 text-(--sidebar-icon-color)",
+            // At the narrowest sidebar the X would otherwise leave the field no width.
+            searchOpen && "@max-[5rem]/search:hidden",
+          )}
+        />
         <SidebarSearchInput
           inputRef={searchInputRef}
           query={searchQuery}
@@ -80,16 +88,21 @@ export function SidebarThreadHeader({
           resultKeys={searchResultKeys}
           highlight={searchHighlight}
         />
-        {isSearching ? (
+        {searchOpen ? (
           <Button
             type="button"
             size="icon-micro"
             variant="ghost-muted"
             className="shrink-0"
-            aria-label={gt`Clear thread search`}
-            onClick={() => {
-              onClearSearch();
-              searchInputRef.current?.focus();
+            aria-label={gt`Close search`}
+            // Pressing must not blur the field first: with no text that unmounts this button.
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={(event) => onCloseSearch(event.detail === 0)}
+            onKeyDown={(event) => {
+              if (event.key !== "Escape") return;
+              event.preventDefault();
+              event.stopPropagation();
+              onCloseSearch(true);
             }}
           >
             <XIcon className="size-3" />

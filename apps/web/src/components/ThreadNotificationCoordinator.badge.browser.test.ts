@@ -13,6 +13,7 @@ const state = vi.hoisted(() => ({
   mode: "notifications",
   inApp: false,
   onlyWhenNeeded: false,
+  projectsView: true,
   toast: vi.fn(),
   closeToast: vi.fn(),
   shells: null as unknown as { set: (id: string, value: unknown) => void },
@@ -91,6 +92,7 @@ vi.mock(import("../hooks/useSettings"), async (original) => ({
     notificationMode: state.mode,
     inAppNotificationsEnabled: state.inApp,
     notificationsOnlyWhenNeeded: state.onlyWhenNeeded,
+    legacySidebarEnabled: state.projectsView,
     sidebarProjectGroupingMode: "repository",
     sidebarProjectGroupingOverrides: {},
   })) as never,
@@ -232,6 +234,7 @@ function setup() {
   state.mode = "notifications";
   state.inApp = false;
   state.onlyWhenNeeded = false;
+  state.projectsView = true;
   state.settingsListeners.clear();
   useUiStateStore.setState({ sidebarProjectScopeKeys: [] });
   stack.defer(() => useUiStateStore.setState({ sidebarProjectScopeKeys: [] }));
@@ -557,6 +560,7 @@ it("gives each Windows notification for a thread its own tag and closes the prev
 
 it("follows this tab's project filter without replaying suppressed alerts", async () => {
   await using app = setup();
+  state.projectsView = false;
   app.start();
   const completed = (turnId: string, completedAt: string) =>
     shell({ latestTurn: { turnId, state: "completed", completedAt } });
@@ -585,6 +589,7 @@ it("follows this tab's project filter without replaying suppressed alerts", asyn
 
 it("notifies like the sidebar when the filtered project has not loaded", async () => {
   await using app = setup();
+  state.projectsView = false;
   useUiStateStore.setState({ sidebarProjectScopeKeys: ["offline:/repo/elsewhere"] });
   app.start();
   state.shells.set(

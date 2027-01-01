@@ -708,14 +708,15 @@ export function LegacyFeaturesSection() {
       />
       <SettingsRow
         {...setting("legacy-sidebar")}
-        description={gt`Nest threads under their projects. Off shows one activity list across projects.`}
+        devicePreference
+        description={gt`Turn off to switch to Activity. Only Activity offers Boring sidebar, two-line folder rows and group colors.`}
         control={
           <Switch
             checked={settings.legacySidebarEnabled}
             onCheckedChange={(checked) =>
               updateSettings({ legacySidebarEnabled: Boolean(checked) })
             }
-            aria-label={gt`Group sidebar by project`}
+            aria-label={gt`Projects view`}
           />
         }
       />
@@ -785,7 +786,7 @@ export function GeneralSettingsPanel() {
         />
         <SettingsRow
           {...setting("project-order")}
-          description={<T>Order of projects in the sidebar project picker and command palette.</T>}
+          description={<T>Order of projects in the sidebar, project picker and command palette.</T>}
           resetAction={
             settings.sidebarProjectSortOrder !==
             DEFAULT_UNIFIED_SETTINGS.sidebarProjectSortOrder ? (
@@ -831,8 +832,8 @@ export function GeneralSettingsPanel() {
           {...setting("working-shelf")}
           description={
             <T>
-              Fold working and monitoring threads into a Working section. They return to the top of
-              the inbox when they need you. The boring sidebar in Labs has no Working section.
+              Group running and monitoring threads in both views. Boring sidebar hides this section
+              in Activity.
             </T>
           }
           resetAction={
@@ -888,9 +889,7 @@ export function GeneralSettingsPanel() {
         />
         <SettingsRow
           {...setting("archive-confirmation")}
-          description={
-            <T>Require a second click on the inline archive action before a thread is archived.</T>
-          }
+          description={<T>Ask for confirmation before archiving a thread in Projects view.</T>}
           resetAction={
             settings.confirmThreadArchive !== DEFAULT_UNIFIED_SETTINGS.confirmThreadArchive ? (
               <SettingResetButton
