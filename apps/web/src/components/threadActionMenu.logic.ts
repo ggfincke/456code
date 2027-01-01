@@ -517,6 +517,18 @@ export function buildSidebarThreadMenuItems(
   return state.canOperate ? items : lockForReadOnly(items, state.canTriage === true);
 }
 
+const SIDEBAR_MISSING_ACTIONS: ReadonlySet<ThreadActionMenuId> = new Set([
+  "find",
+  "new-thread-on-branch",
+  "auto-settle",
+  "project-settings",
+]);
+
+/** The actions a sidebar row's menu does not offer, for the header button beside the sidebar. */
+export const withoutSidebarThreadActions = (
+  items: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>>,
+) => items.filter((item) => SIDEBAR_MISSING_ACTIONS.has(item.id));
+
 export function buildThreadActionMenuItems(
   state: ThreadActionMenuState,
   resolve: MessageResolver = mSource,

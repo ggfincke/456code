@@ -228,7 +228,11 @@ export const ChatHeader = memo(function ChatHeader({
     closeMenu();
     startRename();
   };
-  const openHeaderMenu = (event: ReactMouseEvent, position: { x: number; y: number }) => {
+  const openHeaderMenu = (
+    event: ReactMouseEvent,
+    position: { x: number; y: number },
+    skipSidebarActions = false,
+  ) => {
     if (!isServerThread) {
       const api = readLocalApi();
       if (!api) return;
@@ -243,12 +247,15 @@ export const ChatHeader = memo(function ChatHeader({
         });
       return;
     }
-    openMenu(position, contextMenuSourceOf(event));
+    openMenu(position, contextMenuSourceOf(event), { skipSidebarActions });
   };
-  const openMenuFromButton = (event: ReactMouseEvent<HTMLButtonElement>) => {
+  const openMenuFromButton = (
+    event: ReactMouseEvent<HTMLButtonElement>,
+    skipSidebarActions = false,
+  ) => {
     if (isTrailingDoubleClick(event.detail)) return;
     const rect = event.currentTarget.getBoundingClientRect();
-    openHeaderMenu(event, { x: rect.left, y: rect.bottom + 4 });
+    openHeaderMenu(event, { x: rect.left, y: rect.bottom + 4 }, skipSidebarActions);
   };
   const hasMenu = isServerThread || onOpenProjectSettings !== undefined;
   const handleHeaderContextMenu = (event: ReactMouseEvent) => {
@@ -310,7 +317,7 @@ export const ChatHeader = memo(function ChatHeader({
             type="button"
             aria-label={gt`Thread actions for ${{ title: activeThreadTitle }}`}
             aria-haspopup="menu"
-            onClick={openMenuFromButton}
+            onClick={(event) => openMenuFromButton(event)}
             onDoubleClick={canOperateThread ? handleTitleDoubleClick : undefined}
             className="inline-flex min-w-0 max-w-full cursor-pointer items-center rounded-sm text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           />
@@ -345,7 +352,8 @@ export const ChatHeader = memo(function ChatHeader({
           className="ml-auto"
           aria-label={moreLabel}
           aria-haspopup="menu"
-          onClick={openMenuFromButton}
+          // a pop-out or a phone has no sidebar beside it, so there the button keeps every action
+          onClick={(event) => openMenuFromButton(event, showsTabs)}
         />
       }
       label={moreLabel}
