@@ -281,23 +281,6 @@ const weekday = (day: string) => (DateTime.getPartUtc(DateTime.makeUnsafe(day), 
 const cutoffPercent = (index: number, count: number) => 50 * (0.1 / 50) ** (index / (count - 1));
 
 /**
- * The share of people who had started by each day since January 1. The table stops at the median,
- * so the later half is one straight line up to the day it was taken.
- */
-export function startedCurve(): ReadonlyArray<{ readonly day: number; readonly share: number }> {
-  const days = EVERYONE.started;
-  const byDay = new Map<number, number>();
-  for (const [index, day] of days.entries()) {
-    byDay.set(day, Math.max(byDay.get(day) ?? 0, cutoffPercent(index, days.length) / 100));
-  }
-  return [
-    { day: 0, share: 0 },
-    ...Array.from(byDay, ([day, share]) => ({ day, share })).sort((a, b) => a.day - b.day),
-    { day: daysBetween(`${WRAPPED_YEAR}-01-01`, WRAPPED_UNTIL.slice(0, 10)), share: 1 },
-  ];
-}
-
-/**
  * The top percent a value is in, or null below the median. Usage falls off on a curve, so between
  * two cutoffs it is read on a log scale; dates are read on a straight line.
  */

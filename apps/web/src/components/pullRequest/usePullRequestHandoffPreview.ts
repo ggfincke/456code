@@ -88,10 +88,8 @@ export function usePullRequestHandoffPreview({
     [scopeKey],
   );
 
-  const host = subject && sourceControlClients.parseChangeRequestUrl(subject.url)?.link.host;
-  const agents = usePullRequestAgents(
-    subject && host ? pullRequestAgentsKey({ ...subject, host }) : "",
-  );
+  const link = subject && sourceControlClients.parseChangeRequestUrl(subject.url)?.link;
+  const agents = usePullRequestAgents(link ? pullRequestAgentsKey(link) : "");
   const sameMachine = actingEnvironmentId === environmentId;
   const reading = linked.enabled && linked.threads === null;
   const threads = sameMachine

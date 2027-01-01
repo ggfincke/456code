@@ -38,13 +38,13 @@ export function usePendingRequestResponse(
     const latest = requests?.find((entry) => entry.requestId === request.requestId);
     if (!latest || latest.responseCapability !== request.responseCapability) return;
     locked.current = true;
-    let accepted = false;
     try {
-      accepted = Predicate.isTagged(await respond(), "Success");
-      if (accepted) setSent(true);
-    } finally {
-      locked.current = accepted;
+      locked.current = Predicate.isTagged(await respond(), "Success");
+    } catch (error) {
+      locked.current = false;
+      throw error;
     }
+    if (locked.current) setSent(true);
   };
   return { current, sent, send };
 }

@@ -47,7 +47,6 @@ import { buildPlanImplementationPrompt } from "./proposedPlan.ts";
 
 export { takeFanOutCommand } from "@456code/shared/composerContextReferences";
 export {
-  fanOutModelProblem,
   type FanOutModelProblem,
   type FanOutModelReadiness,
   type FanOutReadinessContext,

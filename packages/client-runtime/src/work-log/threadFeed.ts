@@ -124,7 +124,7 @@ import { mSource, msg, plural, part, type M, type Msg } from "gt-i18n";
 import { runStopReasonLabel } from "../contractLabels.ts";
 import { IDLE_COMPACTION_TITLES, IDLE_COMPACTING_LABELS } from "../userMessage.ts";
 
-export { interruptedRunLabel, turnItemInterruptionCause, type RunInterruptionCause };
+export type { RunInterruptionCause };
 
 export type PendingApproval = ThreadPendingApproval;
 export type PendingUserInput = ThreadPendingUserInput;

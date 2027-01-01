@@ -36,11 +36,12 @@ export function useLinkedPullRequestThreads(
     target === null ? null : pullRequestEnvironment.linkedThreads(target),
   );
   const key = `${environmentId}:${url}`;
-  const [last, setLast] = useState({ key, data: query.data });
-  if (last.key !== key || (query.data !== null && query.data !== last.data)) {
-    setLast({ key, data: query.data });
+  const result = enabled ? query.data : null;
+  const [last, setLast] = useState({ key, data: result });
+  if (last.key !== key || (result !== null && result !== last.data)) {
+    setLast({ key, data: result });
   }
-  const data = query.data ?? (last.key === key ? last.data : null);
+  const data = result ?? (enabled && last.key === key ? last.data : null);
   const loadedThreadRefs = useEnvironmentThreadRefs(environmentId);
   const hiddenKeys = useHiddenThreadKeys();
   const hidingAnywhere = useAnyEnvironmentHiding();
