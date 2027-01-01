@@ -1,3 +1,5 @@
+// apps/mobile/src/features/pull-requests/PullRequestRouteScreen.tsx
+// review a change request and follow links into its activity or files
 import { updatedAgo } from "@456code/client-runtime/relative-time";
 import {
   parsePullRequestAnchor,
@@ -78,6 +80,8 @@ import { usePullRequestConnected } from "./usePullRequestConnected";
 import { usePullRequestLiveChecks } from "./usePullRequestLiveChecks";
 import { pullRequestLabelColor } from "./pullRequestList";
 import { PullRequestReactions } from "./PullRequestReactions";
+import { PullRequestLinkedAgents } from "./PullRequestLinkedAgents";
+import { usePullRequestLinkedThreads } from "./usePullRequestThreads";
 import { composerPullRequests } from "../../state/pull-requests";
 import { useProject } from "../../state/entities";
 import { useEnvironmentQuery } from "../../state/query";
@@ -271,7 +275,13 @@ function PullRequestIdentity(props: {
           className="min-w-0 shrink active:opacity-70"
           hitSlop={8}
         >
-          <Text className="font-mono text-2xs text-foreground-muted">{pr.headBranch}</Text>
+          <Text className="font-mono text-2xs text-foreground-muted">
+            {"headRepositoryNameWithOwner" in pr &&
+            pr.headRepositoryNameWithOwner &&
+            pr.headRepositoryNameWithOwner.toLowerCase() !== props.params.repository.toLowerCase()
+              ? `${pr.headRepositoryNameWithOwner}:${pr.headBranch}`
+              : pr.headBranch}
+          </Text>
         </Pressable>
       </View>
     </View>
@@ -340,6 +350,7 @@ function PullRequestOverview(props: {
   readonly onDescriptionExpandedChange: (expanded: boolean) => void;
 }) {
   const { pr } = props;
+  const links = usePullRequestLinkedThreads(props.params, pr);
   return (
     <View className="gap-5">
       <PullRequestFailedChecksCard pr={pr} params={props.params} />
@@ -351,6 +362,10 @@ function PullRequestOverview(props: {
           <PullRequestBranchRow pr={pr} params={props.params} />
         </Animated.View>
       </PullRequestCardGroup>
+      <PullRequestLinkedAgents
+        environmentId={requestTarget(props.params).environmentId}
+        threads={links.threads}
+      />
       <PullRequestLabels pr={pr} params={props.params} />
       <Animated.View
         layout={PR_POSITION_LAYOUT}
@@ -527,6 +542,10 @@ function usePullRequestToolbarHeight(bottomInset: number) {
 }
 
 export function PullRequestRouteScreen({ route }: StaticScreenProps<PullRequestParams>) {
+  return <PullRequestRoute key={pullRequestReviewKey(route.params)} params={route.params} />;
+}
+
+function PullRequestRoute({ params: routeParams }: { readonly params: PullRequestParams }) {
   const returnToList = useWorkspaceBackNavigation();
   const { layout } = useAdaptiveWorkspaceLayout();
   const navigation = useNavigation();
@@ -535,7 +554,7 @@ export function PullRequestRouteScreen({ route }: StaticScreenProps<PullRequestP
   const insets = useSafeAreaInsets();
   const contentTopInset = useContentTopInset();
   // A link's query lands on this route; only the pull request's own fields go further.
-  const params = useMemo(() => pullRequestParams(route.params), [route.params]);
+  const params = useMemo(() => pullRequestParams(routeParams), [routeParams]);
   usePullRequestEnvironmentFallback(params);
   const connected = usePullRequestConnected(params.environmentId);
   const [chosenSection, setSection] = useState<PullRequestSection>(() => {

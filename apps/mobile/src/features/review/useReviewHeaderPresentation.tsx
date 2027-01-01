@@ -1,3 +1,6 @@
+// apps/mobile/src/features/review/useReviewHeaderPresentation.tsx
+// full review actions for the selected host thread
+import { useGT } from "gt-react-native";
 import { useEnvironmentQuery } from "../../state/query";
 import { useSelectedThreadGitActions } from "../../state/use-selected-thread-git-actions";
 import { useSelectedThreadGitState } from "../../state/use-selected-thread-git-state";
@@ -28,6 +31,7 @@ export function useReviewHeaderPresentation(props: {
   readonly onRefresh: () => Promise<void>;
 }): ReviewHeaderPresentation {
   const { selectedThread, selectedThreadProject } = useThreadSelection();
+  const gt = useGT();
   const gitState = useSelectedThreadGitState();
   const gitActions = useSelectedThreadGitActions();
   const gitStatusQuery = useEnvironmentQuery(
@@ -40,7 +44,7 @@ export function useReviewHeaderPresentation(props: {
   );
   // Selection-based git hooks apply only to reviews of the selected thread.
   const gitMenuAvailable =
-    selectedThread !== null && String(selectedThread.id) === String(props.threadId);
+    selectedThread?.environmentId === props.environmentId && selectedThread.id === props.threadId;
   const gitMenu = useThreadGitMenuDefinition({
     environmentId: props.environmentId,
     threadId: props.threadId,
@@ -55,6 +59,12 @@ export function useReviewHeaderPresentation(props: {
     title: props.title,
     subtitle: props.subtitle,
     menuIcon: "ellipsis",
+    refreshAction: {
+      id: "refresh-review",
+      title: gt`Refresh diff`,
+      icon: "arrow.clockwise",
+      onPress: () => void props.onRefresh(),
+    },
     gitMenu: gitMenuAvailable ? gitMenu : null,
   };
 }

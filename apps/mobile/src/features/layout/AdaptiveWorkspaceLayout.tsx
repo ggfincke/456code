@@ -547,7 +547,12 @@ function AdaptiveWorkspaceLayoutContent(
       tab,
       currentWorkspaceSelections(),
       {
-        columns: workspaceTabColumns(Platform.OS, tab, options?.columns ?? layout.usesSplitView),
+        columns:
+          layout.isOpenDuo &&
+          (tab === "issues" || tab === "pullRequests") &&
+          options?.columns === undefined
+            ? false
+            : workspaceTabColumns(Platform.OS, tab, options?.columns ?? layout.usesSplitView),
         check: workspaceSelectionCheck,
         overlays,
         seedPullRequest: withKnownPullRequestSummary,

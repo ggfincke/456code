@@ -13,6 +13,7 @@ import { useGT, useMessages } from "gt-react-native";
 import { useContentTopInset } from "../../components/ui/useBarInset";
 import { ScreenContent } from "../../components/ui/ScreenContent";
 import { RecentSearchList } from "./RecentSearchList";
+import { useSelectedRowReveal } from "./ios-nav-selected-row-reveal";
 import { useActiveNewTask } from "../../state/active-new-task";
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import type { ThreadMoveDestination } from "../threads/threadOrder";
@@ -1006,6 +1007,19 @@ export function HomeScreen(props: HomeScreenProps) {
   // Duo's bar edge), then jumps. The column reports presented only after that, so check the tab.
   const awaitsColumnInsets =
     sidebarSurface && tabActive && usesNativeWorkspaceColumns && columnMetrics === null;
+  const selectedRow = listItems.find(
+    (item) =>
+      item.type === "list-thread" &&
+      scopedThreadKey(item.item.thread.environmentId, item.item.thread.id) === selectedThreadKey,
+  );
+  const cancelSelectedRowReveal = useSelectedRowReveal({
+    listRef,
+    rowKey: selectedRow?.key ?? null,
+    threadKey: selectedThreadKey,
+    layoutKey: `${windowWidth}:${sidebarSurface}`,
+    ready: hasRowsToLayOut && tabActive && !awaitsColumnInsets && !hasSearchQuery,
+    bottomClearance: listPaddingBottom,
+  });
   const holdsLaunchSplash = hasRowsToLayOut || awaitsColumnInsets;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- holds the native launch splash, which is outside React, until the rows are gone or this list unmounts; a layout effect runs before the splash hides in this commit
   useLayoutEffect(() => {
@@ -1227,7 +1241,10 @@ export function HomeScreen(props: HomeScreenProps) {
                     settleLaunchSplashHomeRows();
                     activateVisibleRows(listItems);
                   }}
-                  onTouchStart={(event) => trackListTouches(event, true)}
+                  onTouchStart={(event) => {
+                    cancelSelectedRowReveal();
+                    trackListTouches(event, true);
+                  }}
                   onTouchEnd={(event) => trackListTouches(event, false)}
                   onTouchCancel={(event) => trackListTouches(event, false)}
                   renderScrollComponent={Platform.OS === "ios" ? renderHomeScrollView : undefined}

@@ -1,3 +1,5 @@
+// apps/mobile/src/features/review/ReviewCommentComposerSheet.tsx
+// edit a local note before adding it to the thread draft
 import {
   type AttachmentAddition,
   beginAttachmentAddition,
@@ -18,6 +20,9 @@ import { KeyboardSheetBody } from "../../components/ui/KeyboardSheetBody";
 import { SheetHeader } from "../../components/ui/SheetHeader";
 import { ComposerAttachmentStrip } from "../../components/ComposerAttachmentStrip";
 import { ControlPill } from "../../components/ui/ControlPill";
+import { Button } from "../../components/ui/Button";
+import { scopedThreadKey } from "../../lib/scopedEntities";
+import { annotationKey, useAnnotations, saveAnnotation } from "./review-annotation-drafts";
 import { cn } from "../../lib/cn";
 import { ComposerAttachmentButton } from "../threads/ComposerAttachmentButton";
 import type { ComposerMediaSource, DraftComposerImageAttachment } from "../../lib/composerImages";
@@ -29,6 +34,7 @@ import { setPendingConnectionError } from "../../state/use-remote-environment-re
 import { appendReviewCommentToDraft } from "../../state/use-thread-composer-state";
 import {
   clearReviewCommentTarget,
+  formatReviewSelectedRangeLabel,
   reviewCommentComposerDraft,
   getReviewUnifiedLineNumber,
   getSelectedReviewCommentLines,
@@ -50,23 +56,53 @@ type ReviewCommentComposerSheetProps = StaticScreenProps<{
 }>;
 
 export function ReviewCommentComposerSheet(props: ReviewCommentComposerSheetProps) {
+  const { environmentId, threadId } = props.route.params;
+  return <ReviewCommentEditor key={scopedThreadKey(environmentId, threadId)} {...props} />;
+}
+
+function ReviewCommentEditor(props: ReviewCommentComposerSheetProps) {
   const m = useMessages();
   const navigation = useNavigation();
   const gt = useGT();
   const { width } = useWindowDimensions();
   const { themeAppearance: selectedTheme } = useAppearancePreferences();
-  const target = useReviewCommentTarget();
   const { codeSurface } = useAppearanceCodeSurface();
   const { environmentId, threadId } = props.route.params;
-  const [commentText, setCommentText] = useState("");
+  const threadKey = scopedThreadKey(environmentId, threadId);
+  const selection = useReviewCommentTarget(threadKey);
+  // pin the excerpt while typing, even if the diff beneath the editor refreshes
+  const [target] = useState(selection);
+  const [draftKey] = useState(() => (target ? annotationKey(target) : null));
+  const drafts = useAnnotations(threadKey);
+  const original = draftKey ? drafts.get(draftKey) : undefined;
+  const [commentText, setCommentText] = useState(original?.text ?? "");
+  const textRef = useRef(commentText);
   const [pickingImages, setPickingImages] = useState(false);
-  const [attachments, setAttachments] = useState<ReadonlyArray<DraftComposerImageAttachment>>([]);
+  const [attachments, setAttachments] = useState<ReadonlyArray<DraftComposerImageAttachment>>(
+    original?.attachments ?? [],
+  );
   const attachmentsRef = useRef(attachments);
   const isMountedRef = useRef(true);
+  const remember = () => {
+    if (!draftKey || !target) return;
+    saveAnnotation(
+      threadKey,
+      draftKey,
+      `${target.filePath} ${formatReviewSelectedRangeLabel(target)}`,
+      textRef.current,
+      attachmentsRef.current,
+    );
+  };
+  const changeText = (value: string) => {
+    textRef.current = value;
+    setCommentText(value);
+    remember();
+  };
   // Store file references before React commits, so closing the sheet can release them.
   const replaceAttachments = (next: ReadonlyArray<DraftComposerImageAttachment>) => {
     attachmentsRef.current = next;
     setAttachments(next);
+    remember();
   };
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- releases owned image files when the sheet unmounts
   useEffect(() => {
@@ -132,6 +168,27 @@ export function ReviewCommentComposerSheet(props: ReviewCommentComposerSheetProp
     clearReviewCommentTarget();
     navigation.goBack();
   };
+  const otherDrafts = [...drafts].filter(([key]) => key !== draftKey);
+  const recoverNote = () => {
+    void Dialog.choose(
+      gt`Move an unfinished note to this selection`,
+      otherDrafts.map(([key, draft]) => ({
+        text: draft.label,
+        onPress: () => {
+          if (
+            !isMountedRef.current ||
+            !draftKey ||
+            textRef.current ||
+            attachmentsRef.current.length
+          )
+            return;
+          changeText(draft.text);
+          replaceAttachments(draft.attachments);
+          saveAnnotation(threadKey, key, "", "", []);
+        },
+      })),
+    );
+  };
   const handleNativePaste = useNativePaste((uris) => {
     const addition = beginAttachmentAddition();
     void (async () => {
@@ -193,6 +250,7 @@ export function ReviewCommentComposerSheet(props: ReviewCommentComposerSheetProp
       return;
     }
     scheduleUnusedComposerAttachmentCleanup(attachmentsRef.current);
+    textRef.current = "";
     replaceAttachments([]);
     dismissComposer();
   };
@@ -210,7 +268,11 @@ export function ReviewCommentComposerSheet(props: ReviewCommentComposerSheetProp
 
   return (
     <View className="flex-1 bg-sheet">
-      <SheetHeader title={gt`Add Comment`} onClose={dismissComposer} />
+      <SheetHeader
+        title={gt`Add to draft`}
+        subtitle={gt`Send from chat when ready`}
+        onClose={dismissComposer}
+      />
       <KeyboardSheetBody
         toolbar={
           target ? (
@@ -233,9 +295,9 @@ export function ReviewCommentComposerSheet(props: ReviewCommentComposerSheetProp
                 onPress={handleQuote}
               />
               <ControlPill
-                accessibilityLabel={gt({ context: "verb, submit button" })`Comment`}
-                icon="arrow.up"
-                label={gt({ context: "verb, submit button" })`Comment`}
+                accessibilityLabel={gt`Queue comment in chat draft`}
+                icon="plus"
+                label={gt`Queue`}
                 variant="primary"
                 disabled={!canSubmit}
                 onPress={handleSubmit}
@@ -255,6 +317,9 @@ export function ReviewCommentComposerSheet(props: ReviewCommentComposerSheetProp
           </View>
         ) : (
           <View className="min-h-0 flex-1 gap-4">
+            {otherDrafts.length > 0 && !commentText && !attachments.length ? (
+              <Button label={gt`Recover unfinished note`} tone="text" onPress={recoverNote} />
+            ) : null}
             <View className="gap-1 px-1">
               <Text className="text-2xs font-t3-bold text-foreground-muted">
                 {selectionLabel.toUpperCase()}
@@ -330,7 +395,7 @@ export function ReviewCommentComposerSheet(props: ReviewCommentComposerSheetProp
                       placeholder={gt`Leave a comment...`}
                       textAlignVertical="top"
                       value={commentText}
-                      onChangeText={setCommentText}
+                      onChangeText={changeText}
                       className="h-full min-h-0 flex-1 border-0 bg-transparent px-0 py-0 font-sans text-base"
                     />
                   </TextInputWrapper>

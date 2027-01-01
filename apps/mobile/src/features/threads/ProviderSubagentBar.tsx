@@ -1,3 +1,8 @@
+// apps/mobile/src/features/threads/ProviderSubagentBar.tsx
+// shows provider-owned work and the parent thread it reports to
+
+import type { PendingSubagentRequest } from "@456code/client-runtime/state/models";
+import { subagentRequestLabel } from "@456code/client-runtime/state/subagent-display";
 import {
   formatProviderSubagentStatus,
   type ProviderSubagentStatus,
@@ -20,6 +25,8 @@ export function ProviderSubagentBar(props: {
   readonly modelLabel: string;
   readonly effortLabel: string | null;
   readonly status: ProviderSubagentStatus | null;
+  readonly pendingRequest?: PendingSubagentRequest | null;
+  readonly parentTitle?: string | null;
   readonly onOpenParent: (() => void) | null;
   /** Set for providers whose children T3 reads on demand instead of streaming. */
   readonly inspect: { readonly environmentId: EnvironmentId; readonly threadId: ThreadId } | null;
@@ -27,10 +34,13 @@ export function ProviderSubagentBar(props: {
   const gt = useGT();
   const messages = useMessages();
   const [inspecting, setInspecting] = useState(false);
-  const { status } = props;
-  const live = status !== null && isOrchestrationV2WorkActive(status.status);
+  const { status, pendingRequest } = props;
+  const parentTitle = props.parentTitle?.trim();
+  const live = !pendingRequest && status !== null && isOrchestrationV2WorkActive(status.status);
   const nowMs = useVisibleSecondClock(live);
-  const visibleStatus = formatProviderSubagentStatus(status, nowMs, messages);
+  const visibleStatus = pendingRequest
+    ? subagentRequestLabel(pendingRequest, messages)
+    : formatProviderSubagentStatus(status, nowMs, messages);
   const statusLabel = live
     ? formatProviderSubagentStatus({ ...status, startedAt: null }, 0, messages)
     : visibleStatus;
@@ -41,7 +51,8 @@ export function ProviderSubagentBar(props: {
     <ReadOnlyComposerBar>
       <View
         accessible
-        accessibilityLabel={gt`${{ modelDescription }} subagent, ${{ statusLabel }}. It runs on its own and cannot take messages.`}
+        accessibilityLiveRegion="polite"
+        accessibilityLabel={gt`${{ modelDescription }} subagent, ${{ statusLabel }}. This thread is read-only.`}
         className="min-w-0 flex-1 gap-0.5"
       >
         <View className="min-w-0 flex-row items-center gap-1.5">
@@ -66,11 +77,20 @@ export function ProviderSubagentBar(props: {
         </View>
         <Text
           numberOfLines={1}
-          className="font-sans text-xs text-foreground-secondary"
+          className={
+            pendingRequest
+              ? "font-t3-medium text-xs text-warning-foreground"
+              : "font-sans text-xs text-foreground-secondary"
+          }
           style={{ fontVariant: ["tabular-nums"] }}
         >
           {visibleStatus}
         </Text>
+        {parentTitle ? (
+          <Text numberOfLines={1} className="font-sans text-xs text-foreground-muted">
+            {gt`Parent · ${{ parentTitle }}`}
+          </Text>
+        ) : null}
       </View>
       {props.inspect ? (
         <Button
@@ -80,7 +100,12 @@ export function ProviderSubagentBar(props: {
         />
       ) : null}
       {props.onOpenParent ? (
-        <Button label={gt`Open parent`} tone="secondary" onPress={props.onOpenParent} />
+        <Button
+          label={gt`Open parent`}
+          accessibilityLabel={parentTitle ? gt`Open parent thread, ${{ parentTitle }}` : undefined}
+          tone="secondary"
+          onPress={props.onOpenParent}
+        />
       ) : null}
       {props.inspect && inspecting ? (
         <NativeChildWorkSheet {...props.inspect} onClose={() => setInspecting(false)} />

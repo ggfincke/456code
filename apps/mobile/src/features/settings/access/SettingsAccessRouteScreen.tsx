@@ -37,6 +37,7 @@ import {
   ENVIRONMENT_MACHINE_SYMBOLS,
   EnvironmentMachineSymbol,
 } from "../../../components/EnvironmentMachineSymbol";
+import { useSettingsScopeSubtitle } from "../components/settings-scope";
 import { PermissionTable } from "./PermissionTable";
 import {
   CLIENT_ICONS,
@@ -56,8 +57,8 @@ export function SettingsAccessRouteScreen({
   const messages = useMessages();
   const navigation = useNavigation();
   const menu = useSettingsEnvironmentMenu({ projects: false });
-  const { availableTargets, selectedTargets, selectAll, selectOnly } =
-    useSettingsEnvironmentFilter();
+  const scopeLabel = useSettingsScopeSubtitle({ projects: false });
+  const { availableTargets, selectAll, selectOnly } = useSettingsEnvironmentFilter();
   const access = useAccessClients();
   const { environments } = access;
   const scope = route.params?.scope;
@@ -75,15 +76,7 @@ export function SettingsAccessRouteScreen({
   const summary = permissionsSummary(online);
   const offline = offlineAccessNote(environments);
   return (
-    <AccessPage
-      title={gt`Sharing & access`}
-      subtitle={
-        selectedTargets.length === 1 && availableTargets.length > 1
-          ? selectedTargets[0]!.label
-          : null
-      }
-      menus={[menu]}
-    >
+    <AccessPage title={gt`Sharing & access`} subtitle={scopeLabel} menus={[menu]}>
       {online.length === 0 ? (
         <Text className="px-2 text-base text-foreground-muted">
           {environments.length === 1 && offline !== null
@@ -115,10 +108,11 @@ export function SettingsAccessRouteScreen({
 export function SettingsAccessPermissionsRouteScreen() {
   const gt = useGT();
   const menu = useSettingsEnvironmentMenu({ projects: false });
+  const scopeLabel = useSettingsScopeSubtitle({ projects: false });
   const { availableTargets } = useSettingsEnvironmentFilter();
   const online = useAccessClients().environments.filter((environment) => environment.online);
   return (
-    <AccessPage title={gt`Your permissions`} menus={[menu]}>
+    <AccessPage title={gt`Your permissions`} subtitle={scopeLabel} menus={[menu]}>
       {online.length === 0 ? (
         <Text className="px-2 text-base text-foreground-muted">
           {availableTargets.length === 0

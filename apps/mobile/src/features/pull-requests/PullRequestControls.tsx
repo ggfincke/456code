@@ -1,3 +1,5 @@
+// apps/mobile/src/features/pull-requests/PullRequestControls.tsx
+// review, comment and agent controls shared across change request screens
 import { sourceControlClients } from "@456code/client-runtime/source-control-clients";
 import { changeRequestTermKind } from "../../lib/changeRequestTerm";
 import Animated from "react-native-reanimated";
@@ -192,7 +194,7 @@ export function PullRequestActionBar(props: {
   const permissions = usePullRequestPermissions(params, pr);
   const { draft } = usePullRequestReviewDraft(params);
   const bottomInset = useComposerBottomInset();
-  const reviewing = permissions.verdicts.length > 0 && draft.comments.length > 0;
+  const reviewing = permissions.verdicts.length > 0;
   const open = (mode: "review" | "comment") =>
     navigation.navigate("PullRequestReview", {
       ...params,
@@ -209,6 +211,11 @@ export function PullRequestActionBar(props: {
           {reviewing ? (
             <Pressable
               accessibilityRole="button"
+              accessibilityLabel={
+                draft.comments.length
+                  ? gt`Submit review · ${{ count: draft.comments.length }}`
+                  : gt`Review changes`
+              }
               accessibilityHint={diffBlock ? messages(DIFF_BLOCK_REASONS[diffBlock]) : undefined}
               accessibilityState={{ disabled: diffBlock !== null }}
               disabled={diffBlock !== null}
@@ -219,10 +226,13 @@ export function PullRequestActionBar(props: {
               )}
             >
               <Text className="text-center text-sm font-t3-semibold">
-                {gt`Submit review · ${{ count: draft.comments.length }}`}
+                {draft.comments.length
+                  ? gt`Review · ${{ count: draft.comments.length }}`
+                  : gt({ context: "verb, opens the review sheet" })`Review`}
               </Text>
             </Pressable>
-          ) : permissions.canComment ? (
+          ) : null}
+          {permissions.canComment ? (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={gt`Add comment`}

@@ -291,10 +291,15 @@ export function ComposerActionButton(props: {
   readonly appearance?: "send" | "stop";
   readonly size?: "regular" | "large";
   readonly accessibilityLabel: string;
+  readonly accessibilityHint?: string;
   readonly disabled?: boolean;
   readonly icon: ComponentProps<typeof SymbolView>["name"];
+  /** Widens the circle to a pill that says this instead of showing its icon. */
+  readonly label?: string;
+  /** Which half of a split pill this is. */
+  readonly half?: "start" | "end";
   readonly onPress: () => void;
-  readonly variant?: "primary" | "danger";
+  readonly variant?: "primary" | "secondary" | "danger";
   // Menu injects onLongPress on Android and onTouchStart/onPress on iOS.
   readonly onLongPress?: PressableProps["onLongPress"];
   readonly onTouchStart?: PressableProps["onTouchStart"];
@@ -302,14 +307,21 @@ export function ComposerActionButton(props: {
   const { themeId, themeAppearance, themeVariables } = useAppearancePreferences();
   const stop = props.appearance === "stop";
   const waveSend = props.appearance === "send" && !props.disabled;
+  const secondary = props.variant === "secondary";
   const circleSize = props.size === "large" ? 44 : 30;
+  const pill = props.label !== undefined || props.half !== undefined;
+  const innerRadius = 6;
   return (
     <Pressable
       accessibilityLabel={props.accessibilityLabel}
+      accessibilityHint={props.accessibilityHint}
       accessibilityRole="button"
       accessibilityState={{ disabled: props.disabled }}
-      className="size-[44px] shrink-0 items-center justify-center active:opacity-70"
-      style={props.size === "large" ? { width: 62 } : undefined}
+      className={cn(
+        "h-[44px] shrink-0 justify-center active:opacity-70",
+        pill ? "min-w-[44px]" : "w-[44px] items-center",
+      )}
+      style={props.size === "large" && !pill ? { width: 62 } : undefined}
       disabled={props.disabled}
       onPress={props.onPress}
       onLongPress={props.onLongPress}
@@ -318,8 +330,13 @@ export function ComposerActionButton(props: {
       {({ pressed }) => (
         <View
           style={{
-            width: circleSize,
+            ...(pill ? { paddingHorizontal: 12 } : { width: circleSize }),
             height: circleSize,
+            ...(props.half === "start"
+              ? { borderTopEndRadius: innerRadius, borderBottomEndRadius: innerRadius }
+              : props.half === "end"
+                ? { borderTopStartRadius: innerRadius, borderBottomStartRadius: innerRadius }
+                : {}),
             ...(stop
               ? {
                   borderWidth: 2,
@@ -340,7 +357,9 @@ export function ComposerActionButton(props: {
                 ? "bg-danger"
                 : props.disabled
                   ? "bg-foreground/12"
-                  : "bg-primary",
+                  : secondary
+                    ? "bg-subtle-strong"
+                    : "bg-primary",
           )}
         >
           {waveSend ? (
@@ -348,28 +367,47 @@ export function ComposerActionButton(props: {
               <FinckeWaveButtonArt wave={getMobileWave(themeId, themeAppearance)} />
             </View>
           ) : null}
-          <SymbolView
-            name={props.icon}
-            size={props.size === "large" ? 20 : 16}
-            weight="semibold"
-            tintColor={
-              stop
-                ? pressed
-                  ? themeVariables["--color-danger-foreground"]
-                  : themeVariables["--color-primary-text"]
-                : undefined
-            }
-            tintColorClassName={
-              stop
-                ? undefined
-                : props.variant === "danger"
-                  ? "accent-danger-foreground"
-                  : props.disabled
-                    ? "accent-foreground/38"
-                    : "accent-primary-foreground"
-            }
-            type="monochrome"
-          />
+          {props.label === undefined ? (
+            <SymbolView
+              name={props.icon}
+              size={props.size === "large" ? 20 : 16}
+              weight="semibold"
+              tintColor={
+                stop
+                  ? pressed
+                    ? themeVariables["--color-danger-foreground"]
+                    : themeVariables["--color-primary-text"]
+                  : undefined
+              }
+              tintColorClassName={
+                stop
+                  ? undefined
+                  : props.variant === "danger"
+                    ? "accent-danger-foreground"
+                    : props.disabled
+                      ? "accent-foreground/38"
+                      : secondary
+                        ? "accent-icon"
+                        : "accent-primary-foreground"
+              }
+              type="monochrome"
+            />
+          ) : (
+            <Text
+              className={cn(
+                "font-t3-bold",
+                props.size === "large" ? "text-base" : "text-sm",
+                props.disabled
+                  ? "text-foreground/38"
+                  : secondary
+                    ? "text-foreground"
+                    : "text-primary-foreground",
+              )}
+              numberOfLines={1}
+            >
+              {props.label}
+            </Text>
+          )}
         </View>
       )}
     </Pressable>

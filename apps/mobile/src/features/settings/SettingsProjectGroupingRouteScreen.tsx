@@ -76,7 +76,7 @@ export function SettingsProjectGroupingRouteScreen() {
     : null;
 
   return (
-    <SettingsScreen title={gt`General`}>
+    <SettingsScreen title={gt`General`} subtitle={gt`This device`}>
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         showsVerticalScrollIndicator={false}

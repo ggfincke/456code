@@ -631,7 +631,12 @@ function WorkspaceStackView(props: ViewProps & { readonly nativeColumns: boolean
           const tab = slotWorkspace.settingsOpen ? "settings" : slotWorkspace.state.selectedTab;
           const page = headerOnly
             ? (workspaceTabPage(props.state, tab, currentWorkspaceSelections(), {
-                columns: workspaceTabColumns(Platform.OS, tab, layout.usesSplitView),
+                columns: workspaceTabColumns(
+                  Platform.OS,
+                  tab,
+                  layout.usesSplitView &&
+                    !(layout.isOpenDuo && (tab === "issues" || tab === "pullRequests")),
+                ),
                 check: workspaceSelectionCheck,
                 seedPullRequest: withKnownPullRequestSummary,
               }) as Route | undefined)
@@ -641,7 +646,10 @@ function WorkspaceStackView(props: ViewProps & { readonly nativeColumns: boolean
             page && !descriptors[page.key]
               ? { ...descriptors, [page.key]: props.describe(page, true) }
               : descriptors;
+          const browsingQueue =
+            layout.isOpenDuo && !detail.length && (tab === "pullRequests" || tab === "issues");
           return props.nativeColumns &&
+            !browsingQueue &&
             workspaceUsesColumns(slotWorkspace.state.selectedTab, slotWorkspace.settingsOpen) ? (
             <WorkspaceColumns
               {...props}

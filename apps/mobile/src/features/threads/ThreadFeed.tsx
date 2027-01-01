@@ -27,7 +27,7 @@ import {
   ASSISTANT_CITATION_MAX_TEXT_LENGTH,
   type AssistantCitation,
 } from "@456code/contracts/assistantCitations";
-import { AuthFilesystemReadScope } from "@456code/contracts/auth";
+import { AuthFilesystemReadScope, AuthOrchestrationOperateScope } from "@456code/contracts/auth";
 import {
   type ThreadId,
   type EnvironmentId,
@@ -48,6 +48,7 @@ import type { ScopedThreadRef } from "@456code/contracts/environment";
 import {
   idleCompactionOf,
   isOrchestrationV2WorkActive,
+  isProviderNativeSubagentThread,
   type OrchestrationV2ProjectedTurnItem,
 } from "@456code/contracts/orchestrationV2";
 import { isThreadMoveMessage } from "@456code/contracts/orchestratorMcp";
@@ -109,6 +110,10 @@ import {
   splitUserMessageFileQuotes,
 } from "@456code/client-runtime/user-message";
 import { waitingForUser, type WaitingFor } from "@456code/client-runtime/state/approval-actions";
+import type { ThreadStructure } from "@456code/client-runtime/state/models";
+import { threadHandoffClosesComposer } from "@456code/client-runtime/state/peerLinks";
+import { deriveResumableRunId } from "@456code/client-runtime/state/thread-execution";
+import { latestExecutedRun } from "@456code/shared/orchestrationV2ThreadError";
 import type { PendingThreadRequests } from "@456code/client-runtime/state/thread-requests";
 import { canForkProjectedAssistantItem } from "@456code/client-runtime/state/thread-workflows";
 import type { WorkflowOpening } from "@456code/client-runtime/state/subagentRuntime";
@@ -371,8 +376,11 @@ import { useAtomQueryRunner } from "../../state/use-atom-query-runner";
 import {
   environmentSession,
   readEnvironmentScope,
+  useEnvironmentScope,
   usePreparedConnection,
 } from "../../state/session";
+import { useThreadIsCurrent } from "../../state/thread-freshness";
+import { useThreadStructureValue } from "../../state/use-thread-detail";
 import { environmentProjects, projectEnvironment } from "../../state/projects";
 import {
   agentDelegateWorktrees,
@@ -535,6 +543,7 @@ export interface ThreadFeedJumps {
 }
 
 export interface ThreadFeedProps {
+  readonly onOpenChangesInspector?: ((path: string, turnCount: number) => void) | undefined;
   /** The previous visit's window from `threadVisitTracker`. Places the "Since you left" line. */
   readonly visit?: ThreadVisitWindow | null;
   readonly jumpsRef?: RefObject<ThreadFeedJumps | null>;
@@ -2100,6 +2109,40 @@ function compactionLabel(
   return text.replace(/ (→|tokens)/g, "\u00A0$1").replace(/→ /g, "→\u00A0");
 }
 
+function interruptedTurnRecovery(projection: ThreadStructure | null) {
+  if (
+    !projection ||
+    projection.thread.archivedAt ||
+    projection.thread.deletedAt ||
+    threadHandoffClosesComposer(projection.thread.handoff) ||
+    isProviderNativeSubagentThread(projection.thread) ||
+    projection.runtimeRequests.some((request) => request.status === "pending")
+  ) {
+    return null;
+  }
+  const latest = latestExecutedRun(projection.runs);
+  if (latest?.status !== "interrupted" || (latest.workspacePreparation && !latest.startedAt)) {
+    return null;
+  }
+  return deriveResumableRunId(projection, null) === latest.id ? "resume" : "message";
+}
+
+/** The composer owns Resume. A held queue can expose the same button without a resumable turn. */
+function InterruptedTurnHint({ thread }: { readonly thread: ScopedThreadRef }) {
+  const gt = useGT();
+  const current = useThreadIsCurrent(thread);
+  const canOperate = useEnvironmentScope(thread.environmentId, AuthOrchestrationOperateScope);
+  const recovery = useThreadStructureValue(thread, interruptedTurnRecovery);
+  if (!current || !canOperate || !recovery) return null;
+  return (
+    <Text className="px-2 py-2 font-sans text-sm text-foreground-muted">
+      {recovery === "resume"
+        ? gt`Check what finished before the interruption. Tap Resume with the message box empty to continue.`
+        : gt`Check what finished before the interruption, then send a message with what’s left to do.`}
+    </Text>
+  );
+}
+
 function RunFoldWorking(props: {
   environmentId: EnvironmentId;
   startedAt: string;
@@ -2242,43 +2285,56 @@ function RunFoldButton({
     if (error && entry.expanded) load();
     else onToggle(entry.runId);
   };
+  const minHeight = Math.max(
+    entry.agents ? 44 : TURN_FOLD_HEIGHT - 3.5,
+    rowSizing.estimatedRowHeight,
+  );
+  const accessibilityLabel =
+    entry.stats && !error ? runFoldAccessibilityLabel(entry.label, entry.stats, m) : undefined;
+  const label = entry.workingSince ? (
+    <RunFoldWorking
+      environmentId={environmentId}
+      startedAt={entry.workingSince}
+      waitingFor={entry.waitingFor}
+      rowSizing={rowSizing}
+    />
+  ) : (
+    <Text
+      key={rowSizing.textSizeKey}
+      {...(entry.stats || error ? {} : { numberOfLines: 1 })}
+      className="shrink font-t3-medium text-sm tabular-nums text-foreground-muted"
+    >
+      {entry.label}
+      {entry.stats ? <RunFoldStats stats={entry.stats} /> : null}
+      {error ? ` · ${error}` : ""}
+    </Text>
+  );
+
+  if (entry.empty) {
+    return (
+      <View
+        accessible
+        accessibilityLabel={accessibilityLabel ?? entry.label}
+        className="min-w-0 flex-1 justify-center"
+        style={{ minHeight }}
+      >
+        {label}
+      </View>
+    );
+  }
 
   return (
     <View className="min-w-0 flex-1">
       <Pressable
         accessibilityRole="button"
         accessibilityState={{ expanded: entry.expanded, busy: loading }}
-        {...(entry.stats && !error
-          ? { accessibilityLabel: runFoldAccessibilityLabel(entry.label, entry.stats, m) }
-          : {})}
+        accessibilityLabel={accessibilityLabel}
         onPress={toggle}
         hitSlop={4}
         className="min-w-0 flex-1 flex-row items-center gap-2"
-        style={{
-          minHeight: Math.max(
-            entry.agents ? 44 : TURN_FOLD_HEIGHT - 3.5,
-            rowSizing.estimatedRowHeight,
-          ),
-        }}
+        style={{ minHeight }}
       >
-        {entry.workingSince ? (
-          <RunFoldWorking
-            environmentId={environmentId}
-            startedAt={entry.workingSince}
-            waitingFor={entry.waitingFor}
-            rowSizing={rowSizing}
-          />
-        ) : (
-          <Text
-            key={rowSizing.textSizeKey}
-            {...(entry.stats ? {} : { numberOfLines: 1 })}
-            className="shrink font-t3-medium text-sm tabular-nums text-foreground-muted"
-          >
-            {entry.label}
-            {entry.stats ? <RunFoldStats stats={entry.stats} /> : null}
-            {error ? ` · ${error}` : ""}
-          </Text>
-        )}
+        {label}
         <ThreadDisclosureChevron
           expanded={entry.expanded}
           collapsedDirection="right"
@@ -2587,19 +2643,21 @@ function renderFeedEntry(
   }
 
   if (entry.type === "run-fold") {
-    const active = !entry.expanded && entry.agents?.active;
-    const count = !entry.expanded && (active || entry.agents?.total);
+    const active = entry.agents?.active ?? 0;
+    const count = entry.expanded ? 0 : (entry.agents?.total ?? 0);
     const agentsLabel = entry.agentsOnly
       ? entry.label
       : !count
         ? null
-        : active
-          ? m(
-              msg`${plural({ count }, { one: part`${{ count }} active agent`, other: part`${{ count }} active agents` })}`,
-            )
-          : m(
-              msg`${plural({ count }, { one: part`${{ count }} agent`, other: part`${{ count }} agents` })}`,
-            );
+        : active > 0 && active < count
+          ? m(msg`${{ active }}/${{ count }} agents active`)
+          : active
+            ? m(
+                msg`${plural({ count }, { one: part`${{ count }} active agent`, other: part`${{ count }} active agents` })}`,
+              )
+            : m(
+                msg`${plural({ count }, { one: part`${{ count }} agent`, other: part`${{ count }} agents` })}`,
+              );
     return (
       <View className="mb-1 flex-row items-center border-b border-border-subtle px-2">
         {entry.agentsOnly ? null : entry.workingSince && !entry.agents ? (
@@ -4771,6 +4829,14 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
           markdownLinkRequest.current?.abort();
           void Haptics.selectionAsync();
           setReviewSelectedSectionIdForThread(ref, getReviewSectionIdForCheckpoint(found.summary));
+          if (
+            props.onOpenChangesInspector &&
+            ref.environmentId === props.environmentId &&
+            ref.threadId === props.threadId
+          ) {
+            props.onOpenChangesInspector(found.path, found.summary.checkpointTurnCount);
+            return;
+          }
           navigation.navigate("ThreadReview", {
             ...ref,
             turnCount: found.summary.checkpointTurnCount,
@@ -5985,6 +6051,18 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     );
   }
 
+  const interruptedThread =
+    props.latestRun?.status === "interrupted" &&
+    props.contentPresentation.kind === "ready" &&
+    !props.syncing &&
+    !props.footer &&
+    !props.pendingHandoff &&
+    !props.mergeBackPending &&
+    !props.preparingWorktree &&
+    !props.activeWorkStartedAt &&
+    props.queuedMessages.length === 0
+      ? props.detailRef
+      : null;
   return (
     <PresentationSource identifier={fileShareSourceIdentifier} style={{ flex: 1 }}>
       <View className="flex-1" onLayout={handleViewportLayout}>
@@ -6115,6 +6193,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
               </>
             }
             ListFooterComponent={
+              interruptedThread ||
               props.pendingHandoff ||
               props.mergeBackPending ||
               props.statusLines?.length ||
@@ -6122,6 +6201,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
               props.footer ? (
                 <>
                   {gapControls(null)}
+                  {interruptedThread ? <InterruptedTurnHint thread={interruptedThread} /> : null}
                   {props.pendingHandoff ? (
                     <ThreadHandoffDivider
                       environmentId={props.environmentId}

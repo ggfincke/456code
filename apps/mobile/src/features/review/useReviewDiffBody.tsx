@@ -2,6 +2,8 @@
 // a thread's diffs without a bar, shared by the full-screen review & the inspector's tab
 import { settlePromise, squashAtomCommandFailure } from "@456code/client-runtime/state/runtime";
 import type { EnvironmentId, ThreadId } from "@456code/contracts/baseSchemas";
+import { useAtom } from "@effect/atom-react";
+import { isTestChangedFile } from "@456code/shared/changedFileKind";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { T, useGT, Var, plural, part as gtPart } from "gt-react-native";
 import {
@@ -24,6 +26,12 @@ import {
 import { EmptyState } from "../../components/ui/EmptyState";
 import { RefreshControl } from "../../components/ui/RefreshControl";
 import { Toast } from "../../components/ui/Toast";
+import * as Dialog from "../../components/ui/Dialog";
+import {
+  getComposerDraftSnapshot,
+  setComposerDraftContext,
+  setComposerDraftText,
+} from "../../state/use-composer-drafts";
 import { useReduceMotionEnabled } from "../../lib/appState";
 import { useEnvironmentPresentation } from "../../state/presentation";
 import { useSelectedThreadWorktree } from "../../state/use-selected-thread-worktree";
@@ -38,19 +46,21 @@ import { useAppearancePreferences } from "../settings/appearance/AppearancePrefe
 import { useAppearanceCodeSurface } from "../settings/appearance/useAppearanceCodeSurface";
 import { NATIVE_REVIEW_DIFF_CONTENT_WIDTH } from "./nativeReviewDiffAdapter";
 import { resolveReviewAvailability } from "./reviewAvailability";
+import { reattachDraftReviewComment } from "./reviewCommentSelection";
 import { useReviewFileVisibility } from "./reviewFileVisibility";
-import { WORKING_TREE_REVIEW_SECTION_ID } from "./reviewModel";
 import { ReviewSelectionActionBar } from "./ReviewSelectionActionBar";
-import { setReviewSelectedSectionId, useReviewCacheForThread } from "./reviewState";
+import {
+  reviewFileAtom,
+  reviewRepositoryAtom,
+  setReviewSelectedSectionId,
+  useReviewCacheForThread,
+} from "./reviewState";
 import { useNativeReviewDiffBridge } from "./useNativeReviewDiffBridge";
 import { useReviewCommentSelectionController } from "./useReviewCommentSelectionController";
 import { useReviewDiffData } from "./useReviewDiffData";
 import { useReviewDiffMenuItems } from "./useReviewDiffMenuItems";
 import { useReviewDiffPrewarming } from "./useReviewDiffPrewarming";
 import { useReviewSections } from "./useReviewSections";
-
-// how long a found file is followed to a newer reading of the diff
-const OPENED_FILE_SETTLE_MS = 1_000;
 
 /** A file to open the review at. */
 export interface ReviewOpenAt {
@@ -84,7 +94,7 @@ export function useReviewDiffBody(options: {
   readonly bottomContentInset: number;
   /** The safe area under the selection bar and the toast. */
   readonly overlayBottomInset: number;
-  readonly onVisibleFileChange?: (fileId: string | null) => void;
+  readonly showFiles?: boolean;
 }) {
   const {
     environmentId,
@@ -94,7 +104,7 @@ export function useReviewDiffBody(options: {
     topContentInset,
     bottomContentInset,
     overlayBottomInset,
-    onVisibleFileChange,
+    showFiles = false,
   } = options;
   const gt = useGT();
   const reduceMotion = useReduceMotionEnabled();
@@ -107,9 +117,7 @@ export function useReviewDiffBody(options: {
   const reviewCache = useReviewCacheForThread({ environmentId, threadId });
   const { threadKey } = reviewCache;
   const { selectedThreadCwd } = useSelectedThreadWorktree();
-  // a turn's file comes with its section already picked
-  const workingTreeRequestId =
-    openAt?.sectionId === WORKING_TREE_REVIEW_SECTION_ID ? openAt.requestId : null;
+  const requestedSection = openAt?.sectionId;
 
   const {
     error,
@@ -126,25 +134,28 @@ export function useReviewDiffBody(options: {
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a file asked for on its own picks its section before the first paint
   useLayoutEffect(() => {
-    if (threadKey === null || workingTreeRequestId === null) return;
-    setReviewSelectedSectionId(threadKey, WORKING_TREE_REVIEW_SECTION_ID);
-  }, [threadKey, workingTreeRequestId]);
+    if (threadKey === null || !requestedSection || openAt?.requestId == null) return;
+    setReviewSelectedSectionId(threadKey, requestedSection);
+  }, [threadKey, requestedSection, openAt?.requestId]);
   useReviewDiffPrewarming({
     threadKey: active ? threadKey : null,
     sections: reviewSections,
     selectedSectionId: selectedSection?.id ?? null,
   });
-  const [repositorySelection, setRepositorySelection] = useState<{
-    readonly sectionId: string;
-    readonly key: string;
-  } | null>(null);
-  const repositoryGroups = selectedSection?.repositoryGroups;
-  const selectedRepository =
-    repositorySelection !== null && repositorySelection.sectionId === selectedSection?.id
-      ? (repositoryGroups?.find((group) => group.key === repositorySelection.key) ?? null)
-      : null;
-  // the file asked for stays shown even as a hidden test file
+  const sectionKey = JSON.stringify([threadKey, selectedThreadCwd, selectedSection?.id]);
+  const [repositorySelection, setRepositorySelection] = useAtom(reviewRepositoryAtom(sectionKey));
   const openAtHere = openAt !== null && openAt.sectionId === selectedSection?.id ? openAt : null;
+  const requestId = openAtHere?.requestId ?? null;
+  const [handledRequest, setHandledRequest] = useState<string | number | null>(null);
+  const requestedPath = requestId !== handledRequest ? openAtHere?.path : null;
+  const repositoryGroups = selectedSection?.repositoryGroups;
+  const selectedRepository = requestedPath
+    ? null
+    : (repositoryGroups?.find((group) => group.key === repositorySelection) ?? null);
+  const reviewContentKey = JSON.stringify([sectionKey, selectedRepository?.key]);
+  const [savedPath, setSavedPath] = useAtom(reviewFileAtom(reviewContentKey));
+  // the file asked for stays shown even as a hidden test file
+  const selectedPath = requestedPath ?? savedPath;
   const {
     headerDiffSummary,
     nativeReviewDiffData,
@@ -152,6 +163,8 @@ export function useReviewDiffBody(options: {
     allFiles,
     fileFilter,
     pendingReviewCommentCount,
+    unmatched,
+    recoverableComment,
     sectionFiles,
     loadVisibleFile,
     isPending: areFilePatchesPending,
@@ -162,7 +175,7 @@ export function useReviewDiffBody(options: {
     selectedSection,
     draftMessage,
     draftContext,
-    includePath: openAtHere?.path,
+    includePath: selectedPath && isTestChangedFile(selectedPath) ? selectedPath : undefined,
     active,
     repositoryFilter:
       selectedRepository === null || repositoryGroups === undefined
@@ -193,31 +206,33 @@ export function useReviewDiffBody(options: {
     setFallbackInset(topContentInset);
     if (isRefreshing) setFallbackScrollViewKey((key) => key + 1);
   }
-  const openAtFileId =
-    openAtHere === null
-      ? undefined
-      : nativeReviewDiffData.files.find((file) => file.path === openAtHere.path)?.id;
-  // File ids change with the diff, and the native view scrolls to each new one. Uncommitted
-  // changes refresh all the time, so the id stays as it was once the file has opened.
-  const [openedFile, setOpenedFile] = useState<{
-    readonly requestId: string | number;
-    readonly fileId: string;
-  } | null>(null);
-  const openedFileId =
-    workingTreeRequestId !== null && openedFile?.requestId === workingTreeRequestId
-      ? openedFile.fileId
-      : null;
-  const initialFileId = openAtHere === null ? undefined : (openedFileId ?? openAtFileId);
-  const followsNewerDiff = openedFileId === null && !isSelectedSectionPending && active;
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a cached diff shows before its refresh starts, so the file counts as opened only once no newer one has come
-  useEffect(() => {
-    if (!followsNewerDiff || workingTreeRequestId === null || openAtFileId === undefined) return;
-    const timer = setTimeout(
-      () => setOpenedFile({ requestId: workingTreeRequestId, fileId: openAtFileId }),
-      OPENED_FILE_SETTLE_MS,
-    );
-    return () => clearTimeout(timer);
-  }, [followsNewerDiff, openAtFileId, workingTreeRequestId]);
+  const selectedFileId = nativeReviewDiffData.files.find((file) => file.path === selectedPath)?.id;
+  // changing initialFileId on every visible-file event would snap a scroll to the header
+  const [anchor, setAnchor] = useState({
+    reviewContentKey,
+    active,
+    requestId,
+    showFiles,
+    fileId: selectedFileId,
+    path: selectedPath,
+  });
+  if (
+    anchor.reviewContentKey !== reviewContentKey ||
+    anchor.active !== active ||
+    anchor.requestId !== requestId ||
+    anchor.showFiles !== showFiles ||
+    (anchor.fileId === undefined && selectedFileId !== undefined && anchor.path === selectedPath)
+  ) {
+    setAnchor({
+      reviewContentKey,
+      active,
+      requestId,
+      showFiles,
+      fileId: selectedFileId,
+      path: selectedPath,
+    });
+  }
+  const initialFileId = anchor.fileId;
   const reviewFiles = parsedDiff.kind === "files" ? parsedDiff.files : [];
   // Hidden files keep their viewed and expanded state for when they are shown again.
   const fileVisibility = useReviewFileVisibility({
@@ -254,9 +269,6 @@ export function useReviewDiffBody(options: {
         ? 128
         : 80;
   const effectiveBottomContentInset = bottomContentInset + selectionBottomInset;
-  const reviewContentKey = selectedSection
-    ? `${selectedSection.id}:${selectedRepository?.key ?? ""}`
-    : null;
   const nativeBridge = useNativeReviewDiffBridge({
     threadKey: reviewCache.threadKey,
     sectionId: reviewContentKey,
@@ -268,10 +280,9 @@ export function useReviewDiffBody(options: {
     canHighlight: parsedDiff.kind === "files",
   });
   const handleSelectRepository = (key: string | null) => {
+    setHandledRequest(requestId);
     commentSelection.clearSelection();
-    setRepositorySelection(
-      key === null || !selectedSection ? null : { sectionId: selectedSection.id, key },
-    );
+    setRepositorySelection(key);
   };
   const scrollDiffTo = async (fileId: string | null, animated = !reduceMotion) => {
     const nativeView = nativeReviewDiffViewRef.current;
@@ -285,7 +296,13 @@ export function useReviewDiffBody(options: {
       console.error("[review] Failed to navigate to diff file", squashAtomCommandFailure(result));
     }
   };
+  const touched = useRef(false);
+  const pendingScroll = useRef<string | null>(null);
   const handleSelectFile = async (fileId: string | null) => {
+    touched.current = false;
+    pendingScroll.current = null;
+    setHandledRequest(requestId);
+    setSavedPath(nativeReviewDiffData.files.find((file) => file.id === fileId)?.path ?? null);
     loadVisibleFile(fileId, true);
     commentSelection.clearSelection();
     if (fileId !== null && collapsedFileIds.includes(fileId)) {
@@ -293,43 +310,46 @@ export function useReviewDiffBody(options: {
     }
     await scrollDiffTo(fileId);
   };
-  const shownRequest = useRef<{
-    readonly requestId: string | number;
-    readonly fileId: string;
-  } | null>(null);
-  const showRequestedFile = useEffectEvent((requestId: string | number, fileId: string) => {
-    const shown = shownRequest.current;
-    shownRequest.current = { requestId, fileId };
-    if (shown?.requestId === requestId) return;
+  const showRequestedFile = useEffectEvent((fileId: string) => {
+    touched.current = false;
+    pendingScroll.current = fileId;
     loadVisibleFile(fileId, true);
-    if (collapsedFileIds.includes(fileId)) toggleExpandedFile(fileId);
-    // the native view opens at a new id by itself, but not at the one it already has
-    if (shown?.fileId === fileId) void scrollDiffTo(fileId);
+    if (requestedPath) {
+      setRepositorySelection(null);
+      setSavedPath(requestedPath);
+      setHandledRequest(requestId);
+      if (collapsedFileIds.includes(fileId)) toggleExpandedFile(fileId);
+    }
+    void scrollDiffTo(fileId, false);
   });
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- expands and scrolls the native diff to a file once per request, when that file is in the diff
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- restores the native reader after a fold or explicit file request
   useEffect(() => {
-    if (workingTreeRequestId === null || initialFileId === undefined) return;
-    showRequestedFile(workingTreeRequestId, initialFileId);
-  }, [workingTreeRequestId, initialFileId]);
-  // from the first touch on the reader decides what is on screen, however often the diff refreshes
+    if (!anchor.active || anchor.showFiles || anchor.fileId === undefined) return;
+    const fileId = anchor.fileId;
+    const frame = requestAnimationFrame(() => showRequestedFile(fileId));
+    return () => cancelAnimationFrame(frame);
+  }, [anchor]);
   const handleDiffTouch = () => {
-    if (workingTreeRequestId === null || openedFileId !== null || openAtFileId === undefined)
-      return;
-    setOpenedFile({ requestId: workingTreeRequestId, fileId: openAtFileId });
+    touched.current = true;
+    pendingScroll.current = null;
   };
   const handleNativeDebug = (event: NativeSyntheticEvent<Record<string, unknown>>) => {
     nativeBridge.onDebug(event);
     if (event.nativeEvent.message !== "rows-decoded") return;
     // a new id reaches the native view before its rows do, and a scroll to a missing file is dropped
-    if (workingTreeRequestId !== null && openedFileId === null && openAtFileId !== undefined) {
-      void scrollDiffTo(openAtFileId, false);
+    if (active && initialFileId !== undefined && pendingScroll.current === initialFileId) {
+      pendingScroll.current = null;
+      void scrollDiffTo(initialFileId, false);
     }
   };
   const handleVisibleFileChange = (
     event: NativeSyntheticEvent<{ readonly fileId?: string | null }>,
   ) => {
-    loadVisibleFile(event.nativeEvent.fileId ?? null);
-    onVisibleFileChange?.(event.nativeEvent.fileId ?? null);
+    const fileId = event.nativeEvent.fileId ?? null;
+    if (!active) return;
+    loadVisibleFile(fileId);
+    const file = nativeReviewDiffData.files.find((entry) => entry.id === fileId);
+    if (file && !requestedPath && (touched.current || !savedPath)) setSavedPath(file.path);
   };
 
   const handleNativeToggleFile = (event: NativeSyntheticEvent<{ readonly fileId?: string }>) => {
@@ -370,6 +390,41 @@ export function useReviewDiffBody(options: {
     NativeReviewDiffView !== null;
 
   const allFilesHidden = reviewFiles.length === 0 && fileFilter.hiddenCount > 0;
+  const [movingId, setMovingId] = useState<string | null>(null);
+  const moving = recoverableComment && movingId === recoverableComment.id;
+  const handlePressLine: typeof commentSelection.onPressLine = (event) => {
+    if (!moving || !threadKey || !selectedSection || !recoverableComment) {
+      commentSelection.onPressLine(event);
+      return;
+    }
+    const line = nativeReviewDiffData.commentTargetsByRowId.get(event.nativeEvent.rowId ?? "");
+    if (!line) return;
+    void Dialog.confirm({
+      title: gt`Move queued comment?`,
+      message: [line.filePath, line.lines[line.lineIndex]?.content, recoverableComment.text].join(
+        "\n",
+      ),
+      confirmText: gt`Move comment`,
+      onConfirm: () => {
+        const moved = reattachDraftReviewComment(
+          getComposerDraftSnapshot(threadKey),
+          recoverableComment,
+          {
+            sectionId: selectedSection.id,
+            sectionTitle: selectedSection.title,
+            filePath: line.filePath,
+            lines: line.lines,
+            startIndex: line.lineIndex,
+            endIndex: line.lineIndex,
+          },
+        );
+        setMovingId(null);
+        if (!moved) return;
+        setComposerDraftContext(threadKey, moved.context);
+        setComposerDraftText(threadKey, moved.text);
+      },
+    });
+  };
   const listHeader = (() => {
     const children: ReactElement[] = [];
 
@@ -386,6 +441,41 @@ export function useReviewDiffBody(options: {
 
     if (parsedDiffNotice) {
       children.push(<ReviewNotice key="review-notice" notice={parsedDiffNotice} />);
+    }
+
+    if (selectedPath && !selectedFileId && !isRefreshing && showChangedFilesPane) {
+      children.push(
+        <ContentBand key="review-missing-file" tone="warning">
+          <Text className="text-xs text-warning-foreground">
+            {gt`${{ file: selectedPath }} is no longer in this diff.`}
+          </Text>
+          <Button
+            label={gt`Show first file`}
+            tone="text"
+            onPress={() => void handleSelectFile(null)}
+          />
+        </ContentBand>,
+      );
+    }
+
+    const missing = recoverableComment ?? unmatched[0];
+    if (missing && !isSelectedSectionPending) {
+      children.push(
+        <ContentBand key="review-stale" tone="warning">
+          <Text className="text-xs text-warning-foreground" numberOfLines={2}>
+            {moving
+              ? gt`Tap a new line for “${{ note: missing.text }}”.`
+              : gt`Lines changed in ${{ file: missing.filePath }}. Your original comment is still in the draft.`}
+          </Text>
+          {recoverableComment && showChangedFilesPane ? (
+            <Button
+              label={moving ? gt`Cancel` : gt`Reattach comment`}
+              tone="text"
+              onPress={() => setMovingId(moving ? null : recoverableComment.id)}
+            />
+          ) : null}
+        </ContentBand>,
+      );
     }
 
     if (selectedSection?.unlistedRepositories) {
@@ -422,6 +512,7 @@ export function useReviewDiffBody(options: {
     return <>{children}</>;
   })();
   const subtitle = [
+    selectedSection?.kind === "branch-range" ? selectedSection.subtitle : null,
     selectedRepository?.name,
     headerDiffSummary.additions,
     headerDiffSummary.deletions,
@@ -429,8 +520,8 @@ export function useReviewDiffBody(options: {
       ? gt`${plural(
           { count: pendingReviewCommentCount },
           {
-            one: gtPart`${{ count: pendingReviewCommentCount }} comment`,
-            other: gtPart`${{ count: pendingReviewCommentCount }} comments`,
+            one: gtPart`${{ count: pendingReviewCommentCount }} comment queued`,
+            other: gtPart`${{ count: pendingReviewCommentCount }} comments queued`,
           },
         )}`
       : null,
@@ -514,7 +605,7 @@ export function useReviewDiffBody(options: {
                 tokensResetKey={nativeBridge.tokensResetKey}
                 viewedFileIdsJson={nativeBridge.viewedFileIdsJson}
                 onDebug={handleNativeDebug}
-                onPressLine={commentSelection.onPressLine}
+                onPressLine={handlePressLine}
                 onVisibleFileChange={handleVisibleFileChange}
                 onToggleComment={nativeBridge.onToggleComment}
                 onToggleFile={handleNativeToggleFile}
@@ -613,6 +704,7 @@ export function useReviewDiffBody(options: {
     selectedRepository,
     headerDiffSummary,
     selectedThreadCwd,
+    selectedFileId: selectedFileId ?? null,
     changedFiles: showChangedFilesPane ? nativeReviewDiffData.files : null,
     selectFile: handleSelectFile,
     refresh: handlePullToRefresh,

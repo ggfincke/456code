@@ -1,3 +1,7 @@
+// apps/mobile/src/features/threads/PendingUserInputCard.tsx
+// collects answers and shows how they reach the waiting thread
+
+import { useAtomValue } from "@effect/atom-react";
 import {
   isPendingUserInputOptionSelected,
   type PendingUserInputDraftAnswer,
@@ -11,7 +15,7 @@ import {
   textDirection,
   type TextDirection,
 } from "@456code/shared/textDirection";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigation } from "@react-navigation/native";
 import { T, useGT, plural, part } from "gt-react-native";
 import { Platform, Pressable, ScrollView, View, type LayoutChangeEvent } from "react-native";
@@ -40,6 +44,8 @@ import {
 import { appAtomRegistry } from "../../state/atom-registry";
 import { useLiveThreadLinkLabels } from "../../state/entities";
 import { serverEnvironment } from "../../state/server";
+import { environmentThreadDetails } from "../../state/threads";
+import { usePendingRequestResponse } from "./pending-request-response";
 import {
   isPendingUserInputQuestionAnswered,
   type PendingUserInput,
@@ -141,10 +147,33 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
   const { colorScheme } = useControlTheme();
   const questions = props.pendingUserInput.questions;
   const questionCount = questions.length;
-  const count = questionCount;
-  const canRespond = props.pendingUserInput.responseCapability !== "not_resumable";
-  const isResponding = props.respondingUserInputId === props.pendingUserInput.requestId;
-  const responseDisabled = !canRespond || isResponding;
+  const thread = { environmentId: props.environmentId, threadId: props.threadId };
+  const { current, sent, send } = usePendingRequestResponse(thread, props.pendingUserInput);
+  const activeRunId = useAtomValue(environmentThreadDetails.queueWorkflowAtom(thread), (workflow) =>
+    workflow ? (workflow.activeRun?.id ?? null) : undefined,
+  );
+  const requestCount = useAtomValue(
+    environmentThreadDetails.pendingRequestsAtom(thread),
+    (requests) => requests?.userInputs.length ?? 0,
+  );
+  const { requestId, responseCapability, runId, dismissible } = props.pendingUserInput;
+  const canRespond = responseCapability !== "not_resumable";
+  const isResponding = props.respondingUserInputId === requestId;
+  const responseDisabled = !canRespond || !props.canOperateThread || isResponding || sent;
+  const continuesThread = current && responseCapability === "message" && activeRunId === null;
+  const responseHint = (() => {
+    if (sent) return gt`Response sent`;
+    if (!canRespond) {
+      return gt`The provider can no longer take this answer. Review the thread before continuing.`;
+    }
+    if (!props.canOperateThread) return gt`This connection cannot submit answers.`;
+    if (!current) return gt`Reconnecting. You can answer once this thread is up to date.`;
+    if (continuesThread) return gt`Your answer continues this thread in a new message.`;
+    if (responseCapability === "message") return gt`Your answer is sent as a follow-up message.`;
+    return activeRunId != null && activeRunId === runId
+      ? gt`Your answer goes to the current turn.`
+      : gt`Your answer goes directly to the waiting agent.`;
+  })();
   const isAnswered = (index: number) => {
     const question = questions[index];
     return (
@@ -152,32 +181,45 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
       isPendingUserInputQuestionAnswered(question, props.drafts[question.id])
     );
   };
+  const needsAnswer = (question: ThreadUserInputQuestion, index: number) =>
+    !isAnswered(index) &&
+    (question.required !== false || props.drafts[question.id]?.attachmentsBlocked === true);
   const [questionIndex, setQuestionIndex] = useState(() => {
     const unanswered = questions.findIndex((_, index) => !isAnswered(index));
     return unanswered === -1 ? Math.max(questionCount - 1, 0) : unanswered;
   });
+  const remaining = questions.filter(needsAnswer).length;
+  const collapsedLabel = (() => {
+    if (sent) return gt`Response sent`;
+    if (requestCount > 1) return gt`${{ count: requestCount }} requests`;
+    if (!canRespond) return gt`Question unavailable`;
+    if (remaining === 0) return gt`Review answers`;
+    return gt`${plural(
+      { count: remaining },
+      {
+        one: part`${{ count: remaining }} question left`,
+        other: part`${{ count: remaining }} questions left`,
+      },
+    )}`;
+  })();
   // The step that a single-select tap is about to advance to.
   const [advancingTo, setAdvancingTo] = useState<number | null>(null);
-  const advanceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const activeIndex = Math.min(questionIndex, Math.max(questionCount - 1, 0));
   const activeQuestion = questions[activeIndex];
   const isLastQuestion = activeIndex >= questionCount - 1;
   const canGoNext =
-    props.canOperateThread &&
     !responseDisabled &&
-    (isLastQuestion ? props.answers !== null : isAnswered(activeIndex));
+    (isLastQuestion
+      ? current && props.answers !== null
+      : activeQuestion !== undefined && !needsAnswer(activeQuestion, activeIndex));
   const goToQuestion = (index: number) => {
-    if (advanceTimerRef.current !== null) {
-      clearTimeout(advanceTimerRef.current);
-      advanceTimerRef.current = null;
-    }
     setAdvancingTo(null);
     setQuestionIndex(index);
   };
   const goNext = () => {
     if (!canGoNext) return;
     if (isLastQuestion) {
-      void props.onSubmit();
+      void send(props.onSubmit);
       return;
     }
     goToQuestion(activeIndex + 1);
@@ -185,15 +227,18 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
   const selectOption = (question: ThreadUserInputQuestion, value: string) => {
     props.onSelectOption(props.pendingUserInput.requestId, question, value);
     if (question.multiSelect || isLastQuestion) return;
-    if (advanceTimerRef.current !== null) clearTimeout(advanceTimerRef.current);
-    const nextIndex = activeIndex + 1;
-    setAdvancingTo(nextIndex);
-    advanceTimerRef.current = setTimeout(() => {
-      advanceTimerRef.current = null;
-      setAdvancingTo(null);
-      setQuestionIndex(nextIndex);
-    }, SINGLE_SELECT_ADVANCE_DELAY_MS);
+    setAdvancingTo(activeIndex + 1);
   };
+  if (advancingTo !== null && (props.collapsed || responseDisabled)) setAdvancingTo(null);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- cancel the delayed advance when the card closes or a different step takes over
+  useEffect(() => {
+    if (advancingTo === null) return;
+    const timer = setTimeout(() => {
+      setAdvancingTo(null);
+      setQuestionIndex(advancingTo);
+    }, SINGLE_SELECT_ADVANCE_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [advancingTo]);
   const highlightedStep = advancingTo ?? activeIndex;
   const setDirection = markdownProseDirection(
     props.pendingUserInput.questions
@@ -276,22 +321,13 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
     >
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={gt`${plural(
-          { count },
-          {
-            one: part`Expand user input, ${{ count }} question`,
-            other: part`Expand user input, ${{ count }} questions`,
-          },
-        )}`}
+        accessibilityLabel={gt`Expand questions, ${{ status: collapsedLabel }}`}
+        accessibilityState={{ expanded: false, busy: isResponding }}
+        accessibilityHint={responseHint}
         onPress={props.onToggleCollapsed}
         className="min-h-[44px] shrink justify-center active:opacity-70"
       >
-        <Chip
-          glass
-          colorScheme={colorScheme}
-          label={gt`${plural({ count }, { one: part`${{ count }} question`, other: part`${{ count }} questions` })}`}
-          trailingIcon="chevron.up"
-        />
+        <Chip glass colorScheme={colorScheme} label={collapsedLabel} trailingIcon="chevron.up" />
       </Pressable>
       {stopButton(false)}
     </View>
@@ -320,7 +356,9 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
                 <Pressable
                   key={question.id}
                   accessibilityRole="button"
-                  accessibilityLabel={`${question.header}${answered ? ", answered" : ""}`}
+                  accessibilityLabel={
+                    answered ? gt`${{ header: question.header }}, answered` : question.header
+                  }
                   accessibilityState={{ selected: current, disabled: isResponding }}
                   disabled={isResponding}
                   onPress={() => goToQuestion(index)}
@@ -357,6 +395,7 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={gt`Collapse user input`}
+          accessibilityState={{ expanded: true }}
           onPress={props.onToggleCollapsed}
           className="h-8 w-8 items-center justify-center rounded-full bg-subtle-strong active:opacity-70"
         >
@@ -378,14 +417,14 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
         showsVerticalScrollIndicator
         style={{ flexShrink: 1 }}
       >
-        {!canRespond ? (
-          <Text className="font-sans text-sm leading-5 text-foreground-muted">
-            <T>
-              The provider process for this request is no longer available. Interrupt or restart the
-              run to continue.
-            </T>
+        {requestCount > 1 ? (
+          <Text className="font-t3-medium text-xs text-foreground-secondary">
+            {gt`Request 1 of ${{ count: requestCount }}`}
           </Text>
         ) : null}
+        <Text accessibilityLiveRegion="polite" className="font-sans text-xs text-foreground-muted">
+          {responseHint}
+        </Text>
         {activeQuestion ? (
           <View key={activeQuestion.id} className="gap-2">
             <QuestionText
@@ -496,11 +535,14 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
           <Button
             label={
               isLastQuestion
-                ? questionCount > 1
-                  ? gt`Submit answers`
-                  : gt`Submit answer`
+                ? continuesThread
+                  ? gt`Submit and continue`
+                  : questionCount > 1
+                    ? gt`Submit answers`
+                    : gt`Submit answer`
                 : gt`Next`
             }
+            accessibilityHint={isLastQuestion ? responseHint : undefined}
             fullWidth
             loading={isResponding}
             tone={canGoNext ? "primary" : "secondary"}
@@ -509,18 +551,13 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
           />
         </View>
       </View>
-      {props.pendingUserInput.dismissible ? (
+      {dismissible && responseCapability === "message" ? (
         <Button
           label={gt`Dismiss without answering`}
           tone="text"
-          disabled={isResponding}
-          onPress={() => void props.onDismiss()}
+          disabled={!current || responseDisabled}
+          onPress={() => void send(props.onDismiss)}
         />
-      ) : null}
-      {!props.canOperateThread ? (
-        <Text className="font-sans text-xs text-foreground-tertiary">
-          <T>This connection cannot submit answers.</T>
-        </Text>
       ) : null}
     </Animated.View>
   );

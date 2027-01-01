@@ -29,6 +29,7 @@ import { watchShownPage } from "./threadForkNavigation";
 import { useForkFromRun } from "./useForkFromRun";
 import { useOpenThreadInspector } from "./thread-inspector-navigation";
 import { useSidebarWorkspaceTabs } from "../layout/workspace/useSystemWorkspaceTabBar";
+import { WaitingThreadReturnNotice } from "../layout/workspace/WaitingThreadReturnNotice";
 import { useWorkspaceTabs } from "../layout/workspace/WorkspaceTabsContext";
 import {
   isAtomCommandInterrupted,
@@ -46,6 +47,7 @@ import { CHAT_LIST_ANCHOR_OFFSET } from "@456code/shared/chatList";
 import { createThreadVisitTracker } from "@456code/client-runtime/state/thread-visits";
 import {
   useChildThreadInputs,
+  useQuietThreadShellSelector,
   useThreadReportedFastMode,
   useEnvironmentServerConfig,
   useThreadReportedModelSelection,
@@ -342,7 +344,8 @@ export interface ThreadDetailScreenProps {
   readonly onCloseSideChats?: (() => void) | undefined;
   readonly onCloseBackground?: (() => void) | undefined;
   readonly onOpenAgentsInspector?: () => void;
-  readonly onOpenChangesInspector?: () => void;
+  readonly onOpenBrowserInspector?: ((tabId?: string) => void) | undefined;
+  readonly onOpenChangesInspector?: (path?: string, turnCount?: number) => void;
   readonly contentPresentation: ThreadContentPresentation;
   /** The thread's cached messages are checking in; see `ThreadFeedProps.syncing`. */
   readonly syncing?: boolean;
@@ -865,6 +868,11 @@ function ThreadDetailBody(
   const navigation = useNavigation();
   const openLinkedThread = useOpenLinkedThread();
   const openInspector = useOpenThreadInspector();
+  const parentId = props.selectedThread.lineage.parentThreadId;
+  const parentTitle = useQuietThreadShellSelector(
+    parentId === null ? null : { environmentId: props.environmentId, threadId: parentId },
+    (thread) => thread?.title ?? null,
+  );
   const reportedModelSelection = useThreadReportedModelSelection(props.selectedThreadDetailRef);
   const reportedFastMode = useThreadReportedFastMode(props.selectedThreadDetailRef);
   const deviceSupportEnabled =
@@ -897,6 +905,10 @@ function ThreadDetailBody(
   });
   const openBrowserPreview = (tabId?: string) => {
     Keyboard.dismiss();
+    if (props.onOpenBrowserInspector) {
+      props.onOpenBrowserInspector(tabId);
+      return;
+    }
     navigation.navigate("ThreadBrowserPreview", {
       environmentId: props.environmentId,
       threadId: props.selectedThread.id,
@@ -1453,6 +1465,7 @@ function ThreadDetailBody(
             ? null
             : {
                 count: turnSubagents.subagents.length,
+                activeCount: turnSubagents.liveCount,
                 accessibilityLabel: agentsSegment.accessibilityLabel,
               },
         sinceYouLeft: feedSteps.hasSinceYouLeft,
@@ -2389,6 +2402,7 @@ function ThreadDetailBody(
 
   const contentSideInsets = deriveContentSideInsets(nativeMetrics);
   const feedProps = {
+    onOpenChangesInspector: props.onOpenChangesInspector,
     visit,
     jumpsRef: feedSteps.jumpsRef,
     toolCallVisibility,
@@ -2709,6 +2723,12 @@ function ThreadDetailBody(
                         onClose={props.onCloseBackground}
                       />
                     ) : null}
+                    {!isSplitLayout && !props.draftMode ? (
+                      <WaitingThreadReturnNotice
+                        openThreadKey={selectedThreadKey}
+                        className="mb-2"
+                      />
+                    ) : null}
                     {freshSessionAvailable ? (
                       <FreshSessionNotice threadKey={selectedThreadKey} />
                     ) : null}
@@ -2887,6 +2907,15 @@ function ThreadDetailBody(
                       }}
                     >
                       <ProviderSubagentBar
+                        parentTitle={parentTitle}
+                        pendingRequest={
+                          props.activePendingApproval || props.selectedThread.hasPendingApprovals
+                            ? "approval"
+                            : props.activePendingUserInput ||
+                                props.selectedThread.hasPendingUserInput
+                              ? "user_input"
+                              : null
+                        }
                         provider={providerSubagentProvider ?? null}
                         modelLabel={
                           providerSubagentCatalogModel?.name ??

@@ -5,7 +5,9 @@ desktop when the terminal is not focused. Press it again, press `Esc`, or use th
 to where you were. Customize **Usage: Toggle** in
 **Settings → App → Keybindings**.
 
-On mobile, choose **Usage** in the workspace navigation.
+On mobile, choose **Usage** in the workspace navigation. It opens on **Limits** the first time
+and remembers your last section on this device. Tap **Clear filters** to bring back
+hidden providers and environments.
 
 ## Understand your usage
 

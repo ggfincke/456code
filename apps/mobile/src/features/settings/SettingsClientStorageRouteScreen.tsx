@@ -70,7 +70,7 @@ export function SettingsClientStorageRouteScreen() {
   };
 
   return (
-    <SettingsScreen title={gt`Client Storage`}>
+    <SettingsScreen title={gt`Client Storage`} subtitle={gt`This device`}>
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         showsVerticalScrollIndicator={false}

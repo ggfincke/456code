@@ -1,3 +1,5 @@
+// apps/mobile/src/features/pull-requests/usePullRequestAgentActions.ts
+// offer the same destinations from the toolbar and the review cards
 import { msg, useMessages } from "gt-react-native";
 import { Platform } from "react-native";
 import type { PullRequestDetail } from "@456code/contracts/pullRequest";
@@ -29,12 +31,11 @@ export function usePullRequestAgentActions(
       return;
     }
     if (!links.canAsk || actions.find((action) => action.task === task)?.disabled) return;
-    void links.ask(thread?.archivedAt ? undefined : thread, task);
+    if (!thread?.archivedAt) void links.ask(thread, task);
   };
-  const chooseThread =
-    links.threads.length > 1 || links.threads.some((thread) => thread.settled || thread.archivedAt);
+  const chooseThread = links.threads.length > 0;
   const threadActions = (task: PullRequestAgentTask) =>
-    pullRequestAgentThreadActions(links.threads, task, links.canAsk, m);
+    pullRequestAgentThreadActions(links.threads, task, links.canCreate, m);
   const menuAction = (task: PullRequestAgentTask) => {
     const action = actions.find((action) => action.task === task);
     const items = threadActions(task);

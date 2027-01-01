@@ -21,6 +21,7 @@ import { ListActionRow } from "../../components/ui/ListActionRow";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
 import { McpSignInSheet, type McpSignInTarget } from "../threads/McpSignInSheet";
 import { EnvironmentMatrix } from "./components/EnvironmentMatrix";
+import { SettingsScopeNote, useSettingsScopeSubtitle } from "./components/settings-scope";
 import { useSettingsEnvironmentMenu } from "./components/SettingsEnvironmentFilterHeader";
 import { SettingsScreen } from "./components/SettingsScreen";
 import { type McpServerForm, McpServerSheet } from "./McpServerSheet";
@@ -38,6 +39,7 @@ export function SettingsToolsRouteScreen() {
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
   const environmentMenu = useSettingsEnvironmentMenu();
+  const scope = useSettingsScopeSubtitle();
   const { environments, online, rows, projectSelected } = useTools();
   const [form, setForm] = useState<McpServerForm | null>(null);
   const addable = online.filter(
@@ -48,11 +50,12 @@ export function SettingsToolsRouteScreen() {
       ? null
       : toolAddLock(online[0], projectSelected);
   const footer = [addLock, gatewayOffNote(online)].flatMap((line) => line ?? []);
+  const readiness = gt`On means the server is saved and agents may start it. A problem shows on its row once 456code has checked it.`;
   const open = (serverKey: string, everywhere = false) =>
     pushSettingsPage(navigation, "SettingsToolsServer", { serverKey, everywhere });
   const signIn = useAddedServerSignIn(environments, form !== null, open);
   return (
-    <SettingsScreen title={gt`Tools`} menus={[environmentMenu]}>
+    <SettingsScreen title={gt`Tools`} subtitle={scope} menus={[environmentMenu]}>
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         showsVerticalScrollIndicator={false}
@@ -60,6 +63,7 @@ export function SettingsToolsRouteScreen() {
         contentContainerClassName="gap-6 px-5 pt-4"
         contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 18) + 18 }}
       >
+        <SettingsScopeNote />
         {online.length === 0 ? (
           <Text className="px-2 text-base text-foreground-muted">
             {gt`Use the filter above to select a connected environment.`}
@@ -73,7 +77,10 @@ export function SettingsToolsRouteScreen() {
               renderIcon={(row) => <McpServerIcon icon={row.icon} command={row.command} />}
               note={(row) => toolRowNote(row, online)}
               onOpen={(row) => open(row.key)}
-              {...(footer.length === 0 ? {} : { footer: footer.map((line) => m(line)).join("\n") })}
+              footer={[
+                ...footer.map((line) => m(line)),
+                ...(rows.length > 0 ? [readiness] : []),
+              ].join("\n")}
             >
               {rows.length > 0 ? null : toolsLoading(online) ? (
                 <View

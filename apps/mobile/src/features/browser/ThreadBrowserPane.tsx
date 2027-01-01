@@ -1,15 +1,14 @@
 // apps/mobile/src/features/browser/ThreadBrowserPane.tsx
 // the thread's browser tabs as one tool of the inspector
-import { useIsFocused } from "@react-navigation/native";
+import { useIsFocused, useNavigation } from "@react-navigation/native";
 import type { EnvironmentId, ThreadId } from "@456code/contracts/baseSchemas";
 import { useGT } from "gt-react-native";
-import { use, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import { AppBar } from "../../components/ui/AppBar";
 import { ScreenContent } from "../../components/ui/ScreenContent";
 import { SheetPane } from "../../components/ui/SheetPane";
-import { useWorkspacePaneState } from "../layout/AdaptiveWorkspaceLayout";
-import { InspectorSheetContext } from "../layout/workspace-inspector-sheet";
+import { useNativeToolsInspector } from "../layout/native-tools-inspector";
 import { BrowserPreviewBody } from "./BrowserPreviewBody";
 
 export function ThreadBrowserPane(props: {
@@ -21,10 +20,8 @@ export function ThreadBrowserPane(props: {
   const { environmentId, threadId } = props;
   const gt = useGT();
   const focused = useIsFocused();
-  const { panes } = useWorkspacePaneState();
-  const closeInspectorSheet = use(InspectorSheetContext);
-  // a closed inspector column keeps its panes mounted; the sheet unmounts them
-  const open = panes.auxiliaryPaneVisible || closeInspectorSheet !== null;
+  const navigation = useNavigation();
+  const inspector = useNativeToolsInspector();
   return (
     <SheetPane surface="screen">
       <AppBar title={gt({ context: "screen title" })`Browser`} />
@@ -34,7 +31,12 @@ export function ThreadBrowserPane(props: {
           environmentId={environmentId}
           threadId={threadId}
           initialTabId={null}
-          visible={props.active && open && focused}
+          visible={props.active && inspector.open && focused}
+          onMaximize={(tabId) =>
+            inspector.leave(() =>
+              navigation.navigate("ThreadBrowserPreview", { environmentId, threadId, tabId }),
+            )
+          }
         />
       </ScreenContent>
     </SheetPane>

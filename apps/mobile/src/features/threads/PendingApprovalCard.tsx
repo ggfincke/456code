@@ -45,8 +45,8 @@ import { useFormattingLocale } from "../../i18n/formattingLocale";
 import { cn } from "../../lib/cn";
 import { useDelayedStatus } from "../../lib/useDelayedStatus";
 import { useEnvironmentScope } from "../../state/session";
-import { readThreadIsCurrent, useThreadIsCurrent } from "../../state/thread-freshness";
 import { useThreadSelection } from "../../state/use-thread-selection";
+import { usePendingRequestResponse } from "./pending-request-response";
 
 export interface PendingApprovalCardProps {
   readonly environmentId: EnvironmentId;
@@ -241,25 +241,20 @@ export function PendingApprovalCard(props: PendingApprovalCardProps) {
   const canRespond = props.approval.responseCapability === "live";
   const { selectedThreadDetailRef } = useThreadSelection();
   const threadRef = props.threadRef ?? selectedThreadDetailRef;
-  const outOfDate = !useThreadIsCurrent(threadRef) && canRespond;
+  const { current, sent, send } = usePendingRequestResponse(threadRef, props.approval);
+  const responding = props.respondingApprovalId === props.approval.requestId;
+  const outOfDate = !current && canRespond && !sent;
   const outOfDateReason = gt`Reconnecting. You can answer once this is up to date.`;
   // the buttons stop at once; the reason waits, so a quick resume does not flash it.
   const outOfDateNotice = useDelayedStatus(
     props.approval.requestId,
     outOfDate ? outOfDateReason : null,
   );
-  const disabled =
-    !canRespond || outOfDate || props.respondingApprovalId === props.approval.requestId;
-  const answering = useRef(false);
+  const buttonsOff = !canRespond || !props.canOperateThread || outOfDate || responding || sent;
   const [shownAt] = useState(() => Date.now());
   const respond = (decision: ProviderApprovalDecision) => {
-    // a second tap or a lost connection can beat the render that disables the buttons.
-    if (answering.current || threadRef === null || !readThreadIsCurrent(threadRef)) return;
-    if (isSecondTap(shownAt)) return;
-    answering.current = true;
-    void props.onRespond(props.approval.requestId, decision).finally(() => {
-      answering.current = false;
-    });
+    if (buttonsOff || isSecondTap(shownAt)) return;
+    void send(() => props.onRespond(props.approval.requestId, decision));
   };
   const [explanationOpen, setExplanationOpen] = useState(false);
   const { pushHooks, appName } = props.approval;
@@ -271,7 +266,6 @@ export function PendingApprovalCard(props: PendingApprovalCardProps) {
       : folder
         ? gt`Thread folder ${{ folder }}`
         : host;
-  const buttonsOff = disabled || !props.canOperateThread;
   const { maxHeight } = props;
   const headerHeight = useSharedValue(0);
   const titleHeight = useSharedValue(0);
@@ -302,8 +296,17 @@ export function PendingApprovalCard(props: PendingApprovalCardProps) {
             size={16}
             tintColorClassName="accent-warning-foreground"
           />
-          <Text className="min-w-0 flex-1 font-t3-bold text-xs text-warning-foreground">
-            <T>Needs approval</T>
+          <Text
+            accessibilityLiveRegion="polite"
+            className="min-w-0 flex-1 font-t3-bold text-xs text-warning-foreground"
+          >
+            {sent
+              ? gt`Decision sent`
+              : !canRespond
+                ? gt`Approval unavailable`
+                : responding
+                  ? gt`Sending decision…`
+                  : gt`Needs approval`}
           </Text>
           {pager ? (
             <>
@@ -405,8 +408,7 @@ export function PendingApprovalCard(props: PendingApprovalCardProps) {
         {!canRespond ? (
           <Text className="font-sans text-sm leading-5 text-foreground-muted">
             <T>
-              The provider process for this request is no longer available. Interrupt or restart the
-              run to continue.
+              The provider can no longer take this decision. Review the thread before continuing.
             </T>
           </Text>
         ) : null}

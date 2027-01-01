@@ -22,7 +22,7 @@ import { PullRequestGlyph } from "../pull-requests/pullRequestGlyphs";
 import { ThreadRepositoryRows } from "./git/ThreadRepositoryRows";
 import { useGitActionMenu } from "./git/useGitActionMenu";
 
-const COLLAPSED_LIMIT = 8;
+const COLLAPSED_LIMIT = 6;
 const EXPANDED_LIMIT = 200;
 
 /** The same two readings Commit uses: the full list of files, checked against the live branch. */
@@ -69,6 +69,7 @@ export function ThreadDetailsChanges(props: {
   const actions = menu.filter(({ item }) => item.id === "commit" || item.id === "pr");
   const isRepo = slimStatus?.isRepo ?? true;
   const { selectedThreadProject } = useThreadSelection();
+  const { selectedThreadWorktreePath } = useSelectedThreadWorktree();
   const tracksRepositories = (selectedThreadProject?.trackedFolders?.length ?? 0) > 0;
   const visible = files?.slice(0, expanded ? EXPANDED_LIMIT : COLLAPSED_LIMIT) ?? [];
   const insertions = files?.reduce((sum, file) => sum + file.insertions, 0) ?? 0;
@@ -79,6 +80,20 @@ export function ThreadDetailsChanges(props: {
 
   return (
     <View className="gap-2">
+      <View className="gap-1 px-2">
+        <Text textRole="footnote" className="font-t3-medium text-foreground">
+          {[
+            selectedThreadProject?.repositoryIdentity?.displayName ?? selectedThreadProject?.title,
+            selectedThreadWorktreePath ? gt`Worktree` : gt`Project folder`,
+            slimStatus?.isRepo ? (slimStatus.refName ?? gt`Detached HEAD`) : null,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        </Text>
+        <Text selectable className="font-mono text-xs text-foreground-muted">
+          {cwd}
+        </Text>
+      </View>
       <ChangesHeader insertions={insertions} deletions={deletions} />
       {!isRepo && selectedThreadProject !== null && tracksRepositories ? (
         <TrackedRepositoryChanges
@@ -137,7 +152,7 @@ export function ThreadDetailsChanges(props: {
           {actions.map(({ item, disabledReason }) => (
             <View key={item.id} className={item.id === "commit" ? "grow-[3]" : "grow"}>
               <Button
-                label={item.label}
+                label={item.id === "commit" ? gt`Commit locally` : item.label}
                 {...(disabledReason ? { accessibilityHint: disabledReason } : {})}
                 icon={item.id === "commit" ? "git.commit" : PullRequestGlyph.pullRequest}
                 tone="secondary"

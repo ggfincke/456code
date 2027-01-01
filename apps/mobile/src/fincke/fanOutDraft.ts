@@ -3,6 +3,7 @@
 import { takeFanOutCommand } from "@456code/client-runtime/fan-out";
 
 import {
+  captureComposerDraftInsertion,
   getComposerDraftSnapshot,
   insertComposerDraftText,
   rememberComposerDraftSelection,
@@ -18,6 +19,17 @@ export function setDraftFanOut(draftKey: string, on: boolean): void {
   if (on === armed || (on && !canArmFanOut(text))) return;
   if (on) {
     insertComposerDraftText(draftKey, COMMAND, { text, start: 0, end: 0 });
+    return;
+  }
+  const prompt = text.slice(COMMAND.length);
+  // what the switch added comes off whole, so the prompt keeps its spacing & caret
+  if (text.startsWith(COMMAND) && takeFanOutCommand(prompt) === null) {
+    const { start, end } = captureComposerDraftInsertion(draftKey);
+    setComposerDraftText(draftKey, prompt);
+    rememberComposerDraftSelection(draftKey, prompt, {
+      start: Math.max(0, start - COMMAND.length),
+      end: Math.max(0, end - COMMAND.length),
+    });
     return;
   }
   const note = takeFanOutCommand(text) ?? text;

@@ -153,7 +153,8 @@ import {
 import { ThreadBrowserPane } from "../browser/ThreadBrowserPane";
 import { ThreadReviewPane, type ReviewPaneTarget } from "../review/ThreadReviewPane";
 import { ThreadTerminalPane } from "../terminal/ThreadTerminalPane";
-import { ThreadFileNavigatorPane } from "../files/thread-file-navigator-pane";
+import { rememberNativeToolSelection } from "../layout/native-tools-selection";
+import { ThreadFilesInspectorPane } from "../files/ThreadFilesRouteScreen";
 import { InspectorSheetContext } from "../layout/workspace-inspector-sheet";
 import type { InspectorContent } from "../layout/inspector-panes";
 import {
@@ -213,7 +214,7 @@ function useRouteConnectionState(
   return runtimeConnectionState ?? fallbackConnectionState;
 }
 const EMPTY_THREAD_KEYBOARD_COMMANDS: ReadonlyArray<never> = [];
-const AGENTS_THREAD_KEYBOARD_COMMANDS = ["agents"] as const;
+const THREAD_INSPECTOR_COMMANDS = ["agents", "files", "terminal", "review"] as const;
 const UNREACHABLE_WAIT_SETTLE_MS = 1_000;
 
 // The inspector pane's bar belongs to ThreadInspectorHeader; the fallback must not draw its own.
@@ -1053,13 +1054,24 @@ function ThreadRouteContent(
     setChosenInspectorMode("details");
     showInspector();
   };
-  const handleOpenTool = (tool: "terminal" | "browser" | "changes", changedFile?: string) => {
+  const handleOpenTool = (
+    tool: "terminal" | "browser" | "changes",
+    changedFile?: string,
+    turnCount?: number,
+  ) => {
     if (selectedThread === null) return;
     if (tool === "changes") {
       setReviewRequest(({ requestId }) => ({
         threadKey: routeThreadIdentity,
         requestId: requestId + 1,
-        target: changedFile === undefined ? null : { path: changedFile, requestId: requestId + 1 },
+        target:
+          changedFile === undefined
+            ? null
+            : {
+                path: changedFile,
+                requestId: requestId + 1,
+                ...(turnCount === undefined ? {} : { turnCount }),
+              },
       }));
     }
     navigation.setParams({ inspector: undefined });
@@ -1075,10 +1087,13 @@ function ThreadRouteContent(
     showInspector();
   };
   useHardwareKeyboardCommand(
-    props.inspectorPresentation ? EMPTY_THREAD_KEYBOARD_COMMANDS : AGENTS_THREAD_KEYBOARD_COMMANDS,
-    () => {
+    props.inspectorPresentation ? EMPTY_THREAD_KEYBOARD_COMMANDS : THREAD_INSPECTOR_COMMANDS,
+    (command) => {
       if (selectedThread === null || !navigation.isFocused()) return false;
-      handleOpenAgentsInspector();
+      if (command === "agents") handleOpenAgentsInspector();
+      else if (command === "files") handleOpenFilesInspector();
+      else if (command === "review") handleOpenTool("changes");
+      else if (command === "terminal" && canOpenTerminal) handleOpenTool("terminal");
       return true;
     },
   );
@@ -1243,21 +1258,13 @@ function ThreadRouteContent(
     );
   const renderThreadFiles = () =>
     selectedThread !== null && selectedThreadCwd !== null ? (
-      <InspectorSheetContext.Consumer>
-        {(closeInspectorSheet) => (
-          <ThreadFileNavigatorPane
-            cwd={selectedThreadCwd}
-            environmentId={selectedThread.environmentId}
-            projectName={selectedThreadProject?.title ?? gt`Files`}
-            selectedPath={null}
-            onSelectFile={(path) =>
-              closeInspectorSheet
-                ? closeInspectorSheet(() => handleSelectInspectorFile(path))
-                : handleSelectInspectorFile(path)
-            }
-          />
-        )}
-      </InspectorSheetContext.Consumer>
+      <ThreadFilesInspectorPane
+        cwd={selectedThreadCwd}
+        environmentId={selectedThread.environmentId}
+        threadId={selectedThread.id}
+        projectName={selectedThreadProject?.title ?? gt`Files`}
+        onFullPreview={handleSelectInspectorFile}
+      />
     ) : null;
   const renderFilesInspector = () =>
     framePane("files", filesWaitPane ?? renderThreadFiles(), "files");
@@ -1403,6 +1410,20 @@ function ThreadRouteContent(
       return;
     }
 
+    if (!props.inspectorPresentation) {
+      if (nextTerminalId) {
+        rememberNativeToolSelection(
+          {
+            tool: "terminal",
+            environmentId: selectedThread.environmentId,
+            threadId: selectedThread.id,
+          },
+          nextTerminalId,
+        );
+      }
+      handleOpenTool("terminal");
+      return;
+    }
     void navigation.navigate("ThreadTerminal", {
       environmentId: String(selectedThread.environmentId),
       threadId: String(selectedThread.id),
@@ -1898,8 +1919,27 @@ function ThreadRouteContent(
         onCloseSideChats={activity?.kind === "side-chats" ? hideActivity : undefined}
         onCloseBackground={activity?.kind === "background" ? hideActivity : undefined}
         onOpenAgentsInspector={props.inspectorPresentation ? undefined : handleOpenAgentsInspector}
+        onOpenBrowserInspector={
+          props.inspectorPresentation
+            ? undefined
+            : (tabId) => {
+                if (tabId) {
+                  rememberNativeToolSelection(
+                    {
+                      tool: "browser",
+                      environmentId: selectedThread.environmentId,
+                      threadId: selectedThread.id,
+                    },
+                    tabId,
+                  );
+                }
+                handleOpenTool("browser");
+              }
+        }
         onOpenChangesInspector={
-          props.inspectorPresentation ? undefined : () => handleOpenTool("changes")
+          props.inspectorPresentation
+            ? undefined
+            : (path, turnCount) => handleOpenTool("changes", path, turnCount)
         }
         contentPresentation={contentPresentation}
         syncing={syncingMessages}

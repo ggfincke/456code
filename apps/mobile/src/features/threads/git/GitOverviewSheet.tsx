@@ -1,3 +1,5 @@
+// apps/mobile/src/features/threads/git/GitOverviewSheet.tsx
+// git actions and tracked repositories for the thread checkout
 import type { ThreadRepositorySection } from "@456code/client-runtime/state/thread-repositories";
 import { EnvironmentId, ThreadId } from "@456code/contracts/baseSchemas";
 import { resolveCheckoutBranch } from "@456code/client-runtime/checkout-branch";
@@ -37,6 +39,7 @@ import { vcsEnvironment } from "../../../state/vcs";
 import { menuItemIconName, statusSummary } from "./gitSheetComponents";
 import { ThreadRepositoryRows } from "./ThreadRepositoryRows";
 import { useGitActionMenu } from "./useGitActionMenu";
+import { dispatchHardwareKeyboardCommand } from "../../keyboard/hardwareKeyboardCommands";
 import {
   LinkedPullRequestRow,
   linkedPullRequestKey,
@@ -295,7 +298,7 @@ function GitOverviewSheetContent(props: GitOverviewSheetProps) {
             <ListRow
               key={`${item.id}-${item.label}`}
               icon={menuItemIconName(item.icon)}
-              label={item.label}
+              label={item.id === "commit" ? gt`Commit locally` : item.label}
               description={disabledReason ?? rowStatusDetail(item)}
               disabled={item.disabled}
               onPress={() => void onPressMenuItem(item)}
@@ -350,6 +353,7 @@ function GitOverviewSheetContent(props: GitOverviewSheetProps) {
                 }
                 disabled={busy || !(isRepo || trackedRepositoryCount > 0)}
                 onPress={() => {
+                  if (isInspector && dispatchHardwareKeyboardCommand("review")) return;
                   const params = { environmentId, threadId };
                   if (presentation === "sheet") {
                     navigation.dispatch(StackActions.replace("ThreadReview", params));

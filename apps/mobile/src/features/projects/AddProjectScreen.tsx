@@ -195,12 +195,17 @@ function SectionTitle(props: { readonly children: string }) {
   );
 }
 
-function AddProjectShell(props: { readonly children: ReactNode; readonly title: string }) {
+function AddProjectShell(props: {
+  readonly children: ReactNode;
+  readonly title: string;
+  /** The environment the step acts on. */
+  readonly subtitle?: string | undefined;
+}) {
   const insets = useSafeAreaInsets();
 
   return (
     // A collapsible wrapper lets formSheet resizing mistake the full-height view for a header and collapse the ScrollView.
-    <SettingsScreen title={props.title}>
+    <SettingsScreen title={props.title} subtitle={props.subtitle}>
       <ScrollView
         keyboardShouldPersistTaps="handled"
         contentInsetAdjustmentBehavior="automatic"
@@ -1091,6 +1096,7 @@ export function AddProjectRepositoryScreen(props: {
   return (
     <AddProjectShell
       title={source === "url" ? gt`Git URL` : addProjectRemoteSourceLabel(source, messages)}
+      subtitle={environment?.label}
     >
       {error ? <ErrorBanner message={error} /> : null}
       {environment ? (
@@ -1592,6 +1598,7 @@ export function AddProjectLocalFolderScreen(props: {
             ? gt`Choose a workspace folder`
             : gt`Local folder`
       }
+      subtitle={environment?.label}
     >
       {error ? <ErrorBanner message={error} /> : null}
       {environment ? (
@@ -1604,9 +1611,6 @@ export function AddProjectLocalFolderScreen(props: {
                   : gt`This connection cannot add projects.`
               }
             />
-          ) : null}
-          {workspace ? (
-            <Text className="text-sm text-foreground-secondary">{environment.label}</Text>
           ) : null}
           <ProjectPathInput value={pathInput} onChangeText={setPathInput} onSubmit={submitPath} />
           <PrimaryActionButton
@@ -1808,7 +1812,7 @@ export function AddProjectDestinationScreen(props: {
   };
 
   return (
-    <AddProjectShell title={gt`Clone destination`}>
+    <AddProjectShell title={gt`Clone destination`} subtitle={environment?.label}>
       {error ? <ErrorBanner message={error} /> : null}
       {repositoryTitle ? (
         <View className="rounded-[24px] bg-grouped-card px-4 py-3">

@@ -1,11 +1,6 @@
 // apps/mobile/src/features/threads/git/useGitActionMenu.ts
 // the git actions a thread's git sheet and details list share, w/ their disabled reasons
-import {
-  type GitActionRequestInput,
-  buildMenuItems,
-  getGitActionDisabledReason,
-  requiresDefaultBranchConfirmation,
-} from "@456code/client-runtime/state/vcs";
+import { buildMenuItems, getGitActionDisabledReason } from "@456code/client-runtime/state/vcs";
 import { sourceControlClients } from "@456code/client-runtime/source-control-clients";
 import type { EnvironmentId, ThreadId } from "@456code/contracts/baseSchemas";
 import type { VcsStatusResult } from "@456code/contracts/git";
@@ -58,7 +53,6 @@ export function useGitActionMenu(input: {
   const isRepo = gitStatus?.isRepo ?? true;
   const busy = gitState.gitOperationLabel !== null;
   const hasPrimaryRemote = gitStatus?.hasPrimaryRemote ?? false;
-  const isDefaultRef = gitStatus?.isDefaultRef ?? false;
 
   const menuItems = isRepo ? buildMenuItems(gitStatus, busy, hasPrimaryRemote, m) : [];
 
@@ -130,39 +124,6 @@ export function useGitActionMenu(input: {
     }
   };
 
-  const runActionWithPrompt = async (input: GitActionRequestInput) => {
-    if (!canWriteSourceControl) return;
-    const confirmableAction =
-      input.action === "push" ||
-      input.action === "create_pr" ||
-      input.action === "commit_push" ||
-      input.action === "commit_push_pr"
-        ? input.action
-        : null;
-    const branchName = gitStatus?.refName;
-    if (
-      branchName &&
-      confirmableAction &&
-      !input.featureBranch &&
-      requiresDefaultBranchConfirmation(input.action, isDefaultRef)
-    ) {
-      presentRoute(() =>
-        navigation.navigate("GitConfirm", {
-          environmentId: String(environmentId),
-          threadId: String(threadId),
-          ...repositoryParams,
-          confirmAction: confirmableAction,
-        }),
-      );
-      return;
-    }
-
-    // Close a sheet so the thread shows the action's progress.
-    if (presentation === "sheet") navigation.goBack();
-    else closeInspectorSheet?.();
-    await gitActions.onRunSelectedThreadGitAction(input);
-  };
-
   const onPressMenuItem = async (item: (typeof menuItems)[number]) => {
     if (item.disabled) return;
     if (item.kind === "open_pr") {
@@ -180,12 +141,16 @@ export function useGitActionMenu(input: {
       );
       return;
     }
-    if (item.dialogAction === "push") {
-      await runActionWithPrompt({ action: "push" });
-      return;
-    }
-    if (item.dialogAction === "create_pr") {
-      await runActionWithPrompt({ action: "create_pr" });
+    const confirmAction = item.dialogAction;
+    if (confirmAction === "push" || confirmAction === "create_pr") {
+      presentRoute(() =>
+        navigation.navigate("GitConfirm", {
+          environmentId: String(environmentId),
+          threadId: String(threadId),
+          ...repositoryParams,
+          confirmAction,
+        }),
+      );
     }
   };
 

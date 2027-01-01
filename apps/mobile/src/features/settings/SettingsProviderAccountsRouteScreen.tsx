@@ -16,6 +16,7 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { ScreenScrollView } from "../../components/ui/ScreenScrollView";
 import { ListActionRow as SettingsActionRow } from "../../components/ui/ListActionRow";
 import { EnvironmentMatrix } from "./components/EnvironmentMatrix";
+import { SettingsScopeNote, useSettingsScopeSubtitle } from "./components/settings-scope";
 import { useSettingsEnvironmentMenu } from "./components/SettingsEnvironmentFilterHeader";
 import { SettingsScreen } from "./components/SettingsScreen";
 import { AddProviderSheet } from "./AddProviderSheet";
@@ -33,6 +34,7 @@ export function SettingsProviderAccountsRouteScreen() {
   const m = useMessages();
   const navigation = useNavigation();
   const environmentMenu = useSettingsEnvironmentMenu();
+  const scope = useSettingsScopeSubtitle();
   const { scopeConfigPending } = useSettingsEnvironmentFilter();
   const { environments, online, rows, projectSelected } = useProviderAccounts();
   const { featured, more, agents } = newProviderOptions(
@@ -54,7 +56,7 @@ export function SettingsProviderAccountsRouteScreen() {
     }
   };
   return (
-    <SettingsScreen title={gt`Providers`} menus={[environmentMenu]}>
+    <SettingsScreen title={gt`Accounts & models`} subtitle={scope} menus={[environmentMenu]}>
       <ScreenScrollView
         className="flex-1"
         contentInsetAdjustmentBehavior="automatic"
@@ -62,6 +64,7 @@ export function SettingsProviderAccountsRouteScreen() {
         contentContainerClassName="gap-6 px-5 pt-4"
         contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 18) + 18 }}
       >
+        <SettingsScopeNote />
         {online.length === 0 ? (
           <Text className="text-foreground-muted">
             {scopeConfigPending ? (

@@ -21,7 +21,7 @@ export function SettingsAppearanceRouteScreen() {
   const savePreferences = useAtomCommand(saveMobilePreferences);
 
   return (
-    <SettingsScreen title={gt`Appearance`}>
+    <SettingsScreen title={gt`Appearance`} subtitle={gt`This device`}>
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         showsVerticalScrollIndicator={false}

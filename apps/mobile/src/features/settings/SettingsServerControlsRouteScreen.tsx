@@ -16,7 +16,6 @@ import {
   type ServerSettings,
   type ServerSettingsPatch,
   PROJECT_SCOPED_SERVER_SETTING_KEYS,
-  type ProjectScopedServerSettingKey,
 } from "@456code/contracts/settings";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { serverEnvironment } from "../../state/server";
@@ -43,8 +42,15 @@ import { SettingsSwitchRow } from "./components/SettingsSwitchRow";
 import { IssueTrackerSection } from "./components/IssueTrackerSection";
 import { SourceControlProvidersSection } from "./components/SourceControlProvidersSection";
 import { SettingsProjectOverridesSection } from "./components/SettingsProjectOverridesSection";
+import { StorageCleanupSection, WorktreeCleanupRulesSection } from "./components/SettingsCleanup";
+import {
+  SettingsHostWideNote,
+  SettingsScopeNote,
+  useSettingsScopeSubtitle,
+} from "./components/settings-scope";
 import { useSettingsEnvironmentFilter } from "./settings-environment-filter";
 import { useSettingsWriter } from "./useSettingsWriter";
+import { projectSettingKeys, type ServerSettingsPage } from "./settings-project-values";
 import {
   managedSettingReason,
   planMobileScopedSettingsClear,
@@ -63,31 +69,11 @@ import {
   supportsSharedSettingsSync,
 } from "@456code/client-runtime/state/shared-settings";
 
-type SettingsPage = "threads" | "source-control" | "worktrees" | "maintenance";
-
-const PAGE_TITLES: Record<SettingsPage, string | Msg> = {
+const PAGE_TITLES: Record<ServerSettingsPage, string | Msg> = {
   threads: msg({ context: "settings page title" })`New threads`,
   "source-control": msg("Source control & issues"),
   worktrees: msg("Worktrees"),
   maintenance: msg("Maintenance"),
-};
-
-const PAGE_PROJECT_KEYS: Record<SettingsPage, readonly ProjectScopedServerSettingKey[]> = {
-  threads: [
-    "responseStreamingMode",
-    "enableAgentBrowserAccess",
-    "sidebarAutoSettleOnMerge",
-    "sidebarAutoSettleAfterDays",
-  ],
-  "source-control": ["defaultAutoPull", "removeAgentCreditsOnMerge"],
-  worktrees: [
-    "newWorktreesStartFromOrigin",
-    "worktreeSubmodules",
-    "branchNamingMode",
-    "branchNamePrefix",
-    "branchNameInstructions",
-  ],
-  maintenance: ["continueThreadsAfterServerUpdate"],
 };
 
 const SUBMODULE_CHOICES: ReadonlyArray<{
@@ -198,10 +184,11 @@ export function SettingsEnvironmentMaintenanceRouteScreen() {
   return <ServerSettingsDetail page="maintenance" />;
 }
 
-function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
+function ServerSettingsDetail(props: { readonly page: ServerSettingsPage }) {
   const gt = useGT();
   const m = useMessages();
   const environmentMenu = useSettingsEnvironmentMenu();
+  const scope = useSettingsScopeSubtitle();
   const insets = useSafeAreaInsets();
   const navigation = useNavigation();
   const { selectedTargets, projectGroups, selectedProjectKey } = useSettingsEnvironmentFilter();
@@ -211,6 +198,14 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
   const targets = resolveMobileSettingsTargets(
     selectedTargets,
     projectSelected ? (selectedProject?.members.map((member) => member.project) ?? []) : null,
+  );
+  const workspaceRoots = new Map(
+    projectGroups.flatMap(({ members }) =>
+      members.map(({ project }) => [
+        `${project.environmentId}:${project.id}`,
+        project.workspaceRoot,
+      ]),
+    ),
   );
   const [pendingWrites, setPendingWrites] = useState(0);
   const writeInFlight = useRef(false);
@@ -305,7 +300,7 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
       )
     )
       return;
-    const writes = planMobileScopedSettingsClear(targets, PAGE_PROJECT_KEYS[props.page]);
+    const writes = planMobileScopedSettingsClear(targets, projectSettingKeys(props.page));
     if (writes.length === 0) return;
     writeInFlight.current = true;
     setPendingTargets(targets);
@@ -339,7 +334,7 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
       ));
 
   return (
-    <SettingsScreen title={m(PAGE_TITLES[props.page])} menus={[environmentMenu]}>
+    <SettingsScreen title={m(PAGE_TITLES[props.page])} subtitle={scope} menus={[environmentMenu]}>
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         showsVerticalScrollIndicator={false}
@@ -347,6 +342,7 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
         contentContainerClassName="gap-6 px-5 pt-4"
         contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 18) + 18 }}
       >
+        <SettingsScopeNote />
         {!hasConnectedSelection || reference === null ? (
           <Text className="px-2 text-base text-foreground-muted">
             {projectSelected
@@ -359,9 +355,9 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
             {projectSelected ? (
               <SettingsProjectOverridesSection
                 projectLabel={selectedProject?.label ?? gt`Unavailable project`}
-                hasOverrides={targets.some((target) =>
-                  PAGE_PROJECT_KEYS[props.page].some((key) => target.sources[key] === "project"),
-                )}
+                page={props.page}
+                targets={targets}
+                workspaceRoots={workspaceRoots}
                 pending={pendingWrites > 0}
                 disabled={!canWriteSettings}
                 onClear={clearProjectOverrides}
@@ -660,16 +656,22 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                     onValueChange={(value) => write({ defaultAutoPull: value })}
                   />
                 </SettingsSection>
-                <SettingsSection title={gt`Clones`}>
-                  <SettingsSwitchRow
-                    icon="folder"
-                    label={gt`Clone into host folders`}
-                    subtitle={gt`Clones go to ${{ path: "github.com/owner/repo" }} under the Add project folder, like ${{ tool: "ghq" }}.`}
-                    value={uniform("ghqCloneLayout")}
-                    disabled={disabledFor("ghqCloneLayout")}
-                    onValueChange={(value) => write({ ghqCloneLayout: value })}
+                {projectSelected ? (
+                  <SettingsHostWideNote
+                    settings={gt`Provider accounts, issue trackers and clone folders belong to whole environments, not to one project.`}
                   />
-                </SettingsSection>
+                ) : (
+                  <SettingsSection title={gt`Clones`}>
+                    <SettingsSwitchRow
+                      icon="folder"
+                      label={gt`Clone into host folders`}
+                      subtitle={gt`Clones go to ${{ path: "github.com/owner/repo" }} under the Add project folder, like ${{ tool: "ghq" }}.`}
+                      value={uniform("ghqCloneLayout")}
+                      disabled={disabledFor("ghqCloneLayout")}
+                      onValueChange={(value) => write({ ghqCloneLayout: value })}
+                    />
+                  </SettingsSection>
+                )}
               </>
             ) : null}
 
@@ -726,6 +728,7 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                   }}
                   onChange={write}
                 />
+                <WorktreeCleanupRulesSection targets={targets} workspaceRoots={workspaceRoots} />
               </>
             ) : null}
 
@@ -737,6 +740,13 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                       (target) =>
                         target.serverConfig.environment.capabilities.databaseStorage === true,
                     )}
+                  />
+                ) : null}
+                {!projectSelected ? (
+                  <StorageCleanupSection
+                    targets={selectedTargets}
+                    writableIds={writableEnvironments}
+                    workspaceRoots={workspaceRoots}
                   />
                 ) : null}
                 {!projectSelected ? (
@@ -757,20 +767,20 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                   </SettingsSection>
                 ) : null}
                 <SettingsSection title={gt`Updates`}>
-                  <SettingsSwitchRow
-                    icon="arrow.clockwise"
-                    label={gt`Check provider updates`}
-                    subtitle={managedSubtitle(
-                      "enableProviderUpdateChecks",
-                      projectSelected
-                        ? gt`Environment-wide setting. Select All projects to change it.`
-                        : gt`Check installed provider CLIs for newer versions.`,
-                    )}
-                    value={uniform("enableProviderUpdateChecks")}
-                    disabled={disabledFor("enableProviderUpdateChecks")}
-                    onValueChange={(value) => write({ enableProviderUpdateChecks: value })}
-                  />
-                  <View className="border-t border-border-subtle">
+                  {projectSelected ? null : (
+                    <SettingsSwitchRow
+                      icon="arrow.clockwise"
+                      label={gt`Check provider updates`}
+                      subtitle={managedSubtitle(
+                        "enableProviderUpdateChecks",
+                        gt`Check installed provider CLIs for newer versions.`,
+                      )}
+                      value={uniform("enableProviderUpdateChecks")}
+                      disabled={disabledFor("enableProviderUpdateChecks")}
+                      onValueChange={(value) => write({ enableProviderUpdateChecks: value })}
+                    />
+                  )}
+                  <View className={projectSelected ? undefined : "border-t border-border-subtle"}>
                     <SettingsSwitchRow
                       icon="arrow.uturn.forward"
                       label={gt`Continue after restart`}
@@ -783,22 +793,27 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                       onValueChange={(value) => write({ continueThreadsAfterServerUpdate: value })}
                     />
                   </View>
-                  <View className="border-t border-border-subtle">
-                    <SettingsSwitchRow
-                      icon="bolt.circle"
-                      label={gt`Keep awake while agents work`}
-                      subtitle={managedSubtitle(
-                        "keepAwakeWhileAgentsWork",
-                        projectSelected
-                          ? gt`Environment-wide setting. Select All projects to change it.`
-                          : gt`Stop the computer from sleeping while agents work. Closing a laptop lid still sleeps it.`,
-                      )}
-                      value={uniform("keepAwakeWhileAgentsWork")}
-                      disabled={disabledFor("keepAwakeWhileAgentsWork")}
-                      onValueChange={(value) => write({ keepAwakeWhileAgentsWork: value })}
-                    />
-                  </View>
+                  {projectSelected ? null : (
+                    <View className="border-t border-border-subtle">
+                      <SettingsSwitchRow
+                        icon="bolt.circle"
+                        label={gt`Keep awake while agents work`}
+                        subtitle={managedSubtitle(
+                          "keepAwakeWhileAgentsWork",
+                          gt`Stop the computer from sleeping while agents work. Closing a laptop lid still sleeps it.`,
+                        )}
+                        value={uniform("keepAwakeWhileAgentsWork")}
+                        disabled={disabledFor("keepAwakeWhileAgentsWork")}
+                        onValueChange={(value) => write({ keepAwakeWhileAgentsWork: value })}
+                      />
+                    </View>
+                  )}
                 </SettingsSection>
+                {projectSelected ? (
+                  <SettingsHostWideNote
+                    settings={gt`Update checks, keep awake, storage cleanup and database space belong to whole environments, not to one project.`}
+                  />
+                ) : null}
               </>
             ) : null}
           </>

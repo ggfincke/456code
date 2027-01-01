@@ -40,7 +40,11 @@ import { type ProviderSecretSetting } from "@456code/client-runtime/provider-sec
 import type { ProvidersEnvironment } from "@456code/client-runtime/providers-matrix";
 import { normalizeProviderAccentColor } from "@456code/client-runtime/state/provider-instance-display";
 import type { EnvironmentId } from "@456code/contracts/baseSchemas";
-import { acpAgentChoices, acpAgentSearchKey } from "@456code/client-runtime/acp-agents";
+import {
+  acpAgentChoices,
+  acpAgentSearchKey,
+  acpAgentToPrepare,
+} from "@456code/client-runtime/acp-agents";
 import type { AcpRegistrySearchAgent } from "@456code/contracts/acpRegistry";
 import { useAtomValue } from "@effect/atom-react";
 import { useDebouncedValue } from "../../state/queries";
@@ -68,9 +72,10 @@ import { FormEnvironments } from "./FormEnvironments";
 import { ProviderConfigSections } from "./ProviderFields";
 import { ProviderVariableSections, SecretValueSections } from "./ProviderSecretSheets";
 import { ProviderAccount } from "./ProviderAccount";
+import { AcpInstallReview } from "./settings-install-review";
 import { AccentSwatches } from "./SettingsProviderRouteScreen";
 
-type Step = "environments" | "agent" | "details" | "sign-in";
+type Step = "environments" | "agent" | "details" | "review" | "sign-in";
 type DetailsScroller = ReturnType<typeof detailsScroller>;
 
 type SaveOutcome = Awaited<ReturnType<typeof addProviderTo>>;
@@ -147,7 +152,8 @@ export function AddProviderSheet(props: {
   const landed = view !== null && view.targets.complete && view.targets.landed;
   if (landed && !landedShown) {
     setLandedShown(true);
-    if (steps.at(-1) === "details") setSteps([...steps, "sign-in"]);
+    if (steps.at(-1) === "details" || steps.at(-1) === "review")
+      setSteps([...steps.filter((step) => step !== "review"), "sign-in"]);
   }
 
   const choose = (option: NewProviderOption) => {
@@ -168,6 +174,8 @@ export function AddProviderSheet(props: {
         "sign-in",
       ];
     });
+  // Problems show among the details, so a review that can't go on returns there.
+  const leaveReview = () => setSteps((open) => open.filter((step) => step !== "review"));
   const reportFailure = (outcome: SaveOutcome, title: string) => {
     const failure = newProviderLateFailure(outcome, title, m);
     if (failure !== null) Dialog.alert(failure.title, failure.message);
@@ -182,6 +190,7 @@ export function AddProviderSheet(props: {
     }
     if (sent === null || targets.chosen.length === 0) {
       setForm((latest) => ({ ...latest, attempted: true }));
+      leaveReview();
       scroller.show(current.problems[0]);
       return;
     }
@@ -222,8 +231,19 @@ export function AddProviderSheet(props: {
     if (outcome.failed.length === 0 && targets.waiting.length === 0) {
       showSignIn();
     } else {
+      leaveReview();
       scroller.show(undefined);
     }
+  };
+  /** An agent that downloads is reviewed first; anything else is added right away. */
+  const submitDetails = (current: NewProviderView) => {
+    const { downloads, sent, targets } = current;
+    if (downloads && !saving && !targets.complete && sent !== null && targets.chosen.length > 0) {
+      Keyboard.dismiss();
+      setSteps((open) => [...open.filter((step) => step !== "review"), "review"]);
+      return;
+    }
+    void save(current);
   };
 
   const opened =
@@ -277,11 +297,13 @@ export function AddProviderSheet(props: {
           confirm: {
             label: view.targets.complete
               ? gt`Next`
-              : gt({ context: "verb, adds a provider" })`Add provider`,
-            forward: view.targets.complete,
+              : view.downloads
+                ? gt`Review install`
+                : gt({ context: "verb, adds a provider" })`Add provider`,
+            forward: view.targets.complete || view.downloads,
             disabled: view.targets.stuck,
             loading: saving,
-            onPress: () => void save(view),
+            onPress: () => submitDetails(view),
           },
           children: (
             <ProviderDetails
@@ -295,6 +317,29 @@ export function AddProviderSheet(props: {
                 setForm((current) => updateNewProviderVariable(current, id, typed));
                 setVariable({ id, checked: false });
               }}
+            />
+          ),
+        };
+  const reviewedAgentId = view?.sent ? acpAgentToPrepare(view.sent.instance) : null;
+  const reviewPage: SheetPage | null =
+    view === null || reviewedAgentId === null || !steps.includes("review")
+      ? null
+      : {
+          key: "review",
+          title: gt`Review install`,
+          onBack: back("review"),
+          confirm: {
+            label: gt`Install and add`,
+            disabled: view.targets.stuck,
+            loading: saving,
+            onPress: () => void save(view),
+          },
+          children: (
+            <AcpInstallReview
+              agentId={reviewedAgentId}
+              agent={view.agent}
+              environments={view.picked.filter((environment) => !view.added.includes(environment))}
+              saving={saving}
             />
           ),
         };
@@ -424,6 +469,7 @@ export function AddProviderSheet(props: {
         ...(environmentsPage === null ? [] : [environmentsPage]),
         ...(agentPage === null ? [] : [agentPage]),
         ...(detailsPage === null ? [] : [detailsPage]),
+        ...(reviewPage === null ? [] : [reviewPage]),
         ...(signInPage === null ? [] : [signInPage]),
         ...(secretPage === null ? [] : [secretPage]),
         ...(variablePage === null ? [] : [variablePage]),
@@ -599,9 +645,7 @@ function ProviderDetails(props: {
     chatGpt ? gt`456code downloads and manages Codex for you.` : undefined,
     !view.downloads || fixed
       ? undefined
-      : view.picked.length === 1
-        ? gt`Adding it downloads the agent onto ${{ environment: view.picked[0]!.label }}, which can take a few minutes.`
-        : gt`Adding it downloads the agent onto each environment you chose, which can take a few minutes.`,
+      : gt`Next, review the package and where it installs. Nothing is downloaded before that.`,
   ].filter((note) => note !== undefined);
   return (
     <SheetFormScrollView ref={(next) => scroller.attach(next)}>

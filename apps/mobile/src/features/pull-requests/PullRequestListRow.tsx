@@ -241,11 +241,7 @@ export const PullRequestListRow = memo(
             iconTint={status.tint}
             title={item.title}
             updatedAt={item.updatedAt}
-            detail={[
-              `#${item.number}`,
-              item.repository.split("/").at(-1),
-              ownAuthor ? null : item.author?.login,
-            ]
+            detail={[`#${item.number}`, item.repository, ownAuthor ? null : item.author?.login]
               .filter(Boolean)
               .join(" · ")}
             selected={props.selected}

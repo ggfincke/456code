@@ -3,12 +3,20 @@ import { msg, useGT, useMessages } from "gt-react-native";
 import * as Dialog from "../../components/ui/Dialog";
 import { ConnectionTraceId } from "./ConnectionTraceId";
 import { SymbolView } from "../../components/ui/AppSymbol";
-import { hasSavedBearerRoute, hostFreezeNotice } from "@456code/client-runtime/connection";
+import {
+  connectionRouteAddress,
+  connectionRouteId,
+  connectionRouteLabelText,
+  connectionRoutes,
+  hasSavedBearerRoute,
+  hostFreezeNotice,
+} from "@456code/client-runtime/connection";
 import type { AtomCommandResult } from "@456code/client-runtime/state/runtime";
 import type { EnvironmentId } from "@456code/contracts/baseSchemas";
 import { resolveEnvironmentMachineKind } from "@456code/contracts/server";
 import { useAtomValue } from "@effect/atom-react";
 import * as Cause from "effect/Cause";
+import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useState } from "react";
 import { Platform, Pressable, View } from "react-native";
@@ -22,6 +30,7 @@ import { cn } from "../../lib/cn";
 import type { ConnectedEnvironmentSummary } from "../../state/remote-runtime-types";
 import { serverEnvironment } from "../../state/server";
 import { environmentPresentations } from "../../state/presentation";
+import { environmentSession } from "../../state/session";
 import { ConnectionDiagnosisDetails, useConnectionDiagnosis } from "./ConnectionDiagnosisDetails";
 import { ConnectionFormField } from "./ConnectionFormField";
 import { ConnectionStatusDot } from "./ConnectionStatusDot";
@@ -79,6 +88,27 @@ export function ConnectionEnvironmentRow(props: {
   const presentation = useAtomValue(
     environmentPresentations.presentationAtom(props.environment.environmentId),
   );
+  const prepared = useAtomValue(
+    environmentSession.preparedConnectionValueAtom(props.environment.environmentId),
+  );
+  const activeRouteId =
+    props.environment.connectionState === "connected" && Option.isSome(prepared)
+      ? connectionRouteId(prepared.value.target)
+      : null;
+  const activeRoute =
+    presentation === null || activeRouteId === null
+      ? undefined
+      : connectionRoutes(presentation.entry).find(
+          (route) => connectionRouteId(route.target) === activeRouteId,
+        );
+  const savedAddress = props.environment.displayUrl.trim();
+  const addressLine = activeRoute
+    ? [connectionRouteLabelText(activeRoute, m), connectionRouteAddress(activeRoute)]
+        .filter(Boolean)
+        .join(" · ")
+    : savedAddress
+      ? gt`Saved address: ${{ address: savedAddress }}`
+      : null;
   const canRetry = presentation !== null && hasSavedBearerRoute(presentation.entry);
   const { diagnosis } = useConnectionDiagnosis(props.environment.environmentId, presentation);
   const enabled = props.environment.isEnabled && !unsupported;
@@ -145,9 +175,9 @@ export function ConnectionEnvironmentRow(props: {
               {props.environment.environmentLabel}
             </Text>
           </View>
-          {props.environment.displayUrl.trim() ? (
+          {addressLine ? (
             <Text className="text-xs text-foreground-muted" numberOfLines={1}>
-              {props.environment.displayUrl}
+              {addressLine}
             </Text>
           ) : null}
           {diagnosis ? (
@@ -256,7 +286,7 @@ export function ConnectionEnvironmentRow(props: {
             />
           ) : null}
           <ConnectionFormField
-            label="URL"
+            label={gt`Saved address`}
             autoCapitalize="none"
             autoCorrect={false}
             keyboardType="url"

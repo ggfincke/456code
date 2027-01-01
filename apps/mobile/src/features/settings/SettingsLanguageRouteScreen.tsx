@@ -26,7 +26,7 @@ export function SettingsLanguageRouteScreen() {
   ];
 
   return (
-    <SettingsScreen title={gt`Language`}>
+    <SettingsScreen title={gt`Language`} subtitle={gt`This device`}>
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         showsVerticalScrollIndicator={false}

@@ -20,6 +20,7 @@ import { cn } from "../../lib/cn";
 import { useUniwindTheme } from "../../lib/useUniwindTheme";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { SettingsScreen } from "../settings/components/SettingsScreen";
+import { Button } from "../../components/ui/Button";
 import { AppText as Text, AppTextInput, type AppTextInputProps } from "../../components/ui/AppText";
 import { FrostedCutout } from "../../components/ui/FrostedCutout";
 import { buildPairingUrl, extractPairingUrlFromQrPayload, parsePairingUrl } from "./pairing";
@@ -73,8 +74,18 @@ function PairingForm({
 }) {
   const m = useMessages();
   const gt = useGT();
-  const { connectionPairingUrl, onChangeConnectionPairingUrl, onConnectPress } =
-    useRemoteConnections();
+  const {
+    connectedEnvironments,
+    connectionPairingUrl,
+    onChangeConnectionPairingUrl,
+    onConnectPress,
+  } = useRemoteConnections();
+  // A route joins an environment this app already has, so name it before a code is used.
+  const routeLabel =
+    linked === null && routeFor !== undefined
+      ? (connectedEnvironments.find(({ environmentId }) => environmentId === routeFor)
+          ?.environmentLabel ?? gt`this environment`)
+      : null;
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
   const [initialPairing] = useState(() => parsePairingUrl(routePairingUrl || connectionPairingUrl));
@@ -203,14 +214,19 @@ function PairingForm({
     }
   };
 
+  const title = linked
+    ? gt`Connect to ${{ environment: linked.label }}`
+    : routeLabel !== null
+      ? gt`Add route`
+      : gt`Add environment`;
+
   return (
     <SettingsScreen
-      title={linked ? gt`Connect to ${{ environment: linked.label }}` : gt`Add environment`}
+      title={title}
+      subtitle={routeLabel ?? undefined}
       actions={[
         {
-          accessibilityLabel: connecting
-            ? gt({ context: "connection status" })`Connecting`
-            : gt`Add environment`,
+          accessibilityLabel: connecting ? gt({ context: "connection status" })`Connecting` : title,
           loading: connecting,
           icon: "checkmark",
           tintColor: headerIconColor,
@@ -283,12 +299,47 @@ function PairingForm({
               {pairingConnectionError ??
                 (linked
                   ? gt`Create a pairing code on ${{ environment: linked.label }}, in its Settings → Sharing & access or with \`t3 auth pairing create\`, and enter it here.`
-                  : gt`For machines on your local network or tailnet. The machine keeps its own provider credentials.`)}
+                  : routeLabel !== null
+                    ? gt`Enter another address for ${{ environment: routeLabel }}. 456code checks that the address reaches it before using the code.`
+                    : gt`For machines on your local network or tailnet. The machine keeps its own provider credentials.`)}
             </Text>
+            {pairingConnectionError && !connecting ? (
+              <PairingRecovery
+                environment={linked?.label ?? routeLabel}
+                disabled={connectDisabled}
+                onRetry={() => void handleSubmit()}
+              />
+            ) : null}
           </View>
         </View>
       </ScrollView>
     </SettingsScreen>
+  );
+}
+
+/** What to check after a failed attempt. A code works once, so a used one needs replacing. */
+function PairingRecovery(props: {
+  readonly environment: string | null;
+  readonly disabled: boolean;
+  readonly onRetry: () => void;
+}) {
+  const gt = useGT();
+  const steps = [
+    props.environment === null
+      ? gt`Check that the machine is awake and 456code is running on it.`
+      : gt`Check that ${{ environment: props.environment }} is awake and 456code is running on it.`,
+    gt`Check that this device is on the same network or tailnet.`,
+    gt`A pairing code works once and expires. If this one was used, create a new one there.`,
+  ];
+  return (
+    <View collapsable={false} className="gap-3 px-4 pt-1">
+      {steps.map((step) => (
+        <Text key={step} className="text-sm leading-normal text-foreground-muted">
+          {step}
+        </Text>
+      ))}
+      <Button label={gt`Try again`} disabled={props.disabled} onPress={props.onRetry} />
+    </View>
   );
 }
 

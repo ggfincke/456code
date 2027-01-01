@@ -1,14 +1,34 @@
+// apps/mobile/src/features/settings/scheduled-task-editor.tsx
+// mobile scheduled task editor session and host selection
+
 import { msg, useMessages } from "gt-react-native";
 import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@456code/client-runtime/environment";
-import { scheduledTaskDefaultModel } from "@456code/client-runtime/scheduled-task-model";
 import type { EnvironmentId, ThreadId } from "@456code/contracts/baseSchemas";
-import { useMemo, useCallback, type Dispatch, type SetStateAction } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type Dispatch,
+  type SetStateAction,
+} from "react";
 
-import { useProjects, useQuietThreadShell, useServerConfigs } from "../../state/entities";
+import {
+  useEnvironmentServerConfig,
+  useProjects,
+  useQuietThreadShell,
+  useServerConfigs,
+} from "../../state/entities";
 import { useEnvironmentQuery } from "../../state/query";
+import { serverEnvironment } from "../../state/server";
 import { threadFamilies } from "../../state/threads";
-import { createDraft } from "./scheduledTaskDraft";
+import {
+  createDraft,
+  draftModelForDestination,
+  scheduledTaskDefaultModel,
+  type ScheduledTaskDraft,
+} from "./scheduledTaskDraft";
 import { useSettingsEnvironmentFilter } from "./settings-environment-filter";
 import { settingsTargetsForProject } from "./settings-environment-filter.logic";
 
@@ -21,6 +41,37 @@ import {
   readScheduledTaskEditor,
   type ScheduledTaskEditor,
 } from "./scheduled-task-editor-state";
+
+export function useScheduledTaskPermissionLimits(
+  environmentId: EnvironmentId | null,
+  draft: ScheduledTaskDraft | undefined,
+  projectRoot: string | null,
+) {
+  const config = useEnvironmentServerConfig(environmentId);
+  const instanceId = draft?.modelSelection?.instanceId;
+  const checkout = draft?.workspace === "existing_worktree" ? draft.checkoutPath.trim() : "";
+  const [settledCheckout, setSettledCheckout] = useState(checkout);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- avoid a provider probe for each keystroke in a checkout path
+  useEffect(() => {
+    if (checkout === settledCheckout) return;
+    const timer = setTimeout(() => setSettledCheckout(checkout), 250);
+    return () => clearTimeout(timer);
+  }, [checkout, settledCheckout]);
+  const pendingCheckout = checkout !== "" && checkout !== settledCheckout;
+  const cwd = draft?.workspace === "root" ? projectRoot : pendingCheckout ? null : checkout || null;
+  const query = useEnvironmentQuery(
+    environmentId && instanceId && cwd && draft?.threadId === null
+      ? serverEnvironment.providerRuntimeModeLimits({ environmentId, input: { instanceId, cwd } })
+      : null,
+  );
+  const limits = query.data?.limits;
+  return {
+    cwd,
+    config,
+    limits,
+    checking: draft?.threadId === null && (pendingCheckout || (query.isPending && !limits)),
+  };
+}
 
 export function useScheduledTaskThread(
   environmentId: EnvironmentId | null,
@@ -59,7 +110,7 @@ export function useScheduledTaskEditor() {
     selectedProjectKey === null ? null : selectedGroup,
   )[0];
   const draftForEnvironment = useCallback(
-    (environmentId: EnvironmentId) => {
+    (environmentId: EnvironmentId, previous?: ScheduledTaskDraft) => {
       const environmentProjects = projects.filter(
         (project) => project.environmentId === environmentId,
       );
@@ -74,10 +125,25 @@ export function useScheduledTaskEditor() {
           (project) => project.pinnedAt != null && project.archivedAt == null,
         ) ??
         environmentProjects.find((project) => project.archivedAt == null);
-      return createDraft(
+      const config = configs.get(environmentId) ?? null;
+      const draft = createDraft(
         project?.id ?? null,
-        scheduledTaskDefaultModel(configs.get(environmentId) ?? null, project ?? null),
+        scheduledTaskDefaultModel(config, project ?? null),
       );
+      if (!previous) return draft;
+      const capabilities = config?.environment.capabilities;
+      return {
+        ...draft,
+        ...draftModelForDestination(previous, config, draft.projectId, draft.modelSelection),
+        title: previous.title,
+        prompt: previous.prompt,
+        schedule: previous.schedule,
+        enabled: previous.enabled,
+        runtimeMode: previous.runtimeMode,
+        gateScript: previous.gateScript,
+        threadMode: capabilities?.scheduledTaskThreadModes ? previous.threadMode : draft.threadMode,
+        sendMode: capabilities?.scheduledTaskSendMode ? previous.sendMode : draft.sendMode,
+      };
     },
     [configs, projects, selectedGroup],
   );

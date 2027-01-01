@@ -33,11 +33,14 @@ import { Pressable, View } from "react-native";
 import { useNowMinuteMs } from "../../lib/clock";
 import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
+import type * as Atom from "effect/reactivity/Atom";
 import { Defs, Path, Pattern, Rect, Svg } from "react-native-svg";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
+import { Button } from "../../components/ui/Button";
+import { EmptyState } from "../../components/ui/EmptyState";
 import { ListRow } from "../../components/ui/ListRow";
 import { ListSection } from "../../components/ui/ListSection";
 import { ProviderIcon } from "../../components/ProviderIcon";
@@ -48,6 +51,16 @@ import { SettingsScreen } from "../settings/components/SettingsScreen";
 import { environmentPresentations } from "../../state/presentation";
 import { NativeWorkspaceTabActivityContext } from "../../native/v5-workspace-context";
 import { useAtomValueWhileVisible } from "../home/home-route-visibility";
+import {
+  hasLimitsToShow,
+  type LimitReading,
+  poolReading,
+  resetTime,
+  runsOutLabel,
+  sourceReading,
+  windowReading,
+  windowResetLabel,
+} from "./usageLimitReadings";
 import { refillLabel, ResetCredits, resetLabels } from "./UsageLimitsSection";
 import { usageProviderKind, useLimitSeverityColor, useProviderColors } from "./usageProviders";
 
@@ -56,6 +69,20 @@ const PACE_LABEL = {
   on: msg("On pace"),
   under: msg("Under pace"),
 } as const;
+
+function ReadingText({ reading }: { readonly reading: LimitReading }) {
+  return (
+    <Text
+      className={
+        reading.failed
+          ? "text-sm tabular-nums text-warning-foreground"
+          : "text-sm tabular-nums text-foreground-muted"
+      }
+    >
+      {reading.text}
+    </Text>
+  );
+}
 
 function accountName(account: LimitAccount, resolve: MessageResolver) {
   if (account.displayName) return account.displayName;
@@ -266,9 +293,12 @@ function PoolWindowRow({
     });
   const single = pool.columns.length === 1 ? pool.members[0] : undefined;
   const refill = nextRefill
-    ? refillLabel(nextRefill.member.window, now, nextRefill.restoresPercent, m)
+    ? `${refillLabel(nextRefill.member.window, now, nextRefill.restoresPercent, m)} (${resetTime(nextRefill.at, now)})`
     : null;
-  const reset = refill ?? (single && resetLabels(single.window, now, m)?.full);
+  // accounts in a shared pool reset at different times, so only a lone account has one reset to name
+  const reset = single ? windowResetLabel(single.window, now, m) : refill;
+  const runsOut = runsOutLabel(runsOutAt, single?.window.resetsAt, now, m);
+  const pace = pool.pace && !runsOut ? m(PACE_LABEL[pool.pace]) : null;
   const timeLeft = single ? paceRemainingPercent(single.window, now) : null;
   const quotaLabel = showUsed
     ? gt`${{ used: usageLimitDisplayPercent(pool.remainingPercent, true) }}% used`
@@ -309,14 +339,17 @@ function PoolWindowRow({
           </PaceGap>
         </View>
       ) : null}
-      {reset || pool.pace ? (
+      {runsOut ? (
+        <Text className="text-sm font-t3-medium tabular-nums text-warning-foreground">
+          {runsOut}
+        </Text>
+      ) : null}
+      {reset || pace ? (
         <View className="flex-row flex-wrap items-center justify-between gap-x-2 gap-y-1">
           {reset ? (
             <Text className="text-sm tabular-nums text-foreground-muted">{reset}</Text>
           ) : null}
-          {pool.pace ? (
-            <Text className="text-sm text-foreground-muted">{m(PACE_LABEL[pool.pace])}</Text>
-          ) : null}
+          {pace ? <Text className="text-sm text-foreground-muted">{pace}</Text> : null}
         </View>
       ) : null}
     </View>
@@ -331,8 +364,9 @@ function PoolWindowRow({
           description,
           quotaLabel,
           timeLeft === null ? null : gt`${{ timeLeft }}% of the window left`,
+          runsOut,
           reset,
-          pool.pace && m(PACE_LABEL[pool.pace]),
+          pace,
         ]
           .filter(Boolean)
           .join(", ")}
@@ -582,16 +616,120 @@ function PoolWindowRow({
   );
 }
 
+function LimitsWarning({ messages }: { readonly messages: readonly string[] }) {
+  return (
+    <View
+      accessible
+      accessibilityRole="alert"
+      accessibilityLiveRegion="polite"
+      className="flex-row items-start gap-2 rounded-xl border border-warning-border bg-warning px-3.5 py-3"
+    >
+      <SymbolView
+        name="exclamationmark.triangle"
+        size={16}
+        tintColorClassName="accent-warning-foreground"
+      />
+      <View className="min-w-0 flex-1 gap-0.5">
+        {messages.map((message) => (
+          <Text key={message} className="text-sm font-t3-medium text-warning-foreground">
+            {message}
+          </Text>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+type Presentations = Atom.Type<typeof environmentPresentations.presentationsWithProvidersAtom>;
+
+const CONNECTING_PHASES: ReadonlySet<string> = new Set(["connected", "connecting", "reconnecting"]);
+
+/** Why the limits are blank: still on their way, filtered out, out of reach, or never reported. */
+function NoLimits({
+  every,
+  selected,
+  now,
+  onClearFilters,
+}: {
+  readonly every: Presentations;
+  readonly selected: Presentations;
+  readonly now: number;
+  /** Given only while a filter is set. */
+  readonly onClearFilters: (() => void) | undefined;
+}) {
+  const gt = useGT();
+  const unread = [...selected.values()].filter(({ serverConfig }) => serverConfig === null);
+  if (unread.some(({ connection }) => CONNECTING_PHASES.has(connection.phase))) {
+    return (
+      <Text className="py-12 text-center text-base text-foreground-muted">
+        <T>Loading limits…</T>
+      </Text>
+    );
+  }
+  if (every.size === 0) {
+    return (
+      <EmptyState
+        variant="plain"
+        title={gt`No environments`}
+        detail={gt`Connect an environment to see limits.`}
+      />
+    );
+  }
+  if (onClearFilters && hasLimitsToShow(every, now)) {
+    return (
+      <EmptyState
+        variant="plain"
+        title={gt`Your filters hide every limit`}
+        detail={gt`Other environments report limits.`}
+        action={<Button label={gt`Clear filters`} onPress={onClearFilters} />}
+      />
+    );
+  }
+  if (selected.size === 0) {
+    return (
+      <EmptyState
+        variant="plain"
+        title={gt`No environment selected`}
+        detail={gt`Select an environment to see limits.`}
+      />
+    );
+  }
+  if (unread.length > 0 && unread.length < selected.size) {
+    return (
+      <EmptyState
+        variant="plain"
+        title={gt`No limits reported by connected environments`}
+        detail={gt`Some selected environments are offline.`}
+      />
+    );
+  }
+  return unread.length === selected.size ? (
+    <EmptyState
+      variant="plain"
+      title={gt`Limits are unavailable`}
+      detail={gt`None of the selected environments is connected.`}
+    />
+  ) : (
+    <EmptyState
+      variant="plain"
+      title={gt`No limits reported`}
+      detail={gt`No provider on the selected environments reports subscription limits.`}
+    />
+  );
+}
+
 export function UsageLimitsSection({
   now,
   failedLabels,
   selectedEnvironmentIds,
   wide = false,
+  onClearFilters,
 }: {
   readonly now: number;
   readonly failedLabels: readonly string[];
   readonly selectedEnvironmentIds: ReadonlySet<EnvironmentId> | null;
   readonly wide?: boolean;
+  readonly onClearFilters: () => void;
 }) {
   const showUsed = useAtomValue(usageLimitsShowUsedAtom) === true;
   const presentations = useAtomValueWhileVisible(
@@ -609,36 +747,62 @@ export function UsageLimitsSection({
   const externalLinks = collectExternalUsageLinks(selected, m);
   const colors = useProviderColors();
   const gt = useGT();
+  const keptLabels = [...selected.values()]
+    .filter(
+      ({ connection, serverConfig }) =>
+        serverConfig !== null && !CONNECTING_PHASES.has(connection.phase),
+    )
+    .map(({ entry }) => entry.target.label);
+  const hasLimits = pools.length > 0 || quotaSources.length > 0;
   return (
     <View className="gap-4">
-      {pools.length === 0 &&
-      notices.length === 0 &&
-      failedLabels.length === 0 &&
-      externalLinks.length === 0 &&
-      quotaSources.length === 0 ? (
-        <Text className="py-12 text-center text-base text-foreground-muted">
-          {selected.size === 0
-            ? gt`Select an environment to see limits.`
-            : gt`No provider on the selected environments reports subscription limits.`}
+      {failedLabels.length > 0 ? (
+        <LimitsWarning
+          messages={[
+            gt`Could not refresh limits on ${{ environments: failedLabels.join(", ") }}. Any limits shown are from the last reading.`,
+          ]}
+        />
+      ) : null}
+      {hasLimits && keptLabels.length > 0 ? (
+        <Text className="text-sm text-foreground-muted">
+          <T>
+            Not connected: <Var>{keptLabels.join(", ")}</Var>. Showing the last limits read there.
+          </T>
         </Text>
+      ) : null}
+      {!hasLimits && notices.length === 0 && externalLinks.length === 0 ? (
+        <NoLimits
+          every={presentations}
+          selected={selected}
+          now={now}
+          onClearFilters={selectedEnvironmentIds === null ? undefined : onClearFilters}
+        />
       ) : null}
       {quotaSources.map((source) => (
         <View key={source.key} className="gap-3 rounded-[24px] bg-grouped-card p-4">
-          <Text className="text-base font-t3-medium text-foreground">{source.label}</Text>
+          <View>
+            <Text accessibilityRole="header" className="text-base font-t3-medium text-foreground">
+              {source.label}
+            </Text>
+            <ReadingText reading={sourceReading(source, now, m)} />
+          </View>
           {source.quotaAccounts?.map((account) => (
             <View key={account.id} className="gap-1">
               <Text className="text-sm font-t3-medium text-foreground">{account.label}</Text>
               {account.windows.map((window) => {
                 const remaining = remainingPercent(window);
-                const reset = resetLabels(window, now, m);
                 return (
-                  <View key={window.id} className="flex-row justify-between gap-3">
-                    <Text className="shrink text-sm text-foreground-muted">{window.label}</Text>
-                    <Text className="text-sm text-foreground-muted">
-                      {showUsed
-                        ? gt`${{ used: usageLimitDisplayPercent(remaining, true) }}% used`
-                        : gt`${{ remaining }}% left`}
-                      {reset ? ` · ${reset.compact}` : ""}
+                  <View key={window.id} accessible className="gap-0.5">
+                    <View className="flex-row justify-between gap-3">
+                      <Text className="shrink text-sm text-foreground">{window.label}</Text>
+                      <Text className="text-sm font-t3-medium tabular-nums text-foreground">
+                        {showUsed
+                          ? gt`${{ used: usageLimitDisplayPercent(remaining, true) }}% used`
+                          : gt`${{ remaining }}% left`}
+                      </Text>
+                    </View>
+                    <Text className="text-sm tabular-nums text-foreground-muted">
+                      {windowResetLabel(window, now, m)}
                     </Text>
                   </View>
                 );
@@ -657,9 +821,7 @@ export function UsageLimitsSection({
           count > 0
             ? gt`${plural({ count }, { one: part`${{ count }} reset credit banked`, other: part`${{ count }} reset credits banked` })}`
             : undefined;
-        const accountLabel = [provider, account === provider ? null : account, credits]
-          .filter(Boolean)
-          .join(", ");
+        const reading = poolReading(windows, now, m);
         const heading = (
           <View className="min-w-0 grow shrink flex-row items-center gap-2">
             <ProviderIcon provider={pool.driver} size={20} />
@@ -670,6 +832,7 @@ export function UsageLimitsSection({
                   {account}
                 </Text>
               ) : null}
+              {reading ? <ReadingText reading={reading} /> : null}
             </View>
             {count > 0 ? (
               <View className="flex-row items-center gap-1" accessible accessibilityLabel={credits}>
@@ -685,6 +848,15 @@ export function UsageLimitsSection({
             pool.driver === "cursor" ? cursorUsageWindowDetails(window.id, pool, m) : undefined,
         }));
         const inlineHeading = rows.length === 1 && rows[0]?.details?.label === null;
+        // an inline heading sits inside the row's button, so VoiceOver reads it only from this label
+        const accountLabel = [
+          provider,
+          account === provider ? null : account,
+          credits,
+          inlineHeading ? reading?.text : null,
+        ]
+          .filter(Boolean)
+          .join(", ");
         return (
           <View
             key={pool.driver}
@@ -731,35 +903,7 @@ export function UsageLimitsSection({
           </Pressable>
         </View>
       ))}
-      {notices.length > 0 || failedLabels.length > 0 ? (
-        <View
-          accessible
-          accessibilityRole="alert"
-          accessibilityLiveRegion="polite"
-          className="flex-row items-start gap-2 rounded-xl border border-warning-border bg-warning px-3.5 py-3"
-        >
-          <SymbolView
-            name="exclamationmark.triangle"
-            size={16}
-            tintColorClassName="accent-warning-foreground"
-          />
-          <View className="min-w-0 flex-1 gap-0.5">
-            {notices.map((notice) => (
-              <Text key={notice} className="text-sm font-t3-medium text-warning-foreground">
-                {notice}
-              </Text>
-            ))}
-            {failedLabels.length > 0 ? (
-              <Text className="text-sm font-t3-medium text-warning-foreground">
-                <T>
-                  <Var>{failedLabels.join(", ")}</Var> could not refresh limits. Showing the last
-                  known values.
-                </T>
-              </Text>
-            ) : null}
-          </View>
-        </View>
-      ) : null}
+      {notices.length > 0 ? <LimitsWarning messages={notices} /> : null}
     </View>
   );
 }
@@ -768,6 +912,7 @@ interface DetailsLimitReading {
   readonly label: string;
   readonly remaining: number;
   readonly severity: LimitSeverity | null;
+  readonly runsOut?: string | null;
 }
 
 /** One account in Details: the limit that runs out first, w/ its other limits underneath. */
@@ -799,7 +944,15 @@ function DetailsLimitRow(props: {
   const others = props.readings
     .filter((_, index) => index !== tightest)
     .map((reading) => `${reading.label} ${amount(reading.remaining)}`);
-  const accessibilityLabel = [props.name, `${label} ${amount(remaining)}`, ...others].join(", ");
+  const forecasts = props.readings.flatMap((reading) =>
+    reading.runsOut ? [`${reading.label}: ${reading.runsOut}`] : [],
+  );
+  const accessibilityLabel = [
+    props.name,
+    `${label} ${amount(remaining)}`,
+    ...others,
+    ...forecasts,
+  ].join(", ");
   const content = (
     <View className="gap-1.5 px-4 py-3">
       <View className="flex-row flex-wrap items-center gap-x-2 gap-y-1">
@@ -825,6 +978,11 @@ function DetailsLimitRow(props: {
       {others.length > 0 ? (
         <Text className="text-xs tabular-nums text-foreground-muted">{others.join(" · ")}</Text>
       ) : null}
+      {forecasts.map((forecast) => (
+        <Text key={forecast} className="text-xs tabular-nums text-warning-foreground">
+          {forecast}
+        </Text>
+      ))}
     </View>
   );
   const { onPress } = props;
@@ -846,7 +1004,7 @@ function DetailsLimitRow(props: {
 }
 
 function maskEmails(label: string) {
-  return label.replace(/[^\s@]+@[^\s@:,]+/gu, emailInitials);
+  return label.replace(/[^\s@]+@[^\s@:,]+/gu, "•••");
 }
 
 /** Every limit the thread's environment reports, for the Details list. */
@@ -867,20 +1025,17 @@ export function DetailsLimitsSection(props: {
     return pool.accounts.flatMap((account, index) => {
       const readings = windows.flatMap((window) => {
         const member = window.columns[index];
-        return member?.window
-          ? [
-              {
-                window,
-                label: member.window.label,
-                remaining: remainingPercent(member.window),
-                severity: usageWindowSeverity(
-                  member.window,
-                  now,
-                  limitRunsOutAt(member.window, account.limits, now),
-                ),
-              },
-            ]
-          : [];
+        if (!member?.window) return [];
+        const runsOutAt = limitRunsOutAt(member.window, account.limits, now);
+        return [
+          {
+            window,
+            label: member.window.label,
+            remaining: remainingPercent(member.window),
+            severity: usageWindowSeverity(member.window, now, runsOutAt),
+            runsOut: runsOutLabel(runsOutAt, member.window.resetsAt, now, m),
+          },
+        ];
       });
       return readings.length === 0 ? [] : [{ account, readings }];
     });
@@ -893,7 +1048,9 @@ export function DetailsLimitsSection(props: {
             {
               key: `${source.key}:${account.id}`,
               checkedAt: source.checkedAt,
-              name: `${source.label} · ${maskEmails(account.label)}`,
+              name: account.label.includes("@")
+                ? source.label
+                : `${source.label} · ${account.label}`,
               readings: account.windows.map((window) => ({
                 label: window.label,
                 remaining: remainingPercent(window),
@@ -956,12 +1113,12 @@ export function DetailsLimitsSection(props: {
         <ListSection separated>
           {accounts.map(({ account, readings }) => {
             const provider = providerClients.get(account.driver)?.label ?? account.driver;
-            const name = accountName(account, m);
+            const name = account.displayName?.includes("@") ? null : account.displayName;
             return (
               <DetailsLimitRow
                 key={account.key}
                 driver={account.driver}
-                name={name === provider ? provider : `${provider} · ${maskEmails(name)}`}
+                name={!name || name === provider ? provider : `${provider} · ${name}`}
                 accentColor={account.accentColor}
                 readings={readings}
                 onPress={(index) => {
@@ -1032,6 +1189,12 @@ export function UsageLimitAccountScreen({ route }: AccountScreenProps) {
   const reset = pool?.resets.find((candidate) => candidate.member.account.key === accountKey);
   const [revealed, setRevealed] = useState(false);
   const gt = useGT();
+  const m = useMessages();
+  const runsOut =
+    account && window
+      ? runsOutLabel(limitRunsOutAt(window, account.limits, now), window.resetsAt, now, m)
+      : null;
+  const reading = account && window ? windowReading(window, account.limits, now, m) : null;
   return (
     <SettingsScreen title={gt({ context: "screen title" })`Account`}>
       <ScrollView
@@ -1085,19 +1248,12 @@ export function UsageLimitAccountScreen({ route }: AccountScreenProps) {
                   </T>
                 )}
               </Text>
-              {window.resetsAt ? (
-                <Text selectable className="text-sm text-foreground-muted">
-                  <T>
-                    Resets{" "}
-                    <Var>
-                      {new Date(window.resetsAt).toLocaleString(undefined, {
-                        dateStyle: "medium",
-                        timeStyle: "short",
-                      })}
-                    </Var>
-                  </T>
-                </Text>
+              {runsOut ? (
+                <Text className="text-sm font-t3-medium text-warning-foreground">{runsOut}</Text>
               ) : null}
+              <Text selectable className="text-sm text-foreground-muted">
+                {windowResetLabel(window, now, m)}
+              </Text>
               {evenPace !== null ? (
                 <Text className="text-sm text-foreground-muted">
                   {showUsed ? (
@@ -1116,6 +1272,12 @@ export function UsageLimitAccountScreen({ route }: AccountScreenProps) {
                   <T>
                     Restores <Var>{reset.restoresPercent}</Var>% of the pool
                   </T>
+                </Text>
+              ) : null}
+              {reading ? <ReadingText reading={reading} /> : null}
+              {reading?.failed && account.limits.failedRead?.message ? (
+                <Text selectable className="text-sm text-warning-foreground">
+                  {account.limits.failedRead.message}
                 </Text>
               ) : null}
             </View>

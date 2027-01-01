@@ -200,7 +200,7 @@ const ROUTE_TITLES: Readonly<Record<string, string | Msg>> = {
   SettingsEnvironmentAgentBehavior: msg("Threads"),
   SettingsWorktrees: msg("Worktrees"),
   SettingsLabs: msg("Labs"),
-  SettingsProviderAccounts: msg("Providers"),
+  SettingsProviderAccounts: msg("Accounts & models"),
   SettingsProviderEnvironments: msg("Account"),
   SettingsUsageSource: msg("Usage source"),
   SettingsTextGenerator: msg("Text generator"),
@@ -932,7 +932,7 @@ const RootStackConfig = createWorkspaceStackNavigator({
     GitConfirm: createNativeStackScreen({
       screen: GitConfirmSheet,
       linking: `${THREAD_LINKING_PREFIX}/git-confirm`,
-      options: sheetRoute({ detent: 0.55, maxDetent: 0.7, androidFit: true }),
+      options: sheetRoute({ detent: 0.7, maxDetent: 0.95, androidFit: true }),
     }),
     ...SETTINGS_SCREENS,
     Wrapped: createNativeStackScreen({

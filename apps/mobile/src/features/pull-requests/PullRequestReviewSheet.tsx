@@ -1,3 +1,5 @@
+// apps/mobile/src/features/pull-requests/PullRequestReviewSheet.tsx
+// post a standalone comment or submit a review against the displayed head
 import { errorDisplayMessage } from "@456code/client-runtime/errors";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useAtomRefresh } from "@effect/atom-react";
@@ -22,6 +24,8 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { PullRequestSheetContent as SheetContent } from "./PullRequestSheetContent";
 import { pullRequestTarget, type PullRequestParams } from "./usePullRequestDiff";
 import { usePullRequestPermissions } from "./usePullRequestPermissions";
+import { usePullRequestLiveChecks } from "./usePullRequestLiveChecks";
+import { pullRequestReadiness } from "./pullRequestStatus";
 import { PullRequestCompletionSuggestions } from "./PullRequestCompletionSuggestions";
 import { usePullRequestCompletions } from "./usePullRequestCompletions";
 
@@ -84,7 +88,9 @@ export function PullRequestReviewSheet({
   const result = useEnvironmentQuery(composerPullRequests.detail(target));
   const { refresh: refreshDetail } = result;
   useFocusEffect(refreshDetail);
-  const permissions = usePullRequestPermissions(params, result.data);
+  const reviewing = params.mode === "review";
+  const live = usePullRequestLiveChecks(params, reviewing ? result.data : null);
+  const permissions = usePullRequestPermissions(params, reviewing ? live : result.data);
   const submission = useActionSubmission(params);
   const review = useAtomCommand(composerPullRequests.submitReview, { reportFailure: false });
   const comment = useAtomCommand(composerPullRequests.comment, { reportFailure: false });
@@ -108,11 +114,13 @@ export function PullRequestReviewSheet({
   const [requestedVerdict, setRequestedVerdict] = useState<PullRequestReviewVerdict>("comment");
   const offered = VERDICTS.filter((option) => permissions.verdicts.includes(option.value));
   const verdict = offered.find((option) => option.value === requestedVerdict) ?? offered[0];
-  const reviewing = params.mode === "review";
+  const moved = Boolean(
+    params.reviewedHeadSha && result.data && params.reviewedHeadSha !== result.data.headSha,
+  );
   const canSubmitComments = !store.draft.comments.length || permissions.canInlineComment;
   const canSubmit =
     store.ready &&
-    (!reviewing || (!stale && canSubmitComments)) &&
+    (!reviewing || (!moved && !stale && canSubmitComments)) &&
     (reviewing
       ? verdict !== undefined &&
         (verdict.value === "approve" || body.trim().length > 0 || store.draft.comments.length > 0)
@@ -148,33 +156,51 @@ export function PullRequestReviewSheet({
   return (
     <SheetContent
       title={reviewing ? gt`Submit review` : gt`Add comment`}
-      subtitle={`#${params.number} · ${
-        reviewing && reviewedHeadSha
-          ? gt`reviewing ${{ sha: reviewedHeadSha.slice(0, 7) }}`
-          : params.repository
-      }`}
+      subtitle={`${params.repository} #${params.number}`}
       busy={submission.busy}
       footer={
-        <Button
-          label={
-            submission.busy
-              ? gt`Submitting…`
-              : reviewing
-                ? verdict?.value === "approve"
-                  ? gt({ context: "review verdict" })`Approve`
-                  : verdict?.value === "request-changes"
-                    ? gt`Request changes`
-                    : gt`Submit review`
-                : gt`Post comment`
-          }
-          fullWidth
-          tone="contrast"
-          loading={submission.busy}
-          disabled={!canSubmit || result.isPending || result.error !== null}
-          onPress={() => void perform()}
-        />
+        <View className="gap-2">
+          {live ? (
+            <Text className="text-xs text-foreground-muted">{pullRequestReadiness(live, m)}</Text>
+          ) : null}
+          <Button
+            label={
+              submission.busy
+                ? gt`Submitting…`
+                : reviewing
+                  ? verdict?.value === "approve"
+                    ? gt({ context: "review verdict" })`Approve`
+                    : verdict?.value === "request-changes"
+                      ? gt`Request changes`
+                      : gt`Submit review`
+                  : gt`Post comment`
+            }
+            fullWidth
+            tone="contrast"
+            loading={submission.busy}
+            disabled={!canSubmit || result.isPending || result.error !== null}
+            onPress={() => void perform()}
+          />
+        </View>
       }
     >
+      {live ? (
+        <Text selectable className="font-mono text-xs text-foreground-muted">
+          {[`${live.headBranch} → ${live.baseBranch}`, reviewedHeadSha?.slice(0, 7)]
+            .filter(Boolean)
+            .join(" · ")}
+        </Text>
+      ) : null}
+      {moved && reviewing ? (
+        <Text accessibilityRole="alert" className="text-sm text-danger-foreground">
+          {gt`The branch changed. Check the latest changes and reopen the review. Your drafts are kept.`}
+        </Text>
+      ) : null}
+      {!reviewing && (store.draft.comments.length > 0 || store.draft.summary) ? (
+        <Text className="text-xs text-foreground-muted">
+          {gt`Only this comment will be posted. Your pending review stays in drafts.`}
+        </Text>
+      ) : null}
       {reviewing && offered.length > 1 ? (
         <SegmentedControl
           options={offered.map((option) => ({ value: option.value, label: m(option.title) }))}
