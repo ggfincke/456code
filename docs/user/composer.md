@@ -161,6 +161,53 @@ levels, the slider previews a level while you drag and applies it when you relea
 action returns to the provider's default. Other model and runtime options remain in thread
 settings. These controls are available across mobile themes.
 
+## Depth
+
+**Depth** in the composer toolbar sets how much the agent reads and tests. It works with one agent or [a fan-out](./fan-out.md), and it is separate from the model's effort.
+
+**Investigation**
+
+- **Quick**: Reads what the task directly touches.
+- **Normal**: Also reads the code that depends on it.
+- **Thorough**: Also traces callers, edge cases and everything the task affects.
+
+**Testing**
+
+- **None**: Runs only formatting, lint and type checks.
+- **Targeted**: Tests what the changes affect.
+- **Thorough**: Also tests nearby code and failure cases.
+
+**When**
+
+- **As needed**: Runs small tests during the work when they help, and the rest at the end.
+- **At the end**: Waits until the whole job is done.
+- **Before push/PR**: Waits until the job is done and you ask for a push or pull request, then tests first.
+
+**When** is hidden while Testing is **None**. New jobs start with **Normal**, **Targeted** and **At the end**, which you can change in Settings.
+
+For a quick experiment, try **Quick** and **None**. For a change you can't easily undo, try **Thorough** for both.
+
+### Keep one depth for a job
+
+Your next message starts with the current job's depth, so follow-ups keep the same rules and the tests still to run. Changes you make in a draft stay until you send it.
+
+If a message is about something else, choose to send it outside the current job. That message starts from your defaults in Settings, and the job and its tests are left alone.
+
+### Test before the job is done
+
+A clock on **Depth** means tests are still waiting. Open it and choose **Test now** to run them once, at the agent's next safe pause. The job then carries on, and its remaining tests still run when **When** says. Test now isn't available in Plan mode.
+
+### What Depth doesn't do
+
+- **It guides the agent but doesn't block commands.** To control what an agent can run, use [permission modes](./permission-modes.md).
+- **It doesn't give permission** to write new tests, run whole test suites or paid evals, open browsers or devices, or publish anything. Ask for those in your message.
+- **It doesn't skip required checks**, such as a project's commit hooks.
+- **It doesn't widen the task.** What you write in your message wins over these settings.
+
+The command palette can also open Fan-out and Depth. On web and desktop, set shortcuts for `composer.fanOut` and `composer.depth` in **Settings → App → Keybindings**.
+
+Depth appears once the environment is updated to a version that supports it.
+
 ## Quote an assistant response
 
 On web and desktop, select text within one assistant response or an expanded proposed plan and
@@ -282,7 +329,7 @@ Type `:skill-name` to use the same skill picker as a text expander on web, deskt
 - Skills also appear in the `/` menu unless you disable **Settings → Chat → Show skills in slash menu** (under Advanced).
 - Provider commands must start the message. `/model` and `$` skills work on any line.
 - `/fork` opens a new thread with the conversation through the last completed agent reply.
-- `$fan-out` splits a job between several agents with the models you pick. See [Fan out a job](./fan-out.md).
+- `$fan-out` splits a job between several agents with the models you pick, the same as **Fan-out** in the toolbar. See [Fan out a job](./fan-out.md).
 - `/compact` reduces context usage when supported by the provider.
 - `/clear` starts a fresh provider session in the same thread (earlier messages and diffs stay visible above a **New session** divider).
 - After adding or changing skills, plugins, or MCP servers, run **Restart agent session** from the command palette so your next message picks up the new config.

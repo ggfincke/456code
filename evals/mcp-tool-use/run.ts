@@ -15,6 +15,7 @@ import * as PlatformNodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { EnvironmentId, ThreadId } from "@456code/contracts/baseSchemas";
 import { ComposerContextRecord } from "@456code/contracts/composerContext";
+import { DepthSelection } from "@456code/contracts/fanOut";
 import { DeviceOperationError, DeviceSummary } from "@456code/contracts/device";
 import {
   OrchestratorMcpTaskRole,
@@ -443,7 +444,12 @@ export const McpToolUseCase = Schema.Struct({
   /** Empty to resume a top-level thread without side-chat context after its last tool result. */
   prompt: Schema.String,
   /** Records for the context chips `prompt` links, projected as T3 sends them. */
-  promptContext: Schema.optional(Schema.Struct({ records: Schema.Array(ComposerContextRecord) })),
+  promptContext: Schema.optional(
+    Schema.Struct({
+      records: Schema.Array(ComposerContextRecord),
+      depth: Schema.optionalKey(DepthSelection),
+    }),
+  ),
   expect: McpToolUseExpect,
   /**
    * The checks for `--arm raw`, when its right outcome differs, as when only T3 can watch a PR.
@@ -2753,9 +2759,10 @@ const matches = (expected: unknown, actual: unknown): boolean => {
   }
   if (!isRecord(expected)) return expected === actual;
   const at = (path: string) =>
-    path
-      .split(".")
-      .reduce<unknown>((value, key) => (isRecord(value) ? value[key] : undefined), actual);
+    path.split(".").reduce<unknown>((value, key) => {
+      if (Array.isArray(value) && /^\d+$/u.test(key)) return value[Number(key)];
+      return isRecord(value) ? value[key] : undefined;
+    }, actual);
   return Object.entries(expected).every(([path, value]) =>
     // Each expected field needs its own field, so one field cannot hold every value.
     path === "fields" && Array.isArray(value)

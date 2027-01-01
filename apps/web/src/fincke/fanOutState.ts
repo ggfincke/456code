@@ -1,5 +1,5 @@
 // apps/web/src/fincke/fanOutState.ts
-// a thread's live fan-out runs, the actions its launch card sends & the models last sent
+// a thread's live fan-out runs & job, the actions sent for them & the models last sent
 import { useAtomValue } from "@effect/atom-react";
 import { thrownErrorMessage } from "@456code/client-runtime/errors";
 import { createFanOutEnvironmentAtoms } from "@456code/client-runtime/state/fan-out";
@@ -8,8 +8,16 @@ import {
   squashAtomCommandFailure,
 } from "@456code/client-runtime/state/runtime";
 import type { EnvironmentId, ThreadId } from "@456code/contracts/baseSchemas";
-import type { FanOutAction, FanOutModels, FanOutThreadState } from "@456code/contracts/fanOut";
+import type {
+  FanOutAction,
+  FanOutModels,
+  FanOutThreadState,
+  WorkJobView,
+} from "@456code/contracts/fanOut";
 import type { ServerConfig } from "@456code/contracts/server";
+import * as Equal from "effect/Equal";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import { useGT, useMessages } from "gt-react";
 
 import { toastManager } from "../components/ui/toast";
@@ -52,6 +60,62 @@ export function useFanOutModels(
   return useEnvironmentQueryData(
     supported && needed ? fanOutEnvironment.models({ environmentId, input: {} }) : null,
   );
+}
+
+const supportsWorkDepth = (config: ServerConfig | null) =>
+  supportsFanOut(config) && config?.environment.capabilities.workDepth === true;
+
+/** Whether messages carry a depth, fan-outs belong to jobs, and a run can finish early. */
+export const useWorkDepth = (environmentId: EnvironmentId): boolean =>
+  useAtomValue(serverEnvironment.configValueAtom(environmentId), supportsWorkDepth);
+
+type WorkJobState = WorkJobView | null | undefined;
+type FanOutThreadAtom = ReturnType<typeof fanOutEnvironment.thread>;
+
+const NO_WORK_JOB = Atom.make<WorkJobState>(null);
+const workJobAtoms = new WeakMap<FanOutThreadAtom, Atom.Atom<WorkJobState>>();
+
+/** Compared by value, so the composer does not render for every unit that moves. */
+function workJobAtom(thread: FanOutThreadAtom): Atom.Atom<WorkJobState> {
+  let atom = workJobAtoms.get(thread);
+  if (atom === undefined) {
+    atom = Atom.map(thread, (result): WorkJobState => {
+      const state = AsyncResult.getOrElse(result, () => null);
+      if (state === null) return undefined;
+      const { job } = state;
+      return job && job.status !== "complete" && job.status !== "stopped" ? job : null;
+    }).pipe(Atom.withEquality<WorkJobState>(Equal.equals));
+    workJobAtoms.set(thread, atom);
+  }
+  return atom;
+}
+
+/** The thread's unfinished job. Undefined until it loads, null where there is none. */
+export function useWorkJob(environmentId: EnvironmentId, threadId: ThreadId | null): WorkJobState {
+  const supported = useWorkDepth(environmentId);
+  return useAtomValue(
+    supported && threadId !== null
+      ? workJobAtom(fanOutEnvironment.thread({ environmentId, input: { threadId } }))
+      : NO_WORK_JOB,
+  );
+}
+
+export function useTestNow(environmentId: EnvironmentId, threadId: ThreadId | null) {
+  const gt = useGT();
+  const m = useMessages();
+  const allowed = useAtomValue(fanOutEnvironment.testNow.permissionAtom(environmentId));
+  const send = useAtomCommand(fanOutEnvironment.testNow, { reportFailure: false });
+  const testNow = async (jobId: string) => {
+    if (threadId === null) return;
+    const result = await send({ environmentId, input: { threadId, jobId } });
+    if (result._tag === "Success" || isAtomCommandInterrupted(result)) return;
+    toastManager.add({
+      type: "error",
+      title: gt`Could not ask for the tests`,
+      description: thrownErrorMessage(squashAtomCommandFailure(result), m) ?? undefined,
+    });
+  };
+  return { allowed, testNow };
 }
 
 export function useFanOutUpdate(environmentId: EnvironmentId, threadId: ThreadId) {

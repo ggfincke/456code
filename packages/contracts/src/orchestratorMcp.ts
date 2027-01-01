@@ -452,13 +452,13 @@ export const OrchestratorMcpFanOutUnit = Schema.Struct({
   title: OrchestratorMcpTitle.annotate({ description: "2 to 5 words the user will recognize." }),
   task: OrchestratorMcpPrompt.annotate({
     description:
-      "Self-contained brief: goal, owned paths, limits, how to verify, what to return. No secrets.",
+      "Self-contained brief: goal, owned paths, limits, checks to suggest and what to return. No secrets.",
   }),
   isolation: Schema.optional(Schema.Literals(["shared", "worktree"])).annotate({
     description: "'shared' (default) for disjoint files; 'worktree' only when the user asked.",
   }),
   risky: Schema.optional(Schema.Boolean).annotate({
-    description: "True where a mistake is costly or easy to miss. Light runs check only these.",
+    description: "True where a mistake is costly or easy to miss. Used by Risky only cross-checks.",
   }),
   model: Schema.optional(TrimmedNonEmptyString).annotate({
     description:
@@ -483,10 +483,31 @@ const OrchestratorMcpFanOutReviews = Schema.Array(
   }),
 );
 
+export const WorkJobInput = Schema.Struct({
+  action: Schema.Literals(["status", "defer", "begin", "pass", "fail", "finish", "stop"]),
+  jobId: Schema.optional(TrimmedNonEmptyString),
+  checks: Schema.optional(
+    Schema.Array(TrimmedNonEmptyString.check(Schema.isMaxLength(512))).check(
+      Schema.isMaxLength(100),
+    ),
+  ),
+  attemptId: Schema.optional(TrimmedNonEmptyString),
+  summary: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(2048))),
+  checkpoint: Schema.optional(Schema.Boolean).annotate({
+    description:
+      "For Test now (including an explicit user request in chat) or an as-needed check. Keeps the job open.",
+  }),
+  pushAuthorized: Schema.optional(Schema.Boolean).annotate({
+    description:
+      "Only when the user authorized a push or PR. Required to begin final before-push testing.",
+  }),
+});
+export type WorkJobInput = typeof WorkJobInput.Type;
+
 export const OrchestratorMcpFanOutInput = Schema.Struct({
   mode: Schema.Literals(["start", "add", "resume", "final"]).annotate({
     description:
-      "'start' launches the split. 'add' adds units to it. 'resume' advances it after a completion wakes you. 'final' runs the final review once fixes are in.",
+      "'start' launches the split. 'add' adds distinct work. 'resume' advances it on a completion wake. 'final' reviews the integrated job once across all waves, before verification.",
   }),
   requestId: OrchestratorMcpClientRequestId.check(Schema.isMaxLength(128)).annotate({
     description: "From the user's message, or a new id if it has none. The same for every call.",
@@ -496,13 +517,13 @@ export const OrchestratorMcpFanOutInput = Schema.Struct({
     Schema.Union([OrchestratorMcpFanOutUnits, Schema.fromJsonString(OrchestratorMcpFanOutUnits)]),
   ).annotate({
     description:
-      "start and add: independent units that own disjoint files. Each `task` is a self-contained brief: goal, owned paths, limits, how to verify, what to return. No secrets.",
+      "start and add: independent units with disjoint ownership. Each `task` gives the goal, owned paths, limits, checks to suggest and what to return. No secrets.",
   }),
   lanes: Schema.optional(
     Schema.Union([OrchestratorMcpFanOutLanes, Schema.fromJsonString(OrchestratorMcpFanOutLanes)]),
   ).annotate({
     description:
-      "start and add: another lineup model's own read-only take on a unit, when the user wants more than one opinion or, on Max, for a hard unit. Not a review. `model` only if the user named one. Starting a held split again replaces its lanes too.",
+      "start and add: another lineup model's read-only take when the user asks for another opinion. `model` only if the user named one. Starting a held split again replaces its lanes too.",
   }),
   hold: Schema.optional(
     Schema.Literals(["unclear_split", "unapproved_audit", "branch_per_unit"]),

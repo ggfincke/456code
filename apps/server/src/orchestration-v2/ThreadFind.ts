@@ -103,7 +103,7 @@ function textKey(
     role:
       item.type === "proposed_plan" ? "plan" : item.type === "user_message" ? "user" : "assistant",
     streaming: item.type === "assistant_message" && item.streaming,
-    hasContext: item.type === "user_message" && item.context !== undefined,
+    hasContext: item.type === "user_message" && (item.context?.records.length ?? 0) > 0,
     cwd,
     skills,
     theme,

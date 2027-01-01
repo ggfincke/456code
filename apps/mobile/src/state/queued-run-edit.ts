@@ -1,7 +1,7 @@
 import type { MessageId, RunId } from "@456code/contracts/baseSchemas";
 import type { ChatAttachment, UploadChatAttachment } from "@456code/contracts/chatAttachment";
 import type { OrchestrationMessageContext } from "@456code/contracts/composerContext";
-import type { FanOutLineup } from "@456code/contracts/fanOut";
+import type { DepthSelection, FanOutLineup } from "@456code/contracts/fanOut";
 import type { ModelSelection } from "@456code/contracts/modelSelection";
 import * as Equal from "effect/Equal";
 import { useAtomValue } from "@effect/atom-react";
@@ -53,6 +53,7 @@ export interface QueuedRunEdit {
   readonly context?: OrchestrationMessageContext;
   /** The lineup of the `$fan-out` this message was sent with. */
   readonly originalFanOutLineup?: FanOutLineup;
+  readonly originalDepth?: DepthSelection;
   /** Removing a server attachment changes the message even when the draft looks untouched. */
   readonly removedExistingAttachment?: true;
 }
@@ -126,10 +127,12 @@ function exitQueuedRunEdit(threadKey: string, edit: QueuedRunEdit): void {
     editDraft.modelSelection !== undefined &&
     !Equal.equals(editDraft.modelSelection, edit.modelSelection);
   const lineupChanged = !Equal.equals(editDraft.fanOutLineup, edit.originalFanOutLineup);
+  const depthChanged = !Equal.equals(editDraft.depth, edit.originalDepth);
   const recovery = resolveQueuedEditExit({
     editChanged:
       modelChanged ||
       lineupChanged ||
+      depthChanged ||
       editDraft.text !== edit.originalText ||
       editDraft.attachments.length > 0 ||
       importing ||
@@ -149,6 +152,7 @@ function exitQueuedRunEdit(threadKey: string, edit: QueuedRunEdit): void {
       text: recoveredText,
       attachments: editDraft.attachments,
       fanOutLineup: editDraft.fanOutLineup,
+      depth: editDraft.depth,
       ...(editDraft.context ? { context: editDraft.context } : {}),
     }).catch((error: unknown) => {
       console.warn("[queued-run-edit] could not persist the recovered edit", error);
@@ -180,7 +184,10 @@ export function beginQueuedRunEdit(
   abortComposerDraftOperations(threadKey);
   const draftKey = queuedEditDraftKey(threadKey, edit.runId);
   const fanOut = recallFanOut(edit.originalText, edit.context);
-  const context = fanOut ? fanOut.context : edit.context;
+  const depth = edit.context?.depth;
+  const records = (fanOut ? fanOut.context : edit.context)?.records ?? [];
+  // The draft holds the depth itself, and a context only for records.
+  const context = records.length > 0 ? { version: 1 as const, records } : undefined;
   const draftText = stripAttachmentOnlyBootstrapPrompt(fanOut?.text ?? edit.originalText);
   const originalText = restoreTrailingTokenSpace(draftText, (text) => [
     ...collectComposerInlineTokens(text, { findMath: markdownMathRanges }),
@@ -191,6 +198,7 @@ export function beginQueuedRunEdit(
   if (edit.modelSelection && !edit.followsThreadSelection)
     updateComposerDraftSettings(draftKey, { modelSelection: edit.modelSelection });
   if (fanOut) updateComposerDraftSettings(draftKey, { fanOutLineup: fanOut.lineup });
+  if (depth) updateComposerDraftSettings(draftKey, { depth });
   setComposerDraftContext(draftKey, context);
   const { context: _sentContext, ...sent } = edit;
   queuedRunEdits.begin(
@@ -200,6 +208,7 @@ export function beginQueuedRunEdit(
       originalText,
       ...(context ? { context } : {}),
       ...(fanOut ? { originalFanOutLineup: fanOut.lineup } : {}),
+      ...(depth ? { originalDepth: depth } : {}),
     },
     { runs, onRunLeftQueue: exitQueuedRunEdit },
   );

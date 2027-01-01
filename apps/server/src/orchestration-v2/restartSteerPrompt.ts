@@ -1,5 +1,6 @@
 import {
   type OrchestrationV2ConversationMessage,
+  type OrchestrationV2Run,
   type OrchestrationV2RunAttempt,
   withMessageSenderNote,
 } from "@456code/contracts/orchestrationV2";
@@ -12,8 +13,9 @@ import { PLAN_IMPLEMENTATION_PROMPT_PREFIX } from "@456code/shared/planImplement
 import * as Effect from "effect/Effect";
 
 import { isSlashCommandMessage } from "./ContextHandoffDelivery.ts";
-import { withMessageReferences } from "./NotificationMailbox.ts";
+import { isLaunchCompletion, withMessageReferences } from "./NotificationMailbox.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
+import { workJobOrigin } from "./workJobOrigin.ts";
 import { isProviderCommand } from "./runOutput.ts";
 
 function isHumanRequest(message: OrchestrationV2ConversationMessage) {
@@ -36,8 +38,45 @@ function isHumanRequest(message: OrchestrationV2ConversationMessage) {
   );
 }
 
+/**
+ * Messages the server sends to carry on the user's work store no depth of their own. Pull request
+ * watches, launched threads and other agents' messages are not that work.
+ */
+const inheritedDepth = Effect.fn("ProviderTurnStartService.inheritedDepth")(function* (
+  run: OrchestrationV2Run,
+  message: OrchestrationV2ConversationMessage,
+) {
+  const resumesRun =
+    run.restartContinuationOfRunId !== undefined ||
+    run.usageLimitContinuationOfRunId !== undefined ||
+    run.manualContinuationOfRunId !== undefined;
+  const reportsBack =
+    message.delegatedCompletion !== undefined ||
+    message.id.startsWith("async-answer:") ||
+    (message.creationSource === "server" &&
+      message.notification !== undefined &&
+      message.notification.source.kind !== "monitor" &&
+      !isLaunchCompletion(message));
+  const store = yield* ProjectionStore.ProjectionStoreV2;
+  if (resumesRun || message.delegatedCompletion) {
+    const source = yield* workJobOrigin(store.getThreadRecords, message.threadId, run);
+    if (
+      source?.context?.records.some(
+        (record) => record.kind === "consultation" || record.kind === "crosscheck",
+      )
+    )
+      return undefined;
+    if (source?.context?.depth?.outsideJob) return source.context.depth;
+    return (yield* store.getCurrentJobDepth(message.threadId)) ?? source?.context?.depth;
+  }
+  if (!reportsBack && !isHumanRequest(message)) return undefined;
+  return yield* store.getCurrentJobDepth(message.threadId);
+});
+
 export const restartSteerPrompt = Effect.fn("ProviderTurnStartService.restartSteerPrompt")(
   function* (input: {
+    readonly delegated: boolean;
+    readonly run: OrchestrationV2Run;
     readonly attempt: OrchestrationV2RunAttempt;
     readonly attempts: ReadonlyArray<OrchestrationV2RunAttempt>;
     readonly providerMessage: OrchestrationV2ConversationMessage;
@@ -78,10 +117,22 @@ export const restartSteerPrompt = Effect.fn("ProviderTurnStartService.restartSte
             .toSorted((a, b) => a.ordinal - b.ordinal)
         : [];
     const promptMessages = [...carriedSteers, providerMessage];
+    // A native resume sends no prompt, and it recognizes that by the empty text.
+    const takesDepth =
+      !input.delegated &&
+      !isSlashCommandMessage(providerMessage) &&
+      !(input.manualResume && providerMessage.text === "");
+    const sentDepth = promptMessages.findLast((part) => part.context?.depth !== undefined)?.context
+      ?.depth;
+    const depth = takesDepth
+      ? (sentDepth ?? (yield* inheritedDepth(input.run, providerMessage)))
+      : undefined;
     const parts = promptMessages.map((part, index) => {
       const projected = projectComposerContextWithBody({
         text: part.text,
         records: part.context?.records ?? [],
+        // Once per prompt, on the newest message, however many steers ride along.
+        depth: index === promptMessages.length - 1 ? depth : undefined,
       });
       const text = withMessageSenderNote(part, projected.text);
       return {

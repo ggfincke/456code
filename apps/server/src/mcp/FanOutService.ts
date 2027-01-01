@@ -15,6 +15,7 @@ import {
   type FanOutRunView,
   type FanOutThreadState,
   type FanOutUpdateInput,
+  type WorkJobView,
 } from "@456code/contracts/fanOut";
 import type { ModelSelection } from "@456code/contracts/modelSelection";
 import {
@@ -30,9 +31,9 @@ import {
   type OrchestratorMcpFanOutLane,
   type OrchestratorMcpFanOutResult,
   type OrchestratorMcpFanOutUnit,
+  type WorkJobInput,
 } from "@456code/contracts/orchestratorMcp";
 import {
-  FAN_OUT_GROWTH_LIMIT,
   FAN_OUT_LEVELS,
   nextFanOutModel,
   sameFanOutModel,
@@ -55,38 +56,38 @@ import * as Stream from "effect/Stream";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as DelegateLaunches from "../orchestration-v2/DelegateLaunches.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
+import { workJobOrigin } from "../orchestration-v2/workJobOrigin.ts";
 import * as FanOutRuns from "../persistence/FanOutRuns.ts";
 import type { FanOutRun, FanOutUnit } from "../persistence/FanOutRuns.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import { forkParked, withoutParentSpan } from "../serverActivation.ts";
 import * as ServerSettings from "../serverSettings.ts";
-import {
-  awaitsFinalReview,
-  levelPreface,
-  NEW_REQUEST_ID,
-  runResult,
-  unitPrompt,
-  wakeText,
-} from "./fanOutPrompts.ts";
+import { levelPreface, NEW_REQUEST_ID, runResult, unitPrompt, wakeText } from "./fanOutPrompts.ts";
 import * as FanOutModels from "./FanOutModels.ts";
 import { fanOutTask } from "./fanOutTaskKey.ts";
 import {
-  countedUnits,
+  awaitsFinalReview,
+  countedWork,
   dealtUnits,
   type FanOutSource,
   handedOn,
+  hasFinalReview,
+  hasLaunched,
   isBuildUnit,
   isHeldBack,
   isLane,
   isOutOfUsage,
   isReservedUnitId,
+  isStartable,
   isUnsettled,
   isUnstopped,
+  launchRank,
   modelsBeside,
   namedModel,
   neverLaunched,
   newLane,
   newUnit,
+  outgrows,
   pickUnitModel,
   replacedModel,
   runView,
@@ -95,12 +96,13 @@ import {
   threadView,
   unitModel,
   withExhausted,
+  withFinalPlanned,
+  withFinalReview,
+  withFinish,
   withoutUnverifiable,
   withPlannedChecks,
-  withReview,
   withSplit,
   withStatus,
-  withTogetherCheck,
   workUnits,
 } from "./fanOutUnits.ts";
 import {
@@ -109,6 +111,7 @@ import {
   requireThreadScope,
 } from "./McpInvocationContext.ts";
 import * as OrchestratorMcpService from "./OrchestratorMcpService.ts";
+import { makeWorkJobControl } from "./WorkJobControl.ts";
 
 export class FanOutService extends Context.Service<
   FanOutService,
@@ -124,6 +127,14 @@ export class FanOutService extends Context.Service<
     readonly subscribeModels: Stream.Stream<FanOutModelsState, FanOutError>;
     /** The user's decision from the launch card. Saved first; the lead then carries it out. */
     readonly update: (input: FanOutUpdateInput) => Effect.Effect<FanOutRunView, FanOutError>;
+    readonly workJob: (
+      scope: McpInvocationScope,
+      input: WorkJobInput,
+    ) => Effect.Effect<WorkJobView, OrchestratorMcpFailure>;
+    readonly testNow: (input: {
+      readonly threadId: ThreadId;
+      readonly jobId: string;
+    }) => Effect.Effect<WorkJobView, FanOutError>;
   }
 >()("t3/mcp/FanOutService") {}
 
@@ -156,6 +167,12 @@ const PLAN_TURNED_OFF = " That turned Plan off, so its units can build.";
 const LAUNCH_WATCH = "30 seconds";
 /** How long to hold a handoff for an agent told to stop just as it began. */
 const STOP_WAIT_MS = 5_000;
+
+const FINISHING =
+  "The user asked to finish this job with the work already accepted. Add no units or lanes to it, and start no other fan-out for it. When the accepted work is done, report it and name what is left undone.";
+const JOB_IS_FULL =
+  "Other fan-outs of this job use every slot. The units waiting here start by themselves when you resume any of those after a completion, so do not report them as stuck. ";
+const activeRun = (run: FanOutRun) => run.status === "running" || run.status === "held";
 
 const nowIso = Effect.map(DateTime.now, DateTime.formatIso);
 /** How far back a request can be when a later turn, such as an answered question, starts it. */
@@ -220,6 +237,7 @@ const withUnit = (run: FanOutRun, unit: FanOutUnit): FanOutRun => ({
 
 const HANDOFF_REASONS: Partial<Record<FanOutUnit["status"], FanOutHandoff["reason"]>> = {
   out_of_usage: "out_of_usage",
+  unchecked: "out_of_usage",
   refused: "refused",
   failed: "failed",
 };
@@ -248,6 +266,8 @@ const make = Effect.gen(function* () {
   const launches = yield* Effect.serviceOption(DelegateLaunches.DelegateLaunches);
   const serverSettings = yield* ServerSettings.ServerSettingsService;
   const fanOutModels = yield* FanOutModels.FanOutModels;
+  const jobControl = yield* makeWorkJobControl;
+  const { resolveJob } = jobControl;
   const environmentId = yield* ServerEnvironment.ServerEnvironment.pipe(
     Effect.flatMap((environment) => environment.getEnvironmentId),
   );
@@ -285,6 +305,16 @@ const make = Effect.gen(function* () {
       Effect.mapError(storageFailure),
       Effect.map((run) => Option.getOrUndefined(run)),
     );
+
+  const jobRuns = (threadId: ThreadId, jobId: string) =>
+    repository.listJob(threadId, jobId).pipe(Effect.mapError(storageFailure));
+  /** The job's other runs. An older run, or research for a plan, is on its own. */
+  const otherRuns = (run: FanOutRun) =>
+    run.jobId === undefined
+      ? Effect.succeed<ReadonlyArray<FanOutRun>>([])
+      : Effect.map(jobRuns(run.parentThreadId, run.jobId), (runs) =>
+          runs.filter((other) => other.requestId !== run.requestId),
+        );
 
   const inPlan = (threadId: ThreadId) =>
     threads.getThreadShell(threadId).pipe(
@@ -554,6 +584,7 @@ const make = Effect.gen(function* () {
     // Never reused: a repeated command id would replay its receipt and wake nobody.
     const key = `${run.parentThreadId}:${run.requestId}:${SecureRandom.uuidV4Unsafe()}`;
     const messageId = MessageId.make(`message:fan-out:${key}`);
+    const job = run.jobId ? yield* jobControl.lookup(run.parentThreadId, run.jobId) : undefined;
     yield* threads
       .dispatch({
         type: "message.dispatch",
@@ -561,6 +592,15 @@ const make = Effect.gen(function* () {
         threadId: run.parentThreadId,
         messageId,
         text: wakeText(run, decision),
+        ...(job
+          ? {
+              context: {
+                version: 1 as const,
+                records: [],
+                depth: { policy: job.policy, jobId: job.id },
+              },
+            }
+          : {}),
         notification: { source: { kind: "system" }, outcome: "updated", summary },
         attachments: [],
         dispatchMode: { type: "queue_after_active" },
@@ -868,7 +908,8 @@ const make = Effect.gen(function* () {
   });
 
   /**
-   * Launches the approved units, up to the level's limit on how many run at once. While Plan is
+   * Launches the approved units of every run of the job, up to the level's limit on how many run
+   * at once across them. Any one of them freeing a slot so moves the others on too. While Plan is
    * on, the ones that build stay waiting.
    */
   const launch = Effect.fn("FanOutService.launch")(function* (
@@ -876,46 +917,136 @@ const make = Effect.gen(function* () {
     initial: FanOutRun,
     source: FanOutSource,
   ) {
-    let run = initial;
-    let planOn = yield* inPlan(run.parentThreadId);
-    let pausedByPlan = false;
-    const { concurrency } = FAN_OUT_LEVELS[run.lineup.aggression];
-    const current = (id: string) => run.units.find((unit) => unit.id === id);
+    const others = yield* otherRuns(initial);
+    const job = initial.jobId
+      ? yield* jobControl.lookup(initial.parentThreadId, initial.jobId)
+      : undefined;
+    const runs = new Map(
+      [...others, initial]
+        .toSorted((left, right) => left.createdAt.localeCompare(right.createdAt))
+        .map(
+          (run) =>
+            [
+              run.requestId,
+              job && JSON.stringify(run.depth) !== JSON.stringify(job.policy)
+                ? { ...run, depth: job.policy }
+                : run,
+            ] as const,
+        ),
+    );
+    const running = (among: Iterable<FanOutRun>) =>
+      [...among].flatMap(({ units }) => units).filter((unit) => unit.status === "running").length;
+    // Units that ended, though the lead has not read it yet, hold no slot.
+    const ended = running(others) - running(yield* observedRuns(others));
+    const latest = [...runs.values()].findLast(activeRun) ?? initial;
     const atCapacity = () =>
-      run.units.filter((unit) => unit.status === "running").length >= concurrency;
-    // Reviews first: fixes and later units wait on what they find.
-    const queue = initial.units
-      .filter((unit) => unit.status === "waiting" && !unit.awaitsOk)
-      .toSorted((left, right) => Number(left.kind === "work") - Number(right.kind === "work"));
-    for (const { id } of queue) {
+      running(runs.values()) - ended >= FAN_OUT_LEVELS[latest.lineup.aggression].concurrency;
+    const pausedForTests = job?.status === "requested" || job?.status === "checking";
+    // Planned work before reviews, and among equals the run that started first.
+    const queue = [...runs.values()]
+      .flatMap((run) =>
+        run.units
+          .filter((unit) => isStartable(run, unit))
+          .map((unit) => ({ requestId: run.requestId, id: unit.id, rank: launchRank(unit) })),
+      )
+      .toSorted((left, right) => left.rank - right.rank);
+    let planOn = yield* inPlan(initial.parentThreadId);
+    const paused = new Set<string>();
+    let cut: OrchestratorMcpFailure | null = null;
+    for (const { requestId, id } of queue) {
       // Repeats only while a model turns out not to be offered here after all.
-      for (;;) {
-        const next = current(id);
-        if (next?.status !== "waiting" || atCapacity()) break;
+      while (cut === null) {
+        const run = runs.get(requestId);
+        const next = run?.units.find((unit) => unit.id === id);
+        if (run === undefined || next?.status !== "waiting" || atCapacity()) break;
+        if (pausedForTests && isBuildUnit(run, next) && next.isolation === "shared") break;
         if (planOn && isBuildUnit(run, next)) {
-          pausedByPlan = true;
+          paused.add(requestId);
           break;
         }
-        run = yield* claim(run, next, source);
-        const unit = current(id);
+        const claimed = yield* claim(run, next, source);
+        runs.set(requestId, claimed);
+        const unit = claimed.units.find((candidate) => candidate.id === id);
         if (unit?.status !== "running") break;
-        const launched = yield* dispatch(scope, run, unit).pipe(Effect.result);
+        const launched = yield* dispatch(scope, claimed, unit).pipe(Effect.result);
         if (launched._tag === "Success") {
-          run = yield* save(withUnit(run, launched.success));
+          runs.set(requestId, yield* save(withUnit(claimed, launched.success)));
           break;
         }
-        const after = yield* afterFailedLaunch(run, unit, launched.failure);
-        run = yield* save(withUnit(run, after));
+        const after = yield* afterFailedLaunch(claimed, unit, launched.failure);
+        runs.set(requestId, yield* save(withUnit(claimed, after)));
         // The lead's turn is over, so no other launch can work either.
-        if (leadStopping(launched.failure)) return { run, pausedByPlan, cut: launched.failure };
-        if (planTurnedOn(launched.failure)) {
-          planOn = true;
-          continue;
-        }
-        if (!wrongModel(launched.failure, unit)) break;
+        if (leadStopping(launched.failure)) cut = launched.failure;
+        else if (planTurnedOn(launched.failure)) planOn = true;
+        else if (!wrongModel(launched.failure, unit)) break;
       }
     }
-    return { run, pausedByPlan, cut: null };
+    for (const before of others) {
+      const run = runs.get(before.requestId);
+      if (run === undefined || !activeRun(before)) continue;
+      const pausedByPlan =
+        paused.has(run.requestId) ||
+        (planOn && run.pausedByPlan === true && run.units.some((unit) => isStartable(run, unit)));
+      if (!sameRun(run, before) || pausedByPlan !== (run.pausedByPlan === true)) {
+        yield* settleOther(run, pausedByPlan, cut === null && run.units !== before.units);
+      }
+    }
+    const run = runs.get(initial.requestId) ?? initial;
+    return {
+      run,
+      pausedByPlan: paused.has(run.requestId),
+      cut,
+      // Nothing of its own runs, and another run of the job will free the slot it waits for.
+      queued:
+        !run.units.some((unit) => unit.status === "running") &&
+        run.units.some((unit) => isStartable(run, unit)) &&
+        atCapacity(),
+      pausedForTests,
+    };
+  });
+
+  /** A wake that only helps the job along, so the call it is part of goes on without it. */
+  const tryWakeLead = (run: FanOutRun, decision: string, summary: string) =>
+    wakeLead(run, decision, summary).pipe(
+      Effect.catch((error) =>
+        Effect.logWarning("waking a fan-out's lead failed", {
+          threadId: run.parentThreadId,
+          error,
+        }).pipe(Effect.as(run.wakeMessageId)),
+      ),
+    );
+
+  /** Saves what a launch changed on another run of the job, which this call does not answer for. */
+  const settleOther = Effect.fn("FanOutService.settleOther")(function* (
+    launched: FanOutRun,
+    pausedByPlan: boolean,
+    tried: boolean,
+  ) {
+    const run = withStatus({ ...launched, pausedByPlan });
+    // Its units could not start, and with none running no completion would tell the lead.
+    const stuck = tried && !pausedByPlan && !run.units.some((unit) => unit.status === "running");
+    const wakeMessageId = stuck
+      ? yield* tryWakeLead(
+          run,
+          `Units of fan-out '${run.requestId}' could not start.`,
+          "Fan-out units could not start",
+        )
+      : run.wakeMessageId;
+    yield* watchUnstarted(yield* saveChanged(launched, { ...run, wakeMessageId }));
+  });
+
+  /** A slot came free with no completion to wake the lead, so another run's units would sit. */
+  const wakeQueued = Effect.fn("FanOutService.wakeQueued")(function* (freedBy: FanOutRun) {
+    const next = (yield* otherRuns(freedBy)).find(
+      (run) => run.pausedByPlan !== true && run.units.some((unit) => isStartable(run, unit)),
+    );
+    if (next === undefined) return;
+    const wakeMessageId = yield* tryWakeLead(
+      next,
+      `There is room again for the waiting units of fan-out '${next.requestId}'.`,
+      "Waiting fan-out units can start",
+    );
+    yield* saveChanged(next, { ...next, wakeMessageId });
   });
 
   /**
@@ -991,6 +1122,15 @@ const make = Effect.gen(function* () {
     ),
   );
 
+  const watchUnstarted = (run: FanOutRun) =>
+    run.units.some(
+      (unit) =>
+        unit.status === "running" &&
+        (unit.childStop === "done" || (!unit.started && unit.childStop === "none")),
+    )
+      ? watchLaunches(run.parentThreadId, run.requestId)
+      : Effect.void;
+
   /** Brings a run up to date, starts what is due and answers the lead. */
   const advance = Effect.fn("FanOutService.advance")(function* (
     scope: McpThreadInvocationScope,
@@ -1005,9 +1145,11 @@ const make = Effect.gen(function* () {
     // Saved before the lead's marks are checked, so a wrong one loses nothing that was read.
     let run = yield* saveChanged(stored, yield* refresh(scope, stored, source));
     run = yield* saveChanged(run, yield* withLeadMarks(run, options));
+    let queued = false;
+    let pausedForTests = false;
     if (run.status !== "stopped") {
       run = yield* passOnExhausted(scope, run, source);
-      const planned = () => withTogetherCheck(withPlannedChecks(run));
+      const planned = () => withPlannedChecks(run);
       let launched = yield* launch(scope, planned(), source);
       run = launched.run;
       // A launch can leave the last work unit without a model, which settles the work.
@@ -1016,19 +1158,18 @@ const make = Effect.gen(function* () {
         run = launched.run;
       }
       run = yield* saveChanged(run, withStatus({ ...run, pausedByPlan: launched.pausedByPlan }));
-      if (
-        run.units.some(
-          (unit) =>
-            unit.status === "running" &&
-            (unit.childStop === "done" || (!unit.started && unit.childStop === "none")),
-        )
-      ) {
-        yield* watchLaunches(run.parentThreadId, run.requestId);
-      }
+      queued = launched.queued;
+      pausedForTests = launched.pausedForTests;
+      yield* watchUnstarted(run);
       // A stopped lead reads no answer, so its wake and the decision behind that must stay.
       if (launched.cut !== null) return yield* launched.cut;
     }
-    const result = runResult(run, options.preface);
+    const pause = pausedForTests
+      ? "Shared edits are paused. Read work_job status. Once shared workers are done, take the requested checkpoint or finish the claimed checks. Then resume this fan-out. "
+      : queued
+        ? JOB_IS_FULL
+        : "";
+    const result = runResult(run, `${options.preface ?? ""}${pause}`, queued || pausedForTests);
     // Last, so a call that fails on the way still leaves the lead its wake.
     const answered = yield* dropQueuedWake(run);
     yield* saveChanged(run, {
@@ -1093,6 +1234,7 @@ const make = Effect.gen(function* () {
           requestId: record.contextId as string,
           messageId: message.id,
           lineup: record.lineup,
+          depth: message.context?.depth?.policy,
           chip: true,
         })),
       );
@@ -1144,8 +1286,20 @@ const make = Effect.gen(function* () {
       Effect.mapError((error) => failure("orchestration_error", error.message)),
     );
     // The card hangs under a message's row, and nobody could press Start without one.
-    const message = newestWithRow(messages) ?? newestWithRow((yield* recentMessages).messages);
-    return { messageId: message?.id ?? null, lineup, chip: false, approved: false };
+    const origin = yield* workJobOrigin(threads.getThreadRecords, threadId, parentRun).pipe(
+      Effect.mapError(threadFailure),
+    );
+    const message =
+      newestWithRow(messages) ??
+      (origin && !hasNoRow(origin) ? origin : newestWithRow((yield* recentMessages).messages));
+    return {
+      messageId: message?.id ?? null,
+      originId: origin?.id,
+      depth: origin?.context?.depth?.policy ?? message?.context?.depth?.policy,
+      lineup,
+      chip: false,
+      approved: false,
+    };
   });
 
   const modelNames = (models: ReadonlyArray<ModelSelection>) =>
@@ -1285,13 +1439,34 @@ const make = Effect.gen(function* () {
     input: OrchestratorMcpFanOutInput,
   ) {
     const { threadId } = scope.thread;
-    const { lineup, messageId, chip, approved } = yield* requested(threadId, input.requestId);
+    const request = yield* requested(threadId, input.requestId);
+    const { lineup, messageId, chip, approved } = request;
     if (input.units === undefined || input.units.length === 0) return yield* noUnits();
     const research = yield* inPlan(threadId);
     if (research) yield* refuseBuilds(input.units);
-    const hold = approved
-      ? null
-      : (input.hold ?? (lineup.reviewSplit ? ("review_requested" as const) : null));
+    // Research for a plan is groundwork, not a part of the job it leads to.
+    const origin = "originId" in request ? (request.originId ?? messageId) : messageId;
+    const job = research ? undefined : yield* resolveJob(threadId, origin, input.requestId);
+    if (job?.status === "complete" || job?.status === "stopped") {
+      return yield* failure(
+        "invalid_request",
+        "This job has ended. New work needs a new user request.",
+      );
+    }
+    const earlier = job === undefined ? [] : yield* jobRuns(threadId, job.id);
+    if (job?.finishing === true || earlier.some((run) => run.finishing === true)) {
+      return yield* failure("invalid_request", FINISHING);
+    }
+    const jobNow = yield* observedRuns(earlier);
+    const hold =
+      input.hold === "branch_per_unit"
+        ? input.hold
+        : outgrows(jobNow, input.units)
+          ? ("growing" as const)
+          : approved
+            ? null
+            : (input.hold ?? (lineup.reviewSplit ? ("review_requested" as const) : null));
+    const isBase = hold === null && !hasLaunched(jobNow);
     const createdAt = yield* nowIso;
     const empty: FanOutRun = {
       parentThreadId: threadId,
@@ -1299,7 +1474,21 @@ const make = Effect.gen(function* () {
       messageId,
       status: hold === null ? "running" : "held",
       hold,
-      ...(research ? { research: true } : {}),
+      ...(research
+        ? {
+            research: true,
+            depth:
+              request.depth ??
+              (yield* serverSettings.getSettings.pipe(
+                Effect.mapError(() =>
+                  failure("orchestration_error", "Unable to read server settings."),
+                ),
+              )).depthPolicy,
+          }
+        : {}),
+      ...(job === undefined ? {} : { jobId: job.id, depth: job.policy }),
+      ...(isBase ? { growthBase: countedWork(jobNow, input.units) } : {}),
+      ...(earlier.some(hasFinalReview) ? { finalReviewed: true } : {}),
       lineup,
       launchedUnits: input.units.length,
       units: [],
@@ -1384,7 +1573,10 @@ const make = Effect.gen(function* () {
     }
     if (run.status !== "held") {
       return yield* advance(scope, run, {
-        preface: `This fan-out had already started, so your new list was not used; its units are ${before.map((unit) => `'${unit.id}'`).join(", ")}. If the user still wants the other split, ${run.units.some(isUnsettled) ? "ask them to press Stop all first, then start it" : "start it"} in a later turn with ${NEW_REQUEST_ID}. `,
+        preface:
+          run.finishing === true
+            ? `${FINISHING} `
+            : `This fan-out had already started, so your new list was not used; its units are ${before.map((unit) => `'${unit.id}'`).join(", ")}. If the user still wants the other split, ${run.units.some(isUnsettled) ? "ask them to press Stop all first, then start it" : "start it"} in a later turn with ${NEW_REQUEST_ID}. `,
       });
     }
     if (run.decisions.length > 0) {
@@ -1454,6 +1646,7 @@ const make = Effect.gen(function* () {
           : {},
       );
     }
+    if (run.finishing === true) return yield* failure("invalid_request", FINISHING);
     // It can name units the user just discarded.
     if (run.decisions.length > 0) {
       return yield* decidedFirst(
@@ -1464,16 +1657,16 @@ const make = Effect.gen(function* () {
       );
     }
     if (run.research === true) yield* refuseBuilds(units);
-    // As they stand now: one that finished since the lead's last call has finished.
-    const now = yield* observed(run).pipe(Effect.orElseSucceed(() => run));
-    const work = countedUnits(now).length + units.length;
-    // Until something finishes, more units only complete the first split. Later ones are growth.
-    const firstSplit = workUnits(now).every(isUnsettled);
-    const grows = !firstSplit && work > run.launchedUnits * FAN_OUT_GROWTH_LIMIT;
     // Holds only what this call adds. A lane alone waits just when its unit does.
     const hold =
       input.hold ??
-      (units.length === 0 ? null : (run.hold ?? (grows ? ("growing" as const) : null)));
+      (units.length === 0
+        ? null
+        : (run.hold ??
+          // As they stand now, since a unit that declined meanwhile does not count.
+          (outgrows(yield* observedRuns([...(yield* otherRuns(run)), run]), units)
+            ? ("growing" as const)
+            : null)));
     const added = yield* addedUnits(run, { units, lanes }, hold !== null);
     return yield* advance(
       scope,
@@ -1482,7 +1675,6 @@ const make = Effect.gen(function* () {
           ...run,
           units: [...run.units, ...added],
           hold: hold ?? run.hold,
-          ...(firstSplit && hold === null && units.length > 0 ? { launchedUnits: work } : {}),
         }),
       ),
     );
@@ -1500,25 +1692,22 @@ const make = Effect.gen(function* () {
     if (brief === undefined) {
       return yield* failure("invalid_request", "mode 'final' needs a `brief`.");
     }
-    if (
-      !awaitsFinalReview(initial) &&
-      initial.units.some((unit) => unit.kind === "final" && unit.task === brief)
-    ) {
-      return yield* advance(scope, initial);
+    const others = yield* otherRuns(initial);
+    // The brief is no part of this: a reworded one does not buy the same job a second review.
+    if ([initial, ...others].some(hasFinalReview)) return yield* advance(scope, initial);
+    const going = others.filter(activeRun);
+    if (going.length > 0) {
+      return yield* advance(scope, initial, {
+        preface: `No final review started: it covers the whole job once, and ${going.map((run) => `'${run.requestId}'`).join(", ")} ${going.length === 1 ? "is" : "are"} not done. Call 'final' again after that. `,
+      });
     }
-    return yield* advance(
-      scope,
-      yield* save({
-        ...withReview(initial, {
-          kind: "final",
-          id: "final",
-          title: "Final review",
-          covered: workUnits(initial).filter((unit) => unit.status === "completed"),
-          task: brief,
-        }),
-        status: "running",
-      }),
-    );
+    if (![initial, ...others].some(awaitsFinalReview)) return yield* advance(scope, initial);
+    const reviewed = yield* save({
+      ...withFinalReview(initial, others, brief),
+      status: "running",
+    });
+    for (const other of others) yield* saveChanged(other, withFinalPlanned(other));
+    return yield* advance(scope, reviewed);
   });
 
   const run: FanOutService["Service"]["run"] = Effect.fn("FanOutService.run")(
@@ -1540,6 +1729,15 @@ const make = Effect.gen(function* () {
               "invalid_request",
               `No fan-out with requestId '${input.requestId}' exists on this thread. Use the requestId its start was given.`,
             );
+          }
+          if (existing.jobId && input.mode !== "resume") {
+            const job = yield* jobControl.lookup(threadId, existing.jobId);
+            if (job.status === "complete" || job.status === "stopped") {
+              return yield* failure(
+                "invalid_request",
+                "This job has ended. Start a new job for new work.",
+              );
+            }
           }
           switch (input.mode) {
             case "start":
@@ -1596,6 +1794,9 @@ const make = Effect.gen(function* () {
     return next;
   });
 
+  const observedRuns = (runs: ReadonlyArray<FanOutRun>) =>
+    Effect.forEach(runs, (run) => observed(run).pipe(Effect.orElseSucceed(() => run)));
+
   const threadState = Effect.fn("FanOutService.threadState")(function* (threadId: ThreadId) {
     const runs = yield* repository.list(threadId).pipe(Effect.mapError(storageFailure));
     const current = yield* Effect.forEach(runs, (run) =>
@@ -1616,7 +1817,8 @@ const make = Effect.gen(function* () {
         watchedChildren.set(unit.childThreadId, threadId);
       }
     }
-    return threadView(current);
+    const job = yield* jobControl.current(threadId);
+    return { ...threadView(current), ...(job ? { job } : {}) };
   });
 
   const subscribe: FanOutService["Service"]["subscribe"] = (threadId) =>
@@ -1663,6 +1865,7 @@ const make = Effect.gen(function* () {
     let run = yield* save({
       ...seen,
       status: "stopped",
+      stoppedAt: seen.stoppedAt ?? (yield* nowIso),
       hold: null,
       pausedByPlan: false,
       decisions: [],
@@ -1691,6 +1894,7 @@ const make = Effect.gen(function* () {
       });
     }
     run = yield* save(run);
+    if (initial.units.some((unit) => unit.status === "running")) yield* wakeQueued(run);
     if (left.length > 0) {
       return yield* refuse(
         "failed",
@@ -1729,6 +1933,9 @@ const make = Effect.gen(function* () {
     const target = workUnits(run).find((unit) => unit.id === unitId);
     if (target === undefined)
       return yield* refuse("not_found", "That unit is not in this fan-out.");
+    if (run.finishing === true) {
+      return yield* refuse("not_allowed", "This job is finishing, so nothing can be added to it.");
+    }
     if (run.status === "stopped" || !isUnsettled(target)) {
       return yield* refuse("not_allowed", "Only a waiting or running unit can get another take.");
     }
@@ -1778,7 +1985,7 @@ const make = Effect.gen(function* () {
     );
     const decision = `The user removed '${lane.id}', another model's take on a fan-out unit. Do not add it again unless they ask.`;
     const over = run.status !== "settled" && next.status === "settled";
-    return yield* save({
+    const saved = yield* save({
       ...next,
       // The lead may not have read that it was added.
       decisions: [...run.decisions.filter((earlier) => earlier !== laneAdded(lane)), decision],
@@ -1787,6 +1994,9 @@ const make = Effect.gen(function* () {
         ? yield* wakeLead(run, decision, "Another take was removed")
         : run.wakeMessageId,
     });
+    // The resume that wake asks for moves the whole job on.
+    if (!waiting && !over) yield* wakeQueued(saved);
+    return saved;
   });
 
   const setSplit = Effect.fn("FanOutService.setSplit")(function* (
@@ -1810,7 +2020,19 @@ const make = Effect.gen(function* () {
     }
     const dropped = run.units.filter(isHeldBack);
     // Nothing ran or was approved, so there is nothing to go on with and nobody to tell.
-    if (dropped.length === run.units.length) return yield* stop(run);
+    if (dropped.length === run.units.length) {
+      return yield* save({
+        ...(yield* dropQueuedWake(run)),
+        status: "stopped",
+        hold: null,
+        units: dropped.map((unit) => ({
+          ...unit,
+          status: "cancelled",
+          awaitsOk: false,
+          error: "Discarded.",
+        })),
+      });
+    }
     const units = run.units.filter((unit) => !dropped.includes(unit));
     const names = dropped.map((unit) => `'${unit.id}'`).join(", ");
     const decision =
@@ -1828,6 +2050,35 @@ const make = Effect.gen(function* () {
     );
   });
 
+  /**
+   * Wraps the whole job up: every run keeps the units the user accepted, started or queued, and
+   * takes no more. What still waited for an OK is dropped, and the lead reports it as left undone.
+   */
+  const finish = Effect.fn("FanOutService.finish")(function* (run: FanOutRun) {
+    if (run.status === "stopped") {
+      return yield* refuse("not_allowed", "This fan-out is stopped.");
+    }
+    if (run.finishing === true) return run;
+    const runs = [run, ...(yield* otherRuns(run)).filter((other) => other.status !== "stopped")];
+    const dropped = runs
+      .flatMap(({ units }) => units.filter(isHeldBack))
+      .map((unit) => `'${unit.id}' (${unit.title})`);
+    const decision = `${FINISHING}${dropped.length === 0 ? "" : ` These never started and will not: ${dropped.join(", ")}.`}`;
+    const wakeMessageId = yield* wakeLead(run, decision, "Finishing the accepted work");
+    for (const other of runs.slice(1)) {
+      yield* save({
+        ...withFinish(other),
+        // A settled run has no call left that would need to hear it.
+        ...(activeRun(other) ? { decisions: [...other.decisions, decision] } : {}),
+      });
+    }
+    return yield* save({
+      ...withFinish(run),
+      decisions: [...run.decisions, decision],
+      wakeMessageId,
+    });
+  });
+
   const nextModel = Effect.fn("FanOutService.nextModel")(function* (
     stored: FanOutRun,
     unitId: string,
@@ -1841,11 +2092,14 @@ const make = Effect.gen(function* () {
     const seen = yield* observed(initial);
     const unit = seen.units.find((candidate) => candidate.id === unitId);
     if (unit === undefined) return yield* refuse("not_found", "That unit is not in this fan-out.");
-    const reason = HANDOFF_REASONS[unit.status];
+    const reason =
+      unit.status === "cancelled" && unit.kind === "final"
+        ? "out_of_usage"
+        : HANDOFF_REASONS[unit.status];
     if (reason === undefined) {
       return yield* refuse(
         "not_allowed",
-        "Only a refused, failed or out-of-usage unit can go to the next model.",
+        "Only an unfinished review or a refused, failed or out-of-usage unit can go to the next model.",
       );
     }
     const tried: FanOutUnit = {
@@ -1925,6 +2179,8 @@ const make = Effect.gen(function* () {
           if (run.status !== "held" && run.pausedByPlan !== true) {
             return yield* refuse("not_allowed", "This fan-out is not waiting for your OK.");
           }
+          const units = run.units.map((unit) => ({ ...unit, awaitsOk: false }));
+          const others = yield* observedRuns(yield* otherRuns(run));
           const leavesPlan = run.research !== true && (yield* inPlan(threadId));
           // Before the wake, since an idle lead's turn starts right away in the thread's mode.
           if (leavesPlan) yield* turnPlanOff(threadId);
@@ -1935,9 +2191,14 @@ const make = Effect.gen(function* () {
               wakeMessageId: yield* wakeLead(run, decision, "Fan-out started"),
               decisions: [...run.decisions, decision],
               pausedByPlan: false,
-              units: run.units.map((unit) => ({ ...unit, awaitsOk: false })),
+              units,
               branchesApproved: run.branchesApproved || run.hold === "branch_per_unit",
-              ...(run.status === "held" ? { launchedUnits: countedUnits(run).length } : {}),
+              ...(run.status === "held"
+                ? {
+                    launchedUnits: countedWork([{ ...run, units }]),
+                    growthBase: countedWork([...others, { ...run, units }]),
+                  }
+                : {}),
             }),
           );
         }
@@ -1946,6 +2207,8 @@ const make = Effect.gen(function* () {
             !run.units.some((unit) => isUnsettled(unit) || isUnstopped(unit))
             ? run
             : yield* stop(run);
+        case "finish":
+          return yield* finish(run);
         case "discard":
           return yield* discard(run);
         case "set-model": {
@@ -1974,7 +2237,49 @@ const make = Effect.gen(function* () {
     );
   });
 
-  return FanOutService.of({ run, subscribe, subscribeModels: fanOutModels.subscribe, update });
+  const workJob: FanOutService["Service"]["workJob"] = Effect.fn("FanOutService.workJob")(
+    function* (caller, input) {
+      const scope = yield* requireThreadScope(caller, "work_job");
+      const { threadId, subagent } = scope.thread;
+      if (subagent) return yield* failure("capability_denied", "Only the lead can manage a job.");
+      return yield* lockFor(threadId)(
+        Effect.gen(function* () {
+          const job = yield* jobControl.manage(threadId, input, observedRuns);
+          if (input.action === "pass" || input.action === "fail") {
+            const waiting = (yield* jobRuns(threadId, job.id)).find((run) =>
+              run.units.some((unit) => isStartable(run, unit)),
+            );
+            if (waiting) {
+              const wakeMessageId = yield* tryWakeLead(
+                waiting,
+                "The checkpoint ended. Continue accepted work.",
+                "Continue fan-out",
+              );
+              yield* saveChanged(waiting, { ...waiting, wakeMessageId });
+            }
+          }
+          return job;
+        }).pipe(Effect.ensuring(PubSub.publish(changes, threadId))),
+      );
+    },
+  );
+  const testNow: FanOutService["Service"]["testNow"] = ({ threadId, jobId }) =>
+    jobControl
+      .testNow(threadId, jobId)
+      .pipe(
+        Effect.ensuring(PubSub.publish(changes, threadId)),
+        Effect.uninterruptible,
+        lockFor(threadId),
+      );
+
+  return FanOutService.of({
+    run,
+    subscribe,
+    subscribeModels: fanOutModels.subscribe,
+    update,
+    workJob,
+    testNow,
+  });
 });
 
 export const layer = Layer.effect(FanOutService, make);

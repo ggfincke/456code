@@ -750,7 +750,9 @@ export function applyOrchestrationV2ThreadVisit<Thread extends OrchestrationV2Ap
 
 /** A thread another agent drives: a local subagent or a task delegated from a linked environment. */
 export const isDelegatedAppThread = (
-  thread: Pick<OrchestrationV2AppThread, "lineage" | "delegatedFrom">,
+  thread: Pick<OrchestrationV2AppThread, "lineage"> & {
+    readonly delegatedFrom?: OrchestrationV2AppThread["delegatedFrom"] | null;
+  },
 ): boolean =>
   // MCP-launched threads store `delegatedFrom: null` at runtime, so check both absent shapes.
   thread.lineage.relationshipToParent === "subagent" || thread.delegatedFrom != null;

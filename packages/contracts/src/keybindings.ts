@@ -107,6 +107,8 @@ export const STATIC_KEYBINDING_COMMANDS = [
   "composer.effort",
   "composer.increaseEffort",
   "composer.decreaseEffort",
+  "composer.fanOut",
+  "composer.depth",
   "composer.mode",
   "composer.workspace",
   "composer.previousWorktree",

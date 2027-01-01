@@ -1,3 +1,5 @@
+import { useAtomValue } from "@effect/atom-react";
+import { environmentServerConfigsAtom } from "../../state/server";
 import { StackActions, useNavigation } from "@react-navigation/native";
 import { msg, useMessages } from "gt-react-native";
 import { Platform } from "react-native";
@@ -66,6 +68,29 @@ export function HardwareKeyboardCommandProvider({
   const activeThreadRef = useMemo(() => parseActiveThreadPath(pathname), [pathname]);
   // Quiet, so a streaming thread does not rebuild the copy target, `onCommand` and the palette.
   const activeThread = useQuietThreadShell(activeThreadRef);
+  const keybindings = useAtomValue(environmentServerConfigsAtom, (configs) =>
+    activeThreadRef ? configs.get(activeThreadRef.environmentId)?.keybindings : undefined,
+  );
+  const composerBindings = useMemo(
+    () =>
+      (keybindings ?? []).flatMap(({ command, shortcut, whenAst }) => {
+        if (
+          (command !== "composer.fanOut" && command !== "composer.depth") ||
+          whenAst ||
+          shortcut.key.length !== 1
+        )
+          return [];
+        const modifiers = [
+          ...(shortcut.modKey || shortcut.metaKey ? ["command"] : []),
+          ...(shortcut.shiftKey ? ["shift"] : []),
+          ...(shortcut.ctrlKey ? ["control"] : []),
+          ...(shortcut.altKey ? ["option"] : []),
+        ];
+        if (!modifiers.some((value) => value !== "shift")) return [];
+        return [{ command, key: shortcut.key, modifiers: modifiers.join("+") }];
+      }),
+    [keybindings],
+  );
   const copyTarget = useMemo(
     () =>
       activeThreadRef === null
@@ -214,7 +239,11 @@ export function HardwareKeyboardCommandProvider({
 
   return (
     <CommandPaletteContext value={palette}>
-      <T3KeyboardCommands enabledCommands={enabledCommands} onCommand={onCommand}>
+      <T3KeyboardCommands
+        composerBindings={composerBindings}
+        enabledCommands={enabledCommands}
+        onCommand={onCommand}
+      >
         {children}
       </T3KeyboardCommands>
       <GitActionProgressOverlay progress={copyFeedback} onDismiss={dismissCopyFeedback} />

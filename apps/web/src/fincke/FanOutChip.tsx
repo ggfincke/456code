@@ -8,25 +8,20 @@ import {
 import type { EnvironmentId, ProjectId } from "@456code/contracts/baseSchemas";
 import type { FanOutLineup } from "@456code/contracts/fanOut";
 import type { ModelSelection } from "@456code/contracts/modelSelection";
-import { mostlyFanOutModel, sameFanOutModel, withFanOutModelSet } from "@456code/shared/fanOut";
+import { mostlyFanOutModel, sameFanOutModel } from "@456code/shared/fanOut";
 import { T, useGT, useMessages } from "gt-react";
 import { ArrowRightIcon } from "lucide-react";
-import { type ReactNode, useRef, useState } from "react";
+import type { ReactNode } from "react";
 
 import { composerFloatingLayerProps } from "../components/chat/composerEventScope";
-import { Popover, PopoverPopup, PopoverTrigger } from "../components/ui/popover";
-import { ComposerHandleContext } from "../composerHandleContext";
+import { Popover, PopoverTrigger } from "../components/ui/popover";
 import { useNowMinute } from "../hooks/useNowMinute";
-import { useEnvironmentSettings } from "../hooks/useSettings";
 import { cn } from "../lib/utils";
 import type { ProviderInstanceEntry } from "../providerInstances";
+import { usePanelCorner } from "./ComposerPanel";
 import { useFanOutLineupCatalog } from "./fanOutLineupCatalog";
-import { FanOutLineupFields } from "./FanOutLineupFields";
 import { FanOutModelIcon } from "./FanOutLineupModelControls";
-import { FanOutRecentMenu } from "./FanOutRecentMenu";
-import { useFanOutModels, useFanOutSharing } from "./fanOutState";
-
-const PANEL_GAP = 4;
+import { FanOutLineupPopup } from "./FanOutLineupPopup";
 
 export function FanOutChip({
   lineup,
@@ -49,9 +44,6 @@ export function FanOutChip({
   const now = Date.parse(`${useNowMinute()}:00Z`);
 
   const source = { ...catalog.source, now };
-  const sharing = useFanOutSharing(environmentId);
-  const recent = useFanOutModels(environmentId, true)?.recent ?? [];
-  const savedWorkers = useEnvironmentSettings(environmentId).fanOutLineup.workers;
 
   const workers = fanOutWorkingNow(lineup, source);
   const mostly = mostlyFanOutModel(lineup);
@@ -73,40 +65,17 @@ export function FanOutChip({
     return { ...stage, text: check ? gt`${{ model }} check` : gt`${{ model }} final` };
   };
 
-  // edits resize both the chip & the panel, so the panel keeps the corner it opened at & only
-  // its bottom edge moves; a new window size places it again
-  const chipRef = useRef<HTMLButtonElement>(null);
-  const panelRef = useRef<HTMLDivElement>(null);
-  const heldRef = useRef<{ window: string; corner: DOMRect }>(null);
-  const [anchor] = useState(() => ({
-    getBoundingClientRect: () => {
-      const size = `${window.innerWidth}x${window.innerHeight}`;
-      if (heldRef.current?.window === size) return heldRef.current.corner;
-      const chip = chipRef.current?.getBoundingClientRect() ?? new DOMRect();
-      const height = panelRef.current?.offsetHeight;
-      if (height === undefined) return chip;
-      const above = chip.top - PANEL_GAP - height;
-      const below = chip.bottom + PANEL_GAP;
-      const y =
-        above >= PANEL_GAP || chip.top > window.innerHeight - chip.bottom
-          ? Math.max(PANEL_GAP, above)
-          : below;
-      const corner = new DOMRect(chip.x, y, chip.width, 0);
-      heldRef.current = { window: size, corner };
-      return corner;
-    },
-  }));
+  const { triggerRef, panelRef, anchor } = usePanelCorner();
 
   return (
     <Popover
       defaultOpen={defaultOpen}
       onOpenChange={(open) => {
-        if (open) heldRef.current = null;
-        else onClose?.();
+        if (!open) onClose?.();
       }}
     >
       <PopoverTrigger
-        ref={chipRef}
+        ref={triggerRef}
         render={
           <button
             type="button"
@@ -149,48 +118,15 @@ export function FanOutChip({
           </ChipStage>
         ))}
       </PopoverTrigger>
-      <PopoverPopup
+      <FanOutLineupPopup
         {...composerFloatingLayerProps}
-        aria-label={gt`Fan-out lineup`}
         ref={panelRef}
         anchor={anchor}
-        align="start"
-        sideOffset={0}
-        collisionAvoidance={{ side: "none", align: "shift" }}
-        className="w-100 max-w-[calc(100vw-2rem)] before:hidden"
-        padding="none"
-        contentResizes
-        touchBackdrop
-      >
-        <div className="flex max-h-(--available-height) flex-col">
-          <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-border/70 ps-3 pe-2 text-sm font-medium">
-            <T>Fan-out lineup</T>
-            {recent.length > 0 ? (
-              <FanOutRecentMenu
-                recent={recent}
-                catalog={catalog}
-                onPick={(set) => onChange(withFanOutModelSet(lineup, set))}
-              />
-            ) : null}
-          </div>
-          <div className="min-h-0 divide-y divide-border/50 overflow-y-auto">
-            {/* without a composer handle, closing a nested picker returns focus to its trigger */}
-            <ComposerHandleContext value={null}>
-              <FanOutLineupFields
-                lineup={lineup}
-                onChange={onChange}
-                environmentId={environmentId}
-                projectId={projectId}
-                sharing={sharing}
-                // saved models are removed in Settings; one added here has no other way out.
-                canRemoveWorker={(selection) =>
-                  !savedWorkers.some((saved) => sameFanOutModel(saved, selection))
-                }
-              />
-            </ComposerHandleContext>
-          </div>
-        </div>
-      </PopoverPopup>
+        lineup={lineup}
+        onChange={onChange}
+        environmentId={environmentId}
+        projectId={projectId}
+      />
     </Popover>
   );
 }

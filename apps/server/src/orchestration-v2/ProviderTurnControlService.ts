@@ -10,7 +10,7 @@ import {
   type NodeId,
 } from "@456code/contracts/baseSchemas";
 import type { ModelSelection } from "@456code/contracts/modelSelection";
-import { withMessageSenderNote } from "@456code/contracts/orchestrationV2";
+import { isDelegatedAppThread, withMessageSenderNote } from "@456code/contracts/orchestrationV2";
 import type * as DateTime from "effect/DateTime";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -21,6 +21,7 @@ import * as Stream from "effect/Stream";
 
 import * as ProviderAdapter from "@456code/provider-core/server/ProviderAdapter";
 import * as McpAppModelContext from "../mcpApps/McpAppModelContext.ts";
+import { isSlashCommandMessage } from "./ContextHandoffDelivery.ts";
 import * as EventSink from "./EventSink.ts";
 import { isLaunchCompletion, withMessageReferences } from "./NotificationMailbox.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
@@ -432,6 +433,9 @@ export const layer: Layer.Layer<
             });
           }
           const message = withMessageReferences(storedMessage, loaded.session.value, false);
+          const shell = message.context?.depth
+            ? yield* projections.getThreadShell(input.threadId)
+            : null;
           const appContext = yield* McpAppModelContext.forProvider(
             mcpAppModelContext,
             input.threadId,
@@ -454,6 +458,10 @@ export const layer: Layer.Layer<
                   projectComposerContextForProvider({
                     text: message.text,
                     records: message.context?.records ?? [],
+                    depth:
+                      !shell || isDelegatedAppThread(shell) || isSlashCommandMessage(storedMessage)
+                        ? undefined
+                        : message.context?.depth,
                   }),
                 ),
                 attachments: message.attachments,

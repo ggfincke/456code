@@ -32,7 +32,7 @@ import type {
   ResponseContextRecord,
 } from "@456code/contracts/composerContext";
 import type { ScopedProjectRef, ScopedThreadRef } from "@456code/contracts/environment";
-import type { FanOutLineup } from "@456code/contracts/fanOut";
+import type { DepthSelection, FanOutLineup } from "@456code/contracts/fanOut";
 import type { PreviewAnnotationPayload } from "@456code/contracts/ipc";
 import { ANTIGRAVITY_DEFAULT_MODEL } from "@456code/contracts/model";
 import type { ModelSelection } from "@456code/contracts/modelSelection";
@@ -1621,6 +1621,8 @@ export interface ComposerSendContents {
   readonly replyTo: ResponseContextRecord | null;
   /** The lineup a fan-out was sent with, so a failed send brings it back with the text. */
   readonly fanOutLineup?: FanOutLineup | null;
+  /** The draft's own depth edit, not the depth the message was sent with. */
+  readonly editedDepth?: DepthSelection | null;
 }
 
 /**
@@ -1652,6 +1654,7 @@ export function snapshotComposerSend(contents: ComposerSendContents) {
     environmentContexts: [...contents.environmentContexts],
     replyTo: contents.replyTo,
     ...(contents.fanOutLineup ? { fanOutLineup: contents.fanOutLineup } : {}),
+    ...(contents.editedDepth ? { editedDepth: contents.editedDepth } : {}),
     messageText,
     /** What a failed send puts back in the composer: the reply returns above it, not in the text. */
     draftText: contents.replyTo

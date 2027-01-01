@@ -1,7 +1,6 @@
 import type { WorkspaceTab } from "./workspace/workspace-tabs-state";
 import { createContext, use } from "react";
-import type { InspectorContent } from "./inspector-panes";
-import type { ThreadInspectorMode } from "../threads/thread-inspector-navigation";
+import type { InspectorContent, ThreadInspectorMode } from "./inspector-panes";
 import type { WorkspaceDetail, WorkspaceDetailSheet } from "./workspace/workspace-detail-selection";
 import {
   deriveFileInspectorPaneLayout,

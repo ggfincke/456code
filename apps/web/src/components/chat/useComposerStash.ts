@@ -348,6 +348,9 @@ export function useComposerStash(input: {
     if (stashedFanOut && !pendingFanOutLineup(getComposerDraft(composerDraftTarget))) {
       setComposerDraftFanOutLineup(composerDraftTarget, stashedFanOut.lineup);
     }
+    if (entry.depth && !getComposerDraft(composerDraftTarget)?.depth) {
+      useComposerDraftStore.getState().setDepth(composerDraftTarget, entry.depth);
+    }
     const restoredPrompt = replaceComposerContextReferences(entry.prompt, (reference) => {
       const contextId = rewrittenContextIds.get(reference.contextId);
       return contextId
@@ -656,6 +659,7 @@ export function useComposerStash(input: {
     }
     const replyTo = getComposerDraft(composerDraftTarget)?.replyTo;
     const fanOutLineup = getComposerDraft(composerDraftTarget)?.fanOutLineup;
+    const depth = getComposerDraft(composerDraftTarget)?.depth;
     // Leading whitespace can be code indentation, so only trailing whitespace is dropped.
     const trimmedPrompt = promptRef.current.trimEnd();
     // A trailing chip only parses with whitespace after it, so keep one space to restore it.
@@ -770,6 +774,7 @@ export function useComposerStash(input: {
         unreadableImageNames: [],
         pendingImageCount: images.length,
         ...(stashedRecords.length > 0 ? { records: stashedRecords } : {}),
+        ...(depth ? { depth } : {}),
       });
 
       // A full or rejected write kept nothing, so leave the composer untouched.
@@ -821,6 +826,7 @@ export function useComposerStash(input: {
         setComposerDraftEnvironmentContexts(stashTarget, []);
         setComposerDraftReplyTo(stashTarget, null);
         setComposerDraftFanOutLineup(stashTarget, null);
+        useComposerDraftStore.getState().setDepth(stashTarget, null);
         for (const comment of composerReviewComments) {
           removeComposerDraftReviewComment(stashTarget, comment.id);
         }

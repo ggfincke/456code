@@ -87,7 +87,9 @@ import {
   SettingsIcon,
   SmartphoneIcon,
   SquareMenuIcon,
+  LayersIcon,
   MonitorIcon,
+  NetworkIcon,
   PinIcon,
   PinOffIcon,
   PlugIcon,
@@ -551,6 +553,9 @@ function OpenCommandPaletteDialog(props: {
   const composerHandleRef = useComposerHandleContext();
   const openCrossCheck = useStableCallback(
     () => composerHandleRef?.current?.openCrossCheck() === true,
+  );
+  const openComposerControl = useStableCallback((command: "composer.fanOut" | "composer.depth") =>
+    composerHandleRef?.current?.openControl(command),
   );
   const pathname = useLocation({ select: (location) => location.pathname });
   const { openChildSearch, setOpen } = props;
@@ -1910,6 +1915,33 @@ function OpenCommandPaletteDialog(props: {
         });
       },
     });
+  }
+
+  if (
+    activeCopyThreadOrDraft &&
+    serverConfigs.get(activeCopyThreadOrDraft.environmentId)?.environment.capabilities.workDepth ===
+      true
+  ) {
+    actionItems.push(
+      {
+        kind: "action",
+        value: "action:composer-fan-out",
+        searchTerms: ["fan-out", "parallel", "agents", "workers", "lineup"],
+        title: gt`Fan out this message`,
+        icon: <NetworkIcon className={ITEM_ICON_CLASS} />,
+        shortcutCommand: "composer.fanOut",
+        run: async () => openComposerControl("composer.fanOut"),
+      },
+      {
+        kind: "action",
+        value: "action:composer-depth",
+        searchTerms: ["depth", "testing", "investigation", "thorough", "quick", "test now"],
+        title: gt`Set message depth`,
+        icon: <LayersIcon className={ITEM_ICON_CLASS} />,
+        shortcutCommand: "composer.depth",
+        run: async () => openComposerControl("composer.depth"),
+      },
+    );
   }
 
   if (activeThread !== null) {

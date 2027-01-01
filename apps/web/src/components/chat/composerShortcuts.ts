@@ -11,6 +11,8 @@ const COMPOSER_SHORTCUT_KEYS = [
   "composer.decreaseEffort",
   "composer.host",
   "composer.effort",
+  "composer.fanOut",
+  "composer.depth",
   "composer.mode",
   "composer.workspace",
   "composer.branch",
@@ -46,6 +48,8 @@ export function composerShortcutCommands(
     },
     "composer.host": openControl(composerRef, "composer.host"),
     "composer.effort": openControl(composerRef, "composer.effort"),
+    "composer.fanOut": openControl(composerRef, "composer.fanOut"),
+    "composer.depth": openControl(composerRef, "composer.depth"),
     "composer.mode": openControl(composerRef, "composer.mode"),
     "composer.workspace": openControl(composerRef, "composer.workspace"),
     "composer.branch": ({ event }) => {

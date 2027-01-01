@@ -4,6 +4,7 @@ import {
   parseConsultationCommand,
 } from "@456code/client-runtime/consultation";
 import { fanOutMessage } from "@456code/client-runtime/fan-out";
+import { withDraftDepth } from "../../fincke/depth";
 import { draftFanOutNote } from "../../fincke/fanOut";
 import { prepareFanOut } from "../../fincke/fanOutSend";
 import { useFanOutModels } from "../../fincke/fanOutState";
@@ -859,7 +860,14 @@ export function NewTaskDraftScreen(props: {
       }
       // Persist locally before clearing or leaving the draft; server setup runs on the thread.
       flow.setSubmitting(true);
-      const queued = await settlePromise(() => enqueueThreadOutboxMessage(message));
+      const context = withDraftDepth(message.context, {
+        environmentId: message.environmentId,
+        threadId: null,
+        edited: draft.depth,
+      });
+      const queued = await settlePromise(() =>
+        enqueueThreadOutboxMessage(context ? { ...message, context } : message),
+      );
       flow.setSubmitting(false);
       if (AsyncResult.isFailure(queued)) {
         const error = squashAtomCommandFailure(queued);

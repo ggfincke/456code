@@ -1,5 +1,5 @@
 // packages/contracts/src/fanOut.ts
-// a fan-out's model lineup and the live state of its units
+// a fan-out's model lineup, how deep its job goes, and the live state of both
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -14,7 +14,59 @@ import {
 import { ModelSelection } from "./modelSelection.ts";
 import { ProviderInstanceId } from "./providerInstance.ts";
 
-/** How wide and deep a run goes inside the job. It never widens the job or changes model effort. */
+const Investigation = Schema.Literals(["quick", "normal", "thorough"]);
+const Testing = Schema.Literals(["none", "targeted", "thorough"]);
+const TestTiming = Schema.Literals(["as-needed", "end", "before-push"]);
+
+/** How much a job reads and tests, and when it tests. Model effort and fan-out size are separate. */
+export const DepthPolicy = Schema.Struct({
+  investigation: Investigation,
+  testing: Testing,
+  timing: TestTiming,
+});
+export type DepthPolicy = typeof DepthPolicy.Type;
+
+export const DEFAULT_DEPTH_POLICY: DepthPolicy = {
+  investigation: "normal",
+  testing: "targeted",
+  timing: "end",
+};
+
+/** Settings files hold only the fields that differ from the default, so each fills in on its own. */
+export const DepthPolicySetting = Schema.Struct({
+  investigation: Investigation.pipe(
+    Schema.withDecodingDefault(Effect.succeed(DEFAULT_DEPTH_POLICY.investigation)),
+  ),
+  testing: Testing.pipe(Schema.withDecodingDefault(Effect.succeed(DEFAULT_DEPTH_POLICY.testing))),
+  timing: TestTiming.pipe(Schema.withDecodingDefault(Effect.succeed(DEFAULT_DEPTH_POLICY.timing))),
+}).pipe(Schema.withDecodingDefault(Effect.succeed({})));
+
+/** The depth a user message was sent with. */
+export const DepthSelection = Schema.Struct({
+  policy: DepthPolicy,
+  /** The message is not part of the thread's current job. */
+  outsideJob: Schema.optionalKey(Schema.Boolean),
+  jobId: Schema.optionalKey(TrimmedNonEmptyString),
+});
+export type DepthSelection = typeof DepthSelection.Type;
+
+/** One implementation job and its testing, across every fan-out that works on it. */
+export const WorkJobView = Schema.Struct({
+  id: TrimmedNonEmptyString,
+  policy: DepthPolicy,
+  /** `requested` is the user's Test now, which the lead has not started yet. */
+  status: Schema.Literals(["pending", "requested", "checking", "failed", "complete", "stopped"]),
+  /** Accepted work goes on, and nothing new is added. */
+  finishing: Schema.Boolean,
+  requestIds: Schema.Array(Schema.String),
+  checks: Schema.optional(Schema.Array(Schema.String)),
+  /** The test run the lead reports back on. */
+  attemptId: Schema.optional(Schema.String),
+  summary: Schema.optional(Schema.String),
+});
+export type WorkJobView = typeof WorkJobView.Type;
+
+/** How finely a run splits the job and how many units run at once. It adds no checks or passes. */
 export const FanOutAggression = Schema.Literals(["light", "normal", "aggressive", "max"]);
 export type FanOutAggression = typeof FanOutAggression.Type;
 export const FAN_OUT_AGGRESSION_LEVELS = FanOutAggression.literals;
@@ -35,6 +87,17 @@ export const FanOutReviewStage = Schema.Struct({
 });
 export type FanOutReviewStage = typeof FanOutReviewStage.Type;
 
+/** Checks only units marked risky, finished units in groups, or each unit alone. */
+export const FanOutCrossCheckMode = Schema.Literals(["risky", "batched", "each"]);
+export type FanOutCrossCheckMode = typeof FanOutCrossCheckMode.Type;
+
+export const FanOutCrossCheckStage = Schema.Struct({
+  ...FanOutReviewStage.fields,
+  /** Absent in older lineups: an enabled stage is `batched`. */
+  mode: Schema.optionalKey(FanOutCrossCheckMode),
+});
+export type FanOutCrossCheckStage = typeof FanOutCrossCheckStage.Type;
+
 /** `mostly_first` gives the first working model twice as many units as each other one. */
 export const FanOutSplit = Schema.Literals(["even", "mostly_first"]);
 export type FanOutSplit = typeof FanOutSplit.Type;
@@ -51,7 +114,7 @@ export const FanOutLineup = Schema.Struct({
   workers: FanOutRankedModels,
   /** Absent in older lineups: the first worker does every unit. */
   sharing: Schema.optionalKey(FanOutSharing),
-  crossCheck: FanOutReviewStage,
+  crossCheck: FanOutCrossCheckStage,
   finalReview: FanOutReviewStage,
   /** Always hold the split for the user's OK. Off still holds it for the reasons below. */
   reviewSplit: Schema.Boolean,
@@ -93,11 +156,11 @@ const OPUS_HIGH = pick("claudeAgent", "claude-opus-5-6", "effort", "high");
 
 /** Models this machine does not offer are skipped, so the list is safe on any host. */
 export const DEFAULT_FAN_OUT_LINEUP: FanOutLineup = {
-  aggression: "normal",
+  aggression: "aggressive",
   workers: [NEON_HIGH, OPUS_HIGH, ASTRA_HIGH],
-  crossCheck: { enabled: true, models: [ASTRA_HIGH, OPUS_HIGH] },
+  crossCheck: { enabled: false, models: [ASTRA_HIGH, OPUS_HIGH] },
   finalReview: {
-    enabled: false,
+    enabled: true,
     models: [
       pick("claudeAgent", "claude-fable-5-2", "effort", "high"),
       pick("claudeAgent", "claude-opus-5-6", "effort", "xhigh"),
@@ -185,6 +248,11 @@ export type FanOutRunStatus = typeof FanOutRunStatus.Type;
 
 export const FanOutRunView = Schema.Struct({
   requestId: Schema.String,
+  /** The job this run is one wave of. Absent on older runs. */
+  jobId: Schema.optionalKey(TrimmedNonEmptyString),
+  /** The user asked it to finish: accepted units go on, and no new ones are added. */
+  finishing: Schema.optionalKey(Schema.Boolean),
+  depth: Schema.optionalKey(DepthPolicy),
   /** The user message the run answers; clients show the launch card under it. */
   messageId: Schema.NullOr(MessageId),
   status: FanOutRunStatus,
@@ -206,6 +274,8 @@ export const FanOutThreadState = Schema.Struct({
   /** The lineup this thread's last fan-out used. Only older clients read it. */
   lastLineup: Schema.NullOr(FanOutLineup),
   runs: Schema.Array(FanOutRunView),
+  /** The thread's current job, which can outlive its runs. */
+  job: Schema.optionalKey(WorkJobView),
 });
 export type FanOutThreadState = typeof FanOutThreadState.Type;
 
@@ -217,6 +287,8 @@ export const FanOutAction = Schema.Union([
   Schema.Struct({ type: Schema.Literal("start") }),
   /** Cancels every unfinished unit and ends the run. */
   Schema.Struct({ type: Schema.Literal("stop") }),
+  /** Finishes accepted units and adds no new ones. Needs the `workDepth` capability. */
+  Schema.Struct({ type: Schema.Literal("finish") }),
   /**
    * Drops the units a held run waits for the user's OK on. Units approved before them, running or
    * still queued, keep their place and the run goes on; with none of those, it ends here.

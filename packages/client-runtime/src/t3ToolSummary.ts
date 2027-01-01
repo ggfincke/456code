@@ -170,6 +170,11 @@ export function summarizeT3ToolCalls(
     case "fan-out":
       label = done ? resolve(msg`Updated the fan-out`) : resolve(msg`Tried to update the fan-out`);
       break;
+    case "work-job":
+      label = done
+        ? resolve(msg`Tracked job verification`)
+        : resolve(msg`Tried to track job verification`);
+      break;
     case "delegate": {
       const count = countEntities(entityIds("taskId"));
       label = done

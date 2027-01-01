@@ -24,6 +24,7 @@ import { ProviderModelPicker } from "../chat/ProviderModelPicker";
 import { runtimeModeConfig, runtimeModeOptions } from "../chat/runtimeModeConfig";
 import { PULL_REQUEST_MERGE_METHOD_LABELS } from "../pullRequest/pullRequestDetail.logic";
 import { TraitsPicker } from "../chat/TraitsPicker";
+import { DepthSettings } from "../../fincke/DepthSettings";
 import { FanOutLineupSettings } from "../../fincke/FanOutLineupSettings";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { toastManager } from "../ui/toast";
@@ -428,6 +429,7 @@ export function ProjectDefaultsSettings({ category }: { category: "general" | "s
           {workspaceRow}
         </SettingsSection>
         <FanOutLineupSettings />
+        <DepthSettings />
       </>
     );
   }

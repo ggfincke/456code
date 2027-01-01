@@ -23,7 +23,10 @@ import {
   PROVIDER_SEND_TURN_MAX_INPUT_CHARS,
 } from "@456code/contracts/chatAttachment";
 import type { ModelSelection } from "@456code/contracts/modelSelection";
-import type { OrchestrationV2ReportedFastMode } from "@456code/contracts/orchestrationV2";
+import {
+  isDelegatedAppThread,
+  type OrchestrationV2ReportedFastMode,
+} from "@456code/contracts/orchestrationV2";
 import type { ProviderInteractionMode } from "@456code/contracts/providerPolicy";
 import type { UsageLimitsReport } from "@456code/contracts/providerUsageLimits";
 import type { ServerConfig as T3ServerConfig } from "@456code/contracts/server";
@@ -45,7 +48,12 @@ import {
 import { ComposerControls } from "../../fincke/composer-controls";
 import { readyProposedPlan } from "@456code/client-runtime/proposed-plan";
 import { canLeadFanOut } from "../../fincke/consultation";
-import { draftFanOutNote } from "../../fincke/fanOut";
+import { fanOutAggressionLabel } from "@456code/client-runtime/fan-out";
+import { ComposerWorkControls } from "../../fincke/ComposerWorkControls";
+import { useDraftDepth } from "../../fincke/depth";
+import type { DepthSheetParams } from "../../fincke/DepthSheet";
+import { canArmFanOut, draftFanOutNote } from "../../fincke/fanOut";
+import { setDraftFanOut } from "../../fincke/fanOutDraft";
 import { FanOutChip } from "../../fincke/FanOutChip";
 import { draftFanOutLineup } from "../../fincke/fanOutSend";
 import type { FanOutSheetParams } from "../../fincke/FanOutSheet";
@@ -184,12 +192,18 @@ import {
   useThreadSettingsSheetPresentation,
   type NavigationWithFinishTransitioning,
 } from "./use-thread-settings-sheet-presentation";
-import { useHardwareKeyboardCommand } from "../keyboard/hardwareKeyboardCommands";
+import {
+  useHardwareKeyboardCommand,
+  type HardwareKeyboardCommand,
+} from "../keyboard/hardwareKeyboardCommands";
 
 export const COMPOSER_COLLAPSED_CHROME = 60;
 export const THREAD_COMPOSER_BOTTOM_GUTTER = COMPOSER_BOTTOM_GUTTER;
 
 const NO_MACHINES: ReadonlyArray<ComposerEnvironmentCandidate> = [];
+const WORK_COMMANDS: ReadonlyArray<HardwareKeyboardCommand> = ["composer.fanOut", "composer.depth"];
+const NO_COMMANDS: ReadonlyArray<HardwareKeyboardCommand> = [];
+const TOOLBAR_BUTTON_WIDTH = 44;
 
 /** The requests waiting when Send was pressed. A paste can hold the message back after that. */
 export interface ApprovalsAtSend {
@@ -403,6 +417,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     attachments: draftAttachments,
     context: draftContext,
     fanOutLineup: editedFanOutLineup,
+    depth: editedDepth,
   } = useComposerDraft(composerDraftKey);
   const queuedEdit = props.queuedEdit ?? null;
   const ownsActiveDraft = () =>
@@ -516,6 +531,23 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
         threadId,
         draftKey: composerDraftKey,
       } satisfies FanOutSheetParams),
+    );
+  };
+  // Null on servers from before depth, which keep the chip above the input instead of the buttons.
+  const draftDepth = useDraftDepth({
+    environmentId: props.environmentId,
+    threadId,
+    edited: editedDepth,
+  });
+  const depth = isDelegatedAppThread(props.selectedThread) ? null : draftDepth;
+  const openDepth = () => {
+    Keyboard.dismiss();
+    navigation.dispatch(
+      StackActions.push("Depth", {
+        environmentId: props.environmentId,
+        threadId,
+        draftKey: composerDraftKey,
+      } satisfies DepthSheetParams),
     );
   };
   const { onSendMessage, onChangeDraftMessage, onShowUsageLimits, onSetFastMode } = props;
@@ -693,6 +725,20 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     ...(canAddSecret ? { onAddSecret: openAddSecret } : {}),
   });
   const composerLocked = props.interactionLocked === true || queuedEdit?.saving === true;
+  const fanOutDisabled = composerLocked || fanOutConfig === null || !canArmFanOut(draftMessage);
+  const armFanOut = () => {
+    setDraftFanOut(composerDraftKey, true);
+    openFanOut();
+  };
+  useHardwareKeyboardCommand(depth === null ? NO_COMMANDS : WORK_COMMANDS, (command) => {
+    if (command === "composer.fanOut") {
+      if (fanOutDisabled) return false;
+      armFanOut();
+      return;
+    }
+    if (composerLocked) return false;
+    openDepth();
+  });
   const isEditorLocked = composerLocked;
   const isSubmissionLocked = composerLocked;
   const isExpanded = isFocused || settingsSheetPresentation.keepsComposerExpanded;
@@ -1074,6 +1120,16 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
         onPress={compactBeforeSend.toggleKeepFullHistory}
       />
     ) : null;
+  const compactThumbnails = showAttachmentStrip
+    ? 0
+    : Math.min(stripAttachments.length, compactAttachmentLimit + 1);
+  // What the row keeps for everything else, so the buttons say less before the draft gets cramped.
+  const workControlsRoom =
+    compactRowWidth -
+    2 * TOOLBAR_BUTTON_WIDTH -
+    compactThumbnails * 34 -
+    (compactControl === null ? 0 : 90) -
+    (compactEditor.isExpanded ? 110 : TOOLBAR_BUTTON_WIDTH + compactRowWidth * 0.4);
 
   return (
     <Animated.View
@@ -1182,7 +1238,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
           }
         />
 
-        {fanOutLineup ? (
+        {fanOutLineup && depth === null ? (
           <FanOutChip
             lineup={fanOutLineup}
             environmentId={props.environmentId}
@@ -1250,6 +1306,22 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                   onClose={() => setAddingSecret(null)}
                 />
               ) : null}
+              {depth ? (
+                <ComposerWorkControls
+                  fanOut={{
+                    level: fanOutLineup
+                      ? fanOutAggressionLabel(fanOutLineup.aggression, messages)
+                      : null,
+                    disabled: fanOutDisabled,
+                    onPress: armFanOut,
+                  }}
+                  depth={depth}
+                  disabled={composerLocked}
+                  onDepthPress={openDepth}
+                  size={usesLargeControls ? "large" : "regular"}
+                  available={workControlsRoom}
+                />
+              ) : null}
               <Animated.View
                 ref={rowRef}
                 className="min-w-0 flex-1"
@@ -1259,7 +1331,8 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                     minWidth:
                       compactEditor.isExpanded ||
                       stripAttachments.length > 0 ||
-                      compactControl !== null
+                      compactControl !== null ||
+                      depth !== null
                         ? 0
                         : INLINE_EDITOR_MIN_WIDTH,
                   },

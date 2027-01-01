@@ -74,6 +74,24 @@ function controlBlockWidths(block: HTMLElement): { natural: number; iconOnly: nu
   return { natural, iconOnly: Math.min(natural, iconOnly) };
 }
 
+/** The Fan-out and Depth buttons' width now, and at each step they can take. */
+export function measureWorkControls(host: HTMLElement): {
+  shown: number;
+  widths: readonly [number, number, number];
+} {
+  const shown = elementOuterWidth(host);
+  let icons = shown;
+  const parts = { label: 0, value: 0 };
+  for (const part of host.querySelectorAll<HTMLElement>("[data-work-part]")) {
+    const inFlow = getComputedStyle(part).position !== "absolute";
+    const gap = Number.parseFloat(getComputedStyle(part.parentElement!).columnGap) || 0;
+    const width = gap + (inFlow ? part.getBoundingClientRect().width : part.scrollWidth);
+    if (inFlow) icons -= width;
+    parts[part.dataset.workPart === "value" ? "value" : "label"] += width;
+  }
+  return { shown, widths: [icons + parts.label + parts.value, icons + parts.label, icons] };
+}
+
 /** Measure independently of controls hidden by the previous render. */
 export function measureRestingComposerControls(
   controls: HTMLElement,

@@ -2,6 +2,7 @@
 // the lineup's cards, shared by the fan-out sheet & Settings
 import {
   canUncheckFanOutWorker,
+  crossCheckLabel,
   fanOutAggressionHint,
   fanOutAggressionLabel,
   fanOutChecksOwnWork,
@@ -14,6 +15,7 @@ import type { EnvironmentId, ProjectId } from "@456code/contracts/baseSchemas";
 import {
   FAN_OUT_AGGRESSION_LEVELS,
   FAN_OUT_RANKED_LIMIT,
+  FanOutCrossCheckMode,
   type FanOutLineup,
   type FanOutRole,
 } from "@456code/contracts/fanOut";
@@ -48,10 +50,12 @@ import {
   listenForFanOutPick,
   type FanOutModelPick,
 } from "./fanOutModels";
-import { canShareFanOut } from "./fanOutSend";
+import { canSetDepth, canShareFanOut } from "./fanOutSend";
 import { FanOutSplitControl } from "./FanOutSplitControl";
 import { MenuButton } from "./MenuButton";
 import { Segments } from "./Segments";
+
+const CROSS_CHECK_MODES = ["off", ...FanOutCrossCheckMode.literals] as const;
 
 const roleModels = (lineup: FanOutLineup, role: FanOutRole) =>
   role === "workers" ? lineup.workers : lineup[role].models;
@@ -117,14 +121,58 @@ export function FanOutLineupFields(props: {
       onPick={(from) => pickModel(role, from)}
     />
   );
+  const crossCheckHint = (mode: (typeof CROSS_CHECK_MODES)[number]) => {
+    switch (mode) {
+      case "off":
+        return gt`No unit is checked by another agent`;
+      case "risky":
+        return gt`Only units marked risky`;
+      case "batched":
+        return gt`Finished units, checked in groups`;
+      case "each":
+        return gt`Every unit on its own`;
+    }
+  };
+  const { enabled: crossChecks, mode = "batched" } = lineup.crossCheck;
+  const crossCheckMode = crossChecks ? mode : "off";
   const review = (role: "crossCheck" | "finalReview") => (
     <>
-      <ListToggleRow
-        label={fanOutRoleLabel(role, m)}
-        value={lineup[role].enabled}
-        disabled={disabled}
-        onValueChange={(enabled) => onChange({ ...lineup, [role]: { ...lineup[role], enabled } })}
-      />
+      {role === "crossCheck" && canSetDepth(config) ? (
+        <View className="gap-2 px-4 py-3">
+          <Text textRole="body" className={cn("text-foreground", disabled && "opacity-45")}>
+            {fanOutRoleLabel(role, m)}
+          </Text>
+          <Segments
+            accessibilityLabel={fanOutRoleLabel(role, m)}
+            options={CROSS_CHECK_MODES.map((value) => ({
+              value,
+              label: crossCheckLabel(value, m),
+              hint: crossCheckHint(value),
+            }))}
+            selected={crossCheckMode}
+            disabled={disabled}
+            onSelect={(next) =>
+              onChange({
+                ...lineup,
+                crossCheck:
+                  next === "off"
+                    ? { ...lineup.crossCheck, enabled: false }
+                    : { ...lineup.crossCheck, enabled: true, mode: next },
+              })
+            }
+          />
+          <Text textRole="footnote" className="text-foreground-muted">
+            {crossCheckHint(crossCheckMode)}
+          </Text>
+        </View>
+      ) : (
+        <ListToggleRow
+          label={fanOutRoleLabel(role, m)}
+          value={lineup[role].enabled}
+          disabled={disabled}
+          onValueChange={(enabled) => onChange({ ...lineup, [role]: { ...lineup[role], enabled } })}
+        />
+      )}
       {lineup[role].enabled ? (
         <View className="border-t border-border-subtle">{roleRows(role)}</View>
       ) : null}

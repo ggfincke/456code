@@ -1,5 +1,6 @@
 import { EnvironmentId, ForwardCompatibleArray } from "@456code/contracts/baseSchemas";
 import { ComposerContextRecord } from "@456code/contracts/composerContext";
+import { DepthSelection } from "@456code/contracts/fanOut";
 import {
   collectComposerContextReferences,
   toKindScopedComposerContextId,
@@ -34,6 +35,7 @@ const StashEntrySchema = Schema.Struct({
   unreadableImageNames: Schema.optionalKey(Schema.Array(Schema.String)),
   pendingImageCount: Schema.optionalKey(Schema.Number),
   records: Schema.optionalKey(ForwardCompatibleArray(ComposerContextRecord)),
+  depth: Schema.optionalKey(DepthSelection),
 });
 export type PromptStashEntry = typeof StashEntrySchema.Type;
 

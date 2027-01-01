@@ -13,7 +13,11 @@ import type {
 import type { ScopedThreadRef } from "@456code/contracts/environment";
 import type { ModelSelection } from "@456code/contracts/modelSelection";
 import type { ServerConfig } from "@456code/contracts/server";
-import { fanOutAggressionLabel, fanOutRoleLabel } from "@456code/client-runtime/fan-out";
+import {
+  crossCheckLabel,
+  fanOutAggressionLabel,
+  fanOutRoleLabel,
+} from "@456code/client-runtime/fan-out";
 import { backupFanOutModels, mostlyFanOutModel, workingFanOutModels } from "@456code/shared/fanOut";
 import { formatAttachmentSize } from "@456code/client-runtime/state/attachments";
 import { useFormattingLocale } from "../i18n/formattingLocale";
@@ -500,18 +504,21 @@ export function ComposerContextSheet(props: {
                 {FAN_OUT_REVIEWS.map((role) => {
                   const { enabled } = record.lineup[role];
                   const models = enabled ? record.lineup[role].models : [];
+                  const mode = role === "crossCheck" ? record.lineup.crossCheck.mode : undefined;
+                  const lines = [
+                    ...(mode ? [crossCheckLabel(mode, messages)] : []),
+                    ...models.map(
+                      (selection, index) =>
+                        `${index + 1}. ${modelSelectionLine(serverConfig, selection)}`,
+                    ),
+                  ];
                   return (
                     <ContextField
                       key={role}
                       label={fanOutRoleLabel(role, messages)}
                       value={
                         models.length > 0
-                          ? models
-                              .map(
-                                (selection, index) =>
-                                  `${index + 1}. ${modelSelectionLine(serverConfig, selection)}`,
-                              )
-                              .join("\n")
+                          ? lines.join("\n")
                           : gt({ context: "a review stage that is off" })`Off`
                       }
                     />

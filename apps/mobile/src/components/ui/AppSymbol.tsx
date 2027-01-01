@@ -10,6 +10,8 @@ import IconFileDiff from "@tabler/icons-react-native/IconFileDiff";
 import IconZoomCheck from "@tabler/icons-react-native/IconZoomCheck";
 import IconRobot from "@tabler/icons-react-native/IconRobot";
 import IconUserExclamation from "@tabler/icons-react-native/IconUserExclamation";
+import IconSitemap from "@tabler/icons-react-native/IconSitemap";
+import IconStack2 from "@tabler/icons-react-native/IconStack2";
 import { SymbolView as ExpoSymbolView } from "expo-symbols";
 import { withUniwind } from "uniwind";
 
@@ -28,6 +30,8 @@ const CUSTOM_ICONS = {
   robot: IconRobot,
   "cross-check": IconZoomCheck,
   "user.exclamation": IconUserExclamation,
+  "fan-out": IconSitemap,
+  depth: IconStack2,
 };
 
 // iOS-only fork: the Android tabler map that used to define the name set is gone.

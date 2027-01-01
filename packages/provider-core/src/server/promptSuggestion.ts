@@ -56,10 +56,13 @@ export function repeatsAttachmentPrompt(
 ): boolean {
   const unprefixed = suggestion.replace(/^Ultrathink:\s*/i, "").toLowerCase();
   if (unprefixed.startsWith(ATTACHMENT_PLACEHOLDER_OPENING)) return true;
+  const span = turn.message.userGoalSpan;
   return (
     turn.message.attachments.length > 0 &&
-    turn.message.text.slice(turn.inlineContextLength).trim().toLowerCase() ===
-      suggestion.toLowerCase()
+    turn.message.text
+      .slice(span?.start ?? turn.inlineContextLength, span?.end)
+      .trim()
+      .toLowerCase() === suggestion.toLowerCase()
   );
 }
 

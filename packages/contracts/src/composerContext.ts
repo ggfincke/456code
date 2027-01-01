@@ -1,7 +1,7 @@
 import * as Schema from "effect/Schema";
 
 import { SnapShotSource } from "./chatAttachment.ts";
-import { FanOutLineup } from "./fanOut.ts";
+import { DepthSelection, FanOutLineup } from "./fanOut.ts";
 import { ModelSelection } from "./modelSelection.ts";
 
 import { AssistantCitation } from "./assistantCitations.ts";
@@ -371,6 +371,8 @@ export type GuestMessageAttribution = typeof GuestMessageAttribution.Type;
 export const OrchestrationMessageContext = Schema.Struct({
   version: Schema.Literal(1),
   guest: Schema.optional(GuestMessageAttribution),
+  /** The depth the message was sent with. It has no reference in the text, unlike a record. */
+  depth: Schema.optionalKey(DepthSelection),
   records: Schema.Array(Schema.Unknown)
     .check(
       Schema.isMaxLength(COMPOSER_CONTEXT_MAX_RECORDS),

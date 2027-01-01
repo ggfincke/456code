@@ -16,7 +16,7 @@ import {
   OrchestrationMessageContext,
 } from "@456code/contracts/composerContext";
 import type { ScopedThreadRef } from "@456code/contracts/environment";
-import { FanOutLineup } from "@456code/contracts/fanOut";
+import { DepthSelection, FanOutLineup } from "@456code/contracts/fanOut";
 import {
   ModelSelection as ModelSelectionSchema,
   type ModelSelection,
@@ -544,6 +544,8 @@ export interface ComposerDraft {
   readonly freshContext?: boolean;
   /** Edits to the lineup of this draft's `$fan-out`; they go with the message. */
   readonly fanOutLineup?: FanOutLineup | undefined;
+  /** Set once the user changes the depth this draft would otherwise be sent with. */
+  readonly depth?: DepthSelection | undefined;
   readonly workspaceSelection?: ComposerDraftWorkspaceSelection;
   readonly project?: ComposerDraftProject;
   /** A new task started from a group heading: its thread joins this group. */
@@ -561,6 +563,8 @@ export interface ComposerDraftContent {
   readonly context?: OrchestrationMessageContext;
   readonly attachments: ReadonlyArray<DraftComposerAttachment>;
   readonly fanOutLineup?: FanOutLineup | undefined;
+  /** Falls back to the depth in `context`, which a sent message carries. */
+  readonly depth?: DepthSelection | undefined;
   readonly sourceShareId?: string;
 }
 
@@ -590,6 +594,7 @@ export type ComposerDraftSettingsUpdate = Pick<
   | "interactionMode"
   | "freshContext"
   | "fanOutLineup"
+  | "depth"
   | "workspaceSelection"
   | "project"
   | "group"
@@ -627,6 +632,7 @@ const ComposerDraftSchema = Schema.Struct({
   interactionMode: Schema.optional(ProviderInteractionModeSchema),
   freshContext: Schema.optional(Schema.Boolean),
   fanOutLineup: ForwardCompatibleOptional(FanOutLineup),
+  depth: ForwardCompatibleOptional(DepthSelection),
   workspaceSelection: Schema.optional(ComposerDraftWorkspaceSelectionSchema),
   project: Schema.optional(ComposerDraftProjectSchema),
   group: Schema.optional(ThreadGroupSchema),
@@ -823,6 +829,7 @@ function isEmptyDraft(draft: ComposerDraft): boolean {
     draft.interactionMode === undefined &&
     draft.freshContext !== true &&
     draft.fanOutLineup === undefined &&
+    draft.depth === undefined &&
     draft.workspaceSelection === undefined
   );
 }
@@ -1778,6 +1785,7 @@ export function clearComposerDraftContentState(
     importedShareIds: _importedShareIds,
     context: _context,
     fanOutLineup: _fanOutLineup,
+    depth: _depth,
     modelSelection,
     workspaceSelection,
     project: _project,
@@ -1868,6 +1876,7 @@ export function mergeComposerDraftContentState(
     existing.fanOutLineup && draftFanOutNote(existing.text) !== null
       ? existing.fanOutLineup
       : (content.fanOutLineup ?? existing.fanOutLineup);
+  const depth = existing.depth ?? incoming.depth ?? incoming.context?.depth;
   if (content.sourceShareId && existing.importedShareIds?.includes(content.sourceShareId)) {
     return current;
   }
@@ -1893,6 +1902,7 @@ export function mergeComposerDraftContentState(
     attachments.length === existing.attachments.length &&
     content.context === undefined &&
     fanOutLineup === existing.fanOutLineup &&
+    depth === existing.depth &&
     importedShareIds === existing.importedShareIds
   ) {
     return current;
@@ -1910,6 +1920,7 @@ export function mergeComposerDraftContentState(
         attachments,
         context,
         ...(fanOutLineup ? { fanOutLineup } : {}),
+        ...(depth ? { depth } : {}),
         ...(importedShareIds ? { importedShareIds } : {}),
       },
       content.sourceShareId ? attachments.slice(existing.attachments.length) : [],
@@ -1963,6 +1974,7 @@ export function sameComposerDraftState(a: ComposerDraft, b: ComposerDraft): bool
     a.interactionMode === b.interactionMode &&
     a.freshContext === b.freshContext &&
     a.fanOutLineup === b.fanOutLineup &&
+    a.depth === b.depth &&
     a.workspaceSelection === b.workspaceSelection
   );
 }
@@ -1994,6 +2006,7 @@ export function undoComposerDraftMergeState(
       | "interactionMode"
       | "freshContext"
       | "fanOutLineup"
+      | "depth"
       | "workspaceSelection",
   >(
     key: K,
@@ -2016,6 +2029,7 @@ export function undoComposerDraftMergeState(
     interactionMode: undoSetting("interactionMode"),
     freshContext: undoSetting("freshContext"),
     fanOutLineup: undoSetting("fanOutLineup"),
+    depth: undoSetting("depth"),
     workspaceSelection: undoSetting("workspaceSelection"),
   };
   return withComposerDraft(current, draftKey, draft);
@@ -2296,7 +2310,7 @@ export const composerDraftUploadSourcesAtom = Atom.make((get): ComposerDraftUplo
 
 type ComposerDraftSettings = Pick<
   ComposerDraft,
-  "modelSelection" | "runtimeMode" | "interactionMode" | "freshContext" | "fanOutLineup"
+  "modelSelection" | "runtimeMode" | "interactionMode" | "freshContext" | "fanOutLineup" | "depth"
 >;
 const EMPTY_DRAFT_SETTINGS: ComposerDraftSettings = {};
 const composerDraftSettingsAtom = Atom.family((draftKey: string) =>
@@ -2308,6 +2322,7 @@ const composerDraftSettingsAtom = Atom.family((draftKey: string) =>
       interactionMode: draft.interactionMode,
       freshContext: draft.freshContext,
       fanOutLineup: draft.fanOutLineup,
+      depth: draft.depth,
     };
   }).pipe(
     Atom.withEquality(
@@ -2316,7 +2331,8 @@ const composerDraftSettingsAtom = Atom.family((draftKey: string) =>
         a.runtimeMode === b.runtimeMode &&
         a.interactionMode === b.interactionMode &&
         a.freshContext === b.freshContext &&
-        a.fanOutLineup === b.fanOutLineup,
+        a.fanOutLineup === b.fanOutLineup &&
+        a.depth === b.depth,
     ),
   ),
 );

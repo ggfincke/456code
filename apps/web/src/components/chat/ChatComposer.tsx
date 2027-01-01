@@ -54,7 +54,7 @@ import type {
 } from "@456code/contracts/composerContext";
 import type { ScopedThreadRef } from "@456code/contracts/environment";
 import { EnvironmentRequestInvalidError } from "@456code/contracts/environmentHttp";
-import type { FanOutLineup } from "@456code/contracts/fanOut";
+import type { DepthSelection, FanOutLineup } from "@456code/contracts/fanOut";
 import {
   type PreviewAnnotationPayload,
   PRIMARY_LOCAL_ENVIRONMENT_ID,
@@ -62,9 +62,10 @@ import {
 import type { KeybindingCommand, ResolvedKeybindingsConfig } from "@456code/contracts/keybindings";
 import { clampManagedRuntimeMode } from "@456code/contracts/managedPolicy";
 import type { ModelSelection } from "@456code/contracts/modelSelection";
-import type {
-  OrchestrationV2ReportedFastMode,
-  OrchestrationV2Run,
+import {
+  isDelegatedAppThread,
+  type OrchestrationV2ReportedFastMode,
+  type OrchestrationV2Run,
 } from "@456code/contracts/orchestrationV2";
 import { ProviderDriverKind, ProviderInstanceId } from "@456code/contracts/providerInstance";
 import type {
@@ -439,9 +440,16 @@ import {
   type ConsultationCommand,
 } from "@456code/client-runtime/consultation";
 import { resolveFanOutLineup } from "@456code/client-runtime/fan-out";
+import { ComposerWorkControls } from "../../fincke/ComposerWorkControls";
 import { FanOutChip } from "../../fincke/FanOutChip";
 import { fanOutLineupFor } from "../../fincke/fanOutModel";
-import { useFanOutModels, useFanOutSharing } from "../../fincke/fanOutState";
+import {
+  useFanOutModels,
+  useFanOutSharing,
+  useWorkDepth,
+  useWorkJob,
+} from "../../fincke/fanOutState";
+import { resolveDepth } from "../../fincke/workDepth";
 
 function consumePasteAsTextShortcut(deadline: { current: number }): boolean {
   const armed = Date.now() <= deadline.current;
@@ -536,6 +544,8 @@ export interface ChatComposerHandle {
     environmentContexts: EnvironmentContextRecord[];
     /** What a `$fan-out` in the draft runs with; null where it is sent as plain text. */
     fanOutLineup: FanOutLineup | null;
+    /** What the message is sent with; null leaves it to the server. */
+    depth: DepthSelection | null;
     selectedPromptEffort: string | null;
     selectedModelSelection: ModelSelection;
     multipleModelSelections: ReadonlyArray<ModelSelection> | null;
@@ -1009,7 +1019,20 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         fanOutSharing,
       )
     : null;
-  const showFanOutChip = fanOutLineup !== null && draftFansOut;
+  const sendsFanOut = fanOutLineup !== null && draftFansOut;
+  const workDepth =
+    useWorkDepth(environmentId) && !(activeThread && isDelegatedAppThread(activeThread));
+  // Older servers keep the chip above the text; the rest have the buttons below it.
+  const showFanOutChip = sendsFanOut && !workDepth;
+  const workJob = useWorkJob(environmentId, routeKind === "server" ? activeThreadId : null);
+  const depthSelection = resolveDepth({
+    edited: composerDraft.depth,
+    job: workJob,
+    settings: settings.depthPolicy,
+  });
+  // Until the job loads, the server knows better than the setting which depth an unedited draft has.
+  const depth =
+    workDepth && (workJob !== undefined || composerDraft.depth !== null) ? depthSelection : null;
   const {
     pendingSnapShotAnimations,
     pendingSnapShotIds,
@@ -1245,6 +1268,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const setComposerDraftFanOutLineup = useComposerDraftStore((store) => store.setFanOutLineup);
   const setFanOutLineupStable = useStableCallback((lineup: FanOutLineup) =>
     setComposerDraftFanOutLineup(composerDraftTarget, lineup),
+  );
+  const setComposerDraftDepth = useComposerDraftStore((store) => store.setDepth);
+  const setDepthStable = useStableCallback((next: DepthSelection | null) =>
+    setComposerDraftDepth(composerDraftTarget, next),
   );
   const navigate = useNavigate();
 
@@ -1731,6 +1758,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const [inlineRestingControlsHost, setInlineRestingControlsHost] = useState<HTMLDivElement | null>(
     null,
   );
+  const [workControlsElement, setWorkControlsElement] = useState<HTMLDivElement | null>(null);
   const {
     controlsRef: restingComposerControlsRef,
     attachControls: attachRestingComposerControls,
@@ -1742,7 +1770,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     attachControls: attachExpandedComposerControls,
     hiddenBlockCount: expandedControlsHiddenBlockCount,
     iconOnlyBlockCount: expandedControlsIconOnlyBlockCount,
-  } = useRestingComposerControlsLayout(null, true);
+    workControlsStep,
+  } = useRestingComposerControlsLayout(null, true, isNarrowComposer ? null : workControlsElement);
   const hasMessageToSend = composerSendState.hasSendableContent || messageHasPreparingImages;
   const showResumeAction =
     canResume &&
@@ -2820,6 +2849,26 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     setFanOutPanelDraft(composerDraftTargetKey);
   };
   const fanOutPlanStable = useStableCallback(fanOutPlan);
+  const onFanOutPanelOpenChangeStable = useStableCallback((open: boolean) => {
+    if (open && draftFanOutNote(promptRef.current) === null) {
+      const command = "$fan-out ";
+      applyPromptReplacement(0, 0, command, {
+        expandedCursorAfterReplace: readComposerSnapshot().expandedCursor + command.length,
+        focusEditorAfterReplace: false,
+      });
+    }
+    setFanOutPanelDraft(open ? composerDraftTargetKey : null);
+  });
+  const turnOffFanOutStable = useStableCallback(() => {
+    const text = promptRef.current;
+    const command = "$fan-out ";
+    // Cutting the button's own command off keeps the spacing of the text after it.
+    const rest = text.startsWith(command) ? text.slice(command.length) : text;
+    applyPromptReplacement(0, text.length, draftFanOutNote(rest) ?? rest, {
+      focusEditorAfterReplace: false,
+    });
+    setFanOutPanelDraft(null);
+  });
   const handleSubmitMessage = (event: React.MouseEvent<HTMLButtonElement>) => {
     event.preventDefault();
     const running = phase === "running" || phase === "connecting";
@@ -3067,6 +3116,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   if (composerMenusClosed && isComposerModelPickerOpen) {
     setIsComposerModelPickerOpen(false);
   }
+  if (workDepth && hiddenThread && fanOutPanelDraft !== null) {
+    setFanOutPanelDraft(null);
+  }
   const collapsedComposerImagePreviews =
     standaloneComposerImages.length > 0 ? (
       <ComposerRestingImagePreviews
@@ -3191,7 +3243,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     composerThreadContexts.length > 0 ||
     composerEnvironmentContexts.length > 0 ||
     replyTo !== null ||
-    showFanOutChip;
+    sendsFanOut;
   // Sending these runs a command here, saves a queued message or starts the plan, and none of
   // that answers a waiting request.
   const sendLeavesRequestsAlone = () => {
@@ -3225,7 +3277,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       showPlanFollowUpPrompt &&
       activeProposedPlan !== null &&
       composerDraft.images.length + composerDraft.files.length === 0 &&
-      (!showFanOutChip || startsPlanFanOut(prompt, replyTo)) &&
+      (!sendsFanOut || startsPlanFanOut(prompt, replyTo)) &&
       parseConsultationCommand(prompt) === null
     );
   };
@@ -4610,6 +4662,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         threadContexts: composerThreadContexts,
         environmentContexts: composerEnvironmentContexts,
         fanOutLineup,
+        depth,
         selectedPromptEffort,
         selectedModelSelection,
         multipleModelSelections:
@@ -4696,6 +4749,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       composerThreadContexts,
       composerEnvironmentContexts,
       fanOutLineup,
+      depth,
       focusComposer,
       environmentId,
       primaryEnvironmentId,
@@ -4780,6 +4834,42 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       onOpenPicker={() => composerAttachInputRef.current?.click()}
       onPickFolder={canPickLocalFolder ? pickComposerFolderStable : undefined}
       onAddSecret={canStorePastedSecrets ? () => openAddSecret() : undefined}
+    />
+  ) : null;
+  const fanOutBlockedReason =
+    fanOutLineup === null
+      ? gt`Fan-out isn't available with this model or thread`
+      : pendingUserInputs.length > 0
+        ? gt`Answer the question first`
+        : draftRunsLocally || parseConsultationCommand(prompt) !== null
+          ? gt`This command can't fan out`
+          : null;
+  const workControls = workDepth ? (
+    <ComposerWorkControls
+      ref={setWorkControlsElement}
+      step={isComposerCollapsedMobile || isNarrowComposer ? 2 : workControlsStep}
+      size={isComposerCollapsedMobile ? "xs" : "sm"}
+      hidden={hiddenThread}
+      fanOut={{
+        lineup: fanOutLineup,
+        armed: sendsFanOut,
+        blockedReason: fanOutBlockedReason,
+        open: fanOutPanelDraft === composerDraftTargetKey,
+        onOpenChange: onFanOutPanelOpenChangeStable,
+        onTurnOff: turnOffFanOutStable,
+        onChange: setFanOutLineupStable,
+        environmentId,
+        projectId: activeProjectId,
+      }}
+      depth={{
+        selection: depthSelection,
+        edited: composerDraft.depth,
+        settings: settings.depthPolicy,
+        job: workJob ?? null,
+        onChange: setDepthStable,
+        environmentId,
+        threadId: activeThreadId,
+      }}
     />
   ) : null;
   // Resolved outside the footer's JSX: inline, the prompt becomes a dependency of the whole footer and every typed character rebuilds it.
@@ -5313,6 +5403,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                 )}
               >
                 {composerAttachButton ? <div className="me-2">{composerAttachButton}</div> : null}
+                {workControls}
                 {keys.length > 0 ? (
                   <Button
                     type="button"
@@ -5407,21 +5498,23 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
             )}
             {showInlineRestingControls ? (
               <div className="h-8">
-                <div
-                  ref={setInlineRestingControlsHost}
-                  className="absolute bottom-2 inset-x-4 min-w-0"
-                >
-                  <div
-                    ref={attachRestingComposerControls}
-                    data-chat-composer-resting-controls="true"
-                    aria-hidden={restingControlsVisible ? undefined : true}
-                    inert={restingControlsVisible ? undefined : true}
-                    className={cn(
-                      "relative flex w-max min-w-0 max-w-full items-center gap-1 text-muted-foreground/70 [&_button]:text-xs!",
-                      !restingControlsVisible && "invisible",
-                    )}
-                  >
-                    {composerControls}
+                <div className="absolute bottom-2 inset-x-4 flex min-w-0 items-center">
+                  <div data-composer-context-control className="flex shrink-0">
+                    {workControls}
+                  </div>
+                  <div ref={setInlineRestingControlsHost} className="min-w-0 flex-1">
+                    <div
+                      ref={attachRestingComposerControls}
+                      data-chat-composer-resting-controls="true"
+                      aria-hidden={restingControlsVisible ? undefined : true}
+                      inert={restingControlsVisible ? undefined : true}
+                      className={cn(
+                        "relative flex w-max min-w-0 max-w-full items-center gap-1 text-muted-foreground/70 [&_button]:text-xs!",
+                        !restingControlsVisible && "invisible",
+                      )}
+                    >
+                      {composerControls}
+                    </div>
                   </div>
                 </div>
               </div>

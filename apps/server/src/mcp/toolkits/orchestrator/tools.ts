@@ -1,4 +1,6 @@
+import { WorkJobView } from "@456code/contracts/fanOut";
 import {
+  WorkJobInput,
   OrchestratorMcpCapabilitiesInput,
   OrchestratorMcpCapabilitiesResult,
   OrchestratorMcpEnvironmentLinkInput,
@@ -133,7 +135,7 @@ const ConsultModelsTool = Tool.make("consult_models", {
 
 const FanOutTool = Tool.make("fan_out", {
   description:
-    "Run the user's $fan-out, or a request in words to fan work out to parallel agents. 456code picks each unit's model from the user's lineup and starts the reviews. Start with mode 'start', the invocation's `requestId` (a new id if it has none), and self-contained `units` that own disjoint files. After a completion wakes you, call 'resume' with the same `requestId`. Never dispatch its units with `delegate_task`. While Plan is on, units only read. Follow `next`.",
+    "Run the user's $fan-out, or a request in words to fan work out to parallel agents. 456code assigns models and schedules only selected reviews. Aggression changes splitting and concurrency. Start with mode 'start', the invocation's `requestId` (a new id if it has none), and self-contained `units` that own disjoint files. After a completion wakes you, call 'resume' with the same `requestId`. Never dispatch its units with `delegate_task`. While Plan is on, units only read. Follow `next`.",
   parameters: OrchestratorMcpFanOutInput,
   success: OrchestratorMcpFanOutResult,
   failure: OrchestratorMcpFailure,
@@ -141,6 +143,20 @@ const FanOutTool = Tool.make("fan_out", {
   dependencies: [...dependencies, FanOutService.FanOutService],
 })
   .annotate(Tool.Title, "Fan out work")
+  .annotate(Tool.Destructive, true)
+  .annotate(Tool.OpenWorld, true)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
+
+const WorkJobTool = Tool.make("work_job", {
+  description:
+    "Lead only. Track one implementation job across waves. 'status' opens or reads it. 'defer' records pending checks. After integration and final review, 'begin' claims testing. For Test now use checkpoint:true at a safe pause. Only test on a new claim. Report 'pass' or 'fail' with attemptId and summary. 'finish' closes without optional tests. 'stop' abandons verification. This records your report, never runs commands or grants permission.",
+  parameters: WorkJobInput,
+  success: WorkJobView,
+  failure: OrchestratorMcpFailure,
+  failureMode: "return",
+  dependencies: [...dependencies, FanOutService.FanOutService],
+})
+  .annotate(Tool.Title, "Track job verification")
   .annotate(Tool.Destructive, true)
   .annotate(Tool.OpenWorld, true)
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
@@ -441,6 +457,7 @@ export const OrchestratorToolkit = Toolkit.make(
   DelegateTaskTool,
   ConsultModelsTool,
   FanOutTool,
+  WorkJobTool,
   TaskStatusTool,
   TaskCancelTool,
   WorkflowStopTool,

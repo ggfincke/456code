@@ -260,6 +260,7 @@ vi.mock("../lib/commandMetadata", () => ({
   }),
 }));
 vi.mock("../lib/copyTextWithHaptic", () => ({ copyTextWithHaptic: vi.fn() }));
+vi.mock("../fincke/depth", () => ({ withDraftDepth: <T>(context: T) => context }));
 vi.mock("../fincke/fanOutState", () => ({ useFanOutModels: () => ({ last: null, recent: [] }) }));
 vi.mock("./use-remote-environment-registry", () => ({ setPendingConnectionError: vi.fn() }));
 

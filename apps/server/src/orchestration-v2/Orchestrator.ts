@@ -14941,6 +14941,17 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     const editedAttachments =
       command.attachments === undefined ? {} : { attachments: command.attachments };
     const { followsThreadSelection: _followsThreadSelection, ...pinnedMessage } = queuedMessage;
+    // A client that edits only the text and chips leaves the message's depth as it was sent.
+    const queuedDepth = queuedMessage.context?.depth;
+    const editedContext =
+      command.context === undefined
+        ? {}
+        : {
+            context:
+              queuedDepth === undefined || command.context.depth !== undefined
+                ? command.context
+                : { ...command.context, depth: queuedDepth },
+          };
     yield* emitEvent({
       type: "message.updated",
       threadId: command.threadId,
@@ -14952,7 +14963,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ...(command.modelSelection === undefined ? queuedMessage : pinnedMessage),
         text: command.text,
         ...editedAttachments,
-        ...(command.context ? { context: command.context } : {}),
+        ...editedContext,
         updatedAt: now,
       },
     });
@@ -14968,7 +14979,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           ...queuedTurnItem,
           text: command.text,
           ...editedAttachments,
-          ...(command.context ? { context: command.context } : {}),
+          ...editedContext,
           updatedAt: now,
         },
       });

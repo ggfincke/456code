@@ -5,6 +5,7 @@ import type { HardwareKeyboardCommand } from "../features/keyboard/hardwareKeybo
 
 export function T3KeyboardCommands(
   props: PropsWithChildren<{
+    readonly composerBindings?: ReadonlyArray<Readonly<Record<string, string>>>;
     readonly enabledCommands: ReadonlyArray<HardwareKeyboardCommand>;
     readonly onCommand: (command: HardwareKeyboardCommand) => void;
   }>,
