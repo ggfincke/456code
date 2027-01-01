@@ -1,6 +1,6 @@
 // apps/web/src/fincke/FanOutSplitControl.tsx
 // picks how the working models share the units
-import { fanOutWeightRows } from "@456code/client-runtime/fan-out";
+import { fanOutWeightRows, presetFanOutWeights } from "@456code/client-runtime/fan-out";
 import type { ModelSelection } from "@456code/contracts/modelSelection";
 import { sameFanOutModel } from "@456code/shared/fanOut";
 import { T, useGT } from "gt-react";
@@ -24,6 +24,7 @@ export function FanOutSplitControl({
   /** The working models. */
   models: ReadonlyArray<ModelSelection>;
   nameOf: (selection: ModelSelection) => string;
+  /** False on older servers, or while a run has an unavailable worker. Offers Mostly instead. */
   readonly canWeight: boolean;
   readonly weights: readonly number[] | undefined;
   mostly: ModelSelection | null;
@@ -31,8 +32,9 @@ export function FanOutSplitControl({
   onChange: (mostly: ModelSelection | null, weights?: readonly number[]) => void;
 }) {
   const gt = useGT();
+  const shares = weights ?? (canWeight && mostly ? presetFanOutWeights(models, mostly) : undefined);
   // "mostly" moves a model to the front of the lineup, which must not move its button too
-  const choices = models
+  const choices = (canWeight ? [] : models)
     .map((selection) => ({ selection, key: splitKey(selection), name: nameOf(selection) }))
     .toSorted((a, b) => a.name.localeCompare(b.name) || a.key.localeCompare(b.key));
   return (
@@ -40,15 +42,12 @@ export function FanOutSplitControl({
       <ToggleGroup
         aria-label={gt({ context: "how models share the units" })`Split`}
         className="max-w-full flex-wrap"
-        value={[weights ? CUSTOM : mostly === null ? EVEN : splitKey(mostly)]}
+        value={[shares ? CUSTOM : mostly === null ? EVEN : splitKey(mostly)]}
         onValueChange={([value]) => {
           // pressing the current split again reports no value, which keeps it selected
           if (busy || value === undefined) return;
           if (value === CUSTOM) {
-            onChange(
-              null,
-              models.map((model) => (mostly && sameFanOutModel(model, mostly) ? 2 : 1)),
-            );
+            onChange(null, presetFanOutWeights(models, mostly));
             return;
           }
           const next = choices.find(({ key }) => key === value)?.selection ?? null;
@@ -69,9 +68,9 @@ export function FanOutSplitControl({
           </Toggle>
         )}
       </ToggleGroup>
-      {weights && (
+      {shares && (
         <div className="w-full basis-full">
-          {fanOutWeightRows(weights).map(({ weight, percent, decrease, increase }, index) => {
+          {fanOutWeightRows(shares).map(({ weight, percent, decrease, increase }, index) => {
             const selection = models[index];
             if (!selection) return null;
             const model = nameOf(selection);

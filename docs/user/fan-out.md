@@ -23,8 +23,9 @@ Every fan-out starts from the lineup in **Settings → Models & agents → Fan-o
 With more than one worker checked, choose how the units are split:
 
 - **Even**: Each checked model gets about the same number of units.
-- **Mostly** one model: It gets twice as many units as each of the others.
-- **Custom** lets you set a weight for each checked model. For example, give Opus 3 and Astra 1 to target 75% and 25% of the units. The actual split depends on how many units there are and which models are available.
+- **Custom**: Set a weight for each checked model. For example, give Opus 3 and Astra 1 to target 75% and 25% of the units. The actual split depends on how many units there are and which models are available.
+
+Where **Custom** isn't available, such as on an environment that hasn't been updated yet, you can choose **Mostly** one model instead. That model gets twice as many units as each of the others.
 
 456code hands out the units. To put a model on a certain part, say so in your message, such as "Opus on the UI". The agent stops and asks if you want work done by a model that isn't checked. When a worker is unavailable or runs out of usage, the remaining eligible workers take over before the backups do. The lineup shows which models can run and why others are unavailable.
 

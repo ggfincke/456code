@@ -87,6 +87,13 @@ type FanOutReviewRole = Exclude<FanOutRole, "workers">;
 const includesModel = (models: readonly ModelSelection[], selection: ModelSelection) =>
   models.some((other) => sameFanOutModel(other, selection));
 
+/** The custom weights that match Even, or the older split that gives one model twice the units. */
+export const presetFanOutWeights = (
+  models: readonly ModelSelection[],
+  mostly: ModelSelection | null,
+): readonly number[] =>
+  models.map((model) => (mostly !== null && sameFanOutModel(model, mostly) ? 2 : 1));
+
 export function fanOutWeightRows(weights: readonly number[]) {
   const total = weights.reduce((sum, weight) => sum + weight, 0);
   return weights.map((weight, index) => ({

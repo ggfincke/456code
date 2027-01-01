@@ -1,8 +1,7 @@
 // apps/mobile/src/fincke/FanOutSplitControl.tsx
 // picks how the working models share the units
-import { fanOutWeightRows } from "@456code/client-runtime/fan-out";
+import { fanOutWeightRows, presetFanOutWeights } from "@456code/client-runtime/fan-out";
 import type { ModelSelection } from "@456code/contracts/modelSelection";
-import { sameFanOutModel } from "@456code/shared/fanOut";
 import { useGT } from "gt-react-native";
 import { Pressable, View } from "react-native";
 
@@ -22,6 +21,7 @@ export function FanOutSplitControl(props: {
   /** The working models. */
   readonly models: ReadonlyArray<ModelSelection>;
   readonly nameOf: (selection: ModelSelection) => string;
+  /** False on older servers, or while a run has an unavailable worker. Offers Mostly instead. */
   readonly canWeight: boolean;
   readonly weights: readonly number[] | undefined;
   readonly mostly: ModelSelection | null;
@@ -29,28 +29,27 @@ export function FanOutSplitControl(props: {
   readonly onChange: (mostly: ModelSelection | null, weights?: readonly number[]) => void;
 }) {
   const gt = useGT();
-  const { label, mostly, disabled, weights } = props;
+  const { label, mostly, disabled, canWeight } = props;
+  const shares =
+    props.weights ?? (canWeight && mostly ? presetFanOutWeights(props.models, mostly) : undefined);
   const key = ({ instanceId, model }: ModelSelection) => JSON.stringify([instanceId, model]);
   // "mostly" moves a model to the front of the lineup, which must not move its choice too
-  const models = props.models
+  const models = (canWeight ? [] : props.models)
     .map((selection) => ({ selection, value: key(selection), name: props.nameOf(selection) }))
     .sort((a, b) => a.name.localeCompare(b.name) || a.value.localeCompare(b.value));
   const options = [
     { value: EVEN, label: gt({ context: "how models share the units" })`Even` },
     ...models.map(({ value, name }) => ({ value, label: gt`Mostly ${{ model: name }}` })),
-    ...(props.canWeight
+    ...(canWeight
       ? [{ value: CUSTOM, label: gt({ context: "how models share the units" })`Custom` }]
       : []),
   ];
-  const selected = weights ? CUSTOM : mostly === null ? EVEN : key(mostly);
+  const selected = shares ? CUSTOM : mostly === null ? EVEN : key(mostly);
   const current = options.find((option) => option.value === selected)?.label ?? "";
   const select = (value: string) => {
     if (value === selected) return;
     if (value === CUSTOM) {
-      props.onChange(
-        null,
-        props.models.map((model) => (mostly && sameFanOutModel(model, mostly) ? 2 : 1)),
-      );
+      props.onChange(null, presetFanOutWeights(props.models, mostly));
       return;
     }
     const next = models.find((entry) => entry.value === value)?.selection ?? null;
@@ -89,11 +88,11 @@ export function FanOutSplitControl(props: {
           selected={selected}
           disabled={disabled}
           onSelect={select}
-          className="max-w-full shrink"
+          className="min-w-36 max-w-full shrink"
         />
       )}
-      {weights &&
-        fanOutWeightRows(weights).map(({ weight, percent, decrease, increase }, index) => {
+      {shares &&
+        fanOutWeightRows(shares).map(({ weight, percent, decrease, increase }, index) => {
           const selection = props.models[index];
           if (!selection) return null;
           const model = props.nameOf(selection);
