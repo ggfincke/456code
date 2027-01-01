@@ -11,16 +11,21 @@ import {
   collectLimitAccounts,
   collectLimitPools,
   displayLimitWindows,
+  limitRunsOutAt,
   paceRemainingPercent,
+  poolLimitRunsOutAt,
   remainingPercent,
   usageLimitDisplayPercent,
+  usageWindowSeverity,
   type LimitAccount,
   type LimitPoolWindow,
+  type LimitSeverity,
 } from "@456code/shared/usageLimits";
 import {
   collectExternalUsageLinks,
   collectLimitNotices,
   cursorUsageWindowDetails,
+  formatDuration,
 } from "@456code/shared/usageLimitsCopy";
 import { msg, T, useGT, useMessages, Var, plural, part } from "gt-react-native";
 import { type ReactNode, use, useId, useState } from "react";
@@ -33,14 +38,18 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
+import { ListRow } from "../../components/ui/ListRow";
+import { ListSection } from "../../components/ui/ListSection";
 import { ProviderIcon } from "../../components/ProviderIcon";
+import { RowPressable } from "../../components/ui/RowPressable";
 import type { MessageResolver } from "../../i18n/messages";
+import { InspectorSheetContext } from "../layout/workspace-inspector-sheet";
 import { SettingsScreen } from "../settings/components/SettingsScreen";
 import { environmentPresentations } from "../../state/presentation";
 import { NativeWorkspaceTabActivityContext } from "../../native/v5-workspace-context";
 import { useAtomValueWhileVisible } from "../home/home-route-visibility";
 import { refillLabel, ResetCredits, resetLabels } from "./UsageLimitsSection";
-import { usageProviderKind, useProviderColors, useUsageLimitBarColor } from "./usageProviders";
+import { usageProviderKind, useLimitSeverityColor, useProviderColors } from "./usageProviders";
 
 const PACE_LABEL = {
   ahead: msg("Ahead of pace"),
@@ -149,16 +158,18 @@ function PaceGap({
 
 function AccountSegment({
   remaining,
+  severity,
   color,
   refillPercent,
   solid = false,
 }: {
   readonly remaining: number;
+  readonly severity: LimitSeverity | null;
   readonly color: string;
   readonly refillPercent: number;
   readonly solid?: boolean;
 }) {
-  const fillColor = useUsageLimitBarColor(remaining, color) ?? color;
+  const fillColor = useLimitSeverityColor(severity, color) ?? color;
   const showUsed = useAtomValue(usageLimitsShowUsedAtom) === true;
   const patternId = useId().replace(/:/g, "");
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -244,6 +255,7 @@ function PoolWindowRow({
   const inlineLabels = wide && segmentWidth >= 96;
   const inlineReset = wide && segmentWidth >= 150;
   const inlineName = wide && segmentWidth >= 220;
+  const runsOutAt = poolLimitRunsOutAt(pool, now);
   const nextRefill = pool.resets.find((reset) => reset.at > now && reset.restoresPercent > 0);
   const openAccount = (account: LimitAccount) =>
     navigation.navigate("SettingsUsageAccount", {
@@ -288,6 +300,7 @@ function PoolWindowRow({
             <View className="absolute inset-0 overflow-hidden rounded-full bg-subtle">
               <AccountSegment
                 remaining={pool.remainingPercent}
+                severity={usageWindowSeverity(pool, now, runsOutAt)}
                 color={normalizeProviderAccentColor(single.account.accentColor) ?? color}
                 refillPercent={single.window.resetsAt ? single.refillPercent : 0}
                 solid
@@ -375,6 +388,7 @@ function PoolWindowRow({
               <View className="absolute inset-0 overflow-hidden rounded-md">
                 <AccountSegment
                   remaining={remainingPercent(window)}
+                  severity={usageWindowSeverity(window, now, runsOutAt)}
                   color={normalizeProviderAccentColor(account.accentColor) ?? color}
                   refillPercent={window.resetsAt ? member.refillPercent : 0}
                 />
@@ -746,6 +760,245 @@ export function UsageLimitsSection({
           </View>
         </View>
       ) : null}
+    </View>
+  );
+}
+
+interface DetailsLimitReading {
+  readonly label: string;
+  readonly remaining: number;
+  readonly severity: LimitSeverity | null;
+}
+
+/** One account in Details: the limit that runs out first, w/ its other limits underneath. */
+function DetailsLimitRow(props: {
+  readonly driver: LimitAccount["driver"] | null;
+  readonly name: string;
+  readonly accentColor?: string | undefined;
+  readonly readings: readonly DetailsLimitReading[];
+  readonly onPress?: ((readingIndex: number) => void) | undefined;
+}) {
+  const gt = useGT();
+  const showUsed = useAtomValue(usageLimitsShowUsedAtom) === true;
+  const colors = useProviderColors();
+  const tightest = props.readings.reduce(
+    (best, reading, index) =>
+      reading.remaining < (props.readings[best]?.remaining ?? 101) ? index : best,
+    0,
+  );
+  const { label = "", remaining = 0, severity = null } = props.readings[tightest] ?? {};
+  const kind = props.driver === null ? null : usageProviderKind(props.driver);
+  const barColor = useLimitSeverityColor(
+    severity,
+    normalizeProviderAccentColor(props.accentColor) ?? colors[kind ?? "codex"],
+  );
+  const amount = (value: number) =>
+    showUsed
+      ? gt`${{ used: usageLimitDisplayPercent(value, true) }}% used`
+      : gt`${{ remaining: value }}% left`;
+  const others = props.readings
+    .filter((_, index) => index !== tightest)
+    .map((reading) => `${reading.label} ${amount(reading.remaining)}`);
+  const accessibilityLabel = [props.name, `${label} ${amount(remaining)}`, ...others].join(", ");
+  const content = (
+    <View className="gap-1.5 px-4 py-3">
+      <View className="flex-row flex-wrap items-center gap-x-2 gap-y-1">
+        <View className="min-w-0 shrink grow flex-row items-center gap-2">
+          {props.driver === null ? null : <ProviderIcon provider={props.driver} size={18} />}
+          <Text className="min-w-0 shrink text-base text-foreground">
+            {props.name} <Text className="text-sm text-foreground-muted">{label}</Text>
+          </Text>
+        </View>
+        <Text className="text-sm font-t3-medium tabular-nums text-foreground">
+          {amount(remaining)}
+        </Text>
+      </View>
+      <View className="h-1.5 overflow-hidden rounded-full bg-subtle-strong">
+        <View
+          className="h-full rounded-full"
+          style={{
+            width: `${usageLimitDisplayPercent(remaining, showUsed)}%`,
+            ...(barColor === null ? {} : { backgroundColor: barColor }),
+          }}
+        />
+      </View>
+      {others.length > 0 ? (
+        <Text className="text-xs tabular-nums text-foreground-muted">{others.join(" · ")}</Text>
+      ) : null}
+    </View>
+  );
+  const { onPress } = props;
+  return onPress ? (
+    <RowPressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityHint={gt`Show account details`}
+      className="min-h-11 bg-grouped-card active:opacity-60"
+      onPress={() => onPress(tightest)}
+    >
+      {content}
+    </RowPressable>
+  ) : (
+    <View accessible accessibilityLabel={accessibilityLabel}>
+      {content}
+    </View>
+  );
+}
+
+function maskEmails(label: string) {
+  return label.replace(/[^\s@]+@[^\s@:,]+/gu, emailInitials);
+}
+
+/** Every limit the thread's environment reports, for the Details list. */
+export function DetailsLimitsSection(props: {
+  readonly environmentId: EnvironmentId;
+  readonly now: number;
+  readonly failedLabels: readonly string[];
+}) {
+  const { environmentId, now } = props;
+  const gt = useGT();
+  const m = useMessages();
+  const navigation = useNavigation();
+  const closeInspectorSheet = use(InspectorSheetContext);
+  const presentations = useAtomValue(environmentPresentations.presentationsWithProvidersAtom);
+  const selected = new Map([...presentations].filter(([id]) => id === environmentId));
+  const accounts = collectLimitPools(collectLimitAccounts(selected), now).flatMap((pool) => {
+    const windows = displayLimitWindows(pool);
+    return pool.accounts.flatMap((account, index) => {
+      const readings = windows.flatMap((window) => {
+        const member = window.columns[index];
+        return member?.window
+          ? [
+              {
+                window,
+                label: member.window.label,
+                remaining: remainingPercent(member.window),
+                severity: usageWindowSeverity(
+                  member.window,
+                  now,
+                  limitRunsOutAt(member.window, account.limits, now),
+                ),
+              },
+            ]
+          : [];
+      });
+      return readings.length === 0 ? [] : [{ account, readings }];
+    });
+  });
+  const quotas = collectHttpQuotaSources(selected).flatMap((source) =>
+    (source.quotaAccounts ?? []).flatMap((account) =>
+      account.windows.length === 0
+        ? []
+        : [
+            {
+              key: `${source.key}:${account.id}`,
+              checkedAt: source.checkedAt,
+              name: `${source.label} · ${maskEmails(account.label)}`,
+              readings: account.windows.map((window) => ({
+                label: window.label,
+                remaining: remainingPercent(window),
+                severity: usageWindowSeverity(window, now),
+              })),
+            },
+          ],
+    ),
+  );
+  const notices = [
+    ...collectLimitNotices(selected, m),
+    ...(props.failedLabels.length > 0
+      ? [gt`Could not refresh limits. Showing the last known values.`]
+      : []),
+  ].map(maskEmails);
+  const links = collectExternalUsageLinks(selected, m);
+  const checkedAt = [
+    ...accounts.map(({ account }) => Date.parse(account.limits.checkedAt)),
+    ...quotas.map((quota) => Date.parse(quota.checkedAt)),
+  ].filter(Number.isFinite);
+  const elapsed =
+    checkedAt.length === 0 ? null : now - Math.floor(Math.min(...checkedAt) / 60_000) * 60_000;
+  const age = elapsed !== null && elapsed > 0 ? formatDuration(elapsed, m) : null;
+  const checked =
+    elapsed === null
+      ? null
+      : age === null
+        ? gt`checked just now`
+        : notices.length > 0
+          ? gt`oldest reading ${{ age }} ago`
+          : gt`checked ${{ age }} ago`;
+  const openAccount = (account: LimitAccount, window: LimitPoolWindow) => {
+    const open = () =>
+      navigation.navigate("SettingsUsageAccount", {
+        accountKey: account.key,
+        windowId: window.id,
+        windowKind: window.kind,
+        environmentIds: [environmentId],
+      });
+    if (closeInspectorSheet) closeInspectorSheet(open);
+    else open();
+  };
+  return (
+    <View className="gap-2">
+      <View className="flex-row flex-wrap items-center justify-between gap-x-3 gap-y-1 px-2">
+        <Text
+          textRole="footnote"
+          accessibilityRole="header"
+          className="shrink font-t3-medium text-foreground-muted"
+        >
+          {gt({ context: "provider usage limits" })`Limits`}
+        </Text>
+        {checked === null ? null : (
+          <Text textRole="footnote" className="shrink tabular-nums text-foreground-muted">
+            {checked}
+          </Text>
+        )}
+      </View>
+      {accounts.length > 0 || quotas.length > 0 || links.length > 0 ? (
+        <ListSection separated>
+          {accounts.map(({ account, readings }) => {
+            const provider = providerClients.get(account.driver)?.label ?? account.driver;
+            const name = accountName(account, m);
+            return (
+              <DetailsLimitRow
+                key={account.key}
+                driver={account.driver}
+                name={name === provider ? provider : `${provider} · ${maskEmails(name)}`}
+                accentColor={account.accentColor}
+                readings={readings}
+                onPress={(index) => {
+                  const reading = readings[index];
+                  if (reading) openAccount(account, reading.window);
+                }}
+              />
+            );
+          })}
+          {quotas.map((quota) => (
+            <DetailsLimitRow
+              key={quota.key}
+              driver={null}
+              name={quota.name}
+              readings={quota.readings}
+            />
+          ))}
+          {links.map((link) => (
+            <ListRow
+              key={`${link.driver}:${link.url}`}
+              icon="arrow.up.right.square"
+              label={link.label}
+              description={link.message ?? gt`Manage usage`}
+              onPress={() => void tryOpenExternalUrl(link.url)}
+            />
+          ))}
+        </ListSection>
+      ) : notices.length === 0 ? (
+        <Text textRole="footnote" className="px-2 text-foreground-muted">
+          <T>No provider here reports subscription limits.</T>
+        </Text>
+      ) : null}
+      {notices.map((notice) => (
+        <Text key={notice} textRole="footnote" className="px-2 text-foreground-muted">
+          {notice}
+        </Text>
+      ))}
     </View>
   );
 }

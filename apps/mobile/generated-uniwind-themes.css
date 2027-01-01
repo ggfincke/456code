@@ -2,6 +2,18 @@
 @layer theme {
   :root {
     @variant light {
+      --color-frame-background: #f2f2f2;
+      --color-frame-border: #dadada;
+      --color-frame-border-strong: #c9c9ca;
+      --color-danger-fill: #c4232b;
+      --color-status-approval: #bb4d00;
+      --color-status-question: #1841c0;
+      --color-status-working: #0b5ea5;
+      --color-status-finished: #007a55;
+      --color-status-failed: #a2080e;
+      --color-status-plan: #7008e7;
+      --color-status-limited: #bb4d00;
+      --color-status-idle: #66666f;
       --color-screen: #fcfcfc;
       --color-sheet: rgba(252, 252, 252, 0.98);
       --color-sheet-solid: #fcfcfc;
@@ -158,6 +170,18 @@
     }
 
     @variant dark {
+      --color-frame-background: #000000;
+      --color-frame-border: #1d1d1d;
+      --color-frame-border-strong: #313131;
+      --color-danger-fill: #c4232b;
+      --color-status-approval: #ffb900;
+      --color-status-question: #71b2fd;
+      --color-status-working: #2db9ce;
+      --color-status-finished: #00d492;
+      --color-status-failed: #fc8184;
+      --color-status-plan: #c4b4ff;
+      --color-status-limited: #ffb900;
+      --color-status-idle: #afafb0;
       --color-screen: #0a0a0a;
       --color-sheet: rgba(10, 10, 10, 0.98);
       --color-sheet-solid: #0a0a0a;
@@ -314,6 +338,18 @@
     }
 
     @variant grove-light {
+      --color-frame-background: #dae4df;
+      --color-frame-border: #c4cbc8;
+      --color-frame-border-strong: #b6bbb9;
+      --color-danger-fill: #c4232b;
+      --color-status-approval: #b64a00;
+      --color-status-question: #173dbf;
+      --color-status-working: #0b5ea5;
+      --color-status-finished: #007a55;
+      --color-status-failed: #a2040d;
+      --color-status-plan: #7008e7;
+      --color-status-limited: #b64a00;
+      --color-status-idle: #605a61;
       --color-screen: #f3f7f4;
       --color-sheet: rgba(243, 247, 244, 0.98);
       --color-sheet-solid: #f3f7f4;
@@ -470,6 +506,18 @@
     }
 
     @variant grove-dark {
+      --color-frame-background: #21362b;
+      --color-frame-border: #3c4e44;
+      --color-frame-border-strong: #4d5d55;
+      --color-danger-fill: #c4232b;
+      --color-status-approval: #ffb900;
+      --color-status-question: #74b4ff;
+      --color-status-working: #2db9ce;
+      --color-status-finished: #00d492;
+      --color-status-failed: #ff8486;
+      --color-status-plan: #c4b4ff;
+      --color-status-limited: #ffb900;
+      --color-status-idle: #acb0b0;
       --color-screen: #1b2821;
       --color-sheet: rgba(27, 40, 33, 0.98);
       --color-sheet-solid: #1b2821;
@@ -626,6 +674,18 @@
     }
 
     @variant ocean-light {
+      --color-frame-background: #dce3ea;
+      --color-frame-border: #c6cad2;
+      --color-frame-border-strong: #b7bac2;
+      --color-danger-fill: #c4232b;
+      --color-status-approval: #b74b00;
+      --color-status-question: #173dbf;
+      --color-status-working: #0b5ea5;
+      --color-status-finished: #007a55;
+      --color-status-failed: #a2040d;
+      --color-status-plan: #7008e7;
+      --color-status-limited: #b74b00;
+      --color-status-idle: #615964;
       --color-screen: #f5f7f8;
       --color-sheet: rgba(245, 247, 248, 0.98);
       --color-sheet-solid: #f5f7f8;
@@ -782,6 +842,18 @@
     }
 
     @variant ocean-dark {
+      --color-frame-background: #1e2d3b;
+      --color-frame-border: #394653;
+      --color-frame-border-strong: #4b5662;
+      --color-danger-fill: #c4232b;
+      --color-status-approval: #ffb900;
+      --color-status-question: #74b4ff;
+      --color-status-working: #2db9ce;
+      --color-status-finished: #00d492;
+      --color-status-failed: #ff8285;
+      --color-status-plan: #c4b4ff;
+      --color-status-limited: #ffb900;
+      --color-status-idle: #a7aab3;
       --color-screen: #17212b;
       --color-sheet: rgba(23, 33, 43, 0.98);
       --color-sheet-solid: #17212b;
@@ -938,6 +1010,18 @@
     }
 
     @variant ember-light {
+      --color-frame-background: #ebe1dd;
+      --color-frame-border: #d3c9c7;
+      --color-frame-border-strong: #c3b8b8;
+      --color-danger-fill: #c4232b;
+      --color-status-approval: #b84b00;
+      --color-status-question: #173dbf;
+      --color-status-working: #0b5ea5;
+      --color-status-finished: #007a55;
+      --color-status-failed: #a2040d;
+      --color-status-plan: #7008e7;
+      --color-status-limited: #b84b00;
+      --color-status-idle: #655860;
       --color-screen: #f9f7f5;
       --color-sheet: rgba(249, 247, 245, 0.98);
       --color-sheet-solid: #f9f7f5;
@@ -1094,6 +1178,18 @@
     }
 
     @variant ember-dark {
+      --color-frame-background: #39281f;
+      --color-frame-border: #51413a;
+      --color-frame-border-strong: #61524c;
+      --color-danger-fill: #c4232b;
+      --color-status-approval: #ffb900;
+      --color-status-question: #74b4ff;
+      --color-status-working: #2db9ce;
+      --color-status-finished: #00d492;
+      --color-status-failed: #ff8285;
+      --color-status-plan: #c4b4ff;
+      --color-status-limited: #ffb900;
+      --color-status-idle: #b2a8a7;
       --color-screen: #291e1a;
       --color-sheet: rgba(41, 30, 26, 0.98);
       --color-sheet-solid: #291e1a;
@@ -1250,6 +1346,18 @@
     }
 
     @variant iris-light {
+      --color-frame-background: #e5e1ec;
+      --color-frame-border: #cec9d4;
+      --color-frame-border-strong: #beb8c4;
+      --color-danger-fill: #c4232b;
+      --color-status-approval: #b84b00;
+      --color-status-question: #173dbf;
+      --color-status-working: #0b5ea5;
+      --color-status-finished: #007a55;
+      --color-status-failed: #a2040d;
+      --color-status-plan: #7008e7;
+      --color-status-limited: #b84b00;
+      --color-status-idle: #645865;
       --color-screen: #f8f7f9;
       --color-sheet: rgba(248, 247, 249, 0.98);
       --color-sheet-solid: #f8f7f9;
@@ -1406,6 +1514,18 @@
     }
 
     @variant iris-dark {
+      --color-frame-background: #272139;
+      --color-frame-border: #413b51;
+      --color-frame-border-strong: #524c61;
+      --color-danger-fill: #c4232b;
+      --color-status-approval: #ffb900;
+      --color-status-question: #74b4ff;
+      --color-status-working: #2db9ce;
+      --color-status-finished: #00d492;
+      --color-status-failed: #ff8285;
+      --color-status-plan: #c4b4ff;
+      --color-status-limited: #ffb900;
+      --color-status-idle: #a7a2ae;
       --color-screen: #1d1929;
       --color-sheet: rgba(29, 25, 41, 0.98);
       --color-sheet-solid: #1d1929;
@@ -1562,6 +1682,18 @@
     }
 
     @variant fincke-ocean-dark {
+      --color-frame-background: #090b10;
+      --color-frame-border: #1e2028;
+      --color-frame-border-strong: #2c2f38;
+      --color-danger-fill: #c4232b;
+      --color-status-approval: #ffcb6b;
+      --color-status-question: #82aaff;
+      --color-status-working: #80cbc4;
+      --color-status-finished: #c3e88d;
+      --color-status-failed: #f07178;
+      --color-status-plan: #c792ea;
+      --color-status-limited: #f78c6c;
+      --color-status-idle: #8f93a2;
       --color-screen: #0f111a;
       --color-sheet: rgba(15, 17, 26, 0.98);
       --color-sheet-solid: #0f111a;
@@ -1645,7 +1777,7 @@
       --color-backdrop: rgba(0, 0, 0, 0.48);
       --color-drawer: #090b10;
       --color-drawer-foreground: #babed8;
-      --color-drawer-foreground-muted: #ffffff;
+      --color-drawer-foreground-muted: #8f93a2;
       --color-drawer-border: #3e445d60;
       --color-drawer-shadow: rgba(0, 0, 0, 0.32);
       --color-dot-separator: rgba(143, 147, 162, 0.35);
@@ -1718,6 +1850,18 @@
     }
 
     @variant pink-ocean-dark {
+      --color-frame-background: #0a101c;
+      --color-frame-border: #262b36;
+      --color-frame-border-strong: #393e48;
+      --color-danger-fill: #c4232b;
+      --color-status-approval: #ffda99;
+      --color-status-question: #72b3fe;
+      --color-status-working: #2db9ce;
+      --color-status-finished: #00d492;
+      --color-status-failed: #fdaba6;
+      --color-status-plan: #c4b4ff;
+      --color-status-limited: #ffda99;
+      --color-status-idle: #abb8cc;
       --color-screen: #0d1422;
       --color-sheet: rgba(13, 20, 34, 0.98);
       --color-sheet-solid: #0d1422;

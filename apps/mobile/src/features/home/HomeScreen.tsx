@@ -20,13 +20,23 @@ import type { LegendListRef } from "@legendapp/list/react-native";
 import { AnimatedLegendList } from "@legendapp/list/reanimated";
 import { THREAD_LIST_ROW_LAYOUT } from "../threads/threadListAnimations";
 import { FinckeListHeader, finckeWaveTail } from "../../fincke/FinckeListHeader";
-import { isWaveTheme } from "../../lib/mobileTheme";
 import {
   buildProjectSidebarItems,
   finckeSidebarItemsAreEqual,
+  openProjectKeys,
+  openProjectPreferenceKey,
   type FinckeSidebarListItem,
 } from "../../fincke/project-sidebar";
-import { FinckeProjectHeaderRow, FinckeProjectMoreRow } from "../../fincke/ProjectSidebarRows";
+import {
+  PROJECT_LIST_VIEWABILITY_CONFIG,
+  ProjectDiffReadsContext,
+} from "../../fincke/ProjectDiffStat";
+import {
+  FinckeListBox,
+  FinckeProjectHeaderRow,
+  FinckeProjectMoreRow,
+  FinckeSectionHeader,
+} from "../../fincke/ProjectSidebarRows";
 import { SidebarViewToggle } from "../../fincke/SidebarViewToggle";
 import { useSidebarView } from "../../fincke/use-sidebar-view";
 import {
@@ -225,15 +235,14 @@ function HomeTopContentSpacer() {
 
 function HomeScrollView(props: ComponentProps<typeof ScrollView>) {
   const primaryColumn = use(NativePrimaryColumnContext);
-  const { themeId } = useAppearancePreferences();
   const waveCleared = use(FinckeWaveClearedContext);
   // fincke: any primary column (the folded Duo too) gets the sidebar rows, toggle and backdrop
   const sidebarSurface = primaryColumn !== null;
   if (Platform.OS !== "ios") return <ScrollView {...props} />;
-  // fincke: the ocean wave sits behind the list's header in every layout (compact, Duo
+  // fincke: every theme's wave sits behind the list's header in every layout (compact, Duo
   // panes, sidebar), so UIKit's edge dimming would cut a hard line through it. once the
   // wave scrolls away the effect returns as the backing rows need under the title
-  const waveBehindHeader = isWaveTheme(themeId) && !waveCleared;
+  const waveBehindHeader = !waveCleared;
 
   // Register the scroll view explicitly; layout and header siblings hide it from UIKit.
   return (
@@ -492,11 +501,14 @@ export function HomeScreen(props: HomeScreenProps) {
   } = useThreadListShelfPreferences();
   const [readListedThreadGroups] = useState(createListedThreadGroupsCache);
   const listedThreadGroups = readListedThreadGroups(props.threads);
-  // fincke: the sidebar column can group its rows under projects, like desktop
+  // fincke: every layout can list its rows under projects, like desktop
   const { themeId, themeVariables } = useAppearancePreferences();
   const ocean = themeId === "fincke-ocean";
   const sidebarView = useSidebarView();
-  const projectsView = sidebarSurface && sidebarView.projectsView;
+  const { projectsView } = sidebarView;
+  const openProjects = openProjectKeys(sidebarView.collapsedProjectKeys);
+  const toggleProject = (scopeKey: string) =>
+    sidebarView.toggleProjectCollapsed(openProjectPreferenceKey(scopeKey));
   const {
     projectFolders,
     scopeByKey: folderScopeByKey,
@@ -504,8 +516,16 @@ export function HomeScreen(props: HomeScreenProps) {
     toggleShowAll: toggleProjectFolderShowAll,
     resolveNewThreadProject,
   } = useThreadListProjectFolders({
-    // the projects view already groups threads, so folders only apply to the activity list
+    // the Boring sidebar only changes Activity; the projects view has its own folders
     enabled: boringSidebarEnabled && !projectsView,
+    projectsView: projectsView
+      ? {
+          openKeys: openProjects,
+          showAllKeys: sidebarView.expandedProjectKeys,
+          projectSortOrder: props.projectSortOrder,
+          pendingTasks: props.pendingTasks,
+        }
+      : null,
     projectScopes,
     threads: props.threads,
     filterScope: scopedProjectGroup,
@@ -552,9 +572,7 @@ export function HomeScreen(props: HomeScreenProps) {
   const pendingOrder = usePendingThreadOrder();
   const {
     layout: threadListLayout,
-    layoutInput: threadListLayoutInput,
     items: threadListItems,
-    pendingTasks: listPendingTasks,
     contentOnlyThreadKeys,
     olderSettledShelf,
     olderSettledFailed,
@@ -580,31 +598,42 @@ export function HomeScreen(props: HomeScreenProps) {
     workingShelfEnabled,
     workingShelfExpanded,
     projectFolders,
+    liftAboveFolders: projectsView,
     snoozedShelfExpanded,
     settledShelfExpanded,
     selectedThreadKey,
-    timeOnStatusRows: sidebarSurface,
+    timeOnStatusRows: sidebarSurface || projectsView,
     toggledGroupKeys,
   });
   const listItems: FinckeSidebarListItem[] = projectsView
     ? buildProjectSidebarItems({
-        layoutInput: threadListLayoutInput,
-        pendingTasks: listPendingTasks,
-        snoozeLabelNow: now,
-        snoozeEnvironmentIds,
-        queuedThreadKeys,
-        scopes: sortHomeProjectScopes({
-          scopes: scopedProjectGroup === null ? projectScopes : [scopedProjectGroup],
-          threads: props.threads,
-          pendingTasks: props.pendingTasks,
-          projectSortOrder: props.projectSortOrder,
-        }),
-        collapsedScopeKeys: sidebarView.collapsedProjectKeys,
-        expandedScopeKeys: sidebarView.expandedProjectKeys,
-        selectedThreadKey,
-        selectedPendingKey: activeNewTask?.pendingKey ?? null,
+        items: threadListItems,
+        visibleThreads: threadListLayout.visibleThreads ?? [],
+        threads: props.threads,
+        olderSettled: olderSettledShelf.environments,
+        scopeByKey: folderScopeByKey,
+        archivedMore:
+          settledShelfExpanded && threadListLayout.hiddenSettledCount > 0
+            ? {
+                hiddenCount: threadListLayout.hiddenSettledCount,
+                state: olderSettledShelf.loading ? "loading" : olderSettledFailed ? "failed" : null,
+              }
+            : null,
+        now,
+        resolve: m,
       })
     : threadListItems;
+
+  const visibleThreads = listItems.flatMap((item) =>
+    item.type === "list-thread" ? [item.item.thread] : [],
+  );
+  // the projects view names machines once its threads, folded ones too, come from more than one;
+  // a search has no folders, so its own rows decide
+  const showsHostNames = projectsView
+    ? new Set(
+        (threadListLayout.visibleThreads ?? visibleThreads).map((thread) => thread.environmentId),
+      ).size > 1
+    : environmentLabelsById.size > 1;
 
   // Called as `props.onSelectThread(...)`, the compiler would cache this handler on the whole
   // props object, which is new on every render of Home's parent.
@@ -621,9 +650,6 @@ export function HomeScreen(props: HomeScreenProps) {
     }
     onSelectThread(thread);
   };
-  const visibleThreads = listItems.flatMap((item) =>
-    item.type === "list-thread" ? [item.item.thread] : [],
-  );
   const hasVisibleThreads = visibleThreads.length > 0;
   const { onHasSelectableThreadsChange } = props;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- mirrors filtered visible thread availability up to HomeRouteScreen's Android header filter menu
@@ -663,24 +689,48 @@ export function HomeScreen(props: HomeScreenProps) {
   }, [activateVisibleRows, swipeEnabled, listItems]);
 
   const sidebarLayout = projectsView ? "project" : "activity";
+  // the projects view's boxes use the sidebar's surface in every layout
+  const rowPane = sidebarSurface || projectsView ? "sidebar" : "screen";
   const renderItem = ({ item }: { readonly item: FinckeSidebarListItem }) => {
     const hint = item.type === "list-thread" ? jumpHintByKey?.get(item.key) : undefined;
     return (
-      <>
+      <FinckeListBox edge={item.box}>
         {renderRow(item)}
         {hint ? <ThreadJumpHintBadge label={hint} /> : null}
-      </>
+      </FinckeListBox>
     );
   };
   const renderRow = (item: FinckeSidebarListItem) => {
+    if (item.type === "fincke-heading") return <FinckeSectionHeader label={item.label} />;
+    if (item.type === "fincke-archived-more") {
+      return (
+        <ThreadListShowMoreRow
+          pane="sidebar"
+          hiddenCount={item.hiddenCount}
+          {...(item.state === null ? {} : { state: item.state })}
+          onPress={() =>
+            showMoreOlderSettled(olderSettledShelf, olderSettledFailed, showMoreSettled)
+          }
+        />
+      );
+    }
     if (item.type === "fincke-project") {
+      const scope = folderScopeByKey.get(item.scopeKey);
       return (
         <FinckeProjectHeaderRow
           item={item}
-          ocean={ocean}
+          scope={scope}
           theme={themeVariables}
-          onToggle={sidebarView.toggleProjectCollapsed}
-          onNewThread={props.onNewThreadInProject}
+          onToggle={toggleProject}
+          newThreadProject={
+            scope
+              ? resolveNewThreadProject(
+                  scope,
+                  (id) => rowPermissionsByEnvironmentId.get(id)?.canOperateThread ?? false,
+                )
+              : undefined
+          }
+          onNewThread={onNewThreadInProject}
         />
       );
     }
@@ -694,7 +744,7 @@ export function HomeScreen(props: HomeScreenProps) {
       );
       return (
         <ThreadListPendingRow
-          pane={sidebarSurface ? "sidebar" : "screen"}
+          pane={rowPane}
           sidebarLayout={sidebarLayout}
           pendingTask={item.pendingTask}
           selected={
@@ -725,9 +775,7 @@ export function HomeScreen(props: HomeScreenProps) {
       );
     }
     if (item.type === "list-needs-you") {
-      return (
-        <ThreadListNeedsYouHeader count={item.count} pane={sidebarSurface ? "sidebar" : "screen"} />
-      );
+      return <ThreadListNeedsYouHeader count={item.count} pane={rowPane} boxed={projectsView} />;
     }
     if (item.type === "list-group") {
       return (
@@ -751,7 +799,7 @@ export function HomeScreen(props: HomeScreenProps) {
           newThreadDestinations={groupDestinationsOf(item.heading.group.id)}
           onNewThreadInGroup={props.onNewThreadInGroup}
           onToggle={toggleThreadGroup}
-          pane={sidebarSurface ? "sidebar" : "screen"}
+          pane={rowPane}
         />
       );
     }
@@ -767,7 +815,7 @@ export function HomeScreen(props: HomeScreenProps) {
         onNewThreadInProject,
         onToggle: toggleProjectFolder,
         onToggleShowAll: toggleProjectFolderShowAll,
-        pane: sidebarSurface ? "sidebar" : "screen",
+        pane: rowPane,
       });
     }
     if (item.type === "list-working-shelf") {
@@ -777,7 +825,8 @@ export function HomeScreen(props: HomeScreenProps) {
           disabled={item.disabled}
           expanded={item.expanded}
           onToggle={toggleWorkingShelf}
-          pane={sidebarSurface ? "sidebar" : "screen"}
+          pane={rowPane}
+          boxed={projectsView}
         />
       );
     }
@@ -788,7 +837,8 @@ export function HomeScreen(props: HomeScreenProps) {
           disabled={item.disabled}
           expanded={item.expanded}
           onToggle={toggleSnoozedShelf}
-          pane={sidebarSurface ? "sidebar" : "screen"}
+          pane={rowPane}
+          boxed={projectsView}
         />
       );
     }
@@ -799,7 +849,8 @@ export function HomeScreen(props: HomeScreenProps) {
           disabled={item.disabled}
           expanded={item.expanded}
           onToggle={toggleSettledShelf}
-          pane={sidebarSurface ? "sidebar" : "screen"}
+          pane={rowPane}
+          boxed={projectsView}
         />
       );
     }
@@ -810,7 +861,7 @@ export function HomeScreen(props: HomeScreenProps) {
     return (
       <ThreadListRow
         threadSwipes={threadSwipes}
-        pane={sidebarSurface ? "sidebar" : "screen"}
+        pane={rowPane}
         sidebarLayout={sidebarLayout}
         selected={threadKey === selectedThreadKey}
         selectionMode={selectionMode}
@@ -850,9 +901,7 @@ export function HomeScreen(props: HomeScreenProps) {
         providerInstance={resolveProviderInstance(thread)}
         providers={providersByEnvironmentId.get(thread.environmentId)}
         environmentLabel={
-          environmentLabelsById.size > 1
-            ? (environmentLabelsById.get(thread.environmentId) ?? null)
-            : null
+          showsHostNames ? (environmentLabelsById.get(thread.environmentId) ?? null) : null
         }
         environmentMachine={machineByEnvironmentId.get(thread.environmentId)}
         searchMatch={
@@ -882,10 +931,7 @@ export function HomeScreen(props: HomeScreenProps) {
         snoozePresets={snoozePresetsByEnvironmentId.get(thread.environmentId)}
         pinningSupported={pinningEnvironmentIds.has(thread.environmentId)}
         autoSettleOptOutSupported={autoSettleOptOutEnvironmentIds.has(thread.environmentId)}
-        // the projects view builds its rows without reorder support, so derive it here
-        reorderSupported={
-          item.item.pinned ? pinReorderEnvironmentIds.has(thread.environmentId) : false
-        }
+        reorderSupported={item.reorderSupported}
         canMoveUp={item.canMoveUp}
         canMoveDown={item.canMoveDown}
         onSnoozeThread={handleSnoozeThread}
@@ -935,6 +981,7 @@ export function HomeScreen(props: HomeScreenProps) {
     pinReorderEnvironmentIds,
     // recycled rows compare equal across the two views, so the view must re-render them
     projectsView,
+    showsHostNames,
     // the list stays mounted across a Duo fold, so rows must re-render when the pane changes
     sidebarSurface,
   };
@@ -954,7 +1001,7 @@ export function HomeScreen(props: HomeScreenProps) {
       : (workspace?.bottomClearance ?? Math.max(insets.bottom, 16) + 88),
   );
   // A hidden list gets no layout, so it never reports its rows as laid out.
-  const hasRowsToLayOut = props.visible && hasAnyThreads && threadListItems.length > 0;
+  const hasRowsToLayOut = props.visible && hasAnyThreads && listItems.length > 0;
   // Until the sidebar column measures itself, Home lays out with the screen's insets (the unfolded
   // Duo's bar edge), then jumps. The column reports presented only after that, so check the tab.
   const awaitsColumnInsets =
@@ -1047,10 +1094,10 @@ export function HomeScreen(props: HomeScreenProps) {
   }
 
   const topSpacer = Platform.OS === "ios" ? undefined : <HomeTopContentSpacer />;
-  const listPaddingLeft =
-    (contentSideInsets?.left ?? 0) + (sidebarSurface ? 8 : 0) + androidListGutter;
-  const listPaddingRight =
-    (contentSideInsets?.right ?? 0) + (sidebarSurface ? 8 : 0) + androidListGutter;
+  // fincke: the projects view's boxes stand off a phone's edges
+  const listGutter = sidebarSurface ? 8 : projectsView ? 12 : 0;
+  const listPaddingLeft = (contentSideInsets?.left ?? 0) + listGutter + androidListGutter;
+  const listPaddingRight = (contentSideInsets?.right ?? 0) + listGutter + androidListGutter;
 
   const waveTail = finckeWaveTail(contentTopInset);
   const listHeader = (
@@ -1065,27 +1112,21 @@ export function HomeScreen(props: HomeScreenProps) {
         {/* fincke: the projects/activity switch sits at the title band's lower edge, with the
             wave's tail running on under it and the filter chips below that. Native title-row
             buttons would make UIKit dim the wave behind them */}
-        {sidebarSurface ? (
-          <View
-            className="flex-row justify-end pr-1"
-            style={
-              isWaveTheme(themeId)
-                ? { marginTop: -40 - waveTail, marginBottom: waveTail }
-                : undefined
-            }
-          >
-            <SidebarViewToggle
-              projectsView={sidebarView.projectsView}
-              onChange={sidebarView.setProjectsView}
-              ocean={ocean}
-              theme={themeVariables}
-            />
-          </View>
-        ) : null}
+        <View
+          className={cn("flex-row justify-end", listGutter > 0 ? "pr-1" : "pr-4")}
+          style={{ marginTop: -40 - waveTail, marginBottom: waveTail }}
+        >
+          <SidebarViewToggle
+            projectsView={projectsView}
+            onChange={sidebarView.setProjectsView}
+            ocean={ocean}
+            theme={themeVariables}
+          />
+        </View>
       </FinckeListHeader>
       {Platform.OS === "ios" && workspace ? (
         <ThreadListFilters
-          gutter={sidebarSurface ? 8 : 0}
+          gutter={listGutter}
           environments={props.environments}
           projects={pickableProjectGroups(
             sortHomeProjectScopes({
@@ -1176,72 +1217,79 @@ export function HomeScreen(props: HomeScreenProps) {
     <View className={containerClassName}>
       <ScreenContent surface="screen">
         <View className={cn("flex-1", Platform.OS !== "android" && contentBackground)}>
-          <SwipeableScrollGateProvider enabled={swipeEnabled} activation={swipeRowActivation}>
-            <GestureDetector gesture={homeScrollGesture}>
-              <AnimatedLegendList
-                itemLayoutAnimation={THREAD_LIST_ROW_LAYOUT}
-                ref={listRef}
-                onLoad={() => {
-                  settleLaunchSplashHomeRows();
-                  activateVisibleRows(listItems);
-                }}
-                onTouchStart={(event) => trackListTouches(event, true)}
-                onTouchEnd={(event) => trackListTouches(event, false)}
-                onTouchCancel={(event) => trackListTouches(event, false)}
-                renderScrollComponent={Platform.OS === "ios" ? renderHomeScrollView : undefined}
-                data={listItems}
-                renderItem={renderItem}
-                keyExtractor={keyExtractor}
-                getItemType={(item) =>
-                  item.type === "list-thread" ? `list-thread:${item.item.variant}` : item.type
-                }
-                itemsAreEqual={finckeSidebarItemsAreEqual}
-                estimatedItemSize={ESTIMATED_THREAD_LIST_ROW_HEIGHT}
-                drawDistance={THREAD_LIST_DRAW_DISTANCE}
-                recycleItems
-                extraData={extraData}
-                ListHeaderComponent={listHeader}
-                // Lifted above the rows so an iOS filter menu's dismissal morph is not covered.
-                ListHeaderComponentStyle={{ zIndex: 1 }}
-                ListFooterComponent={
-                  !projectsView &&
-                  settledShelfExpanded &&
-                  threadListLayout.hiddenSettledCount > 0 ? (
-                    <ThreadListShowMoreRow
-                      pane={sidebarSurface ? "sidebar" : "screen"}
-                      hiddenCount={threadListLayout.hiddenSettledCount}
-                      {...(olderSettledShelf.loading
-                        ? { state: "loading" as const }
-                        : olderSettledFailed
-                          ? { state: "failed" as const }
-                          : {})}
-                      onPress={() =>
-                        showMoreOlderSettled(olderSettledShelf, olderSettledFailed, showMoreSettled)
-                      }
-                    />
-                  ) : null
-                }
-                ListEmptyComponent={listEmpty}
-                style={{ flex: 1 }}
-                automaticallyAdjustsScrollIndicatorInsets={Platform.OS === "ios"}
-                contentInsetAdjustmentBehavior="never"
-                contentInset={Platform.OS === "ios" ? { top: contentTopInset } : undefined}
-                initialScrollOffset={
-                  initialScrollOffset > 0 ? initialScrollOffset - contentTopInset : undefined
-                }
-                showsVerticalScrollIndicator={false}
-                keyboardDismissMode="on-drag"
-                keyboardShouldPersistTaps="handled"
-                {...scrollGateHandlers}
-                scrollEventThrottle={16}
-                contentContainerStyle={{
-                  paddingLeft: listPaddingLeft,
-                  paddingRight: listPaddingRight,
-                  paddingBottom: listPaddingBottom,
-                }}
-              />
-            </GestureDetector>
-          </SwipeableScrollGateProvider>
+          <ProjectDiffReadsContext value={props.visible && tabActive}>
+            <SwipeableScrollGateProvider enabled={swipeEnabled} activation={swipeRowActivation}>
+              <GestureDetector gesture={homeScrollGesture}>
+                <AnimatedLegendList
+                  itemLayoutAnimation={THREAD_LIST_ROW_LAYOUT}
+                  ref={listRef}
+                  onLoad={() => {
+                    settleLaunchSplashHomeRows();
+                    activateVisibleRows(listItems);
+                  }}
+                  onTouchStart={(event) => trackListTouches(event, true)}
+                  onTouchEnd={(event) => trackListTouches(event, false)}
+                  onTouchCancel={(event) => trackListTouches(event, false)}
+                  renderScrollComponent={Platform.OS === "ios" ? renderHomeScrollView : undefined}
+                  data={listItems}
+                  renderItem={renderItem}
+                  keyExtractor={keyExtractor}
+                  getItemType={(item) =>
+                    item.type === "list-thread" ? `list-thread:${item.item.variant}` : item.type
+                  }
+                  itemsAreEqual={finckeSidebarItemsAreEqual}
+                  estimatedItemSize={ESTIMATED_THREAD_LIST_ROW_HEIGHT}
+                  drawDistance={THREAD_LIST_DRAW_DISTANCE}
+                  recycleItems
+                  viewabilityConfig={PROJECT_LIST_VIEWABILITY_CONFIG}
+                  extraData={extraData}
+                  ListHeaderComponent={listHeader}
+                  // Lifted above the rows so an iOS filter menu's dismissal morph is not covered.
+                  ListHeaderComponentStyle={{ zIndex: 1 }}
+                  ListFooterComponent={
+                    !projectsView &&
+                    settledShelfExpanded &&
+                    threadListLayout.hiddenSettledCount > 0 ? (
+                      <ThreadListShowMoreRow
+                        pane={sidebarSurface ? "sidebar" : "screen"}
+                        hiddenCount={threadListLayout.hiddenSettledCount}
+                        {...(olderSettledShelf.loading
+                          ? { state: "loading" as const }
+                          : olderSettledFailed
+                            ? { state: "failed" as const }
+                            : {})}
+                        onPress={() =>
+                          showMoreOlderSettled(
+                            olderSettledShelf,
+                            olderSettledFailed,
+                            showMoreSettled,
+                          )
+                        }
+                      />
+                    ) : null
+                  }
+                  ListEmptyComponent={listEmpty}
+                  style={{ flex: 1 }}
+                  automaticallyAdjustsScrollIndicatorInsets={Platform.OS === "ios"}
+                  contentInsetAdjustmentBehavior="never"
+                  contentInset={Platform.OS === "ios" ? { top: contentTopInset } : undefined}
+                  initialScrollOffset={
+                    initialScrollOffset > 0 ? initialScrollOffset - contentTopInset : undefined
+                  }
+                  showsVerticalScrollIndicator={false}
+                  keyboardDismissMode="on-drag"
+                  keyboardShouldPersistTaps="handled"
+                  {...scrollGateHandlers}
+                  scrollEventThrottle={16}
+                  contentContainerStyle={{
+                    paddingLeft: listPaddingLeft,
+                    paddingRight: listPaddingRight,
+                    paddingBottom: listPaddingBottom,
+                  }}
+                />
+              </GestureDetector>
+            </SwipeableScrollGateProvider>
+          </ProjectDiffReadsContext>
           {recentSearchesOverlay}
         </View>
       </ScreenContent>

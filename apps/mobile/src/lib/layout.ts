@@ -69,6 +69,10 @@ const FILE_INSPECTOR_MIN_VIEWPORT_WIDTH = 820;
 // The inspector keeps its own width, so the sidebar steps aside only when the page would get
 // narrower than this: landscape 11" and 13" iPads keep three columns, portrait ones don't.
 export const INSPECTOR_MIN_MAIN_WIDTH = 320;
+export const DUO_COLUMN_MARGIN = 4;
+export const DUO_COLUMN_BORDER = 1;
+export const DUO_MIN_MAIN_WIDTH =
+  INSPECTOR_MIN_MAIN_WIDTH + 2 * (DUO_COLUMN_MARGIN + DUO_COLUMN_BORDER);
 
 /**
  * The window's width class. Compact: the sidebar is the root and pages push over it. Medium: the
@@ -78,6 +82,7 @@ export type LayoutVariant = "compact" | "medium" | "expanded";
 
 export interface Layout {
   readonly variant: LayoutVariant;
+  readonly isOpenDuo: boolean;
   /** Medium or expanded: pages replace the content beside the sidebar instead of pushing. */
   readonly usesSplitView: boolean;
   readonly listPaneWidth: number | null;
@@ -146,6 +151,7 @@ export function deriveLayout(input: {
   if (variant === "compact") {
     return {
       variant,
+      isOpenDuo: false,
       usesSplitView: false,
       listPaneWidth: null,
       shellPadding: 0,
@@ -159,18 +165,23 @@ export function deriveLayout(input: {
       region.x - metrics.safeArea.left >= SPLIT_SIDEBAR_MIN_WIDTH &&
       width - region.x - region.width - metrics.safeArea.right >= 320,
   );
+  const isOpenDuo = input.nativeWorkspace === true && metrics?.hasHinge === true;
+  const maxSidebarWidth = isOpenDuo
+    ? clamp(
+        usableWidth - DUO_MIN_MAIN_WIDTH,
+        SPLIT_SIDEBAR_MIN_WIDTH,
+        SPLIT_SIDEBAR_DEFAULT_MAX_WIDTH,
+      )
+    : SPLIT_SIDEBAR_DEFAULT_MAX_WIDTH;
   return {
     variant,
+    isOpenDuo,
     usesSplitView: true,
     listPaneWidth:
       division?.x ??
       (input.nativeWorkspace === true && variant === "medium"
         ? 350
-        : clamp(
-            Math.round(width * 0.32),
-            SPLIT_SIDEBAR_MIN_WIDTH,
-            SPLIT_SIDEBAR_DEFAULT_MAX_WIDTH,
-          )),
+        : clamp(Math.round(width * 0.32), SPLIT_SIDEBAR_MIN_WIDTH, maxSidebarWidth)),
     ...(division ? { listPaneGap: division.width } : {}),
     shellPadding: 0,
   };
@@ -226,10 +237,7 @@ export function deriveWorkspacePaneLayout(input: {
   const inspectorWidth = input.nativeWorkspace
     ? (input.nativeInspectorWidth ?? null)
     : fileInspector.width;
-  const primarySidebarSuppressedByAuxiliary =
-    preferredPrimarySidebarVisible &&
-    !floats &&
-    auxiliaryPaneVisible &&
+  const wouldSqueezeContent =
     inspectorWidth !== null &&
     input.layout.listPaneWidth !== null &&
     viewportWidth -
@@ -238,6 +246,10 @@ export function deriveWorkspacePaneLayout(input: {
       (input.layout.listPaneGap ?? 0) -
       inspectorWidth <
       INSPECTOR_MIN_MAIN_WIDTH;
+  // on the Duo the inspector owns the sidebar's place even if the list was already hidden
+  const primarySidebarSuppressedByAuxiliary =
+    auxiliaryPaneVisible &&
+    (input.layout.isOpenDuo || (preferredPrimarySidebarVisible && !floats && wouldSqueezeContent));
   const primarySidebarVisible =
     preferredPrimarySidebarVisible && !primarySidebarSuppressedByAuxiliary;
   const primarySidebarWidth = primarySidebarVisible ? preferredPrimarySidebarWidth : 0;
@@ -261,11 +273,14 @@ export function nativeInspectorColumnWidth(input: {
   readonly viewportWidth: number;
   readonly horizontalSafeArea: number;
   readonly fraction: number;
+  readonly isOpenDuo?: boolean;
 }) {
   const { viewportWidth } = input;
   const maxWidth = Math.min(
     viewportWidth * 0.6,
-    viewportWidth - input.horizontalSafeArea - INSPECTOR_MIN_MAIN_WIDTH,
+    viewportWidth -
+      input.horizontalSafeArea -
+      (input.isOpenDuo ? DUO_MIN_MAIN_WIDTH : INSPECTOR_MIN_MAIN_WIDTH),
   );
   return Math.max(260, Math.min(maxWidth, viewportWidth * input.fraction));
 }
@@ -277,7 +292,9 @@ export function deriveFileInspectorPaneLayout(input: {
 }): FileInspectorPaneLayout {
   const viewportWidth = Math.max(0, input.viewportWidth);
   const supported =
-    input.layout.usesSplitView && viewportWidth >= FILE_INSPECTOR_MIN_VIEWPORT_WIDTH;
+    input.layout.usesSplitView &&
+    // an open Duo splits from 600pt, which fits the narrowest inspector beside the framed chat
+    (input.layout.isOpenDuo || viewportWidth >= FILE_INSPECTOR_MIN_VIEWPORT_WIDTH);
 
   return {
     supported,

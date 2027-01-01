@@ -10,6 +10,7 @@ export function PullRequestAgentRow(props: {
   readonly params: PullRequestParams;
   readonly task: PullRequestAgentTask;
   readonly title?: string;
+  readonly last?: boolean;
 }) {
   const agent = usePullRequestAgentActions(props.params, props.pr);
   if (!agent.canAsk) return null;
@@ -18,6 +19,7 @@ export function PullRequestAgentRow(props: {
     <PullRequestCardRow
       title={props.title ?? action.title}
       icon="hammer"
+      last={props.last}
       accessibilityLabel={props.title ?? action.title}
       menu={agent.chooseThread && !action.attributes.disabled}
       onPress={

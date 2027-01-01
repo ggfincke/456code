@@ -19,10 +19,9 @@ import { SidebarStatusGlyph, sidebarStatusColor, type SidebarStatus } from "./Si
 
 export type SidebarRowLayout = "activity" | "project";
 
-// fincke.dev's teal, muted & dim; other themes keep their drawer roles
+// fincke.dev's teal & muted; other themes keep their drawer roles
 const OCEAN_ACCENT = "#80cbc4";
 const OCEAN_MUTED = "#8f93a2";
-const OCEAN_DIM = "#4b526d";
 const OCEAN_EMPHASIS = "#ffffff";
 
 function WorkingDuration(props: { readonly startedAt: string | null }) {
@@ -100,7 +99,7 @@ export function SidebarThreadRowContent(props: {
   const statusGlyph =
     props.statusSlot ??
     (status ? (
-      <SidebarStatusGlyph status={status} color={sidebarStatusColor(status.tone, ocean, theme)} />
+      <SidebarStatusGlyph status={status} color={sidebarStatusColor(status.tone, theme)} />
     ) : null);
   const title = (
     <Text
@@ -181,7 +180,6 @@ export function SidebarThreadRowContent(props: {
           <Text
             className="min-w-0 flex-1 text-xs tabular-nums text-drawer-foreground-muted"
             numberOfLines={1}
-            style={ocean ? { color: OCEAN_DIM } : undefined}
           >
             {props.projectTitle ? (
               <Text

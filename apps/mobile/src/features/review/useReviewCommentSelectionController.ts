@@ -1,5 +1,5 @@
 import { part, plural, useGT, useMessages } from "gt-react-native";
-import { useState } from "react";
+import { use, useState } from "react";
 import type { NativeSyntheticEvent } from "react-native";
 import { useNavigation } from "@react-navigation/native";
 import * as Arr from "effect/Array";
@@ -8,6 +8,7 @@ import * as Result from "effect/Result";
 
 import type { EnvironmentId, ThreadId } from "@456code/contracts/baseSchemas";
 import { scopedThreadKey } from "../../lib/scopedEntities";
+import { InspectorSheetContext } from "../layout/workspace-inspector-sheet";
 import { appendReviewCommentToDraft } from "../../state/use-thread-composer-state";
 import {
   buildReviewCommentTarget,
@@ -60,6 +61,7 @@ export function useReviewCommentSelectionController(input: {
   const gt = useGT();
   const messages = useMessages();
   const navigation = useNavigation();
+  const closeInspectorSheet = use(InspectorSheetContext);
   const [sheetId] = useState(nextReviewSheetId);
   // Scoping the selection to this sheet, thread, section and diff drops it when the sheet
   // reopens, either changes, or a section comes back with different lines.
@@ -83,10 +85,10 @@ export function useReviewCommentSelectionController(input: {
       return;
     }
 
-    navigation.navigate("ThreadReviewComment", {
-      environmentId,
-      threadId,
-    });
+    const openComposer = () =>
+      navigation.navigate("ThreadReviewComment", { environmentId, threadId });
+    if (closeInspectorSheet) closeInspectorSheet(openComposer);
+    else openComposer();
   };
 
   const quoteActiveTarget = () => {

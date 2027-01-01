@@ -1314,6 +1314,11 @@ function ThreadSettingsMainContent(props: {
             <ProviderLimitsLine
               environmentId={session.environmentId}
               instanceId={item.group.providerKey}
+              model={
+                session.displayedModelSelection?.instanceId === item.group.providerKey
+                  ? session.displayedModelSelection.model
+                  : null
+              }
             />
           ) : null}
         </View>

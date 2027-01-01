@@ -15,9 +15,10 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { Menu } from "../../components/ui/Menu";
 import { PullRequestAvatar } from "./PullRequestPresentation";
-import { PullRequestCardRow } from "./PullRequestControls";
+import { PullRequestCardGroup, PullRequestCardRow } from "./PullRequestControls";
 import { PullRequestAgentRow } from "./PullRequestAgentRow";
 import { PullRequestGlyph } from "./pullRequestGlyphs";
+import { RerunAllChecksButton, RerunCheckButton } from "../../fincke/RerunChecks";
 import { composerPullRequests } from "../../state/pull-requests";
 import { useEnvironmentQuery } from "../../state/query";
 import { allowedPullRequestUpdateMethods } from "@456code/client-runtime/pull-request-actions";
@@ -123,6 +124,69 @@ export function PullRequestStatusMenu(props: RowProps) {
   );
 }
 
+const FAILED_CHECKS_SHOWN = 5;
+
+/** What failed on an open pull request, and the way to get it fixed. */
+export function PullRequestFailedChecksCard(props: RowProps) {
+  const [showAll, setShowAll] = useState(false);
+  const gt = useGT();
+  const m = useMessages();
+  const definition = sourceControlClients.get(props.pr.provider);
+  const failed = props.pr.state === "open" ? props.pr.checks.filter(isFailingCheck) : [];
+  if (!failed.length) return null;
+  const shown = showAll ? failed : failed.slice(0, FAILED_CHECKS_SHOWN);
+  return (
+    <PullRequestCardGroup tone="danger">
+      {shown.map((check) => {
+        const status = checkStatus(check, m);
+        const url = check.url;
+        return (
+          <View key={`${check.name}:${url}`} className="border-b border-border-subtle">
+            <PullRequestCardRow
+              last
+              title={check.name}
+              icon={status.icon}
+              tint={status.tint}
+              detail={[status.label, check.description].filter(Boolean).join(" · ")}
+              value={url ? gt`Details` : undefined}
+              onPress={url ? () => void tryOpenExternalUrl(url, "pull-request") : undefined}
+            />
+            <RerunCheckButton {...props} check={check} />
+          </View>
+        );
+      })}
+      {shown.length < failed.length ? (
+        <PullRequestCardRow
+          title={gt`${plural(
+            { count: failed.length },
+            {
+              one: part`Show ${{ count: failed.length }} failed check`,
+              other: part`Show all ${{ count: failed.length }} failed checks`,
+            },
+          )}`}
+          icon="ellipsis"
+          expanded={false}
+          onPress={() => setShowAll(true)}
+        />
+      ) : null}
+      {shown.some((check) => !check.url) ? (
+        <PullRequestCardRow
+          title={gt`Open checks on provider`}
+          icon="arrow.up.right"
+          onPress={() =>
+            void tryOpenExternalUrl(
+              definition.changeRequestChecksUrl?.(props.pr.url) ?? props.pr.url,
+              "pull-request",
+            )
+          }
+        />
+      ) : null}
+      <RerunAllChecksButton {...props} checks={failed} />
+      <PullRequestAgentRow {...props} task="feedback" title={gt`Fix in thread`} last />
+    </PullRequestCardGroup>
+  );
+}
+
 export function PullRequestChecksRow(props: RowProps) {
   const linked = parsePullRequestAnchor(props.params.navigationUrl)?.kind === "checks";
   const [expanded, setExpanded] = useState(linked);
@@ -155,9 +219,6 @@ export function PullRequestChecksRow(props: RowProps) {
           exiting={PR_ROW_EXIT}
           className="pl-8"
         >
-          {props.pr.state === "open" && props.pr.checks.some(isFailingCheck) ? (
-            <PullRequestAgentRow {...props} task="feedback" title={gt`Fix failing checks`} />
-          ) : null}
           {action.available("approve-workflows") ? (
             <PullRequestCardRow
               title={gt`Approve workflows`}
@@ -185,7 +246,9 @@ export function PullRequestChecksRow(props: RowProps) {
               }
             />
           ) : null}
-          {[...props.pr.checks]
+          {props.pr.checks
+            // the failed checks card above lists an open pull request's failures.
+            .filter((check) => props.pr.state !== "open" || !isFailingCheck(check))
             .sort((a, b) => CHECK_PRIORITY[a.status] - CHECK_PRIORITY[b.status])
             .map((check) => {
               const status = checkStatus(check, m);

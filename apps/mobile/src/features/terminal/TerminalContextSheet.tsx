@@ -22,6 +22,8 @@ export function TerminalContextSheet(props: {
   threadId: ThreadId;
   terminalId: string;
   terminalLabel: string;
+  /** Set to false to close it from code; `onClose` then runs once it is gone. */
+  open?: boolean;
   onClose: () => void;
   onAttach: () => void;
 }) {
@@ -63,7 +65,7 @@ export function TerminalContextSheet(props: {
     props.onAttach();
   };
   return (
-    <Sheet title={gt`Terminal output`} onClose={props.onClose}>
+    <Sheet title={gt`Terminal output`} open={props.open} onClose={props.onClose}>
       <ScrollView
         nestedScrollEnabled
         className="flex-1"

@@ -26,6 +26,27 @@ const INLINE_CODE = {
   [FINCKE_OCEAN_THEME_ID]: { color: "#89ddff", background: "rgba(137, 221, 255, 0.07)" },
   [PINK_OCEAN_THEME_ID]: { color: pinkOcean.colors.focus, background: "rgba(227, 108, 141, 0.08)" },
 } as const;
+/** The framed look's corner radius & gap, the same in every theme. */
+export const FRAME_RADIUS = 9;
+export const FRAME_GAP = 6;
+// web's --danger-fill: white text passes on it in every theme
+const DANGER_FILL = "#c4232b";
+// palettes have no info, success or plan role, so these are web's tailwind shades in hex
+const STATUS_HUES = {
+  light: { info: "#1447e6", success: "#007a55", plan: "#7008e7" },
+  dark: { info: "#51a2ff", success: "#00d492", plan: "#c4b4ff" },
+} as const;
+// web's --fincke-* values, which replace the derived status colors in teal
+const TEAL_STATUS_VARIABLES = {
+  "--color-status-approval": "#ffcb6b",
+  "--color-status-question": "#82aaff",
+  "--color-status-working": "#80cbc4",
+  "--color-status-finished": "#c3e88d",
+  "--color-status-failed": "#f07178",
+  "--color-status-plan": "#c792ea",
+  "--color-status-limited": "#f78c6c",
+  "--color-status-idle": "#8f93a2",
+} as const;
 export const MOBILE_THEME_IDS = [...SHARED_MOBILE_THEME_IDS, ...WAVE_THEME_IDS] as const;
 export type MobileThemeId = (typeof MOBILE_THEME_IDS)[number];
 export type MobileThemeAppearance = ThemeAppearance;
@@ -370,6 +391,37 @@ export function themeColorWithAlpha(color: string, alpha: number): string {
   return rgb ? `rgba(${rgb[1]}, ${rgb[2]}, ${rgb[3]}, ${alpha})` : color;
 }
 
+function mixThemeColors(color: string, share: number, base: string): string {
+  return flattenThemeColor(themeColorWithAlpha(color, share), base);
+}
+
+/** The colors web's workbenchFrame.css derives, from the same formulas. */
+function createFrameVariables(c: ThemeColors, appearance: MobileThemeAppearance) {
+  const sidebar = flattenThemeColor(c.sidebar, c.canvas);
+  const frame = appearance === "dark" ? sidebar : mixThemeColors(c.text, 0.04, sidebar);
+  return {
+    "--color-frame-background": frame,
+    "--color-frame-border": mixThemeColors(c.text, 0.12, frame),
+    "--color-frame-border-strong": mixThemeColors(c.text, 0.2, frame),
+    "--color-danger-fill": DANGER_FILL,
+  };
+}
+
+/** The status colors web's sidebar derives in Sidebar.logic.ts, from the same formulas. */
+function createStatusVariables(c: ThemeColors, appearance: MobileThemeAppearance) {
+  const hues = STATUS_HUES[appearance];
+  return {
+    "--color-status-approval": c.warningForeground,
+    "--color-status-question": mixThemeColors(hues.info, 0.8, c.sidebarForeground),
+    "--color-status-working": mixThemeColors(hues.info, 0.55, hues.success),
+    "--color-status-finished": hues.success,
+    "--color-status-failed": mixThemeColors(c.errorForeground, 0.8, c.sidebarForeground),
+    "--color-status-plan": hues.plan,
+    "--color-status-limited": c.warningForeground,
+    "--color-status-idle": mixThemeColors(c.sidebarMutedForeground, 0.85, c.sidebarForeground),
+  };
+}
+
 export function createMobileThemeVariables(
   colors: ThemeColors,
   appearance: MobileThemeAppearance,
@@ -388,6 +440,8 @@ export function createMobileThemeVariables(
     groupedCard,
   ];
   return {
+    ...createFrameVariables(c, appearance),
+    ...createStatusVariables(c, appearance),
     "--color-screen": c.canvas,
     "--color-sheet": withAlpha(c.chrome, 0.98),
     "--color-sheet-solid": c.chrome,
@@ -485,7 +539,7 @@ export function createMobileThemeVariables(
     "--color-drawer-foreground": c.sidebarForeground,
     "--color-drawer-foreground-muted": themeColorWithContrast(c.sidebarMutedForeground, [
       c.sidebar,
-      c.sidebarRowHover,
+      flattenThemeColor(c.sidebarRowHover, c.sidebar),
     ]),
     "--color-drawer-border": c.sidebarBorder,
     "--color-drawer-shadow": withAlpha("#000000", appearance === "dark" ? 0.32 : 0.12),
@@ -511,6 +565,8 @@ export function getMobileThemeColors(
         themeColorWithAlpha("#717cb4", 0.22),
         finckeOcean.colors.canvas,
       ),
+      // the published gray is too dim to read, so web swaps it for the same one
+      sidebarMutedForeground: finckeOcean.colors.mutedForeground,
       sidebarRowActive: flattenThemeColor("#babed80d", finckeOcean.colors.sidebar),
     };
   }
@@ -557,12 +613,58 @@ export function getMobileThemeVariables(
   const variables = isWaveTheme(themeId)
     ? {
         ...baseVariables,
+        ...(themeId === FINCKE_OCEAN_THEME_ID ? TEAL_STATUS_VARIABLES : null),
         "--color-md-link": highlight,
         "--color-thread-selected-foreground": highlight,
         "--color-thread-selected-foreground-muted": highlight,
       }
     : baseVariables;
   return overrides ? ({ ...variables, ...overrides } as MobileThemeVariables) : variables;
+}
+
+interface WaveColors {
+  readonly base: string;
+  readonly back: string;
+  readonly front: string;
+  readonly highlight: string;
+}
+
+export interface MobileWave {
+  /** The sloping ribbon is teal's own; every other theme draws pink's flat, rising band. */
+  readonly shape: "ribbon" | "band";
+  readonly header: Omit<WaveColors, "base">;
+  /** The send button's icon crosses these, so they stay near the accent. */
+  readonly button: WaveColors;
+}
+
+/** A theme's wave artwork, colored the way web's waveBackdrop.css does. */
+export function getMobileWave(
+  themeId: MobileThemeId,
+  appearance: MobileThemeAppearance,
+): MobileWave {
+  if (themeId === FINCKE_OCEAN_THEME_ID) {
+    const back = "#508f8a";
+    return {
+      shape: "ribbon",
+      header: { back, front: "#80cbc4", highlight: "#b7e4dd" },
+      button: { base: "#80cbc4", back, front: "#c6e8e4", highlight: "#edf9f6" },
+    };
+  }
+  const c = nativeColors(getMobileThemeColors(themeId, appearance));
+  const front = c.messageAction;
+  // light themes darken the back ribbon, since a pale sidebar would wash it out
+  const back =
+    appearance === "light"
+      ? mixThemeColors(front, 0.7, c.text)
+      : mixThemeColors(front, 0.65, flattenThemeColor(c.sidebar, c.canvas));
+  return {
+    shape: "band",
+    header:
+      themeId === PINK_OCEAN_THEME_ID
+        ? { back: "#681d33", front, highlight: "#ffb5ca" }
+        : { back, front, highlight: mixThemeColors(front, 0.55, "#ffffff") },
+    button: { base: front, back, front, highlight: mixThemeColors(front, 0.85, "#ffffff") },
+  };
 }
 
 export function getMobileThemePreviewColors(

@@ -16,6 +16,7 @@ import { withUniwind } from "uniwind";
 
 import { SymbolView, type AppSymbolName } from "../../components/ui/AppSymbol";
 import { AppText } from "../../components/ui/AppText";
+import { cn } from "../../lib/cn";
 import { deriveSharedTopBand } from "../../lib/reserved-regions";
 import { isDarkThemeColor, themeColorWithAlpha } from "../../lib/mobileTheme";
 import { useBarInset } from "../../components/ui/useBarInset";
@@ -24,11 +25,18 @@ import { isDuoDevice } from "../../lib/device-type";
 import { useDeviceType, useNativeColumnLayoutMetrics } from "../../native/native-layout-metrics";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 
+/**
+ * "column" fills an inspector column, in line with the native bars beside it. "underStrip" sits
+ * below the inspector's tool strip, which already clears them.
+ */
+type BrowserPlacement = "screen" | "column" | "underStrip";
+
 type BrowserBarProps = {
   readonly url: string;
   readonly editable: boolean;
   readonly canGoBack: boolean;
-  readonly onClose: () => void;
+  /** Left out where the surface around the browser closes it. */
+  readonly onClose?: () => void;
   readonly onBack: () => void;
   readonly onReload: () => void;
   readonly onSubmit: (value: string) => void;
@@ -48,7 +56,7 @@ type BrowserBarProps = {
 export function BrowserChrome(props: {
   readonly bar: BrowserBarProps;
   readonly scrollsUnderBar: boolean;
-  readonly inPane?: boolean;
+  readonly placement: BrowserPlacement;
   /** Keeps the whole bar showing, such as over an error. */
   readonly holdExpanded?: boolean;
   readonly children: (page: {
@@ -60,7 +68,7 @@ export function BrowserChrome(props: {
   const compact = scrolledDown && !props.holdExpanded;
   const overlay = Platform.OS === "ios" && props.scrollsUnderBar;
   const duo = isDuoDevice(useDeviceType());
-  const hidesStatusBar = !props.inPane && duo;
+  const hidesStatusBar = props.placement === "screen" && duo;
   const navigation = useNavigation();
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the status bar is a native screen option
   useEffect(() => {
@@ -68,7 +76,7 @@ export function BrowserChrome(props: {
     navigation.setOptions({ statusBarHidden: compact, statusBarAnimation: "fade" });
   }, [navigation, hidesStatusBar, compact]);
   // The page stays inset by the whole bar, so the bar shrinking never moves it, like Safari's.
-  const fullBarHeight = useBrowserBarLayout(props.inPane === true).height;
+  const fullBarHeight = useBrowserBarLayout(props.placement).height;
   const [barHeight, setBarHeight] = useState(fullBarHeight);
   if (!compact && fullBarHeight !== barHeight) setBarHeight(fullBarHeight);
 
@@ -78,7 +86,7 @@ export function BrowserChrome(props: {
       compact={compact}
       onExpand={() => setScrolledDown(false)}
       compactHidesStatusBar={hidesStatusBar}
-      inPane={props.inPane === true}
+      placement={props.placement}
     />
   );
   const page = props.children({
@@ -111,12 +119,13 @@ function BrowserBar(
     readonly onExpand: () => void;
     /** The screen hides the status bar while compact, so the pill can sit at the very top. */
     readonly compactHidesStatusBar: boolean;
-    readonly inPane: boolean;
+    readonly placement: BrowserPlacement;
   },
 ) {
   const gt = useGT();
   const [draft, setDraft] = useState<string | null>(null);
-  const layout = useBrowserBarLayout(props.inPane);
+  const layout = useBrowserBarLayout(props.placement);
+  const fullTargets = props.placement === "underStrip";
   const reduceMotion = useReducedMotion();
   const { themeVariables } = useAppearancePreferences();
   const surface = props.pageColor || themeVariables["--color-sheet-solid"];
@@ -125,7 +134,7 @@ function BrowserBar(
   const compact = props.compact && draft === null;
   const expandedHeight = layout.height;
   const pillTop = props.compactHidesStatusBar ? 0 : layout.statusTop;
-  const compactHeight = pillTop + PILL_ROW_HEIGHT;
+  const compactHeight = pillTop + layout.pillRowHeight;
   // One bar whose height follows the scroll, so nothing under it jumps between two layouts.
   const progress = useDerivedValue(() =>
     withTiming(compact ? 1 : 0, { duration: reduceMotion ? 0 : 280 }),
@@ -180,18 +189,27 @@ function BrowserBar(
               : "flex-row items-center gap-2 px-3"
           }
         >
-          <RoundButton icon="xmark" label={gt`Close browser`} ink={ink} onPress={props.onClose} />
+          {props.onClose ? (
+            <RoundButton icon="xmark" label={gt`Close browser`} ink={ink} onPress={props.onClose} />
+          ) : null}
           {props.canGoBack ? (
             <RoundButton
               icon="chevron.left"
               label={gt({ context: "browser history" })`Back`}
               ink={ink}
+              fullTarget={fullTargets}
               onPress={props.onBack}
             />
           ) : null}
           {/* On a tablet the address stays a readable width, centered between the buttons. */}
           <View className="min-w-0 flex-1 items-center">
-            <Glass ink={ink} className="h-11 w-full max-w-2xl flex-row items-center rounded-full">
+            <Glass
+              ink={ink}
+              className={cn(
+                "w-full max-w-2xl flex-row items-center rounded-full",
+                fullTargets ? "h-[44px]" : "h-11",
+              )}
+            >
               <TextInput
                 accessibilityLabel={gt({ context: "browser address bar" })`Address`}
                 editable={props.editable}
@@ -216,7 +234,10 @@ function BrowserBar(
                 lineBreakModeIOS="middle"
                 numberOfLines={1}
                 textAlign={draft === null ? "center" : "left"}
-                className="h-11 min-w-0 flex-1 pl-3 font-sans text-[15px]"
+                className={cn(
+                  "min-w-0 flex-1 pl-3 font-sans text-[15px]",
+                  fullTargets ? "h-[44px]" : "h-11",
+                )}
                 style={{ color: inkColor }}
               />
               <Pressable
@@ -224,7 +245,10 @@ function BrowserBar(
                 accessibilityLabel={gt`Reload page`}
                 disabled={!props.editable}
                 onPress={props.onReload}
-                className="h-11 w-9 items-center justify-center"
+                className={cn(
+                  "items-center justify-center",
+                  fullTargets ? "size-[44px]" : "h-11 w-9",
+                )}
               >
                 <SymbolView
                   name="arrow.clockwise"
@@ -248,7 +272,7 @@ function BrowserBar(
       <Animated.View
         pointerEvents={compact ? "auto" : "none"}
         style={[
-          { position: "absolute", top: pillTop, left: 0, right: 0, height: PILL_ROW_HEIGHT },
+          { position: "absolute", top: pillTop, left: 0, right: 0, height: layout.pillRowHeight },
           pillStyle,
         ]}
         className="items-center justify-center"
@@ -257,6 +281,7 @@ function BrowserBar(
           accessibilityRole="button"
           accessibilityLabel={gt`Address ${{ url: props.url }}. Show the browser controls`}
           onPress={props.onExpand}
+          className={fullTargets ? "h-full min-w-[44px] items-center justify-center" : undefined}
         >
           <Glass ink={ink} className="h-7 justify-center rounded-full px-3.5">
             <AppText numberOfLines={1} className="text-xs" style={{ color: inkColor }}>
@@ -288,13 +313,15 @@ const EXPANDED_ROW_HEIGHT = 56;
 const NAVIGATION_BAR_HEIGHT = 58;
 const NAVIGATION_BAR_CONTROLS_HEIGHT = 48;
 const PILL_ROW_HEIGHT = 40;
+const TOUCH_PILL_ROW_HEIGHT = 44;
 
 /**
  * Where the whole bar's controls go. Full screen: below the top safe area, or beside the status
- * where it covers only one end of that band. In the inspector pane: centered in the height of
- * the headers beside it. `height` is what a page under the bar insets its content by.
+ * where it covers only one end of that band. In an inspector column: centered in the height of
+ * the headers beside it. Under the strip: from the top. `height` is what a page under the bar
+ * insets its content by.
  */
-function useBrowserBarLayout(inPane: boolean) {
+function useBrowserBarLayout(placement: BrowserPlacement) {
   const band = deriveSharedTopBand(useNativeColumnLayoutMetrics());
   const safeTop = useSafeAreaInsets().top;
   // The pane draws no native bar of its own, so it lines up with the bars its neighbors draw.
@@ -302,7 +329,19 @@ function useBrowserBarLayout(inPane: boolean) {
   const barInset = useBarInset();
   const columnTops = [...(columns?.byColumn.values() ?? [])].map((metrics) => metrics.safeArea.top);
   const paneHeight = Math.max(barInset, ...columnTops);
-  if (inPane) {
+  if (placement === "underStrip") {
+    return {
+      rowTop: 0,
+      rowHeight: EXPANDED_ROW_HEIGHT,
+      left: 0,
+      right: 0,
+      narrow: false,
+      statusTop: 0,
+      pillRowHeight: TOUCH_PILL_ROW_HEIGHT,
+      height: EXPANDED_ROW_HEIGHT,
+    };
+  }
+  if (placement === "column") {
     return {
       rowTop: Math.max(0, paneHeight - NAVIGATION_BAR_HEIGHT),
       rowHeight: NAVIGATION_BAR_CONTROLS_HEIGHT,
@@ -310,6 +349,7 @@ function useBrowserBarLayout(inPane: boolean) {
       right: 0,
       narrow: false,
       statusTop: 0,
+      pillRowHeight: PILL_ROW_HEIGHT,
       height: paneHeight,
     };
   }
@@ -321,6 +361,7 @@ function useBrowserBarLayout(inPane: boolean) {
       right: band.right,
       narrow: true,
       statusTop: safeTop,
+      pillRowHeight: PILL_ROW_HEIGHT,
       height: band.height,
     };
   }
@@ -331,6 +372,7 @@ function useBrowserBarLayout(inPane: boolean) {
     right: 0,
     narrow: false,
     statusTop: safeTop,
+    pillRowHeight: PILL_ROW_HEIGHT,
     height: safeTop + EXPANDED_ROW_HEIGHT,
   };
 }
@@ -343,11 +385,18 @@ function RoundButton(props: {
   readonly icon: AppSymbolName;
   readonly label: string;
   readonly ink: Ink;
+  readonly fullTarget?: boolean;
   readonly onPress: () => void;
 }) {
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={props.label} onPress={props.onPress}>
-      <Glass ink={props.ink} className="size-10 items-center justify-center rounded-full">
+      <Glass
+        ink={props.ink}
+        className={cn(
+          "items-center justify-center rounded-full",
+          props.fullTarget ? "size-[44px]" : "size-10",
+        )}
+      >
         <SymbolView
           name={props.icon}
           size={17}

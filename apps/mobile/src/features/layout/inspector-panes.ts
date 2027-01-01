@@ -1,5 +1,16 @@
 import { useEffect, useState, type ReactNode } from "react";
 
+export type ThreadInspectorMode =
+  | "details"
+  | "route"
+  | "git"
+  | "files"
+  | "terminal"
+  | "browser"
+  | "changes"
+  | "agents"
+  | "preview";
+
 export interface InspectorPane {
   readonly key: string;
   readonly render: () => ReactNode;
@@ -10,7 +21,7 @@ export interface InspectorPane {
 /** What a route shows in the workspace's inspector: its panes and the one on screen. */
 export interface InspectorContent {
   readonly panes: ReadonlyArray<InspectorPane>;
-  readonly active: string;
+  readonly active: ThreadInspectorMode;
   /** A failed pane renders again when one of these changes. */
   readonly resetKeys?: ReadonlyArray<unknown>;
 }

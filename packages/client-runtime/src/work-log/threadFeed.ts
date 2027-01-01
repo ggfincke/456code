@@ -10,6 +10,7 @@ import type {
 } from "../state/threadRequests.ts";
 import { getProjectionArrayReplacementIndex } from "../state/orchestrationV2Projection.ts";
 import type { ThreadHistoryRow } from "../state/threadHistoryMerge.ts";
+import type { TurnChangesSource } from "../state/threadRepositories.ts";
 import { linkRequestTargetName } from "../linkRequest.ts";
 import {
   selectRetainedTurnFoldAssistantIds,
@@ -28,6 +29,7 @@ import {
   waitingOnSubagentsLabel,
 } from "../state/subagentRuntime.ts";
 import { extractToolActivityPresentation } from "./toolPresentation.ts";
+import { turnStats, type TurnStats } from "./turnStats.ts";
 import { getQuestionAnswerHistory, getQuestionTextPreview } from "./userInput.ts";
 import {
   turnItemDetailRevision,
@@ -258,6 +260,9 @@ export function feedEntryHistoryEndOrdinal(entry: ThreadFeedEntry): number | und
   return entry.historyEndOrdinal;
 }
 
+/** What a finished turn did. A null count isn't known, because some of the turn isn't loaded. */
+export type ThreadFeedTurnStats = Pick<TurnStats, "toolCount" | "failedCount" | "changes">;
+
 export interface ThreadFeedStreamingTextSource {
   readonly type: "assistant_message" | "reasoning";
   readonly itemId: TurnItemId;
@@ -316,6 +321,10 @@ type ThreadFeedEntryContent =
       readonly waitingFor?: WaitingFor;
       readonly agents?: { readonly active: number; readonly total: number };
       readonly agentsOnly?: boolean;
+      /** The first entry this fold holds. A live fold has none. */
+      readonly firstEntryId?: string;
+      /** For the whole turn, on the first of its folds. */
+      readonly stats?: ThreadFeedTurnStats;
       readonly id: string;
       readonly createdAt: string;
       readonly runId: RunId;
@@ -517,6 +526,75 @@ function isResumeCompactionAnswerGroup(entry: ThreadFeedActivityGroup): boolean 
     const answer = activity.workEntry.questionAnswer;
     return answer !== undefined && claudeResumeCompactionAge(answer) !== null;
   });
+}
+
+/**
+ * A bare `/compact` turn is the compaction itself, and an answered "compact before continuing?"
+ * question folds into the compaction it asked for, so that row stands in for either.
+ */
+function isReplacedByCompaction(
+  entry: ThreadFeedEntry,
+  compactedRuns: { readonly has: (runId: RunId) => boolean },
+): boolean {
+  if (entry.type === "message") {
+    return (
+      entry.message.runId !== null &&
+      compactedRuns.has(entry.message.runId) &&
+      isCompactionCommandMessage(entry.message)
+    );
+  }
+  return (
+    entry.type === "activity-group" &&
+    entry.runId !== null &&
+    compactedRuns.has(entry.runId) &&
+    isResumeCompactionAnswerGroup(entry)
+  );
+}
+
+/** The compaction shown in place of each prompt or answer that has no row, by its source IDs. */
+export function threadFeedCompactionStandIns(
+  feed: ReadonlyArray<ThreadFeedEntry>,
+): ReadonlyMap<string, ThreadFeedActivityGroup> {
+  const standIns = new Map<string, ThreadFeedActivityGroup>();
+  const compactionByRun = new Map<RunId, ThreadFeedActivityGroup>();
+  for (const entry of feed) {
+    if (
+      entry.type === "activity-group" &&
+      entry.runId !== null &&
+      isContextCompactionActivityGroup(entry)
+    ) {
+      compactionByRun.set(entry.runId, entry);
+    }
+  }
+  if (compactionByRun.size === 0) return standIns;
+  // Walking back leaves the next compaction below each entry, or the run's last when none follows.
+  for (let index = feed.length - 1; index >= 0; index -= 1) {
+    const entry = feed[index]!;
+    if (entry.type !== "message" && entry.type !== "activity-group") continue;
+    if (
+      entry.type === "activity-group" &&
+      entry.runId !== null &&
+      isContextCompactionActivityGroup(entry)
+    ) {
+      // Back-to-back compactions share the later one's row, unless the earlier one failed.
+      const sharesNextRow =
+        compactionByRun.get(entry.runId) === feed[index + 1] &&
+        entry.activities[0]?.projectedItem.item.status !== "failed";
+      if (!sharesNextRow) compactionByRun.set(entry.runId, entry);
+      continue;
+    }
+    if (!isReplacedByCompaction(entry, compactionByRun)) continue;
+    const runId = entry.type === "message" ? entry.message.runId : entry.runId;
+    const compaction = runId === null ? undefined : compactionByRun.get(runId);
+    if (!compaction) continue;
+    standIns.set(entry.id, compaction);
+    if (entry.type === "activity-group") {
+      for (const { projectedItem } of entry.activities) {
+        standIns.set(projectedItem.item.id, compaction);
+      }
+    }
+  }
+  return standIns;
 }
 
 export function isContextHandoffActivityGroup(entry: ThreadFeedActivityGroup): boolean {
@@ -1416,6 +1494,8 @@ function threadFeedActivityIsVisible(
 }
 
 interface ThreadFeedRunFold {
+  /** Set on the first fold of a turn, which a steer can split into several. */
+  readonly turnRunId?: RunId;
   readonly deferredWorkItemIds?: ReadonlyArray<string>;
   readonly runId: RunId;
   readonly createdAt: string;
@@ -1469,8 +1549,150 @@ export function threadFeedEntryMatchesSource(
   if (entry.type === "sent-message" || entry.type === "html-render")
     return entry.itemId === sourceId;
   if (entry.type !== "activity-group") return false;
-  const item = entry.activities?.[0]?.projectedItem.item;
-  return item?.type === "proposed_plan" && item.id === sourceId;
+  return (
+    entry.activities?.some(
+      (activity) => activity.id === sourceId || activity.projectedItem.item.id === sourceId,
+    ) === true
+  );
+}
+
+const WORK_GROUP_ID_PREFIX = "work-group:";
+const DEFERRED_WORK_FOLD_PREFIX = "deferred-work:";
+
+/** The first feed entry or activity a presented row stands for, or null for a row with no source. */
+export function threadFeedRowSourceId(row: ThreadFeedEntry): string | null {
+  switch (row.type) {
+    case "run-fold":
+      return row.firstEntryId ?? null;
+    case "thinking":
+    case "viewed-images":
+      return null;
+    case "work-toggle":
+      return row.groupId.slice(WORK_GROUP_ID_PREFIX.length);
+    case "activity-group":
+      return row.activities[0]?.id ?? null;
+    default:
+      return row.id;
+  }
+}
+
+export type ThreadFeedSourceStep =
+  | { readonly type: "show"; readonly index: number }
+  | { readonly type: "open-turn"; readonly runId: RunId }
+  | { readonly type: "open-group"; readonly groupId: string; readonly activityId: string }
+  /** A request still waiting for an answer, with its card above the composer and no row. */
+  | { readonly type: "docked" }
+  /** Loaded, but no row can show it, as when a setting hides tool calls. */
+  | { readonly type: "hidden" };
+
+type ThreadFeedSourceStepInput = {
+  readonly sourceId: string;
+  readonly feed: ReadonlyArray<ThreadFeedEntry>;
+  /** Rows a client adds of its own are skipped. */
+  readonly presented: ReadonlyArray<
+    ThreadFeedEntry | { readonly type: "pending-fold" | "since-you-left"; readonly id: string }
+  >;
+  readonly latestRun: ThreadFeedLatestRun | null;
+  readonly toolCallVisibility: ToolCallVisibility;
+};
+
+function isWaitingRequest(activity: ThreadFeedActivity): boolean {
+  const { type } = activity.projectedItem.item;
+  return (
+    (type === "approval_request" || type === "user_input_request") &&
+    activity.lifecycleStatus === "inProgress"
+  );
+}
+
+/** A waiting request only has a row among the work of the running turn, or of a failed one. */
+function waitingRequestHasNoRow(
+  activity: ThreadFeedActivity,
+  { feed, presented, latestRun }: ThreadFeedSourceStepInput,
+): boolean {
+  if (activity.runId !== unsettledRunId(latestRun)) {
+    return activity.runId === null || !failedFeedRunIds(feed, latestRun).has(activity.runId);
+  }
+  // Work without a run is only running while the feed shows a live row for it.
+  return (
+    activity.runId === null &&
+    !presented.some(
+      (row) =>
+        row.type === "thinking" || (row.type === "run-fold" && row.workingSince !== undefined),
+    )
+  );
+}
+
+/** The next step to bring a loaded message or activity into view: open what hides it, or show it. */
+export function threadFeedSourceStep(input: ThreadFeedSourceStepInput): ThreadFeedSourceStep {
+  const { sourceId, feed, presented, toolCallVisibility } = input;
+  const index = presented.findIndex((row) => threadFeedEntryMatchesSource(row, sourceId));
+  if (index !== -1) return { type: "show", index };
+  const compaction = threadFeedCompactionStandIns(feed).get(sourceId)?.activities[0];
+  if (compaction) {
+    const step = threadFeedSourceStep({ ...input, sourceId: compaction.id });
+    if (step.type !== "hidden") return step;
+    // With the work between them hidden, a later compaction can take over this one's row.
+    const row = presented.findLastIndex(
+      (entry) =>
+        entry.type === "activity-group" &&
+        entry.runId === compaction.runId &&
+        isContextCompactionActivityGroup(entry),
+    );
+    return row === -1 ? step : { type: "show", index: row };
+  }
+  const source = feed.find((entry) => threadFeedEntryMatchesSource(entry, sourceId));
+  if (!source) return { type: "hidden" };
+  const activities = source.type === "activity-group" ? source.activities : [];
+  const position = activities.findIndex(
+    ({ id, projectedItem }) => id === sourceId || projectedItem.item.id === sourceId,
+  );
+  const activity = activities[position];
+  const waiting = activity !== undefined && isWaitingRequest(activity);
+  const withoutRow: ThreadFeedSourceStep = { type: waiting ? "docked" : "hidden" };
+  if (waiting && waitingRequestHasNoRow(activity, input)) return withoutRow;
+  if (
+    activity &&
+    (toolCallVisibility === "zen"
+      ? !zenKeepsActivity(activity)
+      : workEntryHiddenByToolCallVisibility(activity.workEntry, toolCallVisibility))
+  ) {
+    return withoutRow;
+  }
+  const runId = messageFoldRunId(feed, sourceId, presented, input.latestRun);
+  const workAnchorId = activity?.projectedItem.workAnchorId;
+  const holdsEarlierWork = (foldRunId: string) => {
+    if (!foldRunId.startsWith(DEFERRED_WORK_FOLD_PREFIX)) return false;
+    const anchorId = foldRunId.slice(DEFERRED_WORK_FOLD_PREFIX.length);
+    if (anchorId === source.id) return true;
+    const anchor = feed.find((entry) => entry.id === anchorId);
+    return (
+      workAnchorId !== undefined &&
+      anchor?.type === "activity-group" &&
+      anchor.activities[0]?.projectedItem.workAnchorId === workAnchorId
+    );
+  };
+  for (const row of presented) {
+    if (row.type !== "run-fold" || row.expanded || row.agentsOnly) continue;
+    // A live fold without agents hides nothing and cannot open.
+    if (row.workingSince !== undefined && !row.agents) continue;
+    if (row.runId === runId || holdsEarlierWork(row.runId)) {
+      return { type: "open-turn", runId: row.runId };
+    }
+  }
+  if (!activity) return { type: "hidden" };
+  // A group's id names its first activity, so the nearest one at or above the target holds it.
+  const positions = new Map(activities.map(({ id }, at) => [id, at]));
+  let group: { readonly at: number; readonly id: string; readonly expanded: boolean } | undefined;
+  for (const row of presented) {
+    if (row.type !== "work-toggle") continue;
+    const at = positions.get(threadFeedRowSourceId(row) ?? "");
+    if (at !== undefined && at <= position && at >= (group?.at ?? 0)) {
+      group = { at, id: row.groupId, expanded: row.expanded };
+    }
+  }
+  return group && !group.expanded
+    ? { type: "open-group", groupId: group.id, activityId: activity.id }
+    : withoutRow;
 }
 
 /**
@@ -1900,6 +2122,7 @@ function deriveThreadFeedRunFolds(
         };
       }),
     ];
+    let turnRunId: RunId | undefined = runId;
     for (const segment of segments) {
       const firstHiddenEntry = segment.entries.find((entry) => hiddenEntryIds.has(entry.id));
       if (!firstHiddenEntry || !hidesNonCompactionWork(segment.entries)) continue;
@@ -1915,6 +2138,7 @@ function deriveThreadFeedRunFolds(
       );
       foldsByAnchorId.set(firstHiddenEntry.id, {
         ...(deferredWorkItemIds.length > 0 ? { deferredWorkItemIds } : {}),
+        ...(turnRunId === undefined ? {} : { turnRunId }),
         runId: segment.runId,
         createdAt: firstHiddenEntry.createdAt,
         historyEndOrdinal: lastHiddenEntry && feedEntryHistoryEndOrdinal(lastHiddenEntry),
@@ -1923,6 +2147,7 @@ function deriveThreadFeedRunFolds(
         ),
         label: segment.label,
       });
+      turnRunId = undefined;
     }
   }
   const covered = new Set(
@@ -1944,7 +2169,7 @@ function deriveThreadFeedRunFolds(
     const hiddenEntryIds = new Set([entry.id]);
     if (owner) earlierWork.set(owner, hiddenEntryIds);
     foldsByAnchorId.set(entry.id, {
-      runId: RunId.make(`deferred-work:${entry.id}`),
+      runId: RunId.make(`${DEFERRED_WORK_FOLD_PREFIX}${entry.id}`),
       createdAt: entry.createdAt,
       historyEndOrdinal: feedEntryHistoryEndOrdinal(entry),
       hiddenEntryIds,
@@ -1953,6 +2178,80 @@ function deriveThreadFeedRunFolds(
     });
   }
   return foldsByAnchorId;
+}
+
+const NO_ENTRY_IDS: ReadonlySet<string> = new Set();
+
+/** The entries with unloaded history right after and right before them. */
+interface GapNeighbors {
+  readonly above: ReadonlySet<ThreadFeedEntry>;
+  readonly below: ReadonlySet<ThreadFeedEntry>;
+}
+
+function gapNeighbors(
+  feed: ReadonlyArray<ThreadFeedEntry>,
+  start: number,
+  gapEntryIds: ReadonlySet<string>,
+): GapNeighbors | null {
+  if (gapEntryIds.size === 0) return null;
+  const above = new Set<ThreadFeedEntry>();
+  const below = new Set<ThreadFeedEntry>();
+  for (let index = start; index < feed.length; index += 1) {
+    const entry = feed[index]!;
+    if (!gapEntryIds.has(entry.id)) continue;
+    below.add(entry);
+    const previous = feed[index - 1];
+    if (previous) above.add(previous);
+  }
+  return { above, below };
+}
+
+/** A turn above a gap is whole once its answer loaded; without one, the gap can hold its work. */
+function groupTouchesGap(group: FeedRunGroup, { above, below }: GapNeighbors): boolean {
+  if (group.entries.some((entry) => below.has(entry))) return true;
+  if (!group.entries.some((entry) => above.has(entry))) return false;
+  const answer = group.entries.findLast(isTerminalFeedMessage);
+  const item = answer?.type === "message" ? answer.message.projectedItem?.item : undefined;
+  return !answer || (item?.type === "assistant_message" && item.phase === "commentary");
+}
+
+/** Counted from every loaded entry of the turn, whatever the tool settings hide. */
+function feedTurnStats(
+  runId: RunId,
+  group: FeedRunGroup | undefined,
+  display: ThreadFeedDisplay,
+  gaps: GapNeighbors | null,
+): ThreadFeedTurnStats | undefined {
+  if (!group) return undefined;
+  const { worktreePath, turnChanges } = display;
+  const changes = worktreePath
+    ? [runId, ...group.wakeSegments.map((segment) => segment.runId)].flatMap(
+        (changedRunId) => turnChanges?.get(changedRunId) ?? [],
+      )
+    : [];
+  const stats = turnStats({
+    entries: group.entries,
+    durationMs: null,
+    hasGap: gaps !== null && groupTouchesGap(group, gaps),
+    ...(worktreePath && changes.length > 0 ? { worktreePath, changes } : {}),
+  });
+  return stats.toolCount || stats.changes ? stats : undefined;
+}
+
+function turnStatsEqual(
+  left: ThreadFeedTurnStats | undefined,
+  right: ThreadFeedTurnStats | undefined,
+) {
+  return (
+    left === right ||
+    (left !== undefined &&
+      right !== undefined &&
+      left.toolCount === right.toolCount &&
+      left.failedCount === right.failedCount &&
+      left.changes?.count === right.changes?.count &&
+      left.changes?.additions === right.changes?.additions &&
+      left.changes?.deletions === right.changes?.deletions)
+  );
 }
 
 const supersededReasoningGroups = new WeakMap<ThreadFeedActivityGroup, ThreadFeedActivityGroup>();
@@ -2080,6 +2379,9 @@ function presentationRestart(
     previous.display.childThreadInputs !== display.childThreadInputs ||
     previous.display.waitingFor !== display.waitingFor ||
     previous.display.waitingApprovals !== display.waitingApprovals ||
+    previous.display.worktreePath !== display.worktreePath ||
+    previous.display.turnChanges !== display.turnChanges ||
+    !setsEqual(previous.display.gapEntryIds ?? NO_ENTRY_IDS, display.gapEntryIds ?? NO_ENTRY_IDS) ||
     !setsEqual(previous.expandedRunIds, expandedRunIds) ||
     !setsEqual(previous.expandedWorkGroupIds, expandedWorkGroupIds)
   ) {
@@ -2339,6 +2641,12 @@ export interface ThreadFeedDisplay {
   readonly waitingFor?: WaitingFor | null;
   /** The requests behind `waitingFor: "approval"`. Keep the array's identity between renders. */
   readonly waitingApprovals?: ReadonlyArray<ThreadPendingApproval>;
+  /** The thread's own worktree. Without one, a turn's changes can be another thread's. */
+  readonly worktreePath?: string | null;
+  /** Keep the map's identity between renders. */
+  readonly turnChanges?: ReadonlyMap<RunId, ReadonlyArray<TurnChangesSource>>;
+  /** Feed entries with unloaded history right above them. */
+  readonly gapEntryIds?: ReadonlySet<string>;
 }
 
 const NO_APPROVALS: ReadonlyArray<ThreadPendingApproval> = [];
@@ -2554,9 +2862,7 @@ export function deriveThreadFeedPresentation(
     }
   }
   const activeTailGroup = sourceFeed.at(-1);
-  // A bare `/compact` turn is the compaction itself: its compaction row stands in for the prompt
-  // and the live activity row. An answered "compact before continuing?" question folds into the
-  // compaction it asked for.
+  // A `/compact` turn's compaction row also stands in for the live activity row.
   const compactionCommandRunIds = new Set<RunId>();
   const compactionItemRunIds = new Set<RunId>();
   for (const entry of feed) {
@@ -2648,6 +2954,7 @@ export function deriveThreadFeedPresentation(
       agents: liveAgents.counts,
     };
   }
+  const gaps = gapNeighbors(feed, start, display.gapEntryIds ?? NO_ENTRY_IDS);
   let liveFoldPlaced = false;
   // Earlier turns can hold the run's own items (a subagent it continued), so wait for its prompt.
   let liveFoldReady =
@@ -2686,6 +2993,9 @@ export function deriveThreadFeedPresentation(
       const historyEndOrdinal = expanded
         ? feedEntryHistoryEndOrdinal(entry)
         : fold.historyEndOrdinal;
+      const stats =
+        fold.turnRunId &&
+        feedTurnStats(fold.turnRunId, groupsByRunId.get(fold.turnRunId), display, gaps);
       let row = runFoldRowsCache.get(entry);
       if (
         !row ||
@@ -2696,35 +3006,33 @@ export function deriveThreadFeedPresentation(
         row.agents?.active !== agents?.counts.active ||
         row.agents?.total !== agents?.counts.total ||
         row.expanded !== expanded ||
+        !turnStatsEqual(row.stats, stats) ||
         row.deferredWorkItemIds?.join("|") !== fold.deferredWorkItemIds?.join("|")
       ) {
         row = {
           type: "run-fold",
           id: `run-fold:${fold.runId}`,
+          firstEntryId: entry.id,
           ...(fold.deferredWorkItemIds ? { deferredWorkItemIds: fold.deferredWorkItemIds } : {}),
           createdAt: fold.createdAt,
           historyEndOrdinal,
           runId: fold.runId,
           label: fold.label,
           ...(agents && { agents: agents.counts }),
+          ...(stats && {
+            stats: {
+              toolCount: stats.toolCount,
+              failedCount: stats.failedCount,
+              changes: stats.changes,
+            },
+          }),
           expanded,
         };
         runFoldRowsCache.set(entry, row);
       }
       result.push(row);
     }
-    if (
-      (entry.type === "message" &&
-        entry.message.runId !== null &&
-        compactionItemRunIds.has(entry.message.runId) &&
-        isCompactionCommandMessage(entry.message)) ||
-      (entry.type === "activity-group" &&
-        entry.runId !== null &&
-        compactionItemRunIds.has(entry.runId) &&
-        isResumeCompactionAnswerGroup(entry))
-    ) {
-      continue;
-    }
+    if (isReplacedByCompaction(entry, compactionItemRunIds)) continue;
     const agentRun = agentRunByEntry.get(entry.id);
     if (agentRun !== undefined && entry.type === "activity-group") {
       const agents = agentsByRun.get(agentRun)!;
@@ -3176,7 +3484,7 @@ function appendActivityGroupRows(
   let groupableRun: ThreadFeedActivity[] = [];
   const flushGroupableRun = (isTrailingRun: boolean) => {
     if (groupableRun.length === 0) return;
-    const groupId = `work-group:${groupAnchorIdByActivityId.get(groupableRun[0]!.id) ?? groupableRun[0]!.id}`;
+    const groupId = `${WORK_GROUP_ID_PREFIX}${groupAnchorIdByActivityId.get(groupableRun[0]!.id) ?? groupableRun[0]!.id}`;
     appendToolGroupRows(
       result,
       entry,

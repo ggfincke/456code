@@ -43,6 +43,8 @@ export function SettingsLabsRouteScreen() {
   // Preference load errors resolve to empty preferences, so this only waits out the first read.
   if (!AsyncResult.isSuccess(preferences))
     return <SettingsScreen title={gt`Labs`}>{null}</SettingsScreen>;
+  // Projects has its own folders, so the Boring sidebar only changes Activity.
+  const activityView = preferences.value.sidebarProjectsView === false;
 
   return (
     <SettingsScreen title={gt`Labs`}>
@@ -65,14 +67,16 @@ export function SettingsLabsRouteScreen() {
         )}
         <View className="gap-3">
           <SettingsSection title={gt`Sidebar`}>
-            <SettingsSwitchRow
-              icon="folder"
-              label={gt`Boring sidebar (group by project)`}
-              value={boringSidebarEnabled}
-              onValueChange={(value) => {
-                void savePreferences({ boringSidebarEnabled: value });
-              }}
-            />
+            {activityView ? (
+              <SettingsSwitchRow
+                icon="folder"
+                label={gt`Boring sidebar (group by project)`}
+                value={boringSidebarEnabled}
+                onValueChange={(value) => {
+                  void savePreferences({ boringSidebarEnabled: value });
+                }}
+              />
+            ) : null}
             <SettingsSwitchRow
               icon="paintbrush"
               label={gt`Group color background`}
@@ -80,9 +84,11 @@ export function SettingsLabsRouteScreen() {
               onValueChange={(value) => void savePreferences({ sidebarThreadGroupTint: value })}
             />
           </SettingsSection>
-          <Text className="px-2 text-sm text-foreground-muted">
-            {gt`Group sidebar threads into project folders. Pinned threads stay on top, and Snoozed and Archived stay below the folders.`}
-          </Text>
+          {activityView ? (
+            <Text className="px-2 text-sm text-foreground-muted">
+              {gt`Group sidebar threads into project folders. Pinned threads stay on top, and Snoozed and Archived stay below the folders.`}
+            </Text>
+          ) : null}
         </View>
         <MachineBetaSection
           title={gt`Thread groups`}

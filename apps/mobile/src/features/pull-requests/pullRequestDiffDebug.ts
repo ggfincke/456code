@@ -6,13 +6,20 @@ import {
   type NativeReviewDiffViewProps,
 } from "../diffs/nativeReviewDiffSurface";
 
+/** How many rows stay in view above a linked line. */
+export const PULL_REQUEST_DIFF_LEAD_ROWS = 3;
+
 export function pullRequestDiffInitialPosition(
   targetFileId: string | undefined,
   focusIndex: number,
+  /** Links followed so far. Native ignores a row it already opened at, so odd and even turns
+   * open at odd and even rows. */
+  linkTurn = 0,
 ): Pick<NativeReviewDiffViewProps, "initialRowIndex" | "initialFileId"> {
+  const row = Math.max(0, focusIndex - PULL_REQUEST_DIFF_LEAD_ROWS);
   // Explicit empty values also clear a previous destination on a reused native view.
   return {
-    initialRowIndex: focusIndex >= 0 ? Math.max(0, focusIndex - 3) : -1,
+    initialRowIndex: focusIndex >= 0 ? Math.max(0, row - ((row + linkTurn) % 2)) : -1,
     initialFileId: focusIndex >= 0 ? "" : (targetFileId ?? ""),
   };
 }

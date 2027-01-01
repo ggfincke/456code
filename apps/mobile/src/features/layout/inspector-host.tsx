@@ -1,13 +1,16 @@
 import { useGT } from "gt-react-native";
 import { useSyncExternalStore, type ReactNode } from "react";
 import { Split, Stack } from "react-native-screens";
+import { SafeAreaView } from "react-native-safe-area-context";
 
 import { RenderErrorBoundary, RenderFailureView } from "../../components/RenderErrorBoundary";
+import { Button } from "../../components/ui/Button";
 import { PaneContext } from "../../components/ui/Pane";
 import { GLASS_HEADER_OPTIONS } from "../../native/glass-header-options";
 import { NativeColumnContent } from "../../native/NativeColumnContent.ios";
 import { V5StackHeader } from "../../native/V5StackHeader.ios";
 import { WorkspaceSlotOptionsContext } from "../../native/v5-workspace-context";
+import { DuoColumnFrame } from "./DuoColumnFrame";
 import {
   InspectorCloseContext,
   useInspectorBarSlot,
@@ -38,6 +41,8 @@ function PaneScreenContent(props: {
   readonly pane: InspectorPane;
   readonly resetKeys: ReadonlyArray<unknown> | undefined;
   readonly onClose: () => void;
+  readonly column?: boolean;
+  readonly onBackToThreads?: (() => void) | undefined;
 }) {
   const gt = useGT();
   const { store, slot } = useInspectorBarSlot();
@@ -57,7 +62,26 @@ function PaneScreenContent(props: {
     <InspectorCloseContext value={props.onClose}>
       <PaneContext value="inspector">
         <PaneHeader store={store} />
-        <NativeColumnContent>{content}</NativeColumnContent>
+        <NativeColumnContent>
+          {props.column ? (
+            <DuoColumnFrame>
+              {content}
+              {props.onBackToThreads ? (
+                <SafeAreaView edges={["bottom"]}>
+                  <Button
+                    label={gt`Back to threads`}
+                    tone="text"
+                    icon="sidebar.left"
+                    fullWidth
+                    onPress={props.onBackToThreads}
+                  />
+                </SafeAreaView>
+              ) : null}
+            </DuoColumnFrame>
+          ) : (
+            content
+          )}
+        </NativeColumnContent>
       </PaneContext>
     </InspectorCloseContext>
   );
@@ -71,6 +95,7 @@ function PaneScreenContent(props: {
 export function InspectorColumnScreens(props: {
   readonly content: InspectorContent | undefined;
   readonly onClose: () => void;
+  readonly onBackToThreads?: (() => void) | undefined;
   /** Drawn over the active pane. */
   readonly overlay?: ReactNode;
 }) {
@@ -87,6 +112,8 @@ export function InspectorColumnScreens(props: {
               activityMode={active ? "attached" : "detached"}
             >
               <PaneScreenContent
+                column
+                onBackToThreads={props.onBackToThreads}
                 pane={pane}
                 resetKeys={props.content?.resetKeys}
                 onClose={props.onClose}

@@ -1,9 +1,12 @@
 import {
   buildBoringProjectFolderScopes,
   resolveProjectFolderNewThreadProject,
+  sortHomeProjectScopes,
   toProjectFolderGroups,
   type HomeProjectScope,
+  type HomeProjectSortOrder,
 } from "@456code/client-runtime/state/home-project-scopes";
+import { pickableProjectGroups } from "@456code/client-runtime/state/project-grouping";
 import type {
   EnvironmentProject,
   EnvironmentThreadShell,
@@ -12,6 +15,7 @@ import {
   resolveOlderSettledScopes,
   type ThreadListProjectFolders,
 } from "@456code/client-runtime/state/thread-list";
+import type { ThreadNeedsYouTier } from "@456code/client-runtime/state/thread-status";
 import type { EnvironmentId } from "@456code/contracts/baseSchemas";
 import type { SnoozePresetSetting } from "@456code/contracts/settings";
 
@@ -27,7 +31,6 @@ import {
   getThreadListOrderedSection,
   resolveThreadListSnoozePresetsByEnvironment,
   threadListInboxReturns,
-  type ThreadListNeedsYouTier,
   threadListLayoutTime,
   type ThreadListItem,
 } from "./threadList";
@@ -167,6 +170,8 @@ export function useThreadList(input: {
   readonly workingShelfEnabled: boolean;
   readonly workingShelfExpanded: boolean;
   readonly projectFolders?: ThreadListProjectFolders | null;
+  // fincke: the projects view lists Needs you & Working above its folders
+  readonly liftAboveFolders?: boolean;
   readonly snoozedShelfExpanded: boolean;
   readonly settledShelfExpanded: boolean;
   readonly selectedThreadKey: string | null;
@@ -176,10 +181,12 @@ export function useThreadList(input: {
   // Rows hold resolved text, so two builds of an unchanged row compare equal; a language switch rebuilds them.
   const messages = useMessages();
   const { threads, workingShelfEnabled, projectFolders = null } = input;
+  const liftAboveFolders = input.liftAboveFolders === true;
+  const listsWorking = workingShelfEnabled && (projectFolders === null || liftAboveFolders);
   // Opening a thread marks it read; it keeps the Needs you tier it opened with until deselected.
   const [needsYouHold, setNeedsYouHold] = useState<{
     readonly threadKey: string | null;
-    readonly tier: ThreadListNeedsYouTier | null;
+    readonly tier: ThreadNeedsYouTier | null;
   } | null>(null);
   const layoutTime = useMemo(
     () => threadListLayoutTime({ threads, now: input.now, searchQuery: input.searchQuery }),
@@ -191,9 +198,8 @@ export function useThreadList(input: {
     threadListInboxReturns.getSnapshot,
   );
   const inbox = useMemo(
-    () =>
-      observeInbox(workingShelfEnabled && projectFolders === null ? threads : null, inboxVersion),
-    [threads, workingShelfEnabled, projectFolders, inboxVersion],
+    () => observeInbox(listsWorking ? threads : null, inboxVersion),
+    [threads, listsWorking, inboxVersion],
   );
   // Section order does not depend on reorder permissions, so host readiness updates skip re-sorting.
   // fincke: active threads sort by last activity, so only pinned threads keep a manual order.
@@ -270,6 +276,7 @@ export function useThreadList(input: {
       workingShelfEnabled,
       workingShelfExpanded: input.workingShelfExpanded,
       projectFolders,
+      liftAboveFolders,
       inboxReturnAt: inbox.returnedAt,
       isWorking: inbox.isWorking,
       snoozedShelfExpanded: input.snoozedShelfExpanded,
@@ -306,6 +313,7 @@ export function useThreadList(input: {
       workingShelfEnabled,
       input.workingShelfExpanded,
       projectFolders,
+      liftAboveFolders,
       inbox.returnedAt,
       inbox.isWorking,
       input.snoozedShelfExpanded,
@@ -404,12 +412,9 @@ export function useThreadList(input: {
       messages,
     ],
   );
-  // fincke: layoutInput & pendingTasks feed the sidebar's projects view (project-sidebar.ts)
   return {
     layout,
-    layoutInput,
     items,
-    pendingTasks,
     contentOnlyThreadKeys,
     olderSettledShelf,
     olderSettledFailed,
@@ -418,8 +423,18 @@ export function useThreadList(input: {
 
 const EMPTY_PROJECT_SCOPES: ReadonlyMap<string, HomeProjectScope> = new Map();
 
+export interface ProjectsViewFolders {
+  /** Projects start closed, so the view keeps the ones that are open. */
+  readonly openKeys: ReadonlySet<string>;
+  readonly showAllKeys: ReadonlySet<string>;
+  readonly projectSortOrder: HomeProjectSortOrder;
+  readonly pendingTasks: ReadonlyArray<PendingNewTask>;
+}
+
 export function useThreadListProjectFolders(input: {
+  /** The Boring sidebar's folders; the projects view brings its own. */
   readonly enabled: boolean;
+  readonly projectsView: ProjectsViewFolders | null;
   readonly projectScopes: ReadonlyArray<HomeProjectScope>;
   readonly threads: ReadonlyArray<EnvironmentThreadShell>;
   readonly filterScope: HomeProjectScope | null;
@@ -427,13 +442,42 @@ export function useThreadListProjectFolders(input: {
   readonly selectedThreadKey: string | null;
 }) {
   const { enabled, projectScopes, threads, filterScope, collapsedKeys, selectedThreadKey } = input;
+  const listsProjects = input.projectsView !== null;
+  const openKeys = input.projectsView?.openKeys;
+  const projectsShowAllKeys = input.projectsView?.showAllKeys;
+  const projectSortOrder = input.projectsView?.projectSortOrder;
+  const pendingTasks = input.projectsView?.pendingTasks;
   const [showAllKeys, setShowAllKeys] = useState<ReadonlySet<string>>(() => new Set());
   const scopeByKey = useMemo(() => {
-    if (!enabled) return EMPTY_PROJECT_SCOPES;
+    if (!enabled && !listsProjects) return EMPTY_PROJECT_SCOPES;
     const scopes = filterScope !== null ? [filterScope] : projectScopes;
     return new Map(scopes.map((scope) => [scope.key, scope] as const));
-  }, [enabled, projectScopes, filterScope]);
+  }, [enabled, listsProjects, projectScopes, filterScope]);
   const projectFolders = useMemo((): ThreadListProjectFolders | null => {
+    if (openKeys && projectsShowAllKeys && projectSortOrder && pendingTasks) {
+      const sorted = sortHomeProjectScopes({
+        scopes: filterScope !== null ? [filterScope] : projectScopes,
+        threads,
+        pendingTasks,
+        projectSortOrder,
+      });
+      // an archived project shows only while it still holds threads
+      const scopes = [
+        ...pickableProjectGroups(sorted),
+        ...sorted.filter((scope) => scope.archived),
+      ];
+      return {
+        groups: scopes.map((scope) => ({
+          key: scope.key,
+          memberProjectRefs: scope.projectRefs,
+          keepEmpty: !scope.archived,
+        })),
+        collapsedKeys: new Set(
+          scopes.flatMap((scope) => (openKeys.has(scope.key) ? [] : [scope.key])),
+        ),
+        showAllKeys: projectsShowAllKeys,
+      };
+    }
     if (!enabled) return null;
     const scopes = buildBoringProjectFolderScopes({ projectScopes, threads, filterScope });
     return {
@@ -441,7 +485,18 @@ export function useThreadListProjectFolders(input: {
       collapsedKeys,
       showAllKeys,
     };
-  }, [enabled, projectScopes, threads, filterScope, collapsedKeys, showAllKeys]);
+  }, [
+    enabled,
+    openKeys,
+    projectsShowAllKeys,
+    projectSortOrder,
+    pendingTasks,
+    projectScopes,
+    threads,
+    filterScope,
+    collapsedKeys,
+    showAllKeys,
+  ]);
   const selectedThread =
     selectedThreadKey === null
       ? undefined
