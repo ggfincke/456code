@@ -17,11 +17,15 @@ export function DeviceHostUpdates({
   const retry = useAtomCommand(deviceEnvironment.list);
   const [pending, setPending] = useState<string | null>(null);
   if (state.hostStatus === "disabled") return null;
+  const visibleHosts = state.hosts.flatMap((host) => {
+    const status = state.hostStatuses[host.id];
+    if (!status || !["installing", "starting", "failed"].includes(status.status)) return [];
+    return [{ host, status }];
+  });
+  if (visibleHosts.length === 0) return null;
   return (
     <div className="space-y-2">
-      {state.hosts.map((host) => {
-        const status = state.hostStatuses[host.id];
-        if (!status || !["installing", "starting", "failed"].includes(status.status)) return null;
+      {visibleHosts.map(({ host, status }) => {
         const failed = status.status === "failed";
         return (
           <div

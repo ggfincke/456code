@@ -534,6 +534,11 @@ const migrationEntries = [
   [188, "FewerEventIndexWrites", () => import("./Migrations/188_FewerEventIndexWrites.ts")],
   [189, "WorkJobs", () => import("./Migrations/189_WorkJobs.ts")],
   [190, "ScheduledTaskResult", () => import("./Migrations/190_ScheduledTaskResult.ts")],
+  [
+    191,
+    "BranchPullRequestThreadIndex",
+    () => import("./Migrations/191_BranchPullRequestThreadIndex.ts"),
+  ],
 ] as const;
 
 export const migrationManifest = migrationEntries.map(([id, name]) => [id, name] as const);

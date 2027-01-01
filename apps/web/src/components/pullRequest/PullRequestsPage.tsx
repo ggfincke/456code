@@ -12,6 +12,7 @@ import { SidebarPageSlot } from "~/fincke/SidebarPageSlot";
 import { SidebarSection, SidebarSectionCount } from "~/fincke/SidebarSection";
 import { WORKBENCH_PANEL_CLASS } from "~/fincke/workbenchFrame";
 import { useLocalStorage } from "~/hooks/useLocalStorage";
+import { isEditableFocused } from "~/lib/editableFocus";
 import { attachSidebarTree } from "~/lib/sidebarTree";
 import { workspaceAreaProps } from "~/lib/workspaceFocus";
 import { heldPullRequestListEntriesAtom } from "@456code/client-runtime/state/pull-requests";
@@ -269,8 +270,14 @@ export function PullRequestsPage() {
   const [sidebarList, setSidebarList] = useState<HTMLDivElement | null>(null);
   const inSidebar = sidebarList !== null;
   const [folded, setFolded] = useLocalStorage("t3.pullRequests.folded", [], foldedGroupsSchema);
+  const [detailsHidden, setDetailsHidden] = useLocalStorage(
+    "t3.detailPanel.detailsHidden",
+    false,
+    Schema.Boolean,
+  );
+  const [detailsColumnAvailable, setDetailsColumnAvailable] = useState(false);
   const statsPolicy: PullRequestStatsPolicy =
-    sort === "ready" || sort === "largest" || sort === "smallest" ? "eager" : "visible";
+    sort === "largest" || sort === "smallest" ? "eager" : "visible";
   const navigate = useNavigate({ from: "/pull-requests" });
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const primaryEnvironmentId = usePrimaryEnvironmentId();
@@ -367,9 +374,12 @@ export function PullRequestsPage() {
           projectId: renderedPullRequestSurface.projectId as ProjectId,
         },
   );
-  const updateSearch = (patch: {
-    [Key in keyof PullRequestsSearch]?: PullRequestsSearch[Key] | undefined;
-  }) =>
+  const updateSearch = (
+    patch: {
+      [Key in keyof PullRequestsSearch]?: PullRequestsSearch[Key] | undefined;
+    },
+    options?: { readonly replace?: boolean },
+  ) =>
     void navigate({
       search: (previous: PullRequestsSearch): PullRequestsSearch => {
         const next = { ...previous, ...patch };
@@ -395,7 +405,7 @@ export function PullRequestsPage() {
           ...(next.labels && next.labels.length > 0 ? { labels: next.labels } : {}),
         };
       },
-      replace: true,
+      replace: options?.replace ?? true,
     });
 
   const clearedSelection = {
@@ -1401,7 +1411,7 @@ export function PullRequestsPage() {
     if (rightPanelRef === null) return;
     if (panelOpen) {
       useRightPanelStore.getState().close(rightPanelRef);
-      updateSearch(clearedSelection);
+      updateSearch(clearedSelection, { replace: false });
       return;
     }
     const latest = useMiddleTabsStore
@@ -1411,13 +1421,16 @@ export function PullRequestsPage() {
     if (latest?.kind !== "pull-request") return;
     // open at once, or the closed panel would drop a request to maximize it
     useRightPanelStore.getState().show(rightPanelRef);
-    updateSearch({
-      repository: latest.repository,
-      number: latest.number,
-      selectedProjectId: latest.projectId,
-      selectedEnvironmentId: latest.environmentId,
-      selectedHost: latest.host,
-    });
+    updateSearch(
+      {
+        repository: latest.repository,
+        number: latest.number,
+        selectedProjectId: latest.projectId,
+        selectedEnvironmentId: latest.environmentId,
+        selectedHost: latest.host,
+      },
+      { replace: false },
+    );
   };
 
   const backToList = () =>
@@ -1439,13 +1452,16 @@ export function PullRequestsPage() {
   const selectEntry = (entry: PullRequestRowTarget) => {
     if (rightPanelRef === null) return;
     useRightPanelStore.getState().openPullRequest(rightPanelRef, entry);
-    updateSearch({
-      repository: entry.repository,
-      number: entry.number,
-      selectedProjectId: entry.projectId,
-      selectedEnvironmentId: entry.environmentId,
-      selectedHost: entry.host,
-    });
+    updateSearch(
+      {
+        repository: entry.repository,
+        number: entry.number,
+        selectedProjectId: entry.projectId,
+        selectedEnvironmentId: entry.environmentId,
+        selectedHost: entry.host,
+      },
+      { replace: false },
+    );
   };
 
   // A pasted pull request URL opens it, as a click on that link would, instead of searching its text.
@@ -1473,14 +1489,17 @@ export function PullRequestsPage() {
       ...(parsePullRequestAnchor(reference) === null ? {} : { revealUrl: reference }),
     });
     writePullRequestListPreferences(pullRequestListPreferences({ ...search, q: undefined }));
-    updateSearch({
-      q: undefined,
-      repository: selection.repository,
-      number: selection.number,
-      selectedProjectId: selection.projectId,
-      selectedEnvironmentId: selection.environmentId,
-      selectedHost: selection.host,
-    });
+    updateSearch(
+      {
+        q: undefined,
+        repository: selection.repository,
+        number: selection.number,
+        selectedProjectId: selection.projectId,
+        selectedEnvironmentId: selection.environmentId,
+        selectedHost: selection.host,
+      },
+      { replace: false },
+    );
     return true;
   };
 
@@ -1494,6 +1513,7 @@ export function PullRequestsPage() {
       onSubmit={(query) => openPullRequestReference(query) || submitQuery(query)}
     />
   );
+  const detailsToggleMode = inSidebar && panelOpen;
   const panelToggleControls = (
     <PanelLayoutControls
       showTerminalControl={false}
@@ -1505,12 +1525,14 @@ export function PullRequestsPage() {
       threadPanelPresentation="inline"
       threadPanelShortcutLabel={null}
       onToggleThreadPanel={() => undefined}
-      rightPanelAvailable={rightPanelAvailable}
-      rightPanelOpen={panelOpen}
+      rightPanelAvailable={detailsToggleMode ? detailsColumnAvailable : rightPanelAvailable}
+      rightPanelOpen={detailsToggleMode ? !detailsHidden : panelOpen}
       rightPanelShortcutLabel={shortcutLabelForCommand(keybindings, "rightPanel.toggle")}
       rightPanelUnavailableLabel={gt`Select a pull request first`}
       onToggleTerminal={() => undefined}
-      onToggleRightPanel={toggleRightPanel}
+      onToggleRightPanel={
+        detailsToggleMode ? () => setDetailsHidden((hidden) => !hidden) : toggleRightPanel
+      }
     />
   );
   const openPanelControls = (
@@ -1608,6 +1630,7 @@ export function PullRequestsPage() {
             menuFiltered ||
             search.state !== "open" ||
             search.involvement !== "all" ||
+            scopedEnvironmentId !== undefined ||
             scopedProjectId !== undefined ||
             search.host !== undefined
           }
@@ -1616,6 +1639,15 @@ export function PullRequestsPage() {
           canLoadMore={answered?.truncated === true && (canContinue || pageSize < MAX_PAGE_SIZE)}
           loadingMore={loadingMore}
           onClearQuery={() => updateListScope({ q: undefined })}
+          onClearFilters={() =>
+            updateListScope(
+              pullRequestSavedViewPatch({
+                involvement: "all",
+                state: "open",
+                sort,
+              }),
+            )
+          }
           onLoadMore={loadMore}
         />
       ) : (
@@ -1861,6 +1893,13 @@ export function PullRequestsPage() {
     if (!event.repeat) void copyActiveReference(target, { notifySuccess: true });
   });
   const toggleRightPanelFromShortcut = useEffectEvent((event: KeyboardEvent) => {
+    if (inSidebar && panelOpen) {
+      if (!detailsColumnAvailable) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (!event.repeat) setDetailsHidden((hidden) => !hidden);
+      return;
+    }
     if (!rightPanelAvailable) return;
     event.preventDefault();
     event.stopPropagation();
@@ -1872,10 +1911,28 @@ export function PullRequestsPage() {
     event.stopPropagation();
     if (!event.repeat) toggleRightPanelMaximized();
   });
+  const closePanelFromEscape = useEffectEvent((event: KeyboardEvent) => {
+    if (!panelOpen || isEditableFocused(event.target)) return;
+    if (document.querySelector(TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR) !== null) return;
+    event.preventDefault();
+    toggleRightPanel();
+  });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- document keydown listener for the right panel and copy-reference shortcuts
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || isCommandPaletteOpen()) return;
+      if (
+        event.key === "Escape" &&
+        !event.metaKey &&
+        !event.ctrlKey &&
+        !event.altKey &&
+        !event.shiftKey &&
+        !event.isComposing &&
+        !event.repeat
+      ) {
+        closePanelFromEscape(event);
+        return;
+      }
       const command = resolveShortcutCommand(event, keybindings, {
         context: getShortcutContext(),
       });
@@ -1899,9 +1956,13 @@ export function PullRequestsPage() {
       ? null
       : (listedPullRequestsBySurface.get(pullRequestListEntryId(renderedPullRequestSurface)) ??
         null);
-  const backButton = coversList ? (
-    <PanelBackButton label={gt`Back to pull requests`} onBack={backToList} />
-  ) : null;
+  const backButton =
+    coversList || inSidebar ? (
+      <PanelBackButton
+        label={gt`Back to pull requests`}
+        onBack={inSidebar ? toggleRightPanel : backToList}
+      />
+    ) : null;
   // room for the buttons floating over the panel's corner, which a desktop drag region would cover
   const controlsSpacer = (
     <span
@@ -1977,7 +2038,7 @@ export function PullRequestsPage() {
                 className={inSidebar ? "pr-3" : coversList ? undefined : "pl-0!"}
               >
                 {backButton}
-                {inSidebar ? panelToggleControls : controlsSpacer}
+                {inSidebar ? (detailsColumnAvailable ? panelToggleControls : null) : controlsSpacer}
               </MiddleTabsHeader>
             )}
             <div
@@ -1987,6 +2048,8 @@ export function PullRequestsPage() {
             >
               <PullRequestDetailPanel
                 layout={inSidebar ? "page" : "panel"}
+                detailsHidden={inSidebar ? detailsHidden : false}
+                onDetailsColumnChange={setDetailsColumnAvailable}
                 getShortcutContext={getShortcutContext}
                 shortcutsEnabled={activePullRequestSurface?.id === renderedPullRequestSurface.id}
                 key={renderedPullRequestSurface.id}
@@ -2012,13 +2075,16 @@ export function PullRequestsPage() {
                     ...(reference.host ? { host: reference.host } : {}),
                     environmentId: panelEnvironmentId,
                   });
-                  updateSearch({
-                    repository: reference.repository,
-                    number: reference.number,
-                    selectedHost: reference.host,
-                    selectedProjectId: reference.projectId,
-                    selectedEnvironmentId: panelEnvironmentId,
-                  });
+                  updateSearch(
+                    {
+                      repository: reference.repository,
+                      number: reference.number,
+                      selectedHost: reference.host,
+                      selectedProjectId: reference.projectId,
+                      selectedEnvironmentId: panelEnvironmentId,
+                    },
+                    { replace: false },
+                  );
                 }}
                 reference={pullRequestPanelReference({
                   ...renderedPullRequestSurface,

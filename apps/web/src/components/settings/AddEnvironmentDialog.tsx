@@ -1,6 +1,6 @@
 import { thrownErrorMessage } from "@456code/client-runtime/errors";
 import { PlusIcon } from "lucide-react";
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { T, useGT, useMessages } from "gt-react";
 import {
   isAtomCommandInterrupted,
@@ -10,7 +10,9 @@ import {
 import { Input } from "../ui/input";
 import {
   Dialog,
+  DialogClose,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogPanel,
   DialogPopup,
@@ -44,6 +46,7 @@ export function AddEnvironmentDialog({
 }) {
   const m = useMessages();
   const gt = useGT();
+  const formId = useId();
   const connectPairing = useAtomCommand(connectPairingAtom, { reportFailure: false });
   const [savedBackendHost, setSavedBackendHost] = useState(prefill?.host ?? "");
   const [savedBackendPairingCode, setSavedBackendPairingCode] = useState("");
@@ -179,19 +182,17 @@ export function AddEnvironmentDialog({
     </div>
   );
   const renderRemoteModeBody = () => (
-    <div className="space-y-4">
+    <form
+      id={formId}
+      className="space-y-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!isAddingSavedBackend) void handleAddSavedBackend();
+      }}
+    >
       {renderRemoteFields()}
       {error ? <p className="text-xs text-destructive">{error}</p> : null}
-      <Button
-        variant="outline"
-        className="w-full"
-        disabled={isAddingSavedBackend}
-        onClick={() => void handleAddSavedBackend()}
-      >
-        <PlusIcon className="size-3.5" />
-        {isAddingSavedBackend ? gt`Adding…` : routeTarget ? gt`Add route` : gt`Add environment`}
-      </Button>
-    </div>
+    </form>
   );
 
   return (
@@ -200,7 +201,7 @@ export function AddEnvironmentDialog({
         render={
           <DialogTrigger
             render={
-              <Button size="xs" variant="ghost-muted" aria-label={gt`Add environment`}>
+              <Button size="xs" variant="outline" aria-label={gt`Add environment`}>
                 <PlusIcon className="size-3" />
                 <span>
                   <T>Add environment</T>
@@ -233,6 +234,17 @@ export function AddEnvironmentDialog({
           </DialogDescription>
         </DialogHeader>
         <DialogPanel>{renderRemoteModeBody()}</DialogPanel>
+        <DialogFooter variant="bare">
+          <DialogClose
+            disabled={isAddingSavedBackend}
+            render={<Button variant="outline" type="button" />}
+          >
+            <T>Cancel</T>
+          </DialogClose>
+          <Button form={formId} type="submit" disabled={isAddingSavedBackend}>
+            {isAddingSavedBackend ? gt`Adding…` : routeTarget ? gt`Add route` : gt`Add environment`}
+          </Button>
+        </DialogFooter>
       </DialogPopup>
     </Dialog>
   );

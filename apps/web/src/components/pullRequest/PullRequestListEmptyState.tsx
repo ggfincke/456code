@@ -62,6 +62,7 @@ export function PullRequestListEmptyState({
   loadingMore,
   refreshing,
   onClearQuery,
+  onClearFilters,
   onLoadMore,
   onRefresh,
 }: {
@@ -76,6 +77,7 @@ export function PullRequestListEmptyState({
   loadingMore: boolean;
   refreshing: boolean;
   onClearQuery: () => void;
+  onClearFilters?: () => void;
   onLoadMore: () => void;
   onRefresh: () => void;
 }) {
@@ -191,12 +193,17 @@ export function PullRequestListEmptyState({
           {incomplete
             ? gt`Some repositories didn't load, so theirs are missing here.`
             : filtered
-              ? gt`Widen the state, involvement or project filter to see more.`
+              ? gt`Widen or clear the active filters to see more.`
               : gt`Pull requests from every project in this workspace appear here.`}
         </EmptyDescription>
       </EmptyHeader>
       <div className="flex flex-wrap justify-center gap-2">
         {loadMoreButton}
+        {filtered && onClearFilters ? (
+          <Button size="sm" variant="outline" onClick={onClearFilters}>
+            <T>Clear filters</T>
+          </Button>
+        ) : null}
         <Button size="sm" variant="outline" disabled={refreshing} onClick={onRefresh}>
           <RefreshIcon size="sm" refreshing={refreshing} />
           {refreshing ? gt`Checking...` : gt`Check again`}

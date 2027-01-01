@@ -64,22 +64,26 @@ export function ProjectActionsSettings() {
   );
   const canWriteSettings = useScopedSettingsWriteAllowed();
   const [request, setRequest] = useState<ProjectScriptEditorRequest | null>(null);
-  const { saving, persist, submit } = useProjectScriptSettings(
-    targets.flatMap((candidate) => {
-      const environment = environments.find(
-        (entry) => entry.environmentId === candidate.environmentId,
-      );
-      if (!environment?.serverConfig) return [];
-      const member = scopedSettingsTargetMember(scope, candidate);
-      return [
-        {
+  const writeTargets = targets.flatMap((candidate) => {
+    const environment = environments.find(
+      (entry) => entry.environmentId === candidate.environmentId,
+    );
+    if (!environment?.serverConfig) return [];
+    const member = scopedSettingsTargetMember(scope, candidate);
+    return [
+      {
+        environment,
+        target: {
           environmentId: candidate.environmentId,
           settings: environment.serverConfig.settings,
           keybindings: environment.serverConfig.keybindings,
           ...(member ? { project: member } : {}),
         },
-      ];
-    }),
+      },
+    ];
+  });
+  const { saving, persist, submit } = useProjectScriptSettings(
+    writeTargets.map((entry) => entry.target),
   );
 
   const representativeMember = target ? scopedSettingsTargetMember(scope, target) : undefined;
@@ -127,6 +131,15 @@ export function ProjectActionsSettings() {
   };
 
   const isEnvironmentScope = scope.kind !== "project" && scope.kind !== "checkout";
+  const defaultActionHostLabels = isEnvironmentScope
+    ? Array.from(
+        new Set(
+          writeTargets.map((entry) =>
+            settingsScopeEnvironmentLabel(entry.environment, environments),
+          ),
+        ),
+      )
+    : undefined;
   const actionsLock = useSettingsControlLock({
     serverScoped: true,
     settingKeys: ACTION_SETTING_KEYS,
@@ -230,12 +243,7 @@ export function ProjectActionsSettings() {
         serverScoped
         settingKeys={ACTION_SETTING_KEYS}
         mixed={mixed}
-        title={
-          <span className="inline-flex items-center gap-2">
-            <PlusIcon className="size-3.5 text-muted-foreground" />
-            {gt`Add action`}
-          </span>
-        }
+        title={gt`New action`}
         description={
           isEnvironmentScope
             ? gt`Runs in each project's checkout or worktree, with an optional shortcut.`
@@ -265,6 +273,7 @@ export function ProjectActionsSettings() {
         <ProjectScriptEditorDialog
           environmentId={target.environmentId}
           editScope={AuthSettingsWriteScope}
+          defaultActionHostLabels={defaultActionHostLabels}
           request={request}
           scripts={scripts}
           onSubmit={submit}

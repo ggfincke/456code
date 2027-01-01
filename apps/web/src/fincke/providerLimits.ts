@@ -1,5 +1,5 @@
 // apps/web/src/fincke/providerLimits.ts
-// reads one provider instance's limit windows & picks ocean colors by how much is left
+// reads one provider instance's limit windows & picks status colors by how much is left
 import type { EnvironmentId } from "@456code/contracts/baseSchemas";
 import type { ProviderInstanceId } from "@456code/contracts/providerInstance";
 import type {
@@ -22,29 +22,21 @@ const EMPTY_SOURCES: UsageLimitSourceSnapshots = [];
 
 type LimitTone = LimitSeverity | "ok";
 
-const TONE_ACCENT: Record<LimitTone, string> = { ok: "teal", warning: "yellow", critical: "red" };
+const TONE_ACCENT: Record<LimitTone, string> = { ok: "green", warning: "yellow", critical: "red" };
 
-// new ui outside fincke ocean falls back to the theme's own status tokens
 const TONE_FALLBACK: Record<LimitTone, string> = {
-  ok: "var(--foreground)",
+  ok: "var(--success)",
   warning: "var(--warning)",
   critical: "var(--destructive)",
 };
 
-export function limitSeverityColor(severity: LimitSeverity | null): string {
+export function limitBarColor(severity: LimitSeverity | null): string {
   const tone = severity ?? "ok";
   return `var(--fincke-${TONE_ACCENT[tone]}, ${TONE_FALLBACK[tone]})`;
 }
 
 export function limitToneColor(remaining: number, runsOutAt: number | null = null): string {
-  return limitSeverityColor(limitSeverity(remaining, runsOutAt));
-}
-
-// usage page bars keep their provider color unless fincke ocean defines the accents
-export function limitBarColor(severity: LimitSeverity | null, brandColor: string): string {
-  return severity === null
-    ? `var(--fincke-${TONE_ACCENT.ok}, ${brandColor})`
-    : limitSeverityColor(severity);
+  return limitBarColor(limitSeverity(remaining, runsOutAt));
 }
 
 export function compactResetsIn(window: ServerProviderUsageWindow, now: number): string | null {

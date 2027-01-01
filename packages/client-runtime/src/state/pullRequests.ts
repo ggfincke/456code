@@ -686,6 +686,99 @@ export function acceptsObservedMergeability(
   return order > 0 || (order === 0 && entry.observedAt === undefined);
 }
 
+export interface HeldPullRequestWorkflows {
+  readonly reference: PullRequestRef;
+  readonly updatedAt: string;
+}
+
+export const pullRequestHeldWorkflowsAtom = Atom.family((_environmentId: EnvironmentId) =>
+  Atom.make<ReadonlyArray<HeldPullRequestWorkflows>>([]).pipe(Atom.keepAlive),
+);
+
+function recordPullRequestHeldWorkflows(
+  registry: AtomRegistry.AtomRegistry,
+  environmentId: EnvironmentId,
+  reference: PullRequestRef,
+  workflowApprovalsRequired: number | undefined,
+  updatedAt: string | undefined,
+  state: PullRequestState,
+): void {
+  const atom = pullRequestHeldWorkflowsAtom(environmentId);
+  const current = registry.get(atom);
+  if (state !== "open" || workflowApprovalsRequired === 0) {
+    const next = current.filter((item) => !samePullRequest(item.reference, reference));
+    if (next.length !== current.length) registry.set(atom, next);
+    return;
+  }
+  if ((workflowApprovalsRequired ?? 0) <= 0) return;
+  const existing = current.find((item) => samePullRequest(item.reference, reference));
+  const resolvedUpdatedAt = updatedAt ?? existing?.updatedAt;
+  if (resolvedUpdatedAt === undefined) return;
+  if (existing !== undefined && existing.updatedAt === resolvedUpdatedAt) return;
+  const normalized = pullRequestReference(reference);
+  registry.set(atom, [
+    ...current.filter((item) => !samePullRequest(item.reference, reference)),
+    { reference: normalized, updatedAt: resolvedUpdatedAt },
+  ]);
+}
+
+function clearPullRequestHeldWorkflowsFromList(
+  registry: AtomRegistry.AtomRegistry,
+  environmentId: EnvironmentId,
+  entries: ReadonlyArray<PullRequestListEntry>,
+): void {
+  const atom = pullRequestHeldWorkflowsAtom(environmentId);
+  const current = registry.get(atom);
+  if (current.length === 0) return;
+  const cleared = entries.filter(
+    (entry) =>
+      entry.state !== "open" ||
+      // A row this client marked pending is not the host saying the hold ended.
+      ((entry as PullRequestListEntry & { readonly checksHeld?: boolean }).checksHeld !== true &&
+        (entry.checksState === "pending" || entry.checksState === "failing")),
+  );
+  if (cleared.length === 0) return;
+  const next = current.filter(
+    (item) => !cleared.some((entry) => samePullRequest(entry, item.reference)),
+  );
+  if (next.length !== current.length) registry.set(atom, next);
+}
+
+/** Marks an open row with passing list checks as pending while its opened PR holds workflows. */
+export function withObservedPullRequestHeldWorkflows<Entry extends PullRequestListEntry>(
+  entry: Entry,
+  held: ReadonlyArray<HeldPullRequestWorkflows>,
+): Entry {
+  const isHeld =
+    entry.state === "open" &&
+    held.some(
+      (item) => item.updatedAt === entry.updatedAt && samePullRequest(entry, item.reference),
+    );
+  const wasHeld = (entry as Entry & { readonly checksHeld?: boolean }).checksHeld === true;
+  if (isHeld) {
+    if (wasHeld && entry.checksState === "pending") return entry;
+    if (entry.checksState !== "passing") return entry;
+    return { ...entry, checksState: "pending", checksHeld: true } as Entry;
+  }
+  if (!wasHeld) return entry;
+  const next = { ...entry, checksState: "passing" as const } as Entry & { checksHeld?: boolean };
+  Reflect.deleteProperty(next, "checksHeld");
+  return next;
+}
+
+export function withObservedHeldWorkflows<Entry extends PullRequestListEntry>(
+  entries: ReadonlyArray<Entry>,
+  held: ReadonlyArray<HeldPullRequestWorkflows>,
+): ReadonlyArray<Entry> {
+  let changed = false;
+  const next = entries.map((entry) => {
+    const patched = withObservedPullRequestHeldWorkflows(entry, held);
+    if (patched !== entry) changed = true;
+    return patched;
+  });
+  return changed ? next : entries;
+}
+
 /** Listing rows with a detail read's newer merge verdict; the same array when none change. */
 export function withObservedPullRequestMergeability<Entry extends PullRequestListEntry>(
   entries: ReadonlyArray<Entry>,
@@ -1631,6 +1724,14 @@ export function createPullRequestEnvironmentAtoms<R, E>(
               value,
               version: (previous?.version ?? 0) + 1,
             }));
+            recordPullRequestHeldWorkflows(
+              registry,
+              target.environmentId,
+              target.input,
+              value.workflowApprovalsRequired,
+              value.updatedAt,
+              value.state,
+            );
             for (const node of registry.getNodes().keys()) {
               if (typeof node !== "string")
                 detailObservers.get(node)?.(registry, target.environmentId, target.input, value);
@@ -1934,7 +2035,21 @@ export function createPullRequestEnvironmentAtoms<R, E>(
         execute: (input) => routedRequest(WS_METHODS.pullRequestsChecks, input),
         staleTimeMs: 45_000,
         refreshTrigger: refRefreshTrigger,
-        ...(onAnswer.checks === undefined ? {} : { onAnswer: onAnswer.checks }),
+        onAnswer: (target, value, registry) =>
+          Effect.sync(() => {
+            if (value === null) return;
+            const updatedAt = loadedDetails(registry, target)
+              .map((atom) => Option.getOrUndefined(loadedValue<PullRequestDetail>(registry, atom)))
+              .find((loaded) => loaded !== undefined)?.updatedAt;
+            recordPullRequestHeldWorkflows(
+              registry,
+              target.environmentId,
+              target.input,
+              value.workflowApprovalsRequired,
+              updatedAt,
+              value.state,
+            );
+          }).pipe(Effect.andThen(() => onAnswer.checks?.(target, value, registry) ?? Effect.void)),
       }),
       {
         label: checksLabel,
@@ -2014,6 +2129,51 @@ export function createPullRequestEnvironmentAtoms<R, E>(
     );
   const listLabel = "environment-data:pull-requests:list";
   const listPersistence = persistQuery(PullRequestListResult);
+  const listOnAnswer: QueryAnswerHandler<PullRequestListInput, PullRequestListResult> = (
+    target,
+    value,
+    registry,
+  ) =>
+    Effect.sync(() => {
+      clearPullRequestHeldWorkflowsFromList(registry, target.environmentId, value.entries);
+    }).pipe(Effect.andThen(() => onAnswer.list?.(target, value, registry) ?? Effect.void));
+  const rawList = createEnvironmentRpcQueryAtomFamily(runtime, {
+    label: listLabel,
+    persistence: listPersistence,
+    tag: WS_METHODS.pullRequestsList,
+    staleTimeMs: 30_000,
+    refreshTrigger: ({ environmentId, input }) =>
+      input.cursors === undefined ? listRefreshTrigger({ environmentId, input }) : undefined,
+    onAnswer: listOnAnswer,
+  });
+  // Keyed by the query atom, which belongs to one environment and input.
+  const listsWithHeld = new WeakMap<
+    ReturnType<typeof rawList>,
+    Atom.Atom<Atom.Type<ReturnType<typeof rawList>>>
+  >();
+  const listWithHeld = (target: {
+    readonly environmentId: EnvironmentId;
+    readonly input: PullRequestListInput;
+  }) => {
+    const source = rawList(target);
+    const existing = listsWithHeld.get(source);
+    if (existing) return existing;
+    const heldWorkflows = pullRequestHeldWorkflowsAtom(target.environmentId);
+    const list = Atom.readable(
+      (get) => {
+        const result = get(source);
+        const held = get(heldWorkflows);
+        if (result._tag !== "Success" || held.length === 0) return result;
+        const entries = withObservedHeldWorkflows(result.value.entries, held);
+        return entries === result.value.entries
+          ? result
+          : AsyncResult.map(result, (value) => ({ ...value, entries }));
+      },
+      (refresh) => refresh(source),
+    ).pipe(Atom.setIdleTTL(5 * 60_000));
+    listsWithHeld.set(source, list);
+    return list;
+  };
 
   return {
     refreshes,
@@ -2034,40 +2194,29 @@ export function createPullRequestEnvironmentAtoms<R, E>(
       staleTimeMs: 0,
       idleTtlMs: 0,
     }),
-    list: actionPatchedQuery(
-      createEnvironmentRpcQueryAtomFamily(runtime, {
-        label: listLabel,
-        persistence: listPersistence,
-        tag: WS_METHODS.pullRequestsList,
-        staleTimeMs: 30_000,
-        refreshTrigger: ({ environmentId, input }) =>
-          input.cursors === undefined ? listRefreshTrigger({ environmentId, input }) : undefined,
-        ...(onAnswer.list === undefined ? {} : { onAnswer: onAnswer.list }),
-      }),
-      {
-        label: listLabel,
-        persistence: listPersistence,
-        onAnswer: onAnswer.list,
-        // Rows carry no account scope, so a reply read through another account leaves them alone.
-        concerns: (input, reference) =>
-          reference.expectedAccountId === undefined &&
-          (input.projectId === undefined || input.projectId === reference.projectId) &&
-          (input.projectIds === undefined || input.projectIds.includes(reference.projectId)) &&
-          (input.host === undefined ||
-            reference.host === undefined ||
-            input.host.toLowerCase() === reference.host.toLowerCase()),
-        refreshedByServer: (input) => input.cursors === undefined,
-        patch: patchListWithReply,
-        observeDetail: (value, reference, detail) => {
-          const entries = withObservedPullRequestMergeability(value.entries, reference, detail);
-          return entries === value.entries ? value : { ...value, entries };
-        },
-        edit: (input, value, edits, pending) => {
-          const entries = editPullRequestListEntries(input, value.entries, edits, pending);
-          return entries === value.entries ? value : { ...value, entries };
-        },
+    list: actionPatchedQuery(listWithHeld, {
+      label: listLabel,
+      persistence: listPersistence,
+      onAnswer: listOnAnswer,
+      // Rows carry no account scope, so a reply read through another account leaves them alone.
+      concerns: (input, reference) =>
+        reference.expectedAccountId === undefined &&
+        (input.projectId === undefined || input.projectId === reference.projectId) &&
+        (input.projectIds === undefined || input.projectIds.includes(reference.projectId)) &&
+        (input.host === undefined ||
+          reference.host === undefined ||
+          input.host.toLowerCase() === reference.host.toLowerCase()),
+      refreshedByServer: (input) => input.cursors === undefined,
+      patch: patchListWithReply,
+      observeDetail: (value, reference, detail) => {
+        const entries = withObservedPullRequestMergeability(value.entries, reference, detail);
+        return entries === value.entries ? value : { ...value, entries };
       },
-    ),
+      edit: (input, value, edits, pending) => {
+        const entries = editPullRequestListEntries(input, value.entries, edits, pending);
+        return entries === value.entries ? value : { ...value, entries };
+      },
+    }),
     /**
      * Its own query because the listing is quicker without them — measured over twelve
      * repositories, ~4.0s against ~7.1s — so the rows arrive first and their stats a moment

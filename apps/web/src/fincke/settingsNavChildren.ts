@@ -40,13 +40,10 @@ const SETTINGS_NAV_CHILDREN: Readonly<Partial<Record<SettingsPath, readonly Sett
       { to: "/settings/diffs" },
     ],
     "/settings/chat": [
-      { to: "/settings/chat", hash: "notifications", label: msg("Notifications") },
       { to: "/settings/chat", hash: "composer", label: msg("Composer") },
-      { to: "/settings/chat", hash: "follow-ups", label: msg("Follow-ups") },
-      { to: "/settings/chat", hash: "side-threads", label: msg("Subagents and side chats") },
-      { to: "/settings/chat", hash: "file-links", label: msg("File links") },
-      { to: "/settings/chat", hash: "opening-threads", label: msg("Opening threads") },
-      { to: "/settings/chat", hash: "activity", label: msg("Activity") },
+      { to: "/settings/chat", hash: "follow-ups", label: msg("Supervising a run") },
+      { to: "/settings/chat", hash: "opening-threads", label: msg("Opening threads & files") },
+      { to: "/settings/chat", hash: "notifications", label: msg("Notifications") },
       { to: "/settings/chat", hash: "screen-reader", label: msg("Screen reader") },
     ],
     "/settings/appearance": [

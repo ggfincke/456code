@@ -2,6 +2,7 @@
 // theme, layout and reading preferences with live previews
 import type { CSSProperties } from "react";
 import { useState } from "react";
+import * as Schema from "effect/Schema";
 import { msg, T, useGT, useMessages, type Msg } from "gt-react";
 import {
   DEFAULT_ENVIRONMENT_IDENTIFICATION_MODE,
@@ -21,7 +22,9 @@ import {
   resolveEnvironmentIdentificationPillLabel,
   useEnvironmentStageLabel,
 } from "../SidebarStageBackdrop";
+import { TYPOGRAPHY_ADVANCED_STORAGE_KEY } from "../../appearanceFonts";
 import { useCustomThemes } from "../../hooks/useCustomThemes";
+import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { resolveEnvironmentIdentificationMode } from "../../hooks/useSettings";
 import { useTheme } from "../../hooks/useTheme";
 import { useScopedSettings, useUpdateScopedSettings } from "./useScopedSettings";
@@ -148,6 +151,7 @@ export function AppearanceSettingsPanel() {
   const [isImportThemeOpen, setIsImportThemeOpen] = useState(false);
   const settings = useScopedSettings();
   const updateSettings = useUpdateScopedSettings();
+  const [separateFonts] = useLocalStorage(TYPOGRAPHY_ADVANCED_STORAGE_KEY, false, Schema.Boolean);
   const hasVersionPill =
     resolveEnvironmentIdentificationPillLabel(useEnvironmentStageLabel()) !== null;
   const environmentIdentificationOptions = hasVersionPill
@@ -183,7 +187,16 @@ export function AppearanceSettingsPanel() {
   } as CSSProperties;
 
   return (
-    <SettingsPageContainer>
+    <SettingsPageContainer
+      searchTargetFallbacks={
+        separateFonts
+          ? {}
+          : {
+              "prompt-font": "separate-fonts",
+              "terminal-font": "separate-fonts",
+            }
+      }
+    >
       <SettingsSection id="appearance" title={gt`Colors & themes`} variant="plain" hideTitle>
         <div id={searchableSetting("theme").id}>
           <ThemeLibrary

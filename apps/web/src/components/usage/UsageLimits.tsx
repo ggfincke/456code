@@ -10,7 +10,6 @@ import {
 import { ServerProvider } from "@456code/contracts/server";
 import { UsageProviderKind } from "@456code/contracts/usage";
 import { useAtomValue } from "@effect/atom-react";
-import { normalizeProviderAccentColor } from "@456code/client-runtime/state/provider-instance-display";
 import { resetCreditFailureText } from "@456code/client-runtime/state/usage";
 import {
   type LimitPace,
@@ -26,7 +25,7 @@ import { GaugeIcon, TrendingDownIcon, TrendingUpIcon } from "lucide-react";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { Fragment, useLayoutEffect, useState } from "react";
 
-import { limitBarColor, limitSeverityColor } from "../../fincke/providerLimits";
+import { limitBarColor } from "../../fincke/providerLimits";
 import { useClientSettings, usePrimarySettings } from "../../hooks/useSettings";
 import { observeResize } from "../../lib/observeResize";
 import { environmentPresentations } from "../../state/presentation";
@@ -63,21 +62,12 @@ const PACE: Record<LimitPace, { readonly label: string; readonly icon: typeof Ga
   },
 };
 
-export function barColor(driver: ServerProvider["driver"]): string {
-  const presentation = Object.values(PROVIDER_PRESENTATION).find(
-    (entry) => entry.driverKind === driver,
-  );
-  return presentation?.color ?? "var(--foreground)";
-}
-
-/** A limit's bar keeps its provider's color until the shared rule has something to say. */
 export function limitColor(
   window: ServerProviderUsageWindow,
   now: number,
   runsOutAt: number | null,
-  providerColor: string,
 ): string {
-  return limitBarColor(usageWindowSeverity(window, now, runsOutAt), providerColor);
+  return limitBarColor(usageWindowSeverity(window, now, runsOutAt));
 }
 
 export function PaceIcon({ pace }: { readonly pace: LimitPace }) {
@@ -238,20 +228,15 @@ function WindowBar({
 }
 
 export function LimitWindows({
-  driver,
-  accentColor,
   limits,
   now,
   compact = false,
 }: {
-  readonly driver: ServerProvider["driver"];
-  readonly accentColor?: string | undefined;
   readonly limits: ServerProviderUsageLimits;
   readonly now: number;
   readonly compact?: boolean;
 }) {
   const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
-  const color = normalizeProviderAccentColor(accentColor) ?? barColor(driver);
   const gt = useGT();
   const m = useMessages();
   return (
@@ -276,11 +261,7 @@ export function LimitWindows({
                   : gt`${{ remaining: remainingPercent(window) }}% left`}
               </span>
             </span>
-            <WindowBar
-              color={severity === null ? color : limitSeverityColor(severity)}
-              window={window}
-              now={now}
-            />
+            <WindowBar color={limitBarColor(severity)} window={window} now={now} />
             <span className="flex items-center gap-2 text-xs whitespace-nowrap text-muted-foreground tabular-nums">
               {pace ? <PaceIcon pace={pace} /> : null}
               <span className="ms-auto shrink-0">{resetsIn ?? ""}</span>

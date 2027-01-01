@@ -1,3 +1,8 @@
+/* Reserve right-edge room so the floating composer button does not cover the Viewed control. */
+[data-diffs-header] {
+  padding-inline-end: 56px !important;
+}
+
 /* The host supplies counts outside the shadow root when it withholds hunks. */
 [data-diffs-header] [data-additions-count],
 [data-diffs-header] [data-deletions-count] {

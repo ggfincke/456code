@@ -31,6 +31,7 @@ import { Switch } from "../ui/switch";
 import { resolveDefaultModelSettingsPresentation } from "./ProjectDefaultsSettings.logic";
 import { ProjectSourceControlAccountRow } from "./SourceControlAccountSettings";
 import { useSearchableSetting } from "./settingsSearch";
+import { SettingsScopeNotice } from "./SettingsScopeNotice";
 import { useSettingsScope } from "./SettingsScopeContext";
 import { settingsScopeEnvironmentLabel } from "./settingsScopeAxis";
 import {
@@ -357,7 +358,13 @@ export function ProjectDefaultsSettings({ category }: { category: "general" | "s
 
   if (category === "general") {
     // A project has no new-thread defaults of its own.
-    if (isProjectScope) return null;
+    if (isProjectScope) {
+      return (
+        <SettingsScopeNotice inline target="all">
+          {gt`Default model, Fan-out, Depth and new thread settings apply to all projects.`}
+        </SettingsScopeNotice>
+      );
+    }
     return (
       <>
         <SettingsSection title={searchableSetting("default-model").title}>

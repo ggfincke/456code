@@ -947,7 +947,9 @@ function DeviceIntegrationControls({
     });
     if (failed.length > 0) {
       toastManager.add({
+        id: "device-settings-save-failed",
         type: "error",
+        timeout: 0,
         title: gt`Device settings not saved on all environments`,
         description: gt`Could not update ${{ environments: failed.map((environment) => environment.label).join(", ") }}.`,
       });

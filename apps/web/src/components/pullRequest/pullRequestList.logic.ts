@@ -736,24 +736,8 @@ export function rankPullRequestMatches<Entry extends PullRequestListEntry>(
 
 export function rankPullRequestsByMergeReadiness<Entry extends PullRequestListEntry>(
   entries: ReadonlyArray<Entry>,
-  hasMeasuredSize: (entry: Entry) => boolean = (entry) => entry.additions + entry.deletions > 0,
 ): ReadonlyArray<Entry> {
-  return entries
-    .map((entry) => ({
-      entry,
-      tier: pullRequestMergeReadinessTier(entry),
-      measured: Number(hasMeasuredSize(entry)),
-      size: entry.additions + entry.deletions,
-      updated: toSortableTimestamp(entry.updatedAt),
-    }))
-    .sort(
-      (left, right) =>
-        left.tier - right.tier ||
-        right.measured - left.measured ||
-        left.size - right.size ||
-        compareUpdateTimestamps(left.updated, right.updated),
-    )
-    .map(({ entry }) => entry);
+  return rankByTierThenRecency(entries, pullRequestMergeReadinessTier);
 }
 
 function rankByTierThenRecency<Entry extends PullRequestListEntry>(
@@ -793,7 +777,7 @@ export function sortPullRequestGroups<Entry extends PullRequestListEntry>(
 
   if (sort === "ready") {
     return searchText.trim().length === 0
-      ? sortWithinGroups((entries) => rankPullRequestsByMergeReadiness(entries, hasMeasuredSize))
+      ? sortWithinGroups(rankPullRequestsByMergeReadiness)
       : groups;
   }
   if (sort === "blocked") {

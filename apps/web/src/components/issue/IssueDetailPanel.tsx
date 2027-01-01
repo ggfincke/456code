@@ -47,7 +47,15 @@ import {
   UsersIcon,
 } from "lucide-react";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
-import { useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useContext,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { flushSync } from "react-dom";
 
 import { RefreshIcon } from "~/components/ui/refresh-icon";
@@ -463,6 +471,8 @@ export function IssueDetailPanel({
   url,
   threadRef = null,
   layout = "panel",
+  detailsHidden = false,
+  onDetailsColumnChange,
   listEntry = null,
   onSelectPullRequest,
   onSelectIssue,
@@ -475,6 +485,8 @@ export function IssueDetailPanel({
   listEntry?: IssueListEntry | null;
   threadRef?: ScopedThreadRef | null;
   layout?: "panel" | "page";
+  detailsHidden?: boolean;
+  onDetailsColumnChange?: ((available: boolean) => void) | undefined;
   /** Opens a linked change request beside this one; absent, the link goes to the host. */
   onSelectPullRequest?: ((reference: PullRequestRef) => void) | undefined;
   /** Opens a referenced issue beside this one; absent, the link goes to the host. */
@@ -529,7 +541,15 @@ export function IssueDetailPanel({
           detail.url,
         ]);
   const [wide, setWide] = useState(false);
-  const showDetails = layout === "page" && wide;
+  const detailsColumnAvailable = layout === "page" && wide;
+  const showDetails = detailsColumnAvailable && !detailsHidden;
+  const reportDetailsColumn = useEffectEvent((available: boolean) => {
+    onDetailsColumnChange?.(available);
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- syncs measured DOM width availability to parent page's Details toggle
+  useEffect(() => {
+    reportDetailsColumn(detailsColumnAvailable);
+  }, [detailsColumnAvailable]);
   const scrollRef = useRef<HTMLDivElement>(null);
   const restoringScroll = useRef(false);
   const editTitleButtonRef = useRef<HTMLButtonElement>(null);
@@ -586,9 +606,13 @@ export function IssueDetailPanel({
     viewport?.addEventListener("scroll", fitKeyboard);
     const stop =
       layout === "page"
-        ? observeResize(panel, ([entry]) => {
-            if (entry) setWide(entry.contentRect.width >= 900);
-          })
+        ? (() => {
+            const width = panel.getBoundingClientRect().width;
+            if (width > 0) setWide(width >= 900);
+            return observeResize(panel, ([entry]) => {
+              if (entry && entry.contentRect.width > 0) setWide(entry.contentRect.width >= 900);
+            });
+          })()
         : null;
     return () => {
       stop?.();
@@ -618,7 +642,9 @@ export function IssueDetailPanel({
         />
       );
     }
-    return <IssueDetailGhost seed={listEntry} />;
+    return (
+      <IssueDetailGhost seed={listEntry} containerRef={observePanel} showDetails={showDetails} />
+    );
   }
 
   const markdownContext = {

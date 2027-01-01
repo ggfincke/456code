@@ -92,6 +92,7 @@ export function PullRequestReviewForm({
   const offered = VERDICTS.filter((verdict) => verdicts.includes(verdict.value));
   const selectedVerdict =
     offered.find((verdict) => verdict.value === requestedVerdict) ?? offered[0];
+  const commentOnly = offered.length === 1 && selectedVerdict?.value === "comment";
 
   const submit = async (verdict: (typeof VERDICTS)[number], text: string) => {
     const submittedComments = usePullRequestReviewStore.getState().drafts[reviewKey] ?? [];
@@ -168,15 +169,25 @@ export function PullRequestReviewForm({
       ) : null}
       <div className="mt-2 flex flex-wrap items-center justify-end gap-2">
         <p className="min-w-40 flex-1 text-xs text-muted-foreground">
-          {comments.length === 0
-            ? gt`Sends your verdict and summary as one review.`
-            : gt`${plural(
-                { count: comments.length },
-                {
-                  one: part`Sends your verdict, summary and ${{ count: comments.length }} line comment as one review.`,
-                  other: part`Sends your verdict, summary and ${{ count: comments.length }} line comments as one review.`,
-                },
-              )}`}
+          {commentOnly
+            ? comments.length === 0
+              ? gt`Sends your summary as one review.`
+              : gt`${plural(
+                  { count: comments.length },
+                  {
+                    one: part`Sends your summary and ${{ count: comments.length }} line comment as one review.`,
+                    other: part`Sends your summary and ${{ count: comments.length }} line comments as one review.`,
+                  },
+                )}`
+            : comments.length === 0
+              ? gt`Sends your verdict and summary as one review.`
+              : gt`${plural(
+                  { count: comments.length },
+                  {
+                    one: part`Sends your verdict, summary and ${{ count: comments.length }} line comment as one review.`,
+                    other: part`Sends your verdict, summary and ${{ count: comments.length }} line comments as one review.`,
+                  },
+                )}`}
         </p>
         {offered.length > 1 ? (
           <Select

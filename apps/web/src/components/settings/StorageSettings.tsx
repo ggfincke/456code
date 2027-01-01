@@ -18,6 +18,7 @@ import {
 } from "@456code/client-runtime/state/runtime";
 import { cn } from "../../lib/utils";
 import { formatBytes } from "../../lib/formatBytes";
+import { requestConfirmDialog } from "../../confirmDialog";
 import { environmentAtomList, environmentIdsKey } from "../../state/environmentAtomList";
 import { useEnvironments } from "../../state/environments";
 import { serverEnvironment } from "../../state/server";
@@ -169,6 +170,7 @@ function RetentionControl({
   const pending = typeof enabling === "object" ? enabling : null;
   const on = (value !== null && !switchedOff) || enabling !== null;
   if (!on && edited) setEdited(false);
+  const unsaved = held || edited || typeof enabling === "string";
   const row = useRef<HTMLDivElement>(null);
   const refocusInput = useRef(false);
 
@@ -198,7 +200,7 @@ function RetentionControl({
   return (
     <div
       ref={row}
-      className="flex items-center gap-3"
+      className="flex flex-col items-start gap-1 @min-[32rem]/settings-row:items-end"
       onBlur={(event) => {
         if (event.currentTarget.contains(event.relatedTarget)) return;
         const untouched = enabling === "draft";
@@ -212,7 +214,7 @@ function RetentionControl({
           event.key !== "Escape" ||
           event.nativeEvent.isComposing ||
           event.keyCode === 229 ||
-          (!held && !edited && typeof enabling !== "string")
+          !unsaved
         ) {
           return;
         }
@@ -229,91 +231,101 @@ function RetentionControl({
         }
       }}
     >
-      {on ? (
-        <NumberField
-          key={resetKey}
-          value={draft}
-          min={minimum}
-          max={3650}
-          step={1}
-          size="sm"
-          className="w-auto"
-          onValueChange={(next, { reason }) => {
-            setDraft(next);
-            if (reason === "input-paste") setEdited(true);
-            setEnabling((current) => (current === "draft" ? "edited" : current));
-          }}
-          onValueCommitted={(next, { reason, event }) => {
-            setEdited(false);
-            if (next === null) setDraft(value);
-            else if (
-              reason === "input-blur"
-                ? event instanceof FocusEvent &&
-                  event.relatedTarget instanceof Node &&
-                  row.current?.contains(event.relatedTarget)
-                : value === null
-            ) {
+      <div className="flex items-center gap-3">
+        {on ? (
+          <NumberField
+            key={resetKey}
+            value={draft}
+            min={minimum}
+            max={3650}
+            step={1}
+            size="sm"
+            className="w-auto"
+            onValueChange={(next, { reason }) => {
               setDraft(next);
-              setHeld(true);
-            } else commit(next);
+              if (reason === "input-paste") setEdited(true);
+              setEnabling((current) => (current === "draft" ? "edited" : current));
+            }}
+            onValueCommitted={(next, { reason, event }) => {
+              setEdited(false);
+              if (next === null) setDraft(value);
+              else if (
+                reason === "input-blur"
+                  ? event instanceof FocusEvent &&
+                    event.relatedTarget instanceof Node &&
+                    row.current?.contains(event.relatedTarget)
+                  : value === null
+              ) {
+                setDraft(next);
+                setHeld(true);
+              } else commit(next);
+            }}
+          >
+            <NumberFieldGroup>
+              <NumberFieldDecrement aria-label={gt`Decrease ${{ label }}`} />
+              <NumberFieldInput
+                ref={(node) => {
+                  if (!node || !refocusInput.current) return;
+                  refocusInput.current = false;
+                  node.focus();
+                  node.select();
+                }}
+                aria-label={gt`${{ label }} in days`}
+                autoFocus={value === null}
+                size={5}
+                className="w-auto grow-0 text-right"
+                // Any typed or pasted edit replaces a held or untouched age: NumberField commits it on
+                // blur itself, and text it cannot parse yet must not leave that age to be saved.
+                onChange={() => {
+                  setHeld(false);
+                  setEnabling((current) => (current === "draft" ? "edited" : current));
+                  setEdited(true);
+                }}
+                onPaste={() => setHeld(false)}
+                onBlur={() => setEdited(false)}
+                onKeyDown={(event) => {
+                  if (event.nativeEvent.isComposing || event.keyCode === 229) {
+                    // Base UI's Escape dismiss skips isComposing, not a bare keyCode 229 from an IME.
+                    if (event.key === "Escape") event.stopPropagation();
+                    return;
+                  }
+                  // Blurring lets NumberField parse the visible text and commit it once. It skips an
+                  // unedited value, so the row's blur saves an untouched draft.
+                  commitNumberFieldOnEnter(event);
+                }}
+              />
+              <span aria-hidden="true" className="self-center pr-2 text-xs">
+                {gt`${plural({ count: draft ?? 0 }, { one: "day", other: "days" })}`}
+              </span>
+              <NumberFieldIncrement aria-label={gt`Increase ${{ label }}`} />
+            </NumberFieldGroup>
+          </NumberField>
+        ) : (
+          <span className="text-xs text-muted-foreground">
+            <T>Off</T>
+          </span>
+        )}
+        <Switch
+          aria-label={label}
+          checked={on}
+          // Keeps focus in the age field, so switching off never commits an edited age first.
+          onMouseDown={(event) => event.preventDefault()}
+          onCheckedChange={(enabled) => {
+            if (enabled) {
+              setDraft(8);
+              setEnabling("draft");
+            } else switchOff();
           }}
+        />
+      </div>
+      {unsaved ? (
+        <p
+          role="status"
+          className="text-xs text-muted-foreground @min-[32rem]/settings-row:text-right"
         >
-          <NumberFieldGroup>
-            <NumberFieldDecrement aria-label={gt`Decrease ${{ label }}`} />
-            <NumberFieldInput
-              ref={(node) => {
-                if (!node || !refocusInput.current) return;
-                refocusInput.current = false;
-                node.focus();
-                node.select();
-              }}
-              aria-label={gt`${{ label }} in days`}
-              autoFocus={value === null}
-              size={5}
-              className="w-auto grow-0 text-right"
-              // Any typed or pasted edit replaces a held or untouched age: NumberField commits it on
-              // blur itself, and text it cannot parse yet must not leave that age to be saved.
-              onChange={() => {
-                setHeld(false);
-                setEnabling((current) => (current === "draft" ? "edited" : current));
-                setEdited(true);
-              }}
-              onPaste={() => setHeld(false)}
-              onBlur={() => setEdited(false)}
-              onKeyDown={(event) => {
-                if (event.nativeEvent.isComposing || event.keyCode === 229) {
-                  // Base UI's Escape dismiss skips isComposing, not a bare keyCode 229 from an IME.
-                  if (event.key === "Escape") event.stopPropagation();
-                  return;
-                }
-                // Blurring lets NumberField parse the visible text and commit it once. It skips an
-                // unedited value, so the row's blur saves an untouched draft.
-                commitNumberFieldOnEnter(event);
-              }}
-            />
-            <span aria-hidden="true" className="self-center pr-2 text-xs">
-              {gt`${plural({ count: draft ?? 0 }, { one: "day", other: "days" })}`}
-            </span>
-            <NumberFieldIncrement aria-label={gt`Increase ${{ label }}`} />
-          </NumberFieldGroup>
-        </NumberField>
-      ) : (
-        <span className="text-xs text-muted-foreground">
-          <T>Off</T>
-        </span>
-      )}
-      <Switch
-        aria-label={label}
-        checked={on}
-        // Keeps focus in the age field, so switching off never commits an edited age first.
-        onMouseDown={(event) => event.preventDefault()}
-        onCheckedChange={(enabled) => {
-          if (enabled) {
-            setDraft(8);
-            setEnabling("draft");
-          } else switchOff();
-        }}
-      />
+          <T>Not saved yet. Press Enter or click away to save.</T>
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -854,6 +866,22 @@ export function WorktreeCleanupSection() {
     isProjectScope
       ? updateSettings({ worktreeCleanup: { mode: "custom", rules: patch } }, options)
       : update(patch, options);
+  const protectionNote = ruleStatus("worktreeKeepWhen")
+    ? gt`Protection varies by host. Cleanup may delete untracked and ignored files, including .env.`
+    : worktreeProtection(settings, messages);
+  const confirmEnableWorktreeRule = async (
+    patch: Partial<WorktreeCleanupRules>,
+    question: string,
+    detail: string,
+  ) => {
+    const message = `${question}\n${detail}\n${protectionNote}`;
+    const confirmed =
+      (await requestConfirmDialog(message, {
+        variant: "destructive",
+        confirmLabel: gt`Turn on`,
+      })) ?? window.confirm(message);
+    if (confirmed) updateWorktree(patch);
+  };
 
   if (
     isProjectScope &&
@@ -944,11 +972,7 @@ export function WorktreeCleanupSection() {
                 {...setting("storage-worktree-keep-when")}
                 status={ruleStatus("worktreeKeepWhen")}
                 managedPaths={lockablePath("worktreeKeepWhen")}
-                description={
-                  ruleStatus("worktreeKeepWhen")
-                    ? gt`Protection varies by host. Cleanup may delete untracked and ignored files, including .env.`
-                    : worktreeProtection(settings, messages)
-                }
+                description={protectionNote}
                 serverScoped={!isProjectScope}
                 control={
                   <Select
@@ -994,7 +1018,17 @@ export function WorktreeCleanupSection() {
                 <Switch
                   aria-label={gt`Delete worktrees with deleted threads`}
                   checked={settings.worktreeOnDelete}
-                  onCheckedChange={(worktreeOnDelete) => updateWorktree({ worktreeOnDelete })}
+                  onCheckedChange={(worktreeOnDelete) => {
+                    if (!worktreeOnDelete) {
+                      updateWorktree({ worktreeOnDelete: false });
+                      return;
+                    }
+                    void confirmEnableWorktreeRule(
+                      { worktreeOnDelete: true },
+                      gt`Delete worktrees with deleted threads?`,
+                      gt`Cleanup starts now and repeats every hour. It includes threads you already deleted.`,
+                    );
+                  }}
                 />
               }
             />
@@ -1008,7 +1042,17 @@ export function WorktreeCleanupSection() {
                 <Switch
                   aria-label={gt`Delete merged worktrees`}
                   checked={settings.worktreeOnMerge}
-                  onCheckedChange={(worktreeOnMerge) => updateWorktree({ worktreeOnMerge })}
+                  onCheckedChange={(worktreeOnMerge) => {
+                    if (!worktreeOnMerge) {
+                      updateWorktree({ worktreeOnMerge: false });
+                      return;
+                    }
+                    void confirmEnableWorktreeRule(
+                      { worktreeOnMerge: true },
+                      gt`Delete merged worktrees automatically?`,
+                      gt`Cleanup starts now and repeats every hour. It includes worktrees that are already merged.`,
+                    );
+                  }}
                 />
               }
             />
@@ -1070,7 +1114,17 @@ export function WorktreeCleanupSection() {
                   <Switch
                     aria-label={gt`Delete unchanged worktrees`}
                     checked={settings.worktreeUnchanged}
-                    onCheckedChange={(worktreeUnchanged) => updateWorktree({ worktreeUnchanged })}
+                    onCheckedChange={(worktreeUnchanged) => {
+                      if (!worktreeUnchanged) {
+                        updateWorktree({ worktreeUnchanged: false });
+                        return;
+                      }
+                      void confirmEnableWorktreeRule(
+                        { worktreeUnchanged: true },
+                        gt`Delete unchanged worktrees automatically?`,
+                        gt`Cleanup starts now and repeats every hour. It includes archived worktrees that already exist.`,
+                      );
+                    }}
                   />
                 }
               />

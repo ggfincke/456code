@@ -68,6 +68,7 @@ import {
   atomCommandFailureMessage,
   squashAtomCommandFailure,
 } from "@456code/client-runtime/state/runtime";
+import { resolveProviderInstanceDisplayName } from "@456code/client-runtime/state/provider-instance-display";
 import { getMessages, msg, T, useGT, useLocale, useMessages, plural, type Msg } from "gt-react";
 
 import { useClientSettings, useEnvironmentSettings } from "../../hooks/useSettings";
@@ -136,6 +137,7 @@ import { ToggleGroup, Toggle } from "../ui/toggle-group";
 import { Empty, EmptyHeader, EmptyTitle, EmptyDescription, EmptyMedia } from "../ui/empty";
 import { Skeleton } from "../ui/skeleton";
 import { ProviderModelPicker } from "../chat/ProviderModelPicker";
+import { getTriggerDisplayModelName } from "../chat/providerIconUtils";
 import { TraitsPicker } from "../chat/TraitsPicker";
 import { createModelSelection } from "@456code/shared/model";
 import { Badge } from "../ui/badge";
@@ -248,11 +250,15 @@ function Field({
   label,
   hint,
   htmlFor,
+  error,
+  errorId,
   children,
 }: {
   label: string;
   hint?: string;
   htmlFor?: string;
+  error?: string | undefined;
+  errorId?: string | undefined;
   children: ReactNode;
 }) {
   return (
@@ -264,6 +270,11 @@ function Field({
         ) : null}
       </Label>
       {children}
+      {error ? (
+        <p id={errorId} role="alert" className="text-xs text-destructive">
+          {error}
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -380,7 +391,7 @@ export function ScheduledTasksSettings(target: {
         headerAction={
           <Button
             size="xs"
-            variant="ghost-muted"
+            variant="outline"
             disabled={!creationEnvironment}
             onClick={() =>
               creationEnvironment &&
@@ -838,6 +849,20 @@ function ScheduledTaskRow({
   const project = useProject(scopeProjectRef(environmentId, task.projectId));
   const bound = useScheduledTaskThread(environmentId, task.threadId);
   const selection = task.threadId === null ? task.modelSelection : bound?.modelSelection;
+  const provider = useAtomValue(providersIgnoringCheckedAtAtom(environmentId), (providers) =>
+    selection
+      ? (providers.find((entry) => entry.instanceId === selection.instanceId) ?? null)
+      : null,
+  );
+  const providerLabel = provider
+    ? resolveProviderInstanceDisplayName(provider)
+    : selection?.instanceId;
+  const modelEntry = selection
+    ? provider?.models.find((entry) => entry.slug === selection.model)
+    : undefined;
+  const modelLabel = modelEntry
+    ? getTriggerDisplayModelName(modelEntry, provider?.driver)
+    : selection?.model;
   const mode = task.threadId === null ? task.runtimeMode : bound?.runtimeMode;
   const blocked = task.blockedByPolicy !== undefined;
   const toggle = useAtomCommand(serverEnvironment.setScheduledTaskEnabled, {
@@ -950,7 +975,7 @@ function ScheduledTaskRow({
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             {selection ? (
               <bdi className="max-w-full truncate" dir="auto">
-                {selection.instanceId} · {selection.model}
+                {providerLabel} · {modelLabel}
               </bdi>
             ) : (
               gt`Thread model`
@@ -1099,24 +1124,70 @@ function ScheduledTaskEditorDialog({
   readonly template?: Partial<DraftState> | undefined;
   readonly onClose: () => void;
 }) {
+  const gt = useGT();
   const [saving, setSaving] = useState(false);
+  const dirtyRef = useRef(false);
+  const confirmingRef = useRef(false);
+  const popupRef = useRef<HTMLDivElement>(null);
+
+  const requestClose = async () => {
+    if (saving || confirmingRef.current) return;
+    if (!dirtyRef.current) {
+      onClose();
+      return;
+    }
+    const ownerDoc = popupRef.current?.ownerDocument ?? document;
+    const previousFocus =
+      ownerDoc.activeElement instanceof HTMLElement &&
+      popupRef.current?.contains(ownerDoc.activeElement)
+        ? ownerDoc.activeElement
+        : null;
+    confirmingRef.current = true;
+    const message = `${gt`Discard changes?`}\n${gt`Your unsaved changes will be lost.`}`;
+    const confirmed =
+      (await requestConfirmDialog(message, {
+        variant: "destructive",
+        confirmLabel: gt`Discard changes`,
+      })) ?? window.confirm(message);
+    confirmingRef.current = false;
+    if (confirmed) {
+      onClose();
+      return;
+    }
+    // Restore focus inside the editor if closing the confirm dialog did not return it.
+    requestAnimationFrame(() => {
+      const popup = popupRef.current;
+      if (!popup) return;
+      const active = popup.ownerDocument.activeElement;
+      if (active && popup.contains(active)) return;
+      if (previousFocus && previousFocus.isConnected && popup.contains(previousFocus)) {
+        previousFocus.focus();
+      } else {
+        popup.focus();
+      }
+    });
+  };
+
   return (
     <Dialog
       open
-      // A stray click outside would discard the unsaved draft; Escape and Cancel still close it.
+      // A stray click outside is ignored; Escape, Close, and Cancel ask before discarding edits.
       disablePointerDismissal
       onOpenChange={(open) => {
-        if (!open && !saving) onClose();
+        if (!open) void requestClose();
       }}
     >
       {/* The form owns the draft so a keystroke re-renders it, not the dialog chrome. */}
-      <DialogPopup className="max-w-xl" {...(finalFocus && { finalFocus })}>
+      <DialogPopup ref={popupRef} className="max-w-xl" {...(finalFocus && { finalFocus })}>
         <ScheduledTaskEditorForm
           initialEnvironmentId={initialEnvironmentId}
           task={task}
           template={template}
           saving={saving}
           onSavingChange={setSaving}
+          onDirty={() => {
+            dirtyRef.current = true;
+          }}
           onClose={onClose}
         />
       </DialogPopup>
@@ -1291,6 +1362,7 @@ function ScheduledTaskEditorForm({
   template,
   saving,
   onSavingChange: setSaving,
+  onDirty,
   onClose,
 }: {
   readonly initialEnvironmentId: EnvironmentId;
@@ -1298,6 +1370,7 @@ function ScheduledTaskEditorForm({
   readonly template?: Partial<DraftState> | undefined;
   readonly saving: boolean;
   readonly onSavingChange: (saving: boolean) => void;
+  readonly onDirty: () => void;
   readonly onClose: () => void;
 }) {
   const messages = useMessages();
@@ -1328,6 +1401,7 @@ function ScheduledTaskEditorForm({
   const scopedProjects = projectsOn(environmentId);
   const settings = useEnvironmentSettings(environmentId);
   const planModeEnabled = useClientSettings((settings) => settings.planModeEnabled);
+  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const providers = useAtomValue(providersIgnoringCheckedAtAtom(environmentId));
   const canOperate = useAtomValue(
     serverEnvironment.upsertScheduledTask.permissionAtom(environmentId),
@@ -1344,6 +1418,15 @@ function ScheduledTaskEditorForm({
           projectId: defaultScheduledTaskProjectId(scopedProjects, scope),
         },
   );
+  const updateDraft = (updater: (current: DraftState) => DraftState) => {
+    onDirty();
+    setDraft(updater);
+  };
+  const [attemptedSubmit, setAttemptedSubmit] = useState(false);
+  const titleInputRef = useRef<HTMLInputElement>(null);
+  const promptTextareaRef = useRef<HTMLTextAreaElement>(null);
+  const titleError = attemptedSubmit && !draft.title.trim() ? gt`Enter a name.` : undefined;
+  const promptError = attemptedSubmit && !draft.prompt.trim() ? gt`Enter a prompt.` : undefined;
   // Pinned first. The chosen project stays listed after it is archived.
   const projects = scopedProjects
     .filter(
@@ -1462,6 +1545,26 @@ function ScheduledTaskEditorForm({
     );
   };
 
+  const draftSchedule = draft.enabled ? scheduleFromDraft(draft, messages) : null;
+  const validDraftSchedule =
+    draftSchedule !== null &&
+    (draftSchedule.type !== "interval" ||
+      (Number.isSafeInteger(draftSchedule.everyMs) &&
+        draftSchedule.everyMs >= MIN_SCHEDULED_TASK_INTERVAL_MS)) &&
+    (draftSchedule.type !== "once" || offersOnce)
+      ? draftSchedule
+      : null;
+  const scheduleSummary = validDraftSchedule
+    ? scheduleLabel(
+        validDraftSchedule,
+        timestampFormat,
+        tasksQuery.data?.timeZone,
+        null,
+        messages,
+        locale,
+      )
+    : null;
+
   const submit = async () => {
     if (
       !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope) ||
@@ -1474,16 +1577,23 @@ function ScheduledTaskEditorForm({
       automaticBaseRefLoading
     )
       return;
+    const missingTitle = !draft.title.trim();
+    const missingPrompt = !draft.prompt.trim();
+    if (missingTitle || missingPrompt) {
+      setAttemptedSubmit(true);
+      if (missingTitle) titleInputRef.current?.focus();
+      else promptTextareaRef.current?.focus();
+      return;
+    }
+    if (!projects.some((project) => project.id === selectedProjectId)) {
+      reportFailure(gt`Scheduled task is incomplete`, gt`Choose a project.`);
+      return;
+    }
     const selection = draft.threadId
       ? (draft.modelSelection ?? boundThread?.modelSelection ?? activeSelection)
       : activeSelection;
-    if (
-      !draft.title.trim() ||
-      !draft.prompt.trim() ||
-      !projects.some((project) => project.id === selectedProjectId) ||
-      selection === null
-    ) {
-      reportFailure(gt`Scheduled task is incomplete`, gt`Add a title, prompt, project, and model.`);
+    if (selection === null) {
+      reportFailure(gt`Scheduled task is incomplete`, gt`Choose a model.`);
       return;
     }
     const schedule = scheduleFromDraft(draft, messages);
@@ -1583,7 +1693,7 @@ function ScheduledTaskEditorForm({
                 const next = connectedEnvironments.find((entry) => entry.environmentId === id);
                 if (!next) return;
                 setEnvironmentId(next.environmentId);
-                setDraft((current) => ({
+                updateDraft((current) => ({
                   ...unbindDraftFromThread(current),
                   projectId: defaultScheduledTaskProjectId(projectsOn(next.environmentId), scope),
                   modelSelection: null,
@@ -1650,14 +1760,22 @@ function ScheduledTaskEditorForm({
               <T>This scheduled task no longer exists.</T>
             </p>
           ) : null}
-          <Field label={gt`Name`} htmlFor="scheduled-task-title">
+          <Field
+            label={gt`Name`}
+            htmlFor="scheduled-task-title"
+            error={titleError}
+            errorId="scheduled-task-title-error"
+          >
             <Input
+              ref={titleInputRef}
               id="scheduled-task-title"
+              aria-invalid={titleError ? true : undefined}
+              aria-describedby={titleError ? "scheduled-task-title-error" : undefined}
               dir={textDirection(draft.title)}
               placeholder={gt`e.g. Check for Sentry issues`}
               value={draft.title}
               onChange={(event) =>
-                setDraft((current) => ({ ...current, title: event.target.value }))
+                updateDraft((current) => ({ ...current, title: event.target.value }))
               }
             />
           </Field>
@@ -1670,11 +1788,11 @@ function ScheduledTaskEditorForm({
             threadMode={draft.threadMode}
             // Without thread modes there is no way back to a new thread each run, so stay read-only.
             disabled={saving || !connected || !offersThreadModes}
-            onSelect={(threadId) => setDraft((current) => ({ ...current, threadId }))}
+            onSelect={(threadId) => updateDraft((current) => ({ ...current, threadId }))}
             onThreadModeChange={
               offersThreadModes
                 ? (threadMode) =>
-                    setDraft((current) => ({
+                    updateDraft((current) => ({
                       ...(threadMode === "new_thread" ? unbindDraftFromThread(current) : current),
                       threadMode,
                     }))
@@ -1691,7 +1809,10 @@ function ScheduledTaskEditorForm({
               <Select
                 value={draft.sendMode}
                 onValueChange={(value) =>
-                  setDraft((current) => ({ ...current, sendMode: value as ScheduledTaskSendMode }))
+                  updateDraft((current) => ({
+                    ...current,
+                    sendMode: value as ScheduledTaskSendMode,
+                  }))
                 }
               >
                 <SelectTrigger size="sm" id="scheduled-task-send-mode">
@@ -1722,7 +1843,7 @@ function ScheduledTaskEditorForm({
               <Select
                 value={selectedProjectId}
                 onValueChange={(projectId) =>
-                  setDraft((current) => changeDraftProject(current, projectId ?? "", task))
+                  updateDraft((current) => changeDraftProject(current, projectId ?? "", task))
                 }
               >
                 <SelectTrigger size="sm" id="scheduled-task-project">
@@ -1762,7 +1883,7 @@ function ScheduledTaskEditorForm({
               <Select
                 value={draft.workspaceMode}
                 onValueChange={(value) =>
-                  setDraft((current) => ({ ...current, workspaceMode: value as WorkspaceMode }))
+                  updateDraft((current) => ({ ...current, workspaceMode: value as WorkspaceMode }))
                 }
               >
                 <SelectTrigger size="sm" id="scheduled-task-workspace">
@@ -1791,10 +1912,10 @@ function ScheduledTaskEditorForm({
                 environmentId={environmentId}
                 cwd={selectedProject?.workspaceRoot ?? null}
                 value={automaticBaseRefLoading ? "" : worktreeBaseRef}
-                onValueChange={(baseRef) => setDraft((current) => ({ ...current, baseRef }))}
+                onValueChange={(baseRef) => updateDraft((current) => ({ ...current, baseRef }))}
                 startFromOrigin={draft.startFromOrigin}
                 onStartFromOriginChange={(startFromOrigin) =>
-                  setDraft((current) => ({ ...current, startFromOrigin }))
+                  updateDraft((current) => ({ ...current, startFromOrigin }))
                 }
                 disabled={saving || !connected}
               />
@@ -1808,7 +1929,7 @@ function ScheduledTaskEditorForm({
                 value={draft.existingWorktreePath}
                 placeholder="/path/to/checkout"
                 onChange={(event) =>
-                  setDraft((current) => ({
+                  updateDraft((current) => ({
                     ...current,
                     existingWorktreePath: resolvePastedPath(
                       current.existingWorktreePath,
@@ -1820,15 +1941,23 @@ function ScheduledTaskEditorForm({
             </Field>
           ) : null}
 
-          <Field label={gt`Prompt`} htmlFor="scheduled-task-prompt">
+          <Field
+            label={gt`Prompt`}
+            htmlFor="scheduled-task-prompt"
+            error={promptError}
+            errorId="scheduled-task-prompt-error"
+          >
             <Textarea
+              ref={promptTextareaRef}
               id="scheduled-task-prompt"
+              aria-invalid={promptError ? true : undefined}
+              aria-describedby={promptError ? "scheduled-task-prompt-error" : undefined}
               className="max-h-64 overflow-y-auto"
               placeholder={gt`What should the agent do each time this runs?`}
               dir={markdownProseDirection(draft.prompt)}
               value={draft.prompt}
               onChange={(event) =>
-                setDraft((current) => ({ ...current, prompt: event.target.value }))
+                updateDraft((current) => ({ ...current, prompt: event.target.value }))
               }
             />
           </Field>
@@ -1849,7 +1978,7 @@ function ScheduledTaskEditorForm({
                 onInstanceModelChange={(instanceId, model) => {
                   if (instanceId === activeSelection?.instanceId && model === activeSelection.model)
                     return;
-                  setDraft((current) => ({
+                  updateDraft((current) => ({
                     ...current,
                     modelSelection: createModelSelection(instanceId, model),
                   }));
@@ -1866,7 +1995,7 @@ function ScheduledTaskEditorForm({
                   disabled={saving || !connected}
                   triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
                   onModelOptionsChange={(options) =>
-                    setDraft((current) => ({
+                    updateDraft((current) => ({
                       ...current,
                       modelSelection: createModelSelection(activeInstanceId, activeModel, options),
                     }))
@@ -1893,7 +2022,7 @@ function ScheduledTaskEditorForm({
                   disabled={saving || !connected}
                   onValueChange={(runtimeMode) => {
                     if (runtimeMode && permissions.allowed.includes(runtimeMode)) {
-                      setDraft((current) => ({ ...current, runtimeMode }));
+                      updateDraft((current) => ({ ...current, runtimeMode }));
                     }
                   }}
                 >
@@ -1948,7 +2077,7 @@ function ScheduledTaskEditorForm({
                 onValueChange={(values) => {
                   const mode = values[0] as ScheduleMode | undefined;
                   if (mode === "fixed" || mode === "once" || mode === "interval")
-                    setDraft((current) => {
+                    updateDraft((current) => {
                       const suggested =
                         mode === "once" && !current.runAt ? nextLocalHour(Date.now()) : null;
                       return {
@@ -1991,7 +2120,7 @@ function ScheduledTaskEditorForm({
                   className="w-56"
                   value={draft.runAt}
                   onChange={(event) =>
-                    setDraft((current) => ({ ...current, runAt: event.target.value }))
+                    updateDraft((current) => ({ ...current, runAt: event.target.value }))
                   }
                 />
               </div>
@@ -2011,7 +2140,7 @@ function ScheduledTaskEditorForm({
                     className="w-32"
                     value={draft.timeOfDay}
                     onChange={(event) =>
-                      setDraft((current) => ({ ...current, timeOfDay: event.target.value }))
+                      updateDraft((current) => ({ ...current, timeOfDay: event.target.value }))
                     }
                   />
                   {runAtZone === undefined ? null : (
@@ -2033,7 +2162,7 @@ function ScheduledTaskEditorForm({
                   value={[...draft.weekdays].map(String)}
                   onValueChange={(values) => {
                     if (values.length === 0) return;
-                    setDraft((current) => ({
+                    updateDraft((current) => ({
                       ...current,
                       weekdays: new Set(values.map(Number)),
                     }));
@@ -2064,7 +2193,7 @@ function ScheduledTaskEditorForm({
                   className="w-24"
                   value={draft.intervalMinutes}
                   onChange={(event) =>
-                    setDraft((current) => ({ ...current, intervalMinutes: event.target.value }))
+                    updateDraft((current) => ({ ...current, intervalMinutes: event.target.value }))
                   }
                 />
                 <span className="text-xs text-muted-foreground">
@@ -2092,7 +2221,7 @@ function ScheduledTaskEditorForm({
                   placeholder='test -n "$(git status --porcelain)"'
                   value={draft.gateScript}
                   onChange={(event) =>
-                    setDraft((current) => ({ ...current, gateScript: event.target.value }))
+                    updateDraft((current) => ({ ...current, gateScript: event.target.value }))
                   }
                 />
               </Field>
@@ -2129,20 +2258,25 @@ function ScheduledTaskEditorForm({
                 <T>Enabled</T>
               </Label>
               <p id="scheduled-task-enabled-description" className="text-sm text-muted-foreground">
-                <T>Disabled tasks stay saved but do not run.</T>
+                <T>Paused tasks stay saved but do not run.</T>
               </p>
             </div>
             <Switch
               id="scheduled-task-enabled"
               aria-describedby="scheduled-task-enabled-description"
               checked={draft.enabled}
-              onCheckedChange={(enabled) => setDraft((current) => ({ ...current, enabled }))}
+              onCheckedChange={(enabled) => updateDraft((current) => ({ ...current, enabled }))}
             />
           </div>
         </fieldset>
       </DialogPanel>
 
-      <DialogFooter>
+      <DialogFooter className="sm:items-center">
+        {scheduleSummary ? (
+          <span className="order-last text-xs text-muted-foreground sm:order-first sm:me-auto">
+            {scheduleSummary}
+          </span>
+        ) : null}
         <DialogClose render={<Button variant="outline" size="sm" disabled={saving} />}>
           <T>Cancel</T>
         </DialogClose>

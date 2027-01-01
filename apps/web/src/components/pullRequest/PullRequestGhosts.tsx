@@ -12,7 +12,7 @@ import {
   UsersIcon,
 } from "lucide-react";
 import { msg, T, useGT, useMessages, Var, select, plural, part } from "gt-react";
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import {
   sourceControlClients,
   type ChangeRequestTerminology,
@@ -109,6 +109,8 @@ export function PullRequestDetailGhost({
   onClose,
   onCheckoutError,
   threadRef = null,
+  containerRef,
+  detailsBeside = false,
 }: {
   seed?: PullRequestListEntry | null;
   summary?: PullRequestSummary | null;
@@ -121,6 +123,8 @@ export function PullRequestDetailGhost({
   onClose?: (() => void) | undefined;
   onCheckoutError?: ((error: Error) => void) | undefined;
   threadRef?: ScopedThreadRef | null | undefined;
+  containerRef?: Ref<HTMLDivElement> | undefined;
+  detailsBeside?: boolean;
 }) {
   const gt = useGT();
   const formatCount = new Intl.NumberFormat(useFormattingLocale()).format;
@@ -154,8 +158,88 @@ export function PullRequestDetailGhost({
   const selectedTab =
     tabs.find((item) => item.value === activeTab)?.value ?? tabs[0]?.value ?? "summary";
 
+  const checksLine = checksPresentation ? (
+    <PullRequestChecksStatusLine
+      className={cn(checksPresentation.toneClassName, detailsBeside && "ml-0 justify-start")}
+      icon={<checksPresentation.Icon aria-hidden className="size-3.5" />}
+      label={checksPresentation.label}
+    />
+  ) : (
+    <PullRequestChecksStatusLine
+      className={detailsBeside ? "ml-0 justify-start" : undefined}
+      icon={<GhostBar className="my-px size-3.5 rounded-full" />}
+      label={<GhostBar className="w-28" />}
+    />
+  );
+  const ellipsisButton = (
+    <Button
+      size="icon-xs"
+      variant="ghost"
+      disabled
+      aria-label={gt`${select(
+        { term: changeRequestTermKind(terminology) },
+        {
+          mr: "Merge request",
+          cr: "Change request",
+          other: "Pull request",
+        },
+      )} actions loading`}
+    >
+      <EllipsisIcon aria-hidden className="size-4" />
+    </Button>
+  );
+  const peopleFields = (
+    <div className="space-y-2">
+      <div className="grid min-h-7 min-w-0 grid-cols-[6rem_minmax(0,1fr)] items-center gap-2 text-xs sm:min-h-6">
+        <span className="flex items-center gap-1.5 text-muted-foreground">
+          <UsersIcon aria-hidden className="size-3.5" />
+          <T>Reviewers</T>
+        </span>
+        <span className="flex min-w-0 items-center gap-1.5 text-foreground">
+          <GhostBar className="h-3 w-10" />
+          <Button size="icon-xs" variant="ghost" disabled aria-label={gt`Reviewers loading`}>
+            <UserPlusIcon aria-hidden className="size-3.5" />
+          </Button>
+        </span>
+      </div>
+      <div className="grid min-h-7 min-w-0 grid-cols-[6rem_minmax(0,1fr)] items-center gap-2 text-xs sm:min-h-6">
+        <span className="flex items-center gap-1.5 text-muted-foreground">
+          <TagIcon aria-hidden className="size-3.5" />
+          <T>Labels</T>
+        </span>
+        <span className="flex min-w-0 flex-wrap items-center gap-1 text-foreground">
+          {entry?.labels ? (
+            entry.labels.length > 0 ? (
+              entry.labels.map((label) => (
+                <PullRequestLabelChip
+                  key={label.name}
+                  label={label}
+                  size="default"
+                  className="max-w-48"
+                />
+              ))
+            ) : (
+              <span className="text-muted-foreground">
+                <T context="no labels">None</T>
+              </span>
+            )
+          ) : (
+            <>
+              <GhostBar className="h-4.5 w-24" />
+              <GhostBar className="h-4.5 w-20" />
+            </>
+          )}
+          <Button size="icon-xs" variant="ghost" disabled aria-label={gt`Labels loading`}>
+            <TagIcon aria-hidden className="size-3.5" />
+          </Button>
+        </span>
+      </div>
+    </div>
+  );
+
   return (
     <div
+      ref={containerRef}
       role="status"
       aria-label={gt`Loading ${select(
         { term: changeRequestTermKind(terminology) },
@@ -166,11 +250,16 @@ export function PullRequestDetailGhost({
         },
       )}`}
       className={cn(
-        "flex h-full min-h-0 flex-col overflow-hidden bg-background",
+        "relative flex h-full min-h-0 flex-col overflow-hidden bg-background",
         !seed && "motion-safe:animate-skeleton",
       )}
     >
-      <div className="@container/pr-header grid min-w-0 shrink-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2 border-b border-border/60">
+      <div
+        className={cn(
+          "@container/pr-header grid min-w-0 shrink-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2 border-b border-border/60",
+          detailsBeside && "mr-80",
+        )}
+      >
         <div className="pl-4 grid h-7 min-w-0 items-center overflow-hidden">
           <div className="flex min-w-0 items-center gap-1 text-sm text-muted-foreground sm:text-xs">
             {onBack ? (
@@ -214,22 +303,12 @@ export function PullRequestDetailGhost({
           </div>
         </div>
         <div className="mr-4 flex h-7 shrink-0 items-center justify-end gap-1">
-          {actions ?? <GhostBar className="h-6 w-16 rounded-md" />}
-          <Button
-            size="icon-xs"
-            variant="ghost"
-            disabled
-            aria-label={gt`${select(
-              { term: changeRequestTermKind(terminology) },
-              {
-                mr: "Merge request",
-                cr: "Change request",
-                other: "Pull request",
-              },
-            )} actions loading`}
-          >
-            <EllipsisIcon aria-hidden className="size-4" />
-          </Button>
+          {detailsBeside ? null : (
+            <>
+              {actions ?? <GhostBar className="h-6 w-16 rounded-md" />}
+              {ellipsisButton}
+            </>
+          )}
           {onClose ? (
             <Button
               size="icon-xs"
@@ -249,20 +328,9 @@ export function PullRequestDetailGhost({
           ) : null}
         </div>
 
-        <div className="col-span-2 flex min-w-0 px-4 pt-1 pb-2">
-          {checksPresentation ? (
-            <PullRequestChecksStatusLine
-              className={checksPresentation.toneClassName}
-              icon={<checksPresentation.Icon aria-hidden className="size-3.5" />}
-              label={checksPresentation.label}
-            />
-          ) : (
-            <PullRequestChecksStatusLine
-              icon={<GhostBar className="my-px size-3.5 rounded-full" />}
-              label={<GhostBar className="w-28" />}
-            />
-          )}
-        </div>
+        {detailsBeside ? null : (
+          <div className="col-span-2 flex min-w-0 px-4 pt-1 pb-2">{checksLine}</div>
+        )}
 
         <div className="col-span-2 grid grid-rows-[1fr]">
           <div className="min-h-0 overflow-hidden">
@@ -410,56 +478,9 @@ export function PullRequestDetailGhost({
       <div
         tabIndex={-1}
         data-workspace-focus-default
-        className="min-h-0 flex-1 overflow-hidden outline-none"
+        className={cn("min-h-0 flex-1 overflow-hidden outline-none", detailsBeside && "mr-80")}
       >
-        <section className="px-4 pt-2.5 pb-1">
-          <div className="space-y-2">
-            <div className="grid min-h-7 min-w-0 grid-cols-[6rem_minmax(0,1fr)] items-center gap-2 text-xs sm:min-h-6">
-              <span className="flex items-center gap-1.5 text-muted-foreground">
-                <UsersIcon aria-hidden className="size-3.5" />
-                <T>Reviewers</T>
-              </span>
-              <span className="flex min-w-0 items-center gap-1.5 text-foreground">
-                <GhostBar className="h-3 w-10" />
-                <Button size="icon-xs" variant="ghost" disabled aria-label={gt`Reviewers loading`}>
-                  <UserPlusIcon aria-hidden className="size-3.5" />
-                </Button>
-              </span>
-            </div>
-            <div className="grid min-h-7 min-w-0 grid-cols-[6rem_minmax(0,1fr)] items-center gap-2 text-xs sm:min-h-6">
-              <span className="flex items-center gap-1.5 text-muted-foreground">
-                <TagIcon aria-hidden className="size-3.5" />
-                <T>Labels</T>
-              </span>
-              <span className="flex min-w-0 flex-wrap items-center gap-1 text-foreground">
-                {entry?.labels ? (
-                  entry.labels.length > 0 ? (
-                    entry.labels.map((label) => (
-                      <PullRequestLabelChip
-                        key={label.name}
-                        label={label}
-                        size="default"
-                        className="max-w-48"
-                      />
-                    ))
-                  ) : (
-                    <span className="text-muted-foreground">
-                      <T context="no labels">None</T>
-                    </span>
-                  )
-                ) : (
-                  <>
-                    <GhostBar className="h-4.5 w-24" />
-                    <GhostBar className="h-4.5 w-20" />
-                  </>
-                )}
-                <Button size="icon-xs" variant="ghost" disabled aria-label={gt`Labels loading`}>
-                  <TagIcon aria-hidden className="size-3.5" />
-                </Button>
-              </span>
-            </div>
-          </div>
-        </section>
+        {detailsBeside ? null : <section className="px-4 pt-2.5 pb-1">{peopleFields}</section>}
 
         <section>
           <div className="sticky top-0 z-10 flex w-full items-center bg-background pr-4">
@@ -484,6 +505,40 @@ export function PullRequestDetailGhost({
           </div>
         </section>
       </div>
+
+      {detailsBeside ? (
+        <aside
+          aria-label={gt`Details`}
+          className="absolute inset-y-0 right-0 w-80 overflow-y-auto border-l border-(--frame-border) bg-background"
+        >
+          <section aria-label={gt`Status`} className="space-y-2 px-4 pt-3 pb-2">
+            {statePresentation ? (
+              <p className="flex items-center gap-1.5 text-sm font-medium">
+                <statePresentation.Icon
+                  aria-hidden
+                  className={cn("size-3.5", statePresentation.toneClassName)}
+                />
+                {statePresentation.label}
+              </p>
+            ) : (
+              <GhostBar className="h-4 w-16" />
+            )}
+            {checksLine}
+            <div className="flex flex-wrap items-center gap-1">
+              {actions ?? <GhostBar className="h-6 w-16 rounded-md" />}
+              {ellipsisButton}
+            </div>
+          </section>
+          <section className="px-4 py-2">
+            <div className="space-y-2">
+              <GhostBar className="h-3.5 w-16" />
+              <GhostBar className="h-3 w-full" />
+              <GhostBar className="h-3 w-4/5" />
+            </div>
+          </section>
+          <section className="px-4 py-2">{peopleFields}</section>
+        </aside>
+      ) : null}
     </div>
   );
 }

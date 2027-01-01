@@ -15,8 +15,10 @@ import {
   newestPullRequestSummary,
   createPullRequestEnvironmentAtoms,
   createPullRequestStackAtomFamily,
+  pullRequestHeldWorkflowsAtom,
   pullRequestPendingEditsFor,
   pullRequestHostAnswer,
+  withObservedPullRequestHeldWorkflows,
   type PullRequestPendingEdit,
 } from "@456code/client-runtime/state/pull-requests";
 import { isAwaitingAnswer } from "@456code/client-runtime/state/runtime";
@@ -242,6 +244,7 @@ const observedMergeabilityRows = new WeakMap<
   PullRequestListEntry,
   WeakMap<PullRequestSummary, PullRequestListEntry>
 >();
+const observedHeldWorkflowRows = new WeakMap<PullRequestListEntry, PullRequestListEntry>();
 
 // A detail read can settle a conflict while the page still holds an older list or continuation.
 export function withObservedMergeability<Entry extends PullRequestListEntry>(
@@ -254,21 +257,31 @@ export function withObservedMergeability<Entry extends PullRequestListEntry>(
     ? entry
     : pullRequestObservationReference(entry, projectRepositoryIdentity(get, environmentId, entry));
   const summary = get(observedMetadataAtom(pullRequestSummaryKey(environmentId, reference)));
-  if (summary?.mergeability === undefined || !acceptsObservedMergeability(entry, summary)) {
-    return entry;
+  let row = entry;
+  if (summary?.mergeability !== undefined && acceptsObservedMergeability(entry, summary)) {
+    // The same row for the same observation, so list readers can compare rows by identity.
+    let bySummary = observedMergeabilityRows.get(entry);
+    if (bySummary === undefined) {
+      bySummary = new WeakMap();
+      observedMergeabilityRows.set(entry, bySummary);
+    }
+    let merged = bySummary.get(summary) as Entry | undefined;
+    if (merged === undefined) {
+      merged = { ...entry, mergeability: summary.mergeability };
+      bySummary.set(summary, merged);
+    }
+    row = merged;
   }
-  // The same row for the same observation, so list readers can compare rows by identity.
-  let bySummary = observedMergeabilityRows.get(entry);
-  if (bySummary === undefined) {
-    bySummary = new WeakMap();
-    observedMergeabilityRows.set(entry, bySummary);
+  const held = get(pullRequestHeldWorkflowsAtom(environmentId));
+  if (held.length === 0) return row;
+  const withHeld = withObservedPullRequestHeldWorkflows(row, held);
+  if (withHeld === row) return row;
+  let cached = observedHeldWorkflowRows.get(row) as Entry | undefined;
+  if (cached === undefined) {
+    cached = withHeld;
+    observedHeldWorkflowRows.set(row, cached);
   }
-  let row = bySummary.get(summary) as Entry | undefined;
-  if (row === undefined) {
-    row = { ...entry, mergeability: summary.mergeability };
-    bySummary.set(summary, row);
-  }
-  return row;
+  return cached;
 }
 
 export function observePullRequestChecks(
@@ -563,22 +576,33 @@ export const pullRequestEnvironment = createPullRequestEnvironmentAtoms(connecti
       if (input.allowStale === false) {
         writePullRequestDetailSnapshot(snapshotStorage(), environmentId, input, detail);
       }
+      const checksState = pullRequestChecksState(detail.checks);
       observePullRequestSummary(
         registry,
         checkoutObservationKey(registry, environmentId, input),
-        { ...detail, checksState: pullRequestChecksState(detail.checks) },
+        {
+          ...detail,
+          checksState:
+            checksState === "passing" && (detail.workflowApprovalsRequired ?? 0) > 0
+              ? "pending"
+              : checksState,
+        },
         at,
       );
     }),
   checks: ({ environmentId, input }, checks, registry) =>
     Effect.map(Clock.currentTimeMillis, (observedAt) => {
       if (checks === null) return;
+      const checksState = pullRequestChecksState(checks.checks);
       recordObservation(
         registry,
         checkoutObservationKey(registry, environmentId, input),
         (current) =>
           observePullRequestChecks(current, {
-            checksState: pullRequestChecksState(checks.checks),
+            checksState:
+              checksState === "passing" && (checks.workflowApprovalsRequired ?? 0) > 0
+                ? "pending"
+                : checksState,
             readAt: checks.observedAt,
             observedAt,
           }),

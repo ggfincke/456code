@@ -1,5 +1,6 @@
 // apps/web/src/components/pullRequest/pullRequestListPosition.ts
 // keeps the reader's place when the list moves between the page & the sidebar
+import { focusWithoutRing } from "~/lib/workspaceFocus";
 
 /** Row heights differ between the two, so a place is a row & how far it was from the top. */
 export interface PullRequestListPosition {
@@ -64,7 +65,8 @@ function placeList(
   const focusKey = position.focusedKey ?? openKey;
   const focus = focusKey === null ? null : rowOf(scroller, focusKey);
   if (focus && (activeElement === null || activeElement === body)) {
-    focus.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
+    const button = focus.querySelector<HTMLElement>("button");
+    if (button) focusWithoutRing(button);
   }
   return anchor !== undefined && open !== undefined && focus !== undefined;
 }

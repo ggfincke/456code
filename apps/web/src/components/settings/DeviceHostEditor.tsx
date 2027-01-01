@@ -2,7 +2,7 @@ import { T, useGT, plural, part } from "gt-react";
 import { useState } from "react";
 import * as Option from "effect/Option";
 import type { SshDeviceHostConfig } from "@456code/contracts/device";
-import { CheckIcon, ChevronDownIcon, MonitorIcon, XIcon } from "lucide-react";
+import { CheckIcon, ChevronDownIcon, ChevronRightIcon, MonitorIcon, XIcon } from "lucide-react";
 import { Button, InlineButton } from "../ui/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
 import { Input } from "../ui/input";
@@ -162,9 +162,13 @@ function DeviceHostEditorForm({
         </label>
         <details
           open={host.port !== undefined || host.identityFile !== undefined || undefined}
-          className="text-sm"
+          className="group text-sm"
         >
-          <summary className="cursor-pointer text-muted-foreground">
+          <summary className="flex cursor-pointer list-none items-center gap-1.5 text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
+            <ChevronRightIcon
+              aria-hidden
+              className="size-3.5 shrink-0 transition-transform duration-150 group-open:rotate-90 motion-reduce:transition-none"
+            />
             <T>SSH options</T>
           </summary>
           <div className="mt-3 grid grid-cols-[minmax(0,1fr)_7rem] gap-3">
@@ -293,8 +297,12 @@ function DeviceHostEditorForm({
                       </div>
                     ) : null}
                     {result.status === "failed" ? (
-                      <details className="mt-1.5 text-muted-foreground">
-                        <summary className="cursor-pointer">
+                      <details className="group mt-1.5 text-muted-foreground">
+                        <summary className="flex cursor-pointer list-none items-center gap-1 hover:text-foreground [&::-webkit-details-marker]:hidden">
+                          <ChevronRightIcon
+                            aria-hidden
+                            className="size-3 shrink-0 transition-transform duration-150 group-open:rotate-90 motion-reduce:transition-none"
+                          />
                           <T>Show error</T>
                         </summary>
                         <p className="mt-1 max-h-32 overflow-auto whitespace-pre-wrap break-words">
@@ -314,8 +322,8 @@ function DeviceHostEditorForm({
           </p>
         ) : null}
       </DialogPanel>
-      <DialogFooter>
-        <Button type="button" variant="ghost" disabled={busy} onClick={onClose}>
+      <DialogFooter variant="bare">
+        <Button type="button" variant="outline" disabled={busy} onClick={onClose}>
           <T>Cancel</T>
         </Button>
         <Button

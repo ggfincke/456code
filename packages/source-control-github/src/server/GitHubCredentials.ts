@@ -53,13 +53,6 @@ export interface GitHubCredential {
 
 const SETTINGS = "Settings → Source control & issues";
 
-/**
- * Follows the access hint in errors an agent reads. Without it an agent that gets the work done
- * through gh in a shell says nothing, and the repository stays unreachable from 456code.
- */
-export const ACCESS_HINT_STAKES =
-  "Until then 456code's own features stay broken for this repository, even if gh in a shell works, so the user needs to know.";
-
 /** A GitHub login, with the underscore enterprise-managed ones carry. Tokens are longer. */
 const LOGIN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,38}$/;
 

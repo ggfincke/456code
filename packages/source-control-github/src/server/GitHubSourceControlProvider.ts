@@ -28,7 +28,7 @@ import * as HostProcess from "@456code/shared/HostProcess";
 import { decodeJsonResult } from "@456code/shared/schemaJson";
 import { isSshRemoteUrl } from "@456code/shared/sourceControl";
 
-import { ACCESS_HINT_STAKES, GH_PROCESS_CONCURRENCY } from "./GitHubCredentials.ts";
+import { GH_PROCESS_CONCURRENCY } from "./GitHubCredentials.ts";
 import * as GitHubRest from "./GitHubRest.ts";
 import * as GitHubRequestPolicy from "./GitHubRequestPolicy.ts";
 import * as GitHubChangeRequestTemplate from "./gitHubChangeRequestTemplate.ts";
@@ -408,9 +408,7 @@ function fromGitHubApiError(
       );
     case "GitHubApiNotFoundError":
       return failure(
-        error.accessHint === undefined
-          ? notFound
-          : `${notFound} ${error.accessHint} ${ACCESS_HINT_STAKES}`,
+        error.accessHint === undefined ? notFound : `${notFound} ${error.accessHint}`,
         error,
         "not-found",
       );

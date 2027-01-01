@@ -568,20 +568,19 @@ export function UsagePage() {
               <WorkspacePageContainer width="wide">{limits}</WorkspacePageContainer>
             ) : (
               <div className="@container/usage">
-                {/* limits come first when stacked; beside the amounts they keep the right rail */}
-                <div className="flex flex-col @5xl/usage:flex-row-reverse">
+                <div className="flex flex-col @5xl/usage:flex-row">
+                  <WorkspacePageContainer width="wide" className="min-w-0 flex-1">
+                    {spending}
+                  </WorkspacePageContainer>
                   <section
                     aria-labelledby="usage-limits-heading"
-                    className="flex shrink-0 flex-col gap-4 border-b border-(--frame-border) px-5 pt-6 pb-8 sm:px-6 @5xl/usage:w-80 @5xl/usage:border-s @5xl/usage:border-b-0 @5xl/usage:pb-12"
+                    className="flex shrink-0 flex-col gap-4 border-t border-(--frame-border) px-5 pt-6 pb-8 sm:px-6 @5xl/usage:w-80 @5xl/usage:border-s @5xl/usage:border-t-0 @5xl/usage:pb-12"
                   >
                     <h2 id="usage-limits-heading" className="text-sm font-medium text-foreground">
                       <T context="provider usage limits">Limits</T>
                     </h2>
                     {limits}
                   </section>
-                  <WorkspacePageContainer width="wide" className="min-w-0 flex-1">
-                    {spending}
-                  </WorkspacePageContainer>
                 </div>
               </div>
             )}
@@ -885,18 +884,7 @@ function UsageOverview({
                       }}
                     />
                     <ProviderMark provider={provider} className="size-4" />
-                    <span className="flex min-w-0 items-baseline gap-1.5">
-                      <span className="truncate">{PROVIDER_PRESENTATION[provider].label}</span>
-                      <span
-                        className={cn(
-                          "shrink-0 whitespace-nowrap text-2xs text-muted-foreground tabular-nums",
-                          figureClass(providerLoading),
-                          awaitingData && "invisible",
-                        )}
-                      >
-                        {sessionLabel}
-                      </span>
-                    </span>
+                    <span className="truncate">{PROVIDER_PRESENTATION[provider].label}</span>
                   </dt>
                   <dd
                     className={cn(
@@ -941,6 +929,7 @@ function UsageOverview({
                       ? gt`${{ share: formatPercent(share, undefined, locale) }} of tokens · Unpriced`
                       : gt`${{ share: formatPercent(share, undefined, locale) }} of tokens · ${{ cost: totals ? costLabel(totals) : formatUsd(0, locale) }}`}
                   {unpricedPart}
+                  {` · ${sessionLabel}`}
                 </p>
               </div>
             );
@@ -1136,7 +1125,7 @@ function UsageOverview({
                           type="button"
                           onClick={() => onSelectModel(key)}
                           className={cn(
-                            "flex items-center gap-2 text-left text-foreground outline-none after:absolute after:inset-0",
+                            "flex items-center gap-2 text-left text-foreground outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring",
                             !hasBar && "py-1",
                           )}
                         >

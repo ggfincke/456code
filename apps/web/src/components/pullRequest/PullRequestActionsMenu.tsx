@@ -39,10 +39,12 @@ import { Button } from "../ui/button";
 import {
   Menu,
   MenuCheckboxItem,
+  MenuGroupLabel,
   MenuItem,
   MenuPopup,
   MenuRadioGroup,
   MenuRadioItem,
+  MenuRadioItemIndicator,
   MenuSeparator,
   MenuShortcut,
   MenuTrigger,
@@ -439,6 +441,9 @@ export function PullRequestActionsMenu({
                   value={selectedMergeMethod}
                   onValueChange={(method) => onSelectMergeMethod(method as PullRequestMergeMethod)}
                 >
+                  <MenuGroupLabel>
+                    <T>Merge method</T>
+                  </MenuGroupLabel>
                   {allowedMergeMethods.map((method) => (
                     <MenuRadioItem
                       key={method}
@@ -448,7 +453,10 @@ export function PullRequestActionsMenu({
                     >
                       <span className="flex min-w-0 items-center gap-2">
                         <PullRequestGlyph.merged className="size-3.5" />
-                        <span>{resolve(PULL_REQUEST_MERGE_METHOD_LABELS[method])}</span>
+                        <span className="min-w-0 flex-1 truncate">
+                          {resolve(PULL_REQUEST_MERGE_METHOD_LABELS[method])}
+                        </span>
+                        <MenuRadioItemIndicator />
                       </span>
                     </MenuRadioItem>
                   ))}

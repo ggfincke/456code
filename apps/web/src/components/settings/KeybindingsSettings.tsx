@@ -41,6 +41,7 @@ import type {
 } from "@456code/contracts/server";
 import {
   mergeWithDefaultKeybindings,
+  parseKeybindingShortcut,
   parseKeybindingWhenExpression,
 } from "@456code/shared/keybindings";
 import {
@@ -296,20 +297,86 @@ function UnknownWhenVariableWarning({
   );
 }
 
-function KeybindingConflictWarning({ labels }: { labels: ReadonlyArray<string> }) {
+function useKeybindingConflictDescription(labels: ReadonlyArray<string>): string | null {
   const gt = useGT();
   if (labels.length === 0) return null;
-  const description =
-    labels.length === 1
-      ? gt`Conflicts with ${{ command: labels[0] }}.`
-      : labels.length > 3
-        ? gt`Conflicts with ${{ commands: labels.slice(0, 3).join(", ") }}, and more.`
-        : gt`Conflicts with ${{ commands: labels.slice(0, 3).join(", ") }}.`;
+  return labels.length === 1
+    ? gt`Conflicts with ${{ command: labels[0] }}.`
+    : labels.length > 3
+      ? gt`Conflicts with ${{ commands: labels.slice(0, 3).join(", ") }}, and more.`
+      : gt`Conflicts with ${{ commands: labels.slice(0, 3).join(", ") }}.`;
+}
+
+function KeybindingConflictWarning({ labels }: { labels: ReadonlyArray<string> }) {
+  const description = useKeybindingConflictDescription(labels);
+  if (!description) return null;
 
   return (
     <WarningTooltipIcon label={description}>
       {description} <T>The most recent matching binding wins when both conditions can apply.</T>
     </WarningTooltipIcon>
+  );
+}
+
+function KeybindingConflictStatus({ labels }: { labels: ReadonlyArray<string> }) {
+  const description = useKeybindingConflictDescription(labels);
+  if (!description) return null;
+  return (
+    <span role="status" className="inline-flex items-center gap-1.5 text-warning">
+      <TriangleAlertIcon aria-hidden className="size-3.5 shrink-0" />
+      <span>{description}</span>
+    </span>
+  );
+}
+
+function KeybindingCaptureInput({
+  ariaLabel,
+  value,
+  isRecording,
+  autoFocus = false,
+  className,
+  onFocus,
+  onBlur,
+  onChange,
+  onKeyDown,
+}: {
+  ariaLabel: string;
+  value: string;
+  isRecording: boolean;
+  autoFocus?: boolean;
+  className?: string | undefined;
+  onFocus: () => void;
+  onBlur: () => void;
+  onChange: (next: string) => void;
+  onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => void;
+}) {
+  const gt = useGT();
+  const parsedShortcut = !isRecording && value.length > 0 ? parseKeybindingShortcut(value) : null;
+
+  return (
+    <div className={cn("relative", className)}>
+      <Input
+        data-keybinding-capture=""
+        autoFocus={autoFocus}
+        aria-label={ariaLabel}
+        value={isRecording || parsedShortcut ? "" : value}
+        placeholder={isRecording ? gt`Press shortcut` : parsedShortcut ? "" : gt`Unassigned`}
+        size="sm"
+        font="mono"
+        onFocus={onFocus}
+        onBlur={onBlur}
+        onChange={(event) => onChange(event.currentTarget.value)}
+        onKeyDown={onKeyDown}
+      />
+      {parsedShortcut ? (
+        <span
+          aria-hidden
+          className="pointer-events-none absolute inset-0 flex items-center overflow-hidden px-2.5"
+        >
+          <KeybindingPill shortcut={parsedShortcut} />
+        </span>
+      ) : null}
+    </div>
   );
 }
 
@@ -907,20 +974,6 @@ function KeybindingKeyControl({
 
   return (
     <>
-      {isDirty ? (
-        <>
-          <Button size="sm" variant="ghost" disabled={isSaving} onClick={editor.cancel}>
-            <T>Cancel</T>
-          </Button>
-          <Button
-            size="sm"
-            disabled={isSaving || keyDraft.trim().length === 0 || !isWhenDraftValid}
-            onClick={save}
-          >
-            {isSaving ? gt`Saving` : gt({ context: "verb" })`Save`}
-          </Button>
-        </>
-      ) : null}
       {showPill ? (
         <button
           ref={pillRef}
@@ -946,21 +999,32 @@ function KeybindingKeyControl({
           )}
         </button>
       ) : (
-        <Input
-          data-keybinding-capture=""
+        <KeybindingCaptureInput
           autoFocus={isRecording}
-          aria-label={gt`Keybinding for ${{ command: commandLabel(row.command, m) }}`}
-          value={isRecording ? "" : keyDraft}
-          placeholder={isRecording ? gt`Press shortcut` : gt`Unassigned`}
-          size="sm"
-          font="mono"
+          ariaLabel={gt`Keybinding for ${{ command: commandLabel(row.command, m) }}`}
+          value={keyDraft}
+          isRecording={isRecording}
           className="w-44"
           onFocus={() => setDraft({ isRecording: true })}
           onBlur={() => setDraft({ isRecording: false })}
-          onChange={(event) => setKeyDraft(event.currentTarget.value)}
+          onChange={setKeyDraft}
           onKeyDown={captureKeybinding}
         />
       )}
+      {isDirty ? (
+        <>
+          <Button
+            size="sm"
+            disabled={isSaving || keyDraft.trim().length === 0 || !isWhenDraftValid}
+            onClick={save}
+          >
+            {isSaving ? gt`Saving` : gt({ context: "verb" })`Save`}
+          </Button>
+          <Button size="sm" variant="ghost" disabled={isSaving} onClick={editor.cancel}>
+            <T>Cancel</T>
+          </Button>
+        </>
+      ) : null}
     </>
   );
 }
@@ -1139,13 +1203,20 @@ const KeybindingSettingsRow = memo(function KeybindingSettingsRow(props: Keybind
     props;
   const editor = useKeybindingRowEditor({ row, allRows, onSave });
   const m = useMessages();
+  const isEditing = editor.isRecording || editor.isDirty;
 
   return (
     <SettingsRow
       id={anchorId}
       className="group/row rounded-none"
       title={<KeybindingRowTitle row={row} />}
-      status={!editor.isDirty ? keybindingPlatformNote(row, isElectron, m) : null}
+      status={
+        isEditing && editor.conflictLabels.length > 0 ? (
+          <KeybindingConflictStatus labels={editor.conflictLabels} />
+        ) : !editor.isDirty ? (
+          keybindingPlatformNote(row, isElectron, m)
+        ) : null
+      }
       description={
         row.isUnassigned && !editor.isDirty ? (
           <T>No keyboard shortcut assigned. Click Unassigned to set one.</T>
@@ -1155,7 +1226,7 @@ const KeybindingSettingsRow = memo(function KeybindingSettingsRow(props: Keybind
       }
       control={
         <div className="flex flex-wrap items-center justify-end gap-1.5">
-          <KeybindingConflictWarning labels={editor.conflictLabels} />
+          {!isEditing ? <KeybindingConflictWarning labels={editor.conflictLabels} /> : null}
           <KeybindingHoverRowMenu
             row={row}
             isSaving={isSaving}
@@ -1343,22 +1414,19 @@ function NewKeybindingKeyInput({
 }) {
   const gt = useGT();
   return (
-    <Input
-      data-keybinding-capture=""
+    <KeybindingCaptureInput
       autoFocus={autoFocus}
-      aria-label={
+      ariaLabel={
         draft.commandLabelText === null
           ? gt`Keybinding for new keybinding`
           : gt`Keybinding for ${{ command: draft.commandLabelText }}`
       }
-      value={draft.isRecording ? "" : draft.keyDraft}
-      placeholder={draft.isRecording ? gt`Press shortcut` : gt`Unassigned`}
-      size="sm"
-      font="mono"
+      value={draft.keyDraft}
+      isRecording={draft.isRecording}
       className={className}
       onFocus={() => draft.setDraft({ isRecording: true })}
       onBlur={() => draft.setDraft({ isRecording: false })}
-      onChange={(event) => draft.setDraft({ keyDraft: event.currentTarget.value })}
+      onChange={(keyDraft) => draft.setDraft({ keyDraft })}
       onKeyDown={draft.captureKeybinding}
     />
   );
@@ -1428,6 +1496,11 @@ function NewKeybindingSettingsRow(props: NewKeybindingProps) {
     <SettingsRow
       className="bg-muted/15"
       title={gt`New keybinding`}
+      status={
+        draft.conflictLabels.length > 0 ? (
+          <KeybindingConflictStatus labels={draft.conflictLabels} />
+        ) : null
+      }
       description={
         <span className="flex h-6 items-center gap-1.5">
           <span className="text-xs leading-none text-muted-foreground/70">
@@ -1444,7 +1517,6 @@ function NewKeybindingSettingsRow(props: NewKeybindingProps) {
             allRows={allRows}
             className="w-56"
           />
-          <KeybindingConflictWarning labels={draft.conflictLabels} />
           <NewKeybindingKeyInput draft={draft} className="w-44" />
           <Button size="sm" disabled={isSaving || !draft.canSave} onClick={draft.save}>
             {isSaving ? gt`Saving` : gt({ context: "verb" })`Save`}
@@ -1759,7 +1831,7 @@ export function KeybindingsSettingsPanel() {
               if (value) setGroupId(value);
             }}
           >
-            <SelectTrigger size="sm" aria-label={gt`Shortcut group`}>
+            <SelectTrigger size="sm" className="w-full sm:w-40" aria-label={gt`Shortcut group`}>
               <SelectValue>{selectedGroup ? m(selectedGroup.title) : gt`All groups`}</SelectValue>
             </SelectTrigger>
             <SelectContent alignItemWithTrigger={false}>

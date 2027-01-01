@@ -318,7 +318,7 @@ export function PullRequestPrimaryAction({
                 ) : (
                   <PullRequestGlyph.merged aria-hidden className="size-3.5" />
                 )}
-                <AnimatedWidth className="@max-[30rem]/pr-header:hidden">
+                <AnimatedWidth>
                   <span className="grid">
                     <span aria-hidden className="invisible col-start-1 row-start-1">
                       {autoMergeButtonLabel}
@@ -380,7 +380,7 @@ export function PullRequestPrimaryAction({
                 ) : (
                   <PullRequestGlyph.merged aria-hidden className="size-3.5" />
                 )}
-                <AnimatedWidth className="@max-[30rem]/pr-header:hidden">
+                <AnimatedWidth>
                   <span className="grid">
                     <span aria-hidden className="invisible col-start-1 row-start-1">
                       {selectedMergeMethodLabel}

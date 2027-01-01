@@ -17,6 +17,7 @@ import {
 } from "@456code/client-runtime/issue-list";
 import { issueTrackerDetailText } from "@456code/client-runtime/state/issue-trackers";
 import { leftOutEnvironmentIds } from "@456code/client-runtime/state/workspace";
+import { graphemePrefix } from "@456code/shared/graphemes";
 import { AuthSourceControlWriteScope } from "@456code/contracts/auth";
 import type { EnvironmentId, ProjectId } from "@456code/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@456code/contracts/environment";
@@ -45,6 +46,7 @@ import {
   UsersIcon,
 } from "lucide-react";
 import * as Atom from "effect/reactivity/Atom";
+import * as Schema from "effect/Schema";
 import { msg, T, useGT, useMessages, Var, plural, part } from "gt-react";
 import {
   Fragment,
@@ -125,9 +127,11 @@ import { useEnvironmentsWithScope } from "~/state/session";
 import { WORKBENCH_PANEL_CLASS } from "~/fincke/workbenchFrame";
 import { useActiveCopyReferenceReader } from "~/hooks/useActiveCopyReferenceTarget";
 import { useLiveRefresh } from "~/hooks/useLiveRefresh";
+import { useLocalStorage } from "~/hooks/useLocalStorage";
 import { useIsMobile } from "~/hooks/useMediaQuery";
 import { SIBLING_COLUMN_MIN_WIDTH } from "~/hooks/usePreviewPanelInlineSize";
 import { useRightPanelLayout } from "~/hooks/useRightPanelSheetLayout";
+import { isEditableFocused } from "~/lib/editableFocus";
 import { cn } from "~/lib/utils";
 import { copyActiveReference } from "~/lib/copyThreadReference";
 import { resolveShortcutCommand, shortcutLabelForCommand } from "~/keybindings";
@@ -190,7 +194,9 @@ const SORT_OPTIONS = [
 ] as const satisfies ReadonlyArray<Unresolved<PullRequestFilterOption<IssueListSort>>>;
 
 const PAGE_SIZE = 50;
-const EMPTY_SET: ReadonlySet<string> = new Set();
+const collapsedTrackersSchema = Schema.Array(Schema.String);
+const shortQuery = (query: string) =>
+  query.length <= 48 ? query : `${graphemePrefix(query, 48).trimEnd()}…`;
 
 const issueLabel = (key: string) => (/^\d+$/.test(key) ? `#${key}` : key);
 
@@ -712,8 +718,32 @@ export function IssuesPage() {
     thread: null,
   });
 
+  const [detailsHidden, setDetailsHidden] = useLocalStorage(
+    "t3.detailPanel.detailsHidden",
+    false,
+    Schema.Boolean,
+  );
+  const [detailsColumnAvailable, setDetailsColumnAvailable] = useState(false);
+
   const onRightPanelKeyDown = useEffectEvent((event: KeyboardEvent) => {
-    if (event.defaultPrevented || isCommandPaletteOpen() || !canTogglePanel) return;
+    if (event.defaultPrevented || isCommandPaletteOpen()) return;
+    if (
+      event.key === "Escape" &&
+      !event.metaKey &&
+      !event.ctrlKey &&
+      !event.altKey &&
+      !event.shiftKey &&
+      !event.isComposing &&
+      !event.repeat &&
+      panelOpen &&
+      !isEditableFocused(event.target) &&
+      document.querySelector(TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR) === null
+    ) {
+      event.preventDefault();
+      toggleRightPanel();
+      return;
+    }
+    if (!canTogglePanel) return;
     const command = resolveShortcutCommand(event, keybindings, {
       context: getShortcutContext(),
     });
@@ -728,6 +758,13 @@ export function IssuesPage() {
     if (command !== "rightPanel.toggle" || isRightPanelShortcutBlockedByContextMenu(command))
       return;
     if (document.querySelector(TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR) !== null) return;
+    if (inSidebar && panelOpen) {
+      if (!detailsColumnAvailable) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (!event.repeat) setDetailsHidden((hidden) => !hidden);
+      return;
+    }
     event.preventDefault();
     event.stopPropagation();
     if (!event.repeat) toggleRightPanel();
@@ -739,7 +776,11 @@ export function IssuesPage() {
     return () => document.removeEventListener("keydown", onRightPanelKeyDown);
   }, []);
 
-  const [collapsedTrackers, setCollapsedTrackers] = useState<ReadonlySet<string>>(EMPTY_SET);
+  const [collapsedTrackers, setCollapsedTrackers] = useLocalStorage(
+    "t3.issues.folded",
+    [],
+    collapsedTrackersSchema,
+  );
   const noneAnswered = list.answers.length === 0;
 
   const unavailable = issuesSupported ? null : (
@@ -817,13 +858,13 @@ export function IssuesPage() {
             key={trackerKey}
             rowKey={trackerKey}
             label={label}
-            expanded={!collapsedTrackers.has(trackerKey)}
+            expanded={!collapsedTrackers.includes(trackerKey)}
             onToggle={() =>
-              setCollapsedTrackers((current) => {
-                const next = new Set(current);
-                if (!next.delete(trackerKey)) next.add(trackerKey);
-                return next;
-              })
+              setCollapsedTrackers((current) =>
+                current.includes(trackerKey)
+                  ? current.filter((key) => key !== trackerKey)
+                  : [...current, trackerKey],
+              )
             }
             trailing={
               <SidebarSectionCount>
@@ -853,13 +894,22 @@ export function IssuesPage() {
               </p>
             ))}
             {group.tracker.configured && group.rows.length === 0 && group.errors.length === 0 ? (
-              <p className="px-3 py-2 text-sm text-muted-foreground">
+              <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm text-muted-foreground">
+                <p>
+                  {debouncedQuery ? (
+                    <T>
+                      Nothing matches “<Var>{shortQuery(debouncedQuery)}</Var>”.
+                    </T>
+                  ) : (
+                    <T>No issues under these filters.</T>
+                  )}
+                </p>
                 {debouncedQuery ? (
-                  <T>Nothing matches that.</T>
-                ) : (
-                  <T>No issues under these filters.</T>
-                )}
-              </p>
+                  <Button size="xs" variant="outline" onClick={() => updateQuery("")}>
+                    <T>Clear search</T>
+                  </Button>
+                ) : null}
+              </div>
             ) : null}
             {group.rows.map((entry) => (
               <IssueRow
@@ -918,6 +968,7 @@ export function IssuesPage() {
     },
   };
 
+  const detailsToggleMode = inSidebar && panelOpen;
   const layoutControls = (
     <PanelLayoutControls
       showTerminalControl={false}
@@ -929,42 +980,55 @@ export function IssuesPage() {
       threadPanelPresentation="inline"
       threadPanelShortcutLabel={null}
       onToggleThreadPanel={() => undefined}
-      rightPanelAvailable={canTogglePanel}
-      rightPanelOpen={panelOpen}
+      rightPanelAvailable={detailsToggleMode ? detailsColumnAvailable : canTogglePanel}
+      rightPanelOpen={detailsToggleMode ? !detailsHidden : panelOpen}
       rightPanelShortcutLabel={shortcutLabelForCommand(keybindings, "rightPanel.toggle")}
       rightPanelUnavailableLabel={gt`Select an issue first`}
       onToggleTerminal={() => undefined}
-      onToggleRightPanel={toggleRightPanel}
+      onToggleRightPanel={
+        detailsToggleMode ? () => setDetailsHidden((hidden) => !hidden) : toggleRightPanel
+      }
     />
   );
+  const carriesTabs = !isMobile && !panelOpen;
   const listTitle = (
     <h1 className="truncate">
       <T context="page title, list of issues">Issues</T>
     </h1>
   );
-  const pageHeader =
-    !isMobile && !panelOpen ? (
-      <MiddleTabsHeader className="pr-3" activeTitle={listTitle}>
-        {layoutControls}
-      </MiddleTabsHeader>
-    ) : (
-      <WorkspacePageHeader
-        electron={isElectron}
-        reserveNativeControls={!panelOpen}
-        className="relative bg-background"
+  const pageHeader = carriesTabs ? (
+    <MiddleTabsHeader className="pr-3" activeTitle={listTitle}>
+      {layoutControls}
+    </MiddleTabsHeader>
+  ) : (
+    <WorkspacePageHeader
+      electron={isElectron}
+      reserveNativeControls={!panelOpen}
+      className="relative bg-background"
+    >
+      <WorkspaceBreadcrumb ariaLabel={gt`Issues breadcrumb`}>
+        <WorkspaceBreadcrumbItem current>{listTitle}</WorkspaceBreadcrumbItem>
+      </WorkspaceBreadcrumb>
+      <div className="min-w-0 flex-1" />
+      <div
+        className="flex items-center gap-1 [-webkit-app-region:no-drag]"
+        data-workspace-titlebar-controls
       >
-        <WorkspaceBreadcrumb ariaLabel={gt`Issues breadcrumb`}>
-          <WorkspaceBreadcrumbItem current>{listTitle}</WorkspaceBreadcrumbItem>
-        </WorkspaceBreadcrumb>
-        <div className="min-w-0 flex-1" />
-        <div
-          className="flex items-center gap-1 [-webkit-app-region:no-drag]"
-          data-workspace-titlebar-controls
-        >
-          {layoutControls}
-        </div>
-      </WorkspacePageHeader>
-    );
+        {layoutControls}
+      </div>
+    </WorkspacePageHeader>
+  );
+  const refreshButton = (
+    <Button
+      size="icon"
+      variant="outline"
+      aria-label={gt`Refresh issues`}
+      onClick={list.refresh}
+      disabled={list.isPending}
+    >
+      <RefreshIcon size="md" refreshing={list.isPending} />
+    </Button>
+  );
   const toolbar = (
     <div className={cn("flex flex-wrap items-center", inSidebar ? "gap-1 p-2" : "gap-2")}>
       <div
@@ -995,15 +1059,7 @@ export function IssuesPage() {
         options={resolveFilterOptions(SORT_OPTIONS, resolve)}
         onChange={(order) => updateSearch({ order: order === "created" ? "created" : undefined })}
       />
-      <Button
-        size="icon"
-        variant="outline"
-        aria-label={gt`Refresh issues`}
-        onClick={list.refresh}
-        disabled={list.isPending}
-      >
-        <RefreshIcon size="md" refreshing={list.isPending} />
-      </Button>
+      {inSidebar ? refreshButton : null}
       <IssueFiltersMenu
         state={search.status}
         stateOptions={resolveFilterOptions(STATE_TABS, resolve)}
@@ -1046,6 +1102,7 @@ export function IssuesPage() {
           onChange={(host) => updateSearch({ host: host || undefined })}
         />
       ) : null}
+      {inSidebar ? null : refreshButton}
     </div>
   );
 
@@ -1067,10 +1124,20 @@ export function IssuesPage() {
       {pageHeader}
       <div
         ref={attachList}
-        className="topbar-scroll-fade scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto"
+        className={cn(
+          "scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto",
+          carriesTabs ? "scroll-pt-16" : "topbar-scroll-fade",
+        )}
       >
         <WorkspacePageContainer width="expanded" className="min-h-full gap-4">
-          {toolbar}
+          <div
+            className={cn(
+              "flex flex-col gap-3",
+              carriesTabs && "sticky top-0 z-10 -my-2 bg-background py-2",
+            )}
+          >
+            {toolbar}
+          </div>
           {listBody}
         </WorkspacePageContainer>
       </div>
@@ -1126,7 +1193,7 @@ export function IssuesPage() {
                 className={inSidebar || coversList ? "pr-3" : "pl-0!"}
               >
                 {backButton}
-                {inSidebar ? layoutControls : null}
+                {inSidebar && detailsColumnAvailable ? layoutControls : null}
               </MiddleTabsHeader>
             )}
             <div
@@ -1139,6 +1206,8 @@ export function IssuesPage() {
                   key={`${panelEnvironmentId}:${JSON.stringify(panelReference)}`}
                   environmentId={panelEnvironmentId}
                   layout={inSidebar ? "page" : "panel"}
+                  detailsHidden={inSidebar ? detailsHidden : false}
+                  onDetailsColumnChange={setDetailsColumnAvailable}
                   listEntry={panelListEntry}
                   reference={panelReference}
                   url={panelUrl}

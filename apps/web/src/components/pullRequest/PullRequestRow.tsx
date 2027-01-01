@@ -40,7 +40,6 @@ import { PullRequestPrivateMark } from "./PullRequestDetailLayout";
 import {
   PullRequestLabelChip,
   resolvePullRequestConflict,
-  pullRequestChecksStatePresentation,
   reviewDecisionPresentation,
 } from "./pullRequestPresentation";
 
@@ -84,7 +83,10 @@ function PullRequestRowLabels({ labels }: { labels: EnvironmentPullRequestEntry[
 
 /** The row's first icon is its checks, so they aren't shown again beside the reason. */
 const leadsWithChecks = (cause: PullRequestListCause | undefined) =>
-  cause === "checks-failed" || cause === "checks-running" || cause === "ready";
+  cause === "checks-failed" ||
+  cause === "checks-running" ||
+  cause === "checks-waiting" ||
+  cause === "ready";
 
 function RowChecks({
   entry,
@@ -217,6 +219,12 @@ function PullRequestRowImpl({
       : status?.cause === "checks-running"
         ? msg("Checks running")
         : status?.reason;
+  const shortReason =
+    status?.cause === "ready"
+      ? msg("Ready")
+      : status?.cause === "checks-running"
+        ? msg("Running")
+        : (status?.shortReason ?? reason);
   return (
     <div
       ref={statsRef}
@@ -245,7 +253,7 @@ function PullRequestRowImpl({
         onBlur={(event) => {
           if (!event.currentTarget.matches(":hover")) onIntent?.(null);
         }}
-        className="@container/pr-row-meta flex min-w-0 flex-1 cursor-pointer items-center gap-2 px-3 py-2 text-left text-sidebar-foreground outline-hidden focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring pointer-coarse:min-h-[44px]"
+        className="@container/pr-row-meta flex min-w-0 flex-1 cursor-pointer items-center gap-2 px-3 py-2 text-left text-sidebar-foreground outline-hidden focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring data-[workspace-auto-focus]:ring-0 pointer-coarse:min-h-[44px]"
       >
         <span className="flex w-4 shrink-0 justify-center">
           <RowStatusIcon entry={entry} cause={status?.cause} />
@@ -377,16 +385,23 @@ function PullRequestRowImpl({
             {status && reason !== undefined ? (
               <span
                 className={cn(
-                  "max-w-2/3 truncate",
-                  status.cause === "checks-failed" &&
-                    pullRequestChecksStatePresentation("failing", m).toneClassName,
+                  "max-w-1/2 truncate @md/pr-row-meta:max-w-2/3",
+                  status.cause === "checks-failed" && "text-diff-deletion-foreground",
                   (status.cause === "conflicts" || status.cause === "changes-requested") &&
                     "text-warning-foreground",
-                  status.cause === "ready" &&
-                    pullRequestChecksStatePresentation("passing", m).toneClassName,
+                  status.cause === "ready" && "text-success-foreground",
                 )}
               >
-                {m(reason)}
+                {shortReason !== undefined && shortReason !== reason ? (
+                  <>
+                    <span aria-hidden className="@md/pr-row-meta:hidden">
+                      {m(shortReason)}
+                    </span>
+                    <span className="sr-only @md/pr-row-meta:not-sr-only">{m(reason)}</span>
+                  </>
+                ) : (
+                  m(reason)
+                )}
               </span>
             ) : null}
           </span>

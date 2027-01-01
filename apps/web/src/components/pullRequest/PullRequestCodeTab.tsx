@@ -119,6 +119,7 @@ import { DiffPanelLoadingState } from "../DiffPanelShell";
 import { useDiffWorkerPool, useDiffWorkerPoolReady } from "../DiffWorkerPoolProvider";
 import { DiffCommentAnnotation } from "../diffs/DiffCommentAnnotation";
 import { DiffFileTree } from "../diffs/DiffFileTree";
+import { DiffViewedToggle } from "../diffs/DiffViewedToggle";
 import { getDiffHeaderFileKey } from "../diffs/diffHeaderClick";
 import { FileExplorerPane } from "../files/FileExplorerPane";
 import { useCodeViewFileReveal } from "../diffs/useCodeViewFileReveal";
@@ -127,7 +128,6 @@ import { useHideTestFiles } from "../diffs/useHideTestFiles";
 import { diffFileTreeEntries } from "../diffs/diffFileTree.logic";
 import { StyledDiffCodeView } from "../diffs/StyledDiffCodeView";
 import { Button, InlineButton } from "../ui/button";
-import { Checkbox } from "../ui/checkbox";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
 import {
   DropdownMenu,
@@ -364,7 +364,6 @@ const FileHeaderMetadata = memo(function FileHeaderMetadata({
   readonly deletions: number;
   readonly onViewedChange: (fileKey: string, viewed: boolean, extendRange: boolean) => void;
 }) {
-  const gt = useGT();
   const stat = (
     <PullRequestDiffStat
       additions={additions}
@@ -376,44 +375,12 @@ const FileHeaderMetadata = memo(function FileHeaderMetadata({
   return (
     <span className="flex items-center gap-3">
       {stat}
-      <label
-        data-viewed-toggle=""
-        className="flex h-8 w-18 shrink-0 cursor-pointer select-none items-center gap-1.5 text-2xs text-muted-foreground"
-        onClick={(event) => event.stopPropagation()}
-      >
-        <Checkbox
-          aria-label={
-            stale
-              ? gt({ context: "file changed since viewed" })`Changed`
-              : gt({ context: "file marked as viewed" })`Viewed`
-          }
-          checked={viewed}
-          onCheckedChange={(next, details) =>
-            onViewedChange(
-              fileKey,
-              next === true,
-              "shiftKey" in details.event && details.event.shiftKey === true,
-            )
-          }
-        />
-        {stale ? (
-          <SharedTooltipTrigger
-            render={<span className="text-warning-foreground" />}
-            label={
-              <>
-                <T>This file has been pushed to since you marked it viewed.</T>
-              </>
-            }
-            side="bottom"
-          >
-            <T context="file changed since viewed">Changed</T>
-          </SharedTooltipTrigger>
-        ) : (
-          <span className="@max-xs:hidden">
-            <T context="file marked as viewed">Viewed</T>
-          </span>
-        )}
-      </label>
+      <DiffViewedToggle
+        fileKey={fileKey}
+        viewed={viewed}
+        stale={stale}
+        onViewedChange={onViewedChange}
+      />
     </span>
   );
 });

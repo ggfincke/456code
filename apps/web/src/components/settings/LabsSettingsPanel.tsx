@@ -1,5 +1,7 @@
 // apps/web/src/components/settings/LabsSettingsPanel.tsx
 // groups experiments by what they change and where they take effect
+import { useEffect } from "react";
+import { useLocation, useNavigate } from "@tanstack/react-router";
 import { backgroundCompactionDescription } from "@456code/client-runtime/contract-labels";
 import { T, useGT, useMessages } from "gt-react";
 import { TriangleAlertIcon, XIcon } from "lucide-react";
@@ -25,22 +27,30 @@ import { LegacyFeaturesSection } from "./SettingsPanels";
 import { threadPopoutsSupported } from "~/threadPopoutStore";
 import { useNotificationMode } from "./useNotificationMode";
 
+const ACTIVITY_ONLY_SEARCH_TARGETS: ReadonlySet<string> = new Set([
+  "boring-sidebar",
+  "boring-sidebar-multiline",
+  "thread-group-tint",
+]);
+
 export function LabsSettingsPanel() {
   const gt = useGT();
   const projectsView = useLegacySidebarEnabled();
+  const navigate = useNavigate();
+  const hash = useLocation({ select: (location) => location.hash.replace(/^#/, "") });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- redirects hidden Activity-only targets to Sidebar view on the App page
+  useEffect(() => {
+    if (!projectsView || !ACTIVITY_ONLY_SEARCH_TARGETS.has(hash)) return;
+    void navigate({
+      to: "/settings/general",
+      hash: "legacy-sidebar",
+      replace: true,
+      hashScrollIntoView: false,
+      state: { settingsTargetHighlight: true },
+    });
+  }, [hash, navigate, projectsView]);
   return (
-    <SettingsPageContainer
-      banner={<LabsNotice />}
-      searchTargetFallbacks={
-        projectsView
-          ? {
-              "boring-sidebar": "legacy-sidebar",
-              "boring-sidebar-multiline": "legacy-sidebar",
-              "thread-group-tint": "legacy-sidebar",
-            }
-          : {}
-      }
-    >
+    <SettingsPageContainer banner={<LabsNotice />}>
       <SettingsSection id="beta" title={gt`Display and windows on this device`}>
         {projectsView ? null : <BoringSidebarRow />}
         {projectsView ? null : <ThreadGroupTintRow />}

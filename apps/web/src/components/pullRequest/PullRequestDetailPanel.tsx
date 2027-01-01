@@ -105,7 +105,7 @@ import { RelativeTime } from "~/components/RelativeTime";
 import { useUiStateStore } from "~/uiStateStore";
 
 import { BackgroundThreadContext } from "../chat/backgroundThread";
-import { Alert, AlertAction, AlertDescription } from "../ui/alert";
+import { Alert, AlertAction, AlertDescription, AlertTitle } from "../ui/alert";
 import { Button } from "../ui/button";
 import { toastManager } from "../ui/toast";
 import { MiddleTruncate } from "../ui/middle-truncate";
@@ -484,6 +484,8 @@ export function PullRequestDetailPanel({
   onClose,
   context = "page",
   layout = "panel",
+  detailsHidden = false,
+  onDetailsColumnChange,
   composerDraftTarget,
   onBack,
   onSelectPullRequest,
@@ -515,6 +517,8 @@ export function PullRequestDetailPanel({
   context?: "page" | "thread";
   /** "page" adds a Details column at the right where there is room for one. */
   layout?: "panel" | "page";
+  detailsHidden?: boolean;
+  onDetailsColumnChange?: ((available: boolean) => void) | undefined;
   composerDraftTarget?: ScopedThreadRef | DraftId;
   onBack?: (() => void) | undefined;
   onGuideShown?: (() => void) | undefined;
@@ -552,10 +556,12 @@ export function PullRequestDetailPanel({
       : null;
   useEnvironmentQuery(pullRequestEnvironment.changeBreakdown({ environmentId, input: reference }));
   const [threadPickerOpen, setThreadPickerOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement | null>(null);
   // Null until measured.
   const [hasDetailsWidth, setHasDetailsWidth] = useState<boolean | null>(null);
   // One ref callback for the panel's life: a new one would observe again on every render.
   const [measureRoot] = useState(() => (node: HTMLDivElement | null) => {
+    rootRef.current = node;
     if (node === null) return;
     // A hidden panel has no width, which says nothing about its layout.
     const measure = (width: number) => {
@@ -633,7 +639,25 @@ export function PullRequestDetailPanel({
     reference,
     context === "page" ? (detail?.url ?? matchingListEntry?.url ?? unavailableHostUrl ?? "") : "",
   );
-  const detailsBeside = layout === "page" && hasDetailsWidth === true && detail !== null;
+  const detailsColumnAvailable = layout === "page" && hasDetailsWidth === true;
+  const detailsBeside = detailsColumnAvailable && !detailsHidden && detail !== null;
+  const detailsGhostBeside = detailsColumnAvailable && !detailsHidden;
+  const reportDetailsColumn = useEffectEvent((available: boolean) => {
+    onDetailsColumnChange?.(available);
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- syncs measured DOM width availability to parent page's Details toggle
+  useEffect(() => {
+    reportDetailsColumn(detailsColumnAvailable);
+  }, [detailsColumnAvailable]);
+  const [mergeFailure, setMergeFailure] = useState<{
+    readonly key: string;
+    readonly title: string;
+    readonly description: string;
+  } | null>(null);
+  const visibleMergeFailure =
+    mergeFailure !== null && mergeFailure.key === pullRequestKey && detail?.state === "open"
+      ? mergeFailure
+      : null;
   const codeTabAvailable = detail === null || detail.capabilities.diff;
   const hostClient = sourceControlClients.get(detail?.provider);
   const artifactsUrl = detail?.capabilities.artifacts
@@ -1107,6 +1131,7 @@ export function PullRequestDetailPanel({
     method?: PullRequestMergeMethod,
     updateMethod?: PullRequestUpdateMethod,
   ) => {
+    const actionPullRequestKey = pullRequestKey;
     onActed?.(action, "sent");
     const result = await runAction({
       environmentId,
@@ -1126,13 +1151,25 @@ export function PullRequestDetailPanel({
         updateMethod === "rebase"
           ? resolve(UPDATE_BRANCH_REBASE_FAILURE_HINT)
           : actionFailureHints(changeRequestTermKind(terminology), resolve)[action];
-      toastManager.add({
-        type: "error",
-        title: actionFailureLabels(changeRequestTermKind(terminology), resolve)[action],
-        description: readableFailure(failure, hint),
-      });
-      // A refused merge usually means new commits, so show what the host has now.
-      if (action === "merge" || action === "enable-auto-merge") refreshDetail();
+      const title = actionFailureLabels(changeRequestTermKind(terminology), resolve)[action];
+      const description = readableFailure(failure, hint);
+      if (action === "merge" || action === "enable-auto-merge") {
+        setMergeFailure({ key: actionPullRequestKey, title, description });
+        const node = rootRef.current;
+        const showingInline =
+          node !== null &&
+          node.isConnected &&
+          node.dataset.pullRequestKey === actionPullRequestKey &&
+          !backgroundThread &&
+          node.getBoundingClientRect().width > 0;
+        if (!showingInline) {
+          toastManager.add({ type: "error", title, description });
+        }
+        // A refused merge usually means new commits, so show what the host has now.
+        refreshDetail();
+      } else {
+        toastManager.add({ type: "error", title, description });
+      }
       onActed?.(action, "failed");
       return false;
     }
@@ -1171,6 +1208,7 @@ export function PullRequestDetailPanel({
     updateMethod?: PullRequestUpdateMethod,
   ) => {
     if (!canWriteSourceControl || pendingAction !== null) return false;
+    if (action === "merge" || action === "enable-auto-merge") setMergeFailure(null);
     setPendingAction(action);
     return finishAction(action, method, updateMethod);
   };
@@ -1314,7 +1352,7 @@ export function PullRequestDetailPanel({
     }
     toastManager.add({
       type: "success",
-      title: resolve(msg("Asked in a thread")),
+      title: resolve(msg("Added to the composer")),
       description:
         task.prompt.length > 0
           ? resolve(msg("The question is in the composer. Read it over, then send."))
@@ -1984,6 +2022,8 @@ export function PullRequestDetailPanel({
       <>
         {handoffDialog}
         <PullRequestDetailGhost
+          containerRef={layout === "page" ? measureRoot : rootRef}
+          detailsBeside={detailsGhostBeside}
           seed={matchingListEntry}
           summary={sharedSummary}
           checkoutCommand={checkoutCommand}
@@ -2084,7 +2124,7 @@ export function PullRequestDetailPanel({
         pendingAutoMergeLabel={pendingAutoMergeLabel}
         selectedMergeMethod={selectedMergeMethod}
         selectedMergeMethodLabel={selectedMergeMethodLabel}
-        statePresentation={statePresentation}
+        statePresentation={detailsBeside ? null : statePresentation}
         pendingAction={pendingAction}
         perform={perform}
         resolveConflicts={resolveConflictsControl}
@@ -2188,10 +2228,17 @@ export function PullRequestDetailPanel({
 
   const detailFailure = detailQuery.failure;
   const settingsProvider = pullRequestAuthenticationSettingsProvider(detailFailure);
+  const mergeFailureAlert = visibleMergeFailure ? (
+    <Alert variant="error" size="compact">
+      <AlertTitle>{visibleMergeFailure.title}</AlertTitle>
+      <AlertDescription>{visibleMergeFailure.description}</AlertDescription>
+    </Alert>
+  ) : null;
 
   return (
     <div
-      ref={layout === "page" ? measureRoot : undefined}
+      ref={layout === "page" ? measureRoot : rootRef}
+      data-pull-request-key={pullRequestKey}
       className="relative flex h-full min-h-0 w-full flex-col bg-background"
     >
       {handoffDialog}
@@ -2505,6 +2552,9 @@ export function PullRequestDetailPanel({
             </Alert>
           </div>
         ) : null}
+        {!detailsBeside && mergeFailureAlert ? (
+          <div className="col-span-2 px-4 pb-2">{mergeFailureAlert}</div>
+        ) : null}
         {detail ? (
           <PullRequestDetailTabBar
             tabs={visibleTabs}
@@ -2701,7 +2751,9 @@ export function PullRequestDetailPanel({
                   fixFindingLabel={handoffLabels.fixFinding}
                   {...(canHandOff ? { onFixCheck: fixCheckStable } : {})}
                   detailsBeside={
-                    layout === "page" && hasDetailsWidth === null ? null : detailsBeside
+                    layout === "page" && !detailsHidden && hasDetailsWidth === null
+                      ? null
+                      : detailsBeside
                   }
                   detailsColumnRef={detailsColumnRef}
                   {...(canHandOff ? { onFixFinding: startFixFindingStable } : {})}
@@ -2850,8 +2902,7 @@ export function PullRequestDetailPanel({
           className="absolute inset-y-0 right-0 w-80 overflow-y-auto border-l border-(--frame-border) bg-background"
         >
           <section aria-label={gt`Status`} className="space-y-2 px-4 pt-3 pb-2">
-            {/* A merged or closed one says so in the badge among its actions. */}
-            {statePresentation && primaryAction !== "merged" && primaryAction !== "closed" ? (
+            {statePresentation ? (
               <p className="flex items-center gap-1.5 text-sm font-medium">
                 <statePresentation.Icon
                   aria-hidden
@@ -2862,6 +2913,7 @@ export function PullRequestDetailPanel({
             ) : null}
             {readinessControl}
             <div ref={actionsHost.slotRef} className="flex flex-wrap items-center gap-1" />
+            {mergeFailureAlert}
           </section>
           <PullRequestChecksSection
             key={`checks:${detail.url}`}
@@ -2870,6 +2922,7 @@ export function PullRequestDetailPanel({
             detail={detail}
             checksStale={checksStale}
             defaultOpen
+            includeFailed
             revealCount={revealAnchor?.kind === "checks" ? 1 : 0}
             onRefreshChecks={refreshFromHostStable}
           />
