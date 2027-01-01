@@ -71,9 +71,12 @@ import {
   ChevronRightIcon,
   CornerLeftUpIcon,
   FileSearchIcon,
+  FilesIcon,
   FolderGit2Icon,
   FolderIcon,
   FolderPlusIcon,
+  GlobeIcon,
+  MapIcon,
   MessageSquareDashedIcon,
   LinkIcon,
   ListTreeIcon,
@@ -82,13 +85,16 @@ import {
   RotateCcwIcon,
   SearchCheckIcon,
   SettingsIcon,
+  SmartphoneIcon,
   SquareMenuIcon,
   MonitorIcon,
   PinIcon,
   PinOffIcon,
   PlugIcon,
   SquarePenIcon,
+  TerminalIcon,
   TextSearchIcon,
+  type LucideIcon,
 } from "lucide-react";
 import { openThreadFind } from "./chat/threadFindStore";
 import { preloadThreadPullRequestsPanel } from "./chat/rightPanelSurfacePreload";
@@ -242,6 +248,7 @@ import {
   reduceCommandPaletteSearchState,
   type SearchOverlayMode,
 } from "./CommandPalette.logic";
+import { isAppModalPage } from "./sidebar/mainAppLocation";
 import { resolveEnvironmentOptionLabel } from "./BranchToolbar.logic";
 import { CommandPaletteContent, type PendingInputSelection } from "./CommandPaletteContent";
 import {
@@ -300,9 +307,11 @@ import { PullRequestGlyph } from "~/components/pullRequest/pullRequestIcons";
 import { readPullRequestListPreferences } from "~/components/pullRequest/pullRequestListPreferences";
 import { readIssueListPreferences } from "~/components/issue/issueListPreferences";
 import { IssueGlyph } from "~/components/issue/issuePresentation";
+import { useIssueThreadStarts } from "~/fincke/StartIssueThread";
 import { threadRecentUse } from "@456code/shared/paletteSearch";
 import { openThreadDetails } from "../fincke/details-placement";
 import { toggleSidebarView } from "../fincke/sidebarView";
+import { useWorkbenchTools, type WorkbenchTool } from "../fincke/workbench-tools";
 import { threadPopoutWindow } from "../threadPopoutStore";
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";
 
@@ -468,6 +477,63 @@ function CommandPaletteDialog(props: {
   );
 }
 
+/** The icon strip's chat tools as rows. Also the way to them where the window has no strip. */
+function useWorkbenchToolItems(hasThread: boolean): CommandPaletteActionItem[] {
+  const gt = useGT();
+  const rows: Record<
+    WorkbenchTool["id"],
+    { Icon: LucideIcon; show: string; hide: string; searchTerms: readonly string[] }
+  > = {
+    files: {
+      Icon: FilesIcon,
+      show: gt`Show files`,
+      hide: gt`Hide files`,
+      searchTerms: ["files", "explorer", "tree", "folder", "panel", "tab"],
+    },
+    terminal: {
+      Icon: TerminalIcon,
+      show: gt`Show terminal tab`,
+      hide: gt`Hide terminal tab`,
+      searchTerms: ["terminal", "shell", "console", "panel", "tab"],
+    },
+    browser: {
+      Icon: GlobeIcon,
+      show: gt`Show browser`,
+      hide: gt`Hide browser`,
+      searchTerms: ["browser", "preview", "web", "page", "panel", "tab"],
+    },
+    device: {
+      Icon: SmartphoneIcon,
+      show: gt`Show device`,
+      hide: gt`Hide device`,
+      searchTerms: ["device", "simulator", "emulator", "ios", "android", "panel", "tab"],
+    },
+    map: {
+      Icon: MapIcon,
+      show: gt`Show repository map`,
+      hide: gt`Hide repository map`,
+      searchTerms: ["repository map", "architecture", "graph", "cartographer", "panel", "tab"],
+    },
+  };
+  return useWorkbenchTools().flatMap((tool) => {
+    if (tool.disabledReason !== null) return [];
+    const { Icon, show, hide, searchTerms } = rows[tool.id];
+    return [
+      {
+        kind: "action" as const,
+        value: `action:workbench-tool:${tool.id}`,
+        searchTerms,
+        title: tool.active ? hide : show,
+        icon: <Icon className={ITEM_ICON_CLASS} />,
+        ...(tool.id === "browser" && hasThread
+          ? { shortcutCommand: "preview.toggle" as const }
+          : {}),
+        run: async () => tool.run(),
+      },
+    ];
+  });
+}
+
 function OpenCommandPaletteDialog(props: {
   readonly openIntent: CommandPaletteOpenIntent | null;
   readonly setOpen: (open: boolean) => void;
@@ -585,6 +651,8 @@ function OpenCommandPaletteDialog(props: {
   const { activeDraftThread, activeThread, defaultProjectRef, handleNewThread } =
     useHandleNewThread();
   const paletteRouteTarget = useThreadRouteTarget();
+  const issueStarts = useIssueThreadStarts();
+  const workbenchToolItems = useWorkbenchToolItems(paletteRouteTarget?.kind === "server");
   const projects = useProjects();
   const issuesPanelEnvironmentId =
     environments.find((environment) => environment.serverConfig?.environment.capabilities.issues)
@@ -1329,7 +1397,7 @@ function OpenCommandPaletteDialog(props: {
 
   const openSourceControlSettings = () => {
     setOpen(false);
-    void navigate({ to: "/settings/source-control" });
+    void navigate({ to: "/settings/source-control", replace: isAppModalPage(pathname) });
   };
 
   const buildAddProjectSourceGroups = (
@@ -1519,7 +1587,7 @@ function OpenCommandPaletteDialog(props: {
 
   const openConnectionSettings = () => {
     setOpen(false);
-    void navigate({ to: "/settings/connections" });
+    void navigate({ to: "/settings/connections", replace: isAppModalPage(pathname) });
   };
   const addProjectEntry = resolveAddProjectEntry(
     addProjectEnvironmentOptions,
@@ -1800,6 +1868,8 @@ function OpenCommandPaletteDialog(props: {
     });
   }
 
+  actionItems.push(...workbenchToolItems);
+
   if (activeThread != null) {
     const threadRef = scopeThreadRef(activeThread.environmentId, activeThread.id);
     const hasSubagents =
@@ -2035,6 +2105,19 @@ function OpenCommandPaletteDialog(props: {
       },
     });
   }
+  if (issueStarts) {
+    for (const choice of issueStarts.choices) {
+      actionItems.push({
+        kind: "action",
+        value: `action:start-issue-thread:${choice.key}`,
+        searchTerms: ["start", "thread", "issue", issueStarts.issueKey],
+        title: gt`Start a thread from ${{ issue: issueStarts.issueKey }}`,
+        description: `${choice.projectTitle} · ${choice.host}`,
+        icon: <IssueGlyph.issue className={ITEM_ICON_CLASS} />,
+        run: async () => issueStarts.start(choice),
+      });
+    }
+  }
 
   actionItems.push({
     kind: "action",
@@ -2059,7 +2142,7 @@ function OpenCommandPaletteDialog(props: {
     title: gt`Scheduled tasks`,
     icon: <CalendarClockIcon className={ITEM_ICON_CLASS} />,
     run: async () => {
-      await navigate({ to: "/settings/scheduled-tasks" });
+      await navigate({ to: "/settings/scheduled-tasks", replace: isAppModalPage(pathname) });
     },
   });
 
@@ -2071,7 +2154,7 @@ function OpenCommandPaletteDialog(props: {
     icon: <ChartNoAxesColumnIcon className={ITEM_ICON_CLASS} />,
     shortcutCommand: "usage.open",
     run: async () => {
-      await navigate({ to: "/usage" });
+      await navigate({ to: "/usage", replace: isAppModalPage(pathname) });
     },
   });
 
@@ -2121,7 +2204,7 @@ function OpenCommandPaletteDialog(props: {
     title: gt`Open settings`,
     icon: <SettingsIcon className={ITEM_ICON_CLASS} />,
     run: async () => {
-      await navigate({ to: "/settings" });
+      await navigate({ to: "/settings", replace: isAppModalPage(pathname) });
     },
   });
 

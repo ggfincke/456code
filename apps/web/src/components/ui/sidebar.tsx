@@ -38,6 +38,8 @@ const SIDEBAR_WIDTH_MOBILE = "calc(100vw - var(--spacing) * 3)";
 const SIDEBAR_WIDTH_ICON = "3rem";
 const SIDEBAR_RESIZE_DEFAULT_MIN_WIDTH = 16 * 16;
 const SIDEBAR_COLLAPSE_DRAG_RATIO = 0.75;
+// An open left sidebar starts beside the icon strip.
+const SIDEBAR_LEFT = "var(--workbench-rail-width, 0px)";
 
 type SidebarContextProps = {
   state: ResponsiveSidebarState;
@@ -426,7 +428,7 @@ function Sidebar({
             "fixed inset-y-0 z-10 hidden h-svh w-(--sidebar-width) md:flex",
             "[[data-panel-animations=true]_&]:transition-[left,right,width] [[data-panel-animations=true]_&]:[transition-duration:var(--panel-animation-duration)] [[data-panel-animations=true]_&]:ease-out",
             side === "left"
-              ? "left-0 group-data-[collapsible=offcanvas]:left-[calc(var(--sidebar-width)*-1)]"
+              ? "left-(--workbench-rail-width,0px) group-data-[collapsible=offcanvas]:left-[calc(var(--sidebar-width)*-1)]"
               : "right-0 group-data-[collapsible=offcanvas]:right-[calc(var(--sidebar-width)*-1)]",
             variant === "floating"
               ? "p-2 group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4))+2px)]"
@@ -529,7 +531,7 @@ function SidebarRestoreHandle({ options }: { options: SidebarResolvedResizableOp
           wrapper.dataset.sidebarDragState = restorePending ? "expanded" : "collapsed";
         }
         const width = clampSidebarWidth(nextWidth, options);
-        container.style.left = restorePending ? "0px" : `${-width}px`;
+        container.style.left = restorePending ? SIDEBAR_LEFT : `${-width}px`;
         for (const element of [container, gap]) {
           element.style.width = `${restorePending || element === container ? width : 0}px`;
           element.style.transitionDuration = "0ms";
@@ -556,7 +558,7 @@ function SidebarRestoreHandle({ options }: { options: SidebarResolvedResizableOp
   const { ref: handleRef, ...drag } = resize;
   return (
     <div
-      className="fixed top-1/2 left-[8px] z-41 h-16 w-[16px] -translate-y-1/2 [-webkit-app-region:no-drag]"
+      className="fixed top-1/2 left-[calc(var(--workbench-rail-width,0px)+8px)] z-41 h-16 w-[16px] -translate-y-1/2 [-webkit-app-region:no-drag]"
       data-slot="sidebar-restore-edge"
       onPointerEnter={(event) => {
         if (event.pointerType === "mouse") setNear(true);
@@ -639,7 +641,9 @@ function SidebarRail({
         );
       });
       // Match the offcanvas left offset so releasing a drag cannot restart the slide.
-      if (canCollapse) sidebarContainer.style.left = collapsePending ? `${-value}px` : "0px";
+      if (canCollapse) {
+        sidebarContainer.style.left = collapsePending ? `${-value}px` : SIDEBAR_LEFT;
+      }
     };
     widthTargets.forEach((element) => {
       element.style.setProperty("transition-duration", "0ms");
@@ -793,7 +797,7 @@ function SidebarInset({
   return (
     <main
       className={cn(
-        "relative flex min-w-0 w-full flex-1 flex-col bg-background surface-grain",
+        "relative flex min-w-0 w-full flex-1 flex-col bg-background surface-grain outline-none",
         className,
       )}
       data-slot="sidebar-inset"

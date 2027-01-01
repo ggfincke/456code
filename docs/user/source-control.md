@@ -30,12 +30,19 @@ A turn's diff shows only that turn's own edits, commits, and conflict fixes—ex
 
 - **Create**: Commit, push, and open PRs from a thread's Git actions. Configure AI-generated commit/PR writing style in **Settings → Projects & Git → Source control & issues → Commits & pull requests** (**Repository conventions** or **Custom instructions**).
 - **Review**: Open **Pull requests** to inspect diffs, comments, checks, commits, and request reviewers. Draft line comments stay local until submitted. If new commits are pushed while you review, click **Load new commits** before merging or submitting.
+- **Find what needs you**: Open pull requests are grouped by what happens next. Click a group's heading to fold it.
+  - **Needs you**: your review is requested, or one of yours has failed checks, conflicts, requested changes, or is out of date.
+  - **Ready to merge**: nothing blocks it and you can merge it, whoever opened it.
+  - **Waiting**: checks, a review, the merge queue, or someone else has to act first.
+  - **Drafts**: every draft, including ones with failed checks.
 - **Saved views**: Save and update filter/sort setups under **Views → Save current view** (stored per device).
 - **Mark files viewed**: Check off files in the **Code** tab to collapse them (reopens as **Changed** on new pushes). Syncs natively with GitHub; stored on your 456code server for other hosts.
-- **Mobile**: Open **Pull requests** across environments (cached lists, details, guides, and diffs stay readable offline). Tap **Work on PR** to start a worktree thread on the PR's branch.
+- **Fix a failed check**: Click **Fix in thread** on the check. The task is added to a thread's message box for you to send.
+- **Run a failed check again** (web/desktop): Click **Run again** on the check, or **Run all again**. The buttons show only for checks GitHub can restart, and only if your account may do it.
+- **Mobile**: Open **Pull requests** across environments (cached lists, details, guides, and diffs stay readable offline). Open pull requests have the same groups, and the diff is in the **Files** tab. Choose **Work on PR** from the **…** menu to start a worktree thread on the PR's branch.
 - **Quick actions & options**:
   - Enable **Remove agent credits when merging** in **Settings → Projects & Git → Source control & issues** to strip recognized agent co-author/generated-by trailers on GitHub merge/squash commits (keeps human co-authors).
-  - Hold `Shift` in the GitHub PR list (web/desktop) to drag-close multiple PRs (`Esc` cancels).
+  - Hold `Shift` in the GitHub PR list (web/desktop) to drag-close several PRs you opened (`Esc` cancels).
   - GitHub supports auto-merge, approving fork workflows and opening revert PRs.
 
 ### Review guides (beta)
@@ -70,10 +77,11 @@ The Pull requests page displays stack layer positions and navigation:
 
 ## Issues
 
-Open **Issues** from the sidebar utility row or **Open issues** in the command palette to browse, filter, search, save views, comment, edit, and transition issues across GitHub and Linear.
+Open **Issues** from the icon strip on the left edge or **Open issues** in the command palette to browse, filter, search, save views, comment, edit, and transition issues across GitHub and Linear.
 
 - **Linear**: Connect an API key in **Settings → Projects & Git → Source control & issues** and bind one or more teams per project (supports multiple Linear accounts). Agents file new issues in the first bound team unless another is named. An issue linked by its full URL needs no binding: any thread, No project threads included, can open and change an issue from a connected workspace, as far as your Linear account allows.
-- **Link to threads**: Click **Link to this thread** on an issue beside a thread (or let agents call `link_issue`) to track it in **Linked items**.
+- **Link to threads**: Click **Link to this thread** on an issue beside a thread (or let agents call `link_issue`) to track it in **Linked items**. Click a linked thread on an issue to open it.
+- **Start a thread**: Click **Start a thread** on an open issue to put it in a new draft on the project it belongs to. If several projects or hosts match, pick one. Nothing is sent until you send it.
 - Remote issue writes require the `source-control:write` scope.
 
 ## Troubleshooting
@@ -81,5 +89,5 @@ Open **Issues** from the sidebar utility row or **Open issues** in the command p
 - **Not authenticated**: Run the host's CLI login on the server and click **Rescan**.
 - **GitHub verification fails**: Upgrade `gh` to 2.81.0+ or save a token in Settings.
 - **Push fails**: Check Git SSH/HTTPS credentials separately from API auth.
-- **Background fetch or start from origin cannot authenticate, but `git fetch` works**: These fetches never prompt, so 456code clears `GIT_ASKPASS` for them. If a helper that never opens a dialog or waits for input supplies your credentials, set `T3CODE_GIT_PRESERVE_ASKPASS=1` in the server's environment (for the background service, in [`service.env`](./background-service.md#configure-the-service-environment)).
+- **Background fetch or start from origin cannot authenticate, but `git fetch` works**: These fetches never prompt, so 456code clears `GIT_ASKPASS` for them. If a helper that never opens a dialog or waits for input supplies your credentials, set `T3CODE_GIT_PRESERVE_ASKPASS=1` in the server's environment.
 - **Fork PR badge missing**: Set upstream with `git branch --set-upstream-to=<remote>/<branch>`.

@@ -28,6 +28,7 @@ import {
 } from "@456code/contracts/threadPullRequest";
 import { SourceControlFailureReason } from "@456code/contracts/sourceControl";
 import * as Schema from "effect/Schema";
+import * as Struct from "effect/Struct";
 import * as McpSchema from "effect/ai/McpSchema";
 import * as Tool from "effect/ai/Tool";
 import * as Toolkit from "effect/ai/Toolkit";
@@ -578,7 +579,10 @@ export const ReadPullRequestResult = Schema.Struct({
   body: Schema.optional(Schema.String),
   checkRuns: Schema.optional(
     Schema.Array(
-      Schema.Struct({ ...PullRequestCheck.fields, description: Schema.optional(Schema.String) }),
+      Schema.Struct({
+        ...Struct.omit(PullRequestCheck.fields, ["rerunnable"]),
+        description: Schema.optional(Schema.String),
+      }),
     ),
   ),
   passedAndSkippedRunsCursor: Schema.optional(Schema.String).annotate({

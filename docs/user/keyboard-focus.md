@@ -11,11 +11,20 @@ In a web browser, plain `F6` may focus the browser toolbar. Use `mod+F6` and `mo
 ## Browse threads and settings
 
 - `Tab`: Moves through each thread row and its actions.
-- `Up` / `Down`: Moves between threads (or Settings sections) without opening them.
+- `Up` / `Down`: Moves between threads (or Settings sections and their headings) without opening them.
 - `Enter`: Opens the focused thread or toggles a group.
 - `Right` / `Left`: Expands and collapses groups.
 - `F2`: Renames the focused thread.
 - `Shift+F10` (or Context Menu key): Opens the focused thread's menu (`Esc` closes it).
+
+## Use tabs and the icon strip
+
+The icon strip and the row of open tabs are each one `Tab` stop.
+
+- `Up` / `Down` in the icon strip, or `Left` / `Right` in the tabs: Moves between items. `Home` and `End` go to the first and last.
+- `Enter`: Opens the focused item.
+- `Delete`: Closes the focused tab.
+- `mod+Shift+Left` / `mod+Shift+Right`: Moves the focused tab.
 
 ## Focus behavior
 

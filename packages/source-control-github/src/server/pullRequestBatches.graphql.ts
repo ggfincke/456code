@@ -454,7 +454,7 @@ export declare namespace PullRequestSummaryWithStacks {
 }
 
 /** A repository pull request. */
-export const NodesPullRequest = Schema.Struct({
+export const PullRequestMergeabilityNodesPullRequest = Schema.Struct({
   __typename: Schema.Literal("PullRequest"),
   /** The Node ID of the PullRequest object */
   id: Shared.ID,
@@ -469,7 +469,7 @@ export const NodesPullRequest = Schema.Struct({
   /** Identifies the name of the base Ref associated with the pull request, even if the ref has been deleted. */
   baseRefName: Schema.String
 })
-export interface NodesPullRequest extends Schema.Struct.Type<typeof NodesPullRequest.fields> {}
+export interface PullRequestMergeabilityNodesPullRequest extends Schema.Struct.Type<typeof PullRequestMergeabilityNodesPullRequest.fields> {}
 
 /** An object with an ID. */
 export const NodeOther = Schema.Struct({
@@ -494,7 +494,7 @@ export const PullRequestMergeability = GraphQL.query("PullRequestMergeability", 
   result: Schema.Struct({
     /** Lookup nodes by a list of IDs. */
     nodes: Schema.Array(Schema.NullOr(Schema.Union([
-      NodesPullRequest,
+      PullRequestMergeabilityNodesPullRequest,
       NodeOther
     ])))
   })
@@ -502,6 +502,45 @@ export const PullRequestMergeability = GraphQL.query("PullRequestMergeability", 
 export declare namespace PullRequestMergeability {
   export type Variables = typeof PullRequestMergeability.variables.Type
   export type Result = typeof PullRequestMergeability.result.Type
+}
+
+/** A repository pull request. */
+export const PullRequestMergeStatesNodesPullRequest = Schema.Struct({
+  __typename: Schema.Literal("PullRequest"),
+  /** The Node ID of the PullRequest object */
+  id: Shared.ID,
+  /** Detailed information about the current pull request merge state status. */
+  mergeStateStatus: GraphQL.enumLiterals(Shared.MergeStateStatus.literals),
+  /** Identifies the date and time when the object was last updated. */
+  updatedAt: Shared.DateTime
+})
+export interface PullRequestMergeStatesNodesPullRequest extends Schema.Struct.Type<typeof PullRequestMergeStatesNodesPullRequest.fields> {}
+
+/** `query PullRequestMergeStates` */
+export const PullRequestMergeStates = GraphQL.query("PullRequestMergeStates", {
+  document: {
+    variables: [
+      { name: "ids", body: "[ID!]!" }
+    ],
+    selections: [
+      { name: "nodes", body: ["(ids:$", "ids", "){__typename...on PullRequest{id mergeStateStatus updatedAt}}"] }
+    ],
+    fragments: []
+  },
+  variables: {
+    ids: Schema.Array(Shared.ID)
+  },
+  result: Schema.Struct({
+    /** Lookup nodes by a list of IDs. */
+    nodes: Schema.Array(Schema.NullOr(Schema.Union([
+      PullRequestMergeStatesNodesPullRequest,
+      NodeOther
+    ])))
+  })
+})
+export declare namespace PullRequestMergeStates {
+  export type Variables = typeof PullRequestMergeStates.variables.Type
+  export type Result = typeof PullRequestMergeStates.result.Type
 }
 
 /** A repository pull request. */
@@ -684,4 +723,4 @@ export declare namespace PullRequestWatchFingerprintLegacy {
 }
 
 /** Every operation in pullRequestBatches.graphql. */
-export const PullRequestBatchesGraphQLGroup = GraphQLGroup.make(PullRequestSummary, PullRequestSummaryLegacy, PullRequestSummaryWithStacks, PullRequestMergeability, PullRequestStats, PullRequestStackMembership, PullRequestWatchFingerprint, PullRequestWatchFingerprintLegacy)
+export const PullRequestBatchesGraphQLGroup = GraphQLGroup.make(PullRequestSummary, PullRequestSummaryLegacy, PullRequestSummaryWithStacks, PullRequestMergeability, PullRequestMergeStates, PullRequestStats, PullRequestStackMembership, PullRequestWatchFingerprint, PullRequestWatchFingerprintLegacy)

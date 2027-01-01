@@ -444,10 +444,13 @@ function addCacheCoverage(
   target.unknownInputTokens += addition.unknownInputTokens;
 }
 
-interface ProviderSpend {
+/** Its counts tell usage without a price from usage that cost nothing: see `isCostUnknown`. */
+interface ProviderSpend extends CostRecordCounts {
   readonly usd: number;
   readonly t3Usd: number;
 }
+
+const NO_SPEND: ProviderSpend = { usd: 0, t3Usd: 0, records: 0, unpricedRecords: 0 };
 
 /** What one computer's own history adds up to. Environments that read the same folder are one. */
 export interface ComputerUsage {
@@ -479,8 +482,13 @@ export function usageByComputer(
     provider: UsageProviderKind,
     more: ProviderSpend,
   ) => {
-    const known = spend.get(provider) ?? { usd: 0, t3Usd: 0 };
-    spend.set(provider, { usd: known.usd + more.usd, t3Usd: known.t3Usd + more.t3Usd });
+    const known = spend.get(provider) ?? NO_SPEND;
+    spend.set(provider, {
+      usd: known.usd + more.usd,
+      t3Usd: known.t3Usd + more.t3Usd,
+      records: known.records + more.records,
+      unpricedRecords: known.unpricedRecords + more.unpricedRecords,
+    });
   };
   for (const environment of current) {
     const read = environment.summary.sources.filter(({ status }) => status !== "failed");
@@ -493,7 +501,7 @@ export function usageByComputer(
         ),
       ),
       spend: new Map<UsageProviderKind, ProviderSpend>(
-        read.map(({ fingerprint }) => [fingerprint.provider, { usd: 0, t3Usd: 0 }]),
+        read.map(({ fingerprint }) => [fingerprint.provider, NO_SPEND]),
       ),
     };
     const { buckets } = ownedContribution(
@@ -503,8 +511,8 @@ export function usageByComputer(
       sessionsByFingerprint,
       sourceKey,
     );
-    for (const { provider, costUsd, t3CostUsd = 0 } of buckets) {
-      add(computer.spend, provider, { usd: costUsd, t3Usd: t3CostUsd });
+    for (const { provider, costUsd, t3CostUsd = 0, records, unpricedRecords } of buckets) {
+      add(computer.spend, provider, { usd: costUsd, t3Usd: t3CostUsd, records, unpricedRecords });
     }
     const shared = computers.filter(({ folders }) =>
       [...folders].some((folder) => computer.folders.has(folder)),

@@ -4,6 +4,13 @@ import {
 } from "@456code/client-runtime/thread-pull-requests";
 import { sourceControlClients } from "@456code/client-runtime/source-control-clients";
 import { msg } from "gt-react";
+import {
+  groupPullRequestList,
+  mergePullRequestGroupEntries,
+  pullRequestEntryViewer,
+  pullRequestOwnerGroup,
+} from "@456code/client-runtime/pull-request-list";
+export { pullRequestEntryViewer };
 
 import type { EnvironmentId, ProjectId } from "@456code/contracts/baseSchemas";
 import type { RepositoryIdentity } from "@456code/contracts/environment";
@@ -61,9 +68,6 @@ export interface PullRequestLabelFacet extends PullRequestLabel {
 export type PullRequestViewers = PullRequestListResult["viewers"];
 
 type ScopedEntry = PullRequestListEntry & { readonly environmentId?: string };
-
-const pullRequestViewerKey = (entry: ScopedEntry): string =>
-  `${entry.environmentId ?? ""} ${entry.host}`;
 
 const GROUP_LABELS: Record<PullRequestGroupKey, string> = {
   reviewRequested: msg("Review requested"),
@@ -281,18 +285,6 @@ export function pullRequestLabelChoices(
   return [...loaded, ...added];
 }
 
-export function pullRequestEntryViewer(
-  entry: ScopedEntry,
-  viewers: PullRequestViewers,
-): string | null {
-  return normalize(entry.viewer ?? viewers[pullRequestViewerKey(entry)] ?? viewers[entry.host]);
-}
-
-function isAuthoredByViewer(entry: ScopedEntry, viewers: PullRequestViewers): boolean {
-  const viewer = pullRequestEntryViewer(entry, viewers);
-  return viewer !== null && normalize(entry.author?.login) === viewer;
-}
-
 export function filterPullRequestsByInvolvement<Entry extends ScopedEntry>(
   entries: ReadonlyArray<Entry>,
   viewers: PullRequestViewers,
@@ -302,7 +294,10 @@ export function filterPullRequestsByInvolvement<Entry extends ScopedEntry>(
     return entries.filter((entry) => entry.viewerReviewRequested);
   }
   if (involvement === "authored") {
-    return entries.filter((entry) => isAuthoredByViewer(entry, viewers));
+    return entries.filter(
+      (entry) =>
+        pullRequestOwnerGroup(entry, pullRequestEntryViewer(entry, viewers)) === "authored",
+    );
   }
   return entries;
 }
@@ -357,13 +352,7 @@ export function groupPullRequestsByInvolvement<Entry extends ScopedEntry>(
     others: [],
   };
   for (const entry of entries) {
-    if (isAuthoredByViewer(entry, viewers)) {
-      buckets.authored.push(entry);
-    } else if (entry.viewerReviewRequested) {
-      buckets.reviewRequested.push(entry);
-    } else {
-      buckets.others.push(entry);
-    }
+    buckets[pullRequestOwnerGroup(entry, pullRequestEntryViewer(entry, viewers))].push(entry);
   }
   return (["authored", "reviewRequested", "others"] as const)
     .filter((key) => buckets[key].length > 0)
@@ -373,6 +362,25 @@ export function groupPullRequestsByInvolvement<Entry extends ScopedEntry>(
 export function pullRequestEntryKey(entry: ScopedEntry): string {
   const scope = entry.environmentId === undefined ? "" : `${entry.environmentId}:`;
   return `${scope}${entry.host}:${entry.repository}#${entry.number}`;
+}
+
+export interface PullRequestSelection {
+  readonly environmentId: string | undefined;
+  readonly repository: string;
+  readonly host: string | undefined;
+  readonly number: number;
+}
+
+export function isSelectedPullRequest(
+  entry: EnvironmentPullRequestEntry,
+  selected: PullRequestSelection | null,
+) {
+  return (
+    selected?.environmentId === entry.environmentId &&
+    selected.repository === entry.repository &&
+    selected.host?.toLowerCase() === entry.host.toLowerCase() &&
+    selected.number === entry.number
+  );
 }
 
 export interface PullRequestStatsTarget {
@@ -528,39 +536,28 @@ export function partitionPullRequestsWithPriority<Entry extends PullRequestListE
   authored: ReadonlyArray<Entry>,
   reviewRequested: ReadonlyArray<Entry>,
 ): ReadonlyArray<PullRequestGroup<Entry>> {
-  // Matched by URL: each list may hold the pull request under a different environment.
-  const authoredByKey = new Map(authored.map((entry) => [entry.url, entry]));
-  const reviewByKey = new Map(
-    reviewRequested.flatMap((entry) =>
-      authoredByKey.has(entry.url) ? [] : [[entry.url, entry] as const],
-    ),
+  const merged = mergePullRequestGroupEntries(
+    [...entries, ...authored, ...reviewRequested],
+    (entry) => entry.viewer ?? null,
   );
-  const others: Entry[] = [];
-  for (const entry of entries) {
-    const key = entry.url;
-    if (authoredByKey.has(key)) {
-      authoredByKey.set(key, entry);
-    } else if (reviewByKey.has(key)) {
-      reviewByKey.set(key, entry);
-    } else {
-      others.push(entry);
-    }
-  }
-  return (
-    [
-      {
-        key: "authored",
-        entries: sortPullRequestsByRecency([...authoredByKey.values()]),
-      },
-      {
-        key: "reviewRequested",
-        entries: sortPullRequestsByRecency([...reviewByKey.values()]),
-      },
-      { key: "others", entries: others },
-    ] as const
-  )
-    .filter((group) => group.entries.length > 0)
-    .map((group) => ({ ...group, label: GROUP_LABELS[group.key] }));
+  return groupPullRequestsByInvolvement(sortPullRequestsByRecency(merged), {});
+}
+
+/** Group after optimistic edits and sorting so a draft can move without a refresh. */
+export function pullRequestDisplaySections(
+  groups: readonly PullRequestGroup<EnvironmentPullRequestEntry>[],
+  viewers: PullRequestViewers,
+  state: PullRequestListState,
+) {
+  const rows = groups.flatMap((group) => group.entries);
+  const sections = groupPullRequestList(rows, (entry) => pullRequestEntryViewer(entry, viewers));
+  const finished = (["merged", "closed"] as const).flatMap((key) => {
+    const entries = rows.filter((entry) => entry.state === key);
+    if (entries.length === 0) return [];
+    const label = key === "merged" ? msg("Merged") : msg("Closed");
+    return [{ key, label: state === "all" ? label : "", entries }];
+  });
+  return [...sections, ...finished];
 }
 
 export type PullRequestDiffStats = ReadonlyMap<
@@ -636,6 +633,10 @@ export function pullRequestListAnsweredEmpty(view: {
 }): boolean {
   return view.data?.entries.length === 0 && !view.isPending && view.error === null;
 }
+
+/** A server whose every project read fails still answers, with no rows and only errors. */
+export const everyProjectFailed = (data: MergedPullRequestList): boolean =>
+  data.entries.length === 0 && data.errors.length > 0;
 
 export const pullRequestEnvironmentSetKey = (environmentIds: ReadonlyArray<string>): string =>
   [...environmentIds].sort((left, right) => left.localeCompare(right)).join(",");

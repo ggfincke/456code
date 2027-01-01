@@ -7,7 +7,7 @@ test(
   WEB,
   async ({ t3, app, screen, browser }) => {
     await t3.project("demo");
-    await t3.open();
+    await t3.open("/", { legacySidebarEnabled: false });
 
     await screen.getByRole("combobox", "Projects").tap();
     await screen.getByRole("option", "Add project").tap();

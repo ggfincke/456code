@@ -2,10 +2,14 @@ import { scopeThreadRef } from "@456code/client-runtime/environment";
 import type { EnvironmentId, ThreadId } from "@456code/contracts/baseSchemas";
 import { Navigate } from "@tanstack/react-router";
 import { useGT } from "gt-react";
+import { useEffect } from "react";
 
 import { isElectron } from "~/env";
 import { textDirection } from "~/textDirection";
-import { linkedThreadSurface } from "../../linkedThreadSurface";
+import { MiddleTabsHeader } from "../../fincke/MiddleTabs";
+import { describePageTab } from "../../fincke/use-middle-tabs";
+import { useIsMobile } from "../../hooks/useMediaQuery";
+import { linkedThreadSurface, linkedThreadTitle } from "../../linkedThreadSurface";
 import { useEnvironmentConnected, useEnvironmentLabel } from "../../state/environments";
 import { useLinkedEnvironments } from "../../state/peerLinks";
 import { buildThreadRouteParams } from "../../threadRoutes";
@@ -57,17 +61,43 @@ export function LinkedThreadPage(props: {
         visible
         autoConnect={props.autoConnect === true}
         renderHeader={(title) => (
-          <WorkspacePageHeader electron={isElectron} className="relative bg-background">
-            <WorkspaceBreadcrumb ariaLabel={gt`Thread breadcrumb`}>
-              <WorkspaceBreadcrumbItem current>
-                <h1 className="truncate" dir={textDirection(title)}>
-                  {title}
-                </h1>
-              </WorkspaceBreadcrumbItem>
-            </WorkspaceBreadcrumb>
-          </WorkspacePageHeader>
+          <LinkedThreadHeader
+            title={title}
+            loaded={title !== linkedThreadTitle(surface, gt`Thread on ${{ label: surface.label }}`)}
+            environmentId={environmentId}
+            threadId={threadId}
+          />
         )}
       />
     </SidebarInset>
+  );
+}
+
+function LinkedThreadHeader(props: {
+  readonly title: string;
+  /** False while `title` only stands in for the thread's own. */
+  readonly loaded: boolean;
+  readonly environmentId: EnvironmentId;
+  readonly threadId: ThreadId;
+}) {
+  const { title, loaded, environmentId, threadId } = props;
+  const gt = useGT();
+  const isMobile = useIsMobile();
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- saves the loaded title in the window's tab store, since no thread list this client reads has it
+  useEffect(() => {
+    if (loaded) describePageTab({ kind: "thread", environmentId, threadId }, { title });
+  }, [environmentId, loaded, threadId, title]);
+  const heading = (
+    <h1 className="truncate" dir={textDirection(title)}>
+      {title}
+    </h1>
+  );
+  if (!isMobile) return <MiddleTabsHeader activeTitle={heading} />;
+  return (
+    <WorkspacePageHeader electron={isElectron} className="relative bg-background">
+      <WorkspaceBreadcrumb ariaLabel={gt`Thread breadcrumb`}>
+        <WorkspaceBreadcrumbItem current>{heading}</WorkspaceBreadcrumbItem>
+      </WorkspaceBreadcrumb>
+    </WorkspacePageHeader>
   );
 }

@@ -39,7 +39,11 @@ test(
       await expect(moreActions).toBeVisible({ timeout: 60_000 });
 
       // The client announces only a change it saw happen, so it must hold the thread first.
-      await expect(screen.getByText("Finished elsewhere").first()).toBeVisible({ timeout: 60_000 });
+      // the settings list covers the thread sidebar, which stays mounted
+      await screen
+        .getByText("Finished elsewhere")
+        .first()
+        .waitFor({ state: "attached", timeout: 60_000 });
       await runPromise(
         primary.cli(["thread", "send", primaryThread.threadId, "second", "--wait", "--json"]),
       );

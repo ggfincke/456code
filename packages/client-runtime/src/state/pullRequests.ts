@@ -1,4 +1,4 @@
-import { msg } from "gt-i18n";
+import { mSource, msg } from "gt-i18n";
 import { MarkedText, translatableMessage } from "../errors/translatable.ts";
 import type { EnvironmentId, ProjectId } from "@456code/contracts/baseSchemas";
 import type { VcsStatusResult } from "@456code/contracts/git";
@@ -17,6 +17,7 @@ import {
   PullRequestSummary,
   type PullRequestActor,
   type PullRequestActionInput,
+  type PullRequestRerunChecksInput,
   type PullRequestListInput,
   type PullRequestListStatsInput,
   type PullRequestListStatsResult,
@@ -637,8 +638,16 @@ export function patchPullRequestListEntries<Entry extends PullRequestListEntry>(
         "isDraft",
         "mergeability",
         "updatedAt",
+        "autoMergeEnabled",
+        "mergeQueue",
       ]),
     };
+    if (
+      reply.autoMergeEnabled === false ||
+      (reply.autoMergeEnabled === true && !reply.mergeQueue)
+    ) {
+      Reflect.deleteProperty(next, "mergeQueue");
+    }
     return listKeeps(input, next, pending) ? [next] : [];
   });
   if (!found) {
@@ -708,7 +717,10 @@ function editPullRequestListEntries<Entry extends PullRequestListEntry>(
     const next = edits.reduce(
       (current, edit) =>
         samePullRequest(entry, edit.reference)
-          ? withLabelEdit(withEdit(current, edit, ["state", "isDraft", "title"]), edit)
+          ? withLabelEdit(
+              withEdit(current, edit, ["state", "isDraft", "autoMergeEnabled", "title"]),
+              edit,
+            )
           : current,
       entry,
     );
@@ -1825,14 +1837,38 @@ export function createPullRequestEnvironmentAtoms<R, E>(
   const runAction = Effect.fn("PullRequests.runAction")(function* (
     input: PullRequestActionInput & {
       readonly resolveMergeMethod?: (detail: PullRequestDetail) => PullRequestMergeMethod;
+      /** Why a fresh read forbids the action. Nothing is sent on a reason or a failed read. */
+      readonly blockedReason?: (detail: PullRequestDetail) => string | null;
     },
   ) {
-    const { resolveMergeMethod, ...actionInput } = input;
-    let preparedInput = actionInput;
-    if (actionInput.action === "merge" && resolveMergeMethod !== undefined) {
-      const { projectId, host, repository, number } = actionInput;
-      const reference = { projectId, host, repository, number, allowStale: false };
-      const detail = yield* routedRequest(WS_METHODS.pullRequestsDetail, reference);
+    const { resolveMergeMethod, blockedReason, ...actionInput } = input;
+    const merges = actionInput.action === "merge";
+    const { projectId, host, repository, number } = actionInput;
+    const reference = { projectId, host, repository, number, allowStale: false };
+    const detail =
+      blockedReason !== undefined || (merges && resolveMergeMethod !== undefined)
+        ? yield* routedRequest(WS_METHODS.pullRequestsDetail, reference)
+        : null;
+    if (detail !== null && blockedReason !== undefined) {
+      const reason = yield* Effect.try({
+        try: () => blockedReason(detail),
+        catch: (cause) =>
+          new PullRequestOperationError({
+            operation: "runAction",
+            detail: "Could not check whether this is allowed.",
+            cause,
+          }),
+      });
+      if (reason !== null) {
+        return yield* new PullRequestOperationError({ operation: "runAction", detail: reason });
+      }
+    }
+    // Without a head the caller showed, a merge is pinned to the one this read judged.
+    let preparedInput =
+      merges && actionInput.expectedHeadSha === undefined && detail?.headSha !== undefined
+        ? { ...actionInput, expectedHeadSha: detail.headSha }
+        : actionInput;
+    if (detail !== null && merges && resolveMergeMethod !== undefined) {
       if (!canPerformPullRequestAction(detail, "merge")) {
         return yield* new PullRequestOperationError({
           operation: "runAction",
@@ -1856,14 +1892,7 @@ export function createPullRequestEnvironmentAtoms<R, E>(
             detail: cause instanceof Error ? cause.message : "Could not choose a merge method.",
           }),
       });
-      // Without a head the caller showed, pin to the one this read judged mergeable.
-      preparedInput = {
-        ...actionInput,
-        mergeMethod,
-        ...(actionInput.expectedHeadSha === undefined && detail.headSha !== undefined
-          ? { expectedHeadSha: detail.headSha }
-          : {}),
-      };
+      preparedInput = { ...preparedInput, mergeMethod };
     }
     return yield* routedRequest(WS_METHODS.pullRequestsRunAction, {
       ...preparedInput,
@@ -1925,6 +1954,50 @@ export function createPullRequestEnvironmentAtoms<R, E>(
       },
     ),
   );
+  /** URLs of the checks a rerun is being asked for, whichever view asked. */
+  const rerunningChecks = Atom.make<ReadonlySet<string>>(new Set<string>()).pipe(Atom.keepAlive);
+  const rerunChecks = Effect.fn("PullRequests.rerunChecks")(function* (
+    input: PullRequestRerunChecksInput,
+    registry: AtomRegistry.AtomRegistry,
+  ) {
+    return yield* Effect.acquireUseRelease(
+      Effect.sync(() => {
+        const pending = registry.get(rerunningChecks);
+        const free = input.checks.filter(({ url }) => !pending.has(url));
+        registry.set(rerunningChecks, new Set([...pending, ...free.map(({ url }) => url)]));
+        return free;
+      }),
+      Effect.fnUntraced(function* (free) {
+        if (free.length === input.checks.length) {
+          return yield* routedRequest(WS_METHODS.pullRequestsRerunChecks, input);
+        }
+        const answers =
+          free.length === 0
+            ? []
+            : (yield* routedRequest(WS_METHODS.pullRequestsRerunChecks, { ...input, checks: free }))
+                .checks;
+        return {
+          checks: input.checks.flatMap((check) =>
+            free.includes(check)
+              ? (answers.find(({ url }) => url === check.url) ?? [])
+              : {
+                  ...check,
+                  status: "unsupported" as const,
+                  detail: mSource(msg("A rerun of this check is already in progress.")),
+                },
+          ),
+        };
+      }),
+      (free) =>
+        Effect.sync(() => {
+          const asked = new Set(free.map(({ url }) => url));
+          registry.update(
+            rerunningChecks,
+            (pending) => new Set([...pending].filter((url) => !asked.has(url))),
+          );
+        }),
+    );
+  });
   const acceptEdit = (
     registry: AtomRegistry.AtomRegistry,
     environmentId: EnvironmentId,
@@ -2148,6 +2221,22 @@ export function createPullRequestEnvironmentAtoms<R, E>(
       }),
       (_registry, { input }) => actionEdit(input),
     ),
+    rerunningChecks,
+    /**
+     * Success does not mean a check restarted: each one carries its own answer, and "unsupported"
+     * can be temporary. Not queued, so a second click is answered instead of run later.
+     */
+    rerunChecks: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:pull-requests:rerun-checks",
+      tag: WS_METHODS.pullRequestsRerunChecks,
+      execute: rerunChecks,
+      // A rerun that failed may still have restarted some checks.
+      onSettled: ({ environmentId, input }, registry) =>
+        Effect.sync(() => {
+          const query = checks({ environmentId, input: pullRequestReference(input) });
+          if (registry.getNodes().has(query)) registry.refresh(query);
+        }),
+    }),
     update: showWhileInFlight(
       createEnvironmentRpcCommand(runtime, {
         label: "environment-data:pull-requests:update",

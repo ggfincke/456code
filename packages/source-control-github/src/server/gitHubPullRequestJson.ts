@@ -16,6 +16,7 @@ import type {
   PullRequestCommit,
   PullRequestFileViewedState,
   PullRequestLabel,
+  PullRequestListMergeFields,
   PullRequestMergeCapabilities,
   PullRequestMergeMethod,
   PullRequestMergeQueueRemoval,
@@ -54,6 +55,7 @@ import {
   PageInfo as ListingPageInfo,
   PullRequestList,
   PullRequestRow,
+  type PullRequestRowMerge,
   PullRequestRowLegacy,
   PullRequestListLegacy,
   PullRequestSearchLegacy,
@@ -413,7 +415,7 @@ export function buildReviewSubmission(input: {
   };
 }
 
-export interface GitHubPullRequestListItem {
+export interface GitHubPullRequestListItem extends PullRequestListMergeFields {
   readonly nodeId?: string;
   readonly stack?: PullRequestStackMembership;
   readonly number: number;
@@ -446,9 +448,7 @@ export interface GitHubPullRequestDetail extends GitHubPullRequestListItem {
   readonly mergedAt: string | null;
   readonly closedAt: string | null;
   readonly checks: ReadonlyArray<PullRequestCheck>;
-  readonly autoMergeEnabled?: boolean;
   readonly autoMergeMethod?: PullRequestMergeMethod;
-  readonly mergeQueue?: PullRequestMergeQueueEntry;
 }
 
 export interface GitHubWorkflowRunApproval {
@@ -557,6 +557,21 @@ export function toMergeability(value: string | null | undefined): PullRequestMer
       return "conflicting";
     default:
       return "unknown";
+  }
+}
+
+export function listMergeStateFields(status: GitHubSchema.MergeStateStatus) {
+  switch (status) {
+    case "CLEAN":
+      return { mergeState: "clear" } as const;
+    case "BEHIND":
+      return { mergeState: "behind" } as const;
+    case "BLOCKED":
+      return { mergeState: "blocked" } as const;
+    case "DIRTY":
+      return { mergeState: "unknown", mergeability: "conflicting" } as const;
+    default:
+      return { mergeState: "unknown" } as const;
   }
 }
 
@@ -1027,10 +1042,12 @@ function toRow(
 ): { readonly item: GitHubPullRequestListItem; readonly repository: string | null } | null {
   const decodedNode = legacy ? decodeLegacyRow(entry) : decodeRow(entry);
   if (!Exit.isSuccess(decodedNode)) return null;
-  const node = decodedNode.value;
+  const node: (PullRequestRow | PullRequestRowLegacy) & PullRequestRowMerge = decodedNode.value;
   const dotCom = decodeRowDotCom(entry);
   const stack = Exit.isSuccess(dotCom) ? toStackMembership(dotCom.value) : undefined;
   const checks = decodeRowChecks(entry);
+  const { viewerPermission } = node.repository;
+  const { mergeQueue, autoMergeEnabled } = autoMergeFields(node);
   const reviewRequests = nodesOf(node.reviewRequests).flatMap(
     (request): ReadonlyArray<ReviewRequestFields> => {
       const reviewer = request.requestedReviewer;
@@ -1044,6 +1061,9 @@ function toRow(
   return {
     item: {
       nodeId: node.id,
+      ...(viewerPermission == null ? {} : { viewerCanMerge: toCanWrite(viewerPermission) }),
+      ...(autoMergeEnabled === undefined ? {} : { autoMergeEnabled }),
+      ...(mergeQueue === undefined ? {} : { mergeQueue }),
       ...toListItem({
         ...node,
         latestReviews: verdictReviewsOf(node),

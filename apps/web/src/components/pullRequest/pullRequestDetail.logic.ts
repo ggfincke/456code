@@ -11,6 +11,7 @@ import { GITHUB_ALERT_MARKER } from "@456code/shared/markdownGithubAlerts";
 import { scriptNumber } from "@456code/shared/scriptNumber";
 import { graphemeCutIndex, trimCutPrefix } from "@456code/shared/String";
 import { expandGithubEmojiAliases } from "@456code/client-runtime/pull-request-markdown";
+import { resolvePullRequestDetailChecks } from "@456code/client-runtime/pull-request-checks";
 import { pullRequestReviewerEntries } from "@456code/client-runtime/pull-request-reviewers";
 import { matchesPullRequestCommentFilter } from "@456code/client-runtime/pull-request-activity-filter";
 import { orderByTime } from "@456code/client-runtime/time-order";
@@ -46,11 +47,13 @@ import {
   type PullRequestAction,
   type PullRequestActor,
   type PullRequestCheck,
+  type PullRequestChecks,
   type PullRequestChecksState as ContractPullRequestChecksState,
   type PullRequestComment,
   type PullRequestActivity,
   type PullRequestCommit,
   type PullRequestDetailView,
+  type PullRequestLinkedThreadsResult,
   type PullRequestMergeability,
   type PullRequestReaction,
   type PullRequestMergeMethod,
@@ -145,6 +148,40 @@ export function resolvePullRequestPrimaryControl(input: {
     return "enable-auto-merge";
   }
   return input.canMerge ? "merge" : null;
+}
+
+/** Whether Approve is the one filled button, because the primary control shows none. */
+export function pullRequestReviewIsPrimary(
+  primaryAction: PullRequestPrimaryControl,
+  input: { readonly approvalAdvisory: boolean; readonly stackOwnsMerge: boolean },
+): boolean {
+  return (
+    (primaryAction === null || primaryAction === "auto-merge-armed") &&
+    !input.approvalAdvisory &&
+    !input.stackOwnsMerge
+  );
+}
+
+/**
+ * Why a Shift action, which asks for no confirmation, must not run on this fresh read. Null when
+ * it may. Merging without passing checks stays possible from the pull request itself.
+ */
+export function pullRequestShortcutBlockedReason(
+  detail: PullRequestActionSubject & Pick<PullRequestDetail, "checks">,
+  action: PullRequestAction,
+  resolve: MessageResolver = mSource,
+): string | null {
+  if (!canPerformPullRequestAction(detail, action)) {
+    return action === "merge"
+      ? resolve(msg("It can't be merged right now, or you don't have the rights to merge it."))
+      : resolve(msg("It has changed since the list was read, or you don't have the rights."));
+  }
+  if (action !== "merge") return null;
+  if (detail.unresolvedThreadsBlockMerge) return resolve(msg("Resolve all threads before merging"));
+  const checksState = classifyPullRequestChecks(detail.checks);
+  return checksState === "failing" || checksState === "pending"
+    ? resolve(msg("Its checks haven't passed. Open it to merge it anyway."))
+    : null;
 }
 
 export function pullRequestCheckoutCommand(
@@ -276,12 +313,10 @@ export function pullRequestHandoffLabels(
   return inThisThread
     ? {
         fixFinding: resolve(msg({ context: "verb, fix a review finding" })`Fix`),
-        fixCheck: resolve(msg("Fix in this thread")),
         fixFindings: resolve(msg("Fix findings in this thread")),
       }
     : {
         fixFinding: resolve(msg("Fix in a thread")),
-        fixCheck: resolve(msg({ context: "verb, fix a review finding" })`Fix`),
         fixFindings: resolve(msg("Fix findings in a thread")),
       };
 }
@@ -314,13 +349,47 @@ export function isPullRequestConflicting(
   return detail?.state === "open" && detail.mergeability === "conflicting";
 }
 
+export function isFailedPullRequestCheck(check: Pick<PullRequestCheck, "status">): boolean {
+  return check.status === "failure" || check.status === "cancelled";
+}
+
+export type PullRequestLinkedThread = PullRequestLinkedThreadsResult["threads"][number];
+
+/** Where "Fix in thread" writes its draft. */
+export type PullRequestFixTarget =
+  | { readonly kind: "beside" }
+  | { readonly kind: "thread"; readonly thread: PullRequestLinkedThread }
+  | { readonly kind: "choose"; readonly threads: ReadonlyArray<PullRequestLinkedThread> }
+  | { readonly kind: "new" };
+
+export function resolvePullRequestFixTarget(input: {
+  readonly hasComposerBeside: boolean;
+  /** Null until they are read, which asks instead of guessing that there are none. */
+  readonly linkedThreads: ReadonlyArray<PullRequestLinkedThread> | null;
+}): PullRequestFixTarget {
+  if (input.hasComposerBeside) return { kind: "beside" };
+  if (input.linkedThreads === null) return { kind: "choose", threads: [] };
+  const threads = input.linkedThreads.filter((thread) => thread.archivedAt === null);
+  const [only, ...others] = threads.filter((thread) => thread.settled !== true);
+  if (only !== undefined && others.length === 0) return { kind: "thread", thread: only };
+  return threads.length > 0 ? { kind: "choose", threads } : { kind: "new" };
+}
+
+/** Whether a fresh read still allows a draft in the thread an older read picked. */
+export function isOpenLinkedThread(
+  threads: ReadonlyArray<PullRequestLinkedThread>,
+  threadId: PullRequestLinkedThread["id"],
+): boolean {
+  return threads.some((thread) => thread.id === threadId && thread.archivedAt === null);
+}
+
 export type PullRequestChecksState = "none" | "pending" | "failing" | "passing";
 
 export function classifyPullRequestChecks(
   checks: ReadonlyArray<PullRequestCheck>,
 ): PullRequestChecksState {
   if (checks.length === 0) return "none";
-  if (checks.some((check) => check.status === "failure" || check.status === "cancelled")) {
+  if (checks.some(isFailedPullRequestCheck)) {
     return "failing";
   }
   if (checks.some((check) => check.status === "pending" || check.status === "action-required")) {
@@ -359,6 +428,23 @@ export function describePullRequestChecks(
       : resolve(msg`${{ passed }} of ${{ total }} passing`);
   }
   return parts.join(" · ");
+}
+
+/**
+ * Whether the checks shown with a detail were read for another commit. A detail newer than the
+ * checks read shows its own checks, which match its commit.
+ */
+export function pullRequestChecksAreForAnotherHead(
+  detail: PullRequestDetail | null,
+  checks: PullRequestChecks | null,
+  checksAreNewer: boolean,
+): boolean {
+  return (
+    detail?.headSha !== undefined &&
+    checks?.headSha !== undefined &&
+    detail.headSha !== checks.headSha &&
+    resolvePullRequestDetailChecks(detail, checks, checksAreNewer) !== detail
+  );
 }
 
 export function groupPullRequestChecks(checks: ReadonlyArray<PullRequestCheck>) {

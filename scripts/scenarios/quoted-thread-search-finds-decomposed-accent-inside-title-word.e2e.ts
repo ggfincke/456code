@@ -13,7 +13,7 @@ test(
     const decomposed = "Open re\u0301sume\u0301";
     await t3.thread({ project, title: decomposed, messages: ["Start"] });
     const thread = await t3.thread({ project, title: composed, messages: ["Start"] });
-    await t3.open(thread);
+    await t3.open(thread, { legacySidebarEnabled: false });
 
     await screen.getByRole("combobox", "Search threads").fill(`"${decomposed}"`);
     const results = screen.getByRole("listbox", "Thread search results");

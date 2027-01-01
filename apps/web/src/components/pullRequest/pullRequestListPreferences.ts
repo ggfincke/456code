@@ -76,6 +76,10 @@ function resolvePreferenceStorage(
   return storage ?? (typeof window === "undefined" ? undefined : window.localStorage);
 }
 
+export function pullRequestListSort(search: Pick<PullRequestListPreferences, "sort" | "state">) {
+  return search.sort ?? (search.state === "open" ? "ready" : "updated");
+}
+
 export function pullRequestListPreferences(
   search: PullRequestListPreferences | typeof PullRequestListPreferencesSchema.Type,
 ): PullRequestListPreferences {
@@ -93,7 +97,7 @@ export function pullRequestListPreferences(
     ...(search.labels?.length
       ? { labels: search.labels.slice(0, LABELS_MAX).map(boundPullRequestFilterText) }
       : {}),
-    ...(search.sort && search.sort !== "ready" ? { sort: search.sort } : {}),
+    ...(search.sort ? { sort: search.sort } : {}),
   };
 }
 

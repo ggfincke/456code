@@ -1,3 +1,5 @@
+// apps/web/src/components/issue/IssueRow.tsx
+// one issue across the hosts that listed it
 import type { EnvironmentIssueEntry } from "@456code/client-runtime/issue-list";
 import { formatCount } from "@456code/shared/usageFormat";
 import { MessageSquareIcon } from "lucide-react";
@@ -5,135 +7,126 @@ import { memo } from "react";
 
 import { useFormattingLocale } from "~/i18n/I18nProvider";
 import { cn } from "~/lib/utils";
+import { textDirection } from "~/textDirection";
 
-import {
-  PULL_REQUEST_PAGE_ROW_CLASS,
-  PULL_REQUEST_ROW_CLASS,
-  PULL_REQUEST_ROW_NUMBER_CLASS,
-  PullRequestRowAuthor,
-  PullRequestRowLines,
-} from "../pullRequest/PullRequestListRow";
+import { RelativeTime } from "../RelativeTime";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { PullRequestRowAuthor } from "../pullRequest/PullRequestListRow";
 import {
   PullRequestLabelChip,
   PullRequestActorAvatar,
 } from "../pullRequest/pullRequestPresentation";
-import { IssueStateGlyph, issueTrackerPresentation } from "./issuePresentation";
+import { IssueStateGlyph } from "./issuePresentation";
 
 export type IssueRowTarget = Pick<
   EnvironmentIssueEntry,
   "environmentId" | "projectId" | "tracker" | "host" | "scope" | "key" | "url"
 >;
 
-/** The page row in the pull-request list's shape: state glyph, then key and title over meta. */
 function IssueRowImpl({
   entry,
   selected,
-  showScope,
-  showTracker,
+  parentRowKey,
   environmentLabel,
   onSelect,
   onIntent,
 }: {
   entry: EnvironmentIssueEntry;
   selected: boolean;
-  /** Only when the list spans more than one scope, where the key alone is ambiguous. */
-  showScope: boolean;
-  /** Only when the list spans more than one tracker or host. */
-  showTracker: boolean;
-  /** Names the server this row was read from, where the list spans more than one. */
+  parentRowKey: string;
   environmentLabel?: string | undefined;
   onSelect: (entry: IssueRowTarget) => void;
   onIntent?: (entry: IssueRowTarget | null) => void;
 }) {
   const locale = useFormattingLocale();
-  const tracker = issueTrackerPresentation(entry.tracker);
   return (
-    <div
+    <button
+      type="button"
+      data-sidebar-row={`issue:${entry.url}`}
+      data-sidebar-parent={parentRowKey}
+      aria-current={selected ? "true" : undefined}
+      data-workspace-focus-default={selected ? "" : undefined}
+      onClick={() => onSelect(entry)}
+      onPointerEnter={() => onIntent?.(entry)}
+      onPointerLeave={(event) => {
+        if (event.currentTarget !== document.activeElement) onIntent?.(null);
+      }}
+      onFocus={() => onIntent?.(entry)}
+      onBlur={(event) => {
+        if (!event.currentTarget.matches(":hover")) onIntent?.(null);
+      }}
       className={cn(
-        "flex items-center rounded-md [content-visibility:auto] [contain-intrinsic-block-size:56.5px]",
-        // The browser anchors scrolling on the selected row; a write that moves it to the top
-        // would drag the list there with it.
+        "@container/issue-row flex w-full min-w-0 cursor-pointer items-center gap-2 px-3 py-2 text-left text-sidebar-foreground outline-hidden [content-visibility:auto] [contain-intrinsic-block-size:36px] focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring pointer-coarse:min-h-[44px]",
         selected
-          ? "bg-accent [overflow-anchor:none] forced-colors:outline-2 forced-colors:outline-solid forced-colors:-outline-offset-2"
-          : "hover:bg-accent/60",
+          ? "bg-sidebar-row-selected [overflow-anchor:none] forced-colors:outline-2 forced-colors:outline-solid forced-colors:-outline-offset-2"
+          : "hover:bg-sidebar-row-hover",
       )}
     >
-      <button
-        type="button"
-        aria-current={selected ? "true" : undefined}
-        onClick={() => onSelect(entry)}
-        onPointerEnter={() => onIntent?.(entry)}
-        onPointerLeave={(event) => {
-          if (event.currentTarget !== document.activeElement) onIntent?.(null);
-        }}
-        onFocus={() => onIntent?.(entry)}
-        onBlur={(event) => {
-          if (!event.currentTarget.matches(":hover")) onIntent?.(null);
-        }}
-        className={cn(
-          PULL_REQUEST_ROW_CLASS,
-          PULL_REQUEST_PAGE_ROW_CLASS,
-          "@container/issue-row-meta",
-        )}
-      >
+      <span className="flex w-4 shrink-0 justify-center">
         <IssueStateGlyph state={entry.state} />
-        <PullRequestRowLines
-          number={<span className={PULL_REQUEST_ROW_NUMBER_CLASS}>{entry.displayKey}</span>}
-          title={entry.title}
-          status={
-            <>
-              {entry.assignees.length > 0 ? (
-                <span className="flex items-center -space-x-1">
-                  {entry.assignees.slice(0, 3).map((assignee) => (
-                    <PullRequestActorAvatar
-                      key={assignee.login}
-                      actor={assignee}
-                      className="ring-1 ring-background"
-                    />
-                  ))}
-                </span>
-              ) : null}
-              {entry.commentCount > 0 ? (
-                <span className="inline-flex items-center gap-0.5 tabular-nums">
-                  <MessageSquareIcon aria-hidden className="size-3" />
-                  {formatCount(entry.commentCount, locale)}
-                </span>
-              ) : null}
-            </>
-          }
-          meta={
-            <>
-              <PullRequestRowAuthor actor={entry.author} />
-              {showTracker ? (
-                <span className="inline-flex shrink-0 items-center gap-1">
-                  <tracker.Icon aria-hidden className="size-3" />
-                  <span className="sr-only">{tracker.providerName}</span>
-                </span>
-              ) : null}
-              {showScope ? <span className="truncate">{entry.scope}</span> : null}
-              {environmentLabel ? (
-                <span dir="auto" className="truncate">
-                  {environmentLabel}
-                </span>
-              ) : null}
-              {entry.labels.length > 0 ? (
-                <span className="hidden min-w-0 items-center gap-1 @xl/issue-row-meta:flex">
-                  {entry.labels.slice(0, 3).map((label, index) => (
-                    <PullRequestLabelChip key={label.name} label={label}>
-                      {index === 2 && entry.labels.length > 3 ? (
-                        <span className="shrink-0">+{entry.labels.length - 3}</span>
-                      ) : null}
-                    </PullRequestLabelChip>
-                  ))}
-                </span>
-              ) : null}
-            </>
-          }
-          updatedAt={entry.updatedAt}
-          layout="page"
-        />
-      </button>
-    </div>
+      </span>
+      <span className="min-w-0 flex-1">
+        <span
+          dir={textDirection(entry.title)}
+          className={cn("block truncate text-sm", selected && "font-medium")}
+        >
+          {entry.title}
+        </span>
+        <span
+          className={cn(
+            "flex min-w-0 items-center gap-1.5 text-xs",
+            selected ? "text-(--sidebar-selected-meta)" : "text-muted-foreground",
+          )}
+        >
+          <span className="shrink-0 font-mono tabular-nums">{entry.displayKey}</span>
+          <SharedTooltipTrigger
+            render={<span dir="ltr" className="truncate" />}
+            label={entry.scope}
+          >
+            {entry.scope.split("/").at(-1)}
+          </SharedTooltipTrigger>
+          {environmentLabel ? (
+            <span dir="auto" className="max-w-1/4 truncate">
+              {environmentLabel}
+            </span>
+          ) : null}
+          <span className="hidden min-w-0 items-center gap-1.5 @md/issue-row:flex">
+            <PullRequestRowAuthor actor={entry.author} />
+            {entry.assignees.length > 0 ? (
+              <span className="flex items-center -space-x-1">
+                {entry.assignees.slice(0, 3).map((assignee) => (
+                  <PullRequestActorAvatar
+                    key={assignee.login}
+                    actor={assignee}
+                    className="ring-1 ring-background"
+                  />
+                ))}
+              </span>
+            ) : null}
+            {entry.labels.length > 0 ? (
+              <span className="hidden min-w-0 items-center gap-1 @xl/issue-row:flex">
+                {entry.labels.slice(0, 3).map((label, index) => (
+                  <PullRequestLabelChip key={label.name} label={label}>
+                    {index === 2 && entry.labels.length > 3 ? (
+                      <span className="shrink-0">+{entry.labels.length - 3}</span>
+                    ) : null}
+                  </PullRequestLabelChip>
+                ))}
+              </span>
+            ) : null}
+          </span>
+          <span className="ml-auto flex shrink-0 items-center gap-2 whitespace-nowrap tabular-nums">
+            {entry.commentCount > 0 ? (
+              <span className="inline-flex items-center gap-0.5">
+                <MessageSquareIcon aria-hidden className="size-3" />
+                {formatCount(entry.commentCount, locale)}
+              </span>
+            ) : null}
+            <RelativeTime timestamp={entry.updatedAt} />
+          </span>
+        </span>
+      </span>
+    </button>
   );
 }
 

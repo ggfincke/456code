@@ -17,10 +17,10 @@ test(
     await screen.getByText("Second start", { exact: true }).waitFor({ timeout: 30_000 });
     const secondPath = await browser.evaluate(() => location.pathname);
 
-    await screen.getByRole("button", "Settings").tap();
-    await browser.locator("[role=dialog]").waitFor();
+    await screen.getByRole("link", "Settings").tap();
+    await browser.locator("main[aria-label=Settings]").waitFor();
     await browser.keyboard.press("Escape");
-    await browser.locator("[role=dialog]").waitFor({ state: "detached" });
+    await browser.locator("main[aria-label=Settings]").waitFor({ state: "detached" });
 
     await browser.evaluate(() => {
       history.back();

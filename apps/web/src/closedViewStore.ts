@@ -20,7 +20,8 @@ export type ClosedView =
     }
   | { kind: "browser"; threadRef: ScopedThreadRef; snapshot: PreviewSessionSnapshot };
 
-export type ClosedViewEntry = ClosedView & { id: string };
+/** `closedAt` is wall-clock ms, to order these with the closed tabs above the chat. */
+export type ClosedViewEntry = ClosedView & { id: string; closedAt: number };
 
 interface ClosedViewStoreState {
   entries: ClosedViewEntry[];
@@ -124,6 +125,12 @@ const renamedSideChatTab = (entry: unknown): unknown => {
   return { ...view, surface: decodeThreadSurface(view.surface) };
 };
 
+/** An entry saved before its time was kept counts as the oldest. */
+const withClosedAt = (entry: ClosedViewEntry): ClosedViewEntry => ({
+  ...entry,
+  closedAt: Number.isFinite(entry.closedAt) ? entry.closedAt : 0,
+});
+
 export const useClosedViewStore = create<ClosedViewStoreState>()(
   persist(
     (set) => ({
@@ -132,7 +139,7 @@ export const useClosedViewStore = create<ClosedViewStoreState>()(
         const id = randomUUID();
         set((state) => ({
           entries: [
-            { ...view, id },
+            { ...view, id, closedAt: Date.now() },
             ...state.entries.filter((entry) => !sameTarget(entry, view)),
           ].slice(0, 20),
         }));
@@ -142,7 +149,12 @@ export const useClosedViewStore = create<ClosedViewStoreState>()(
         set((state) => {
           const entry = state.entries.find((entry) => entry.id === id);
           return entry
-            ? { entries: [...state.entries.filter((entry) => entry.id !== id), entry] }
+            ? {
+                entries: [
+                  ...state.entries.filter((entry) => entry.id !== id),
+                  { ...entry, closedAt: 0 },
+                ],
+              }
             : state;
         }),
       remove: (id) =>
@@ -162,13 +174,17 @@ export const useClosedViewStore = create<ClosedViewStoreState>()(
           return createMemoryStorage();
         }
       }),
-      version: 3,
+      version: 4,
       migrate: (persisted) => {
         const entries = (persisted as Partial<Pick<ClosedViewStoreState, "entries">> | null)
           ?.entries;
         return {
           entries: Array.isArray(entries)
-            ? entries.map(renamedSideChatTab).filter(isClosedViewEntry).filter(isPersistentView)
+            ? entries
+                .map(renamedSideChatTab)
+                .filter(isClosedViewEntry)
+                .filter(isPersistentView)
+                .map(withClosedAt)
             : [],
         };
       },

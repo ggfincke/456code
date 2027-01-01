@@ -26,6 +26,7 @@ export function SettingsLinks({
           key={to}
           to={to}
           hash={hash ?? ""}
+          replace
           className="flex items-center justify-between gap-3 px-4 py-3 text-sm font-medium first:rounded-t-xl last:rounded-b-xl hover:bg-muted/40 focus-visible:bg-muted/40"
         >
           {label ?? m(SETTINGS_SECTION_LABELS[to])}

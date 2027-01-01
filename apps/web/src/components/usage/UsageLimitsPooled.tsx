@@ -1,4 +1,5 @@
 import {
+  approximateTimeUntil,
   CHATGPT_USAGE_URL,
   collectHttpQuotaSources,
   collectLimitAccounts,
@@ -9,8 +10,11 @@ import {
   type LimitPoolMember,
   type LimitPoolWindow,
   paceRemainingPercent,
+  poolLimitRunsOutAt,
   remainingPercent,
   usageLimitDisplayPercent,
+  usageWindowReadAt,
+  usageWindowReadFailed,
   type ResetCreditChoice,
 } from "@456code/shared/usageLimits";
 import { T, Var, useGT, useMessages, plural, part } from "gt-react";
@@ -28,7 +32,6 @@ import {
 } from "react";
 
 import { APP_BASE_NAME } from "../../branding";
-import { limitBarColor } from "../../fincke/providerLimits";
 import { ensureLocalApi } from "../../localApi";
 import { useClientSettings, usePrimarySettings } from "../../hooks/useSettings";
 import { cn } from "../../lib/utils";
@@ -45,7 +48,14 @@ import { Button } from "../ui/button";
 import { OpenAI } from "../Icons";
 import { Alert, AlertTitle } from "../ui/alert";
 import { Popover, PopoverCreateHandle, PopoverPopup, PopoverTrigger } from "../ui/popover";
-import { PaceIcon, ResetCreditDialog, barColor, usePaceMark, useResetCredit } from "./UsageLimits";
+import {
+  PaceIcon,
+  ResetCreditDialog,
+  barColor,
+  limitColor,
+  usePaceMark,
+  useResetCredit,
+} from "./UsageLimits";
 import {
   collectExternalUsageLinks,
   collectLimitNotices,
@@ -647,6 +657,7 @@ function PoolBar({
   readonly color: string;
   readonly now: number;
 }) {
+  const runsOutAt = poolLimitRunsOutAt(pool, now);
   const restores = new Map(pool.resets.map((reset) => [reset.member.account.key, reset]));
   const gt = useGT();
   return (
@@ -663,7 +674,7 @@ function PoolBar({
               window={member.window}
               reset={restores.get(member.account.key)}
               refillPercent={member.refillPercent}
-              color={limitBarColor(remainingPercent(member.window), color)}
+              color={limitColor(member.window, now, runsOutAt, color)}
               now={now}
               index={position + 1}
               showAccountName={pool.columns.length > 1}
@@ -702,15 +713,18 @@ function PoolWindowCard({
 }) {
   const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
   const m = useMessages();
+  const gt = useGT();
+  const runsOutAt = poolLimitRunsOutAt(pool, now);
+  const runsOutIn = runsOutAt === null ? null : approximateTimeUntil(runsOutAt, now);
   const nextRefill = pool.resets.find((reset) => reset.at > now && reset.restoresPercent > 0);
   return (
-    <div className="grid items-center gap-x-6 gap-y-3 rounded-lg border border-border/60 p-4 md:grid-cols-[11rem_minmax(0,1fr)]">
+    <div className="grid items-center gap-x-6 gap-y-3 rounded-lg border border-border/60 p-3 @2xl/limits:grid-cols-[11rem_minmax(0,1fr)] @2xl/limits:p-4">
       <div className="flex flex-col gap-1">
         {label !== null ? (
           <span className="text-sm font-medium text-foreground">{label ?? pool.label}</span>
         ) : null}
         <span className="flex items-baseline gap-2">
-          <span className="text-3xl font-semibold text-foreground tabular-nums">
+          <span className="text-xl font-semibold text-foreground tabular-nums @2xl/limits:text-3xl">
             {usageLimitDisplayPercent(pool.remainingPercent, showUsed)}%
           </span>
           <span className="inline-flex items-center gap-2 text-sm text-muted-foreground">
@@ -724,6 +738,11 @@ function PoolWindowCard({
             {pool.pace ? <PaceIcon pace={pool.pace} /> : null}
           </span>
         </span>
+        {runsOutIn ? (
+          <span className="text-xs text-warning-foreground tabular-nums">
+            {gt`Runs out in about ${{ time: `${runsOutIn.count}${runsOutIn.unit}` }}`}
+          </span>
+        ) : null}
         {nextRefill && pool.columns.length > 1 ? (
           <span className="text-xs text-muted-foreground tabular-nums">
             <T context="usage limit refill">
@@ -737,7 +756,7 @@ function PoolWindowCard({
       </div>
       <PoolBar pool={pool} color={color} now={now} />
       {description ? (
-        <p className="text-xs text-muted-foreground md:col-span-2">{description}</p>
+        <p className="text-xs text-muted-foreground @2xl/limits:col-span-2">{description}</p>
       ) : null}
     </div>
   );
@@ -801,6 +820,55 @@ function ExternalUsageInfo({ link }: { readonly link: ExternalUsageLink }) {
   );
 }
 
+/** When a provider's limits were read; with several accounts, the oldest reading. */
+function PoolReading({
+  windows,
+  now,
+}: {
+  readonly windows: readonly LimitPoolWindow[];
+  readonly now: number;
+}) {
+  const gt = useGT();
+  const m = useMessages();
+  const members = windows.flatMap((window) => window.members);
+  if (members.length === 0) return null;
+  const readAt = Math.min(
+    ...members.map(({ window, account }) => usageWindowReadAt(window, account.limits)),
+  );
+  const elapsed = now - Math.floor(readAt / 60_000) * 60_000;
+  const age = elapsed > 0 ? formatDuration(elapsed, m) : null;
+  const failed = members.filter(({ window, account }) =>
+    usageWindowReadFailed(window, account.limits),
+  );
+  const oneAccount = new Set(members.map(({ account }) => account.key)).size === 1;
+  const text =
+    failed.length === 0
+      ? age
+        ? gt`checked ${{ age }} ago`
+        : gt`checked just now`
+      : failed.length < members.length
+        ? oneAccount
+          ? age
+            ? gt`oldest reading ${{ age }} ago`
+            : gt`checked just now`
+          : age
+            ? gt`Could not refresh every account. Oldest reading ${{ age }} ago`
+            : gt`Could not refresh every account`
+        : age
+          ? gt`Could not refresh. Last read ${{ age }} ago`
+          : gt`Could not refresh`;
+  return (
+    <span
+      className={cn(
+        "ms-auto text-end text-xs",
+        failed.length > 0 ? "text-warning-foreground" : "text-muted-foreground",
+      )}
+    >
+      {text}
+    </span>
+  );
+}
+
 function PoolSection({
   pool,
   now,
@@ -817,7 +885,7 @@ function PoolSection({
   return (
     <section className="flex flex-col gap-3">
       <div className="flex items-center gap-1">
-        <h2 className="flex items-center gap-2 text-sm font-medium text-foreground">
+        <h2 className="flex shrink-0 items-center gap-2 text-sm font-medium text-foreground">
           <ProviderInstanceIcon
             driverKind={pool.driver}
             displayName={label}
@@ -830,6 +898,7 @@ function PoolSection({
         {links.map((link) => (
           <ExternalUsageInfo key={`${link.driver}:${link.url}`} link={link} />
         ))}
+        <PoolReading windows={windows} now={now} />
       </div>
       {windows.map((window) => {
         const details =
@@ -869,7 +938,7 @@ export function UsageLimitsPooled({
     (link) => !pools.some((pool) => pool.driver === link.driver),
   );
   return (
-    <div className="flex flex-col gap-8">
+    <div className="@container/limits flex min-w-0 flex-col gap-8">
       {pools.length === 0 &&
       notices.length === 0 &&
       externalLinks.length === 0 &&

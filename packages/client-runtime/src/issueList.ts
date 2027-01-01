@@ -1,5 +1,6 @@
 import type { EnvironmentId, ProjectId } from "@456code/contracts/baseSchemas";
 import type {
+  IssueDetail,
   IssueListCursors,
   IssueListEntry,
   IssueListProjectError,
@@ -11,8 +12,9 @@ import type {
 import type { SourceControlProviderKind } from "@456code/contracts/sourceControl";
 
 import { splitsSurrogatePair } from "@456code/shared/assistantCitations";
+import { issueWriteAccess } from "./issuePresentation.ts";
 import { pullRequestFilterProjects } from "./pullRequestProjectFilter.ts";
-import { mergeIssueListPage } from "./state/issues.ts";
+import { mergeIssueListPage, recordHeldIssueRows } from "./state/issues.ts";
 import { sourceControlClients } from "./sourceControlClients.ts";
 import type { EnvironmentProject } from "./state/shell.ts";
 
@@ -125,10 +127,17 @@ export function applyIssueContinuations(
       current.rereading === null &&
       !("failure" in result)
     ) {
-      // A refresh replaced the first page before "Load more" answered: keep the page under the
-      // first page it continued, so `holdIssuePages` reads as deep again under the new one.
+      // once a refresh has rebuilt the list, a late page can extend its depth but not replace its rows
       updated ??= new Map(pages);
-      updated.set(environmentId, continueIssuePage(page, result, cursors));
+      if (Object.keys(current.depth).length === 0) {
+        updated.set(environmentId, continueIssuePage(page, result, cursors));
+      } else {
+        const depth = { ...current.depth };
+        for (const key of Object.keys(cursors ?? page.nextCursors)) {
+          depth[key] = Math.max(depth[key] ?? 0, (page.depth[key] ?? 0) + 1);
+        }
+        updated.set(environmentId, { ...current, depth, rereading: current.answer });
+      }
     }
   }
   return updated ?? pages;
@@ -154,7 +163,8 @@ export async function rereadIssuePage(
 
 /**
  * Starts one reread per newer first page an environment shows. Only the reread of the first page
- * it shows last is committed, so an older one that answers later cannot overwrite it.
+ * it shows last is committed, so an older one that answers later cannot overwrite it. It also
+ * records the rows held, so a write can find the environments that list an issue on a later page.
  */
 export function createIssuePageRereader() {
   const latest = new Map<EnvironmentId, IssueListResult>();
@@ -168,6 +178,7 @@ export function createIssuePageRereader() {
   ) => {
     for (const [environmentId, page] of held) {
       const rereading = page.rereading;
+      recordHeldIssueRows(rereading ?? page.answer, page.entries);
       if (rereading === null) latest.delete(environmentId);
       if (rereading === null || latest.get(environmentId) === rereading) continue;
       latest.set(environmentId, rereading);
@@ -237,6 +248,27 @@ export function issueOrder(sort: IssueListSort) {
   return (left: IssueListEntry, right: IssueListEntry) => date(right) - date(left);
 }
 
+/**
+ * How likely a host lets the user change an issue, from what was already read. A detail settles
+ * it for this account, so a host not asked yet, which may allow every edit, ranks below one known
+ * to and above one known to allow only a change of state.
+ */
+export function issueHostRank(
+  entry: IssueListEntry,
+  answer: IssueListResult | undefined,
+  canWrite: boolean,
+  detail: IssueDetail | null = null,
+): number {
+  if (!canWrite || answer === undefined || "saved" in answer) return 0;
+  if (detail !== null) {
+    const access = issueWriteAccess(detail, canWrite);
+    return access.edit ? 4 : access.states.length > 0 ? 2 : 1;
+  }
+  const key = issueTrackerKey(entry);
+  const tracker = answer.trackers.find((candidate) => issueTrackerKey(candidate) === key);
+  return tracker?.configured && tracker.capabilities?.edit ? 3 : 1;
+}
+
 const issueScopeKey = ({ host, scope }: Pick<IssueScopeRef, "host" | "scope">) =>
   `${host} ${scope}`.toLowerCase();
 
@@ -251,11 +283,12 @@ export function groupIssues(
     {
       tracker: IssueTrackerSummary;
       rows: EnvironmentIssueEntry[];
+      sourcesByUrl: Map<string, EnvironmentIssueEntry[]>;
       errors: Array<{ projectTitle: string; message: string; environmentId: EnvironmentId }>;
       more: EnvironmentId[];
     }
   >();
-  const listed = new Set<string>();
+  const listed = new Map<string, EnvironmentIssueEntry[]>();
   // A saved list can be weeks old, so it adds nothing to a scope that another environment answered.
   const answered = new Set(
     [...held.values()].flatMap(({ answer }) =>
@@ -267,7 +300,8 @@ export function groupIssues(
   for (const [environmentId, page] of held) {
     for (const tracker of page.answer.trackers) {
       const key = issueTrackerKey(tracker);
-      if (!byTracker.has(key)) byTracker.set(key, { tracker, rows: [], errors: [], more: [] });
+      if (!byTracker.has(key))
+        byTracker.set(key, { tracker, rows: [], sourcesByUrl: new Map(), errors: [], more: [] });
       const group = byTracker.get(key)!;
       if (!group.tracker.configured && tracker.configured) group.tracker = tracker;
       if (Object.keys(page.nextCursors).some((c) => c.startsWith(`${tracker.host} `)))
@@ -285,10 +319,21 @@ export function groupIssues(
         !entry.displayKey.toLowerCase().includes(needle)
       )
         continue;
-      // Environments holding the same repository answer the same issue; the first one keeps it.
-      if (listed.has(entry.url)) continue;
-      listed.add(entry.url);
-      group.rows.push({ ...entry, environmentId });
+      const source = { ...entry, environmentId };
+      const existing = listed.get(entry.url);
+      if (existing) {
+        if (
+          !existing.some(
+            (item) => item.environmentId === environmentId && item.projectId === entry.projectId,
+          )
+        )
+          existing.push(source);
+        continue;
+      }
+      const sources = [source];
+      listed.set(entry.url, sources);
+      group.sourcesByUrl.set(entry.url, sources);
+      group.rows.push(source);
     }
     for (const error of page.errors) {
       const project = projects.find(

@@ -13,6 +13,7 @@
 # 3.2s, and 2 points, not 4. The reviews stay, because `reviewDecision` is worked out from them.
 fragment PullRequestRow on PullRequest {
   ...PullRequestRowFields
+  ...PullRequestRowMerge
   ...PullRequestRowPages
   additions @include(if: $stats)
   deletions @include(if: $stats)
@@ -61,6 +62,21 @@ fragment PullRequestRowFields on PullRequest {
   mergedAt
   repository {
     nameWithOwner
+    viewerPermission @skip(if: $brief)
+  }
+}
+
+# The queue can change without moving updatedAt. Legacy enterprise lacks these fields. A page does not
+# ask for `mergeStateStatus`: GitHub works it out per row, and a hundred rows of a large repository
+# end in a 502 after ten seconds. `PullRequestMergeStates` reads it for the few rows that need it.
+fragment PullRequestRowMerge on PullRequest {
+  autoMergeRequest @skip(if: $brief) {
+    mergeMethod
+  }
+  isInMergeQueue @skip(if: $brief)
+  mergeQueueEntry @skip(if: $brief) {
+    state
+    position
   }
 }
 
@@ -267,6 +283,7 @@ query PullRequestSearchMoved($q: String!, $first: Int!, $after: String, $brief: 
     }
     nodes {
       ...PullRequestRowFields
+      ...PullRequestRowMerge
       ...PullRequestRowDotCom
     }
   }

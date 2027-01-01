@@ -56,7 +56,7 @@ test(
     });
 
     await t3.open();
-    await screen.getByRole("button", "Pull requests").tap();
+    await screen.getByRole("link", "Pull requests").tap();
     await searchbox.waitFor({ timeout: 60_000 });
     await expect(searchbox).toHaveValue(SAVED_KEPT);
   },

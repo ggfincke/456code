@@ -8,9 +8,11 @@ import { Fragment, useDeferredValue, type RefCallback } from "react";
 import { cn } from "~/lib/utils";
 import { Separator } from "../ui/separator";
 import {
+  isSelectedPullRequest,
   pullRequestEntryKey,
   scorePullRequestMatch,
   type PullRequestGroup,
+  type PullRequestSelection,
 } from "./pullRequestList.logic";
 import { PullRequestRow, type PullRequestRowTarget } from "./PullRequestRow";
 import {
@@ -76,12 +78,7 @@ export function PullRequestListGroups({
   /** Only when rows come from more than one server, so each says which. */
   environmentLabels: ReadonlyMap<EnvironmentId, string> | null;
   query: string;
-  selected: {
-    readonly environmentId: string | undefined;
-    readonly repository: string;
-    readonly host: string | undefined;
-    readonly number: number;
-  } | null;
+  selected: PullRequestSelection | null;
   showProvider: boolean;
   statsRef: RefCallback<HTMLDivElement>;
   onSelect: (entry: PullRequestRowTarget) => void;
@@ -95,10 +92,17 @@ export function PullRequestListGroups({
   // Every row mounts tooltips and actions; painting a first screenful before the rest keeps
   // opening the page from blocking on the whole list.
   const shownGroups = useDeferredValue(groups, firstPaintGroups(groups));
+  const holdsSelection = (shown: typeof groups) =>
+    shown.some((group) => group.entries.some((entry) => isSelectedPullRequest(entry, selected)));
   const counts = new Map(groups.map((group) => [group.key, group.entries.length]));
   return (
     <PullRequestSpeedModeProvider>
-      <div className={cn("space-y-3", sweepingKeys.size > 0 && "**:pointer-events-none")}>
+      <div
+        data-pull-request-selection-pending={
+          holdsSelection(groups) && !holdsSelection(shownGroups) ? "" : undefined
+        }
+        className={cn("space-y-3", sweepingKeys.size > 0 && "**:pointer-events-none")}
+      >
         {shownGroups.map((group) => (
           <div key={group.key}>
             {group.label ? (
@@ -124,12 +128,7 @@ export function PullRequestListGroups({
                       query.length > 0 &&
                       scorePullRequestMatch(entry, query) <= MATCHED_ELSEWHERE_SCORE
                     }
-                    selected={
-                      selected?.environmentId === entry.environmentId &&
-                      selected.repository === entry.repository &&
-                      selected.host?.toLowerCase() === entry.host.toLowerCase() &&
-                      selected.number === entry.number
-                    }
+                    selected={isSelectedPullRequest(entry, selected)}
                     onSelect={onSelect}
                     onIntent={onIntent}
                     hostActions={hostActionsOf(entry)}

@@ -591,6 +591,7 @@ export function SourceControlWritingSettingsSection() {
                             void navigate({
                               to: "/settings/providers",
                               search: { environmentId, instanceId },
+                              replace: true,
                             });
                           },
                         }

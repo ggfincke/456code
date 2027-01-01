@@ -1,7 +1,18 @@
+// apps/web/src/components/pullRequest/PullRequestsColumn.tsx
+// pull request controls and list in the sidebar or the main workspace
 import type { PullRequestInvolvement, PullRequestListState } from "@456code/contracts/pullRequest";
 import { T, useGT, useMessages } from "gt-react";
 import { Plug2Icon, SearchIcon } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import {
+  useEffect,
+  useRef,
+  useId,
+  useState,
+  type FocusEvent,
+  type ReactNode,
+  type RefCallback,
+  type RefObject,
+} from "react";
 
 import { isElectron } from "~/env";
 import { WORKBENCH_PANEL_CLASS } from "~/fincke/workbenchFrame";
@@ -100,6 +111,8 @@ export function PullRequestsColumn({
   maximizedAway,
   listBody,
   scrollRef,
+  sidebarRef,
+  selectionInList,
 }: {
   refreshing: boolean;
   onRefresh: () => void;
@@ -121,10 +134,25 @@ export function PullRequestsColumn({
   maximizedAway: boolean;
   listBody: ReactNode;
   scrollRef: RefObject<HTMLDivElement | null>;
+  sidebarRef?: RefCallback<HTMLDivElement>;
+  /** The open pull request has a row on screen. */
+  selectionInList: boolean;
 }) {
   const gt = useGT();
   const resolve = useMessages();
+  const instance = useId();
   const contentArea = workspaceAreaProps("pull-requests", 1, gt`Pull requests`);
+  const [listVisit, setListVisit] = useState(0);
+  // a key per visit leaves F6 no older row to go back to, so it lands on the selected one
+  const listFocusProps = {
+    "data-workspace-focus-key": selectionInList
+      ? `pull-requests:${instance}:${listVisit}`
+      : "pull-requests:",
+    onBlur: (event: FocusEvent<HTMLElement>) => {
+      if (selectionInList && !event.currentTarget.contains(event.relatedTarget))
+        setListVisit((visit) => visit + 1);
+    },
+  };
   const markerRef = useRef<HTMLDivElement | null>(null);
   const [condensed, setCondensed] = useState(false);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- IntersectionObserver on the scroll marker condenses the topbar
@@ -174,9 +202,44 @@ export function PullRequestsColumn({
     input.setSelectionRange(input.value.length, input.value.length);
   }, [condensed]);
 
+  if (sidebarRef) {
+    return (
+      <div
+        ref={sidebarRef}
+        {...workspaceAreaProps("sidebar", 0, gt`Pull requests`)}
+        {...listFocusProps}
+        className="@container/pr-list flex min-h-0 min-w-0 flex-1 flex-col"
+      >
+        <div className="flex flex-wrap items-center gap-1 p-2">
+          <div ref={inFlowSearchRef} className="min-w-0 flex-[1_0_7rem]">
+            {searchInput}
+          </div>
+          {sortMenu}
+          <PullRequestRefreshControl refreshing={refreshing} onRefresh={onRefresh} />
+          {filtersMenu}
+          {savedViewsMenu}
+          {hostMenuOptions.length > 2 || host ? (
+            <PullRequestCompactFilterMenu
+              label={gt`Filter by provider`}
+              outlined
+              iconOnly
+              value={host ?? ""}
+              options={hostMenuOptions}
+              onChange={(next) => onHost(next === "" ? undefined : next)}
+            />
+          ) : null}
+        </div>
+        <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto">
+          {listBody}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div
       {...contentArea}
+      {...listFocusProps}
       inert={maximizedAway}
       className={cn(
         "@container/pr-list flex min-h-0 min-w-0 flex-col overflow-x-hidden bg-background",

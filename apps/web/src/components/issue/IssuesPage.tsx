@@ -1,25 +1,31 @@
-import { useAtom, useAtomValue } from "@effect/atom-react";
+import { RegistryContext, useAtom, useAtomValue } from "@effect/atom-react";
 import {
   applyIssueContinuations,
   groupIssues,
   holdIssuePages,
   issueCursorsForHost,
   issueMoreFailureForHost,
+  issueOrder,
   issueFilterScopes,
+  issueHostRank,
   issueTrackerKey,
   createIssuePageRereader,
+  type EnvironmentIssueEntry,
   type HeldIssuePage,
 } from "@456code/client-runtime/issue-list";
 import { issueTrackerDetailText } from "@456code/client-runtime/state/issue-trackers";
-import { issueEntryKey } from "@456code/client-runtime/state/issues";
 import { leftOutEnvironmentIds } from "@456code/client-runtime/state/workspace";
+import { AuthSourceControlWriteScope } from "@456code/contracts/auth";
 import type { EnvironmentId, ProjectId } from "@456code/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@456code/contracts/environment";
 import type {
+  IssueDetail,
   IssueInvolvement,
   IssueListCursors,
   IssueListInput,
   IssueListSort,
   IssueListState,
+  IssueRef,
   IssueTrackerKind,
   IssueTrackerSummary,
 } from "@456code/contracts/issue";
@@ -40,13 +46,17 @@ import * as Atom from "effect/reactivity/Atom";
 import { msg, T, useGT, useMessages, Var, plural, part } from "gt-react";
 import {
   Fragment,
+  useContext,
   useEffect,
   useEffectEvent,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
+  type FocusEvent,
   type ReactNode,
 } from "react";
+import { useShallow } from "zustand/react/shallow";
 
 import { RefreshIcon } from "~/components/ui/refresh-icon";
 import { IssueDetailPanel } from "~/components/issue/IssueDetailPanel";
@@ -61,9 +71,9 @@ import {
   type IssueListPreferences,
 } from "~/components/issue/issueListPreferences";
 import { IssueGlyph, issueTrackerPresentation } from "~/components/issue/issuePresentation";
-import { PullRequestDetailPanel } from "~/components/pullRequest/PullRequestDetailPanel";
 import { PullRequestMarkdownPanelContext } from "~/components/pullRequest/PullRequestMarkdown";
 import { PullRequestListGhost } from "~/components/pullRequest/PullRequestGhosts";
+import { readPullRequestListPreferences } from "~/components/pullRequest/pullRequestListPreferences";
 import {
   PullRequestFilterOptionIcon,
   pullRequestProjectKey,
@@ -77,14 +87,18 @@ import { issueFilterProjects, issueListTargets, issueProjectKeys } from "./issue
 import { ISSUE_SAVED_VIEWS } from "./issueSavedViews";
 import { SavedViewsMenu } from "~/components/SavedViewsMenu";
 import { PullRequestCompactFilterMenu } from "../pullRequest/PullRequestCompactFilterMenu";
+import type { PullRequestsSearch } from "~/components/pullRequest/usePullRequestListView";
 import { PullRequestsUnavailableState } from "~/components/pullRequest/PullRequestsUnavailableState";
-import { RightPanelTabs, type RightPanelTabsHandle } from "~/components/RightPanelTabs";
+import { PreviewPanelShell } from "~/components/preview/PreviewPanelShell";
+import {
+  preventThumbButtonFocus,
+  takeThumbButtonNavigation,
+} from "~/components/preview/thumbButtons";
 import { WorkspaceBreadcrumb, WorkspaceBreadcrumbItem } from "~/components/WorkspaceBreadcrumb";
 import { WorkspacePageContainer } from "~/components/WorkspacePageContainer";
 import { WorkspacePageHeader } from "~/components/WorkspacePageHeader";
 import { PanelLayoutControls } from "~/components/chat/PanelLayoutControls";
 import { Button } from "~/components/ui/button";
-import { Separator } from "~/components/ui/separator";
 import {
   Empty,
   EmptyContent,
@@ -97,10 +111,18 @@ import { Menu, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "~/c
 import { SidebarInset } from "~/components/ui/sidebar";
 import { isCommandPaletteOpen } from "~/commandPaletteBus";
 import { isElectron } from "~/env";
+import { findMiddleTab, type MiddleTabTarget, useMiddleTabsStore } from "~/fincke/middle-tabs";
+import { MiddleTabsHeader } from "~/fincke/MiddleTabs";
 import { PanelBackButton } from "~/fincke/PanelBackButton";
+import { SidebarPageSlot } from "~/fincke/SidebarPageSlot";
+import { SidebarSection, SidebarSectionCount } from "~/fincke/SidebarSection";
+import { describePageTab } from "~/fincke/use-middle-tabs";
+import { attachSidebarTree } from "~/lib/sidebarTree";
+import { useEnvironmentsWithScope } from "~/state/session";
 import { WORKBENCH_PANEL_CLASS } from "~/fincke/workbenchFrame";
 import { useActiveCopyReferenceReader } from "~/hooks/useActiveCopyReferenceTarget";
 import { useLiveRefresh } from "~/hooks/useLiveRefresh";
+import { useIsMobile } from "~/hooks/useMediaQuery";
 import { SIBLING_COLUMN_MIN_WIDTH } from "~/hooks/usePreviewPanelInlineSize";
 import { uncoverList, useRightPanelLayout } from "~/hooks/useRightPanelSheetLayout";
 import { cn } from "~/lib/utils";
@@ -117,8 +139,7 @@ import {
   selectSelectedRightPanelSurface,
   selectThreadRightPanelState,
   useRightPanelStore,
-  type PullRequestSurface,
-  type RightPanelSurface,
+  type IssueSurfaceTarget,
 } from "~/rightPanelStore";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { squashAtomCommandFailure } from "@456code/client-runtime/state/runtime";
@@ -129,6 +150,7 @@ import { issueEnvironment, useIssueList } from "~/state/issues";
 import { readPagePanelRef } from "~/state/pagePanel";
 import { environmentSummaries } from "~/state/presentation";
 import { useDebouncedValue } from "~/state/queries";
+import { useEnvironmentQuery } from "~/state/query";
 import { primaryServerKeybindingsAtom } from "~/state/server";
 import { TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR } from "~/components/chat/composerFocusRedirect";
 
@@ -166,8 +188,25 @@ const SORT_OPTIONS = [
 
 const PAGE_SIZE = 50;
 const EMPTY_SET: ReadonlySet<string> = new Set();
-const EMPTY_RECORD = {} as const;
-const EMPTY_MAP = new Map<string, string>();
+
+const issueLabel = (key: string) => (/^\d+$/.test(key) ? `#${key}` : key);
+
+type IssueTabTarget = Extract<MiddleTabTarget, { kind: "issue" }>;
+
+const issueSurfaceTarget = ({ environmentId, host, ...issue }: IssueTabTarget) => ({
+  projectId: issue.projectId,
+  tracker: issue.tracker,
+  scope: issue.scope,
+  key: issue.key,
+  ...(environmentId === undefined ? {} : { environmentId }),
+  ...(host === undefined ? {} : { host }),
+});
+
+function mirrorLinkedIssue(panelRef: ScopedThreadRef, issue: IssueTabTarget | null) {
+  const store = useRightPanelStore.getState();
+  if (issue !== null) store.openIssue(panelRef, issueSurfaceTarget(issue));
+  else if (isRightPanelOpen(panelRef)) store.close(panelRef);
+}
 
 function getShortcutContext() {
   return {
@@ -226,6 +265,7 @@ export function IssuesPage() {
   const resolve = useMessages();
   const navigate = useNavigate({ from: "/issues" });
   const search = useSearch({ from: "/_chat/issues" });
+  const isMobile = useIsMobile();
   const { environments } = useEnvironments();
   const projects = useProjects();
   const issuesSupported = useIssuesSupported();
@@ -393,7 +433,8 @@ export function IssuesPage() {
           ]),
         )
       : held;
-  const groups = groupIssues(shown, debouncedQuery, projects, search.order ?? "updated");
+  const listings = groupIssues(shown, debouncedQuery, projects, search.order ?? "updated");
+  const writable = useEnvironmentsWithScope(capableEnvironments, AuthSourceControlWriteScope);
   const filterScopes = issueFilterScopes(
     shown,
     projects.filter((project) => !hiddenProjects.has(pullRequestProjectKey(project))),
@@ -450,82 +491,126 @@ export function IssuesPage() {
   const selectedSurface = useRightPanelStore((state) =>
     selectSelectedRightPanelSurface(state.byThreadKey, rightPanelRef),
   );
-  const panelSurface =
-    selectedSurface?.kind === "issue" || selectedSurface?.kind === "pull-request"
-      ? selectedSurface
+  // the URL alone says which issue is open, as its tab does; the store follows it
+  const linkedIssue: IssueTabTarget | null =
+    search.selectedProjectId && search.tracker && search.scope && search.key
+      ? {
+          kind: "issue",
+          environmentId: search.selectedEnvironmentId,
+          projectId: search.selectedProjectId,
+          host: search.selectedHost,
+          tracker: search.tracker,
+          scope: search.scope,
+          key: search.key,
+        }
       : null;
+  const panelOpen = rightPanelState.isOpen && linkedIssue !== null;
   const { active: panelAnimationsActive, durationMs } = usePanelAnimationSettings();
-  const presenceValue = { activeSurface: panelSurface, surfaces: rightPanelState.surfaces };
   const presence = usePanelPresence(
-    rightPanelState.isOpen && panelSurface !== null,
-    presenceValue,
+    panelOpen,
+    linkedIssue,
     panelAnimationsActive,
     rightPanelRef?.threadId ?? null,
     durationMs,
   );
-  const renderedSurface = presence.value?.activeSurface ?? null;
+  const renderedIssue = presence.value;
   const panelEnvironmentId =
-    (renderedSurface?.environmentId as EnvironmentId | undefined) ??
-    capableEnvironments[0]?.environmentId ??
-    null;
+    renderedIssue?.environmentId ?? capableEnvironments[0]?.environmentId ?? null;
+  const issueTabs = useMiddleTabsStore(
+    useShallow((state) =>
+      state.tabs.flatMap((tab) => (tab.target.kind === "issue" ? [tab.target] : [])),
+    ),
+  );
 
   const [panelRow, setPanelRow] = useState<HTMLDivElement | null>(null);
+  const [sidebarList, setSidebarList] = useState<HTMLDivElement | null>(null);
+  const inSidebar = sidebarList !== null;
   const listScrollRef = useRef<HTMLDivElement>(null);
+  const listId = useId();
+  const panelId = useId();
+  const [listVisit, setListVisit] = useState(0);
   const fitsBeside = useRightPanelLayout(panelRow, SIBLING_COLUMN_MIN_WIDTH) === "beside";
   // Without a panel to draw, a covered list would leave the page blank.
   const coversList =
-    rightPanelState.isOpen &&
-    renderedSurface !== null &&
-    panelEnvironmentId !== null &&
-    !fitsBeside;
+    !inSidebar && panelOpen && renderedIssue !== null && panelEnvironmentId !== null && !fitsBeside;
 
+  const showsIssue = (target: IssueTabTarget | null, row: EnvironmentIssueEntry) =>
+    target !== null &&
+    row.environmentId === (target.environmentId ?? capableEnvironments[0]?.environmentId) &&
+    row.projectId === target.projectId &&
+    row.tracker === target.tracker &&
+    row.key === target.key &&
+    row.scope.toLowerCase() === target.scope.toLowerCase() &&
+    (target.host === undefined || row.host.toLowerCase() === target.host.toLowerCase());
+  const matchesPanel = (row: EnvironmentIssueEntry) => showsIssue(renderedIssue, row);
+  const hasTab = (row: EnvironmentIssueEntry) =>
+    issueTabs.some((target) => showsIssue(target, row));
+  const connected = new Set(
+    connections.flatMap((each) =>
+      each.connectionState === "connected" ? [each.environmentId] : [],
+    ),
+  );
+  // a saved list from a machine that is down ranks below every machine that can answer
+  const hostRank = (row: EnvironmentIssueEntry, detail: IssueDetail | null = null) =>
+    connected.has(row.environmentId)
+      ? issueHostRank(
+          row,
+          held.get(row.environmentId)?.answer,
+          writable.has(row.environmentId),
+          detail,
+        )
+      : -1;
+  // keep each tab on its host, including its drafts, when a writable peer joins
+  const groups = listings.map((group) => {
+    const rows = group.rows.map((row) => {
+      const sources = group.sourcesByUrl.get(row.url);
+      if (!sources || sources.length === 1) return row;
+      return (
+        sources.find(matchesPanel) ??
+        sources.find(hasTab) ??
+        sources.reduce((best, source) => (hostRank(source) > hostRank(best) ? source : best))
+      );
+    });
+    if (!rows.some((entry, index) => entry !== group.rows[index])) return group;
+    return { ...group, rows: rows.sort(issueOrder(search.order ?? "updated")) };
+  });
+  const panelReference =
+    renderedIssue === null
+      ? null
+      : issuePanelReference({
+          ...renderedIssue,
+          tracker: renderedIssue.tracker as IssueTrackerKind,
+        });
+  const panelTitle = renderedIssue === null ? "" : issueLabel(renderedIssue.key);
+  const panelUrl =
+    selectedSurface?.kind === "issue" &&
+    selectedSurface.key === renderedIssue?.key &&
+    selectedSurface.scope === renderedIssue.scope
+      ? selectedSurface.url
+      : undefined;
   const panelListEntry =
-    renderedSurface?.kind === "issue"
-      ? (groups
-          .flatMap((group) => group.rows)
-          .find(
-            (row) =>
-              row.environmentId === panelEnvironmentId &&
-              issueEntryKey(row) ===
-                issueEntryKey({
-                  ...renderedSurface,
-                  host: renderedSurface.host ?? row.host,
-                  projectId: renderedSurface.projectId as ProjectId,
-                }),
-          ) ?? null)
-      : null;
-
-  const selectSurfaceInUrl = (surface: RightPanelSurface | null) =>
-    updateSearch(
-      surface?.kind === "issue"
-        ? {
-            selectedEnvironmentId: surface.environmentId as EnvironmentId | undefined,
-            selectedProjectId: surface.projectId as ProjectId,
-            selectedHost: surface.host,
-            tracker: surface.tracker,
-            scope: surface.scope,
-            key: surface.key,
-          }
-        : clearedSelection,
-    );
+    renderedIssue === null
+      ? null
+      : (groups.flatMap((group) => group.rows).find(matchesPanel) ?? null);
 
   const prefetchEntry = useIssueIntentPrefetch((target) =>
     groups.some((group) =>
       group.rows.some(
         (row) =>
+          row.url === target.url &&
           row.environmentId === target.environmentId &&
-          issueEntryKey(row) === issueEntryKey(target) &&
+          row.projectId === target.projectId &&
           // The issue of a saved row can be closed since, so the row loads nothing ahead.
-          !("saved" in (held.get(row.environmentId)?.answer ?? {})),
+          !("saved" in (held.get(target.environmentId)?.answer ?? {})),
       ),
     ),
   );
-  const selectEntry = (entry: Omit<IssueRowTarget, "host"> & { readonly host?: string }) => {
+  const selectEntry = (entry: IssueSurfaceTarget) => {
     if (rightPanelRef === null) return;
     useRightPanelStore.getState().openIssue(rightPanelRef, entry);
     updateSearch({
-      selectedEnvironmentId: entry.environmentId,
-      selectedProjectId: entry.projectId,
+      selectedEnvironmentId: entry.environmentId as EnvironmentId | undefined,
+      selectedProjectId: entry.projectId as ProjectId,
       selectedHost: entry.host,
       tracker: entry.tracker,
       scope: entry.scope,
@@ -533,61 +618,80 @@ export function IssuesPage() {
     });
   };
 
-  // A link into the page names an issue before any row was pressed.
-  const urlNamedIssueRef = useRef(false);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- mirrors the URL-linked issue into the right panel store, hiding it when history clears the selection
-  useEffect(() => {
-    const wasNamed = urlNamedIssueRef.current;
-    urlNamedIssueRef.current = false;
-    if (rightPanelRef === null) return;
-    if (!search.tracker || !search.scope || !search.key || !search.selectedProjectId) {
-      // Back past the first selection: hide the issue, keeping its tab and any open pull request.
-      const store = useRightPanelStore.getState();
-      const active = selectActiveRightPanelSurface(store.byThreadKey, rightPanelRef);
-      if (wasNamed && active?.kind === "issue") store.close(rightPanelRef);
-      return;
-    }
-    urlNamedIssueRef.current = true;
-    useRightPanelStore.getState().openIssue(rightPanelRef, {
-      ...(search.selectedEnvironmentId === undefined
-        ? {}
-        : { environmentId: search.selectedEnvironmentId }),
-      projectId: search.selectedProjectId,
-      ...(search.selectedHost === undefined ? {} : { host: search.selectedHost }),
-      tracker: search.tracker,
-      scope: search.scope,
-      key: search.key,
-    });
-  }, [
-    rightPanelRef,
-    search.tracker,
-    search.scope,
-    search.key,
-    search.selectedProjectId,
-    search.selectedHost,
-    search.selectedEnvironmentId,
-  ]);
-
-  const closeSurfaces = (surfaces: readonly RightPanelSurface[]) => {
-    if (rightPanelRef === null) return;
-    useRightPanelStore.getState().closeSurfaces(
-      rightPanelRef,
-      surfaces.map((surface) => surface.id),
-    );
-    selectSurfaceInUrl(
-      selectActiveRightPanelSurface(useRightPanelStore.getState().byThreadKey, rightPanelRef),
-    );
+  const registry = useContext(RegistryContext);
+  // details held by now can say another host is the one that may edit; reading none for it
+  const selectRow = (target: IssueRowTarget) => {
+    const sources =
+      groups.find((group) => group.sourcesByUrl.has(target.url))?.sourcesByUrl.get(target.url) ??
+      [];
+    if (sources.length < 2 || sources.some(hasTab)) return selectEntry(target);
+    const ranked = sources.map((source) => ({
+      source,
+      rank: hostRank(
+        source,
+        issueEnvironment.heldDetail(registry, {
+          environmentId: source.environmentId,
+          input: issuePanelReference(source),
+        }),
+      ),
+    }));
+    selectEntry(ranked.reduce((best, next) => (next.rank > best.rank ? next : best)).source);
   };
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- mirrors the URL's issue into the right panel store, which shortcuts & link copying read, before paint so a switched tab never shows an empty page
+  useLayoutEffect(() => {
+    if (rightPanelRef !== null) mirrorLinkedIssue(rightPanelRef, linkedIssue);
+  }, [rightPanelRef, linkedIssue]);
+
+  const openPullRequestPage = (
+    selection: Pick<
+      PullRequestsSearch,
+      "selectedEnvironmentId" | "selectedProjectId" | "selectedHost" | "repository" | "number"
+    > & { readonly selectedUrl?: string | undefined },
+  ) =>
+    void navigate({
+      to: "/pull-requests",
+      search: { ...readPullRequestListPreferences(), ...selection },
+    });
+  // a pull request link in an issue's text lands in this page's panel without navigating
+  const linkedPullRequestId =
+    rightPanelState.isOpen && selectedSurface?.kind === "pull-request" ? selectedSurface.id : null;
+  const followPullRequestLink = useEffectEvent(() => {
+    const surface = selectActiveRightPanelSurface(
+      useRightPanelStore.getState().byThreadKey,
+      rightPanelRef,
+    );
+    if (rightPanelRef === null || surface?.kind !== "pull-request") return;
+    // the issue goes back first, so coming back here doesn't follow the link again
+    mirrorLinkedIssue(rightPanelRef, linkedIssue);
+    openPullRequestPage({
+      selectedEnvironmentId: surface.environmentId as EnvironmentId | undefined,
+      selectedProjectId: surface.projectId as ProjectId,
+      selectedHost: surface.host,
+      repository: surface.repository,
+      number: surface.number,
+      selectedUrl: surface.revealUrl,
+    });
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a link opener writes the pull request to the store, & only the router can show it in a tab
+  useEffect(() => {
+    if (linkedPullRequestId !== null) followPullRequestLink();
+  }, [linkedPullRequestId]);
+
+  const canTogglePanel = panelOpen || issueTabs.length > 0;
   const toggleRightPanel = () => {
     if (rightPanelRef === null) return;
-    if (rightPanelState.isOpen) {
+    if (panelOpen) {
       useRightPanelStore.getState().close(rightPanelRef);
       updateSearch(clearedSelection);
       return;
     }
-    if (panelSurface === null) return;
-    useRightPanelStore.getState().show(rightPanelRef);
-    selectSurfaceInUrl(panelSurface);
+    const latest = useMiddleTabsStore
+      .getState()
+      .tabs.filter((tab) => tab.target.kind === "issue")
+      .toSorted((left, right) => right.used - left.used)[0]?.target;
+    if (latest?.kind !== "issue") return;
+    selectEntry(issueSurfaceTarget(latest));
   };
 
   const readActiveCopyTarget = useActiveCopyReferenceReader({
@@ -597,9 +701,8 @@ export function IssuesPage() {
     thread: null,
   });
 
-  const rightPanelTabsRef = useRef<RightPanelTabsHandle>(null);
   const onRightPanelKeyDown = useEffectEvent((event: KeyboardEvent) => {
-    if (event.defaultPrevented || isCommandPaletteOpen() || panelSurface === null) return;
+    if (event.defaultPrevented || isCommandPaletteOpen() || !canTogglePanel) return;
     const command = resolveShortcutCommand(event, keybindings, {
       context: getShortcutContext(),
     });
@@ -611,16 +714,12 @@ export function IssuesPage() {
       if (!event.repeat) void copyActiveReference(target, { notifySuccess: true });
       return;
     }
-    if (command === "rightPanel.close" && !rightPanelState.isOpen) return;
-    if (command !== "rightPanel.toggle" && command !== "rightPanel.close") return;
-    if (isRightPanelShortcutBlockedByContextMenu(command)) return;
+    if (command !== "rightPanel.toggle" || isRightPanelShortcutBlockedByContextMenu(command))
+      return;
     if (document.querySelector(TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR) !== null) return;
     event.preventDefault();
     event.stopPropagation();
-    if (event.repeat) return;
-    if (command === "rightPanel.close") {
-      if (!rightPanelTabsRef.current?.closeSelectedTabs()) closeSurfaces([panelSurface]);
-    } else toggleRightPanel();
+    if (!event.repeat) toggleRightPanel();
   });
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes to the document right panel shortcut
@@ -629,17 +728,18 @@ export function IssuesPage() {
     return () => document.removeEventListener("keydown", onRightPanelKeyDown);
   }, []);
 
-  // Every writable scope the workspace has, for the composer.
-
-  const showTracker = groups.length > 1;
+  const [collapsedTrackers, setCollapsedTrackers] = useState<ReadonlySet<string>>(EMPTY_SET);
   const noneAnswered = list.answers.length === 0;
 
-  const listBody: ReactNode = !issuesSupported ? (
+  const unavailable = issuesSupported ? null : (
     <PullRequestsUnavailableState
       icon={<IssueGlyph.issue />}
       title={gt`Issues unavailable`}
       error={gt`Update this environment's ${{ app: APP_BASE_NAME }} server to browse issues.`}
     />
+  );
+  const listBody: ReactNode = unavailable ? (
+    unavailable
   ) : noneAnswered && list.awaitingFirstAnswer ? (
     <PullRequestListGhost ariaLabel={gt`Loading issues`} />
   ) : noneAnswered && list.error ? (
@@ -681,7 +781,7 @@ export function IssuesPage() {
       </EmptyHeader>
     </Empty>
   ) : (
-    <div className="flex flex-col gap-6">
+    <div ref={attachSidebarTree} className="flex min-w-0 flex-col">
       {list.error ? (
         <div className="flex items-center justify-between gap-3 rounded-lg border border-warning/30 bg-warning-surface px-3 py-2 text-xs">
           <span>
@@ -696,17 +796,26 @@ export function IssuesPage() {
       ) : null}
       {groups.map((group) => {
         const presentation = issueTrackerPresentation(group.tracker.tracker);
-        const showScope = new Set(group.rows.map((row) => row.scope.toLowerCase())).size > 1;
+        const trackerKey = issueTrackerKey(group.tracker);
+        const label =
+          presentation.providerName.toLowerCase() === group.tracker.host
+            ? presentation.providerName
+            : `${presentation.providerName} · ${group.tracker.host}`;
         return (
-          <section key={issueTrackerKey(group.tracker)} className="flex flex-col gap-1">
-            <h2 className="flex min-w-0 items-center gap-1.5 whitespace-nowrap px-3 text-xs font-medium text-muted-foreground">
-              <presentation.Icon aria-hidden className="size-3.5 shrink-0" />
-              <span className="shrink-0">{presentation.providerName}</span>
-              <span className="min-w-0 truncate font-normal">
-                {presentation.providerName.toLowerCase() !== group.tracker.host
-                  ? `· ${group.tracker.host} `
-                  : null}
-                ·{" "}
+          <SidebarSection
+            key={trackerKey}
+            rowKey={trackerKey}
+            label={label}
+            expanded={!collapsedTrackers.has(trackerKey)}
+            onToggle={() =>
+              setCollapsedTrackers((current) => {
+                const next = new Set(current);
+                if (!next.delete(trackerKey)) next.add(trackerKey);
+                return next;
+              })
+            }
+            trailing={
+              <SidebarSectionCount>
                 {gt`${plural(
                   { count: group.tracker.projectCount },
                   {
@@ -714,10 +823,11 @@ export function IssuesPage() {
                     other: part`${{ count: group.tracker.projectCount }} projects`,
                   },
                 )}`}
-              </span>
-            </h2>
+              </SidebarSectionCount>
+            }
+          >
             {!group.tracker.configured ? (
-              <p className="px-3 text-sm text-muted-foreground">
+              <p className="px-3 py-2 text-sm text-muted-foreground">
                 {group.tracker.detail === null
                   ? gt`This tracker cannot be read right now.`
                   : issueTrackerDetailText(group.tracker.detail, resolve)}
@@ -732,7 +842,7 @@ export function IssuesPage() {
               </p>
             ))}
             {group.tracker.configured && group.rows.length === 0 && group.errors.length === 0 ? (
-              <p className="px-3 text-sm text-muted-foreground">
+              <p className="px-3 py-2 text-sm text-muted-foreground">
                 {debouncedQuery ? (
                   <T>Nothing matches that.</T>
                 ) : (
@@ -740,24 +850,21 @@ export function IssuesPage() {
                 )}
               </p>
             ) : null}
-            {group.rows.map((row, index) => {
-              return (
-                <Fragment key={`${row.environmentId}:${issueEntryKey(row)}`}>
-                  {index > 0 ? <Separator /> : null}
-                  <IssueRow
-                    entry={row}
-                    selected={row === panelListEntry}
-                    showScope={showScope}
-                    showTracker={showTracker}
-                    {...(capableEnvironments.length > 1 && environmentLabels.has(row.environmentId)
-                      ? { environmentLabel: environmentLabels.get(row.environmentId) }
-                      : {})}
-                    onSelect={selectEntry}
-                    onIntent={prefetchEntry}
-                  />
-                </Fragment>
-              );
-            })}
+            {group.rows.map((entry) => (
+              <IssueRow
+                key={entry.url}
+                entry={entry}
+                selected={entry === panelListEntry}
+                parentRowKey={trackerKey}
+                environmentLabel={
+                  capableEnvironments.length > 1
+                    ? environmentLabels.get(entry.environmentId)
+                    : undefined
+                }
+                onSelect={selectRow}
+                onIntent={prefetchEntry}
+              />
+            ))}
             {group.more.map((environmentId) => {
               const page = held.get(environmentId);
               const moreFailure = page ? issueMoreFailureForHost(page, group.tracker.host) : null;
@@ -784,243 +891,273 @@ export function IssuesPage() {
                 </Fragment>
               );
             })}
-          </section>
+          </SidebarSection>
         );
       })}
     </div>
   );
 
-  return (
-    <SidebarInset
-      split
-      {...workspaceAreaProps("issues", 1)}
-      className="h-dvh min-h-0 overflow-hidden overscroll-y-none"
+  // a key per visit leaves F6 no older row to go back to, so it lands on the selected one
+  const listFocusProps = {
+    "data-workspace-focus-key":
+      panelListEntry === null ? "issues:" : `issues:${listId}:${listVisit}`,
+    onBlur: (event: FocusEvent<HTMLElement>) => {
+      if (panelListEntry !== null && !event.currentTarget.contains(event.relatedTarget))
+        setListVisit((visit) => visit + 1);
+    },
+  };
+
+  const layoutControls = (
+    <PanelLayoutControls
+      showTerminalControl={false}
+      showThreadPanelControl={false}
+      terminalAvailable={false}
+      terminalOpen={false}
+      terminalShortcutLabel={null}
+      threadPanelOpen={false}
+      threadPanelPresentation="inline"
+      threadPanelShortcutLabel={null}
+      onToggleThreadPanel={() => undefined}
+      rightPanelAvailable={canTogglePanel}
+      rightPanelOpen={panelOpen}
+      rightPanelShortcutLabel={shortcutLabelForCommand(keybindings, "rightPanel.toggle")}
+      rightPanelUnavailableLabel={gt`Select an issue first`}
+      onToggleTerminal={() => undefined}
+      onToggleRightPanel={toggleRightPanel}
+    />
+  );
+  const pageHeader = (
+    <WorkspacePageHeader
+      electron={isElectron}
+      reserveNativeControls={!panelOpen}
+      className="relative bg-background"
     >
+      <WorkspaceBreadcrumb ariaLabel={gt`Issues breadcrumb`}>
+        <WorkspaceBreadcrumbItem current>
+          <h1 className="truncate">
+            <T context="page title, list of issues">Issues</T>
+          </h1>
+        </WorkspaceBreadcrumbItem>
+      </WorkspaceBreadcrumb>
+      <div className="min-w-0 flex-1" />
+      <div
+        className="flex items-center gap-1 [-webkit-app-region:no-drag]"
+        data-workspace-titlebar-controls
+      >
+        {layoutControls}
+      </div>
+    </WorkspacePageHeader>
+  );
+  const toolbar = (
+    <div className={cn("flex flex-wrap items-center", inSidebar ? "gap-1 p-2" : "gap-2")}>
+      <div
+        className={
+          inSidebar
+            ? "min-w-0 flex-[1_0_7rem]"
+            : "min-w-0 basis-full @lg/issue-list:min-w-48 @lg/issue-list:basis-0 @lg/issue-list:flex-1"
+        }
+      >
+        <PullRequestSearchInput
+          value={search.q ?? ""}
+          label={gt`Search issues`}
+          placeholder={gt`Search issues`}
+          busy={
+            (search.q ?? "") !== debouncedQuery || (debouncedQuery.length > 0 && list.isPending)
+          }
+          onChange={updateQuery}
+          onSubmit={updateQuery}
+        />
+      </div>
+      <PullRequestCompactFilterMenu
+        label={gt`Sort issues`}
+        triggerIcon={<ArrowDownUpIcon aria-hidden className="size-4" />}
+        triggerLabel={gt({ context: "verb, button that sorts a list" })`Sort`}
+        iconOnly={inSidebar}
+        outlined
+        value={search.order ?? "updated"}
+        options={resolveFilterOptions(SORT_OPTIONS, resolve)}
+        onChange={(order) => updateSearch({ order: order === "created" ? "created" : undefined })}
+      />
+      <Button
+        size="icon"
+        variant="outline"
+        aria-label={gt`Refresh issues`}
+        onClick={list.refresh}
+        disabled={list.isPending}
+      >
+        <RefreshIcon size="md" refreshing={list.isPending} />
+      </Button>
+      <IssueFiltersMenu
+        state={search.status}
+        stateOptions={resolveFilterOptions(STATE_TABS, resolve)}
+        onState={(status) => updateSearch({ status })}
+        involvement={search.who}
+        involvementOptions={resolveFilterOptions(INVOLVEMENT_TABS, resolve)}
+        onInvolvement={(who) => updateSearch({ who })}
+        scopes={filterScopes}
+        labels={search.label ?? []}
+        onLabels={(label) => updateSearch({ label })}
+        assignee={search.assignee}
+        onAssignee={(assignee) => updateSearch({ assignee })}
+        projects={filterProjects}
+        hiddenProjects={hiddenProjects}
+        onHiddenProjects={(hideProjects) => updateSearch({ hideProjects })}
+      />
+      <SavedViewsMenu
+        kind={ISSUE_SAVED_VIEWS}
+        preferences={search}
+        onApply={(view) =>
+          // Explicit clears replace the old list scope; the selected issue stays open.
+          updateSearch({
+            who: view.who,
+            status: view.status,
+            hideProjects: view.hideProjects,
+            host: view.host,
+            q: view.q,
+            label: view.label,
+            assignee: view.assignee,
+            order: view.order,
+          })
+        }
+      />
+      {hostOptions.length > 1 ? (
+        <FilterMenu
+          iconOnly={inSidebar}
+          label={gt`Filter by tracker`}
+          value={search.host ?? ""}
+          options={hostOptions}
+          onChange={(host) => updateSearch({ host: host || undefined })}
+        />
+      ) : null}
+    </div>
+  );
+
+  const backButton = coversList ? (
+    <PanelBackButton
+      label={gt`Back to issues`}
+      onBack={() => uncoverList(listScrollRef.current, toggleRightPanel)}
+    />
+  ) : null;
+
+  return (
+    <SidebarInset split className="h-dvh min-h-0 overflow-hidden overscroll-y-none">
       <div ref={setPanelRow} className="relative flex min-h-0 flex-1">
-        <div
-          inert={coversList}
-          className={cn(
-            "@container/issue-list flex min-h-0 min-w-0 flex-col overflow-x-hidden bg-background",
-            coversList ? "w-0 flex-none" : ["flex-1", WORKBENCH_PANEL_CLASS],
-          )}
-        >
-          <WorkspacePageHeader
-            electron={isElectron}
-            reserveNativeControls={!rightPanelState.isOpen}
-            className="relative bg-background"
-          >
-            <WorkspaceBreadcrumb ariaLabel={gt`Issues breadcrumb`}>
-              <WorkspaceBreadcrumbItem current>
-                <h1 className="truncate">
-                  <T context="page title, list of issues">Issues</T>
-                </h1>
-              </WorkspaceBreadcrumbItem>
-            </WorkspaceBreadcrumb>
-            <div className="min-w-0 flex-1" />
+        <SidebarPageSlot
+          label={gt`Issues`}
+          fallback={
             <div
-              className="flex items-center gap-1 [-webkit-app-region:no-drag]"
-              data-workspace-titlebar-controls
+              {...workspaceAreaProps("issues", 1)}
+              {...listFocusProps}
+              inert={coversList}
+              className={cn(
+                "@container/issue-list flex min-h-0 min-w-0 flex-col overflow-x-hidden bg-background",
+                coversList ? "w-0 flex-none" : ["flex-1", WORKBENCH_PANEL_CLASS],
+              )}
             >
-              <PanelLayoutControls
-                showTerminalControl={false}
-                showThreadPanelControl={false}
-                terminalAvailable={false}
-                terminalOpen={false}
-                terminalShortcutLabel={null}
-                threadPanelOpen={false}
-                threadPanelPresentation="inline"
-                threadPanelShortcutLabel={null}
-                onToggleThreadPanel={() => undefined}
-                rightPanelAvailable={panelSurface !== null}
-                rightPanelOpen={rightPanelState.isOpen}
-                rightPanelShortcutLabel={shortcutLabelForCommand(keybindings, "rightPanel.toggle")}
-                rightPanelUnavailableLabel={gt`Select an issue first`}
-                onToggleTerminal={() => undefined}
-                onToggleRightPanel={toggleRightPanel}
-              />
-            </div>
-          </WorkspacePageHeader>
+              {pageHeader}
 
-          <div
-            ref={listScrollRef}
-            className="topbar-scroll-fade scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto"
-          >
-            <WorkspacePageContainer width="expanded" className="min-h-full gap-4">
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="min-w-0 basis-full @lg/issue-list:min-w-48 @lg/issue-list:basis-0 @lg/issue-list:flex-1">
-                  <PullRequestSearchInput
-                    value={search.q ?? ""}
-                    label={gt`Search issues`}
-                    placeholder={gt`Search issues`}
-                    busy={
-                      (search.q ?? "") !== debouncedQuery ||
-                      (debouncedQuery.length > 0 && list.isPending)
-                    }
-                    onChange={updateQuery}
-                    onSubmit={updateQuery}
-                  />
-                </div>
-                <PullRequestCompactFilterMenu
-                  label={gt`Sort issues`}
-                  triggerIcon={<ArrowDownUpIcon aria-hidden className="size-4" />}
-                  triggerLabel={gt({ context: "verb, button that sorts a list" })`Sort`}
-                  outlined
-                  value={search.order ?? "updated"}
-                  options={resolveFilterOptions(SORT_OPTIONS, resolve)}
-                  onChange={(order) =>
-                    updateSearch({ order: order === "created" ? "created" : undefined })
-                  }
-                />
-                <IssueFiltersMenu
-                  state={search.status}
-                  stateOptions={resolveFilterOptions(STATE_TABS, resolve)}
-                  onState={(status) => updateSearch({ status })}
-                  involvement={search.who}
-                  involvementOptions={resolveFilterOptions(INVOLVEMENT_TABS, resolve)}
-                  onInvolvement={(who) => updateSearch({ who })}
-                  scopes={filterScopes}
-                  labels={search.label ?? []}
-                  onLabels={(label) => updateSearch({ label })}
-                  assignee={search.assignee}
-                  onAssignee={(assignee) => updateSearch({ assignee })}
-                  projects={filterProjects}
-                  hiddenProjects={hiddenProjects}
-                  onHiddenProjects={(hideProjects) => updateSearch({ hideProjects })}
-                />
-                <SavedViewsMenu
-                  kind={ISSUE_SAVED_VIEWS}
-                  preferences={search}
-                  onApply={(view) =>
-                    // Explicit clears replace the old list scope; the selected issue stays open.
-                    updateSearch({
-                      who: view.who,
-                      status: view.status,
-                      hideProjects: view.hideProjects,
-                      host: view.host,
-                      q: view.q,
-                      label: view.label,
-                      assignee: view.assignee,
-                      order: view.order,
-                    })
-                  }
-                />
-                {hostOptions.length > 1 ? (
-                  <FilterMenu
-                    label={gt`Filter by tracker`}
-                    value={search.host ?? ""}
-                    options={hostOptions}
-                    onChange={(host) => updateSearch({ host: host || undefined })}
-                  />
-                ) : null}
-                <Button
-                  size="icon"
-                  variant="outline"
-                  aria-label={gt`Refresh issues`}
-                  onClick={list.refresh}
-                  disabled={list.isPending}
-                >
-                  <RefreshIcon size="md" refreshing={list.isPending} />
-                </Button>
+              <div
+                ref={listScrollRef}
+                className="topbar-scroll-fade scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto"
+              >
+                <WorkspacePageContainer width="expanded" className="min-h-full gap-4">
+                  {toolbar}
+                  {listBody}
+                </WorkspacePageContainer>
               </div>
-              {listBody}
-            </WorkspacePageContainer>
+            </div>
+          }
+        >
+          <div
+            ref={setSidebarList}
+            {...workspaceAreaProps("sidebar", 0, gt`Issues`)}
+            {...listFocusProps}
+            className="@container/issue-list flex min-h-0 min-w-0 flex-1 flex-col"
+          >
+            {toolbar}
+            <div className="min-h-0 flex-1 overflow-y-auto">{listBody}</div>
           </div>
-        </div>
-
+        </SidebarPageSlot>
+        {inSidebar && !presence.present ? (
+          <div
+            {...workspaceAreaProps("issues", 1)}
+            className={cn(WORKBENCH_PANEL_CLASS, "flex min-w-0 flex-1 flex-col bg-background")}
+          >
+            <MiddleTabsHeader
+              className="pr-3"
+              activeTitle={
+                linkedIssue === null ? (
+                  <h1 className="truncate">
+                    <T context="page title, list of issues">Issues</T>
+                  </h1>
+                ) : null
+              }
+            >
+              {layoutControls}
+            </MiddleTabsHeader>
+            {linkedIssue === null ? (
+              <p className="m-auto text-sm text-muted-foreground">
+                <T>Select an issue to see its details.</T>
+              </p>
+            ) : (
+              unavailable
+            )}
+          </div>
+        ) : null}
         {presence.present &&
-        renderedSurface &&
+        renderedIssue !== null &&
+        panelReference !== null &&
         panelEnvironmentId !== null &&
         rightPanelRef !== null ? (
-          <RightPanelTabs
-            ref={rightPanelTabsRef}
+          <PreviewPanelShell
             mode="inline"
-            open={rightPanelState.isOpen}
-            maximized={coversList}
-            leadingControl={
-              coversList ? (
-                <PanelBackButton
-                  label={gt`Back to issues`}
-                  onBack={() => uncoverList(listScrollRef.current, toggleRightPanel)}
-                />
-              ) : null
-            }
-            keybindings={keybindings}
-            getShortcutContext={getShortcutContext}
+            workspaceArea
+            workspaceFocusKey={`panel:${panelEnvironmentId}:${JSON.stringify(panelReference)}`}
+            workspaceLabel={gt`Workspace panel: ${{ title: panelTitle }}`}
+            open={panelOpen}
+            maximized={inSidebar || coversList}
             widthStorageKey="t3code:issue-panel-width"
             defaultWidth={typeof window === "undefined" ? 640 : Math.floor(window.innerWidth / 2)}
-            surfaces={presence.value?.surfaces ?? []}
-            environmentId={panelEnvironmentId}
-            activeSurfaceId={renderedSurface.id}
-            pendingSurfaceIds={EMPTY_SET}
-            previewSessions={EMPTY_RECORD}
-            desktopByTabId={EMPTY_RECORD}
-            terminalLabelsById={EMPTY_MAP}
-            onActivate={(surface) => {
-              useRightPanelStore.getState().activateSurface(rightPanelRef, surface.id);
-              selectSurfaceInUrl(surface);
-            }}
-            onCloseSurface={(surface) => closeSurfaces([surface])}
-            onCloseSelectedSurfaces={closeSurfaces}
-            onCloseOtherSurfaces={(surface) => {
-              useRightPanelStore.getState().closeOtherSurfaces(rightPanelRef, surface.id);
-              selectSurfaceInUrl(surface);
-            }}
-            onCloseSurfacesToRight={(surface) => {
-              useRightPanelStore.getState().closeSurfacesToRight(rightPanelRef, surface.id);
-              selectSurfaceInUrl(
-                selectActiveRightPanelSurface(
-                  useRightPanelStore.getState().byThreadKey,
-                  rightPanelRef,
-                ),
-              );
-            }}
-            onCloseAllSurfaces={() => {
-              useRightPanelStore.getState().closeAllSurfaces(rightPanelRef);
-              selectSurfaceInUrl(null);
-            }}
-            onMoveSurfaces={(surfaceIds, targetId) =>
-              useRightPanelStore.getState().moveSurfaces(rightPanelRef, surfaceIds, targetId)
-            }
-            onCopyFilePath={() => undefined}
-            onAddBrowser={() => undefined}
-            onAddBrowserInProfile={() => undefined}
-            onAddTerminal={() => undefined}
-            onAddDiff={() => undefined}
-            onAddFiles={() => undefined}
-            onAddPullRequest={() => undefined}
-            onAddPullRequests={() => undefined}
-            onAddDevice={() => undefined}
-            browserAvailable={false}
-            terminalAvailable={false}
-            diffAvailable={false}
-            filesAvailable={false}
-            pullRequestAvailable={false}
-            pullRequestsAvailable={false}
-            deviceAvailable={false}
+            onMouseDown={preventThumbButtonFocus}
+            onMouseUp={(event) => takeThumbButtonNavigation(event, undefined)}
           >
-            <PullRequestMarkdownPanelContext value={rightPanelRef}>
-              {renderedSurface.kind === "issue" ? (
+            {isMobile ? (
+              <WorkspacePageHeader electron={isElectron} className="relative bg-background">
+                {backButton}
+                <h1 className="min-w-0 truncate text-sm">{panelTitle}</h1>
+              </WorkspacePageHeader>
+            ) : (
+              <MiddleTabsHeader
+                panelId={panelId}
+                // beside the list, the sidebar's buttons are over the list's header
+                className={inSidebar || coversList ? "pr-3" : "pl-0!"}
+              >
+                {backButton}
+                {inSidebar ? layoutControls : null}
+              </MiddleTabsHeader>
+            )}
+            <div
+              {...(isMobile ? {} : { id: panelId, role: "tabpanel", "aria-label": panelTitle })}
+              className="relative flex min-h-0 flex-1 flex-col"
+              data-right-panel-surface-content
+            >
+              <PullRequestMarkdownPanelContext value={rightPanelRef}>
                 <IssueDetailPanel
-                  key={`${panelEnvironmentId}:${renderedSurface.id}`}
+                  key={`${panelEnvironmentId}:${JSON.stringify(panelReference)}`}
                   environmentId={panelEnvironmentId}
+                  layout={inSidebar ? "page" : "panel"}
                   listEntry={panelListEntry}
-                  reference={issuePanelReference({
-                    projectId: renderedSurface.projectId as ProjectId,
-                    tracker: renderedSurface.tracker as IssueTrackerKind,
-                    host: renderedSurface.host,
-                    scope: renderedSurface.scope,
-                    key: renderedSurface.key,
-                  })}
-                  url={renderedSurface.url}
-                  onSelectPullRequest={(reference) => {
-                    useRightPanelStore.getState().openPullRequest(rightPanelRef, {
-                      projectId: reference.projectId,
+                  reference={panelReference}
+                  url={panelUrl}
+                  onSelectPullRequest={(reference) =>
+                    openPullRequestPage({
+                      selectedEnvironmentId: panelEnvironmentId,
+                      selectedProjectId: reference.projectId,
+                      selectedHost: reference.host,
                       repository: reference.repository,
                       number: reference.number,
-                      ...(reference.host === undefined ? {} : { host: reference.host }),
-                      environmentId: panelEnvironmentId,
-                    });
-                  }}
+                    })
+                  }
                   onSelectIssue={({ host, ...reference }) =>
                     selectEntry({
                       ...reference,
@@ -1029,24 +1166,14 @@ export function IssuesPage() {
                     })
                   }
                 />
-              ) : (
-                <PullRequestDetailPanel
-                  key={renderedSurface.id}
-                  getShortcutContext={getShortcutContext}
-                  shortcutsEnabled={panelSurface?.id === renderedSurface.id}
-                  environmentId={panelEnvironmentId}
-                  reference={{
-                    projectId: (renderedSurface as PullRequestSurface).projectId as ProjectId,
-                    repository: (renderedSurface as PullRequestSurface).repository,
-                    number: (renderedSurface as PullRequestSurface).number,
-                    ...((renderedSurface as PullRequestSurface).host
-                      ? { host: (renderedSurface as PullRequestSurface).host }
-                      : {}),
-                  }}
-                />
-              )}
-            </PullRequestMarkdownPanelContext>
-          </RightPanelTabs>
+              </PullRequestMarkdownPanelContext>
+            </div>
+            <IssueTabLook
+              target={renderedIssue}
+              environmentId={panelEnvironmentId}
+              reference={panelReference}
+            />
+          </PreviewPanelShell>
         ) : null}
       </div>
     </SidebarInset>
@@ -1054,11 +1181,13 @@ export function IssuesPage() {
 }
 
 function FilterMenu<Value extends string>({
+  iconOnly,
   label,
   value,
   options,
   onChange,
 }: {
+  iconOnly: boolean;
   label: string;
   value: Value;
   options: ReadonlyArray<PullRequestFilterOption<Value>>;
@@ -1068,9 +1197,13 @@ function FilterMenu<Value extends string>({
   if (!current) return null;
   return (
     <Menu>
-      <MenuTrigger aria-label={`${label}: ${current.label}`} render={<Button variant="outline" />}>
+      <MenuTrigger
+        aria-label={`${label}: ${current.label}`}
+        title={current.label}
+        render={<Button variant="outline" size={iconOnly ? "icon" : "default"} />}
+      >
         <PullRequestFilterOptionIcon option={current} />
-        <span className="truncate">{current.label}</span>
+        {iconOnly ? null : <span className="truncate">{current.label}</span>}
       </MenuTrigger>
       <MenuPopup align="start">
         <MenuRadioGroup value={value} onValueChange={(next) => onChange(next as Value)}>
@@ -1090,4 +1223,28 @@ function FilterMenu<Value extends string>({
       </MenuPopup>
     </Menu>
   );
+}
+
+/** Names the open issue's tab from the detail its panel reads, so the page doesn't wait on it. */
+function IssueTabLook({
+  target,
+  environmentId,
+  reference,
+}: {
+  target: IssueTabTarget;
+  environmentId: EnvironmentId;
+  reference: IssueRef;
+}) {
+  const detail = useEnvironmentQuery(
+    issueEnvironment.detail({ environmentId, input: reference }),
+  ).data;
+  // the tab can be added after the detail is here
+  const tabKey = useMiddleTabsStore((state) => findMiddleTab(state.tabs, target)?.key ?? null);
+  const title = detail?.title;
+  const issueState = detail?.state;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- saves the loaded title & state in the window's tabs, which read nothing themselves
+  useEffect(() => {
+    if (tabKey !== null && title !== undefined) describePageTab(target, { title, issueState });
+  }, [target, tabKey, title, issueState]);
+  return null;
 }

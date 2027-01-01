@@ -35,6 +35,8 @@ import {
   type PullRequestDetail,
   type PullRequestPreview,
   type PullRequestChecks,
+  type PullRequestRerunChecksInput,
+  type PullRequestRerunChecksResult,
   type PullRequestDiffFileContentsInput,
   type PullRequestDiffFileContentsResult,
   type PullRequestDiffStat,
@@ -45,6 +47,7 @@ import {
   type PullRequestInvalidateInput,
   type PullRequestReportStateInput,
   type PullRequestListEntry,
+  type PullRequestListMergeFields,
   type PullRequestListFilters,
   type PullRequestListInput,
   type PullRequestListProjectError,
@@ -342,6 +345,9 @@ export class PullRequestService extends Context.Service<
     readonly rerunChecks: (
       input: PullRequestRef & { readonly check?: string },
     ) => Effect.Effect<ReadonlyArray<ProviderCheckRerun>, PullRequestError>;
+    readonly rerunFailedChecks: (
+      input: PullRequestRerunChecksInput,
+    ) => Effect.Effect<PullRequestRerunChecksResult["checks"], PullRequestError>;
     readonly update: (input: PullRequestUpdateInput) => Effect.Effect<void, PullRequestError>;
     readonly comment: (input: PullRequestCommentInput) => Effect.Effect<void, PullRequestError>;
     readonly updateComment: (
@@ -1786,7 +1792,7 @@ const make = Effect.gen(function* () {
 
   const toEntry = (input: {
     readonly project: SupportedProject;
-    readonly item: ProviderChangeRequest;
+    readonly item: ProviderChangeRequest & PullRequestListMergeFields;
     readonly viewer: string;
     readonly observedAt: number;
   }): PullRequestListEntry => {
@@ -1808,6 +1814,14 @@ const make = Effect.gen(function* () {
       state: input.item.state,
       isDraft: input.item.isDraft,
       mergeability: input.item.mergeability,
+      ...(input.item.viewerCanMerge === undefined
+        ? {}
+        : { viewerCanMerge: input.item.viewerCanMerge }),
+      ...(input.item.mergeState === undefined ? {} : { mergeState: input.item.mergeState }),
+      ...(input.item.autoMergeEnabled === undefined
+        ? {}
+        : { autoMergeEnabled: input.item.autoMergeEnabled }),
+      ...(input.item.mergeQueue === undefined ? {} : { mergeQueue: input.item.mergeQueue }),
       ...(input.item.rebaseRequired === undefined
         ? {}
         : { rebaseRequired: input.item.rebaseRequired }),
@@ -4082,9 +4096,16 @@ const make = Effect.gen(function* () {
       const askedAt = yield* Clock.currentTimeMillis;
       const detail = yield* Effect.exit(Cache.getOption(detailCache, key));
       if (Exit.isFailure(detail) || Option.isNone(detail.value)) return yield* read;
-      const { state, checks, observedAt = askedAt, workflowApprovalsRequired } = detail.value.value;
+      const {
+        state,
+        headSha,
+        checks,
+        observedAt = askedAt,
+        workflowApprovalsRequired,
+      } = detail.value.value;
       return {
         state,
+        ...(headSha === undefined ? {} : { headSha }),
         checks,
         observedAt,
         [checksAskedAt]: askedAt,
@@ -4182,6 +4203,7 @@ const make = Effect.gen(function* () {
                 state: value.state,
                 checks: value.checks,
                 observedAt: value.observedAt,
+                ...(value.headSha === undefined ? {} : { headSha: value.headSha }),
                 ...(value.workflowApprovalsRequired === undefined
                   ? {}
                   : { workflowApprovalsRequired: value.workflowApprovalsRequired }),
@@ -5025,11 +5047,13 @@ const make = Effect.gen(function* () {
       host: project.host,
       number: input.number,
     };
-    const { checks } = yield* (
-      project.api.getChangeRequestChecks === undefined
-        ? project.api.getChangeRequest(ref)
-        : project.api.getChangeRequestChecks(ref)
-    ).pipe(Effect.mapError(toPullRequestError(operation)));
+    const read: Effect.Effect<
+      Pick<ProviderChangeRequestDetail, "checks">,
+      PullRequestProviderError
+    > = project.api.getChangeRequestChecks === undefined
+      ? project.api.getChangeRequest(ref)
+      : project.api.getChangeRequestChecks(ref);
+    const { checks } = yield* read.pipe(Effect.mapError(toPullRequestError(operation)));
     const named = input.check?.trim().toLowerCase();
     const matches =
       named === undefined
@@ -5086,10 +5110,11 @@ const make = Effect.gen(function* () {
     ];
   });
 
-  const rerunChecks: PullRequestService["Service"]["rerunChecks"] = Effect.fn(
-    "PullRequestService.rerunChecks",
-  )(function* (input) {
-    const project = yield* requireProject(input);
+  const rerunSelection = Effect.fn("PullRequestService.rerunSelection")(function* (
+    project: SupportedProject,
+    input: PullRequestRef & { readonly check?: string },
+    urls?: ReadonlySet<string>,
+  ) {
     const rerun = project.api.rerunChecks;
     if (rerun === undefined) {
       return yield* new PullRequestOperationError({
@@ -5104,31 +5129,103 @@ const make = Effect.gen(function* () {
         number: input.number,
       }) ?? Effect.void
     );
-    const checks = yield* selectChecks(project, input, "rerunChecks");
-    if (checks.length === 0) return [];
-    const ref = {
-      ...input,
-      projectId: project.project.id,
-      host: project.host,
-      repository: project.repository,
-    };
+    let checks = yield* selectChecks(project, input, "rerunChecks");
+    if (urls !== undefined) {
+      const failing = new Map(checks.map((check) => [check.url, check]));
+      checks = [...urls].flatMap((url) => failing.get(url) ?? []);
+    }
+    const refreshReaders = invalidateRefAndEmit(
+      {
+        ...input,
+        projectId: project.project.id,
+        host: project.host,
+        repository: project.repository,
+      },
+      "checks-rerun",
+      { bumpListings: true, project, inputRef: input },
+    );
+    if (checks.length === 0) {
+      // The client showed a failure the host no longer reports, so cached reads are behind.
+      if (urls !== undefined) yield* refreshReaders;
+      return { checks, results: [] };
+    }
     // A failure can follow a run that already restarted, so readers refresh either way.
-    return yield* rerun({
+    const results = yield* rerun({
       cwd: project.project.workspaceRoot,
       repository: project.repository,
       host: project.host,
       checks,
-    }).pipe(
-      Effect.mapError(toPullRequestError("rerunChecks")),
-      Effect.ensuring(
-        invalidateRefAndEmit(ref, "checks-rerun", {
-          bumpListings: true,
-          project,
-          inputRef: input,
-        }),
-      ),
-    );
+      ...(urls === undefined ? {} : { failedOnly: true }),
+    }).pipe(Effect.mapError(toPullRequestError("rerunChecks")), Effect.ensuring(refreshReaders));
+    return { checks, results };
   });
+
+  const rerunChecks: PullRequestService["Service"]["rerunChecks"] = Effect.fn(
+    "PullRequestService.rerunChecks",
+  )(function* (input) {
+    const project = yield* requireProject(input);
+    return (yield* rerunSelection(project, input)).results;
+  });
+
+  // reserve each url before the live read so a single job and a batch cannot both start it
+  const pendingReruns = new Set<string>();
+  const rerunFailedChecks: PullRequestService["Service"]["rerunFailedChecks"] = Effect.fn(
+    "PullRequestService.rerunFailedChecks",
+  )(function* ({ checks, ...ref }) {
+    const project = yield* requireProject(ref);
+    if (project.api.rerunChecks === undefined) {
+      return checks.map((check) => ({
+        ...check,
+        status: "unsupported" as const,
+        detail: "This host cannot re-run checks.",
+      }));
+    }
+    const reserved = yield* Effect.acquireRelease(
+      Effect.sync(() => {
+        const urls = new Set(checks.map(({ url }) => url).filter((url) => !pendingReruns.has(url)));
+        for (const url of urls) pendingReruns.add(url);
+        return urls;
+      }),
+      (urls) =>
+        Effect.sync(() => {
+          for (const url of urls) pendingReruns.delete(url);
+        }),
+    );
+    const byUrl = new Map<string, ProviderCheckRerun>();
+    if (reserved.size > 0) {
+      const selection = yield* rerunSelection(project, ref, reserved);
+      for (const [index, check] of selection.checks.entries()) {
+        if (check.url === null) continue;
+        byUrl.set(
+          check.url,
+          selection.results[index] ?? {
+            name: check.name,
+            rerun: false,
+            detail: "The host did not report a result for this check.",
+          },
+        );
+      }
+    }
+    return checks.map((check): PullRequestRerunChecksResult["checks"][number] => {
+      if (!reserved.has(check.url)) {
+        return {
+          ...check,
+          status: "unsupported",
+          detail: "A rerun of this check is already in progress.",
+        };
+      }
+      const result = byUrl.get(check.url);
+      if (result === undefined || result.skipped === "not-failing") {
+        return { ...check, status: "not-failing", detail: null };
+      }
+      if (result.rerun) return { ...check, status: "started", detail: null };
+      return {
+        ...check,
+        status: result.skipped ?? "failed",
+        detail: result.detail?.trim() || "The host could not rerun this check.",
+      };
+    });
+  }, Effect.scoped);
 
   const runActionAndInvalidate: PullRequestService["Service"]["runAction"] = Effect.fn(
     "PullRequestService.runActionAndInvalidate",
@@ -5387,6 +5484,7 @@ const make = Effect.gen(function* () {
     runAction: runActionAndInvalidate,
     checkLogs,
     rerunChecks,
+    rerunFailedChecks,
     update: invalidatedByMutation(update),
     comment: invalidatedByMutation(comment),
     updateComment: invalidatedByMutation(updateComment),

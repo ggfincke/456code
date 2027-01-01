@@ -43,11 +43,14 @@ import {
   usePanelNavigationSuppression,
 } from "../panelAnimations";
 import ProjectSidebar from "../fincke/ProjectSidebar";
+import { SidebarPageSlotHost, useSidebarPageLabel } from "../fincke/SidebarPageSlot";
+import { WorkbenchRail } from "../fincke/WorkbenchRail";
+import { useIsMobile } from "../hooks/useMediaQuery";
 import { BackgroundThreadAnnouncer } from "./BackgroundThreadAnnouncer";
 import { HistorySwipeNavigation } from "./HistorySwipeNavigation";
 import { RecentThreadSwitcher } from "./recentThreads/RecentThreadSwitcher";
 import ThreadSidebar from "./Sidebar";
-import { SidebarBrandWidthProbe } from "./sidebar/SidebarChrome";
+import { SidebarBrandWidthProbe, useSidebarHeaderHeight } from "./sidebar/SidebarChrome";
 import { isAppModalPage } from "./sidebar/mainAppLocation";
 import type { SidebarRouteReveal } from "./sidebar/routeReveal";
 import {
@@ -72,6 +75,17 @@ import { resolveThreadRouteRef } from "../threadRoutes";
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";
 
 const MACOS_TRAFFIC_LIGHTS_LEFT_INSET = "var(--desktop-window-controls-inset, 90px)";
+
+/** The icon strip's width in px, or 0 where there is none. `--workbench-rail-width` carries it. */
+const WORKBENCH_RAIL_WIDTH = 50;
+const RAIL_LAYOUT_STYLE = {
+  // The toggle sits over the strip's icon column.
+  "--workspace-controls-left":
+    "calc(env(safe-area-inset-left) + env(titlebar-area-x, 0px) + (var(--workbench-rail-width) - var(--workspace-titlebar-control-size)) / 2)",
+  // Beside a collapsed sidebar, titles clear only the window controls the strip doesn't.
+  "--workbench-window-title-left":
+    "max(var(--workspace-titlebar-content-left) - var(--workbench-rail-width), var(--workspace-gutter-start) + var(--frame-gap) + 1px)",
+};
 
 function subscribeToViewportWidth(onChange: () => void): () => void {
   window.addEventListener("resize", onChange);
@@ -301,13 +315,49 @@ function registerThreadUndoCommands(
   };
 }
 
+// Opaque like the rest of the frame, which a theme's sidebar color may not be.
+const RAIL_COLUMN_STYLE = {
+  backgroundColor: "oklch(from var(--frame-background) l c h / 1)",
+} as const;
+
+/** Stays when the sidebar collapses, so it sits outside the part that slides away. */
+function WorkbenchRailColumn() {
+  return (
+    <div
+      className="surface-grain relative w-(--workbench-rail-width) shrink-0"
+      style={RAIL_COLUMN_STYLE}
+      data-workbench-rail-column=""
+    >
+      {isElectron ? (
+        <div
+          aria-hidden
+          className="drag-region absolute inset-x-0 top-0 h-(--workbench-header-height)"
+        />
+      ) : null}
+      {/* Above the sliding sidebar, but clipped so the wave shows over the strip. The app
+          sidebar's attribute gives the icons its colors. */}
+      <div
+        data-app-sidebar=""
+        style={RAIL_COLUMN_STYLE}
+        className="surface-grain absolute inset-0 z-11 [clip-path:inset(var(--workbench-header-height)_0_0)]"
+      >
+        <WorkbenchRail />
+      </div>
+    </div>
+  );
+}
+
 /** Keyboard and menu commands that live as long as the app shell. */
 function registerAppShellCommands(router: AnyRouter, shellElement: Element): () => void {
   // The provider mirrors the visibility it renders onto its wrapper, so the
   // committed state is readable when a key arrives.
-  const readSidebarVisible = () =>
-    shellElement.closest('[data-slot="sidebar-wrapper"]')?.getAttribute("data-sidebar-state") ===
-    "expanded";
+  const readSidebarVisible = () => {
+    const wrapper = shellElement.closest('[data-slot="sidebar-wrapper"]');
+    return (
+      wrapper?.getAttribute("data-sidebar-state") === "expanded" &&
+      wrapper.querySelector("[data-sidebar-page]") === null
+    );
+  };
   const disposers = [
     registerThreadUndoCommands(router, readSidebarVisible),
     registerNavigationHistoryCommands(router),
@@ -315,7 +365,10 @@ function registerAppShellCommands(router: AnyRouter, shellElement: Element): () 
     registerPullRequestsEscapeCommand(router),
     registerMenuAction("open-settings", () => {
       if (!/^\/settings(\/|$)/.test(router.state.location.pathname))
-        void router.navigate({ to: "/settings" });
+        void router.navigate({
+          to: "/settings",
+          replace: isAppModalPage(router.state.location.pathname),
+        });
     }),
   ];
   return () => {
@@ -330,7 +383,10 @@ function SidebarControl({ showSidebar }: { readonly showSidebar: boolean }) {
   // Wrapped fills the window under the dialogs, where this control would sit on top of it.
   const wrappedOpen = useLocation({ select: (location) => location.pathname === "/wrapped" });
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
-  const { toggleSidebar } = useSidebar();
+  const { isMobile, toggleSidebar } = useSidebar();
+  // Settings & Usage draw their own list on narrow windows, so the thread sheet stays shut
+  const pageOwnsSheet =
+    useLocation({ select: (location) => isAppModalPage(location.pathname) }) && isMobile;
   const mobileSidebarSheetMounted = useMobileSidebarSheetMounted();
   const shortcutLabel = shortcutLabelForCommand(keybindings, "sidebar.toggle", {
     context: { usagePageOpen },
@@ -339,7 +395,7 @@ function SidebarControl({ showSidebar }: { readonly showSidebar: boolean }) {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- window keydown listener that toggles the sidebar on its shortcut
   useEffect(() => {
     // A hidden sidebar would still save the toggle, so the shortcut does nothing without one.
-    if (!showSidebar) return;
+    if (!showSidebar || pageOwnsSheet) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return;
       if (
@@ -382,7 +438,7 @@ function SidebarControl({ showSidebar }: { readonly showSidebar: boolean }) {
       window.removeEventListener("keydown", onKeyDown, true);
       unsubscribe?.();
     };
-  }, [keybindings, router, showSidebar, toggleSidebar, usagePageOpen]);
+  }, [keybindings, pageOwnsSheet, router, showSidebar, toggleSidebar, usagePageOpen]);
 
   // The control lives as long as the shell, so it carries the shell's commands. Created
   // once so re-renders never re-register them.
@@ -400,7 +456,7 @@ function SidebarControl({ showSidebar }: { readonly showSidebar: boolean }) {
       )}
       data-sidebar-control=""
     >
-      {showSidebar ? (
+      {showSidebar && !pageOwnsSheet ? (
         <SharedTooltipTrigger
           render={
             <SidebarTrigger
@@ -430,7 +486,14 @@ export function AppSidebarLayout({
 }) {
   const gt = useGT();
   const legacySidebarEnabled = useLegacySidebarEnabled();
-  const sidebarArea = workspaceAreaProps("sidebar", 0, gt`Threads`);
+  const isMobile = useIsMobile();
+  const railWidth = showSidebar && !isMobile ? WORKBENCH_RAIL_WIDTH : 0;
+  const headerHeight = useSidebarHeaderHeight();
+  const openPageLabel = useSidebarPageLabel();
+  // The sheet always shows the threads: there, a page draws its panel in place.
+  const pageLabel = isMobile ? null : openPageLabel;
+  const sidebarLabel = pageLabel ?? gt`Threads`;
+  const sidebarArea = workspaceAreaProps("sidebar", 0, sidebarLabel);
   const [sidebarRouteReveal] = useState<SidebarRouteReveal>(() => ({
     observedKey: null,
     pendingKey: null,
@@ -452,7 +515,10 @@ export function AppSidebarLayout({
   const [brandWidth, setBrandWidth] = useState(0);
   const interfaceFontSize = useClientSettings((settings) => settings.fontSizeInterface);
   const sidebarMinimumWidth = resolveThreadSidebarMinimumWidth(brandWidth, interfaceFontSize);
-  const sidebarMaximumWidth = resolveThreadSidebarMaximumWidth(viewportWidth, sidebarMinimumWidth);
+  const sidebarMaximumWidth = resolveThreadSidebarMaximumWidth(
+    viewportWidth - railWidth,
+    sidebarMinimumWidth,
+  );
   const resetSidebarWidth = () => {
     try {
       removeLocalStorageItem(THREAD_SIDEBAR_WIDTH_STORAGE_KEY);
@@ -473,6 +539,9 @@ export function AppSidebarLayout({
   const sidebarProviderStyle = {
     "--sidebar-width": `${clampThreadSidebarWidth(sidebarWidth, sidebarMinimumWidth, sidebarMaximumWidth)}px`,
     "--panel-animation-duration": `${panelAnimationDurationMs}ms`,
+    "--workbench-rail-width": `${railWidth}px`,
+    "--workbench-header-height": headerHeight,
+    ...(railWidth > 0 ? RAIL_LAYOUT_STYLE : {}),
     ...windowControlsInsetStyle,
   } as CSSProperties;
 
@@ -488,21 +557,25 @@ export function AppSidebarLayout({
         {showSidebar ? (
           <>
             <SidebarBrandWidthProbe isElectron={isElectron} onWidthChange={setBrandWidth} />
+            {isMobile ? null : <WorkbenchRailColumn />}
             <Sidebar
               side="left"
               variant="inset"
               collapsible="offcanvas"
+              // An open page's panel covers all of the thread sidebar but its header.
+              className="data-sidebar-page:[&_[data-sidebar-folder-drop]>:not(:first-child)]:invisible"
               data-app-sidebar=""
+              data-sidebar-page={pageLabel === null ? undefined : ""}
               {...sidebarArea}
               role="navigation"
-              aria-label={gt`Threads`}
+              aria-label={sidebarLabel}
               resizable={{
                 collapseOnResize: true,
                 maxWidth: sidebarMaximumWidth,
                 minWidth: sidebarMinimumWidth,
                 shouldAcceptWidth: ({ currentWidth, nextWidth, wrapper }) =>
                   nextWidth <= currentWidth ||
-                  wrapper.clientWidth - nextWidth >= THREAD_MAIN_CONTENT_MIN_WIDTH,
+                  wrapper.clientWidth - railWidth - nextWidth >= THREAD_MAIN_CONTENT_MIN_WIDTH,
                 storageKey: THREAD_SIDEBAR_WIDTH_STORAGE_KEY,
                 onResize: setSidebarWidth,
               }}
@@ -513,6 +586,7 @@ export function AppSidebarLayout({
               ) : (
                 <ThreadSidebar routeReveal={sidebarRouteReveal} />
               )}
+              <SidebarPageSlotHost />
               <SidebarRail
                 className="group-data-[side=left]:-right-[calc(var(--spacing)*4+var(--frame-gap)/2)] after:-translate-x-1/2"
                 onDoubleClick={resetSidebarWidth}

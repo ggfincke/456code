@@ -21,6 +21,9 @@ import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "
 import { SidebarInset } from "./ui/sidebar";
 import { useComposerDraftStore } from "../composerDraftStore";
 import { isElectron } from "../env";
+import { MiddleTabsHeader } from "../fincke/MiddleTabs";
+import { forgetThreadTab } from "../fincke/use-middle-tabs";
+import { useIsMobile } from "../hooks/useMediaQuery";
 import { useSidebarPendingFileDropStore } from "../sidebarPendingFileDropStore";
 import { useThreadPopout } from "../threadPopoutStore";
 import { useAnyEnvironmentHiding, useQuietThreadShell } from "../state/entities";
@@ -91,6 +94,7 @@ export function ThreadRouteView({
   background?: boolean;
 }) {
   const navigate = useNavigate();
+  const isMobile = useIsMobile();
   // Matches still name the thread being left while a navigation away from it loads.
   const navigating = useRouterState({ select: (state) => state.isLoading });
   const draftId = target.kind === "draft" ? target.draftId : null;
@@ -190,7 +194,8 @@ export function ThreadRouteView({
       clearPendingFileDropsForThread(target.threadRef);
       // A navigation under way, such as archive opening the project's draft, is not replaced.
       if (!background && !navigating) {
-        void navigate({ to: "/", replace: true });
+        const { threadRef } = target;
+        void navigate({ to: "/", replace: true }).then(() => forgetThreadTab(threadRef));
       }
     }
   }, [background, bootstrapComplete, navigate, navigating, renderState, target]);
@@ -250,18 +255,29 @@ export function ThreadRouteView({
       redirect = <Navigate to="/" replace />;
     }
   } else if (renderState === "unreachable" || (offShellBlocked && environmentUnreachable)) {
-    view = <UnreachableEnvironmentState />;
+    view = (
+      <>
+        {/* while tags hide threads, one not yet judged must not show its title */}
+        {offShellBlocked ? null : <MiddleTabsHeader />}
+        <UnreachableEnvironmentState />
+      </>
+    );
   } else if (hiddenByTagFilter) {
     redirect = <Navigate to="/" replace />;
   } else if (loadFailure !== null) {
-    view = <ThreadLoadFailedState error={loadFailure} />;
+    view = (
+      <>
+        {offShellBlocked ? null : <MiddleTabsHeader />}
+        <ThreadLoadFailedState error={loadFailure} />
+      </>
+    );
   } else if (offShellBlocked) {
     // Before the shell bootstraps, a listed visible thread can still look off-shell.
     if (bootstrapComplete && unlistedThread !== null) redirect = <Navigate to="/" replace />;
   } else if (poppedOut) {
     view = (
       <>
-        {isElectron ? <WorkspacePageHeader electron /> : null}
+        {isElectron && isMobile ? <WorkspacePageHeader electron /> : <MiddleTabsHeader />}
         <PoppedOutThreadState threadRef={target.threadRef} />
       </>
     );
@@ -274,6 +290,9 @@ export function ThreadRouteView({
         routeKind="server"
       />
     );
+  } else if (renderState === "loading") {
+    // an older thread the lists leave out loads on its own, which takes a moment
+    view = <MiddleTabsHeader />;
   }
 
   return (

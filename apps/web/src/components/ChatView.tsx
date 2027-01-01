@@ -406,6 +406,7 @@ import {
 import type { ConsultationPick } from "../fincke/ConsultationPicker";
 import { returnToChat, uncoverTerminalDrawer } from "../fincke/coveredChat";
 import { PanelBackButton } from "../fincke/PanelBackButton";
+import { useChatWorkbenchTools } from "../fincke/useChatWorkbenchTools";
 import { crossCheckSourceModel, useCrossCheck } from "../fincke/useCrossCheck";
 import { WORKBENCH_PANEL_CLASS } from "../fincke/workbenchFrame";
 import { useSideChat } from "./chat/useSideChat";
@@ -2981,6 +2982,7 @@ export default function ChatView(props: ChatViewProps) {
     openChangedFileStable,
     openChangesFromThreadPanelStable,
     openFileSurfaceStable,
+    togglePreviewPanelStable,
     toggleRightPanelMaximizedStable,
     toggleRightPanelStable,
     toggleThreadPanelStable,
@@ -3010,6 +3012,23 @@ export default function ChatView(props: ChatViewProps) {
     onDiffPanelOpen,
   });
   const pullRequestSurfaceAvailable = supportsPullRequests && pullRequestPanelTarget !== null;
+  const mapOffered =
+    isServerThread && isGitRepo && serverConfig?.environment.capabilities.cartographer === true;
+  useChatWorkbenchTools({
+    foreground: !embedded && !backgroundThread && !poppedOut,
+    threadRef: activeThreadRef,
+    shown: activeRightPanelSurface ?? null,
+    hasProject: activeProject !== null,
+    canOperateTerminal,
+    browserAvailable: canOperatePreview && browserAvailable,
+    openMap: mapOffered ? addMapSurfaceStable : undefined,
+    openFiles: addFilesSurfaceStable,
+    openTerminal: addTerminalSurfaceStable,
+    toggleBrowser: togglePreviewPanelStable,
+    openDevice: addDeviceSurfaceStable,
+    activate: activateRightPanelSurfaceStable,
+    close: closePreviewPanelStable,
+  });
   const {
     acknowledgeActiveThreadWoke,
     activeBranchMismatchKey,
@@ -4549,6 +4568,8 @@ export default function ChatView(props: ChatViewProps) {
               <ThreadWorkspaceMutationIdProvider workspace={threadWorkspace}>
                 <ThreadTimeline
                   turnNavigationRef={turnNavigationRef}
+                  visitThreadRef={routeThreadRef}
+                  worktreePath={activeThreadWorktreePath}
                   pendingApprovals={pendingApprovals}
                   approvalsDocked
                   waitingFor={waitingFor}
@@ -5202,13 +5223,7 @@ export default function ChatView(props: ChatViewProps) {
           onAddTerminal={addTerminalSurfaceStable}
           onAddDetails={placement === "tab" ? addDetailsSurfaceStable : undefined}
           onAddDiff={addDiffSurfaceStable}
-          onAddMap={
-            isServerThread &&
-            isGitRepo &&
-            serverConfig?.environment.capabilities.cartographer === true
-              ? addMapSurfaceStable
-              : undefined
-          }
+          onAddMap={mapOffered ? addMapSurfaceStable : undefined}
           onAddFiles={addFilesSurfaceStable}
           onAddPullRequest={addPullRequestSurfaceStable}
           onAddPullRequests={addPullRequestsSurfaceStable}

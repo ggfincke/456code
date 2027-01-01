@@ -184,15 +184,13 @@ it.effect("publishes validated HTTP quotas as display-only accounts", () => {
     usedPercent = 101;
     yield* sources.refresh;
     const [failed] = yield* sources.current;
-    expect(failed).toMatchObject({ accounts: [], error: "Could not read the HTTP quota source." });
-    expect(failed?.quotaAccounts).toBeUndefined();
+    // The last good numbers stay, with the time they were read.
+    expect(failed).toEqual({ ...snapshot, error: "Could not read the HTTP quota source." });
     usedPercent = 35;
     oversized = true;
     yield* sources.refresh;
-    expect((yield* sources.current)[0]).toMatchObject({
-      accounts: [],
-      error: "Could not read the HTTP quota source.",
-    });
+    // Failing again publishes nothing new.
+    expect((yield* sources.current)[0]).toBe(failed);
   }).pipe(
     Effect.provide(
       layerUsageTestEnv(

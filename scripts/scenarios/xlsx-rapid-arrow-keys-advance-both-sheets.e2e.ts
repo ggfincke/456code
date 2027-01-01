@@ -68,7 +68,7 @@ test(
     // Deliver both keystrokes before the worker can report the first sheet switch.
     await browser.evaluate(() => {
       const first = document.querySelector<HTMLButtonElement>(
-        '[role="tablist"] [role="tab"][aria-selected="true"]',
+        '[role="tablist"][aria-label="Sheets"] [role="tab"][aria-selected="true"]',
       )!;
       first.focus();
       for (let press = 0; press < 2; press++)
@@ -84,7 +84,7 @@ test(
         browser.evaluate(
           () =>
             document
-              .querySelector('[role="tablist"]')
+              .querySelector('[role="tablist"][aria-label="Sheets"]')
               ?.parentElement?.querySelector('[role="grid"]')
               ?.getAttribute("aria-label") ?? null,
         ),
@@ -103,7 +103,7 @@ test(
 
     const { ok: showSucceeded, selectedAtSecondPress } = await browser.evaluate(async () => {
       const first = document.querySelector<HTMLButtonElement>(
-        '[role="tablist"] [role="tab"][aria-selected="true"]',
+        '[role="tablist"][aria-label="Sheets"] [role="tab"][aria-selected="true"]',
       )!;
       const pressRight = () =>
         document.activeElement?.dispatchEvent(

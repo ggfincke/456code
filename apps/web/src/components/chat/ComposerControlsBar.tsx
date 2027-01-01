@@ -364,6 +364,7 @@ export function ComposerControlsBar(props: {
       <ComposerLimitIndicator
         environmentId={environmentId}
         instanceId={selectedInstanceId}
+        model={selectedModel}
         instanceEntries={providerInstanceEntries}
       />
 

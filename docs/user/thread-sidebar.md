@@ -4,6 +4,36 @@ Use a new thread for a separate task. Choose **New worktree** when its code chan
 need a separate branch and working directory. Threads in the same checkout share its
 branch, so 456code refuses a branch switch there while one of them is working.
 
+## Get around with the icon strip
+
+On web and desktop, the strip on the left edge opens **Threads**, **Pull requests**, **Issues**,
+**Scheduled**, **Usage**, and **Settings**. It stays when you hide the sidebar. While a page such as
+**Settings** or **Pull requests** is open, its own list replaces the threads. Press **Threads** to go back.
+
+With a thread open, the strip also has its files, terminal, browser, and device. Press one to bring it
+up on the right side, and press it again to close the right side.
+
+The number on **Threads** is how many threads are in **Needs you**. The number on **Pull requests** is
+how many need you, and appears once you have opened that page.
+
+In a narrow window there is no strip. The same links are at the bottom of the sidebar, except
+**Scheduled**, which you open from the command palette. To hide **Pull requests**,
+**Issues**, or **Usage**, use **Settings → App → Navigation entries**.
+
+## Keep work open in tabs
+
+On web and desktop, each thread, pull request, and issue you open gets a tab above the chat. Drag tabs to
+reorder them, and right-click one to close the others or those to its right. Closing a tab never stops or
+archives the thread, and never closes the pull request or issue.
+
+- `mod+w` closes a focused terminal first, then the open tab on the right side, then the tab you are on.
+- `mod+shift+t` brings back what you closed last.
+
+See [Reserved shortcuts](./keybindings.md#reserved-shortcuts) if your browser takes these keys.
+
+Each window keeps its own tabs, up to 24. Past that, the one you haven't used for longest goes away and
+`mod+shift+t` can't bring it back. Narrow windows show no tabs.
+
 ## Resize or hide the sidebar
 
 On web and desktop, drag the sidebar's right edge to resize it. Continue left past its minimum
@@ -108,13 +138,20 @@ count toward them. **Activity**'s project and environment filters apply only whi
 To leave search in **Activity**, press `Esc` or click the **X** in the search field.
 
 **Scheduled**, at the bottom of both views, lists your scheduled tasks. It appears once you have
-one and starts folded, showing the next run.
+one and starts folded, showing the next run. Open a task's menu to run it now or
+pause it.
 
-On iPad and the iPhone Duo's sidebar column, the same two views switch with the two
-buttons above the filters, and tapping a project folds its threads away. On the Duo, the
-sidebar button at the top of the side bar shows or hides the sidebar. Projects
-without their own icon take a stable color when **Settings → Appearance → Project folder
-colors** is on.
+On iPhone and iPad, one button at the top of the thread list switches between the same two views.
+Projects start closed, so tap one to see its threads. **Needs you** and **Working** sit above them. A
+pinned thread stays in **Pinned** even when it waits on you. Projects without their own icon take a stable
+color when **Settings → Appearance → Project folder colors** is on.
+
+The number on the **Chats** tab counts threads waiting for an approval, an answer, or a sign-in. It
+leaves out finished and failed threads, which can still be in **Needs you**.
+
+On the open iPhone Duo, the sidebar button at the top of the side bar shows or hides the thread list.
+Details, Files, and the other thread tools open on the right and take the list's place. Tap **Back to
+threads** to get it back.
 
 Choose **Snooze → Indefinitely** to keep a thread snoozed until you wake it or it needs your attention.
 
@@ -196,8 +233,8 @@ open.
 ### Fold working threads (beta)
 
 Threads that are working or waiting on work they will resume from move into a **Working** section.
-In **Projects** it sits above the project folders. In **Activity** it starts folded, below pinned
-threads and above the active list.
+In **Projects** it sits above the project folders and starts open. In **Activity** it starts folded, below
+pinned threads and above the active list.
 That includes subagents, watched pull requests with checks still running, Claude monitors and
 `sleep` timers, and background commands or other monitors the agent says it is waiting on. A dev server or other process an agent leaves running does not keep a thread
 there. A thread leaves when it finishes, fails, or needs an approval or answer. The Working section
@@ -345,6 +382,23 @@ thread** from its long-press menu on mobile.
 **Thread ID** copies the bare ID for scripts and the `t3` CLI. See
 [keybindings](./keybindings.md) for custom configuration.
 
+## Catch up on a thread
+
+When you come back to a thread, a **Since you left** line marks where the new work starts and how long you
+were away. It shows only when something new arrived.
+
+A finished turn shows the lines and files it changed, the tools it ran, and how many failed. Open the turn
+to see the work itself. iPhone and iPad show these numbers too. They are left out while part of the turn
+isn't loaded.
+
+The thread map to the right of the chat marks your messages, approvals, questions, and failures. Point at a
+mark to preview it, and click to jump there, even inside a closed turn. The box shows what is on screen.
+The map hides when the chat has no room beside it.
+
+On iPhone and iPad, the arrows beside the jump-to-end button step to the previous or next message of yours,
+approval, question, or failure. A strip under the title shows changed files and running agents; tap one to
+open it in Details.
+
 ## Inspect agent work
 
 **Limited** means the provider stopped on a usage or rate limit. The conversation
@@ -412,6 +466,11 @@ To choose what Details shows, right-click inside it or open
 **Settings → Appearance → Thread details**. Hidden rows keep their keyboard
 shortcuts, such as Open in editor and project scripts. **Reset to default** brings
 back the standard rows.
+
+On iPhone and iPad, tap the list button at the top of a thread to open **Details**, with the thread's
+uncommitted files, agents, and limits. The strip above it switches to **Terminal**, **Browser**, **Files**,
+and **Changes**. Tap a changed file to open its diff. Closing the sheet leaves terminals running. If the
+thread needs an approval or answer while the sheet covers it, a notice there takes you back to it.
 
 ## Open a thread beside the one you are in
 

@@ -47,6 +47,7 @@ import {
   checkoutFailureDescription,
   appendHandoff,
   mergeHeadPin,
+  pullRequestShortcutBlockedReason,
   readableFailure,
 } from "./pullRequestDetail.logic";
 import { pullRequestEntryKey } from "./pullRequestList.logic";
@@ -238,6 +239,7 @@ export function usePullRequestActionRunner({
   onSuccess,
   onFailure,
   resolveMergeMethod,
+  blockedReason,
 }: {
   environmentId: EnvironmentId;
   reference: PullRequestRef | null;
@@ -248,6 +250,8 @@ export function usePullRequestActionRunner({
   onSuccess?: (action: PullRequestAction, reply: PullRequestSummary | undefined) => void;
   /** Resolve repository settings on click to avoid per-row reads. */
   resolveMergeMethod?: (detail: PullRequestDetail) => PullRequestMergeMethod;
+  /** For actions that ask for no confirmation: why a fresh read forbids one, or null. */
+  blockedReason?: (detail: PullRequestDetail, action: PullRequestAction) => string | null;
 }) {
   const m = useMessages();
   const runAction = useAtomCommand(pullRequestEnvironment.runAction, {
@@ -281,6 +285,9 @@ export function usePullRequestActionRunner({
         action,
         ...mergeHeadPin(action, headSha),
         ...(method ? { mergeMethod: method } : resolveMergeMethod ? { resolveMergeMethod } : {}),
+        ...(blockedReason
+          ? { blockedReason: (detail: PullRequestDetail) => blockedReason(detail, action) }
+          : {}),
       },
     });
     pendingRef.current.delete(actionKey);
@@ -334,6 +341,7 @@ export function usePullRequestCloseBatch(
             repository: entry.repository,
             number: entry.number,
             action: "close",
+            blockedReason: (detail) => pullRequestShortcutBlockedReason(detail, "close", m),
           },
         });
         pending.current.delete(pullRequestEntryKey(entry));

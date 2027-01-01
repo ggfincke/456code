@@ -18,6 +18,8 @@ import { useClosedViewStore } from "../closedViewStore";
 import { useComposerDraftStore } from "../composerDraftStore";
 import { environmentCatalog } from "../connection/catalog";
 import { shownPanelStateFor } from "../fincke/details-placement";
+import { useMiddleTabsStore } from "../fincke/middle-tabs";
+import { useMiddleTabActions } from "../fincke/use-middle-tabs";
 import { effectiveShortcutsForCommand, resolveShortcutCommand } from "../keybindings";
 import { isEditableFocused } from "../lib/editableFocus";
 import { onNavigationBlocked } from "../lib/navigationBlockers";
@@ -133,7 +135,10 @@ export function ReopenClosedViewShortcut() {
     isRightPanelOpen(threadRef ?? readPagePanelRef(router.state.location.pathname)),
   );
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
-  const hasHistory = useClosedViewStore((state) => state.entries.length > 0);
+  const hasClosedView = useClosedViewStore((state) => state.entries.length > 0);
+  const hasClosedTab = useMiddleTabsStore((state) => state.closed.length > 0);
+  const hasHistory = hasClosedView || hasClosedTab;
+  const { readNewestClosed, reopen: reopenTab } = useMiddleTabActions();
   const openPreview = useAtomCommand(previewEnvironment.open);
   const pending = useRef(Promise.resolve());
   type ReopenNavigation = { location: typeof router.history.location };
@@ -190,11 +195,42 @@ export function ReopenClosedViewShortcut() {
     });
   };
 
+  /** Navigates to a reopened view, & lets presses still queued go on from there. */
+  const followReopen = async (
+    request: ReopenNavigation,
+    reopenedViewId: string,
+    go: (state: { reopenedViewId: string }) => Promise<void>,
+  ) => {
+    const { history } = router;
+    // An allowing blocker can defer the commit. Only the reopen's first history hop extends the queue.
+    const unsubscribe = history.subscribe(({ location, action }) => {
+      if (location === request.location) return;
+      unsubscribe();
+      if (action.type === "PUSH" && location.state.reopenedViewId === reopenedViewId) {
+        request.location = location;
+      }
+    });
+    // TanStack leaves navigate pending when a history blocker declines the push.
+    const canceled = Promise.withResolvers<void>();
+    const unsubscribeBlocked = onNavigationBlocked(history, (state) => {
+      if (state.reopenedViewId === reopenedViewId) canceled.resolve();
+    });
+    try {
+      await Promise.race([go({ reopenedViewId }), canceled.promise]);
+    } finally {
+      unsubscribeBlocked();
+      unsubscribe();
+    }
+  };
+
   const reopenNext = useEffectEvent(async (request: ReopenNavigation) => {
     const requested = new Set(useClosedViewStore.getState().entries.map((entry) => entry.id));
     const ownerFamilies = new Map<string, OrchestrationV2ThreadFamily | null>();
     let plan = planReopen(requested, ownerFamilies);
-    while (plan.restore) {
+    const closedTab = readNewestClosed();
+    const tabIsNewer = () =>
+      closedTab !== null && closedTab.closedAt > (plan.restore?.closedAt ?? -1);
+    while (plan.restore && !tabIsNewer()) {
       const restore = plan.restore;
       // Only an owner about to be restored that the shell does not list needs its family read.
       const ref = restore.threadRef;
@@ -212,6 +248,12 @@ export function ReopenClosedViewShortcut() {
     }
     const { drop, restore } = plan;
     for (const entry of drop) useClosedViewStore.getState().remove(entry.id);
+    if (closedTab !== null && tabIsNewer()) {
+      if (router.history.location !== request.location) return;
+      const { tab } = closedTab;
+      await followReopen(request, tab.key, (state) => reopenTab(tab, state));
+      return;
+    }
     if (!restore) {
       if ([...ownerFamilies.values()].includes(null)) {
         toastManager.add({ type: "error", title: gt`Could not reopen view` });
@@ -262,33 +304,7 @@ export function ReopenClosedViewShortcut() {
       return;
     }
 
-    // An allowing blocker can defer the commit. Only the reopen's first history hop extends the queue.
-    const unsubscribe = history.subscribe(({ location, action }) => {
-      if (location === request.location) return;
-      unsubscribe();
-      if (action.type === "PUSH" && location.state.reopenedViewId === restore.id) {
-        request.location = location;
-      }
-    });
-    // TanStack leaves navigate pending when a history blocker declines the push.
-    const canceled = Promise.withResolvers<void>();
-    const unsubscribeBlocked = onNavigationBlocked(history, (state) => {
-      if (state.reopenedViewId === restore.id) canceled.resolve();
-    });
-    const stopWatching = () => {
-      unsubscribeBlocked();
-      unsubscribe();
-    };
-    try {
-      await Promise.race([
-        navigate({ ...destination, state: { reopenedViewId: restore.id } }),
-        canceled.promise,
-      ]);
-    } catch (error) {
-      stopWatching();
-      throw error;
-    }
-    stopWatching();
+    await followReopen(request, restore.id, (state) => navigate({ ...destination, state }));
   });
 
   const enqueueReopen = useEffectEvent(() => {
@@ -313,7 +329,8 @@ export function ReopenClosedViewShortcut() {
       if (
         event.defaultPrevented ||
         isCommandPaletteOpen() ||
-        useClosedViewStore.getState().entries.length === 0 ||
+        (useClosedViewStore.getState().entries.length === 0 &&
+          useMiddleTabsStore.getState().closed.length === 0) ||
         (event.target instanceof HTMLElement && event.target.closest("[data-keybinding-capture]"))
       )
         return;

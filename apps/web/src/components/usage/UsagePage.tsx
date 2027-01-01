@@ -2,38 +2,17 @@ import { ChatGptUsageButton } from "../settings/ChatGptUsageButton";
 import { usesChatGptSharing } from "@456code/shared/usageLimits";
 import { RefreshIcon } from "~/components/ui/refresh-icon";
 import { useAtomValue } from "@effect/atom-react";
-import type { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import * as Atom from "effect/reactivity/Atom";
 import type { EnvironmentId } from "@456code/contracts/baseSchemas";
-import {
-  USAGE_CONTRACT_VERSION,
-  type UsageProviderKind,
-  type UsageSummaryInput,
-} from "@456code/contracts/usage";
+import type { UsageProviderKind, UsageSummaryInput } from "@456code/contracts/usage";
 
-import {
-  ArrowDownIcon,
-  ArrowUpIcon,
-  CircleAlertIcon,
-  ChevronDownIcon,
-  InfoIcon,
-  SlidersHorizontalIcon,
-} from "lucide-react";
+import { ArrowDownIcon, ArrowUpIcon, InfoIcon } from "lucide-react";
 import { T, useGT, useLocale, useMessages, Var, plural, part } from "gt-react";
-import { Fragment, useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
-import { settlePromise } from "@456code/client-runtime/state/runtime";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
-import * as Cause from "effect/Cause";
+import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
 import { environmentIdsKey, refreshUsageLimits } from "@456code/client-runtime/state/usage";
-import {
-  updatingProvidersLabel,
-  usageEnvironmentProgress,
-  usageLoadingState,
-} from "@456code/client-runtime/state/usage-progress";
+import { usageLoadingState } from "@456code/client-runtime/state/usage-progress";
 
 import {
-  isCompatibleUsageContractVersion,
-  isCostUnknown,
   isModelCostUnknown,
   isPeriodCostUnknown,
   isProviderCostUnknown,
@@ -44,12 +23,6 @@ import {
 } from "@456code/shared/usageMerge";
 
 import { cn } from "../../lib/utils";
-import {
-  handleHighlightedPinKeyDown,
-  isPinnedSectionBoundary,
-  useSetEnvironmentPinned,
-} from "../../hooks/useEnvironmentPin";
-import { useOrderWhileOpen } from "../../hooks/useOrderWhileOpen";
 import { usePrimarySettings } from "../../hooks/useSettings";
 import { resolveHour12 } from "../../timestampFormat";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
@@ -57,7 +30,6 @@ import { environmentPresentations } from "../../state/presentation";
 import { primaryServerKeybindingsAtom, serverEnvironment } from "../../state/server";
 import { isCommandPaletteOpen } from "../../commandPaletteBus";
 import { isModelPickerOpen } from "../../modelPickerVisibility";
-import { shortcutLabelForCommand } from "../../keybindings";
 import type { EnvironmentUsageStatus } from "@456code/client-runtime/state/usage-selection";
 import { useUsage } from "../../state/usage";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -83,38 +55,29 @@ import {
   shownSinceDay,
   spansYears,
 } from "@456code/shared/usageFormat";
-import { formatUsageContractMismatch, usageSourceMessages } from "@456code/shared/usageFormatCopy";
+import { formatCacheSavings, usageSourceMessages } from "@456code/shared/usageFormatCopy";
 import { Button, InlineButton } from "../ui/button";
-import { ProjectPinButton } from "../ProjectPinButton";
-import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
-import {
-  Menu,
-  MenuCheckboxItem,
-  MenuItem,
-  MenuPopup,
-  MenuSeparator,
-  MenuTrigger,
-} from "../ui/menu";
 import { ScrollArea } from "../ui/scroll-area";
-import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
-import { AppRouteModal, AppRouteModalClose } from "../AppRouteModal";
 import { Skeleton } from "../ui/skeleton";
 import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
-import {
-  WorkspaceBreadcrumb,
-  WorkspaceBreadcrumbItem,
-  WorkspaceBreadcrumbSeparator,
-  WorkspaceBreadcrumbText,
-} from "../WorkspaceBreadcrumb";
 import { WorkspacePageContainer } from "../WorkspacePageContainer";
+import { WorkspacePageHeader } from "../WorkspacePageHeader";
+import { isElectron } from "../../env";
+import { AppRoutePage, AppRoutePageClose } from "../../fincke/AppRoutePage";
+import { SidebarPageSlot } from "../../fincke/SidebarPageSlot";
+import { useNowMinute } from "../../hooks/useNowMinute";
+import { workspaceAreaProps } from "../../lib/workspaceFocus";
+import { useCloseAppModal } from "../sidebar/mainAppLocation";
 import type { UsageAccessPrompt } from "@456code/client-runtime/state/usage-access";
 import { UsageAccessQuestion } from "./UsageAccessDialog";
+import { ProviderMark, UsageCompactControls, type UsageControlsProps } from "./UsageControls";
 import { UsageLimitsSection } from "./UsageLimits";
 import { UsagePriceOverrides } from "./UsagePriceOverrides";
 import { UsageProviderChart } from "./UsageProviderChart";
 import { SpeedPremium, UsageModelDialog } from "./UsageModelDialog";
 import { UsageShareBar } from "./UsageShareBar";
+import { UsageSidebar } from "./UsageSidebar";
 import {
   breakdownHourLabel,
   costTypeSegments,
@@ -138,16 +101,8 @@ import {
   saveUsagePagePreferences,
   type UsagePagePreferences,
 } from "./usagePagePreferences";
-
-function isUsageMetric(value: string | null | undefined): value is UsageMetric {
-  return METRIC_OPTIONS.some((option) => option.value === value);
-}
-
-function usageWindowDays(value: string | null): UsagePagePreferences["windowDays"] | undefined {
-  return WINDOW_OPTIONS.find((option) => String(option.days) === value)?.days;
-}
-
-const providerLabel = (provider: UsageProviderKind) => PROVIDER_PRESENTATION[provider].label;
+import { derivedPeriods, withLoadedPeriod, type LoadedPeriod } from "./usagePeriodAmounts";
+import { useCostLabel } from "./useCostLabel";
 
 function usageLoading(
   showingKept: boolean,
@@ -212,15 +167,8 @@ export function UsagePage() {
   const hour12 = usePrimarySettings((settings) => resolveHour12(settings.timestampFormat));
   const gt = useGT();
   const locale = useLocale();
-  const m = useMessages();
-  const shortcutTitle = (
-    option: (typeof METRIC_OPTIONS)[number] | (typeof WINDOW_OPTIONS)[number],
-  ) => {
-    const shortcut = shortcutLabelForCommand(keybindings, option.command, {
-      context: { usagePageOpen: true },
-    });
-    return shortcut ? gt`${{ label: m(option.label) }} (${{ shortcut }})` : m(option.label);
-  };
+  const close = useCloseAppModal();
+  const now = Date.parse(`${useNowMinute()}:00Z`);
   const [windowSelection, setWindowSelection] = useState(() => ({
     days: preferences.windowDays,
     window: makeWindow(
@@ -231,10 +179,9 @@ export function UsagePage() {
   }));
   const metric = preferences.metric;
   const showingLimits = metric === "limits";
-  const [isRefreshing, setIsRefreshing] = useState(false);
-  const [limitsNow, setLimitsNow] = useState(() => Date.now());
-  const refreshingRef = useRef(false);
-  const modalActionsRef = useRef<DialogPrimitive.Root.Actions | null>(null);
+  const [refreshingUsage, setRefreshingUsage] = useState(false);
+  const [refreshingLimits, setRefreshingLimits] = useState(false);
+  const isRefreshing = refreshingUsage || refreshingLimits;
   const [priceDialog, setPriceDialog] = useState<{ readonly model?: string } | null>(null);
   const [selectedEnvironmentIds, setSelectedEnvironmentIds] =
     useState<ReadonlySet<EnvironmentId> | null>(null);
@@ -252,8 +199,16 @@ export function UsagePage() {
   const merged = shown?.merged ?? answeredUsage;
   const shownWindow = shown?.window ?? window;
   const shownHourly = shownWindow.resolution === "hour";
-  const refreshingUsage = isRefreshing && !showingLimits;
   const showingKept = shown !== null && shown.window !== window;
+  const [loadedPeriods, setLoadedPeriods] = useState<readonly LoadedPeriod[]>([]);
+  if (
+    shown?.window === window &&
+    !loadedPeriods.some(
+      (period) => period.window === window && period.environments === environments,
+    )
+  ) {
+    setLoadedPeriods(withLoadedPeriod(loadedPeriods, { days: windowDays, window, environments }));
+  }
   const presentations = useAtomValue(environmentPresentations.presentationsAtom);
   const presentationsWithProviders = useAtomValue(
     environmentPresentations.presentationsWithProvidersAtom,
@@ -280,8 +235,7 @@ export function UsagePage() {
     setPreferences(nextPreferences);
     saveUsagePagePreferences(nextPreferences);
   };
-  const selectWindow = (days: UsagePagePreferences["windowDays"] | undefined) => {
-    if (days === undefined) return;
+  const selectWindow = (days: UsagePagePreferences["windowDays"]) => {
     updatePreferences({ windowDays: days });
     setWindowSelection({
       days,
@@ -289,32 +243,25 @@ export function UsagePage() {
     });
   };
   const selectMetric = (nextMetric: UsageMetric) => {
-    if (nextMetric === "limits") setLimitsNow(Date.now());
     updatePreferences({ metric: nextMetric });
   };
   const refreshLimits = (automatic = false) =>
-    // Settled so the timestamp still advances when a refresh throws.
-    settlePromise(() =>
-      Promise.all(
-        Array.from(presentations, ([environmentId, presentation]) => {
-          if (selectedEnvironmentIds !== null && !selectedEnvironmentIds.has(environmentId)) return;
-          if (presentation.connection.phase === "connected" && presentation.serverConfig !== null) {
-            return refreshUsageLimits(
-              environmentId,
-              () =>
-                refreshProviders({
-                  environmentId,
-                  input: { limitsOnly: true, fresh: !automatic },
-                }),
-              automatic,
-            );
-          }
-        }),
-      ),
-    ).then((result) => {
-      setLimitsNow(Date.now());
-      if (!AsyncResult.isSuccess(result)) throw Cause.squash(result.cause);
-    });
+    Promise.all(
+      Array.from(presentations, ([environmentId, presentation]) => {
+        if (selectedEnvironmentIds !== null && !selectedEnvironmentIds.has(environmentId)) return;
+        if (presentation.connection.phase === "connected" && presentation.serverConfig !== null) {
+          return refreshUsageLimits(
+            environmentId,
+            () =>
+              refreshProviders({
+                environmentId,
+                input: { limitsOnly: true, fresh: !automatic },
+              }),
+            automatic,
+          );
+        }
+      }),
+    );
   const onUsageKeyDown = useEffectEvent((event: KeyboardEvent) => {
     if (
       event.defaultPrevented ||
@@ -329,7 +276,7 @@ export function UsagePage() {
     if (command === "usage.open") {
       event.preventDefault();
       event.stopPropagation();
-      modalActionsRef.current?.close();
+      void close();
       return;
     }
     const metricOption = METRIC_OPTIONS.find((option) => option.command === command);
@@ -348,18 +295,8 @@ export function UsagePage() {
     return () => globalThis.window.removeEventListener("keydown", onUsageKeyDown, true);
   }, []);
 
-  const refreshWindow = () => {
-    if (refreshingRef.current) return;
-
-    if (showingLimits) {
-      refreshingRef.current = true;
-      setIsRefreshing(true);
-      void refreshLimits().finally(() => {
-        refreshingRef.current = false;
-        setIsRefreshing(false);
-      });
-      return;
-    }
+  const refreshPage = () => {
+    if (isRefreshing) return;
     const nextWindow = makeWindow(windowDays, undefined, isPast24Hours ? "hour" : "day");
     if (
       nextWindow.sinceDay !== window.sinceDay ||
@@ -369,12 +306,12 @@ export function UsagePage() {
     ) {
       setWindowSelection({ days: windowDays, window: nextWindow });
     }
-    refreshingRef.current = true;
-    setIsRefreshing(true);
-    void refresh(nextWindow).finally(() => {
-      refreshingRef.current = false;
-      setIsRefreshing(false);
-    });
+    // the other periods were read before this refresh
+    setLoadedPeriods([]);
+    setRefreshingUsage(true);
+    setRefreshingLimits(true);
+    void refresh(nextWindow).finally(() => setRefreshingUsage(false));
+    void refreshLimits().finally(() => setRefreshingLimits(false));
   };
   const connectedLimitsEnvironments = environmentIdsKey(
     [...presentations]
@@ -391,8 +328,8 @@ export function UsagePage() {
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- refreshes provider limits from the server when the connected environment set changes
   useEffect(() => {
-    if (showingLimits && connectedLimitsEnvironments) autoRefreshLimits();
-  }, [showingLimits, connectedLimitsEnvironments]);
+    if (connectedLimitsEnvironments) autoRefreshLimits();
+  }, [connectedLimitsEnvironments]);
 
   const sinceDay = shownSinceDay(shownWindow, merged.daily);
   const days = enumerateDays(sinceDay, shownWindow.untilDay);
@@ -412,211 +349,139 @@ export function UsagePage() {
     shownHourly && shownWindow.sinceTime !== undefined && shownWindow.untilTime !== undefined
       ? gt`${{ start: formatDateTimeShort(shownWindow.sinceTime, shownWindow.timeZone, hour12, locale) }} to ${{ end: formatDateTimeShort(shownWindow.untilTime, shownWindow.timeZone, hour12, locale) }}`
       : gt`${{ start: formatDayShort(sinceDay, locale, spansYears(sinceDay, shownWindow.untilDay)) }} to ${{ end: formatDayShort(shownWindow.untilDay, locale, spansYears(sinceDay, shownWindow.untilDay)) }}`;
-  const windowOptionLabel = WINDOW_OPTIONS.find((option) => option.days === windowDays)?.label;
-  const metricOptionLabel = METRIC_OPTIONS.find((option) => option.value === metric)?.label;
-  const topbarContent = (
-    <div className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 py-2 @4xl/usage-header:flex">
-      <WorkspaceBreadcrumb ariaLabel={gt`Usage breadcrumb`} className="min-w-0">
-        <WorkspaceBreadcrumbItem>
-          <h1>
-            <T>Usage</T>
-          </h1>
-        </WorkspaceBreadcrumbItem>
-        <WorkspaceBreadcrumbSeparator />
-        <WorkspaceBreadcrumbItem className="min-w-10 shrink">
-          <UsageEnvironmentFilter
-            environments={environments}
-            selectedEnvironments={selectedEnvironments}
-            selectedEnvironmentIds={selectedEnvironmentIds}
-            onSelectionChange={setSelectedEnvironmentIds}
-            showUsageStatus={!showingLimits}
-            refreshing={refreshingUsage}
-            isPartial={isPartial}
-            duplicateSources={merged.duplicateSources}
-            contractMismatches={merged.contractMismatches}
-            onOpenModelPrices={() => setPriceDialog({})}
-          />
-        </WorkspaceBreadcrumbItem>
-        <WorkspaceBreadcrumbSeparator />
-        <WorkspaceBreadcrumbItem current className="min-w-10">
-          <UsageProviderFilter
-            hiddenProviders={hiddenProviders}
-            onChange={(next) => updatePreferences({ hiddenProviders: next })}
-          />
-        </WorkspaceBreadcrumbItem>
-      </WorkspaceBreadcrumb>
-      {!showingLimits ? (
-        <span className="hidden min-w-0 truncate text-xs text-muted-foreground @7xl/usage-header:block">
-          {windowLabel}
-        </span>
-      ) : null}
-      <div className="ms-auto hidden shrink-0 items-center justify-end gap-2 @4xl/usage-header:flex">
-        {/* Limits are always current, so they have no period. The period sits before the metric
-            tabs so dropping it never moves them. */}
-        {showingLimits ? null : (
-          <ToggleGroup
-            aria-label={gt`Usage period`}
-            variant="segmented"
-            value={[String(windowDays)]}
-            onValueChange={(next) => {
-              const value = next[0];
-              if (value) selectWindow(usageWindowDays(value));
-            }}
-          >
-            {WINDOW_OPTIONS.map((option) => (
-              <Toggle key={option.days} value={String(option.days)} title={shortcutTitle(option)}>
-                {m(option.label)}
-              </Toggle>
-            ))}
-          </ToggleGroup>
-        )}
-        <ToggleGroup
-          aria-label={gt`Usage metric`}
-          variant="segmented"
-          value={[metric]}
-          onValueChange={(next) => {
-            const value = next[0];
-            if (isUsageMetric(value)) selectMetric(value);
-          }}
-        >
-          {METRIC_OPTIONS.map((option) => (
-            <Toggle key={option.value} value={option.value} title={shortcutTitle(option)}>
-              {m(option.label)}
-            </Toggle>
-          ))}
-        </ToggleGroup>
-        <Button
-          onClick={refreshWindow}
-          aria-label={showingLimits ? gt`Refresh limits` : gt`Refresh usage`}
-          aria-busy={isRefreshing}
-          disabled={isRefreshing || (!showingLimits && !canReadDiagnostics)}
-          size="icon-sm"
-          variant="ghost"
-        >
-          <RefreshIcon size="sm" refreshing={isRefreshing} />
-        </Button>
-      </div>
-      <div className="ms-auto flex shrink-0 items-center justify-end gap-1 @4xl/usage-header:hidden">
-        {showingLimits ? null : (
-          <Select
-            value={String(windowDays)}
-            onValueChange={(value) => selectWindow(usageWindowDays(value))}
-          >
-            <SelectTrigger
-              aria-label={gt`Usage period`}
-              size="compact"
-              variant="ghost"
-              className="w-auto min-w-0"
-            >
-              <SelectValue>{windowOptionLabel && m(windowOptionLabel)}</SelectValue>
-            </SelectTrigger>
-            <SelectPopup align="end" alignItemWithTrigger={false}>
-              {WINDOW_OPTIONS.map((option) => (
-                <SelectItem
-                  key={option.days}
-                  value={String(option.days)}
-                  title={shortcutTitle(option)}
-                >
-                  {m(option.label)}
-                </SelectItem>
-              ))}
-            </SelectPopup>
-          </Select>
-        )}
-        <Select
-          value={metric}
-          onValueChange={(value) => {
-            if (isUsageMetric(value)) selectMetric(value);
-          }}
-        >
-          <SelectTrigger
-            aria-label={gt`Usage metric`}
-            size="compact"
-            variant="ghost"
-            className="w-auto min-w-0"
-          >
-            <SelectValue>{metricOptionLabel && m(metricOptionLabel)}</SelectValue>
-          </SelectTrigger>
-          <SelectPopup align="end" alignItemWithTrigger={false}>
-            {METRIC_OPTIONS.map((option) => (
-              <SelectItem key={option.value} value={option.value} title={shortcutTitle(option)}>
-                {m(option.label)}
-              </SelectItem>
-            ))}
-          </SelectPopup>
-        </Select>
-        <Button
-          onClick={refreshWindow}
-          aria-label={showingLimits ? gt`Refresh limits` : gt`Refresh usage`}
-          aria-busy={isRefreshing}
-          disabled={isRefreshing || (!showingLimits && !canReadDiagnostics)}
-          size="icon-sm"
-          variant="ghost"
-        >
-          <RefreshIcon size="sm" refreshing={isRefreshing} />
-        </Button>
-      </div>
-    </div>
+
+  const controls: UsageControlsProps = {
+    metric,
+    onSelectMetric: selectMetric,
+    windowDays,
+    onSelectWindow: selectWindow,
+    environments,
+    selectedEnvironments,
+    selectedEnvironmentIds,
+    onSelectEnvironments: setSelectedEnvironmentIds,
+    hiddenProviders,
+    onHideProviders: (next) => updatePreferences({ hiddenProviders: next }),
+    refreshing: refreshingUsage,
+    isPartial,
+    duplicateSources: merged.duplicateSources,
+    contractMismatches: merged.contractMismatches,
+    onOpenModelPrices: () => setPriceDialog({}),
+  };
+  const limits = (
+    <UsageLimitsSection
+      selectedEnvironmentIds={selectedEnvironmentIds}
+      hiddenProviders={hiddenProviders}
+      now={now}
+    />
   );
+  const spending =
+    shown === null ? (
+      <UsageSkeleton />
+    ) : !canReadDiagnostics ? (
+      <div className="space-y-2 py-12 text-center text-sm text-muted-foreground">
+        {selectedEnvironments.map((environment) => (
+          <p key={environment.environmentId}>
+            {selectedEnvironments.length > 1
+              ? gt`${{ environment: environment.label }}: ${{ error: environment.error }}`
+              : environment.error}
+          </p>
+        ))}
+      </div>
+    ) : (
+      <UsageOverview
+        merged={merged}
+        shownWindow={shownWindow}
+        hour12={hour12}
+        days={days}
+        hours={hours}
+        showingKept={showingKept}
+        metric={metric === "tokens" ? "tokens" : "cost"}
+        selectedEnvironments={selectedEnvironments}
+        hiddenProviders={hiddenProviders}
+        refreshingUsage={refreshingUsage}
+        showChatGptSharing={showChatGptSharing}
+        onSelectModel={selectUsageModel}
+      />
+    );
 
   return (
-    <AppRouteModal label={gt`Usage`} actionsRef={modalActionsRef}>
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <header className="@container/usage-header flex min-h-12 shrink-0 items-center gap-1 border-b ps-5 pe-2">
-          {topbarContent}
-          <AppRouteModalClose />
-        </header>
-
-        <ScrollArea className="min-h-0 flex-1" observeContent>
-          <WorkspacePageContainer width="wide">
-            {accessPrompts.length > 0 ? (
-              <UsageAccessQuestion prompts={accessPrompts} />
-            ) : selectedEnvironments.length === 0 ? (
-              <p className="text-sm text-muted-foreground">
-                {environments.length === 0
-                  ? showingLimits
-                    ? gt`Connect an environment to see limits.`
-                    : gt`Connect an environment to see usage.`
-                  : showingLimits
-                    ? gt`Select an environment to see limits.`
-                    : gt`Select an environment to see usage.`}
-              </p>
-            ) : showingLimits ? (
-              <UsageLimitsSection
-                selectedEnvironmentIds={selectedEnvironmentIds}
-                hiddenProviders={hiddenProviders}
-                now={limitsNow}
-              />
-            ) : shown === null ? (
-              <UsageSkeleton />
-            ) : !canReadDiagnostics ? (
-              <div className="space-y-2 py-12 text-center text-sm text-muted-foreground">
-                {selectedEnvironments.map((environment) => (
-                  <p key={environment.environmentId}>
-                    {selectedEnvironments.length > 1
-                      ? gt`${{ environment: environment.label }}: ${{ error: environment.error }}`
-                      : environment.error}
-                  </p>
-                ))}
-              </div>
-            ) : (
-              <UsageOverview
-                merged={merged}
-                shownWindow={shownWindow}
-                hour12={hour12}
-                days={days}
-                hours={hours}
-                showingKept={showingKept}
-                metric={metric === "tokens" ? "tokens" : "cost"}
-                selectedEnvironments={selectedEnvironments}
-                hiddenProviders={hiddenProviders}
-                refreshingUsage={refreshingUsage}
-                showChatGptSharing={showChatGptSharing}
-                onSelectModel={selectUsageModel}
-              />
+    <AppRoutePage label={gt`Usage`}>
+      <div className="flex min-h-0 flex-1 max-md:pt-safe max-md:pb-safe">
+        <div
+          {...workspaceAreaProps("usage", 1, gt`Usage content`)}
+          className="flex min-h-0 min-w-0 flex-1 flex-col"
+        >
+          <WorkspacePageHeader
+            electron={isElectron}
+            className="border-b border-(--frame-border) max-md:pl-(--workspace-gutter-start)!"
+          >
+            <h1 className="shrink-0 text-sm font-medium text-foreground">
+              <T>Usage</T>
+            </h1>
+            {showingLimits ? null : (
+              <span className="min-w-0 truncate text-xs text-muted-foreground">{windowLabel}</span>
             )}
-          </WorkspacePageContainer>
-        </ScrollArea>
+            <div className="ms-auto flex shrink-0 items-center gap-1">
+              <Button
+                onClick={refreshPage}
+                aria-label={gt`Refresh usage and limits`}
+                aria-busy={isRefreshing}
+                disabled={isRefreshing || (!canReadDiagnostics && !connectedLimitsEnvironments)}
+                size="icon-sm"
+                variant="ghost"
+              >
+                <RefreshIcon size="sm" refreshing={isRefreshing} />
+              </Button>
+              <AppRoutePageClose />
+            </div>
+          </WorkspacePageHeader>
+          <SidebarPageSlot label={gt`Usage`} fallback={<UsageCompactControls {...controls} />}>
+            <UsageSidebar
+              {...controls}
+              merged={shown === null || showingKept ? null : merged}
+              periods={derivedPeriods(loadedPeriods, selectedEnvironmentIds, hiddenProviders)}
+            />
+          </SidebarPageSlot>
+
+          <ScrollArea className="min-h-0 flex-1" observeContent>
+            {accessPrompts.length > 0 ? (
+              <WorkspacePageContainer width="wide">
+                <UsageAccessQuestion prompts={accessPrompts} />
+              </WorkspacePageContainer>
+            ) : selectedEnvironments.length === 0 ? (
+              <WorkspacePageContainer width="wide">
+                <p className="text-sm text-muted-foreground">
+                  {environments.length === 0
+                    ? showingLimits
+                      ? gt`Connect an environment to see limits.`
+                      : gt`Connect an environment to see usage.`
+                    : showingLimits
+                      ? gt`Select an environment to see limits.`
+                      : gt`Select an environment to see usage.`}
+                </p>
+              </WorkspacePageContainer>
+            ) : showingLimits ? (
+              <WorkspacePageContainer width="wide">{limits}</WorkspacePageContainer>
+            ) : (
+              <div className="@container/usage">
+                <div className="flex flex-col @5xl/usage:flex-row">
+                  <WorkspacePageContainer width="wide" className="min-w-0 flex-1">
+                    {spending}
+                  </WorkspacePageContainer>
+                  <section
+                    aria-labelledby="usage-limits-heading"
+                    className="flex shrink-0 flex-col gap-4 border-t border-(--frame-border) px-5 pt-6 pb-12 sm:px-6 @5xl/usage:w-80 @5xl/usage:border-s @5xl/usage:border-t-0"
+                  >
+                    <h2 id="usage-limits-heading" className="text-sm font-medium text-foreground">
+                      <T context="provider usage limits">Limits</T>
+                    </h2>
+                    {limits}
+                  </section>
+                </div>
+              </div>
+            )}
+          </ScrollArea>
+        </div>
       </div>
       {showingLimits ? null : (
         <UsageModelDialogHost
@@ -640,11 +505,14 @@ export function UsagePage() {
           initialSelectedEnvironmentIds={selectedEnvironmentIds}
           initialModel={priceDialog.model}
           onOpenChange={(open) => {
-            if (!open) setPriceDialog(null);
+            if (open) return;
+            setPriceDialog(null);
+            // a new price changes every period's cost
+            setLoadedPeriods([]);
           }}
         />
       ) : null}
-    </AppRouteModal>
+    </AppRoutePage>
   );
 }
 
@@ -678,6 +546,7 @@ function UsageOverview({
   const gt = useGT();
   const locale = useLocale();
   const m = useMessages();
+  const costLabel = useCostLabel();
   const [breakdown, setBreakdown] = useState<"model" | "time">("model");
   const [pickedModelSort, setPickedModelSort] = useState<ModelSort | null>(null);
   const shownHourly = shownWindow.resolution === "hour";
@@ -737,13 +606,13 @@ function UsageOverview({
   const coverageNote = cacheCoverageNote(merged, m, locale);
 
   return (
-    <div aria-busy={loadingPartial} className="flex flex-col gap-6">
+    <div aria-busy={loadingPartial} className="@container/overview flex flex-col gap-6">
       {sourceMessages.map((message) => (
         <p key={message} className="mb-4 text-sm text-muted-foreground">
           {message}
         </p>
       ))}
-      <section className="grid gap-6 lg:grid-cols-[minmax(0,18rem)_minmax(0,1fr)]">
+      <section className="grid gap-6 @2xl/overview:grid-cols-[minmax(0,15rem)_minmax(0,1fr)]">
         <div className="flex min-w-0 flex-col gap-5">
           <div className="flex flex-col gap-1">
             <p
@@ -771,6 +640,10 @@ function UsageOverview({
                   )}`}
                 </span>
                 {metric === "cost" && !allUsageUnpriced && ` · ${gt`API estimate`}`}
+                {metric === "cost" &&
+                  !allUsageUnpriced &&
+                  merged.unpricedRecords > 0 &&
+                  ` · ${gt`${{ share: unpricedShare }} unpriced`}`}
               </span>
               {metric === "cost" && !allUsageUnpriced && merged.costQuality.unpricedShare > 0 && (
                 <Popover>
@@ -812,6 +685,10 @@ function UsageOverview({
             )}`;
             const providerLoading = loadingProviders.has(provider);
             const awaitingData = providerLoading && !providersWithData.has(provider);
+            const unpricedPart =
+              metric === "cost" && !providerCostUnknown && totals && totals.unpricedRecords > 0
+                ? ` · ${gt`${{ share: formatPercent(totals.unpricedRecords / totals.records, undefined, locale) }} unpriced`}`
+                : "";
             return (
               <div key={provider} className="flex flex-col gap-1">
                 <dl className="flex items-baseline justify-between gap-4">
@@ -878,7 +755,8 @@ function UsageOverview({
                         )}`
                     : providerCostUnknown
                       ? gt`${{ share: formatPercent(share, undefined, locale) }} of tokens · Unpriced`
-                      : gt`${{ share: formatPercent(share, undefined, locale) }} of tokens · ${{ cost: formatUsd(totals?.costUsd ?? 0, locale) }}`}
+                      : gt`${{ share: formatPercent(share, undefined, locale) }} of tokens · ${{ cost: totals ? costLabel(totals) : formatUsd(0, locale) }}`}
+                  {unpricedPart}
                 </p>
               </div>
             );
@@ -915,7 +793,7 @@ function UsageOverview({
         <h2 className="text-sm font-medium text-foreground">
           <T>Totals</T>
         </h2>
-        <dl className="grid grid-cols-2 gap-x-6 gap-y-4 py-1 md:grid-cols-5">
+        <dl className="grid grid-cols-2 gap-x-6 gap-y-4 py-1 @2xl/overview:grid-cols-5">
           <Metric
             loading={loadingPartial}
             label={gt`Processed tokens`}
@@ -929,16 +807,14 @@ function UsageOverview({
           />
           <Metric
             loading={loadingPartial}
-            label={gt({ context: "output tokens" })`Output`}
+            label={gt`Output tokens`}
             value={formatTokens(merged.outputTokens, locale)}
           />
           <Metric
             loading={loadingPartial}
             label={gt`Cache savings`}
             value={
-              allUsageUnpriced
-                ? gt`Unpriced`
-                : formatUsd(merged.costQuality.cacheSavingsUsd, locale)
+              allUsageUnpriced ? gt`Unpriced` : formatCacheSavings(merged.costQuality, m, locale)
             }
           />
         </dl>
@@ -949,7 +825,10 @@ function UsageOverview({
 
       {merged.totalTokens > 0 && (metric === "tokens" || !allUsageUnpriced) ? (
         <section
-          className={cn("grid gap-x-12 gap-y-8 lg:grid-cols-2", figureClass(loadingPartial))}
+          className={cn(
+            "grid gap-x-12 gap-y-8 @3xl/overview:grid-cols-2",
+            figureClass(loadingPartial),
+          )}
         >
           {metric === "tokens" ? (
             <UsageShareBar
@@ -1029,7 +908,7 @@ function UsageOverview({
                   column="share"
                   sort={modelSort}
                   onSort={sortBy}
-                  className="hidden py-2 pl-6 sm:table-cell"
+                  className="hidden py-2 pl-6 @xl/overview:table-cell"
                 >
                   <T context="column heading, percentage share">Share</T>
                 </SortableHeader>
@@ -1098,10 +977,10 @@ function UsageOverview({
                             <T>Unpriced</T>
                           </span>
                         ) : (
-                          formatUsd(model.costUsd, locale)
+                          costLabel(model)
                         )}
                       </td>
-                      <td className={cn("hidden py-2.5 pl-6 sm:table-cell", rowFigures)}>
+                      <td className={cn("hidden py-2.5 pl-6 @xl/overview:table-cell", rowFigures)}>
                         {share === null ? "" : formatPercent(share, undefined, locale)}
                       </td>
                       <td className={cn("py-2.5 pr-2 pl-6", rowFigures)}>
@@ -1153,6 +1032,10 @@ function UsageOverview({
                 ) : (
                   breakdownPeriods.map((period) => {
                     const periodCostUnknown = isPeriodCostUnknown(period);
+                    const { records = 0, unpricedRecords = 0 } = period;
+                    const periodCost = periodCostUnknown
+                      ? gt`Unpriced`
+                      : costLabel({ costUsd: period.costUsd, records, unpricedRecords });
                     return (
                       <tr
                         key={"hourStart" in period ? period.hourStart : period.day}
@@ -1175,7 +1058,6 @@ function UsageOverview({
                         </td>
                         {activeProviders.map((provider) => {
                           const cell = period.byProvider.get(provider);
-                          const cellCostUnknown = cell !== undefined && isCostUnknown(cell);
                           return (
                             <td
                               key={provider}
@@ -1186,9 +1068,9 @@ function UsageOverview({
                             >
                               {metric === "tokens"
                                 ? formatTokens(cell?.totalTokens ?? 0, locale)
-                                : cellCostUnknown
-                                  ? gt`Unpriced`
-                                  : formatUsd(cell?.costUsd ?? 0, locale)}
+                                : cell
+                                  ? costLabel(cell)
+                                  : formatUsd(0, locale)}
                             </td>
                           );
                         })}
@@ -1203,9 +1085,7 @@ function UsageOverview({
                         >
                           {metric === "tokens"
                             ? formatTokens(period.totalTokens, locale)
-                            : periodCostUnknown
-                              ? gt`Unpriced`
-                              : formatUsd(period.costUsd, locale)}
+                            : periodCost}
                         </td>
                         <td
                           className={cn(
@@ -1214,9 +1094,7 @@ function UsageOverview({
                           )}
                         >
                           {metric === "tokens"
-                            ? periodCostUnknown
-                              ? gt`Unpriced`
-                              : formatUsd(period.costUsd, locale)
+                            ? periodCost
                             : formatTokens(period.totalTokens, locale)}
                         </td>
                       </tr>
@@ -1269,23 +1147,6 @@ function SortableHeader({
   );
 }
 
-function ProviderMark({
-  provider,
-  className,
-}: {
-  readonly provider: UsageProviderKind;
-  readonly className: string;
-}) {
-  const presentation = PROVIDER_PRESENTATION[provider];
-  return (
-    <ProviderInstanceIcon
-      driverKind={presentation.driverKind}
-      displayName={presentation.label}
-      iconClassName={className}
-    />
-  );
-}
-
 function figureClass(loading: boolean) {
   return cn("transition-opacity", loading && "opacity-40 delay-150");
 }
@@ -1311,305 +1172,11 @@ function Metric({
   );
 }
 
-function UsageCoverageNotice({
-  environments,
-  duplicateSources,
-  contractMismatches,
-}: {
-  readonly environments: readonly EnvironmentUsageStatus[];
-  readonly duplicateSources: readonly string[];
-  readonly contractMismatches: MergedUsage["contractMismatches"];
-}) {
-  const gt = useGT();
-  const m = useMessages();
-  const failed = environments.filter((environment) => environment.error !== null);
-  const mismatchByEnvironment = new Map(
-    contractMismatches.map((mismatch) => [mismatch.environmentId, mismatch]),
-  );
-  const incompatible = environments.flatMap((environment) => {
-    const mismatch = mismatchByEnvironment.get(environment.environmentId);
-    return mismatch === undefined ? [] : [{ environment, mismatch }];
-  });
-  if (failed.length === 0 && incompatible.length === 0 && duplicateSources.length === 0) {
-    return null;
-  }
-
-  return (
-    <div className="flex flex-col gap-1 border-t border-border px-2 py-2 text-xs text-muted-foreground">
-      {failed.map((environment) => (
-        <span key={environment.label}>
-          {gt`${{ environment: environment.label }}: ${{ error: environment.error }}`}
-        </span>
-      ))}
-      {incompatible.map(({ environment, mismatch }) => (
-        <span key={environment.environmentId}>
-          {formatUsageContractMismatch(environment.label, mismatch, m)}
-        </span>
-      ))}
-      {duplicateSources.length > 0 ? (
-        <span>
-          {gt`Counted once across environments sharing a transcript directory: ${{ sources: duplicateSources.join(", ") }}`}
-        </span>
-      ) : null}
-    </div>
-  );
-}
-
-function UsageEnvironmentFilter({
-  environments,
-  selectedEnvironments,
-  selectedEnvironmentIds,
-  onSelectionChange,
-  showUsageStatus,
-  refreshing,
-  isPartial,
-  duplicateSources,
-  contractMismatches,
-  onOpenModelPrices,
-}: {
-  readonly environments: readonly EnvironmentUsageStatus[];
-  readonly selectedEnvironments: readonly EnvironmentUsageStatus[];
-  readonly selectedEnvironmentIds: ReadonlySet<EnvironmentId> | null;
-  readonly onSelectionChange: (ids: ReadonlySet<EnvironmentId> | null) => void;
-  readonly showUsageStatus: boolean;
-  readonly refreshing: boolean;
-  readonly isPartial: boolean;
-  readonly duplicateSources: readonly string[];
-  readonly contractMismatches: MergedUsage["contractMismatches"];
-  readonly onOpenModelPrices: () => void;
-}) {
-  const gt = useGT();
-  const m = useMessages();
-  const [menuOpen, setMenuOpen] = useState(false);
-  const setEnvironmentPinned = useSetEnvironmentPinned();
-  const keybindings = useAtomValue(primaryServerKeybindingsAtom);
-  const pinShortcutLabel = shortcutLabelForCommand(keybindings, "thread.pin");
-  const orderedEnvironments = useOrderWhileOpen(
-    environments,
-    (environment) => environment.environmentId,
-    menuOpen,
-  );
-  const allSelected = selectedEnvironmentIds === null;
-  const label = allSelected
-    ? gt`All environments`
-    : selectedEnvironments.length === 1
-      ? selectedEnvironments[0]!.label
-      : gt`${plural(
-          { count: selectedEnvironments.length },
-          {
-            one: part`${{ count: selectedEnvironments.length }} environments`,
-            other: part`${{ count: selectedEnvironments.length }} environments`,
-          },
-        )}`;
-  const hasIssue =
-    selectedEnvironments.some((environment) => environment.error !== null) ||
-    contractMismatches.length > 0;
-
-  return (
-    <Menu open={menuOpen} onOpenChange={setMenuOpen}>
-      <MenuTrigger render={<InlineButton />} className="group/usage-environment min-w-0 max-w-full">
-        <WorkspaceBreadcrumbText>{label}</WorkspaceBreadcrumbText>
-        <span className="flex size-3.5 shrink-0 items-center justify-center text-muted-foreground">
-          {showUsageStatus && hasIssue ? (
-            <CircleAlertIcon
-              className="size-3.5 text-warning-foreground"
-              aria-label={gt`Some environments could not report usage`}
-            />
-          ) : (
-            <ChevronDownIcon
-              className="size-3.5 opacity-60 transition-opacity group-hover/usage-environment:opacity-100 group-focus-visible/usage-environment:opacity-100 group-data-popup-open/usage-environment:opacity-100"
-              aria-hidden
-            />
-          )}
-        </span>
-      </MenuTrigger>
-      <MenuPopup
-        align="start"
-        onKeyDown={(event) =>
-          handleHighlightedPinKeyDown(
-            event,
-            keybindings,
-            orderedEnvironments,
-            (environment) => environment.environmentId,
-            (environment) => setEnvironmentPinned(environment.environmentId, !environment.pinned),
-          )
-        }
-      >
-        <MenuCheckboxItem
-          checked={allSelected}
-          closeOnClick={false}
-          onCheckedChange={(checked) => onSelectionChange(checked ? null : new Set())}
-        >
-          <T>All environments</T>
-        </MenuCheckboxItem>
-        <MenuSeparator />
-        {orderedEnvironments.map((environment, index) => {
-          const checked =
-            selectedEnvironmentIds === null ||
-            selectedEnvironmentIds.has(environment.environmentId);
-          const progress = usageEnvironmentProgress(environment, refreshing);
-          const status =
-            environment.error !== null
-              ? gt`Unavailable`
-              : environment.summary !== null &&
-                  !isCompatibleUsageContractVersion(
-                    environment.summary.contractVersion,
-                    USAGE_CONTRACT_VERSION,
-                  )
-                ? gt`Update required`
-                : !environment.isConnected
-                  ? gt`Connecting…`
-                  : progress.phase === "loading"
-                    ? gt`Scanning…`
-                    : progress.phase === "stale"
-                      ? gt`Refreshing…`
-                      : progress.phase === "partway"
-                        ? updatingProvidersLabel(progress.providers, providerLabel, m)
-                        : gt({ context: "environment usage status" })`Ready`;
-          const showPinnedBreak = isPinnedSectionBoundary(
-            orderedEnvironments,
-            index,
-            (candidate) => candidate.pinned,
-          );
-          return (
-            <Fragment key={environment.environmentId}>
-              {showPinnedBreak ? <MenuSeparator /> : null}
-              <MenuCheckboxItem
-                data-pin-item-id={environment.environmentId}
-                checked={checked}
-                closeOnClick={false}
-                onCheckedChange={(nextChecked) => {
-                  const next = new Set(selectedEnvironments.map((entry) => entry.environmentId));
-                  if (nextChecked) next.add(environment.environmentId);
-                  else next.delete(environment.environmentId);
-                  onSelectionChange(next.size === environments.length ? null : next);
-                }}
-              >
-                <span className="flex min-w-0 items-center gap-2">
-                  <span dir="auto" className="min-w-0 flex-1 truncate">
-                    {environment.label}
-                  </span>
-                  {showUsageStatus ? (
-                    <span
-                      className={cn(
-                        "shrink-0 text-xs text-muted-foreground",
-                        environment.error !== null && "text-destructive",
-                      )}
-                    >
-                      {status}
-                    </span>
-                  ) : null}
-                  <ProjectPinButton
-                    name={environment.label}
-                    pinned={environment.pinned}
-                    shortcutLabel={pinShortcutLabel}
-                    onToggle={() =>
-                      setEnvironmentPinned(environment.environmentId, !environment.pinned)
-                    }
-                  />
-                </span>
-              </MenuCheckboxItem>
-            </Fragment>
-          );
-        })}
-        {environments.length === 0 ? (
-          <p className="px-2 py-2 text-xs text-muted-foreground">
-            <T>No environments connected.</T>
-          </p>
-        ) : null}
-        {showUsageStatus && isPartial ? (
-          <p className="px-2 py-2 text-xs text-muted-foreground">
-            <T>Totals are partial while selected environments scan.</T>
-          </p>
-        ) : null}
-        {showUsageStatus ? (
-          <UsageCoverageNotice
-            environments={selectedEnvironments}
-            duplicateSources={duplicateSources}
-            contractMismatches={contractMismatches}
-          />
-        ) : null}
-        <MenuSeparator />
-        <MenuItem onClick={onOpenModelPrices}>
-          <SlidersHorizontalIcon aria-hidden />
-          <T>Model prices</T>
-        </MenuItem>
-      </MenuPopup>
-    </Menu>
-  );
-}
-
-function UsageProviderFilter({
-  hiddenProviders,
-  onChange,
-}: {
-  readonly hiddenProviders: ReadonlySet<UsageProviderKind>;
-  readonly onChange: (hiddenProviders: readonly UsageProviderKind[]) => void;
-}) {
-  const gt = useGT();
-  const visible = PROVIDER_ORDER.filter((provider) => !hiddenProviders.has(provider));
-  const label =
-    visible.length === PROVIDER_ORDER.length
-      ? gt`All providers`
-      : visible.length === 0
-        ? gt`No providers`
-        : visible.length === 1
-          ? PROVIDER_PRESENTATION[visible[0]!].label
-          : gt`${plural(
-              { count: visible.length },
-              {
-                one: part`${{ count: visible.length }} providers`,
-                other: part`${{ count: visible.length }} providers`,
-              },
-            )}`;
-
-  return (
-    <Menu>
-      <MenuTrigger render={<InlineButton />} className="group/usage-provider min-w-0 max-w-full">
-        <span className="min-w-0 truncate">{label}</span>
-        <ChevronDownIcon
-          className="size-3.5 shrink-0 text-muted-foreground opacity-60 transition-opacity group-hover/usage-provider:opacity-100 group-focus-visible/usage-provider:opacity-100 group-data-popup-open/usage-provider:opacity-100"
-          aria-hidden
-        />
-      </MenuTrigger>
-      <MenuPopup align="start">
-        <MenuCheckboxItem
-          checked={hiddenProviders.size === 0}
-          closeOnClick={false}
-          onCheckedChange={(checked) => onChange(checked ? [] : PROVIDER_ORDER)}
-        >
-          <T>All providers</T>
-        </MenuCheckboxItem>
-        <MenuSeparator />
-        {PROVIDER_ORDER.map((provider) => (
-          <MenuCheckboxItem
-            key={provider}
-            checked={!hiddenProviders.has(provider)}
-            closeOnClick={false}
-            onCheckedChange={(checked) =>
-              onChange(
-                PROVIDER_ORDER.filter((entry) =>
-                  entry === provider ? !checked : hiddenProviders.has(entry),
-                ),
-              )
-            }
-          >
-            <span className="flex min-w-0 items-center gap-2">
-              <ProviderMark provider={provider} className="size-3.5" />
-              <span className="truncate">{PROVIDER_PRESENTATION[provider].label}</span>
-            </span>
-          </MenuCheckboxItem>
-        ))}
-      </MenuPopup>
-    </Menu>
-  );
-}
-
 function UsageSkeleton() {
   const gt = useGT();
   return (
-    <>
-      <section className="grid gap-6 lg:grid-cols-[minmax(0,18rem)_minmax(0,1fr)]">
+    <div className="@container/overview flex flex-col gap-6">
+      <section className="grid gap-6 @2xl/overview:grid-cols-[minmax(0,15rem)_minmax(0,1fr)]">
         <div className="flex flex-col gap-5">
           <div className="flex flex-col gap-1">
             <Skeleton className="h-10 w-36" />
@@ -1648,13 +1215,13 @@ function UsageSkeleton() {
             gt`Processed tokens`,
             gt`Cached input`,
             gt`Uncached input`,
-            gt({ context: "output tokens" })`Output`,
+            gt`Output tokens`,
             gt`Cache savings`,
           ]}
         />
       </section>
 
-      <section className="grid gap-x-12 gap-y-8 lg:grid-cols-2">
+      <section className="grid gap-x-12 gap-y-8 @3xl/overview:grid-cols-2">
         <div className="flex flex-col gap-2.5">
           <Skeleton className="h-5 w-28" />
           <Skeleton className="h-2" />
@@ -1671,13 +1238,13 @@ function UsageSkeleton() {
         </div>
         <Skeleton className="h-44" />
       </section>
-    </>
+    </div>
   );
 }
 
 function MetricSkeletons({ labels }: { readonly labels: readonly string[] }) {
   return (
-    <div className="grid grid-cols-2 gap-x-6 gap-y-4 py-1 md:grid-cols-5">
+    <div className="grid grid-cols-2 gap-x-6 gap-y-4 py-1 @2xl/overview:grid-cols-5">
       {labels.map((label) => (
         <div key={label} className="flex flex-col gap-0.5">
           <span className="text-xs text-muted-foreground">{label}</span>

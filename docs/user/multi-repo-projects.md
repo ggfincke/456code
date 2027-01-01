@@ -26,7 +26,7 @@ The project folder itself does not need to be a Git repository.
 ## Review, commit, and open pull requests
 
 - **Turn diffs**: Each turn groups changed files by repository. In the Diff pane (web/desktop), **Uncommitted**, **Changes**, and **Commits** read one repository at a time via the repository picker. See [Review turn changes](./source-control.md#review-turn-changes).
-- To commit, push, or open a PR on web and desktop, [turn on Git actions](./source-control.md#show-git-actions) and expand a repository. If the list is hidden, turn on **Repositories** too. On mobile, open **Git controls**. Use **Other repositories…** to include untouched repos. PRs link under their own repository.
+- To commit, push, or open a PR on web and desktop, expand a repository in [Details](./thread-sidebar.md#inspect-agent-work). If the list is hidden, turn on **Git actions** and **Repositories** in **Settings → Appearance → Thread details**. On mobile, open **Git controls**. Use **Other repositories…** to include untouched repos. PRs link under their own repository.
 
 ## Worktree threads
 

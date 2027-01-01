@@ -18,6 +18,7 @@ import * as SourceControlRateLimit from "@456code/source-control-core/server/Sou
 import * as GitHubPullRequestApi from "./GitHubPullRequestApi.ts";
 import * as GitHubRequestPolicy from "./GitHubRequestPolicy.ts";
 import {
+  gitHubActionsJobId,
   PullRequestProviderError,
   type PullRequestProviderFailure,
   type ProviderChangeRequestActivity,
@@ -25,7 +26,12 @@ import {
   type PullRequestProviderApi,
   type ProviderRepositoryRef,
 } from "@456code/source-control-core/server/PullRequestProvider";
-import { reviewBody, toMergeability, workflowRunIdOf } from "./gitHubPullRequestJson.ts";
+import {
+  reviewBody,
+  listMergeStateFields,
+  toMergeability,
+  workflowRunIdOf,
+} from "./gitHubPullRequestJson.ts";
 import * as Arr from "effect/Array";
 import type {
   GitHubPullRequestCore,
@@ -120,6 +126,7 @@ export function gitHubViewerPermissions(access: GitHubViewerAccess): PullRequest
     verdicts: access.didAuthor ? (["comment"] as const) : CAPABILITIES.review.verdicts,
     ...(access.approvalAdvisory && !access.didAuthor ? { approvalAdvisory: true } : {}),
     requestReviewers: access.canWrite,
+    rerunChecks: access.canWrite,
     ...(access.canUpdateBranch === true
       ? { updateMethods: access.mergeOnlyUpdate ? ["merge"] : CAPABILITIES.updateMethods }
       : {}),
@@ -217,7 +224,11 @@ function withUnfinishedWorkflowRuns(
     if (id !== null) runningRunIds.add(Number(id));
   }
   return [
-    ...checks,
+    ...checks.map((check) =>
+      check.status === "failure" || check.status === "cancelled"
+        ? { ...check, rerunnable: gitHubActionsJobId(check.url) !== null }
+        : check,
+    ),
     ...runs
       .filter((run) => !runningRunIds.has(run.id))
       .map((run): PullRequestCheck => ({
@@ -302,6 +313,46 @@ export const make = Effect.gen(function* () {
         pr.updatedAt === item.updatedAt
         ? { ...item, mergeability: toMergeability(pr.mergeable) }
         : item;
+    });
+  });
+
+  // The merge state only decides a row that nothing else holds back. Those are few, so they are
+  // read on their own, and one that is not answered in time stays "unknown".
+  const resolveMergeStates = Effect.fn("GitHubPullRequestProvider.resolveMergeStates")(function* <
+    Item extends GitHubPullRequestListItem,
+  >(input: { readonly cwd: string; readonly host: string }, items: ReadonlyArray<Item>) {
+    const decides = (item: Item) =>
+      item.nodeId !== undefined &&
+      item.state === "open" &&
+      !item.isDraft &&
+      item.viewerCanMerge === true &&
+      item.autoMergeEnabled !== undefined &&
+      item.mergeQueue === undefined &&
+      item.mergeability !== "conflicting" &&
+      item.checksState !== "failing" &&
+      item.checksState !== "pending" &&
+      item.reviewDecision !== "changes-requested";
+    const ids = items.flatMap((item) => (decides(item) && item.nodeId ? [item.nodeId] : []));
+    if (ids.length === 0) return items;
+    const batches = yield* Effect.forEach(
+      Arr.chunksOf([...new Set(ids)], 25),
+      (batch) =>
+        cli.listMergeStates({ cwd: input.cwd, host: input.host, ids: batch }).pipe(
+          Effect.timeout("3 seconds"),
+          Effect.orElseSucceed(() => []),
+        ),
+      { concurrency: 4 },
+    );
+    const byId = new Map(batches.flat().map((pr) => [pr.id, pr]));
+    return items.map((item) => {
+      if (!decides(item)) return item;
+      const pr = item.nodeId && byId.get(item.nodeId);
+      return {
+        ...item,
+        ...listMergeStateFields(
+          pr && pr.updatedAt === item.updatedAt ? pr.mergeStateStatus : "UNKNOWN",
+        ),
+      };
     });
   });
 
@@ -516,7 +567,9 @@ export const make = Effect.gen(function* () {
           Effect.flatMap((page) =>
             (input.brief === true
               ? Effect.succeed(page.items)
-              : resolveMergeability(input, page.items)
+              : resolveMergeability(input, page.items).pipe(
+                  Effect.flatMap((items) => resolveMergeStates(input, items)),
+                )
             ).pipe(
               Effect.map((items) => ({
                 ...page,
@@ -552,7 +605,9 @@ export const make = Effect.gen(function* () {
                 unresolvedBySearch(input, batch),
                 input.brief === true
                   ? Effect.succeed(batch.items)
-                  : resolveMergeability(input, batch.items),
+                  : resolveMergeability(input, batch.items).pipe(
+                      Effect.flatMap((items) => resolveMergeStates(input, items)),
+                    ),
               ],
               { concurrency: 2 },
             ).pipe(
@@ -606,10 +661,13 @@ export const make = Effect.gen(function* () {
 
     getChangeRequestChecks: (input) =>
       cli.revalidateChecks(input, readChecks(input)).pipe(
-        Effect.map(({ state, checks, workflowApprovalsRequired }) => ({
-          state,
-          checks,
-          ...(workflowApprovalsRequired === undefined ? {} : { workflowApprovalsRequired }),
+        Effect.map((read) => ({
+          state: read.state,
+          checks: read.checks,
+          ...("headSha" in read && read.headSha ? { headSha: read.headSha } : {}),
+          ...(read.workflowApprovalsRequired === undefined
+            ? {}
+            : { workflowApprovalsRequired: read.workflowApprovalsRequired }),
         })),
         Effect.mapError(fail("getChangeRequestChecks")),
       ),

@@ -157,6 +157,7 @@ export function SettingsScopeNotice({
                   ...choice.search,
                 }),
                 hash: targetId,
+                replace: true,
               });
             else selectScope(choice.search);
           }}

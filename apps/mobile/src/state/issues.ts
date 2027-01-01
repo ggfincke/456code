@@ -31,8 +31,8 @@ export function useIssueList(targets: ReadonlyArray<IssueListTarget>) {
 }
 
 /** After a write the list cannot see, such as a new issue filed from a sheet. */
-export function refreshIssueLists(environmentId: EnvironmentId) {
-  mergedIssueLists.refreshEnvironment(appAtomRegistry, environmentId);
+export function refreshIssueLists(environmentId: EnvironmentId, issueUrl: string | undefined) {
+  mergedIssueLists.refreshEnvironment(appAtomRegistry, environmentId, issueUrl);
 }
 
 const mergedIssueCandidates = createMergedIssueCandidatesAtoms(issueEnvironment.candidates);
