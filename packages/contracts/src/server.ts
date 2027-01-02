@@ -406,6 +406,11 @@ export const ServerProvider = Schema.Struct({
   compatibilityAdvisory: Schema.optionalKey(ServerProviderCompatibilityAdvisory),
   updateState: Schema.optionalKey(ServerProviderUpdateState),
   /**
+   * Set while sessions started before a settings save are still open: how many threads are running
+   * a turn on them. Zero when only background work keeps one open.
+   */
+  finishingThreads: Schema.optionalKey(NonNegativeInt),
+  /**
    * Stands for the machine slash commands and skills, which are then left out. Sent to clients
    * that ask for catalog digests; they load both lists with their next cwd snapshot.
    */

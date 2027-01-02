@@ -3,7 +3,7 @@ import type {
   ServerProviderCompatibilityAdvisory,
   ServerProviderVersionAdvisory,
 } from "@456code/contracts/server";
-import { type M, mSource, msg } from "gt-i18n";
+import { type M, mSource, msg, part, plural } from "gt-i18n";
 
 import { getProviderVersionLabel } from "./providerStatus.ts";
 
@@ -107,6 +107,26 @@ export function getProviderRestartNotice(
     provider.installedVersion !== provider.version
     ? provider.updateState.message
     : null;
+}
+
+/** Said while threads still run on the launch settings a save replaced. */
+export function providerFinishingNotice(
+  { finishingThreads: count }: Pick<ServerProvider, "finishingThreads">,
+  name: string,
+  resolve: M = mSource,
+): string | null {
+  if (count === undefined) return null;
+  return count === 0
+    ? resolve(msg`Saved. ${{ provider: name }} restarts when its background work finishes.`)
+    : resolve(
+        msg`Saved. ${{ provider: name }} restarts when its ${plural(
+          { count },
+          {
+            "=1": "running thread finishes",
+            other: part`${{ count }} running threads finish`,
+          },
+        )}.`,
+      );
 }
 
 export function isProviderUpdateActive(provider: Pick<ServerProvider, "updateState">): boolean {

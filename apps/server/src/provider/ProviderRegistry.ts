@@ -173,6 +173,8 @@ export class ProviderRegistry extends Context.Service<
       readonly targetVersion?: string | undefined;
     }) => Effect.Effect<ReadonlyArray<ServerProvider>>;
 
+    /** Stops the threads still running on launch settings a save replaced. */
+    readonly stopFinishingThreads: (instanceId: ProviderInstanceId) => Effect.Effect<void>;
     readonly streamChanges: Stream.Stream<ReadonlyArray<ServerProvider>>;
   }
 >()("t3/provider/ProviderRegistry") {}
@@ -747,6 +749,13 @@ export const layer = Layer.effect(
       };
     };
 
+    const finishingRef = MutableRef.make<ReadonlyMap<ProviderInstanceId, number>>(new Map());
+    const applyFinishingThreads = (provider: ServerProvider): ServerProvider => {
+      const finishingThreads = MutableRef.get(finishingRef).get(provider.instanceId);
+      const { finishingThreads: _finishingThreads, ...settled } = provider;
+      return finishingThreads === undefined ? settled : { ...settled, finishingThreads };
+    };
+
     // Latest-version status cannot resolve a failed recommended-version install.
     const clearResolvedUpdateState = (provider: ServerProvider) => {
       if (provider.versionAdvisory?.status !== "current") return;
@@ -809,7 +818,7 @@ export const layer = Layer.effect(
           const updatedKeys = new Set<ProviderInstanceId>();
 
           for (const rawProvider of nextProviders) {
-            const provider = applyProviderUpdateState(rawProvider);
+            const provider = applyFinishingThreads(applyProviderUpdateState(rawProvider));
             const key = snapshotInstanceKey(provider);
             updatedKeys.add(key);
             mergedProviders.set(
@@ -1697,6 +1706,16 @@ export const layer = Layer.effect(
     });
 
     // 456code ships only the bundled manifest, so new models can only come from the local CLIs.
+    yield* instanceRegistryMutator.finishing.pipe(
+      // Idle sessions close moments after a save, and those are not worth reporting.
+      Stream.debounce(Duration.millis(500)),
+      Stream.runForEach((finishing) => {
+        MutableRef.set(finishingRef, finishing);
+        return updateProviders((providers) => providers.map(applyFinishingThreads));
+      }),
+      Effect.forkScoped,
+    );
+
     const refreshModelCatalog = Effect.fn("ProviderRegistry.refreshModelCatalog")(function* () {
       const now = yield* Clock.currentTimeMillis;
       const lastProbeAtMs = yield* Ref.get(lastFullProbeAtMs);
@@ -1859,6 +1878,7 @@ export const layer = Layer.effect(
         ),
       getProviderMaintenanceCapabilitiesForInstance,
       setProviderMaintenanceActionState,
+      stopFinishingThreads: instanceRegistryMutator.stopFinishing,
       get streamChanges() {
         return Stream.fromPubSub(changesPubSub);
       },
@@ -1896,6 +1916,7 @@ export const layerEmpty: Layer.Layer<ProviderRegistry> = Layer.succeed(
     setProviderMaintenanceActionState: Effect.fn(
       "ProviderRegistry.setProviderMaintenanceActionState",
     )(() => Effect.succeed([])),
+    stopFinishingThreads: Effect.fn("ProviderRegistry.stopFinishingThreads")(() => Effect.void),
     streamChanges: Stream.empty,
   }),
 );

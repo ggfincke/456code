@@ -1161,6 +1161,11 @@ export class ProviderAdapter extends Context.Service<
      * adapter opened finish their running turn, then are released so the next turn uses the new one.
      */
     readonly superseded?: Effect.Effect<void>;
+    /** Takes how many threads are running a turn on one session each time that changes. */
+    readonly reportRunningThreads?: (
+      providerSessionId: ProviderSessionId,
+      count: number,
+    ) => Effect.Effect<void>;
     /** The running process loads helpers from the installation that an update replaces. */
     readonly requiresInstallationWhileRunning?: boolean;
     /** Start importing code in the background without constructing a session or running the CLI. */
