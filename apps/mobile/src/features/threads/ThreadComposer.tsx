@@ -204,6 +204,8 @@ const NO_MACHINES: ReadonlyArray<ComposerEnvironmentCandidate> = [];
 const WORK_COMMANDS: ReadonlyArray<HardwareKeyboardCommand> = ["composer.fanOut", "composer.depth"];
 const NO_COMMANDS: ReadonlyArray<HardwareKeyboardCommand> = [];
 const TOOLBAR_BUTTON_WIDTH = 44;
+// Resume can take Stop's place, so a repeat Stop tap this soon after the last one can't resume.
+const STOP_TAP_GUARD_MS = 500;
 /** Below this the model control keeps the model's name whole & leaves effort to its own chip. */
 const NAME_ONLY_MODEL_WIDTH = 170;
 
@@ -438,13 +440,15 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     draftMessage.trim().length > 0 ||
     draftAttachments.length > 0 ||
     queuedEditAttachments.length > 0;
-  const showStopAction = props.canStopThread;
+  const showStopAction = props.canStopThread && !hasContent && queuedEdit === null;
+  const lastStopTapRef = useRef(-Infinity);
   const onResumeQueue = props.onResumeQueue;
   const [resumingQueue, setResumingQueue] = useState(false);
   const showResumeAction =
     !hasContent && !showStopAction && queuedEdit === null && onResumeQueue !== null;
   const handleResumeQueue = async () => {
     if (resumingQueue || onResumeQueue === null) return;
+    if (performance.now() - lastStopTapRef.current < STOP_TAP_GUARD_MS) return;
     setResumingQueue(true);
     await onResumeQueue();
     setResumingQueue(false);
@@ -1132,12 +1136,10 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
   const compactThumbnails = showAttachmentStrip
     ? 0
     : Math.min(stripAttachments.length, compactAttachmentLimit + 1);
-  const sendWidth = TOOLBAR_BUTTON_WIDTH + (showStopAction ? TOOLBAR_BUTTON_WIDTH : 0);
   const modelRoom =
     compactRowWidth -
     (usesLargeControls ? 60 : 0) -
-    TOOLBAR_BUTTON_WIDTH -
-    sendWidth -
+    2 * TOOLBAR_BUTTON_WIDTH -
     compactThumbnails * 34 -
     (compactControl === null ? 0 : 90) -
     (depth === null ? 0 : 2 * TOOLBAR_BUTTON_WIDTH) -
@@ -1145,8 +1147,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
   // What the row keeps for everything else, so the buttons say less before the draft gets cramped.
   const workControlsRoom =
     compactRowWidth -
-    TOOLBAR_BUTTON_WIDTH -
-    sendWidth -
+    2 * TOOLBAR_BUTTON_WIDTH -
     compactThumbnails * 34 -
     (compactControl === null ? 0 : 90) -
     (compactEditor.isExpanded ? 110 : TOOLBAR_BUTTON_WIDTH + compactRowWidth * 0.4);
@@ -1590,11 +1591,12 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                     variant="danger"
                     appearance="stop"
                     disabled={!props.canOperateThread}
-                    onPress={props.onStopThread}
+                    onPress={() => {
+                      lastStopTapRef.current = performance.now();
+                      props.onStopThread();
+                    }}
                   />
-                ) : null}
-                {/* Send keeps the trailing edge, so Stop going away never puts it under a tap. */}
-                {showResumeAction ? (
+                ) : showResumeAction ? (
                   <ComposerActionButton
                     size={usesLargeControls ? "large" : "regular"}
                     accessibilityLabel={gt`Resume thread`}
