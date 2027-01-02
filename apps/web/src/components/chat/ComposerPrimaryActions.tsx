@@ -147,6 +147,23 @@ function useStopPhase(input: {
   return [stopPhase, requestStop] as const;
 }
 
+/** Floats over the text above the Stop or Send button, so the controls stay where they are. */
+function EscapeStopHint() {
+  const escapeArmed = use(EscapeStopArmedContext);
+  return (
+    <span
+      role="status"
+      className="pointer-events-none absolute end-0 bottom-full z-10 mb-1.5 whitespace-nowrap"
+    >
+      {escapeArmed ? (
+        <span className="block rounded-md border border-border bg-popover px-2 py-1 text-xs text-popover-foreground shadow-sm animate-step-in motion-reduce:animate-pop-in">
+          <T>Press Esc again to stop</T>
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
 function StopGenerationButton({
   stopPhase,
   canOperateThread,
@@ -165,7 +182,6 @@ function StopGenerationButton({
 }) {
   const gt = useGT();
   const isStopDisabled = stopPhase === "pending";
-  const escapeArmed = use(EscapeStopArmedContext) && stopPhase !== "pending";
   return (
     <span className={cn("relative flex shrink-0", arrived && SWAPPED_IN_CLASS)}>
       <SharedTooltipTrigger
@@ -195,17 +211,7 @@ function StopGenerationButton({
           <rect x="2" y="2" width="8" height="8" rx="1.5" />
         </svg>
       </SharedTooltipTrigger>
-      {/* Floats over the text, so the controls stay where they are. */}
-      <span
-        role="status"
-        className="pointer-events-none absolute end-0 bottom-full z-10 mb-1.5 whitespace-nowrap"
-      >
-        {escapeArmed ? (
-          <span className="block rounded-md border border-border bg-popover px-2 py-1 text-xs text-popover-foreground shadow-sm animate-step-in motion-reduce:animate-pop-in">
-            <T>Press Esc again to stop</T>
-          </span>
-        ) : null}
-      </span>
+      {stopPhase === "pending" ? null : <EscapeStopHint />}
     </span>
   );
 }
@@ -660,7 +666,7 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
   );
 
   const submit = (
-    <>
+    <span className="relative flex shrink-0">
       <Tooltip key="submit">
         <TooltipTrigger
           render={<span className={cn("inline-flex", sendReturned && SWAPPED_IN_CLASS)} />}
@@ -697,7 +703,8 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
           </MenuPopup>
         </Menu>
       ) : null}
-    </>
+      {canInterrupt && !stopUnsettled ? <EscapeStopHint /> : null}
+    </span>
   );
   if (compactTokens === null || hideCompactToggle) {
     return withStopButton(submit);
