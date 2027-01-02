@@ -24,6 +24,7 @@ import {
 import { useProjectFilePickerQuery } from "./projectFilesQueryState";
 
 interface ProjectFilePickerProps {
+  readonly canGoBack?: boolean;
   readonly setOpen: (open: boolean) => void;
 }
 
@@ -69,12 +70,12 @@ function getEmptyStateMessage(
     : resolve(msg("No files found."));
 }
 
-function EmptyProjectFilePicker() {
+function EmptyProjectFilePicker({ canGoBack }: { readonly canGoBack: boolean }) {
   const gt = useGT();
   return (
     <CommandPaletteContent
       aria-label={gt`File picker`}
-      escapeLabel={gt({ context: "button, leaves the file picker" })`Back`}
+      escapeLabel={canGoBack ? gt({ context: "button, leaves the file picker" })`Back` : undefined}
       footerActionLabel={gt`Open file`}
       inputProps={{ disabled: true, placeholder: gt`Search files…` }}
       mode="none"
@@ -150,7 +151,9 @@ function OpenProjectFilePicker(props: ProjectFilePickerProps & { target: ActiveP
     <CommandPaletteContent
       aria-label={gt`File picker`}
       autoHighlight="always"
-      escapeLabel={gt({ context: "button, leaves the file picker" })`Back`}
+      escapeLabel={
+        props.canGoBack ? gt({ context: "button, leaves the file picker" })`Back` : undefined
+      }
       footerActionLabel={isSearchingKeptRows ? undefined : gt`Open file`}
       footerTrailing={
         isSearchingKeptRows ? (
@@ -194,10 +197,11 @@ function OpenProjectFilePicker(props: ProjectFilePickerProps & { target: ActiveP
 
 export function ProjectFilePicker(props: ProjectFilePickerProps) {
   const target = useActiveProjectTarget();
+  const canGoBack = props.canGoBack === true;
 
   if (!target) {
-    return <EmptyProjectFilePicker />;
+    return <EmptyProjectFilePicker canGoBack={canGoBack} />;
   }
 
-  return <OpenProjectFilePicker setOpen={props.setOpen} target={target} />;
+  return <OpenProjectFilePicker canGoBack={canGoBack} setOpen={props.setOpen} target={target} />;
 }

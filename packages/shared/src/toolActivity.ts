@@ -493,6 +493,12 @@ export function formatReadToolLabel(path: string, extraCount = 0): string {
   return `Read ${trimmed}${suffix}`;
 }
 
+export const GENERIC_COMMAND_TITLES: ReadonlySet<string> = new Set([
+  "Ran command",
+  "Run command",
+  "Command",
+]);
+
 export interface ToolActivityPresentationInput {
   readonly itemType?: ToolLifecycleItemType | null | undefined;
   readonly title?: string | null | undefined;

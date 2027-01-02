@@ -14,22 +14,19 @@ import { Pressable, ScrollView, View } from "react-native";
 
 import { ProviderIcon } from "../components/ProviderIcon";
 import { AppText as Text } from "../components/ui/AppText";
-import { ListToggleRow } from "../components/ui/ListToggleRow";
 import { SheetHeader } from "../components/ui/SheetHeader";
 import { SheetScrollView } from "../components/ui/SheetScrollView";
 import { useBarOverlap } from "../components/ui/useBarInset";
-import { SettingsSection } from "../features/settings/components/SettingsSection";
 import { cn } from "../lib/cn";
 import { scopedThreadKey } from "../lib/scopedEntities";
 import { useEnvironmentServerConfig } from "../state/entities";
 import { activeComposerDraftKey, useQueuedRunEdit } from "../state/queued-run-edit";
 import { updateComposerDraftSettings, useComposerDraft } from "../state/use-composer-drafts";
 import { ComposerWorkPrompt } from "./ComposerWorkPrompt";
-import { canArmFanOut, draftFanOutNote } from "./fanOut";
-import { setDraftFanOut } from "./fanOutDraft";
+import { canArmFanOut } from "./fanOut";
 import { FanOutLineupFields } from "./FanOutLineupFields";
 import { fanOutModelView } from "./fanOutModels";
-import { canSetDepth, draftFanOutLineup } from "./fanOutSend";
+import { draftFanOutLineup } from "./fanOutSend";
 import { useFanOutModels } from "./fanOutState";
 
 export type FanOutSheetParams = {
@@ -56,9 +53,6 @@ export function FanOutSheet({ route }: StaticScreenProps<FanOutSheetParams>) {
   const [showsRecent, setShowsRecent] = useState(false);
   const lineup = config && draftFanOutLineup({ config, edited, last });
   const title = gt`Fan-out lineup`;
-  // Older servers open this from the chip, which only an armed draft has, so there is no way back on.
-  const switches = canSetDepth(config);
-  const armed = draftFanOutNote(text) !== null;
   const blockedReason =
     route.params.blockedReason ?? (canArmFanOut(text) ? null : gt`This command can't fan out`);
 
@@ -87,16 +81,10 @@ export function FanOutSheet({ route }: StaticScreenProps<FanOutSheetParams>) {
         {lineup ? (
           <View className="gap-5">
             <ComposerWorkPrompt text={text} />
-            {switches ? (
-              <SettingsSection>
-                <ListToggleRow
-                  label={gt`Use Fan-out for this draft`}
-                  {...(blockedReason === null ? {} : { description: blockedReason })}
-                  value={armed}
-                  disabled={!armed && blockedReason !== null}
-                  onValueChange={(on) => setDraftFanOut(draftKey, on)}
-                />
-              </SettingsSection>
+            {blockedReason !== null ? (
+              <Text textRole="footnote" className="text-foreground-muted">
+                {blockedReason}
+              </Text>
             ) : null}
             <FanOutLineupFields
               environmentId={environmentId}

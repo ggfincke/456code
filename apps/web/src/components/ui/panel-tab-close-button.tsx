@@ -1,49 +1,38 @@
 import { X } from "lucide-react";
-import type { ReactNode } from "react";
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
 import { cn } from "~/lib/utils";
 
 interface PanelTabCloseButtonProps {
-  /** Touch has no hover to show the X, so only the active tab's icon closes it there. */
+  /** Shown when active or on hover; inactive tabs overlay it on the right so they keep their width. */
   active: boolean;
-  children: ReactNode;
   label: string;
   onClick: () => void;
   tooltip?: string;
 }
 
-export function PanelTabCloseButton({
-  active,
-  children,
-  label,
-  onClick,
-  tooltip,
-}: PanelTabCloseButtonProps) {
+export function PanelTabCloseButton({ active, label, onClick, tooltip }: PanelTabCloseButtonProps) {
   const button = (
     <button
       type="button"
+      tabIndex={-1}
       className={cn(
-        "cursor-pointer group/close relative flex size-4 shrink-0 items-center justify-center rounded-sm hover:bg-muted",
-        !active && "pointer-coarse:pointer-events-none",
+        "flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground hover:bg-accent hover:text-foreground",
+        active
+          ? "relative"
+          : "pointer-events-none absolute right-0.5 bg-background opacity-0 group-hover/tab:pointer-events-auto group-hover/tab:opacity-100 pointer-coarse:hidden",
       )}
       aria-label={label}
       onPointerDown={(event) => event.stopPropagation()}
-      onClick={onClick}
+      onMouseDown={(event) => {
+        event.stopPropagation();
+        event.preventDefault();
+      }}
+      onClick={(event) => {
+        event.stopPropagation();
+        onClick();
+      }}
     >
-      <span
-        className={cn(
-          "relative flex size-3 items-center justify-center group-hover/tab:hidden group-focus-visible/close:hidden",
-          active && "pointer-coarse:hidden",
-        )}
-      >
-        {children}
-      </span>
-      <X
-        className={cn(
-          "hidden size-3 group-hover/tab:block group-focus-visible/close:block",
-          active && "pointer-coarse:block",
-        )}
-      />
+      <X aria-hidden className="size-3.5" />
     </button>
   );
 

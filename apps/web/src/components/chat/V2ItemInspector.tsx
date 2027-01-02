@@ -580,14 +580,16 @@ export const V2ItemInspector = memo(function V2ItemInspector(props: V2ItemInspec
         <StructuredValue value={providerErrorPresentation(item, m, locale).detail} />
       ) : null}
       {item.type === "todo_list" ? (
-        <StructuredValue
-          value={item.steps
-            .map(
-              (step) =>
-                `${step.status === "completed" ? "✓" : step.status === "running" ? "◉" : "○"} ${step.text}`,
-            )
-            .join("\n")}
-        />
+        <ul className="space-y-1 text-sm leading-relaxed text-foreground/85">
+          {item.steps.map((step) => (
+            <li key={step.id} className="flex items-baseline gap-2">
+              <span aria-hidden className="shrink-0 text-muted-foreground">
+                {step.status === "completed" ? "✓" : step.status === "running" ? "◉" : "○"}
+              </span>
+              <span className="min-w-0 wrap-anywhere">{step.text}</span>
+            </li>
+          ))}
+        </ul>
       ) : null}
     </div>
   );

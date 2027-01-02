@@ -74,9 +74,7 @@ export function ThreadDetailsChanges(props: {
   const visible = files?.slice(0, expanded ? EXPANDED_LIMIT : COLLAPSED_LIMIT) ?? [];
   const insertions = files?.reduce((sum, file) => sum + file.insertions, 0) ?? 0;
   const deletions = files?.reduce((sum, file) => sum + file.deletions, 0) ?? 0;
-  const reasons = [
-    ...new Set(actions.flatMap(({ disabledReason }) => (disabledReason ? [disabledReason] : []))),
-  ];
+  const hasReasons = actions.some(({ disabledReason }) => Boolean(disabledReason));
 
   return (
     <View className="gap-2">
@@ -148,9 +146,12 @@ export function ThreadDetailsChanges(props: {
         />
       ) : null}
       {actions.length > 0 ? (
-        <View className="flex-row flex-wrap gap-2">
+        <View className={hasReasons ? "gap-2" : "flex-row flex-wrap gap-2"}>
           {actions.map(({ item, disabledReason }) => (
-            <View key={item.id} className={item.id === "commit" ? "grow-[3]" : "grow"}>
+            <View
+              key={item.id}
+              className={hasReasons ? "gap-1" : item.id === "commit" ? "grow-[3]" : "grow"}
+            >
               <Button
                 label={item.id === "commit" ? gt`Commit locally` : item.label}
                 {...(disabledReason ? { accessibilityHint: disabledReason } : {})}
@@ -160,13 +161,11 @@ export function ThreadDetailsChanges(props: {
                 disabled={item.disabled}
                 onPress={() => void onPressMenuItem(item)}
               />
+              {disabledReason ? <ChangesNote>{disabledReason}</ChangesNote> : null}
             </View>
           ))}
         </View>
       ) : null}
-      {reasons.map((reason) => (
-        <ChangesNote key={reason}>{reason}</ChangesNote>
-      ))}
     </View>
   );
 }

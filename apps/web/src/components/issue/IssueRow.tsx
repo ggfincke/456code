@@ -56,7 +56,7 @@ function IssueRowImpl({
         if (!event.currentTarget.matches(":hover")) onIntent?.(null);
       }}
       className={cn(
-        "@container/issue-row flex w-full min-w-0 cursor-pointer items-center gap-2 px-3 py-2 text-left text-sidebar-foreground outline-hidden [content-visibility:auto] [contain-intrinsic-block-size:36px] focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring pointer-coarse:min-h-[44px]",
+        "@container/issue-row flex w-full min-w-0 cursor-pointer items-center gap-2 px-3 py-2 text-left text-sidebar-foreground outline-hidden [content-visibility:auto] [contain-intrinsic-block-size:auto_64px] @md/issue-row:[contain-intrinsic-block-size:auto_48px] focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring data-[workspace-auto-focus]:ring-0 pointer-coarse:min-h-[44px]",
         selected
           ? "bg-sidebar-row-selected [overflow-anchor:none] forced-colors:outline-2 forced-colors:outline-solid forced-colors:-outline-offset-2"
           : "hover:bg-sidebar-row-hover",
@@ -68,7 +68,10 @@ function IssueRowImpl({
       <span className="min-w-0 flex-1">
         <span
           dir={textDirection(entry.title)}
-          className={cn("block truncate text-sm", selected && "font-medium")}
+          className={cn(
+            "line-clamp-2 text-sm @md/issue-row:line-clamp-1",
+            selected && "font-medium",
+          )}
         >
           {entry.title}
         </span>

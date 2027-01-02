@@ -102,7 +102,7 @@ const toHome = Effect.fn("metrics.toHome")(function* (ctx: CaseContext) {
     yield* Effect.sleep("800 millis");
   }
   yield* ctx.device.waitFor("Home", (state) => state.route?.name === "Home", 5_000);
-  yield* ctx.device.press('role=button label="Chats"').pipe(Effect.ignore);
+  yield* ctx.device.press('role=button label="Threads"').pipe(Effect.ignore);
 });
 
 /** Finds an on-screen node, skipping list containers that repeat a row's label. */
@@ -299,7 +299,7 @@ export const CASES = {
       [
         ["pulls", "PRs"],
         ["usage", "Usage"],
-        ["chats", "Chats"],
+        ["chats", "Threads"],
       ] as const,
       ([step, label]) =>
         measure(
@@ -333,7 +333,7 @@ export const CASES = {
     );
     yield* ctx.device.back;
     yield* Effect.sleep("800 millis");
-    yield* ctx.device.press('role=button label="Chats"');
+    yield* ctx.device.press('role=button label="Threads"');
     return steps;
   }),
 

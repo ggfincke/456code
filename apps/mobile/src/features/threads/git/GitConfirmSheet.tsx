@@ -11,6 +11,7 @@ import { T, useGT, useMessages } from "gt-react-native";
 import { useRef, useState } from "react";
 import { View } from "react-native";
 
+import { AppActivityIndicator } from "../../../components/ui/AppActivityIndicator";
 import { AppText as Text } from "../../../components/ui/AppText";
 import { SheetHeader } from "../../../components/ui/SheetHeader";
 import { FitSheet } from "../../../components/ui/FitSheet";
@@ -128,30 +129,35 @@ export function GitConfirmSheet(props: GitConfirmSheetProps) {
       : null;
   const [reviewedRevision, setReviewedRevision] = useState(revision);
   if (reviewedRevision === null && revision !== null) setReviewedRevision(revision);
-  const disabledReason =
+  const queryError = slim.error ?? full.error;
+  const blockState: { readonly kind: "checking" | "problem"; readonly message: string } | null =
     !currentThread || !cwd || !action
-      ? gt`Return to the thread and reopen this action.`
+      ? { kind: "problem", message: gt`Return to the thread and reopen this action.` }
       : !gitActions.canWriteSourceControl
-        ? gt`This connection cannot change source control.`
-        : (slim.error ??
-          full.error ??
-          gitOperationLabel ??
-          (!status ||
-          slim.isPending ||
-          full.isPending ||
-          comparison.pending ||
-          // the ref list stays subscribed, so it is pending even once it has answered
-          (reviewRefs.isPending && reviewRefs.data === null)
-            ? gt`Checking the checkout…`
-            : !branch ||
-                !status.isRepo ||
-                !status.hasPrimaryRemote ||
-                status.behindCount > 0 ||
-                staleFiles ||
-                revision !== reviewedRevision ||
-                (createsRequest && status.pr?.state === "open")
-              ? gt`The checkout changed. Refresh Git status and review the action again.`
-              : null));
+        ? { kind: "problem", message: gt`This connection cannot change source control.` }
+        : queryError
+          ? { kind: "problem", message: queryError }
+          : gitOperationLabel
+            ? { kind: "problem", message: gitOperationLabel }
+            : !status ||
+                slim.isPending ||
+                full.isPending ||
+                comparison.pending ||
+                // the ref list stays subscribed, so it is pending even once it has answered
+                (reviewRefs.isPending && reviewRefs.data === null)
+              ? { kind: "checking", message: gt`Checking the checkout…` }
+              : !branch ||
+                  !status.isRepo ||
+                  !status.hasPrimaryRemote ||
+                  status.behindCount > 0 ||
+                  staleFiles ||
+                  revision !== reviewedRevision ||
+                  (createsRequest && status.pr?.state === "open")
+                ? {
+                    kind: "problem",
+                    message: gt`The checkout changed. Refresh Git status and review the action again.`,
+                  }
+                : null;
   const defaultCopy =
     action && branch && status?.isDefaultRef
       ? resolveDefaultBranchActionDialogCopy(
@@ -184,7 +190,7 @@ export function GitConfirmSheet(props: GitConfirmSheetProps) {
   const publish = async (featureBranch: boolean) => {
     if (
       submitted.current ||
-      disabledReason ||
+      blockState !== null ||
       !action ||
       !branch ||
       (featureBranch && !gitActions.canCreateFeatureBranch)
@@ -265,9 +271,14 @@ export function GitConfirmSheet(props: GitConfirmSheetProps) {
           ) : null}
         </View>
       ) : null}
-      {disabledReason ? (
+      {blockState?.kind === "checking" ? (
+        <View className="flex-row items-center gap-2">
+          <AppActivityIndicator size="small" colorClassName="accent-foreground-muted" />
+          <Text className="text-sm text-foreground-muted">{blockState.message}</Text>
+        </View>
+      ) : blockState ? (
         <Text accessibilityRole="alert" className="text-sm text-warning-foreground">
-          {disabledReason}
+          {blockState.message}
         </Text>
       ) : null}
       <View className="gap-3">
@@ -281,7 +292,7 @@ export function GitConfirmSheet(props: GitConfirmSheetProps) {
         <SheetActionButton
           icon="arrow.right.circle"
           label={defaultCopy?.continueLabel ?? label}
-          disabled={disabledReason !== null}
+          disabled={blockState !== null}
           onPress={() => void publish(false)}
         />
         {defaultCopy ? (
@@ -292,7 +303,7 @@ export function GitConfirmSheet(props: GitConfirmSheetProps) {
             <SheetActionButton
               icon="arrow.branch"
               label={gt`Feature branch & continue`}
-              disabled={!gitActions.canCreateFeatureBranch || disabledReason !== null}
+              disabled={!gitActions.canCreateFeatureBranch || blockState !== null}
               tone="primary"
               onPress={() => void publish(true)}
             />

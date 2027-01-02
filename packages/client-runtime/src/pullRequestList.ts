@@ -141,6 +141,7 @@ type GroupRow = Pick<
     readonly viewer?: string | undefined;
     readonly viewerReviewRequested?: boolean;
     readonly stack?: { readonly base: string } | null | undefined;
+    readonly checksHeld?: boolean | undefined;
   };
 
 export function pullRequestOwnerGroup(entry: GroupRow, viewer: string | null) {
@@ -166,6 +167,7 @@ export type PullRequestListCause =
   | "conflicts"
   | "changes-requested"
   | "checks-running"
+  | "checks-waiting"
   | "ready";
 
 /** A list rollup says only that something failed. A watch or detail read can supply the count. */
@@ -173,11 +175,21 @@ export function pullRequestListGroup(
   entry: GroupRow,
   viewer: string | null,
   failedCheckCount = 0,
-): { group: PullRequestListGroup; reason: string | Msg; cause?: PullRequestListCause } | null {
+): {
+  group: PullRequestListGroup;
+  reason: string | Msg;
+  shortReason?: string | Msg;
+  cause?: PullRequestListCause;
+} | null {
   if (entry.state !== "open") return null;
   const owner = pullRequestOwnerGroup(entry, viewer);
   if (!entry.isDraft && owner === "reviewRequested")
-    return { group: "needs-you", reason: msg("Review requested"), cause: "review-requested" };
+    return {
+      group: "needs-you",
+      reason: msg("Review requested"),
+      shortReason: msg("Review"),
+      cause: "review-requested",
+    };
   const action = owner === "authored" ? "needs-you" : "waiting";
   const queue = entry.autoMergeEnabled === false ? undefined : entry.mergeQueue;
   const problem = entry.isDraft ? "drafts" : action;
@@ -187,25 +199,43 @@ export function pullRequestListGroup(
       cause: "checks-failed",
       reason:
         failedCheckCount > 0 ? msg`${{ count: failedCheckCount }} failed` : msg("Checks failed"),
+      ...(failedCheckCount > 0 ? {} : { shortReason: msg("Failed") }),
     };
   if (entry.mergeability === "conflicting")
     return { group: problem, reason: msg("Conflicts"), cause: "conflicts" };
   if (entry.isDraft) return { group: "drafts", reason: msg("Draft") };
   if (entry.reviewDecision === "changes-requested")
-    return { group: action, reason: msg("Changes requested"), cause: "changes-requested" };
+    return {
+      group: action,
+      reason: msg("Changes requested"),
+      shortReason: msg("Changes"),
+      cause: "changes-requested",
+    };
   if (queue?.state === "unmergeable") return { group: action, reason: msg("Cannot merge") };
   if (queue) return { group: "waiting", reason: msg("Queued") };
   if (entry.checksState === "pending")
-    return { group: "waiting", reason: msg("Running"), cause: "checks-running" };
+    return entry.checksHeld
+      ? {
+          group: "waiting",
+          reason: msg("Waiting on checks"),
+          shortReason: msg("Waiting"),
+          cause: "checks-waiting",
+        }
+      : { group: "waiting", reason: msg("Running"), cause: "checks-running" };
   if (entry.viewerCanMerge === false)
-    return { group: "waiting", reason: msg("Waiting on maintainer") };
+    return {
+      group: "waiting",
+      reason: msg("Waiting on maintainer"),
+      shortReason: msg("Maintainer"),
+    };
   if (entry.mergeState === "behind" || entry.rebaseRequired)
     return { group: action, reason: msg("Behind") };
   if (entry.reviewDecision === "review-required")
-    return { group: "waiting", reason: msg("Waiting on review") };
+    return { group: "waiting", reason: msg("Waiting on review"), shortReason: msg("Review") };
   if (entry.mergeState === "blocked")
     return { group: entry.checksState === "passing" ? action : "waiting", reason: msg("Blocked") };
-  if (entry.autoMergeEnabled) return { group: "waiting", reason: msg("Auto-merge on") };
+  if (entry.autoMergeEnabled)
+    return { group: "waiting", reason: msg("Auto-merge on"), shortReason: msg("Auto-merge") };
   if (entry.stack && entry.baseBranch !== entry.stack.base)
     return { group: "waiting", reason: msg("Stacked") };
   // older servers and other forges never send these, so there is no answer to wait for
@@ -226,6 +256,7 @@ export function pullRequestListGroup(
     group: "ready",
     cause: "ready",
     reason: entry.checksState === "passing" ? msg("All passed") : msg("No checks"),
+    shortReason: msg("Ready"),
   };
 }
 
@@ -619,8 +650,14 @@ export function pullRequestViewMatches(
 
 /** Whether a list row would draw the same; rows are rebuilt on every answer. */
 export function pullRequestListRowsAreEqual(
-  previous: PullRequestListEntry & { readonly environmentId?: string },
-  next: PullRequestListEntry & { readonly environmentId?: string },
+  previous: PullRequestListEntry & {
+    readonly environmentId?: string;
+    readonly checksHeld?: boolean;
+  },
+  next: PullRequestListEntry & {
+    readonly environmentId?: string;
+    readonly checksHeld?: boolean;
+  },
 ) {
   return (
     previous === next ||
@@ -648,6 +685,7 @@ export function pullRequestListRowsAreEqual(
       previous.additions === next.additions &&
       previous.deletions === next.deletions &&
       previous.checksState === next.checksState &&
+      previous.checksHeld === next.checksHeld &&
       previous.reviewDecision === next.reviewDecision &&
       previous.viewerReviewRequested === next.viewerReviewRequested &&
       previous.author?.login === next.author?.login &&

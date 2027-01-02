@@ -14,6 +14,7 @@ Open the Diff pane in the right panel (web and desktop) and choose a source from
 In [multi-repo projects](./multi-repo-projects.md), use the repository picker beside the source picker to filter by repository.
 
 - **Find in diff**: Click into a diff and press `mod+f` to search across all loaded files (automatically unfolds matching files; `Enter` / `Shift+Enter` navigates matches).
+- **Viewed**: Check off files as you review them. Viewed state is kept until you reload.
 
 ## Workspace files
 

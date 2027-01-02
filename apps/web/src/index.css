@@ -1306,9 +1306,9 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
     --update-foreground: var(--color-blue-400);
     --sidebar: var(--card);
     --sidebar-control-surface: var(--muted);
-    --sidebar-row-hover: var(--accent);
-    --sidebar-row-active: var(--accent);
-    --sidebar-row-selected: var(--muted);
+    --sidebar-row-hover: color-mix(in srgb, var(--contrast-foreground) 8%, transparent);
+    --sidebar-row-active: color-mix(in srgb, var(--contrast-foreground) 15%, transparent);
+    --sidebar-row-selected: color-mix(in srgb, var(--contrast-foreground) 15%, transparent);
     --sidebar-stage-fade: var(--card);
     --terminal-cursor: rgb(180 203 255);
     --terminal-selection-background: rgb(180 203 255 / 25%);
@@ -1355,8 +1355,8 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
     --sidebar-muted-foreground: var(--muted-foreground);
     --sidebar-control-surface: var(--muted);
     --sidebar-row-hover: color-mix(in srgb, var(--contrast-foreground) 8%, transparent);
-    --sidebar-row-active: color-mix(in srgb, var(--contrast-foreground) 11%, transparent);
-    --sidebar-row-selected: color-mix(in srgb, var(--contrast-foreground) 7%, transparent);
+    --sidebar-row-active: color-mix(in srgb, var(--contrast-foreground) 15%, transparent);
+    --sidebar-row-selected: color-mix(in srgb, var(--contrast-foreground) 15%, transparent);
     --sidebar-border: var(--border);
     --sidebar-stage-fade: var(--card);
     /* Row metadata sits a step below read titles (75% white). */
@@ -2551,6 +2551,10 @@ code {
 /* A headerless file preview stays on the code surface, as the editable file view does. */
 .diff-render-surface.file-preview-virtualizer {
   --code-background: inherit;
+}
+
+.file-preview-virtualizer {
+  background-color: var(--code-background);
 }
 
 /* Pierre's file renderer owns its own surface tokens. Keep the root of a file

@@ -65,38 +65,63 @@ import {
 import { useSearchScrollRestoration } from "../layout/workspace/useSearchScrollRestoration";
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
 
-function PullRequestListError(props: { readonly message: string }) {
+function PullRequestListErrorSummary(props: {
+  readonly summary: string;
+  readonly details: ReadonlyArray<string>;
+  readonly refreshing: boolean;
+  readonly onRetry: () => void;
+}) {
+  const gt = useGT();
   const [expanded, setExpanded] = useState(false);
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={props.message}
-      accessibilityState={{ expanded }}
-      onPress={() => setExpanded((value) => !value)}
-      // A long press selects the text; collapsing under that selection crashes Android's
-      // smart-select animation, so it must not also count as a press.
-      onLongPress={() => undefined}
-      className="min-h-11 flex-row items-center gap-3 px-4 py-2.5 active:opacity-70"
-    >
-      <SymbolView
-        name="exclamationmark.triangle"
-        size={18}
-        tintColorClassName="accent-icon-muted"
-      />
-      <Text
-        selectable={expanded}
-        numberOfLines={expanded ? undefined : 1}
-        ellipsizeMode="tail"
-        className="min-w-0 flex-1 text-sm text-foreground-muted"
-      >
-        {props.message}
-      </Text>
-      <SymbolView
-        name={expanded ? "chevron.up" : "chevron.down"}
-        size={11}
-        tintColorClassName="accent-icon-muted"
-      />
-    </Pressable>
+    <View className="px-4 py-2">
+      <View className="min-h-11 flex-row items-center gap-2">
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={props.summary}
+          accessibilityHint={expanded ? gt`Hides error details` : gt`Shows error details`}
+          accessibilityState={{ expanded }}
+          onPress={() => setExpanded((value) => !value)}
+          // A long press selects the text; collapsing under that selection crashes Android's
+          // smart-select animation, so it must not also count as a press.
+          onLongPress={() => undefined}
+          className="min-h-11 min-w-0 flex-1 flex-row items-center gap-2.5 active:opacity-70"
+        >
+          <SymbolView
+            name="exclamationmark.triangle"
+            size={18}
+            tintColorClassName="accent-icon-muted"
+          />
+          <Text
+            numberOfLines={expanded ? undefined : 2}
+            ellipsizeMode="tail"
+            className="min-w-0 flex-1 text-sm text-foreground-muted"
+          >
+            {props.summary}
+          </Text>
+          <SymbolView
+            name={expanded ? "chevron.up" : "chevron.down"}
+            size={11}
+            tintColorClassName="accent-icon-muted"
+          />
+        </Pressable>
+        <Button
+          label={gt`Retry`}
+          tone="secondary"
+          disabled={props.refreshing}
+          onPress={props.onRetry}
+        />
+      </View>
+      {expanded && props.details.length > 0 ? (
+        <View className="gap-1 pb-1 pl-7 pt-1">
+          {props.details.map((detail) => (
+            <Text key={detail} selectable className="text-xs text-foreground-muted">
+              {detail}
+            </Text>
+          ))}
+        </View>
+      ) : null}
+    </View>
   );
 }
 
@@ -190,12 +215,43 @@ export function PullRequestsScreen(
         environment.connectionState === "connected",
     ),
   );
-  // The header names the projects that refused the search, so an empty list is not "No results".
-  const searchFailed =
-    query !== "" &&
-    connectedTargets.length > 0 &&
-    result.error === null &&
-    result.data.errors.length > 0;
+  // The header summarizes load failures with Retry, so an empty list does not repeat them.
+  const hasLoadErrors = (result.data?.errors.length ?? 0) > 0;
+  const loadErrorSources = distinctIgnoringCase(
+    (result.data?.errors ?? []).map(
+      (error) =>
+        error.projectTitle ||
+        environments.find((environment) => environment.environmentId === error.environmentId)
+          ?.environmentLabel ||
+        gt({ context: "fallback name for a server" })`Environment`,
+    ),
+  );
+  const loadErrorSummary =
+    loadErrorSources.length === 1
+      ? gt`Couldn't load pull requests from ${{ source: loadErrorSources[0]! }}`
+      : loadErrorSources.length === 2
+        ? gt`Couldn't load pull requests from ${{ first: loadErrorSources[0]! }} and ${{ second: loadErrorSources[1]! }}`
+        : loadErrorSources.length > 2
+          ? gt`Couldn't load pull requests from ${{ first: loadErrorSources[0]! }} and ${plural(
+              { count: loadErrorSources.length - 1 },
+              {
+                one: part`${{ count: loadErrorSources.length - 1 }} other`,
+                other: part`${{ count: loadErrorSources.length - 1 }} others`,
+              },
+            )}`
+          : gt`Couldn't load pull requests`;
+  const loadErrorDetails = [
+    ...new Set(
+      (result.data?.errors ?? []).map((error) => {
+        const source =
+          error.projectTitle ||
+          environments.find((environment) => environment.environmentId === error.environmentId)
+            ?.environmentLabel ||
+          gt({ context: "fallback name for a server" })`Environment`;
+        return `${source}: ${error.message}`;
+      }),
+    ),
+  ];
   const { actions, select, busyKey } = usePullRequestListActions(
     connectedTargets.map((target) => target.environmentId),
     result.updateEntry,
@@ -466,15 +522,14 @@ export function PullRequestsScreen(
               }
               filters={filters}
             />
-            {result.data?.errors.length ? (
-              <View key={JSON.stringify(targets)}>
-                {result.data.errors.map((error) => (
-                  <PullRequestListError
-                    key={`${error.environmentId} ${error.projectTitle} ${error.message}`}
-                    message={`${error.projectTitle || environments.find((environment) => environment.environmentId === error.environmentId)?.environmentLabel || gt({ context: "fallback name for a server" })`Environment`}: ${error.message}`}
-                  />
-                ))}
-              </View>
+            {hasLoadErrors ? (
+              <PullRequestListErrorSummary
+                key={JSON.stringify(targets)}
+                summary={loadErrorSummary}
+                details={loadErrorDetails}
+                refreshing={result.refreshing}
+                onRetry={() => void result.onRefresh()}
+              />
             ) : null}
           </>
         }
@@ -511,7 +566,7 @@ export function PullRequestsScreen(
             <View className="items-center py-12">
               <AppActivityIndicator colorClassName="accent-icon" />
             </View>
-          ) : searchFailed ? null : (
+          ) : hasLoadErrors ? null : (
             <View className="px-8 py-12">
               <EmptyState
                 title={

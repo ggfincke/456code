@@ -19,7 +19,6 @@ import {
   Fragment,
   type Ref,
   type MouseEvent as ReactMouseEvent,
-  type ReactNode,
   memo,
   useImperativeHandle,
   useRef,
@@ -166,8 +165,6 @@ interface BranchToolbarProps {
   onCheckoutPullRequestRequest?: (reference: string) => void;
   onComposerFocusRequest?: () => void;
   composerTarget?: ComposerThreadTarget | undefined;
-  /** Shown at the end of the composer strip, such as the new thread's permissions. */
-  trailing?: ReactNode;
   availableEnvironments?: readonly EnvironmentOption[];
   onEnvironmentChange?: (environmentId: EnvironmentId) => void;
 }
@@ -411,7 +408,7 @@ const RunContextSelector = memo(function RunContextSelector({
       </MenuTrigger>
       <MenuPopup
         align="start"
-        side={isPanel ? "bottom" : "top"}
+        side="bottom"
         className={
           isPanel
             ? "w-(--anchor-width)"
@@ -765,7 +762,6 @@ export const BranchToolbar = memo(function BranchToolbar({
   composerTarget,
   availableEnvironments,
   onEnvironmentChange,
-  trailing,
 }: BranchToolbarProps) {
   const m = useMessages();
   const branchSelectorRef = useRef<BranchToolbarBranchSelectorHandle>(null);
@@ -1008,7 +1004,6 @@ export const BranchToolbar = memo(function BranchToolbar({
           {...(onComposerFocusRequest ? { onComposerFocusRequest } : {})}
         />
       )}
-      {trailing}
     </ComposerSurface.ContextStrip>
   );
 });

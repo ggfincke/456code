@@ -14,9 +14,29 @@
   --chat-lane-padding: 3rem;
   /* white text passes on this red in every theme, unlike on each theme's own error color */
   --danger-fill: #c4232b;
+  /* what a project, tool or effort level looks like, the same hue in every theme. ocean's own
+     --fincke-* colors stay unset elsewhere, since other rules read that as "not ocean" */
+  --hue-teal: #0f766e;
+  --hue-yellow: #8a5a00;
+  --hue-red: #b91c1c;
+  --hue-blue: #1d4ed8;
+  --hue-purple: #7e22ce;
+  --hue-green: #166534;
+  --hue-orange: #b53b0a;
+  --hue-cyan: #0e7490;
+  --hue-pink: #be185d;
 
   @variant dark {
     --frame-background: var(--sidebar);
+    --hue-teal: #80cbc4;
+    --hue-yellow: #ffcb6b;
+    --hue-red: #f07178;
+    --hue-blue: #82aaff;
+    --hue-purple: #c792ea;
+    --hue-green: #c3e88d;
+    --hue-orange: #f78c6c;
+    --hue-cyan: #89ddff;
+    --hue-pink: #ee80a5;
   }
 }
 
@@ -64,5 +84,16 @@
     overflow: clip;
     border: 1px solid var(--frame-border);
     border-radius: var(--frame-radius);
+  }
+}
+
+/* on a short wide window, such as a phone on its side, the wave's space goes to the rail */
+@media (width >= 48rem) and (height < 480px) {
+  :root {
+    --workbench-wave-band: 0px;
+  }
+
+  .fincke-wave-backdrop {
+    display: none;
   }
 }

@@ -11,13 +11,14 @@ On web and desktop, the strip on the left edge opens **Threads**, **Pull request
 **Settings** or **Pull requests** is open, its own list replaces the threads. Press **Threads** to go back.
 
 With a thread open, the strip also has its files, terminal, browser, and device. Press one to bring it
-up on the right side, and press it again to close the right side.
+up on the right side, and press it again to return to your previous tab, or close the right side if
+there wasn't one.
 
-The number on **Threads** is how many threads are in **Needs you**. The number on **Pull requests** is
+The number on **Threads** is how many threads are in **Needs you**. Press **Threads** again while it
+shows a number to bring **Needs you** into view. The number on **Pull requests** is
 how many need you, and appears once you have opened that page.
 
-In a narrow window there is no strip. The same links are at the bottom of the sidebar, except
-**Scheduled**, which you open from the command palette. To hide **Pull requests**,
+In a narrow window there is no strip. The same links are at the bottom of the sidebar. To hide **Pull requests**,
 **Issues**, or **Usage**, use **Settings → App → Navigation entries**.
 
 ## Keep work open in tabs
@@ -127,13 +128,16 @@ On web and desktop, the sidebar has two views. **Projects** nests each project's
 recent threads under it. Expand **Snoozed** or **Archived** below the projects to wake or
 unarchive a thread. **Activity** shows threads from every
 project in one list, grouped by state, with archived threads in the **Archived** shelf. Switch with the
-bell in the search row, press `mod+alt+u`, or run **Toggle sidebar view** from the command palette. To give
+bell in the search row, press `mod+alt+u`, run **Toggle sidebar view** from the command palette, or
+change **Settings → App → Sidebar → Sidebar view**. To give
 projects without their own icon a colored folder, turn on **Settings → Appearance →
 Color project folders**.
 
 In **Projects**, a thread moves up to **Needs you** when it waits on you or has something you haven't
-seen, and to **Working** while it runs. It goes back to its project afterwards. The project's thread
-count includes threads shown in other sections and older threads that haven't loaded yet. The
+seen, and to **Working** while it runs. It goes back to its project afterwards. Unsent drafts appear
+at the top of their project's folder, and pinned threads show a pin icon inside their project. The
+project's thread count includes active threads shown in **Needs you**, **Working**, and **Snoozed**,
+and leaves out archived threads. The
 plus and minus counts show uncommitted line changes in the project folder, excluding separate
 worktrees. **Activity**'s project and environment filters apply only while that view is open.
 
@@ -148,8 +152,9 @@ Projects start closed, so tap one to see its threads. **Needs you** and **Workin
 pinned thread stays in **Pinned** even when it waits on you. Projects without their own icon take a stable
 color when **Settings → Appearance → Project folder colors** is on.
 
-The number on the **Chats** tab counts threads waiting for an approval, an answer, or a sign-in. It
-leaves out finished and failed threads, which can still be in **Needs you**.
+The number on the **Threads** tab counts threads waiting for an approval, an answer, or a sign-in. It
+leaves out finished and failed threads, which can still be in **Needs you**. When only some of that
+group is waiting on you, its heading says how many, such as **8 waiting**.
 
 On the open iPhone Duo, the sidebar button at the top of the side bar shows or hides the thread list.
 Details, Files, and the other thread tools open on the right and take the list's place. Tap **Back to
@@ -466,7 +471,7 @@ access to the environment and is not available on Windows.
 
 To choose what Details shows, right-click inside it or open
 **Settings → Appearance → Thread details**. Hidden rows keep their keyboard
-shortcuts, such as Open in editor and project scripts. **Reset to default** brings
+shortcuts, such as Open in editor and project actions. **Reset to default** brings
 back the standard rows.
 
 On iPhone and iPad, tap the list button at the top of a thread to open **Details**, with the thread's
@@ -551,7 +556,8 @@ A cross-check forks a thread onto another model and asks it to check the work: w
 holds up, what is wrong or overstated, and what got missed. Continue in the fork when
 you want to act on it. The original thread does not change.
 
-Send `/crosscheck`, optionally followed by what to focus on, then pick a model. Use
+Send `/crosscheck`, optionally followed by what to focus on, then choose a model and select
+**Start cross-check** (**Cross-check** on iPhone). Choosing a model does not start anything. Use
 **Cross-check up to this response** beside **Fork** to check an earlier point instead.
 On web and desktop, **Cross-check this thread** is also in the command palette. The
 picker starts on the model you last checked with, and the fork uses the permissions

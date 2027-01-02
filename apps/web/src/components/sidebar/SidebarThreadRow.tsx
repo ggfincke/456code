@@ -708,13 +708,13 @@ export function resolveThreadStatusPresentation(
         }
       : input.status === "approval"
         ? {
-            label: gt({ context: "thread status: needs approval" })`Approval`,
+            label: gt({ context: "thread status: needs approval" })`Needs approval`,
             icon: "approval" as const,
             className: "text-warning-foreground",
           }
         : input.status === "input"
           ? {
-              label: gt({ context: "thread status: needs user input" })`Input`,
+              label: gt({ context: "thread status: needs user input" })`Needs answer`,
               icon: "input" as const,
               className: "text-indigo-600 dark:text-indigo-300",
             }
@@ -747,7 +747,7 @@ export function resolveThreadStatusPresentation(
                     }
                   : input.unread
                     ? {
-                        label: gt({ context: "thread status" })`Done`,
+                        label: gt({ context: "thread status" })`Finished`,
                         icon: "done" as const,
                         className: "text-success-foreground",
                       }
@@ -1480,8 +1480,20 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
       {issueBadge}
       {diff ? (
         <span className="shrink-0 font-mono">
-          <span className="text-diff-addition-foreground">+{formatDiffCount(diff.insertions)}</span>{" "}
-          <span className="text-diff-deletion-foreground">−{formatDiffCount(diff.deletions)}</span>
+          <span
+            className={
+              diff.insertions > 0 ? "text-diff-addition-foreground" : "text-muted-foreground"
+            }
+          >
+            +{formatDiffCount(diff.insertions)}
+          </span>{" "}
+          <span
+            className={
+              diff.deletions > 0 ? "text-diff-deletion-foreground" : "text-muted-foreground"
+            }
+          >
+            −{formatDiffCount(diff.deletions)}
+          </span>
         </span>
       ) : null}
       <span

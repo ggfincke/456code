@@ -187,6 +187,8 @@ interface RightPanelStoreState {
   threadPanelVisibilityByThreadKey: Record<string, ThreadPanelVisibility>;
   userActionRevisionByThreadKey: Record<string, number>;
   closeRevisionByThreadKey: Record<string, number>;
+  /** Outgoing active surface id before the last user switch, or null when the panel was hidden. Not persisted. */
+  previousSurfaceIdByThreadKey: Record<string, string | null>;
   /** Panel terminals the server last listed, per thread and terminal manager snapshot. */
   terminalObservationsByThreadKey: Record<string, PanelTerminalObservation>;
   getUserActionRevision: (ref: ScopedThreadRef) => number;
@@ -756,7 +758,27 @@ const userActionOnThread = (
       ],
     };
   });
+  const beforeThread = state.byThreadKey[threadKey] ?? EMPTY_THREAD_STATE;
   const nextThread = updated.byThreadKey[threadKey] ?? EMPTY_THREAD_STATE;
+  let previousSurfaceIdByThreadKey = state.previousSurfaceIdByThreadKey;
+  if (nextThread !== beforeThread) {
+    if (!nextThread.isOpen) {
+      if (threadKey in state.previousSurfaceIdByThreadKey) {
+        const { [threadKey]: _cleared, ...rest } = state.previousSurfaceIdByThreadKey;
+        previousSurfaceIdByThreadKey = rest;
+      }
+    } else if (!beforeThread.isOpen) {
+      previousSurfaceIdByThreadKey = {
+        ...state.previousSurfaceIdByThreadKey,
+        [threadKey]: null,
+      };
+    } else if (nextThread.activeSurfaceId !== beforeThread.activeSurfaceId) {
+      previousSurfaceIdByThreadKey = {
+        ...state.previousSurfaceIdByThreadKey,
+        [threadKey]: beforeThread.activeSurfaceId,
+      };
+    }
+  }
   if (
     !openingInPlace &&
     !closesView &&
@@ -793,6 +815,7 @@ const userActionOnThread = (
   return {
     byThreadKey: updated.byThreadKey,
     threadPanelVisibilityByThreadKey,
+    previousSurfaceIdByThreadKey,
     userActionRevisionByThreadKey: {
       ...state.userActionRevisionByThreadKey,
       [threadKey]: (state.userActionRevisionByThreadKey[threadKey] ?? 0) + 1,
@@ -1167,6 +1190,7 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
       threadPanelVisibilityByThreadKey: {},
       userActionRevisionByThreadKey: {},
       closeRevisionByThreadKey: {},
+      previousSurfaceIdByThreadKey: {},
       terminalObservationsByThreadKey: {},
       getUserActionRevision: (ref) =>
         get().userActionRevisionByThreadKey[scopedThreadKey(ref)] ?? 0,
@@ -1870,6 +1894,7 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
             !(threadKey in state.threadPanelVisibilityByThreadKey) &&
             !(threadKey in state.userActionRevisionByThreadKey) &&
             !(threadKey in state.closeRevisionByThreadKey) &&
+            !(threadKey in state.previousSurfaceIdByThreadKey) &&
             !(threadKey in state.terminalObservationsByThreadKey)
           ) {
             return state;
@@ -1881,6 +1906,8 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
             state.userActionRevisionByThreadKey;
           const { [threadKey]: _closeRevision, ...closeRevisionByThreadKey } =
             state.closeRevisionByThreadKey;
+          const { [threadKey]: _previousSurface, ...previousSurfaceIdByThreadKey } =
+            state.previousSurfaceIdByThreadKey;
           const { [threadKey]: _observation, ...terminalObservationsByThreadKey } =
             state.terminalObservationsByThreadKey;
           return {
@@ -1888,6 +1915,7 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
             threadPanelVisibilityByThreadKey,
             userActionRevisionByThreadKey,
             closeRevisionByThreadKey,
+            previousSurfaceIdByThreadKey,
             terminalObservationsByThreadKey,
           };
         });
@@ -2099,4 +2127,22 @@ export function selectSelectedRightPanelSurface(
 ): RightPanelSurface | null {
   const state = selectThreadRightPanelState(byThreadKey, ref);
   return state.surfaces.find((surface) => surface.id === state.activeSurfaceId) ?? null;
+}
+
+export function selectPreviousRightPanelSurface(
+  state: Pick<RightPanelStoreState, "byThreadKey" | "previousSurfaceIdByThreadKey">,
+  ref: ScopedThreadRef | null | undefined,
+  hidden?: { conversations?: boolean; details?: boolean },
+): RightPanelSurface | null {
+  if (!ref) return null;
+  const threadKey = scopedThreadKey(rightPanelHostRef(ref));
+  const panel = state.byThreadKey[threadKey];
+  if (!panel?.isOpen) return null;
+  const previousId = state.previousSurfaceIdByThreadKey[threadKey] ?? null;
+  if (previousId === null || previousId === panel.activeSurfaceId) return null;
+  const visible = hidden?.conversations ? withoutConversationSurfaces(panel) : panel;
+  const target = visible.surfaces.find((surface) => surface.id === previousId) ?? null;
+  if (target === null) return null;
+  if (hidden?.details && target.kind === "details") return null;
+  return target;
 }

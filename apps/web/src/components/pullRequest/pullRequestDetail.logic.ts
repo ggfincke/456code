@@ -398,36 +398,35 @@ export function classifyPullRequestChecks(
   return "passing";
 }
 
+export function formatPullRequestChecksBreakdown(
+  checks: ReadonlyArray<PullRequestCheck>,
+  resolve: MessageResolver = mSource,
+): string {
+  const failed = checks.filter(isFailedPullRequestCheck).length;
+  const actionRequired = checks.filter((check) => check.status === "action-required").length;
+  const pending = checks.filter((check) => check.status === "pending").length;
+  const passed = checks.filter((check) => check.status === "success").length;
+  const skipped = checks.filter((check) => check.status === "skipped").length;
+  const neutral = checks.filter((check) => check.status === "neutral").length;
+  const parts: string[] = [];
+  if (failed > 0) parts.push(resolve(msg`${{ count: failed }} failed`));
+  if (actionRequired > 0) parts.push(resolve(msg`${{ count: actionRequired }} awaiting action`));
+  if (pending > 0) parts.push(resolve(msg`${{ count: pending }} running`));
+  if (passed > 0) parts.push(resolve(msg`${{ count: passed }} passed`));
+  if (skipped > 0) parts.push(resolve(msg`${{ count: skipped }} skipped`));
+  if (neutral > 0) parts.push(resolve(msg`${{ count: neutral }} neutral`));
+  return parts.join(", ");
+}
+
 export function describePullRequestChecks(
   checks: ReadonlyArray<PullRequestCheck>,
   resolve: MessageResolver = mSource,
 ): string {
   if (checks.length === 0) return resolve(msg("No checks reported"));
-  const failed = checks.filter(
-    (check) => check.status === "failure" || check.status === "cancelled",
-  ).length;
-  const pending = checks.filter((check) => check.status === "pending").length;
-  const actionRequired = checks.filter((check) => check.status === "action-required").length;
-  const passed = checks.filter((check) => check.status === "success").length;
-  const parts: string[] = [];
-  const total = checks.length;
-  if (pending > 0) parts.push(resolve(msg`${{ pending }} of ${{ total }} running`));
-  if (actionRequired > 0) {
-    parts.push(resolve(msg`${{ actionRequired }} of ${{ total }} awaiting action`));
+  if (checks.every((check) => check.status === "success")) {
+    return resolve(msg("All checks passed"));
   }
-  if (failed > 0) {
-    parts.push(
-      parts.length > 0
-        ? resolve(msg`${{ failed }} failed`)
-        : resolve(msg`${{ failed }} of ${{ total }} failing`),
-    );
-  }
-  if (parts.length === 0) {
-    return passed === total
-      ? resolve(msg("All checks passed"))
-      : resolve(msg`${{ passed }} of ${{ total }} passing`);
-  }
-  return parts.join(" · ");
+  return formatPullRequestChecksBreakdown(checks, resolve);
 }
 
 /**

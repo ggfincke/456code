@@ -214,9 +214,16 @@ export function useSystemComposerBanners(input: SystemComposerBannersInput) {
         title: environmentReconnecting
           ? gt`${{ environment: activeEnvironmentUnavailableState.label }} is reconnecting`
           : gt`${{ environment: activeEnvironmentUnavailableState.label }} is offline`,
-        description: activeEnvironment ? (
-          <ConnectionDiagnosisHeadline environment={activeEnvironment} />
-        ) : undefined,
+        description: (
+          <>
+            {activeEnvironment ? (
+              <>
+                <ConnectionDiagnosisHeadline environment={activeEnvironment} />{" "}
+              </>
+            ) : null}
+            {gt`Work may still be running on ${{ host: activeEnvironmentUnavailableState.label }}.`}
+          </>
+        ),
         // Actions are right-aligned, so the retry button stays last and stays mounted: Disconnect
         // appearing later or an attempt starting must never slide Disconnect under the cursor.
         actions: (

@@ -2,7 +2,7 @@
 /* effort popover: slim slider, segments & one-shot ultra effects; fincke tokens win when present */
 
 [data-slot="effort-panel"] {
-  /* the panel carries the chip's data-effort-level, so ocean gives it the same level tint */
+  /* the panel carries the chip's data-effort-level, so it takes the same level tint */
   --effort-accent: var(--fincke-effort-tint, var(--fincke-teal, var(--primary)));
   --effort-ultra-from: var(--fincke-blue, #82aaff);
   --effort-ultra-to: var(--fincke-purple, #c792ea);

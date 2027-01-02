@@ -33,7 +33,7 @@ export function FanOutLineupPopup({
   onChange,
   environmentId,
   projectId,
-  armed,
+  armed = false,
   blockedReason,
   onArmedChange,
   ...popup
@@ -41,8 +41,11 @@ export function FanOutLineupPopup({
   ComponentProps<typeof ComposerPanelPopup>,
   "title" | "children" | "onChange" | "headerEnd"
 > &
-  LineupEdit &
-  FanOutDraftSwitch) {
+  LineupEdit & {
+    blockedReason: string | null;
+    armed?: boolean;
+    onArmedChange?: (armed: boolean) => void;
+  }) {
   const gt = useGT();
   const switchId = useId();
   const reasonId = useId();
@@ -55,23 +58,27 @@ export function FanOutLineupPopup({
       title={<T>Fan-out lineup</T>}
       headerEnd={<RecentLineups {...edit} />}
     >
-      <ComposerPanelRow
-        title={
-          <label htmlFor={switchId}>
-            <T>Use Fan-out for this draft</T>
-          </label>
-        }
-        description={blockedReason ? <span id={reasonId}>{blockedReason}</span> : null}
-        control={
-          <Switch
-            id={switchId}
-            checked={armed}
-            disabled={blockedReason !== null}
-            aria-describedby={blockedReason ? reasonId : undefined}
-            onCheckedChange={onArmedChange}
-          />
-        }
-      />
+      {onArmedChange !== undefined ? (
+        <ComposerPanelRow
+          title={
+            <label htmlFor={switchId}>
+              <T>Use Fan-out for this draft</T>
+            </label>
+          }
+          description={blockedReason ? <span id={reasonId}>{blockedReason}</span> : null}
+          control={
+            <Switch
+              id={switchId}
+              checked={armed}
+              disabled={blockedReason !== null}
+              aria-describedby={blockedReason ? reasonId : undefined}
+              onCheckedChange={onArmedChange}
+            />
+          }
+        />
+      ) : blockedReason !== null ? (
+        <div className="px-3 py-2.5 text-xs text-muted-foreground">{blockedReason}</div>
+      ) : null}
       {/* without a composer handle, closing a nested picker returns focus to its trigger */}
       <ComposerHandleContext value={null}>
         <LineupFields {...edit} />

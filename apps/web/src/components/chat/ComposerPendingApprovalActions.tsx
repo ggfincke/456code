@@ -15,6 +15,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useGT, useMessages } from "gt-react";
 import { EllipsisIcon, TriangleAlertIcon } from "lucide-react";
 import { memo, useRef, useState, type KeyboardEvent, type MouseEvent, type RefObject } from "react";
+import { cn } from "~/lib/utils";
 import { useEnvironmentScope } from "../../state/session";
 import { Button } from "../ui/button";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
@@ -31,6 +32,8 @@ interface ComposerPendingApprovalActionsProps {
   options?: ReadonlyArray<ProviderApprovalOption> | undefined;
   /** The card, which takes the focus an answered button loses. Without it focus is left alone. */
   focusAfterAnswer?: RefObject<HTMLElement | null>;
+  approveShortcut?: string | null | undefined;
+  declineShortcut?: string | null | undefined;
   onRespondToApproval: (
     requestId: RuntimeRequestId,
     decision: ProviderApprovalDecision,
@@ -58,6 +61,8 @@ export const ComposerPendingApprovalActions = memo(function ComposerPendingAppro
   pendingLabel,
   options,
   focusAfterAnswer,
+  approveShortcut,
+  declineShortcut,
   onRespondToApproval,
 }: ComposerPendingApprovalActionsProps) {
   const gt = useGT();
@@ -98,11 +103,17 @@ export const ComposerPendingApprovalActions = memo(function ComposerPendingAppro
       void respond(choice.decision, fromMenu);
     },
   });
-  const answerButton = (choice: ApprovalChoice, variant: "default" | "outline") => {
+  const answerButton = (
+    choice: ApprovalChoice,
+    variant: "default" | "outline",
+    action: "approve" | "decline",
+    shortcut?: string | null,
+  ) => {
     const button = (
       <Button
         key={choice.decision}
         {...answerProps(choice, false)}
+        data-approval-action={action}
         data-answer={
           sent?.requestId === requestId && sent.decision === choice.decision ? "sent" : ""
         }
@@ -113,6 +124,18 @@ export const ComposerPendingApprovalActions = memo(function ComposerPendingAppro
       >
         {choice.warning ? <TriangleAlertIcon className="size-3 shrink-0" /> : null}
         <span className="min-w-0 wrap-anywhere">{choice.label}</span>
+        {shortcut ? (
+          <kbd
+            aria-hidden="true"
+            dir="ltr"
+            className={cn(
+              "pointer-events-none shrink-0 font-sans text-2xs font-medium pointer-coarse:hidden",
+              variant === "default" ? "text-primary-foreground/75" : "text-muted-foreground",
+            )}
+          >
+            {shortcut}
+          </kbd>
+        ) : null}
       </Button>
     );
     return choice.warning ? (
@@ -133,8 +156,8 @@ export const ComposerPendingApprovalActions = memo(function ComposerPendingAppro
               : pendingLabel}
         </span>
       ) : null}
-      {decline ? answerButton(decline, "outline") : null}
-      {approve ? answerButton(approve, "default") : null}
+      {decline ? answerButton(decline, "outline", "decline", declineShortcut) : null}
+      {approve ? answerButton(approve, "default", "approve", approveShortcut) : null}
       {more.length > 0 ? (
         <Menu>
           <MenuTrigger

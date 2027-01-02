@@ -2441,14 +2441,16 @@ export function useComposerSend(input: ComposerSendInput) {
           draftId &&
           (backgroundDraftOpened || currentRouteThreadKeyRef.current !== routeThreadKey)
         ) {
-          toastManager.add(
-            stackedThreadToast({
+          toastManager.add({
+            id: `chat-send-draft-failed:${draftId}`,
+            ...stackedThreadToast({
               type: "error",
               title:
                 submissionIntent === "background"
                   ? m(msg("Background task failed"))
                   : m(msg("Could not start thread")),
               description: thrownErrorMessage(error, m) ?? m(msg("Failed to send message.")),
+              timeout: 0,
               actionProps: {
                 children: m(msg("Open draft")),
                 onClick: () => {
@@ -2456,7 +2458,7 @@ export function useComposerSend(input: ComposerSendInput) {
                 },
               },
             }),
-          );
+          });
         }
       }
     }
@@ -2540,6 +2542,7 @@ export function useComposerSend(input: ComposerSendInput) {
   const onSendWithRouting = async (...args: Parameters<typeof onSend>) => {
     args[0]?.preventDefault();
     toastManager.close(notSentToastId);
+    if (draftId) toastManager.close(`chat-send-draft-failed:${draftId}`);
     const workspaceDefault =
       draftId && !sendInFlightRef.current ? readPendingWorkspaceDefault(draftId) : null;
     if (workspaceDefault === null) return sendWithEnvironmentRefresh(...args);

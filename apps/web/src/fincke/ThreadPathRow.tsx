@@ -90,7 +90,7 @@ function PathSeparator() {
 }
 
 const PROJECT_CLASS =
-  "inline-flex min-w-0 items-center gap-1.5 md:min-w-5 [html[data-theme-id=fincke-ocean]_&]:text-(--project-hue,var(--muted-foreground))";
+  "inline-flex min-w-0 items-center gap-1.5 text-(--project-hue,var(--muted-foreground)) md:min-w-5";
 const LINK_CLASS =
   "cursor-pointer rounded-sm transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
 
@@ -288,7 +288,7 @@ export function ThreadPathRow(props: ThreadPathRowProps) {
     <nav
       aria-label={gt`Thread breadcrumb`}
       className={cn(
-        "flex min-w-0 items-center gap-1.5 overflow-clip text-sm text-muted-foreground md:order-last md:h-(--chat-path-row-height) md:shrink-0 md:bg-background md:px-4 md:text-xs",
+        "flex min-w-0 items-center gap-1.5 overflow-clip text-sm text-muted-foreground max-md:order-first md:h-(--chat-path-row-height) md:shrink-0 md:bg-background md:px-4 md:text-xs",
         props.activeProject ? "max-md:mr-2 max-md:min-w-4 max-md:max-w-[40%]" : "max-md:hidden",
       )}
     >

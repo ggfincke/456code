@@ -274,7 +274,7 @@ function CommandItem({
   return (
     <AutocompleteItem
       className={cn(
-        "rounded-lg py-1.5 data-selected:bg-(--contrast-command-selected) data-highlighted:bg-(--contrast-command-highlight) data-highlighted:text-foreground [&[data-highlighted][data-selected]]:bg-(--contrast-command-highlight) [&[data-highlighted][data-selected]]:text-foreground",
+        "rounded-lg py-1.5 pointer-coarse:min-h-11 data-selected:bg-(--contrast-command-selected) data-highlighted:bg-(--contrast-command-highlight) data-highlighted:text-foreground [&[data-highlighted][data-selected]]:bg-(--contrast-command-highlight) [&[data-highlighted][data-selected]]:text-foreground",
         active &&
           "forced-colors:bg-[Highlight]! forced-colors:text-[HighlightText]! forced-colors:forced-color-adjust-none forced-colors:[&_*]:text-[HighlightText]! forced-colors:[&_[data-slot=kbd]]:bg-transparent!",
         active !== undefined &&
@@ -324,7 +324,7 @@ function CommandFooterAction({
       {...props}
       variant="ghost-muted"
       size="xs"
-      className={cn("h-auto px-2 text-xs hover:bg-transparent", className)}
+      className={cn("h-auto px-2 text-xs hover:bg-transparent pointer-coarse:min-h-11", className)}
     />
   );
 }

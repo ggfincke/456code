@@ -31,6 +31,7 @@ import {
   collectToolFilePaths,
   fileChangeOperation,
   formatSearchToolLabel,
+  GENERIC_COMMAND_TITLES,
 } from "@456code/shared/toolActivity";
 import { toolOutputIndicatesFailure } from "@456code/shared/toolOutput";
 
@@ -401,8 +402,6 @@ export function genericCommandStatusLabel(
             : msg("Ran command"),
   );
 }
-
-const GENERIC_COMMAND_TITLES = new Set(["Ran command", "Run command", "Command"]);
 
 export function commandlessCommandLabel(
   entry: Pick<

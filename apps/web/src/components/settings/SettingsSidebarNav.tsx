@@ -34,7 +34,11 @@ import { useAtomValue } from "@effect/atom-react";
 import { T, useGT, useMessages, part, plural } from "gt-react";
 
 import { mcpFailuresByEnvironmentAtom } from "../../state/presentation";
-import { settingsNavChildren, settingsNavSection } from "../../fincke/settingsNavChildren";
+import {
+  settingsNavChildren,
+  settingsNavSection,
+  settingsParentPath,
+} from "../../fincke/settingsNavChildren";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
@@ -51,7 +55,6 @@ import { scrollToSettingsTarget } from "./settingsLayout";
 import { useSettingsSectionPrefetch } from "./useSettingsSectionPrefetch";
 import {
   searchSettings,
-  revealSettingsSearchTarget,
   SETTINGS_NAV_GROUPS,
   SETTINGS_NAV_LABELS,
   SETTINGS_SECTION_LABELS,
@@ -122,7 +125,24 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
   const preloadSection = useSettingsSectionPrefetch();
   const currentHash = useLocation({ select: (location) => location.hash });
   const activePath = settingsNavSection(pathname);
+  const ancestorPaths = new Set<SettingsPath>();
+  for (
+    let parent = settingsParentPath(pathname);
+    parent !== null && !ancestorPaths.has(parent);
+    parent = settingsParentPath(parent)
+  ) {
+    ancestorPaths.add(parent);
+  }
   const [focusedRow, setFocusedRow] = useState<string | null>(null);
+  const [activeHeading, setActiveHeading] = useState<{
+    readonly pathname: string;
+    readonly hash: string;
+  } | null>(null);
+  const pinnedHeadingRef = useRef<{
+    readonly pathname: string;
+    readonly hash: string;
+    readonly lockUntil: number;
+  } | null>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const compactSearchButtonRef = useRef<HTMLButtonElement>(null);
   const [query, setQuery] = useState("");
@@ -134,6 +154,13 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
   const mcpIssues = useAtomValue(mcpFailuresByEnvironmentAtom);
   const searchableItems = useAvailableSettingsSearchItems();
   const showHeadings = !isNarrow || compactSearchOpen;
+  const currentSectionChildren =
+    activePath === pathname
+      ? settingsNavChildren(pathname as SettingsPath, searchableItems)
+      : undefined;
+  const pageHeadingKey = (currentSectionChildren ?? [])
+    .flatMap((child) => (child.to === pathname && child.hash ? [child.hash] : []))
+    .join(",");
   const results = searchSettings(query, searchableItems, m);
   const isSearching = query.trim().length > 0;
   const hasResults = results.length > 0;
@@ -189,6 +216,78 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
     if (compactSearchOpen) searchInputRef.current?.focus();
   }, [compactSearchOpen]);
 
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- tracks the active in-page settings heading as the user scrolls
+  useEffect(() => {
+    const headingIds = pageHeadingKey ? pageHeadingKey.split(",") : [];
+    if (headingIds.length === 0) return;
+    const scrollEl = document.querySelector<HTMLElement>("[data-settings-page-scroll]");
+    if (!scrollEl) return;
+
+    const computeVisibleHeading = () => {
+      const containerTop = scrollEl.getBoundingClientRect().top;
+      const scrollPaddingTop = Number.parseFloat(getComputedStyle(scrollEl).scrollPaddingTop) || 0;
+      const threshold = containerTop + scrollPaddingTop + 24;
+      let visible = headingIds[0]!;
+      for (const id of headingIds) {
+        const element = document.getElementById(id);
+        if (!element) continue;
+        if (element.getBoundingClientRect().top <= threshold) {
+          visible = id;
+        }
+      }
+      return visible;
+    };
+
+    const syncFromScroll = () => {
+      const pinned = pinnedHeadingRef.current;
+      if (pinned && pinned.pathname === pathname) {
+        const atBottom = scrollEl.scrollTop + scrollEl.clientHeight >= scrollEl.scrollHeight - 2;
+        if (Date.now() < pinned.lockUntil || atBottom) return;
+        pinnedHeadingRef.current = null;
+      }
+      const nextHash = computeVisibleHeading();
+      setActiveHeading((current) =>
+        current?.pathname === pathname && current.hash === nextHash
+          ? current
+          : { pathname, hash: nextHash },
+      );
+    };
+
+    const releasePin = () => {
+      if (pinnedHeadingRef.current?.pathname === pathname) {
+        pinnedHeadingRef.current = null;
+      }
+    };
+
+    const handleScrollKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (
+        event.key === "ArrowDown" ||
+        event.key === "ArrowUp" ||
+        event.key === "PageDown" ||
+        event.key === "PageUp" ||
+        event.key === "Home" ||
+        event.key === "End" ||
+        event.key === " "
+      ) {
+        releasePin();
+      }
+    };
+
+    syncFromScroll();
+    scrollEl.addEventListener("scroll", syncFromScroll, { passive: true });
+    scrollEl.addEventListener("wheel", releasePin, { passive: true });
+    scrollEl.addEventListener("touchmove", releasePin, { passive: true });
+    scrollEl.addEventListener("pointerdown", releasePin, { passive: true });
+    scrollEl.addEventListener("keydown", handleScrollKeyDown);
+    return () => {
+      scrollEl.removeEventListener("scroll", syncFromScroll);
+      scrollEl.removeEventListener("wheel", releasePin);
+      scrollEl.removeEventListener("touchmove", releasePin);
+      scrollEl.removeEventListener("pointerdown", releasePin);
+      scrollEl.removeEventListener("keydown", handleScrollKeyDown);
+    };
+  }, [pathname, pageHeadingKey]);
+
   const rowFocus = (key: string, to?: SettingsPath) => ({
     "data-settings-section": key,
     tabIndex: (focusedRow ?? activePath) === key ? 0 : -1,
@@ -203,6 +302,16 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
     // safari can leave focus in a draft field until its page unmounts
     button.focus({ preventScroll: true });
     setCompactSearchOpen(false);
+    if (hash) {
+      pinnedHeadingRef.current = { pathname: to, hash, lockUntil: Date.now() + 700 };
+      setActiveHeading({ pathname: to, hash });
+      if (pathname === to && currentHash.replace(/^#/, "") === hash) {
+        scrollToSettingsTarget(hash, { highlight: false });
+        return;
+      }
+    } else {
+      pinnedHeadingRef.current = null;
+    }
     await navigate({
       to,
       hash,
@@ -230,7 +339,6 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
   const handleSearchResultClick = (item: SettingsSearchItem) => {
     setCompactSearchOpen(false);
     const targetId = item.targetId ?? item.id;
-    revealSettingsSearchTarget(targetId);
     if (pathname === item.to && currentHash.replace(/^#/, "") === targetId) {
       scrollToSettingsTarget(targetId);
       return;
@@ -435,9 +543,9 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
                 ))}
               </SidebarMenu>
             ) : (
-              <div className="flex flex-col gap-4">
+              <div className="flex flex-col gap-4 max-md:gap-1.5">
                 {compactSearchOpen ? null : (
-                  <SidebarMenu className="md:hidden">
+                  <SidebarMenu className="h-(--workspace-topbar-height) justify-center md:hidden">
                     <SidebarMenuItem>
                       <SidebarMenuButton
                         ref={compactSearchButtonRef}
@@ -527,7 +635,9 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
                                 ? settingsNavChildren(to, searchableItems)
                                 : undefined;
                             const childIsOpen = children?.some(
-                              (child) => !child.hash && pathname === child.to,
+                              (child) =>
+                                !child.hash &&
+                                (pathname === child.to || ancestorPaths.has(child.to)),
                             );
                             return (
                               <li key={to}>
@@ -558,34 +668,67 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
                                     {m(SETTINGS_NAV_LABELS[to])}
                                   </span>
                                 </button>
-                                {children?.map((child) => {
+                                {children?.map((child, childIndex) => {
                                   const key = child.hash ?? child.to;
-                                  const selected = !child.hash && pathname === child.to;
+                                  const isInPageHeading = Boolean(child.hash);
+                                  const isExactPage = !isInPageHeading && pathname === child.to;
+                                  const isParentPage =
+                                    !isInPageHeading && ancestorPaths.has(child.to);
+                                  const isActiveHeading =
+                                    isInPageHeading &&
+                                    pathname === child.to &&
+                                    activeHeading?.pathname === pathname &&
+                                    activeHeading.hash === child.hash;
+                                  const selected = isExactPage || isParentPage || isActiveHeading;
+                                  const previousChild = children[childIndex - 1];
+                                  const showGroupDivider =
+                                    isInPageHeading &&
+                                    child.to === to &&
+                                    previousChild !== undefined &&
+                                    !previousChild.hash;
                                   return (
-                                    <button
-                                      key={key}
-                                      type="button"
-                                      {...rowFocus(key, child.to)}
-                                      aria-current={selected ? "page" : undefined}
-                                      className={cn(
-                                        SECTION_ROW,
-                                        "relative ps-10 text-xs before:absolute before:inset-y-0 before:start-[19px] before:w-px before:bg-(--frame-border)",
-                                        selected &&
-                                          "font-semibold text-sidebar-foreground before:w-0.5 before:bg-primary",
-                                      )}
-                                      onPointerEnter={() => preloadSection(child.to)}
-                                      onClick={(event) =>
-                                        void handleSectionClick(
-                                          event.currentTarget,
-                                          child.to,
-                                          child.hash,
-                                        )
-                                      }
-                                    >
-                                      <span className="truncate">
-                                        {m(child.label ?? SETTINGS_NAV_LABELS[child.to])}
-                                      </span>
-                                    </button>
+                                    <div key={key}>
+                                      {showGroupDivider ? (
+                                        <div
+                                          aria-hidden
+                                          className="my-1 ms-10 me-3 h-px bg-(--frame-border)"
+                                        />
+                                      ) : null}
+                                      <button
+                                        type="button"
+                                        {...rowFocus(key, child.to)}
+                                        aria-current={
+                                          isExactPage
+                                            ? "page"
+                                            : isParentPage
+                                              ? "true"
+                                              : isActiveHeading
+                                                ? "location"
+                                                : undefined
+                                        }
+                                        className={cn(
+                                          SECTION_ROW,
+                                          "relative before:absolute before:inset-y-0 before:start-[19px] before:w-px",
+                                          isInPageHeading
+                                            ? "ps-11 text-2xs text-sidebar-muted-foreground/85 before:bg-(--frame-border)/60"
+                                            : "ps-10 text-xs before:bg-(--frame-border)",
+                                          selected &&
+                                            "font-semibold text-sidebar-foreground before:w-0.5 before:bg-primary",
+                                        )}
+                                        onPointerEnter={() => preloadSection(child.to)}
+                                        onClick={(event) =>
+                                          void handleSectionClick(
+                                            event.currentTarget,
+                                            child.to,
+                                            child.hash,
+                                          )
+                                        }
+                                      >
+                                        <span className="truncate">
+                                          {m(child.label ?? SETTINGS_NAV_LABELS[child.to])}
+                                        </span>
+                                      </button>
+                                    </div>
                                   );
                                 })}
                               </li>

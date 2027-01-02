@@ -369,6 +369,7 @@ export function useThreadList(input: {
         items: layout.items,
         pendingTasks,
         needsYouCount: layout.needsYouCount,
+        needsYouWaitingCount: layout.needsYouWaitingCount,
         needsYouHeaderIndex: layout.needsYouHeaderIndex,
         needsYouEndIndex: layout.needsYouEndIndex,
         needsYouGroupHeadings: layout.needsYouGroupHeadings,

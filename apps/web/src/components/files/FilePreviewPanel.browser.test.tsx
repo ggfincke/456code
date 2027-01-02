@@ -1,13 +1,15 @@
-import { DEFAULT_THEMES, preloadHighlighter } from "@pierre/diffs";
+import { preloadHighlighter } from "@pierre/diffs";
 import { EnvironmentId, ThreadId } from "@456code/contracts/baseSchemas";
 import { ProjectReadFileError, type ProjectReadFileResult } from "@456code/contracts/project";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { StrictMode, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { describe, expect, it, vi } from "vite-plus/test";
-import { cdp, userEvent } from "vite-plus/test/browser";
+import { cdp, page, userEvent } from "vite-plus/test/browser";
 import { act, fakeTimers, render } from "../../../test/render";
 import appCss from "~/index.css?inline";
+import { DIFF_THEME_NAMES } from "~/lib/diffRendering";
+import { PREFERRED_HIGHLIGHTER } from "~/lib/syntaxHighlighting";
 import { OwnerWindowContext } from "~/lib/ownerWindow";
 import { isMacPlatform } from "~/lib/utils";
 import { createWorkspaceFocusController, workspaceAreaProps } from "~/lib/workspaceFocus";
@@ -321,7 +323,11 @@ describe("source file focus", () => {
     style.textContent = appCss;
     document.head.append(style);
     using _style = { [Symbol.dispose]: () => style.remove() };
-    await preloadHighlighter({ themes: Object.values(DEFAULT_THEMES), langs: ["typescript"] });
+    await preloadHighlighter({
+      themes: [DIFF_THEME_NAMES.dark],
+      langs: ["typescript"],
+      preferredHighlighter: PREFERRED_HIGHLIGHTER,
+    });
     const panel = () => (
       <div {...workspaceAreaProps("panel", 1, "Workspace panel")}>
         <div data-right-panel-surface-content>{filePreview("server.ts")}</div>
@@ -366,7 +372,11 @@ describe("source file focus", () => {
 
   it("types where the user clicked in a file shown in another window", async () => {
     using _settings = setup();
-    await preloadHighlighter({ themes: Object.values(DEFAULT_THEMES), langs: ["typescript"] });
+    await preloadHighlighter({
+      themes: [DIFF_THEME_NAMES.dark],
+      langs: ["typescript"],
+      preferredHighlighter: PREFERRED_HIGHLIGHTER,
+    });
     const frame = document.createElement("iframe");
     frame.style.cssText = "width: 700px; height: 400px";
     document.body.append(frame);
@@ -425,7 +435,11 @@ describe("source file focus", () => {
 
   it("does not undo a reload from disk back over the reloaded file", async () => {
     using _settings = setup();
-    await preloadHighlighter({ themes: Object.values(DEFAULT_THEMES), langs: ["typescript"] });
+    await preloadHighlighter({
+      themes: [DIFF_THEME_NAMES.dark],
+      langs: ["typescript"],
+      preferredHighlighter: PREFERRED_HIGHLIGHTER,
+    });
     const file = (contents: string) => {
       state.file = {
         relativePath: "server.ts",
@@ -455,7 +469,11 @@ describe("source file focus", () => {
 
   it("does not rewrite a file with mixed line endings reloaded from disk", async () => {
     using _settings = setup();
-    await preloadHighlighter({ themes: Object.values(DEFAULT_THEMES), langs: ["typescript"] });
+    await preloadHighlighter({
+      themes: [DIFF_THEME_NAMES.dark],
+      langs: ["typescript"],
+      preferredHighlighter: PREFERRED_HIGHLIGHTER,
+    });
     const file = (contents: string) => {
       state.file = {
         relativePath: "server.ts",
@@ -492,7 +510,11 @@ describe("source file focus", () => {
 
   it("drops a comment draft whose line a reload from disk removed, so lines can be commented again", async () => {
     using _settings = setup();
-    await preloadHighlighter({ themes: Object.values(DEFAULT_THEMES), langs: ["typescript"] });
+    await preloadHighlighter({
+      themes: [DIFF_THEME_NAMES.dark],
+      langs: ["typescript"],
+      preferredHighlighter: PREFERRED_HIGHLIGHTER,
+    });
     const file = (contents: string) => {
       state.file = {
         relativePath: "server.ts",
@@ -526,7 +548,11 @@ describe("source file focus", () => {
 describe("source file line selection", () => {
   it("selects the dragged line numbers in another window", async () => {
     using _settings = setup();
-    await preloadHighlighter({ themes: Object.values(DEFAULT_THEMES), langs: ["typescript"] });
+    await preloadHighlighter({
+      themes: [DIFF_THEME_NAMES.dark],
+      langs: ["typescript"],
+      preferredHighlighter: PREFERRED_HIGHLIGHTER,
+    });
     const frame = document.createElement("iframe");
     frame.style.cssText = "width: 800px; height: 600px";
     document.body.append(frame);
@@ -587,7 +613,11 @@ describe("source file scroll", () => {
     style.textContent = appCss;
     document.head.append(style);
     using _style = { [Symbol.dispose]: () => style.remove() };
-    await preloadHighlighter({ themes: Object.values(DEFAULT_THEMES), langs: ["typescript"] });
+    await preloadHighlighter({
+      themes: [DIFF_THEME_NAMES.dark],
+      langs: ["typescript"],
+      preferredHighlighter: PREFERRED_HIGHLIGHTER,
+    });
     const sourceFile = (relativePath: string, lines: number) => {
       const contents = Array.from({ length: lines }, (_, i) => `const line${i} = ${i};`).join("\n");
       state.file = { relativePath, contents, byteLength: contents.length, truncated: false };
@@ -620,7 +650,11 @@ describe("source file scroll", () => {
     style.textContent = appCss;
     document.head.append(style);
     using _style = { [Symbol.dispose]: () => style.remove() };
-    await preloadHighlighter({ themes: Object.values(DEFAULT_THEMES), langs: ["typescript"] });
+    await preloadHighlighter({
+      themes: [DIFF_THEME_NAMES.dark],
+      langs: ["typescript"],
+      preferredHighlighter: PREFERRED_HIGHLIGHTER,
+    });
     const contents = Array.from({ length: 2000 }, (_, i) => `const line${i} = ${i};`).join("\n");
     const linkedFile = () => {
       state.file = {
@@ -658,7 +692,11 @@ describe("source file scroll", () => {
     style.textContent = appCss;
     document.head.append(style);
     using _style = { [Symbol.dispose]: () => style.remove() };
-    await preloadHighlighter({ themes: Object.values(DEFAULT_THEMES), langs: ["text"] });
+    await preloadHighlighter({
+      themes: [DIFF_THEME_NAMES.dark],
+      langs: ["text"],
+      preferredHighlighter: PREFERRED_HIGHLIGHTER,
+    });
     // Wrapped lines of differing lengths, so the viewer estimates heights until it measures them.
     const contents = Array.from(
       { length: 140 },
@@ -744,7 +782,11 @@ describe("source file scroll", () => {
       style.textContent = appCss;
       document.head.append(style);
       using _style = { [Symbol.dispose]: () => style.remove() };
-      await preloadHighlighter({ themes: Object.values(DEFAULT_THEMES), langs: ["markdown"] });
+      await preloadHighlighter({
+        themes: [DIFF_THEME_NAMES.dark],
+        langs: ["markdown"],
+        preferredHighlighter: PREFERRED_HIGHLIGHTER,
+      });
 
       const lines = Array.from({ length: 400 }, (_, index) => `line ${index + 1} markdown content`);
       const contents = `${lines.join("\n")}\n`;
@@ -934,6 +976,7 @@ describe("workspace document previews", () => {
 
 describe("workspace image previews", () => {
   it("keeps an unchanged image loaded across commands and reloads it on refresh", async () => {
+    await page.viewport(1400, 900);
     using _settings = setup();
     localStorage.setItem("t3code.fileExplorerOpen", "true");
     state.assetUrl = {
@@ -987,6 +1030,7 @@ describe("workspace browser preview refresh", () => {
       withFileRevision: true,
     },
   ])("$label", async ({ relativePath, workspaceMutationId, withFileRevision }) => {
+    await page.viewport(1400, 900);
     using _settings = setup();
     using _native = vi.spyOn(navigator, "pdfViewerEnabled", "get").mockReturnValue(true);
     localStorage.setItem("t3code.fileExplorerOpen", "true");
@@ -1339,7 +1383,11 @@ describe("source file highlight quoting", () => {
     style.textContent = appCss;
     document.head.append(style);
     using _style = { [Symbol.dispose]: () => style.remove() };
-    await preloadHighlighter({ themes: Object.values(DEFAULT_THEMES), langs: ["typescript"] });
+    await preloadHighlighter({
+      themes: [DIFF_THEME_NAMES.dark],
+      langs: ["typescript"],
+      preferredHighlighter: PREFERRED_HIGHLIGHTER,
+    });
     const quoteThread = {
       environmentId,
       threadId: ThreadId.make("quote-highlight-thread"),
@@ -1445,7 +1493,11 @@ describe("source file highlight quoting", () => {
 
   it("shows a submitted comment inline again after the file view remounts", async () => {
     using _settings = setup();
-    await preloadHighlighter({ themes: Object.values(DEFAULT_THEMES), langs: ["typescript"] });
+    await preloadHighlighter({
+      themes: [DIFF_THEME_NAMES.dark],
+      langs: ["typescript"],
+      preferredHighlighter: PREFERRED_HIGHLIGHTER,
+    });
     const commentThread = { environmentId, threadId: ThreadId.make("comment-remount-thread") };
     const contents = "const one = 1;\nconst two = 2;\nconst three = 3;\n";
     state.file = {
@@ -1492,7 +1544,11 @@ describe("source file highlight quoting", () => {
     "after the comment was submitted in this view",
   ])("keeps the code a comment quotes when the file changed %s", async (when) => {
     using _settings = setup();
-    await preloadHighlighter({ themes: Object.values(DEFAULT_THEMES), langs: ["typescript"] });
+    await preloadHighlighter({
+      themes: [DIFF_THEME_NAMES.dark],
+      langs: ["typescript"],
+      preferredHighlighter: PREFERRED_HIGHLIGHTER,
+    });
     const thread = { environmentId, threadId: ThreadId.make(`stale-comment ${when}`) };
     const original = "const one = 1;\nconst two = 2;\nconst three = 3;\n";
     const show = (contents: string) => {
@@ -1586,7 +1642,11 @@ describe("source file highlight quoting", () => {
     style.textContent = appCss;
     document.head.append(style);
     using _style = { [Symbol.dispose]: () => style.remove() };
-    await preloadHighlighter({ themes: Object.values(DEFAULT_THEMES), langs: ["typescript"] });
+    await preloadHighlighter({
+      themes: [DIFF_THEME_NAMES.dark],
+      langs: ["typescript"],
+      preferredHighlighter: PREFERRED_HIGHLIGHTER,
+    });
     const dismissThread = {
       environmentId,
       threadId: ThreadId.make("quote-dismiss-thread"),
@@ -1646,6 +1706,7 @@ describe("source file highlight quoting", () => {
 });
 
 it("saves every file selected in the explorer and carries on past one that fails", async () => {
+  await page.viewport(1400, 900);
   using _settings = setup();
   localStorage.setItem("t3code.fileExplorerOpen", "true");
   state.file = { relativePath: "a.txt", contents: "a\n", byteLength: 2, truncated: false };

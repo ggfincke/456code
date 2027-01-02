@@ -215,7 +215,7 @@ export function buildDenseWidgetData(input: {
         ...base,
         at: summary?.createdAt.epochMilliseconds ?? base.at,
         request: thread.hasPendingApprovals ? "approval" : "question",
-        status: thread.hasPendingApprovals ? "Approval needed" : "Question for you",
+        status: thread.hasPendingApprovals ? "Needs approval" : "Needs answer",
         detail: (approval?.detail ?? question?.questions[0]?.question ?? thread.title).slice(
           0,
           180,

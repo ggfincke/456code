@@ -302,7 +302,7 @@ export function resolveBranchTriggerLabel(
     startFromOrigin,
   } = input;
   if (!resolvedActiveBranch) {
-    return resolve(msg("Select ref"));
+    return resolve(msg("Select branch"));
   }
   if (effectiveEnvMode === "worktree" && !activeWorktreePath) {
     // Only the server can determine a local branch's configured remote.

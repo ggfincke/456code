@@ -431,7 +431,7 @@ function ProjectDetail({
                     ) : null}
                     <Button
                       size="sm"
-                      variant="outline"
+                      variant="destructive-outline"
                       disabled={!editableIds.has(member.environmentId)}
                       onClick={() => void removeMembers([member])}
                       aria-label={

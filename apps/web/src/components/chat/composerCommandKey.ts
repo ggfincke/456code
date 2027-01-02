@@ -67,6 +67,7 @@ export function composerCommandKeyHandler(input: {
   readonly composerEditorRef: RefObject<ComposerPromptEditorHandle | null>;
   readonly composerMenuItemsRef: RefObject<ComposerCommandItem[]>;
   readonly activeComposerMenuItemRef: RefObject<ComposerCommandItem | null>;
+  readonly isComposerMenuLoading: boolean;
   readonly setComposerDraftPrompt: (
     target: ChatComposerProps["composerDraftTarget"],
     prompt: string,
@@ -125,6 +126,7 @@ export function composerCommandKeyHandler(input: {
     composerEditorRef,
     composerMenuItemsRef,
     activeComposerMenuItemRef,
+    isComposerMenuLoading,
     setComposerDraftPrompt,
     setComposerDraftThreadContexts,
     setComposerDraftEnvironmentContexts,
@@ -310,6 +312,19 @@ export function composerCommandKeyHandler(input: {
       }
       if ((key === "Enter" || key === "Tab") && selectedItem) {
         onSelectComposerItem(selectedItem);
+        return true;
+      }
+      if (
+        key === "Enter" &&
+        !event.altKey &&
+        !event.metaKey &&
+        !event.ctrlKey &&
+        !event.isComposing &&
+        event.keyCode !== 229 &&
+        currentItems.length === 0 &&
+        isComposerMenuLoading &&
+        (trigger?.kind === "skill" || trigger?.kind === "slash-command")
+      ) {
         return true;
       }
     }

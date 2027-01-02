@@ -389,6 +389,8 @@ export function promoteMiddleTab(
       key,
       target,
       look: duplicate?.look ?? { ...tab.look, title: undefined },
+      // a saved offset stops the strip from bringing the tab into view
+      scrollLeft: undefined,
       used: Math.max(tab.used, duplicate?.used ?? 0),
       dirty: tab.dirty || duplicate?.dirty,
       preview: tab.preview && (!duplicate || duplicate.preview),

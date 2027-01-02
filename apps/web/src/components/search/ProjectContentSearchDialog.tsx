@@ -26,6 +26,7 @@ import { HighlightedSearchLine } from "./HighlightedSearchLine";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 interface ProjectContentSearchDialogProps {
+  readonly canGoBack?: boolean;
   readonly onOpenChange: (open: boolean) => void;
 }
 
@@ -59,12 +60,12 @@ function SearchOptionButton(props: {
   );
 }
 
-function EmptyContentSearchDialog() {
+function EmptyContentSearchDialog({ canGoBack }: { readonly canGoBack: boolean }) {
   const gt = useGT();
   return (
     <CommandPaletteContent
       aria-label={gt`Search project contents`}
-      escapeLabel={gt`Back`}
+      escapeLabel={canGoBack ? gt`Back` : undefined}
       footerActionLabel={gt`Open file`}
       inputProps={{ disabled: true, placeholder: gt`Search project contents…` }}
       mode="none"
@@ -84,6 +85,7 @@ const scrollSelectedRowIntoView = (row: HTMLElement | null) => {
 };
 
 function OpenContentSearchDialog(props: {
+  readonly canGoBack: boolean;
   readonly onOpenChange: (open: boolean) => void;
   readonly target: ActiveProjectTarget;
 }) {
@@ -162,7 +164,7 @@ function OpenContentSearchDialog(props: {
   return (
     <CommandPaletteContent
       aria-label={gt`Search file contents in ${{ project: target.projectName }}`}
-      escapeLabel={gt`Back`}
+      escapeLabel={props.canGoBack ? gt`Back` : undefined}
       footerActionLabel={gt`Open file`}
       inputAccessory={
         <div className="absolute inset-e-2.5 top-1/2 flex shrink-0 -translate-y-1/2 items-center gap-0.5 rounded-lg border bg-muted/30 p-0.5">
@@ -333,14 +335,16 @@ function OpenContentSearchDialog(props: {
 
 export function ProjectContentSearchDialog(props: ProjectContentSearchDialogProps) {
   const target = useActiveProjectTarget();
+  const canGoBack = props.canGoBack === true;
 
   return target ? (
     <OpenContentSearchDialog
       key={`${target.environmentId}:${target.cwd}`}
+      canGoBack={canGoBack}
       onOpenChange={props.onOpenChange}
       target={target}
     />
   ) : (
-    <EmptyContentSearchDialog />
+    <EmptyContentSearchDialog canGoBack={canGoBack} />
   );
 }

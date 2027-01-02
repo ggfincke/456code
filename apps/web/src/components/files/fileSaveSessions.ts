@@ -266,7 +266,8 @@ const fileSaveSessions = createFileSaveSessions({
   },
   confirm: ({ environmentId, cwd, relativePath }, contents) =>
     confirmProjectFileQueryData(environmentId, cwd, relativePath, contents),
-  reportFailure: ({ relativePath }, result, onDismissed) => {
+  reportFailure: (target, result, onDismissed) => {
+    const { relativePath } = target;
     let closed = false;
     let dismiss: (() => void) | undefined;
     void getMessages().then((m) => {
@@ -279,9 +280,11 @@ const fileSaveSessions = createFileSaveSessions({
           ? thrownErrorMessage(squashAtomCommandFailure(result), m)
           : null;
       const toastId = toastManager.add({
+        id: `file-save-failed:${fileSaveKey(target)}`,
         type: "error",
         title: m(msg("Could not save file")),
         description: reason ?? m(msg("Please try again.")),
+        timeout: 0,
         onRemove: onDismissed,
       });
       dismiss = () => toastManager.close(toastId);

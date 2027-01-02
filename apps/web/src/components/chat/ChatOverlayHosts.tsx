@@ -3,7 +3,7 @@ import type { ScopedThreadRef } from "@456code/contracts/environment";
 import type { OrchestrationV2ThreadProjection } from "@456code/contracts/orchestrationV2";
 import { rewindFileRestore } from "@456code/client-runtime/state/thread-repositories";
 import { useAtomValue } from "@effect/atom-react";
-import { T, Var } from "gt-react";
+import { Plural, T, Var } from "gt-react";
 import * as Atom from "effect/reactivity/Atom";
 
 import { appAtomRegistry } from "~/rpc/atomRegistry";
@@ -204,6 +204,8 @@ export function BranchRestoreConfirmHost(props: {
 interface PendingRevert {
   readonly turnCount: number;
   readonly messageId: MessageId;
+  readonly messageText?: string;
+  readonly laterTurnCount?: number;
 }
 
 const revertConfirmAtom = makeThreadOverlayAtom<PendingRevert>("revert-confirm");
@@ -222,7 +224,11 @@ export function RevertConfirmHost(props: {
     "checkpoints" | "checkpointScopes"
   > | null;
   readonly worktreePath: string | null;
-  readonly onConfirm: (turnCount: number, messageId: MessageId, restoreFiles: boolean) => void;
+  readonly onConfirm: (
+    turnCount: number,
+    messageId: MessageId,
+    confirmed: { readonly restoreFiles: boolean; readonly laterTurnCount: number },
+  ) => void;
 }) {
   const pending = useThreadOverlay(revertConfirmAtom, props.threadKey);
   const checkpoint =
@@ -236,6 +242,12 @@ export function RevertConfirmHost(props: {
         })
       : null,
   );
+  const checkingTaskFolder =
+    props.projection !== null &&
+    props.worktreePath !== null &&
+    checkpoint?.status === "missing" &&
+    props.taskFolderPath !== null &&
+    taskFolderQuery.isPending;
   const fileRestore =
     // The server refuses file restore outside an isolated worktree.
     props.projection === null || props.worktreePath === null
@@ -245,10 +257,12 @@ export function RevertConfirmHost(props: {
           checkpoint,
           taskFolder: taskFolderQuery.data?.taskFolder,
         });
+  const quotedMessage = pending?.messageText?.trim() ?? "";
+  const laterTurnCount = pending?.laterTurnCount ?? 0;
   const confirm = (restoreFiles: boolean) => {
     if (pending === null || (restoreFiles && fileRestore === null)) return;
     closeThreadOverlay(revertConfirmAtom);
-    props.onConfirm(pending.turnCount, pending.messageId, restoreFiles);
+    props.onConfirm(pending.turnCount, pending.messageId, { restoreFiles, laterTurnCount });
   };
   return (
     <AlertDialog
@@ -262,19 +276,57 @@ export function RevertConfirmHost(props: {
           <AlertDialogTitle>
             <T>Edit from here?</T>
           </AlertDialogTitle>
+          {quotedMessage.length > 0 ? (
+            <blockquote
+              dir="auto"
+              className="line-clamp-2 rounded-md border border-border/60 bg-muted/40 px-3 py-2 text-left text-xs text-foreground/90"
+            >
+              {quotedMessage}
+            </blockquote>
+          ) : null}
           <AlertDialogDescription>
-            {fileRestore === "repositories" ? (
-              <T>
-                Rewind chat to before this message. Your prompt and attachments return to the
-                composer. “Revert repositories too” also undoes your own edits in this thread’s
-                repository worktrees. Files in the project folder itself stay as they are.
-              </T>
-            ) : (
-              <T>
-                Rewind chat to before this message. Your prompt and attachments return to the
-                composer. “Revert files too” also undoes your own edits.
-              </T>
-            )}
+            <span className="block">
+              {laterTurnCount > 0 ? (
+                <T>
+                  This removes this message, its reply and{" "}
+                  <Plural
+                    n={laterTurnCount}
+                    one={
+                      <>
+                        <Var>{laterTurnCount}</Var> later turn
+                      </>
+                    }
+                  >
+                    <Var>{laterTurnCount}</Var> later turns
+                  </Plural>{" "}
+                  from the chat. There is no undo. Your message and attachments return to the
+                  composer.
+                </T>
+              ) : (
+                <T>
+                  This removes this message and its reply from the chat. There is no undo. Your
+                  message and attachments return to the composer.
+                </T>
+              )}
+            </span>
+            <span className="mt-2 block">
+              {checkingTaskFolder ? (
+                <T>Checking which files can be restored.</T>
+              ) : fileRestore === "repositories" ? (
+                <T>
+                  “Edit and restore repositories” also undoes your own edits in this thread’s
+                  repository worktrees. Files in the project folder stay as they are.
+                </T>
+              ) : fileRestore === "files" ? (
+                <T>“Edit and restore files” also undoes your own edits since this message.</T>
+              ) : props.worktreePath === null ? (
+                <T>Files can’t be restored because this thread works in the project folder.</T>
+              ) : (
+                <T>
+                  Files can’t be restored because there is no snapshot from before this message.
+                </T>
+              )}
+            </span>
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
@@ -287,13 +339,13 @@ export function RevertConfirmHost(props: {
             onClick={() => confirm(true)}
           >
             {fileRestore === "repositories" ? (
-              <T>Revert repositories too</T>
+              <T>Edit and restore repositories</T>
             ) : (
-              <T>Revert files too</T>
+              <T>Edit and restore files</T>
             )}
           </Button>
           <Button onClick={() => confirm(false)}>
-            <T>Revert and keep changes</T>
+            <T>Edit and keep files</T>
           </Button>
         </AlertDialogFooter>
       </AlertDialogPopup>

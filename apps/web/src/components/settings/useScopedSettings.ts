@@ -126,7 +126,9 @@ function useRunScopedPlan() {
       if (failedEnvironments.length === 0) return;
       onFailed?.();
       toastManager.add({
+        id: "scoped-settings-save-failed",
         type: "error",
+        timeout: 0,
         title:
           savedEnvironmentCount > 0
             ? m(msg("Setting saved on some environments"))

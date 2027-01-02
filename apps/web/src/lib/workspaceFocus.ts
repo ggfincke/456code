@@ -112,10 +112,75 @@ function revealInScrollers(target: HTMLElement) {
   }
 }
 
+function isCoarsePointer(doc: Document): boolean {
+  return doc.defaultView?.matchMedia?.("(pointer: coarse)").matches === true;
+}
+
+function isEditableTarget(element: HTMLElement): boolean {
+  if (element.isContentEditable || element.tagName === "TEXTAREA") return true;
+  if (element.tagName !== "INPUT") return false;
+  const type = (element as HTMLInputElement).type.toLowerCase();
+  return ![
+    "button",
+    "checkbox",
+    "color",
+    "file",
+    "image",
+    "radio",
+    "range",
+    "reset",
+    "submit",
+  ].includes(type);
+}
+
+const autoFocusCleanups = new WeakMap<HTMLElement, () => void>();
+
+function clearAutomaticFocusMark(element: HTMLElement | null | undefined) {
+  if (!element) return;
+  autoFocusCleanups.get(element)?.();
+}
+
+/**
+ * Focuses an element for automatic entry or restoration without showing a focus ring.
+ * The suppression clears as soon as the user presses a key, clicks, or leaves the element.
+ */
+export function focusWithoutRing(target: HTMLElement) {
+  clearAutomaticFocusMark(target);
+  const doc = target.ownerDocument;
+  const controller = new AbortController();
+  const clear = () => {
+    target.removeAttribute("data-workspace-auto-focus");
+    autoFocusCleanups.delete(target);
+    controller.abort();
+  };
+  autoFocusCleanups.set(target, clear);
+  target.setAttribute("data-workspace-auto-focus", "");
+  target.addEventListener("blur", clear, { once: true, signal: controller.signal });
+  doc.addEventListener("keydown", clear, { capture: true, once: true, signal: controller.signal });
+  doc.addEventListener("pointerdown", clear, {
+    capture: true,
+    once: true,
+    signal: controller.signal,
+  });
+  const active = controllers.get(doc);
+  if (active) active.runAutomatic(() => target.focus({ preventScroll: true }));
+  else target.focus({ preventScroll: true });
+}
+
 /** Keeps area focus local, like VS Code's layout service focusPart/visible-neighbour actions. */
 export function createWorkspaceFocusController(doc: Document) {
   const lastFocused = new Map<string, HTMLElement>();
   let lastArea: string | undefined;
+  // True while an automatic entry/restoration calls .focus(), so focusin skips the keyboard ring.
+  let automaticFocusDepth = 0;
+  const runAutomatic = <T>(fn: () => T): T => {
+    automaticFocusDepth += 1;
+    try {
+      return fn();
+    } finally {
+      automaticFocusDepth -= 1;
+    }
+  };
   // An area that took focus itself from the keyboard, or the non-tabbable default (the
   // conversation's scroller) standing in for it. Chromium's :focus-visible also matches a
   // clicked area after any later key press, so the ring and window return read this mark.
@@ -129,7 +194,7 @@ export function createWorkspaceFocusController(doc: Document) {
     element === area ||
     (element.tabIndex < 0 && element.hasAttribute("data-workspace-focus-default"));
   const markKeyboardArea = (target: HTMLElement) => {
-    if (!target.matches(":focus-visible")) return;
+    if (automaticFocusDepth > 0 || !target.matches(":focus-visible")) return;
     keyboardArea = target;
     target.setAttribute("data-workspace-keyboard-focus", "");
   };
@@ -159,7 +224,20 @@ export function createWorkspaceFocusController(doc: Document) {
   };
   doc.addEventListener("focusin", remember);
 
-  const focusArea = (area: HTMLElement, restore = true, nested = true, keepScroll = false) => {
+  const focusArea = (
+    area: HTMLElement,
+    restore = true,
+    nested = true,
+    keepScroll = false,
+    automatic = true,
+  ) => {
+    const coarseAuto = automatic && isCoarsePointer(doc);
+    // On touch devices, park automatic composer focus on the region itself so neither the editor
+    // nor the collapsed prompt button opens the keyboard or expands the form.
+    if (coarseAuto && area.dataset.workspaceArea === "composer") {
+      runAutomatic(() => focusWithoutRing(area));
+      return doc.activeElement === area;
+    }
     const key = area.dataset.workspaceFocusKey ?? area.dataset.workspaceArea!;
     const previous = restore ? lastFocused.get(key) : undefined;
     // Recovering from a removed row lands on a control already in view instead of
@@ -167,6 +245,7 @@ export function createWorkspaceFocusController(doc: Document) {
     const usable = (element: HTMLElement) =>
       isWorkspaceElementVisible(element) &&
       !element.matches(":disabled") &&
+      (!coarseAuto || element === area || !isEditableTarget(element)) &&
       (!keepScroll || element === area || isInScrollView(element));
     const belongs = (element: HTMLElement) => workspaceArea(element) === area && usable(element);
     // A drag handle takes typing as a pick-up, so focus lands on one only when the user puts it there.
@@ -226,13 +305,18 @@ export function createWorkspaceFocusController(doc: Document) {
     ]);
     for (const target of targets) {
       if (!target) continue;
-      target.focus({ preventScroll: true });
+      if (automatic) {
+        runAutomatic(() => focusWithoutRing(target));
+      } else {
+        clearAutomaticFocusMark(target);
+        target.focus({ preventScroll: true });
+      }
       const root = target.getRootNode();
       const active = isShadowRootOfAnyWindow(root) ? root.activeElement : doc.activeElement;
       if (active === target || (active && target.contains(active))) {
         if (target !== area && !isConversation && !keepScroll) revealInScrollers(target);
         // Focusing the already focused area fires no focusin, as when F6 has nowhere else to go.
-        if (standsInFor(target, area)) markKeyboardArea(target);
+        if (!automatic && standsInFor(target, area)) markKeyboardArea(target);
         return true;
       }
     }
@@ -247,7 +331,7 @@ export function createWorkspaceFocusController(doc: Document) {
     const row = selected ?? rows[0];
     // Where an open pull request covers the list, it is the page's content.
     if (!row) return mounted.length > 0 && focus("panel");
-    row.focus({ preventScroll: true });
+    runAutomatic(() => focusWithoutRing(row));
     revealInScrollers(row);
     return doc.activeElement === row;
   };
@@ -341,7 +425,7 @@ export function createWorkspaceFocusController(doc: Document) {
           : areas.length - 1
         : (current + direction + areas.length) % areas.length;
     const area = areas[index]!;
-    return focusArea(area, true, false);
+    return focusArea(area, true, false, false, false);
   };
 
   // Focus that drops to the body because its element was hidden, made inert, disabled, or removed
@@ -376,9 +460,12 @@ export function createWorkspaceFocusController(doc: Document) {
       )
         return;
       if (isWorkspaceElementVisible(lost) && !lost.matches(":disabled")) {
-        if (busy) lost.focus({ preventScroll: true });
+        if (busy && (!isCoarsePointer(doc) || !isEditableTarget(lost))) {
+          runAutomatic(() => focusWithoutRing(lost));
+        }
         return;
       }
+      const coarse = isCoarsePointer(doc);
       const remounted = Array.from(doc.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).find(
         (element) =>
           inSameChat(element) &&
@@ -386,7 +473,8 @@ export function createWorkspaceFocusController(doc: Document) {
           ((lost.id && element.id === lost.id) ||
             (label && element.getAttribute("aria-label") === label)) &&
           isWorkspaceElementVisible(element) &&
-          !element.matches(":disabled"),
+          !element.matches(":disabled") &&
+          (!coarse || !isEditableTarget(element)),
       );
       const distance = (element: HTMLElement) =>
         Math.abs(element.getBoundingClientRect().top - lostTop);
@@ -397,7 +485,8 @@ export function createWorkspaceFocusController(doc: Document) {
                 (element) =>
                   element.tabIndex >= 0 &&
                   isWorkspaceElementVisible(element) &&
-                  isInScrollView(element),
+                  isInScrollView(element) &&
+                  (!coarse || !isEditableTarget(element)),
               )
               .reduce<HTMLElement | undefined>(
                 (best, element) => (!best || distance(element) < distance(best) ? element : best),
@@ -410,15 +499,17 @@ export function createWorkspaceFocusController(doc: Document) {
               element.dataset.workspaceArea === recoveryArea && isWorkspaceElementVisible(element),
           ) ?? (area && pane.contains(area) && isWorkspaceElementVisible(area) ? area : undefined))
         : undefined;
-      if (remounted) remounted.focus({ preventScroll: true });
-      else if (neighbour) neighbour.focus({ preventScroll: true });
+      if (remounted) runAutomatic(() => focusWithoutRing(remounted));
+      else if (neighbour) runAutomatic(() => focusWithoutRing(neighbour));
       else if (
         !recoveryArea ||
         !(paneArea
-          ? focusArea(paneArea, true, true, true)
+          ? focusArea(paneArea, true, true, true, true)
           : focus(recoveryArea, true, undefined, true))
       ) {
-        if (dialog && isWorkspaceElementVisible(dialog)) dialog.focus({ preventScroll: true });
+        if (dialog && isWorkspaceElementVisible(dialog)) {
+          runAutomatic(() => focusWithoutRing(dialog));
+        }
         // A dialog without a tabindex cannot take focus.
         if (doc.activeElement !== dialog) focus("content");
       }
@@ -506,6 +597,7 @@ export function createWorkspaceFocusController(doc: Document) {
     },
     focus,
     request,
+    runAutomatic,
     dispose: () => {
       cancelBusyRecovery();
       cancelRequest();

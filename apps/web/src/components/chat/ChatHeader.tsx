@@ -22,6 +22,7 @@ import {
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
+  type ReactNode,
 } from "react";
 import { flushSync } from "react-dom";
 import {
@@ -72,6 +73,8 @@ interface ChatHeaderProps extends ThreadCheckoutProps {
   originThreadEnvironmentId?: EnvironmentId | undefined;
   originThreadId?: ThreadId | undefined;
   rightPanelOpen: boolean;
+  /** Positioned header control placed after the tabs in DOM order (e.g. the details toggle). */
+  trailingControls?: ReactNode;
   /** Omitted where the project is a plain label: a thread pop-out starts no threads. */
   onNewThreadInProject?: (() => void) | undefined;
   onOpenProjectSettings?: (() => void) | undefined;
@@ -119,6 +122,7 @@ export const ChatHeader = memo(function ChatHeader({
   originThreadEnvironmentId,
   originThreadId,
   rightPanelOpen,
+  trailingControls,
   onNewThreadInProject,
   onOpenProjectSettings,
   onFindInThread,
@@ -372,18 +376,6 @@ export const ChatHeader = memo(function ChatHeader({
       )}
       onContextMenu={handleHeaderContextMenu}
     >
-      <ThreadPathRow
-        {...checkout}
-        draftId={draftId}
-        environmentId={activeThreadEnvironmentId}
-        activeProject={activeProject}
-        onNewThreadInProject={onNewThreadInProject}
-        originTitle={originTitle}
-        originDescription={originDescription}
-        onOpenOrigin={onOpenOrigin}
-        onOriginContextMenu={handleOriginContextMenu}
-        linkOrigin={renamingTitle === null ? (activeThreadLinkOrigin ?? null) : null}
-      />
       {showsTabs ? (
         <MiddleTabs
           activeTitle={title}
@@ -422,6 +414,19 @@ export const ChatHeader = memo(function ChatHeader({
           {menuButton}
         </div>
       )}
+      {trailingControls}
+      <ThreadPathRow
+        {...checkout}
+        draftId={draftId}
+        environmentId={activeThreadEnvironmentId}
+        activeProject={activeProject}
+        onNewThreadInProject={isMobile ? undefined : onNewThreadInProject}
+        originTitle={originTitle}
+        originDescription={originDescription}
+        onOpenOrigin={onOpenOrigin}
+        onOriginContextMenu={handleOriginContextMenu}
+        linkOrigin={renamingTitle === null ? (activeThreadLinkOrigin ?? null) : null}
+      />
     </div>
   );
 });

@@ -455,7 +455,14 @@ export function DiffFileTree({
           "min-h-0 flex-1 overflow-hidden",
           search.value && matchingPaths.length === 0 && "hidden",
         )}
-        style={pierreTreeStyle(resolvedTheme)}
+        style={
+          searchable
+            ? {
+                ...pierreTreeStyle(resolvedTheme),
+                ["--trees-level-gap-override" as string]: "5px",
+              }
+            : pierreTreeStyle(resolvedTheme)
+        }
         onPointerOver={titleClippedPierreTreeRow}
       />
       {footer}

@@ -2469,8 +2469,8 @@ export const CoralSettings = makeProviderSettingsSchema(
     ),
     binaryPath: makeBinaryPathSetting("coral").pipe(
       Schema.annotateKey({
-        title: "Binary path",
-        description: "Path to the Coral CLI binary.",
+        title: "Command",
+        description: "Program to run, as a name or a full path.",
         providerSettingsForm: { placeholder: "coral", clearWhenEmpty: "omit" },
       }),
     ),
@@ -2488,8 +2488,8 @@ export const CoralSettings = makeProviderSettingsSchema(
     homePath: TrimmedString.pipe(
       Schema.withDecodingDefault(Effect.succeed("")),
       Schema.annotateKey({
-        title: "CORAL_HOME path",
-        description: "Custom Coral session, trust, and local telemetry directory.",
+        title: "Config folder",
+        description: "Custom Coral session, trust, and local telemetry directory. Sets CORAL_HOME.",
         providerSettingsForm: {
           placeholder: "~/.coral",
           clearWhenEmpty: "omit",

@@ -825,10 +825,13 @@ export function ComposerAttachInput({
 }
 
 export function ComposerAttachButton({
+  disabledReason,
   onOpenPicker,
   onPickFolder,
   onAddSecret,
 }: {
+  /** Shown in the tooltip when the active question cannot take files. */
+  readonly disabledReason?: string | null | undefined;
   readonly onOpenPicker: () => void;
   /** Present when a folder can be attached; the button then opens a menu. */
   readonly onPickFolder?: (() => void) | undefined;
@@ -837,7 +840,27 @@ export function ComposerAttachButton({
 }) {
   const gt = useGT();
   // The clip's weight sits in its upper loop; 1px down reads as centered on the row.
-  const icon = <PaperclipIcon className="translate-y-px" />;
+  const icon = <PaperclipIcon className="size-4 translate-y-px" />;
+  if (disabledReason) {
+    return (
+      <SharedTooltipTrigger
+        render={
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-disabled="true"
+            onPointerDown={(event) => event.preventDefault()}
+            onClick={(event) => event.preventDefault()}
+            aria-label={gt`Attach files`}
+          />
+        }
+        label={disabledReason}
+      >
+        {icon}
+      </SharedTooltipTrigger>
+    );
+  }
   if (onPickFolder === undefined && onAddSecret === undefined) {
     return (
       <SharedTooltipTrigger

@@ -297,6 +297,7 @@ export class VcsStatusBroadcaster extends Context.Service<
     readonly refreshLocalStatus: (
       cwd: string,
     ) => Effect.Effect<VcsStatusLocalResult, GitManagerServiceError>;
+    readonly refreshLocalStatusIfSubscribed: (cwd: string) => Effect.Effect<void>;
     /**
      * For a checkout someone is waiting on. Returns once the new branch is published, so the
      * caller's reply does not outrun it, and finishes the slower remote read in the background.
@@ -754,6 +755,21 @@ export const make = Effect.gen(function* () {
     }
     return local;
   });
+
+  const refreshLocalStatusIfSubscribed: VcsStatusBroadcaster["Service"]["refreshLocalStatusIfSubscribed"] =
+    Effect.fn("VcsStatusBroadcaster.refreshLocalStatusIfSubscribed")(function* (rawCwd) {
+      const cwd = yield* withFileSystem(normalizeCwd(rawCwd));
+      if (!detailedSubscribers.has(cwd)) return;
+      yield* refreshLocalStatusCore(cwd).pipe(
+        Effect.catchCause((cause) =>
+          Effect.logWarning("VCS local refresh after terminal settle failed", {
+            cwdLength: cwd.length,
+            ...remoteRefreshFailureDiagnostics(cause),
+          }),
+        ),
+        Effect.forkIn(broadcasterScope),
+      );
+    });
 
   const readRemoteStatus = Effect.fn("VcsStatusBroadcaster.readRemoteStatus")(function* (
     cwd: string,
@@ -1746,6 +1762,7 @@ export const make = Effect.gen(function* () {
     ),
     getStatus,
     refreshLocalStatus,
+    refreshLocalStatusIfSubscribed,
     refreshAfterCheckout,
     refreshStatus: shareQueuedRefreshStatus,
     refreshPullRequestStatus,

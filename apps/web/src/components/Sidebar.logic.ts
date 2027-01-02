@@ -11,6 +11,7 @@ import {
 } from "@456code/client-runtime/state/thread-list";
 import {
   hasUnseenCompletion,
+  hasUnseenRestartInterruption,
   resolveThreadListStatus as resolveSidebarThreadStatus,
   resolveThreadListRowStatus,
   resolveThreadRequest,
@@ -1234,6 +1235,7 @@ function resolveSidebarRowStatus(thread: ThreadStatusInput, wokeAt: string | nul
   )
     return "woke";
   if (hasUnseenCompletion(thread)) return "done";
+  if (hasUnseenRestartInterruption(thread)) return "interrupted";
   return "ready";
 }
 
@@ -1278,7 +1280,7 @@ export function resolveSidebarFolderDot(
   }
   if (statuses.has("failed")) return "failed";
   if (statuses.has("plan")) return "attention";
-  if (statuses.has("done")) return "unread";
+  if (statuses.has("done") || statuses.has("interrupted")) return "unread";
   if (statuses.has("working") || statuses.has("preparing")) return "working";
   return null;
 }
@@ -1365,6 +1367,7 @@ export function isSidebarThreadUnread(
   return (
     hasUnseenCompletion(thread) ||
     hasUnseenRunFailure(thread) ||
+    hasUnseenRestartInterruption(thread) ||
     isSidebarThreadWoke({
       wokeAt,
       lastVisitedAt: thread.lastVisitedAt,
@@ -1400,6 +1403,7 @@ export function resolveSidebarNeedsYouTier(
       return "plan";
     case "done":
     case "woke":
+    case "interrupted":
       return "unread";
     default:
       return null;
@@ -1477,7 +1481,7 @@ export function resolveWorkingStartedAt(
 export const SIDEBAR_MUTED_STATUS_CLASS =
   "text-[color:var(--fincke-muted,color-mix(in_srgb,var(--sidebar-muted-foreground)_85%,var(--sidebar-foreground)))]";
 
-const STATUS_COLOR = {
+export const STATUS_COLOR = {
   approval: "text-[color:var(--fincke-yellow,var(--warning-foreground))]",
   input:
     "text-[color:var(--fincke-blue,color-mix(in_srgb,var(--info-foreground)_80%,var(--sidebar-foreground)))]",
@@ -1502,9 +1506,9 @@ export function resolveThreadStatusPill(input: {
   const { thread } = input;
   switch (resolveSidebarRowStatus(thread, input.wokeAt)) {
     case "approval":
-      return threadStatusPill(msg("Pending Approval"), STATUS_COLOR.approval);
+      return threadStatusPill(msg("Needs approval"), STATUS_COLOR.approval);
     case "input":
-      return threadStatusPill(msg("Awaiting Input"), STATUS_COLOR.input);
+      return threadStatusPill(msg("Needs answer"), STATUS_COLOR.input);
     case "action":
       return threadStatusPill(msg("Needs you"), STATUS_COLOR.input);
     case "connecting":
@@ -1530,11 +1534,13 @@ export function resolveThreadStatusPill(input: {
     case "failed":
       return threadStatusPill(msg("Failed"), STATUS_COLOR.failed);
     case "plan":
-      return threadStatusPill(msg("Plan Ready"), STATUS_COLOR.plan);
+      return threadStatusPill(msg("Plan ready"), STATUS_COLOR.plan);
     case "done":
-      return threadStatusPill(msg("Completed"), STATUS_COLOR.done);
+      return threadStatusPill(msg("Finished"), STATUS_COLOR.done);
     case "woke":
       return threadStatusPill(msg("Woke"), STATUS_COLOR.approval);
+    case "interrupted":
+      return threadStatusPill(msg("Interrupted"), SIDEBAR_MUTED_STATUS_CLASS);
     case "ready":
       return null;
   }
@@ -1703,17 +1709,18 @@ export async function archiveSelectedThreadEntries<
 }
 
 const THREAD_STATUS_PRIORITY: Record<ThreadStatusPill["label"], number> = {
-  "Pending Approval": 5,
-  "Awaiting Input": 4,
+  "Needs approval": 5,
+  "Needs answer": 4,
   "Needs you": 4,
   Limited: 3.5,
   Failed: 3.5,
   Working: 3,
   Connecting: 3,
   Waiting: 2.5,
-  "Plan Ready": 2,
+  "Plan ready": 2,
   Woke: 1,
-  Completed: 1,
+  Finished: 1,
+  Interrupted: 1,
 };
 
 export function resolveProjectStatusIndicator(

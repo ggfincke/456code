@@ -4,6 +4,7 @@ import type { EnvironmentId } from "@456code/contracts/baseSchemas";
 import type { ProviderInstanceId } from "@456code/contracts/providerInstance";
 import {
   approximateTimeUntil,
+  limitSeverity,
   limitToWarnAbout,
   type InstanceLimitReading,
 } from "@456code/shared/usageLimits";
@@ -13,6 +14,7 @@ import { useState } from "react";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../components/ui/tooltip";
 import { useNowMinute } from "../hooks/useNowMinute";
 import { usePrimarySettings } from "../hooks/useSettings";
+import { cn } from "../lib/utils";
 import type { ProviderInstanceEntry } from "../providerInstances";
 import { formatUpcomingTimestamp } from "../timestampFormat";
 import { limitToneColor, useProviderLimits } from "./providerLimits";
@@ -44,6 +46,7 @@ export function ComposerLimitIndicator({
   if (reading === null) return null;
   const { window, remaining, runsOutAt } = reading;
   const color = limitToneColor(remaining, runsOutAt);
+  const severity = limitSeverity(remaining, runsOutAt);
   const forecast = runsOutText(runsOutAt, now);
   return (
     <Tooltip>
@@ -55,12 +58,14 @@ export function ComposerLimitIndicator({
               .filter(Boolean)
               .join(". ")}
             data-composer-limit-indicator
-            className="inline-flex shrink-0 cursor-default items-center gap-1 text-xs font-medium tabular-nums"
-            style={{ color }}
+            className={cn(
+              "inline-flex shrink-0 cursor-default items-center gap-1 text-xs font-medium tabular-nums",
+              severity === "critical" ? "text-error-foreground" : "text-warning-foreground",
+            )}
           />
         }
       >
-        <svg aria-hidden viewBox="0 0 14 14" className="size-3.5 -rotate-90">
+        <svg aria-hidden viewBox="0 0 14 14" className="size-3.5 -rotate-90" style={{ color }}>
           <circle
             cx="7"
             cy="7"

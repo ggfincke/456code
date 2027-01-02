@@ -4,6 +4,7 @@ export function useCommitOnBlur(
   value: string,
   onCommit: (next: string) => void,
   normalizeDraft?: (previous: string, next: string) => string,
+  options?: { readonly cancelOnEscape?: boolean },
 ) {
   const [draft, setDraft] = useState<string | null>(null);
   const valueOnFocus = useRef(value);
@@ -30,6 +31,19 @@ export function useCommitOnBlur(
       if (event.key === "Enter") {
         event.preventDefault();
         (event.target as HTMLInputElement).blur();
+        return;
+      }
+      if (
+        options?.cancelOnEscape &&
+        event.key === "Escape" &&
+        draft !== null &&
+        draft !== valueOnFocus.current &&
+        draft !== value
+      ) {
+        event.preventDefault();
+        event.stopPropagation();
+        valueOnFocus.current = value;
+        setDraft(value);
       }
     },
   };

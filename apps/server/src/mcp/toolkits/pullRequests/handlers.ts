@@ -377,6 +377,26 @@ const forgeFailureReason = (
 };
 const isPullRequestNotOpened = Schema.is(GitManager.GitPullRequestNotOpenedError);
 
+/**
+ * Follows the access hint in errors an agent reads. Without it an agent that gets the work done
+ * through gh in a shell says nothing, and the repository stays unreachable from 456code.
+ */
+const ACCESS_HINT_STAKES =
+  "Until then 456code's own features stay broken for this repository, even if gh in a shell works, so the user needs to know.";
+
+function accessHintOf(error: unknown, depth = 0): string | undefined {
+  if (typeof error !== "object" || error === null) return undefined;
+  if ("accessHint" in error && typeof error.accessHint === "string") return error.accessHint;
+  return depth < 5 && "cause" in error ? accessHintOf(error.cause, depth + 1) : undefined;
+}
+
+function withAccessHintStakes(error: unknown, detail: string): string {
+  const hint = accessHintOf(error);
+  return hint !== undefined && detail.includes(hint) && !detail.includes(ACCESS_HINT_STAKES)
+    ? `${detail} ${ACCESS_HINT_STAKES}`
+    : detail;
+}
+
 const PUSH_HOOKS_DECLINED =
   "The person declined to run this repository's push hooks. Nothing was pushed and no PR was opened.";
 const PUSH_HOOKS_UNCONFIRMED =
@@ -639,7 +659,10 @@ const make = Effect.gen(function* () {
   });
 
   const guideFailureDetail = (error: { readonly message: string }) =>
-    "detail" in error && typeof error.detail === "string" ? error.detail : error.message;
+    withAccessHintStakes(
+      error,
+      "detail" in error && typeof error.detail === "string" ? error.detail : error.message,
+    );
 
   const writesThread = <P extends { readonly threadId?: ThreadId | undefined }, A, E, R>(
     handle: (params: P) => Effect.Effect<A, E, R>,
@@ -647,7 +670,7 @@ const make = Effect.gen(function* () {
 
   const forgeFailure = (error: { readonly message: string }) =>
     new PullRequestForgeError({
-      detail: error.message,
+      detail: withAccessHintStakes(error, error.message),
       ...forgeFailureReason(error),
       cause: error,
     });
@@ -1479,7 +1502,10 @@ const make = Effect.gen(function* () {
                   ? error
                   : isPullRequestNotOpened(error)
                     ? new PullRequestForgeError({
-                        detail: `${error.message} ${error.cause.message}`,
+                        detail: withAccessHintStakes(
+                          error,
+                          `${error.message} ${error.cause.message}`,
+                        ),
                         ...forgeFailureReason(error),
                         cause: error,
                       })
@@ -1572,7 +1598,9 @@ const make = Effect.gen(function* () {
         const stack = stacked !== null && Result.isSuccess(stacked) ? stacked.success : null;
         const notes = [
           ...(stacked !== null && Result.isFailure(stacked)
-            ? [`It is open, but not in a native stack: ${stacked.failure.message}`]
+            ? [
+                `It is open, but not in a native stack: ${withAccessHintStakes(stacked.failure, stacked.failure.message)}`,
+              ]
             : []),
           ...(hooksSkipped ? [PUSH_HOOKS_SKIPPED] : []),
           ...(created.labelsAdded === false ? [LABELS_NOT_ADDED] : []),
@@ -1687,7 +1715,7 @@ const make = Effect.gen(function* () {
           if (resolutionError !== undefined) {
             return yield* new PullRequestForgeError({
               // A retry with the body would post the reply twice.
-              detail: `The reply was posted, but setting resolved failed: ${resolutionError.message} Retry without body.`,
+              detail: `The reply was posted, but setting resolved failed: ${withAccessHintStakes(resolutionError, resolutionError.message)} Retry without body.`,
               ...forgeFailureReason(resolutionError),
               cause: resolutionError,
             });
@@ -1758,7 +1786,7 @@ const make = Effect.gen(function* () {
             onFailure: (error) => ({
               ...identityOf(target),
               state: null,
-              note: `${input.auto === true ? "Auto-merge is on" : "The host accepted the merge"}, but reading the PR afterwards failed: ${error.message} Do not ${input.auto === true ? "enable it" : "merge"} again. pull_request_read shows its state.`,
+              note: `${input.auto === true ? "Auto-merge is on" : "The host accepted the merge"}, but reading the PR afterwards failed: ${withAccessHintStakes(error, error.message)} Do not ${input.auto === true ? "enable it" : "merge"} again. pull_request_read shows its state.`,
             }),
           }),
         );

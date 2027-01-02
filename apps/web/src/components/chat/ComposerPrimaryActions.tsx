@@ -6,6 +6,7 @@ import {
   use,
   useEffect,
   useImperativeHandle,
+  useRef,
   useState,
   type MouseEventHandler,
   type PointerEventHandler,
@@ -33,10 +34,11 @@ import { useArrival } from "~/fincke/useArrival";
 import { EscapeStopArmedContext } from "~/fincke/useEscapeStopArm";
 import { useShortcutModifierState } from "../../shortcutModifierState";
 import { StageBackdropButtonArt, getSidebarStageBackdropVariant } from "../SidebarStageBackdrop";
-import { Button } from "../ui/button";
+import { Menu, MenuItem, MenuPopup } from "../ui/menu";
 import { Spinner } from "../ui/spinner";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { useComposerMenuProps } from "./composerEventScope";
 import { SendArrowIcon } from "./SendArrowIcon";
 import type { ApprovalSendState } from "@456code/client-runtime/state/approval-actions";
 import {
@@ -87,6 +89,8 @@ interface ComposerPrimaryActionsProps {
 const STOP_PENDING_MAX_MS = 10_000;
 // The action that takes Stop's place ignores clicks this long, so repeat Stop clicks can't resume.
 const STOP_LANDED_CLICK_GUARD_MS = 500;
+const SEND_LONG_PRESS_MS = 400;
+const SEND_LONG_PRESS_MOVE_PX = 10;
 
 const SWAPPED_IN_CLASS = "animate-control-swap motion-safe:[--pop-in-from:0.9]";
 
@@ -321,6 +325,30 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
   const key = isMac ? "metaKey" : "ctrlKey";
   const keyboard = useShortcutModifierState()[key];
   const [pointer, setPointer] = useState<boolean | null>(null);
+  const [followUpMenuOpen, setFollowUpMenuOpen] = useState(false);
+  const sendButtonRef = useRef<HTMLButtonElement | null>(null);
+  const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const longPressOriginRef = useRef<{ x: number; y: number } | null>(null);
+  const longPressTriggeredRef = useRef(false);
+  const composerMenuProps = useComposerMenuProps();
+
+  const clearLongPress = () => {
+    if (longPressTimerRef.current !== null) {
+      clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+    longPressOriginRef.current = null;
+  };
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- clears any pending long-press timer on unmount
+  useEffect(() => {
+    return () => {
+      if (longPressTimerRef.current !== null) {
+        clearTimeout(longPressTimerRef.current);
+        longPressTimerRef.current = null;
+      }
+      longPressOriginRef.current = null;
+    };
+  }, []);
 
   // Paste clears shortcut hints for dictation. Over Send, preview what a click would do.
   const syncPointer: PointerEventHandler<HTMLButtonElement> = (event) => {
@@ -346,6 +374,13 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
       controller.abort();
       clear();
     };
+  });
+  const setSendButtonRef = useStableCallback((button: HTMLButtonElement | null) => {
+    sendButtonRef.current = button;
+  });
+  const setSendButtonWithModifierRef = useStableCallback((button: HTMLButtonElement | null) => {
+    sendButtonRef.current = button;
+    return watchModifier(button);
   });
   const approvalEffect = use(ApprovalSendContext);
   const isQueuing =
@@ -485,37 +520,93 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
     !draftFansOutPlan &&
     !compactsBeforeSend &&
     (approvalEffect === "none" || approvalEffect === "queue");
-  // Beside Stop it stays in place while empty, so the first character moves nothing.
-  const showActionText = touch && plainMessage && (hasSendableContent || showStop) && !isBusyOrHeld;
   const queueText = gt({ context: "verb, queue a follow-up" })`Queue`;
   const steerText = gt({ context: "verb, redirect a running turn" })`Steer`;
-  const actionText = isQueuing
-    ? queueText
-    : isRunning
-      ? steerText
-      : gt({ context: "verb, send a message" })`Send`;
   const queueDescription = gt`Wait for the current turn to finish.`;
   const steerDescription = gt`Send instructions to the current turn.`;
-  const showAlternate =
-    showActionText && isRunning && canSteer && approvalEffect === "none" && !(pointer ?? keyboard);
+  const canOpenFollowUpMenu =
+    !disabled &&
+    plainMessage &&
+    isRunning &&
+    canSteer &&
+    approvalEffect === "none" &&
+    onSubmitAlternate !== undefined;
+  const isFollowUpMenuOpen = followUpMenuOpen && canOpenFollowUpMenu;
+
+  const triggerPrimaryFromMenu = () => {
+    if (stopPhase === "landed") return;
+    longPressTriggeredRef.current = false;
+    sendButtonRef.current?.click();
+  };
+  const triggerAlternateFromMenu = () => {
+    if (stopPhase === "landed") return;
+    onSubmitAlternate?.();
+  };
+
   const sendButton = (
     <button
       data-slot="composer-send-button"
       type={showResume ? "button" : "submit"}
       className={cn(
-        "relative isolate flex h-9 w-9 items-center justify-center overflow-hidden rounded-full shadow-xs transition-all duration-150 enabled:cursor-pointer enabled:inset-shadow-control-highlight hover:scale-105 active:inset-shadow-control-pressed active:shadow-none disabled:pointer-events-none disabled:shadow-none disabled:hover:scale-100 sm:h-8 sm:w-8 [&_svg]:pointer-events-none",
-        showActionText && "w-auto px-3 text-xs font-medium sm:w-auto",
+        "relative isolate flex size-8 items-center justify-center overflow-hidden rounded-full shadow-xs transition-all duration-150 enabled:cursor-pointer enabled:inset-shadow-control-highlight hover:scale-105 active:inset-shadow-control-pressed active:shadow-none disabled:pointer-events-none disabled:shadow-none disabled:hover:scale-100 [&_svg]:pointer-events-none",
         stageBackdropVariant
           ? "bg-transparent text-message-action-foreground enabled:shadow-black/24 enabled:hover:brightness-110 disabled:opacity-64"
           : "bg-message-action text-message-action-foreground enabled:shadow-message-action/24 hover:bg-message-action-hover disabled:bg-foreground/12 disabled:text-muted-foreground",
       )}
-      {...pointerFocusProps}
-      ref={pointer === null ? undefined : watchModifier}
+      ref={pointer === null ? setSendButtonRef : setSendButtonWithModifierRef}
       onPointerEnter={syncPointer}
-      onPointerMove={syncPointer}
+      onPointerMove={(event) => {
+        syncPointer(event);
+        const origin = longPressOriginRef.current;
+        if (
+          origin &&
+          Math.hypot(event.clientX - origin.x, event.clientY - origin.y) > SEND_LONG_PRESS_MOVE_PX
+        ) {
+          clearLongPress();
+        }
+      }}
       onPointerDownCapture={syncPointer}
-      onPointerLeave={() => setPointer(null)}
+      onPointerDown={(event) => {
+        if (preserveComposerFocusOnPointerDown) preventPointerFocus(event);
+        longPressTriggeredRef.current = false;
+        if (!canOpenFollowUpMenu || event.button !== 0) return;
+        clearLongPress();
+        longPressOriginRef.current = { x: event.clientX, y: event.clientY };
+        longPressTimerRef.current = setTimeout(() => {
+          longPressTimerRef.current = null;
+          longPressOriginRef.current = null;
+          longPressTriggeredRef.current = true;
+          setFollowUpMenuOpen(true);
+        }, SEND_LONG_PRESS_MS);
+      }}
+      onPointerUp={clearLongPress}
+      onPointerCancel={clearLongPress}
+      onPointerLeave={() => {
+        clearLongPress();
+        setPointer(null);
+      }}
+      onContextMenu={(event) => {
+        if (!canOpenFollowUpMenu) return;
+        clearLongPress();
+        event.preventDefault();
+        setFollowUpMenuOpen(true);
+      }}
+      onKeyDown={(event) => {
+        if (
+          !canOpenFollowUpMenu ||
+          !((event.shiftKey && event.key === "F10") || event.key === "ContextMenu")
+        ) {
+          return;
+        }
+        event.preventDefault();
+        setFollowUpMenuOpen(true);
+      }}
       onClick={(event) => {
+        if (longPressTriggeredRef.current) {
+          longPressTriggeredRef.current = false;
+          event.preventDefault();
+          return;
+        }
         if (stopPhase === "landed") {
           event.preventDefault();
           return;
@@ -524,6 +615,8 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
         else onSubmitMessage?.(event);
       }}
       disabled={disabled}
+      aria-haspopup={canOpenFollowUpMenu ? "menu" : undefined}
+      aria-expanded={canOpenFollowUpMenu ? isFollowUpMenuOpen : undefined}
       aria-label={submitStatus ?? submitLabel}
       aria-description={
         plainMessage && !submitStatus && isRunning
@@ -541,8 +634,6 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
       ) : null}
       {isBusyOrHeld ? (
         <Spinner size="sm" aria-hidden="true" />
-      ) : showActionText ? (
-        actionText
       ) : showResume ? (
         <PlayIcon className="size-4 fill-current" aria-hidden="true" />
       ) : isEditingQueuedMessage ? (
@@ -561,21 +652,6 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
 
   const submit = (
     <>
-      {showAlternate && onSubmitAlternate ? (
-        <Button
-          size="sm-pill"
-          variant="outline"
-          {...pointerFocusProps}
-          disabled={disabled}
-          aria-label={alternateAction === "queue" ? gt`Queue message` : gt`Steer message`}
-          aria-description={alternateAction === "queue" ? queueDescription : steerDescription}
-          onClick={() => {
-            if (stopPhase !== "landed") onSubmitAlternate();
-          }}
-        >
-          {alternateAction === "queue" ? queueText : steerText}
-        </Button>
-      ) : null}
       <Tooltip key="submit">
         <TooltipTrigger
           render={<span className={cn("inline-flex", sendReturned && SWAPPED_IN_CLASS)} />}
@@ -584,6 +660,34 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
         </TooltipTrigger>
         <TooltipPopup>{submitTooltip}</TooltipPopup>
       </Tooltip>
+      {canOpenFollowUpMenu ? (
+        <Menu open={isFollowUpMenuOpen} onOpenChange={setFollowUpMenuOpen}>
+          <MenuPopup anchor={sendButtonRef} side="top" align="end" {...composerMenuProps}>
+            <MenuItem
+              onClick={
+                followUpBehavior === "steer" ? triggerPrimaryFromMenu : triggerAlternateFromMenu
+              }
+            >
+              <CornerUpRightIcon className="size-4" aria-hidden="true" />
+              <span className="flex flex-col">
+                <span>{steerText}</span>
+                <span className="text-xs text-muted-foreground">{steerDescription}</span>
+              </span>
+            </MenuItem>
+            <MenuItem
+              onClick={
+                followUpBehavior === "queue" ? triggerPrimaryFromMenu : triggerAlternateFromMenu
+              }
+            >
+              <ListPlusIcon className="size-4" aria-hidden="true" />
+              <span className="flex flex-col">
+                <span>{queueText}</span>
+                <span className="text-xs text-muted-foreground">{queueDescription}</span>
+              </span>
+            </MenuItem>
+          </MenuPopup>
+        </Menu>
+      ) : null}
     </>
   );
   if (compactTokens === null || hideCompactToggle) {

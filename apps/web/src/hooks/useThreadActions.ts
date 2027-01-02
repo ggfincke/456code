@@ -70,6 +70,8 @@ import { usePreviewMiniPlayerStore } from "../previewMiniPlayerStore";
 import { clearThreadPreviewState } from "../previewStateStore";
 import { useRightPanelStore } from "../rightPanelStore";
 import { useTerminalUiStateStore } from "../terminalUiStateStore";
+import { useThreadSelectionStore } from "../threadSelectionStore";
+import { openTabTarget, tabAfterDeletingThread } from "../fincke/use-middle-tabs";
 import { removeThreadDetailsExpanded } from "../threadDetailsExpandedStore";
 import { buildThreadRouteParams, resolveThreadRouteRef } from "../threadRoutes";
 import { formatWorktreePathForDisplay, getOrphanedWorktreePathForThread } from "../worktreeCleanup";
@@ -727,6 +729,23 @@ export function useThreadActions() {
       now: new Date().toISOString(),
       delegatedUnderParent: readDelegatedUnderParent(),
     });
+    const neighborTab = shouldNavigateToFallback
+      ? tabAfterDeletingThread(
+          threadRef,
+          new Set([
+            ...[...removedIds].map((id) =>
+              scopedThreadKey(scopeThreadRef(threadRef.environmentId, id)),
+            ),
+            // Only a bulk delete passes these. They are already gone; the rest are still selected.
+            ...(opts.deletedThreadKeys
+              ? [
+                  ...opts.deletedThreadKeys,
+                  ...useThreadSelectionStore.getState().selectedThreadKeys,
+                ]
+              : []),
+          ]),
+        )
+      : null;
     let navigatedDuringDelete = false;
     // The missing-thread redirect and the index draft replace this entry; any other history
     // action while the delete is pending is the user's own choice, which must win.
@@ -771,8 +790,14 @@ export function useThreadActions() {
       const fallbackThread = fallbackThreadId
         ? readThreadShell(scopeThreadRef(threadRef.environmentId, fallbackThreadId))
         : null;
-      await navigateAfterThreadDeletion(() =>
-        fallbackThread
+      await navigateAfterThreadDeletion(() => {
+        if (neighborTab !== null) {
+          return openTabTarget(router, neighborTab.target, {
+            replace: true,
+            state: neighborTab.preview ? { middlePreview: true } : {},
+          });
+        }
+        return fallbackThread
           ? router.navigate({
               to: "/$environmentId/$threadId",
               params: buildThreadRouteParams(
@@ -780,8 +805,8 @@ export function useThreadActions() {
               ),
               replace: true,
             })
-          : router.navigate({ to: "/", replace: true }),
-      );
+          : router.navigate({ to: "/", replace: true });
+      });
     }
 
     if (!shouldDeleteWorktree || !orphanedWorktreePath || !threadProject) {

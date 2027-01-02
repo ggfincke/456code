@@ -358,9 +358,7 @@ function deriveEmptyState(
 
   return {
     title: resolve(msg("No threads yet")),
-    detail: resolve(
-      msg("Create a task to start a new coding runtime in one of your connected projects."),
-    ),
+    detail: resolve(msg("Start a thread in one of your connected projects.")),
     loading: false,
   };
 }

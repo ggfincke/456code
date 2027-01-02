@@ -54,6 +54,18 @@ export function hasUnseenCompletion(thread: ThreadUnseenCompletionInput): boolea
   return completedAtMs > lastVisitedAtMs;
 }
 
+/** Whether the latest run was cancelled after it started (e.g. a restart) and not seen since. */
+export function hasUnseenRestartInterruption(thread: ThreadUnseenCompletionInput): boolean {
+  const run = thread.latestRun;
+  if (run?.status !== "cancelled" || !run.startedAt || !run.completedAt) return false;
+  const completedAtMs = Date.parse(run.completedAt);
+  if (Number.isNaN(completedAtMs)) return false;
+  if (!thread.lastVisitedAt) return true;
+  const lastVisitedAtMs = Date.parse(thread.lastVisitedAt);
+  if (Number.isNaN(lastVisitedAtMs)) return true;
+  return completedAtMs > lastVisitedAtMs;
+}
+
 /** Input with no question to answer: the agent waits on work only the user can finish. */
 function waitsOnlyOnUserAction(
   thread: Pick<
@@ -160,7 +172,10 @@ export function resolveThreadNeedsYouTier(
   // a settled plan can need a decision while background work waits or its host is away
   if (planReady && thread.runtime?.status === "idle") return "plan";
   const status = resolveThreadListRowStatus(thread);
-  const unread = hasUnseenCompletion(thread) || wokeSinceVisit(thread, wokeAt);
+  const unread =
+    hasUnseenCompletion(thread) ||
+    hasUnseenRestartInterruption(thread) ||
+    wokeSinceVisit(thread, wokeAt);
   if (status === "failed" || status === "limited") {
     // the row keeps its icon, but a failure someone has opened no longer needs them
     if (hasUnseenRunFailure(thread)) return "failed";

@@ -5,6 +5,7 @@ import { useGT } from "gt-react";
 import { FilesIcon, GlobeIcon, MapIcon, SmartphoneIcon, TerminalIcon } from "lucide-react";
 import { useState, type KeyboardEvent } from "react";
 
+import { ScrollArea } from "../components/ui/scroll-area";
 import { SharedTooltipTrigger } from "../components/ui/shared-tooltip";
 import { useThreadRouteRef } from "../hooks/useThreadRouteTarget";
 import { shortcutLabelForCommand } from "../keybindings";
@@ -23,6 +24,9 @@ type RailItem = Omit<WorkbenchNavigationEntry, "id"> & {
 const BADGE_CLASS =
   "absolute top-px right-px h-[15px] min-w-[15px] rounded-full px-0.75 text-center text-3xs leading-3.75 font-bold tabular-nums";
 
+const ACCENT_CLASS =
+  "[--rail-active:color-mix(in_srgb,var(--primary)_65%,var(--sidebar-foreground))] dark:[--rail-active:var(--fincke-wave-highlight,color-mix(in_srgb,var(--primary)_55%,white))]";
+
 function useToolItems(): RailItem[] {
   const tools = useWorkbenchTools();
   const gt = useGT();
@@ -33,7 +37,7 @@ function useToolItems(): RailItem[] {
     { id: "terminal", Icon: TerminalIcon, label: gt`Terminal` },
     { id: "browser", Icon: GlobeIcon, label: gt`Browser` },
     { id: "device", Icon: SmartphoneIcon, label: gt`Device` },
-    { id: "map", Icon: MapIcon, label: gt`Repository Map` },
+    { id: "map", Icon: MapIcon, label: gt`Repository map` },
   ] as const;
   const items: RailItem[] = [];
   for (const kind of kinds) {
@@ -97,10 +101,12 @@ function RailControl({
 }) {
   const gt = useGT();
   const disabled = item.disabledReason != null;
-  const description =
-    item.disabledReason ??
+  // a tool opens beside the page, so it never looks like the page itself
+  const isPage = item.href !== undefined || item.id === "threads";
+  const notice =
     item.badge?.description ??
     (item.dot === "warning" ? gt`MCP failures` : item.dot === "primary" ? gt`Unopened` : undefined);
+  const description = item.disabledReason ?? notice;
   const tooltip = item.shortcut
     ? gt`${{ label: item.label }} (${{ shortcut: item.shortcut }})`
     : item.label;
@@ -117,15 +123,23 @@ function RailControl({
     className: cn(
       "relative grid size-[36px] shrink-0 place-items-center rounded-lg outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset motion-safe:transition-colors pointer-coarse:size-[44px] [-webkit-app-region:no-drag]",
       disabled ? "cursor-not-allowed text-sidebar-muted-foreground" : "cursor-pointer",
-      item.active
-        ? "bg-sidebar-row-selected [--rail-active:color-mix(in_srgb,var(--primary)_65%,var(--sidebar-foreground))] dark:[--rail-active:var(--fincke-wave-highlight,color-mix(in_srgb,var(--primary)_55%,white))] text-(--rail-active)"
+      item.active && ACCENT_CLASS,
+      item.active && isPage
+        ? "bg-sidebar-row-selected text-(--rail-active)"
         : !disabled && "hover:bg-sidebar-row-hover hover:text-sidebar-foreground",
+      item.active && !isPage && "text-sidebar-foreground",
     ),
   };
   return (
     <SharedTooltipTrigger
       side="right"
-      label={description ? gt`${{ tooltip }} (${{ description }})` : tooltip}
+      label={
+        item.disabledReason != null
+          ? gt`${{ tooltip }} (${{ description: item.disabledReason }})`
+          : notice
+            ? gt`${{ tooltip }}, ${{ notice }}`
+            : tooltip
+      }
       render={
         item.href ? (
           <a
@@ -157,6 +171,12 @@ function RailControl({
         )
       }
     >
+      {item.active && !isPage ? (
+        <span
+          aria-hidden
+          className="absolute inset-y-2.5 left-0 w-0.5 rounded-full bg-(--rail-active)"
+        />
+      ) : null}
       <item.Icon aria-hidden className="size-[20px]" />
       {item.badge?.attention ? (
         <NeedsYouCount
@@ -224,9 +244,15 @@ export function WorkbenchRail() {
       className="flex h-full min-h-0 w-(--workbench-rail-width) shrink-0 flex-col items-center gap-1 pb-(--frame-gap) text-sidebar-muted-foreground pt-(--workbench-header-height,var(--workspace-topbar-height))"
     >
       {top.map(control)}
-      <div className="mt-2 flex min-h-0 w-full flex-1 flex-col items-center gap-1 overflow-y-auto overscroll-contain [scrollbar-width:none]">
-        {middle.map(control)}
-      </div>
+      <ScrollArea
+        className="mt-2 flex-1"
+        scrollFade
+        hideScrollbars
+        focusRing={false}
+        observeContent
+      >
+        <div className="flex w-full flex-col items-center gap-1">{middle.map(control)}</div>
+      </ScrollArea>
       {bottom.map(control)}
     </div>
   );

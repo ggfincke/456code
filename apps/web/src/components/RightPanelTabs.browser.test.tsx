@@ -227,7 +227,7 @@ describe("preview file tab context menu", () => {
     showContextMenu.mockResolvedValueOnce("keep-open");
     await act(async () => {
       screen
-        .getByRole("button", { name: "preview.ts" })
+        .getByRole("tab", { name: "preview.ts" })
         .element()
         .dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
     });
@@ -240,7 +240,7 @@ describe("preview file tab context menu", () => {
     showContextMenu.mockResolvedValueOnce(null);
     await act(async () => {
       screen
-        .getByRole("button", { name: "kept.ts" })
+        .getByRole("tab", { name: "kept.ts" })
         .element()
         .dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
     });

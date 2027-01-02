@@ -323,7 +323,7 @@ function ToolsSections({
         headerAction={
           canManage ? (
             <EditControl lockedReason={addLockedReason} disabledReason={editDisabledReason}>
-              <Button size="sm" variant="outline" disabled={!canEdit} onClick={servers.add}>
+              <Button size="xs" variant="outline" disabled={!canEdit} onClick={servers.add}>
                 <PlusIcon aria-hidden />
                 <T>Add server</T>
               </Button>
@@ -1222,7 +1222,7 @@ function AgentMcpServerRows({
                 ) : null}
               </div>
 
-              <div className="col-start-1 row-start-3 min-w-0 @min-[42rem]/tools-table:col-start-3 @min-[42rem]/tools-table:row-start-1">
+              <div className="col-start-1 row-start-3 flex min-w-0 items-center @min-[42rem]/tools-table:col-start-3 @min-[42rem]/tools-table:row-start-1">
                 <SharedTooltipTrigger
                   render={
                     <span

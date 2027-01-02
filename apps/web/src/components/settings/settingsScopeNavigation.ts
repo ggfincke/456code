@@ -32,13 +32,23 @@ export const retainSettingsScope: SearchMiddleware<SettingsScopeSearch> = ({ sea
   return { ...previousScope, ...result };
 };
 
+let lastSettingsPath = "/settings/models";
+
+/** Where `/settings` leads until the app reloads. Scheduled tasks has its own place in the rail. */
+export function rememberSettingsPage(pathname: string) {
+  const path = pathname.replace(/\/+$/, "");
+  if (path.startsWith("/settings/") && path !== "/settings/scheduled-tasks") {
+    lastSettingsPath = path;
+  }
+}
+
 export function redirectSettingsEntry({ location }: { location: ParsedLocation }) {
   const pathname = location.pathname.replace(/\/+$/, "");
   if (pathname === "/settings") {
     if (location.hash) {
       throw redirect({ to: "/settings/general", hash: true, replace: true });
     }
-    throw redirect({ to: "/settings/models", replace: true });
+    throw redirect({ to: lastSettingsPath, replace: true });
   }
   const moved = movedSettingsPath(pathname, location.hash);
   if (moved) throw redirect({ to: moved, search: true, hash: true, replace: true });

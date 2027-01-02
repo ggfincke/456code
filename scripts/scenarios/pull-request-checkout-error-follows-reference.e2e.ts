@@ -70,7 +70,7 @@ test(
       .locator('[data-slot="combobox-trigger"][aria-label^="Branch:"]:visible')
       .first()
       .click();
-    await screen.getByPlaceholder("Search refs...").fill("#42");
+    await screen.getByPlaceholder("Search branches…").fill("#42");
     const checkoutLabel = /Checkout (?:pull|change) request/i;
     await screen.getByRole("option", checkoutLabel).tap();
 

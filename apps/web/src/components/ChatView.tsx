@@ -11,10 +11,6 @@ import { resolveThreadOrigin } from "@456code/client-runtime/thread-origin";
 import { useThreadTitle } from "../state/threadTitles";
 import { FanOutApprovals } from "../fincke/FanOutLaunchCard";
 import { ChildThreadApprovals } from "./chat/ChildThreadApprovals";
-import {
-  draftRuntimeModeLimitsInstance,
-  draftSupportedRuntimeModes,
-} from "./chat/runtimeModeConfig";
 import { workspaceAreaProps } from "../lib/workspaceFocus";
 import { sourceControlClients } from "@456code/client-runtime/source-control-clients";
 import { resolveNewThreadModelSelection } from "@456code/shared/usageLimits";
@@ -271,7 +267,6 @@ import {
   useThreadHandoffBannerItem,
 } from "./chat/ThreadHandoffBanner";
 import { BranchToolbar, type BranchToolbarHandle } from "./BranchToolbar";
-import { ComposerContextPermissions } from "./ComposerContextPermissions";
 import { makeWorkspaceFileDropHandlers } from "./chat/workspaceFileDrop";
 import { isEditableFocused } from "../lib/editableFocus";
 import { DEFAULT_RESOLVED_KEYBINDINGS } from "@456code/shared/keybindings";
@@ -405,7 +400,11 @@ import { ProviderSubagentBar } from "./chat/ProviderSubagentBar";
 import { getTriggerDisplayModelName } from "./chat/providerIconUtils";
 import { resolveScrollToEndClearance } from "./composerFooterLayout";
 import { ChatHeader } from "./chat/ChatHeader";
-import { type CrossCheckPick, hasCrossCheckableRun } from "@456code/client-runtime/cross-check";
+import { type CrossCheckPick } from "@456code/client-runtime/cross-check";
+import {
+  crossCheckUnavailableReason,
+  crossCheckUnavailableText,
+} from "../fincke/crossCheckAvailability";
 import { parseCrossCheckCommand } from "@456code/shared/composerTrigger";
 import {
   consultationLeadHasMcp,
@@ -508,7 +507,7 @@ import type { RightPanelTabsHandle } from "./RightPanelTabs";
 import { pastedSecretReferenceFiles } from "@456code/client-runtime/secret-request";
 import { useDraftEnvironmentRouting } from "./chat/useDraftEnvironmentRouting";
 import { branchMismatchBannerItem } from "./chat/ThreadActivityBanners";
-import { ThreadNow, ThreadSyncStatus } from "./chat/ThreadNow";
+import { ThreadNow, ThreadOfflineStatus, ThreadSyncStatus } from "./chat/ThreadNow";
 import { threadRuntimeIsActive, type ThreadStructure } from "@456code/client-runtime/state/shell";
 import { resolveUnstartedThreadModelSelection } from "@456code/client-runtime/state/unstarted-thread-model";
 import { useDelayedStatus } from "../hooks/useDelayedStatus";
@@ -1298,8 +1297,13 @@ export default function ChatView(props: ChatViewProps) {
     recovery: activeThreadShell?.limitRecovery,
     snoozedUntil: activeThreadShell?.snoozedUntil,
   });
+  const threadErrorShownInTimeline =
+    threadErrorIsServerRuntimeError &&
+    serverRuntime?.threadErrorHasRow === true &&
+    serverRuntime.lastErrorClass !== "usage_limit";
   const timelineThreadError =
-    limitRecoveryRun !== null && visibleThreadError === serverRuntime?.lastError
+    (limitRecoveryRun !== null && visibleThreadError === serverRuntime?.lastError) ||
+    threadErrorShownInTimeline
       ? null
       : visibleThreadError;
 
@@ -2463,7 +2467,7 @@ export default function ChatView(props: ChatViewProps) {
     setThreadError,
     uncoverDrawer: () =>
       uncoverTerminalDrawer(activeThreadRef, activeRightPanelSurface, {
-        over: rightPanelOver || (rightPanelOpen && shouldUsePlanSidebarSheet),
+        over: rightPanelOver || (rightPanelOpen && rightPanelLayout === "sheet"),
         maximized: rightPanelMaximized,
       }),
   });
@@ -3035,6 +3039,7 @@ export default function ChatView(props: ChatViewProps) {
     openChangedFileStable,
     openChangesFromThreadPanelStable,
     openFileSurfaceStable,
+    returnToPreviousOrClosePanelStable,
     togglePreviewPanelStable,
     toggleRightPanelMaximizedStable,
     toggleRightPanelStable,
@@ -3081,7 +3086,7 @@ export default function ChatView(props: ChatViewProps) {
     toggleBrowser: centerBrowser ? closeCenterTool : togglePreviewPanelStable,
     openDevice: addDeviceSurfaceStable,
     activate: activateRightPanelSurfaceStable,
-    close: closePreviewPanelStable,
+    close: returnToPreviousOrClosePanelStable,
   });
   const {
     acknowledgeActiveThreadWoke,
@@ -3678,19 +3683,21 @@ export default function ChatView(props: ChatViewProps) {
                   ? gt`Available once the thread's worktree is set up.`
                   : null;
   const openSideChatStable = useStableCallback(() => void sideChat.open());
-  // A fork would promote a side chat, as Fork would, and older servers drop the prompt.
-  const crossCheckOffered =
-    !embedded &&
-    canOperateThread &&
-    isServerThread &&
-    activeThread?.lineage.sideChat !== true &&
-    !isSubagentThread &&
-    serverConfig?.environment.capabilities.crossCheck === true &&
-    !orchestrationV2WorktreePending(
-      activeThread?.worktreePath ?? null,
-      serverProjection?.runs ?? [],
-    ) &&
-    hasCrossCheckableRun(serverProjection?.runs ?? []);
+  const crossCheckUnavailable = crossCheckUnavailableReason({
+    embedded,
+    canOperateThread,
+    isServerThread,
+    isSideChat: activeThread?.lineage.sideChat === true,
+    isSubagent: isSubagentThread,
+    supportsCrossCheck: serverConfig?.environment.capabilities.crossCheck === true,
+    worktreePath: activeThread?.worktreePath ?? null,
+    runs: serverProjection?.runs ?? [],
+  });
+  const crossCheckOffered = crossCheckUnavailable === null;
+  const crossCheckDisabledReason =
+    crossCheckUnavailable === null
+      ? null
+      : crossCheckUnavailableText(crossCheckUnavailable, messages);
   const crossCheck = useCrossCheck({
     threadRef: crossCheckOffered ? activeThreadRef : null,
     title: activeThread?.title ?? "",
@@ -4526,6 +4533,25 @@ export default function ChatView(props: ChatViewProps) {
     onUnreadyImages: handleUnreadyDroppedImagesStable,
   });
 
+  let approvalDecisions: ReadonlyMap<string, "approved" | "declined"> | undefined;
+  const runtimeRequests = serverProjection?.runtimeRequests;
+  if (runtimeRequests !== undefined && runtimeRequests.length > 0) {
+    const decisions = new Map<string, "approved" | "declined">();
+    for (const request of runtimeRequests) {
+      if (request.decision == null) continue;
+      if (
+        request.decision === "accept" ||
+        request.decision === "acceptForSession" ||
+        request.decision === "acceptAlways"
+      ) {
+        decisions.set(request.id, "approved");
+      } else if (request.decision === "decline") {
+        decisions.set(request.id, "declined");
+      }
+    }
+    if (decisions.size > 0) approvalDecisions = decisions;
+  }
+
   const content = (
     <div
       ref={setWorkspaceLayoutElement}
@@ -4537,7 +4563,6 @@ export default function ChatView(props: ChatViewProps) {
       {embedded ? null : (
         <DeviceSetupDialogHost threadKey={activeThreadKey} threadRef={activeThreadRef} />
       )}
-      {rightPanelControlsAtRoot && !embedded ? panelLayoutControls : null}
       <div
         className={cn(
           "relative flex min-h-0 min-w-0 flex-col overflow-x-hidden [--chat-path-row-height:0px] md:[--chat-path-row-height:max(30px,1.875rem)]",
@@ -4571,8 +4596,6 @@ export default function ChatView(props: ChatViewProps) {
               COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS,
             )}
           >
-            {!rightPanelControlsAtRoot && !rightPanelControlsInPanel ? panelLayoutControls : null}
-            {inlineRightPanelOwnsTitleBar ? threadPanelHeaderControl : null}
             <ChatHeader
               activeThreadShell={activeThreadShell}
               provider={
@@ -4605,6 +4628,7 @@ export default function ChatView(props: ChatViewProps) {
               originThreadEnvironmentId={originRef?.environmentId}
               originThreadId={originRef?.threadId}
               rightPanelOpen={inlineRightPanelOwnsTitleBar}
+              trailingControls={inlineRightPanelOwnsTitleBar ? threadPanelHeaderControl : null}
               // A pop-out is pinned to its thread, so its project is a label there.
               {...(poppedOut ? {} : { onNewThreadInProject: handleNewThreadInActiveProjectStable })}
               {...(activeDraftLogicalProjectKey
@@ -4795,9 +4819,18 @@ export default function ChatView(props: ChatViewProps) {
                   isPreparingWorktree={isPreparingWorktree}
                   footer={timelineFooter}
                   footerStatus={
-                    shownThreadSyncPhase === null ? null : (
+                    activeEnvironmentUnavailable &&
+                    isServerThread &&
+                    serverProjection === null &&
+                    activeEnvironmentUnavailableLabel !== null ? (
+                      <ThreadOfflineStatus host={activeEnvironmentUnavailableLabel} />
+                    ) : shownThreadSyncPhase === null ? null : (
                       <ThreadSyncStatus phase={shownThreadSyncPhase} loadError={threadLoadError} />
                     )
+                  }
+                  approvalDecisions={approvalDecisions}
+                  offlineSince={
+                    activeEnvironmentUnavailable ? (activeThread.updatedAt ?? null) : null
                   }
                   listRef={legendListRef}
                   runs={serverProjection?.runs ?? []}
@@ -4890,6 +4923,12 @@ export default function ChatView(props: ChatViewProps) {
                   : "pointer-events-none absolute inset-x-0 bottom-0 z-20 pt-1.5 sm:pt-2",
               )}
             >
+              {!isDraftHeroState ? (
+                <div
+                  aria-hidden
+                  className="pointer-events-none absolute inset-x-0 bottom-0 h-[calc(env(safe-area-inset-bottom)*2+2.5rem)] bg-linear-to-t from-background from-50% to-transparent"
+                />
+              ) : null}
               <div ref={draftHeroTransitionGroupRef} className="chat-composer-lane w-full">
                 <div
                   data-chat-composer-stack="true"
@@ -5057,6 +5096,7 @@ export default function ChatView(props: ChatViewProps) {
                                   onToggleKeepFullHistory={toggleKeepFullHistoryStable}
                                   sideChatAvailable={sideChat.available}
                                   sideChatDisabledReason={sideChatDisabledReason}
+                                  crossCheckDisabledReason={crossCheckDisabledReason}
                                   onCrossCheckPick={
                                     crossCheck.available ? onCrossCheckPickStable : undefined
                                   }
@@ -5116,9 +5156,6 @@ export default function ChatView(props: ChatViewProps) {
                                     (activeThreadShell ?? activeThread)?.pullRequests
                                   }
                                   onComposerOverlayHeightChange={publishComposerOverlayHeightStable}
-                                  permissionsShownInStrip={
-                                    showComposerContextStrip && !isServerThread
-                                  }
                                   promptRef={promptRef}
                                   composerImagesRef={composerImagesRef}
                                   composerFilesRef={composerFilesRef}
@@ -5223,27 +5260,6 @@ export default function ChatView(props: ChatViewProps) {
                                       : undefined
                                   }
                                   availableEnvironments={logicalProjectEnvironments}
-                                  {...(isServerThread
-                                    ? {}
-                                    : {
-                                        trailing: (
-                                          <ComposerContextPermissions
-                                            environmentId={environmentId}
-                                            runtimeMode={runtimeMode}
-                                            supportedRuntimeModes={draftSupportedRuntimeModes(
-                                              activeProviderStatus?.supportedRuntimeModes,
-                                              multipleModelSelections,
-                                              providerStatuses,
-                                            )}
-                                            instanceId={draftRuntimeModeLimitsInstance(
-                                              activeProviderStatus?.instanceId,
-                                              multipleModelSelections,
-                                            )}
-                                            cwd={gitCwd}
-                                            onRuntimeModeChange={handleRuntimeModeChangeStable}
-                                          />
-                                        ),
-                                      })}
                                 />
                               </div>
                             )}
@@ -5347,8 +5363,12 @@ export default function ChatView(props: ChatViewProps) {
             />
           </div>
         ) : null}
+        {!rightPanelControlsAtRoot && !rightPanelControlsInPanel && !embedded
+          ? panelLayoutControls
+          : null}
       </div>
 
+      {rightPanelControlsAtRoot && !embedded ? panelLayoutControls : null}
       {rightPanelPresent && activeThreadRef && !embedded ? (
         <ChatRightPanel
           ref={rightPanelTabsRef}

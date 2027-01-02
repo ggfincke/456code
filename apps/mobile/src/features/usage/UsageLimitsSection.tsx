@@ -4,7 +4,6 @@ import { usageLimitsShowUsedAtom } from "../../state/preferences";
 import { environmentIdsKey, resetCreditFailureText } from "@456code/client-runtime/state/usage";
 import * as Dialog from "../../components/ui/Dialog";
 import { RegistryContext, useAtomMount, useAtomValue } from "@effect/atom-react";
-import { normalizeProviderAccentColor } from "@456code/client-runtime/state/provider-instance-display";
 import { AuthProvidersManageScope } from "@456code/contracts/auth";
 import type { EnvironmentId } from "@456code/contracts/baseSchemas";
 import type {
@@ -16,7 +15,6 @@ import type {
 } from "@456code/contracts/providerUsageLimits";
 import type { ServerProvider } from "@456code/contracts/server";
 import {
-  type LimitSeverity,
   type ResetCreditChoice,
   limitRunsOutAt,
   paceOf,
@@ -49,7 +47,8 @@ import {
   refreshEnvironmentLimits,
 } from "./usageLimitsRefresh";
 import { runsOutLabel } from "./usageLimitReadings";
-import { usageProviderKind, useProviderColors, useUsageLimitBarColor } from "./usageProviders";
+import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
+import { limitBarColor } from "./usageProviders";
 
 const PACE_LABEL = {
   ahead: msg("ahead of pace"),
@@ -59,19 +58,9 @@ const PACE_LABEL = {
 
 type Driver = ServerProvider["driver"];
 
-function useBarColor(driver: Driver): string | null {
-  const colors = useProviderColors();
-  const kind = usageProviderKind(driver);
-  return kind ? colors[kind] : null;
-}
-
-// the shared bar colors go by percent left, so each severity passes one from inside its own band
-const SEVERITY_PERCENT: Record<LimitSeverity, number> = { critical: 0, warning: 25 };
-
 function WindowRow(props: {
   readonly window: ServerProviderUsageWindow;
   readonly limits: ServerProviderUsageLimits;
-  readonly color: string | null;
   readonly now: number;
 }) {
   const { window, now } = props;
@@ -79,10 +68,7 @@ function WindowRow(props: {
   const remaining = remainingPercent(window);
   const runsOutAt = limitRunsOutAt(window, props.limits, now);
   const severity = usageWindowSeverity(window, now, runsOutAt);
-  const barColor = useUsageLimitBarColor(
-    severity ? SEVERITY_PERCENT[severity] : 100,
-    severity ? null : props.color,
-  );
+  const { themeVariables } = useAppearancePreferences();
   const displayed = usageLimitDisplayPercent(remaining, showUsed);
   const timeLeft = paceRemainingPercent(window, now);
   const tick = timeLeft === null ? null : usageLimitDisplayPercent(timeLeft, showUsed);
@@ -101,14 +87,8 @@ function WindowRow(props: {
       style={barWidth > 0 ? { width: barWidth } : undefined}
     >
       <View
-        className={
-          severity === "critical"
-            ? "h-full rounded-full bg-red-500"
-            : severity === "warning"
-              ? "h-full rounded-full bg-amber-500"
-              : "h-full rounded-full bg-foreground"
-        }
-        style={[{ flex: displayed }, barColor ? { backgroundColor: barColor } : null]}
+        className="h-full rounded-full"
+        style={{ flex: displayed, backgroundColor: limitBarColor(severity, themeVariables) }}
       />
       <View style={{ flex: 100 - displayed }} />
     </View>
@@ -202,7 +182,6 @@ function AccountInstanceLabel({ value }: { readonly value: string }) {
 
 export function AccountLimits(props: {
   readonly driver: Driver;
-  readonly accentColor?: string | undefined;
   readonly label: string;
   readonly instanceLabel: string;
   readonly detail: string | undefined;
@@ -214,8 +193,6 @@ export function AccountLimits(props: {
   readonly footer?: ReactNode;
 }) {
   const { limits, now, dense = false } = props;
-  const providerColor = useBarColor(props.driver);
-  const color = normalizeProviderAccentColor(props.accentColor) ?? providerColor;
   const m = useMessages();
   if (!limits) return null;
   const notice = limitsNotice(limits, m);
@@ -247,7 +224,7 @@ export function AccountLimits(props: {
       ) : (
         <View className="gap-3">
           {limits.windows.map((window) => (
-            <WindowRow key={window.id} window={window} limits={limits} color={color} now={now} />
+            <WindowRow key={window.id} window={window} limits={limits} now={now} />
           ))}
         </View>
       )}

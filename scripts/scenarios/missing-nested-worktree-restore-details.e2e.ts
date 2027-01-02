@@ -93,7 +93,9 @@ test(
     const composer = screen.getByRole("textbox");
     await composer.fill("Continue in the project");
     await composer.press("Enter");
-    const error = browser.locator('[role="alert"][data-variant="error"]');
+    const error = browser
+      .locator('[data-workspace-area="conversation"]')
+      .getByText(missingCheckout);
     await error.waitFor();
     await app.screenshot("nested-worktree-restore-failure");
     await expect(error).toContainText(missingCheckout);

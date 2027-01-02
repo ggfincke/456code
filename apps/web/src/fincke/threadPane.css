@@ -76,7 +76,7 @@ html[data-theme-id="fincke-ocean"] [data-composer-banner-surface] {
   --chat-composer-attached-surface: var(--sidebar);
 }
 
-/* send button: light waves on teal with a dark arrow, faded until there is something to send */
+/* send button: light waves on teal with a dark arrow */
 html[data-theme-id="fincke-ocean"] {
   --fincke-send-base: var(--fincke-teal);
   --fincke-send-wave: color-mix(in srgb, #ffffff 55%, var(--fincke-teal));
@@ -87,9 +87,4 @@ html[data-theme-id="fincke-ocean"] {
 html[data-theme-id="fincke-ocean"]
   [data-slot="composer-send-button"]:has([data-stage-art="fincke"]) {
   color: var(--background);
-}
-
-html[data-theme-id="fincke-ocean"]
-  [data-slot="composer-send-button"]:has([data-stage-art="fincke"]):disabled {
-  opacity: 0.35;
 }

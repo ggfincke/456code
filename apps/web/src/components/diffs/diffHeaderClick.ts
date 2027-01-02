@@ -2,8 +2,10 @@ import { isElementOfAnyWindow, isShadowRootOfAnyWindow } from "~/lib/ownerWindow
 
 export function getDiffHeaderClickAction(event: MouseEvent) {
   const path = event.composedPath().filter(isElementOfAnyWindow);
-  // Controls own their actions; handling the chevron here too would toggle twice.
-  if (path.some((node) => node.matches("button, a"))) return null;
+  // Controls own their actions; handling the chevron or viewed checkbox here would toggle twice.
+  if (path.some((node) => node.matches("button, a") || node.hasAttribute("data-viewed-toggle"))) {
+    return null;
+  }
   const filePath = getDiffHeaderTitle(event);
   if (filePath) return { type: "open" as const, filePath };
 

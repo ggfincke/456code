@@ -158,10 +158,10 @@ describe("resolveThreadStatusPill", () => {
     const thread = { ...baseThread, connectionPhase: "reconnecting" as const };
     expect(
       resolveThreadStatusPill({ thread: { ...thread, hasPendingApprovals: true } })?.label,
-    ).toBe("Pending Approval");
+    ).toBe("Needs approval");
     expect(
       resolveThreadStatusPill({ thread: { ...thread, hasPendingUserInput: true } })?.label,
-    ).toBe("Awaiting Input");
+    ).toBe("Needs answer");
     for (const status of ["failed", "completed", "cancelled", "interrupted", "idle"] as const) {
       const online = {
         ...baseThread,
@@ -189,7 +189,7 @@ describe("resolveThreadStatusPill", () => {
           },
         },
       }),
-    ).toMatchObject({ label: "Plan Ready", pulse: false });
+    ).toMatchObject({ label: "Plan ready", pulse: false });
   });
 
   it("shows completed when there is an unseen completion and no active blocker", () => {
@@ -207,7 +207,7 @@ describe("resolveThreadStatusPill", () => {
           },
         },
       }),
-    ).toMatchObject({ label: "Completed", pulse: false });
+    ).toMatchObject({ label: "Finished", pulse: false });
   });
 
   it("shows failed, not completed, when the unseen run failed", () => {
@@ -464,7 +464,7 @@ describe("unseen completion with background work", () => {
       task: { kind: "command" },
       status: "ready",
       receded: false,
-      pill: "Completed",
+      pill: "Finished",
     },
     {
       roster: "awaited command",

@@ -167,10 +167,10 @@ export default function CartographerPanel({
   return (
     <section
       className="cartographer-panel flex h-full min-h-0 flex-col bg-background text-foreground"
-      aria-label={mode === "map" ? "Repository Map" : "Diff Impact"}
+      aria-label={mode === "map" ? "Repository map" : "Diff impact"}
     >
       <header className="flex flex-wrap items-center gap-2 border-b p-3 text-xs">
-        <strong>{mode === "map" ? "Repository Map" : "Diff Impact"}</strong>
+        <strong>{mode === "map" ? "Repository map" : "Diff impact"}</strong>
         <span role="status" className="text-muted-foreground">
           {busy
             ? "Analyzing…"
@@ -284,7 +284,7 @@ export default function CartographerPanel({
                   analysis.
                 </p>
               )}
-              <div className="max-h-64 overflow-auto border-t p-3 text-xs">
+              <div className="max-h-40 overflow-auto border-t p-3 text-xs">
                 {selected ? (
                   <>
                     <strong className="break-all">{selected}</strong>
@@ -370,7 +370,7 @@ export default function CartographerPanel({
           {busy
             ? "Capturing this task's worktree and building its import graph."
             : mode === "impact"
-              ? "Open Diff and choose Analyze Impact for the comparison you want to inspect."
+              ? "Open Diff and choose Analyze impact for the comparison you want to inspect."
               : "Choose Refresh to retry analysis."}
         </p>
       )}

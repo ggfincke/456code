@@ -303,7 +303,7 @@ function WorkspaceColumns(
   // fincke: folded or not, the Duo keeps compose in its detail bar's sidebar & search group
   const compose = useWorkspaceCompose();
   const detailCompose = isDuoDevice(deviceType) ? compose?.onPress : undefined;
-  // fincke: the Duo's bar always carries the sidebar toggle & search, whatever the column shows
+  // fincke: the Duo's bar always carries the sidebar toggle & command palette, whatever it shows
   const detailSidebarToggle = isDuoDevice(deviceType) ? togglePrimarySidebar : undefined;
   const detailSearch = isDuoDevice(deviceType)
     ? () => dispatchHardwareKeyboardCommand("commandPalette")

@@ -19,6 +19,7 @@ import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
 import { DIFF_FILE_TREE_STORAGE_KEY } from "~/diffPanelStore";
 import { writeLocalStorageValue } from "~/hooks/useLocalStorage";
 import { useTheme } from "~/hooks/useTheme";
+import { compareFilePaths } from "~/lib/compare-file-paths";
 import { cn } from "~/lib/utils";
 import { basenameOfPath } from "~/pierre-icons";
 
@@ -128,13 +129,14 @@ export function DetailsChangedFiles(props: {
     ) : null;
   }
 
-  const visible = files.slice(0, PREVIEW_LIMIT);
+  const sorted = files.toSorted((a, b) => compareFilePaths(a.path, b.path));
+  const visible = sorted.slice(0, PREVIEW_LIMIT);
   const suffixes = buildFileLinkParentSuffixByPath(visible.map((file) => file.path));
   const openAll = () => {
     writeLocalStorageValue(DIFF_FILE_TREE_STORAGE_KEY, true, false, Schema.Boolean, {
       keepRejected: true,
     });
-    const first = files[0];
+    const first = sorted[0];
     if (first && onOpenFile) onOpenFile(first.path);
     else onOpenChanges?.();
   };

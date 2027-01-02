@@ -19,6 +19,7 @@ import {
 import { msg, T, useGT, useMessages, Var, type Msg } from "gt-react";
 import React, { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
 
+import { useFormattingLocale } from "~/i18n/I18nProvider";
 import {
   keybindingValueForCommand,
   decodeProjectScriptKeybindingRule,
@@ -148,6 +149,7 @@ export function editorRequestForScript(
 export function ProjectScriptEditorDialog({
   environmentId,
   editScope = AuthOrchestrationOperateScope,
+  defaultActionHostLabels,
   request,
   scripts,
   onSubmit,
@@ -156,6 +158,7 @@ export function ProjectScriptEditorDialog({
 }: {
   environmentId: EnvironmentId;
   editScope?: typeof AuthOrchestrationOperateScope | typeof AuthSettingsWriteScope;
+  defaultActionHostLabels?: readonly string[] | undefined;
   request: ProjectScriptEditorRequest | null;
   scripts: ReadonlyArray<ProjectScript>;
   onSubmit: ProjectScriptSubmit;
@@ -210,6 +213,7 @@ export function ProjectScriptEditorDialog({
               nameInputRef={nameInputRef}
               environmentId={environmentId}
               editScope={editScope}
+              defaultActionHostLabels={defaultActionHostLabels}
               request={shown.request}
               scripts={scripts}
               validationError={validationError}
@@ -267,6 +271,7 @@ export function ProjectScriptEditorDialog({
 function ProjectScriptEditorForm({
   environmentId,
   editScope,
+  defaultActionHostLabels,
   request,
   scripts,
   validationError,
@@ -278,6 +283,7 @@ function ProjectScriptEditorForm({
 }: {
   environmentId: EnvironmentId;
   editScope: typeof AuthOrchestrationOperateScope | typeof AuthSettingsWriteScope;
+  defaultActionHostLabels?: readonly string[] | undefined;
   request: ProjectScriptEditorRequest;
   scripts: ReadonlyArray<ProjectScript>;
   validationError: string | null;
@@ -289,6 +295,7 @@ function ProjectScriptEditorForm({
 }) {
   const gt = useGT();
   const m = useMessages();
+  const locale = useFormattingLocale();
   const canEditActions = useEnvironmentScope(environmentId, editScope);
   const canWriteSettings = useEnvironmentScope(environmentId, AuthSettingsWriteScope);
   const formId = React.useId();
@@ -452,12 +459,32 @@ function ProjectScriptEditorForm({
     }
   };
 
+  const hostsLabel =
+    defaultActionHostLabels && defaultActionHostLabels.length > 0
+      ? new Intl.ListFormat(locale, { style: "long", type: "conjunction" }).format(
+          defaultActionHostLabels,
+        )
+      : null;
+  const isDefaultAction = hostsLabel !== null;
+
   return (
     <>
       <DialogHeader>
-        <DialogTitle>{isEditing ? <T>Edit Action</T> : <T>Add Action</T>}</DialogTitle>
+        <DialogTitle>
+          {isDefaultAction ? (
+            isEditing ? (
+              <T>Edit default action</T>
+            ) : (
+              <T>Add default action</T>
+            )
+          ) : isEditing ? (
+            <T>Edit action</T>
+          ) : (
+            <T>Add action</T>
+          )}
+        </DialogTitle>
         <DialogDescription>
-          <T>Actions are project-scoped commands you can run from the top bar or keybindings.</T>
+          <T>Run this action from Details or with a keyboard shortcut.</T>
         </DialogDescription>
       </DialogHeader>
       <DialogPanel>
@@ -629,6 +656,17 @@ function ProjectScriptEditorForm({
         </form>
       </DialogPanel>
       <DialogFooter variant="bare">
+        {hostsLabel ? (
+          <p className="w-full text-xs text-muted-foreground">
+            <T>
+              Projects on{" "}
+              <bdi>
+                <Var>{hostsLabel}</Var>
+              </bdi>{" "}
+              inherit this action unless they override their actions.
+            </T>
+          </p>
+        ) : null}
         {isEditing && (
           <Button
             type="button"

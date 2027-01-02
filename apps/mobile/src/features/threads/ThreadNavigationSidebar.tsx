@@ -776,7 +776,14 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
         );
       }
       case "list-needs-you":
-        return <ThreadListNeedsYouHeader count={item.count} pane="sidebar" boxed={projectsView} />;
+        return (
+          <ThreadListNeedsYouHeader
+            count={item.count}
+            waitingCount={item.waitingCount}
+            pane="sidebar"
+            boxed={projectsView}
+          />
+        );
       case "list-group":
         return (
           <ThreadListGroupHeader

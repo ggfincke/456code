@@ -51,7 +51,6 @@ import { Popover, PopoverCreateHandle, PopoverPopup, PopoverTrigger } from "../u
 import {
   PaceIcon,
   ResetCreditDialog,
-  barColor,
   limitColor,
   usePaceMark,
   useResetCredit,
@@ -528,12 +527,14 @@ function SegmentTriggers({
             </span>
           ) : null}
         </div>
-        <span
-          aria-hidden
-          className="absolute inset-0 flex items-center justify-center overflow-hidden rounded-md text-3xs leading-none font-semibold text-foreground/80 tabular-nums @2xl/pool:hidden"
-        >
-          {index}
-        </span>
+        {showAccountName ? (
+          <span
+            aria-hidden
+            className="absolute inset-0 flex items-center justify-center overflow-hidden rounded-md text-3xs leading-none font-semibold text-foreground/80 tabular-nums @2xl/pool:hidden"
+          >
+            {index}
+          </span>
+        ) : null}
         <div className="relative hidden h-full min-w-0 items-center gap-1.5 overflow-hidden rounded-md px-2 text-xs @2xl/pool:flex">
           {showAccountName ? (
             <AccountName
@@ -575,7 +576,15 @@ function SegmentTriggers({
           ) : null}
         </div>
       </PopoverTrigger>
-      <LegendRow payload={payload} color={color} now={now} index={index} />
+      {showAccountName || credits > 0 ? (
+        <LegendRow
+          payload={payload}
+          color={color}
+          now={now}
+          index={index}
+          showAccountName={showAccountName}
+        />
+      ) : null}
     </>
   );
 }
@@ -585,11 +594,13 @@ function LegendRow({
   color,
   now,
   index,
+  showAccountName,
 }: {
   readonly payload: SegmentPayload;
   readonly color: string;
   readonly now: number;
   readonly index: number;
+  readonly showAccountName: boolean;
 }) {
   const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
   const popover = use(SegmentPopoverContext) ?? undefined;
@@ -607,24 +618,33 @@ function LegendRow({
       render={<Button variant="ghost" size="compact" />}
       className="min-w-0 @2xl/pool:hidden"
     >
-      <span className="relative inline-flex size-4 shrink-0 items-center justify-center rounded-sm text-3xs leading-none font-semibold text-foreground/80 tabular-nums">
-        <span
-          aria-hidden
-          className="absolute inset-0 rounded-sm opacity-35"
-          style={{ backgroundColor: color }}
-        />
-        <span className="sr-only">{`${gt`Segment`} `}</span>
-        <span className="relative">{index}</span>
-      </span>
-      <AccountName account={account} className="min-w-0 truncate font-medium text-foreground" />
-      <span className="shrink-0 font-semibold text-foreground tabular-nums">
-        {usageLimitDisplayPercent(remaining, showUsed)}%
-      </span>
-      <span className="ms-auto flex shrink-0 items-center gap-1.5 text-2xs text-muted-foreground tabular-nums">
-        {resetsIn ?? ""}
+      {showAccountName ? (
+        <>
+          <span className="relative inline-flex size-4 shrink-0 items-center justify-center rounded-sm text-3xs leading-none font-semibold text-foreground/80 tabular-nums">
+            <span
+              aria-hidden
+              className="absolute inset-0 rounded-sm opacity-35"
+              style={{ backgroundColor: color }}
+            />
+            <span className="sr-only">{`${gt`Segment`} `}</span>
+            <span className="relative">{index}</span>
+          </span>
+          <AccountName account={account} className="min-w-0 truncate font-medium text-foreground" />
+          <span className="shrink-0 font-semibold text-foreground tabular-nums">
+            {usageLimitDisplayPercent(remaining, showUsed)}%
+          </span>
+        </>
+      ) : null}
+      <span
+        className={cn(
+          "flex shrink-0 items-center gap-1.5 text-2xs text-muted-foreground tabular-nums",
+          showAccountName && "ms-auto",
+        )}
+      >
+        {showAccountName ? (resetsIn ?? "") : null}
         {credits ? (
           <>
-            {resetsIn ? <span aria-hidden>·</span> : null}
+            {showAccountName && resetsIn ? <span aria-hidden>·</span> : null}
             <span
               aria-hidden
               className="inline-flex items-center gap-0.5 font-semibold text-foreground"
@@ -648,15 +668,7 @@ function LegendRow({
   );
 }
 
-function PoolBar({
-  pool,
-  color,
-  now,
-}: {
-  readonly pool: LimitPoolWindow;
-  readonly color: string;
-  readonly now: number;
-}) {
+function PoolBar({ pool, now }: { readonly pool: LimitPoolWindow; readonly now: number }) {
   const runsOutAt = poolLimitRunsOutAt(pool, now);
   const restores = new Map(pool.resets.map((reset) => [reset.member.account.key, reset]));
   const gt = useGT();
@@ -674,7 +686,7 @@ function PoolBar({
               window={member.window}
               reset={restores.get(member.account.key)}
               refillPercent={member.refillPercent}
-              color={limitColor(member.window, now, runsOutAt, color)}
+              color={limitColor(member.window, now, runsOutAt)}
               now={now}
               index={position + 1}
               showAccountName={pool.columns.length > 1}
@@ -723,13 +735,11 @@ function WindowReset({
 
 function PoolWindowCard({
   pool,
-  color,
   now,
   label,
   description,
 }: {
   readonly pool: LimitPoolWindow;
-  readonly color: string;
   readonly now: number;
   readonly label?: string | null | undefined;
   readonly description?: string | undefined;
@@ -798,7 +808,7 @@ function PoolWindowCard({
           </span>
         ) : null}
       </div>
-      <PoolBar pool={pool} color={color} now={now} />
+      <PoolBar pool={pool} now={now} />
       {description ? (
         <p className="text-xs text-muted-foreground @2xl/limits:col-span-2">{description}</p>
       ) : null}
@@ -956,7 +966,6 @@ function PoolSection({
   readonly now: number;
   readonly links: readonly ExternalUsageLink[];
 }) {
-  const color = barColor(pool.driver);
   const label = providerClients.get(pool.driver)?.label ?? String(pool.driver);
   const windows = displayLimitWindows(pool);
   const m = useMessages();
@@ -985,7 +994,6 @@ function PoolSection({
           <PoolWindowCard
             key={`${window.kind}:${window.id}`}
             pool={window}
-            color={color}
             now={now}
             label={details?.label}
             description={details?.description}

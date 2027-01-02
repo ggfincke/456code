@@ -27,7 +27,7 @@ import {
 import { scopeProjectRef } from "@456code/client-runtime/environment";
 import { useNavigate } from "@tanstack/react-router";
 import * as Option from "effect/Option";
-import { memo, useId, useRef, useState, type MouseEvent } from "react";
+import { memo, useEffect, useEffectEvent, useId, useRef, useState, type MouseEvent } from "react";
 import { useDeadlinePassed } from "../hooks/useDeadline";
 import { useNowSecond } from "../hooks/useNowSecond";
 import { flushSync } from "react-dom";
@@ -146,7 +146,6 @@ import {
   THREAD_DETAILS_PANEL_ICON_CLASS,
   THREAD_DETAILS_PANEL_LABEL_CLASS,
   THREAD_DETAILS_PANEL_SPLIT_GROUP_CLASS,
-  THREAD_DETAILS_PANEL_SPLIT_SEPARATOR_CLASS,
 } from "./chat/threadDetailsPanelStyles";
 import { getSourceControlPresentation, sourceControlIcon } from "~/sourceControlPresentation";
 import {
@@ -435,41 +434,35 @@ function GitActionProgressButtonContent({
   );
 }
 
-function GitActionSuccessButtonContent({ success }: { success: InlineGitActionSuccess }) {
-  const hasDescription = success.description !== null;
-
+function GitActionSuccessReceipt({ success }: { success: InlineGitActionSuccess }) {
   return (
     <div
       aria-live="polite"
-      className="grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)] grid-rows-[1.125rem] items-center gap-x-3"
+      className="flex min-w-0 items-center gap-1.5 px-2.5 pt-1.5 text-xs"
       role="status"
     >
       <CheckIcon aria-hidden="true" className="size-3.5 shrink-0 text-success" />
-      <p dir="auto" className={cn("min-w-0 truncate text-left", THREAD_DETAILS_PANEL_LABEL_CLASS)}>
-        {success.title}
-      </p>
-      <div
+      <span
+        dir="auto"
         className={cn(
-          "col-start-2 grid min-w-0 transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none",
-          hasDescription ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0",
+          "min-w-0 truncate font-medium text-foreground/80",
+          success.description !== null && "shrink-0",
         )}
       >
-        <div className="min-h-0 overflow-hidden">
-          <SharedTooltipTrigger
-            render={
-              <p
-                dir="auto"
-                className="truncate pt-0.5 text-left text-2xs font-normal text-muted-foreground"
-              />
-            }
-            label={success.description}
-            side="bottom"
-            className="max-w-96 break-words"
-          >
-            {success.description}
-          </SharedTooltipTrigger>
-        </div>
-      </div>
+        {success.title}
+      </span>
+      {success.description !== null ? (
+        <SharedTooltipTrigger
+          render={
+            <span dir="auto" className="min-w-0 truncate font-normal text-muted-foreground" />
+          }
+          label={success.description}
+          side="bottom"
+          className="max-w-96 break-words"
+        >
+          {success.description}
+        </SharedTooltipTrigger>
+      ) : null}
     </div>
   );
 }
@@ -1068,7 +1061,7 @@ function GitReviewRunButtons(props: {
   );
 }
 
-interface FailedCommit {
+interface CommitDraft {
   readonly message: string;
   readonly excludedFiles: ReadonlySet<string>;
   readonly selectionBranch: string | null;
@@ -1076,7 +1069,7 @@ interface FailedCommit {
 }
 
 // Outlives the control, which unmounts when you open a thread in another folder.
-const failedCommits = new Map<string, FailedCommit>();
+const commitDrafts = new Map<string, CommitDraft>();
 
 // Local state belongs to one checkout; a new key drops it when the target changes.
 export const GitActionsControl = memo(function GitActionsControl(props: GitActionsControlProps) {
@@ -1137,7 +1130,7 @@ function CheckoutGitActionsControl({
   const review = gitDialog.action === "commit" ? null : gitDialog;
   const [dialogCommitMessage, setDialogCommitMessage] = useState("");
   const [excludedFiles, setExcludedFiles] = useState<ReadonlySet<string>>(new Set());
-  const failedCommitKey = JSON.stringify([activeEnvironmentId, gitCwd]);
+  const commitDraftKey = JSON.stringify([activeEnvironmentId, gitCwd]);
   const [featureCommitSelection, setFeatureCommitSelection] = useState<{
     readonly createdBranch: string | null;
   } | null>(null);
@@ -1420,7 +1413,7 @@ function CheckoutGitActionsControl({
   );
 
   const openGitDialog = (dialog: GitDialogState) => {
-    const saved = failedCommits.get(failedCommitKey);
+    const saved = commitDrafts.get(commitDraftKey);
     if (
       gitActionCommits(dialog.action) &&
       saved &&
@@ -1537,7 +1530,7 @@ function CheckoutGitActionsControl({
       const reach: GitActionReach = { phase: reachedPhase, reportedEnd, createdBranch };
       const commitFinished = gitActionFinishedCommit(action, reach);
       if (commitFinished) {
-        failedCommits.delete(failedCommitKey);
+        commitDrafts.delete(commitDraftKey);
         setExcludedFiles((current) => (current === excludedFiles ? new Set() : current));
       }
       onFailed?.(submittedSelection ? createdBranch : undefined, commitFinished);
@@ -1590,7 +1583,7 @@ function CheckoutGitActionsControl({
 
     const actionResult = result.value;
     if (actionResult.commit.status === "created") {
-      failedCommits.delete(failedCommitKey);
+      commitDrafts.delete(commitDraftKey);
       setExcludedFiles((current) => (current === excludedFiles ? new Set() : current));
     }
     const branchUpdate = resolveThreadBranchUpdate(actionResult);
@@ -1644,9 +1637,12 @@ function CheckoutGitActionsControl({
     const sendsFilePaths = dialogCommits && (review !== null || !allSelected);
     let commitFinished = false;
 
-    if (dialogCommits) failedCommits.delete(failedCommitKey);
     setIsCommitDialogOpen(false);
-    setDialogCommitMessage("");
+    // A review that commits nothing leaves the unsent message for the next commit.
+    if (dialogCommits) {
+      commitDrafts.delete(commitDraftKey);
+      setDialogCommitMessage("");
+    }
     setIsEditingFiles(false);
 
     const committed = await runGitActionWithToast({
@@ -1661,7 +1657,7 @@ function CheckoutGitActionsControl({
       onFailed: (createdBranch, finished) => {
         commitFinished = finished;
         if (finished || !dialogCommits) return;
-        failedCommits.set(failedCommitKey, {
+        commitDrafts.set(commitDraftKey, {
           message: commitMessage,
           excludedFiles,
           selectionBranch,
@@ -1675,11 +1671,37 @@ function CheckoutGitActionsControl({
     }
   };
 
-  const closeCommitDialog = () => {
+  const saveCommitDraft = () => {
+    if (!dialogCommits) return;
+    const createdBranch = featureCommitSelection?.createdBranch ?? undefined;
+    if (dialogCommitMessage || excludedFiles.size > 0 || createdBranch !== undefined) {
+      commitDrafts.set(commitDraftKey, {
+        message: dialogCommitMessage,
+        excludedFiles,
+        selectionBranch,
+        createdBranch,
+      });
+    } else {
+      commitDrafts.delete(commitDraftKey);
+    }
+  };
+  const saveOpenCommitDraft = useEffectEvent(() => {
+    if (isCommitDialogOpen) saveCommitDraft();
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a new checkout remounts this control under an open dialog, which reports no close
+  useEffect(() => () => saveOpenCommitDraft(), []);
+
+  const dismissCommitDialog = () => {
+    setIsCommitDialogOpen(false);
+    setIsEditingFiles(false);
+    saveCommitDraft();
+  };
+
+  const cancelCommitDialog = () => {
     setIsCommitDialogOpen(false);
     // Without a file list there is no commit draft to drop.
     if (!dialogCommits) return;
-    failedCommits.delete(failedCommitKey);
+    commitDrafts.delete(commitDraftKey);
     setDialogCommitMessage("");
     setExcludedFiles(new Set());
     setIsEditingFiles(false);
@@ -1910,7 +1932,7 @@ function CheckoutGitActionsControl({
 
   if (!gitCwd) return null;
 
-  const showsSplitButtons = !gitActionProgress && !visibleInlineSuccess;
+  const showsSplitButtons = !gitActionProgress;
   const actionsRow = (
     <>
       {!showActions ? null : !isRepo ? (
@@ -1928,131 +1950,130 @@ function CheckoutGitActionsControl({
           </span>
         </ThreadDetailsControl>
       ) : quietEmptyDraft || (compact && !gitActionProgress && !visibleInlineSuccess) ? null : (
-        <div
-          role="group"
-          aria-label={target ? gt`Git actions for ${{ name: target.name }}` : gt`Git actions`}
-          ref={panelAnchorRef}
-          onPointerEnter={hasGitMenuContent ? undefined : refreshStatusForEmptyMenu}
-          onFocus={hasGitMenuContent ? undefined : refreshStatusForEmptyMenu}
-          className={cn(
-            "shrink-0",
-            showsSplitButtons
-              ? "flex w-full items-center pt-1 *:border-input *:first:border-e-0"
-              : THREAD_DETAILS_PANEL_SPLIT_GROUP_CLASS,
-            gitActionProgress && "bg-black/[0.035] dark:bg-white/[0.055]",
-          )}
-        >
-          {gitActionProgress ? (
-            <ThreadDetailsControl
-              aria-labelledby={progressLabelId}
-              part="primary"
-              panel
-              multiline
-              disabled
-              size="xs"
-              variant="ghost"
-            >
-              <GitActionProgressButtonContent
-                id={progressLabelId}
-                progress={gitActionProgress}
-                showElapsed={!vcsActionState.cancel}
-              />
-            </ThreadDetailsControl>
-          ) : visibleInlineSuccess ? (
-            <ThreadDetailsControl part="primary" multiline disabled size="xs" variant="ghost">
-              <GitActionSuccessButtonContent success={visibleInlineSuccess} />
-            </ThreadDetailsControl>
-          ) : (
-            <DetailsGitButton
-              part="main"
-              icon={
-                splitButtons.main.run?.kind === "menu_item" ? (
-                  <GitActionItemIcon
-                    icon={splitButtons.main.run.item.icon}
-                    SourceControlIcon={SourceControlIcon}
-                  />
+        <div className="shrink-0">
+          {!compact || gitActionProgress ? (
+            <div className="pt-1">
+              <div
+                role="group"
+                aria-label={target ? gt`Git actions for ${{ name: target.name }}` : gt`Git actions`}
+                ref={panelAnchorRef}
+                onPointerEnter={hasGitMenuContent ? undefined : refreshStatusForEmptyMenu}
+                onFocus={hasGitMenuContent ? undefined : refreshStatusForEmptyMenu}
+                className={cn(
+                  showsSplitButtons
+                    ? "flex w-full items-center *:border-input *:first:border-e-0"
+                    : THREAD_DETAILS_PANEL_SPLIT_GROUP_CLASS,
+                  gitActionProgress && "bg-black/[0.035] dark:bg-white/[0.055]",
+                )}
+              >
+                {gitActionProgress ? (
+                  <ThreadDetailsControl
+                    aria-labelledby={progressLabelId}
+                    part="primary"
+                    panel
+                    multiline
+                    disabled
+                    size="xs"
+                    variant="ghost"
+                  >
+                    <GitActionProgressButtonContent
+                      id={progressLabelId}
+                      progress={gitActionProgress}
+                      showElapsed={!vcsActionState.cancel}
+                    />
+                  </ThreadDetailsControl>
                 ) : (
-                  <GitQuickActionIcon
-                    quickAction={quickAction}
-                    SourceControlIcon={SourceControlIcon}
-                    className={THREAD_DETAILS_PANEL_ICON_CLASS}
+                  <DetailsGitButton
+                    part="main"
+                    icon={
+                      splitButtons.main.run?.kind === "menu_item" ? (
+                        <GitActionItemIcon
+                          icon={splitButtons.main.run.item.icon}
+                          SourceControlIcon={SourceControlIcon}
+                        />
+                      ) : (
+                        <GitQuickActionIcon
+                          quickAction={quickAction}
+                          SourceControlIcon={SourceControlIcon}
+                          className={THREAD_DETAILS_PANEL_ICON_CLASS}
+                        />
+                      )
+                    }
+                    label={splitButtons.main.label}
+                    title={splitButtons.main.title}
+                    disabledReason={splitButtonDisabledReason(splitButtons.main)}
+                    onClick={(event) => runSplitButton(splitButtons.main, event)}
                   />
-                )
-              }
-              label={splitButtons.main.label}
-              title={splitButtons.main.title}
-              disabledReason={splitButtonDisabledReason(splitButtons.main)}
-              onClick={(event) => runSplitButton(splitButtons.main, event)}
-            />
-          )}
-          {gitActionProgress && vcsActionState.cancel ? (
-            <div className="flex h-8 shrink-0 items-center self-start overflow-clip pe-2">
-              <Button
-                size="xs"
-                variant="ghost-destructive"
-                aria-describedby={progressLabelId}
-                onClick={vcsActionState.cancel}
-              >
-                <T>Cancel</T>
-              </Button>
-            </div>
-          ) : null}
-          {!gitActionProgress ? (
-            <>
-              {showsSplitButtons ? null : (
-                <span aria-hidden="true" className={THREAD_DETAILS_PANEL_SPLIT_SEPARATOR_CLASS} />
-              )}
-              <Menu
-                onOpenChange={(open) => {
-                  if (open) {
-                    requestVcsStatusRefresh(refreshVcsStatus, activeEnvironmentId, gitCwd);
-                  }
-                }}
-              >
-                <SharedTooltipTrigger
-                  render={
-                    <MenuTrigger
+                )}
+                {gitActionProgress && vcsActionState.cancel ? (
+                  <div className="flex h-8 shrink-0 items-center self-start overflow-clip pe-2">
+                    <Button
+                      size="xs"
+                      variant="ghost-destructive"
+                      aria-describedby={progressLabelId}
+                      onClick={vcsActionState.cancel}
+                    >
+                      <T>Cancel</T>
+                    </Button>
+                  </div>
+                ) : null}
+                {!gitActionProgress ? (
+                  <Menu
+                    onOpenChange={(open) => {
+                      if (open) {
+                        requestVcsStatusRefresh(refreshVcsStatus, activeEnvironmentId, gitCwd);
+                      }
+                    }}
+                  >
+                    <SharedTooltipTrigger
                       render={
-                        <ThreadDetailsControl
-                          aria-label={gt`Git action options`}
-                          data-toolbar-control=""
-                          size="sm"
-                          variant="ghost"
-                          part="secondary"
-                          panel
+                        <MenuTrigger
+                          render={
+                            <ThreadDetailsControl
+                              aria-label={gt`Git action options`}
+                              data-toolbar-control=""
+                              size="sm"
+                              variant="ghost"
+                              part="secondary"
+                              panel
+                            />
+                          }
+                          disabled={isGitActionRunning || !hasGitMenuContent}
                         />
                       }
-                      disabled={isGitActionRunning || !hasGitMenuContent}
-                    />
-                  }
-                  label={
-                    <>
-                      <T>Git action options</T>
-                    </>
-                  }
-                >
-                  <ChevronDownIcon
-                    aria-hidden="true"
-                    className={THREAD_DETAILS_PANEL_CHEVRON_CLASS}
+                      label={
+                        <>
+                          <T>Git action options</T>
+                        </>
+                      }
+                    >
+                      <ChevronDownIcon
+                        aria-hidden="true"
+                        className={THREAD_DETAILS_PANEL_CHEVRON_CLASS}
+                      />
+                    </SharedTooltipTrigger>
+                    <MenuPopup align="end" anchor={panelAnchorRef} className="w-(--anchor-width)">
+                      {gitItems}
+                    </MenuPopup>
+                  </Menu>
+                ) : null}
+                {showsSplitButtons && splitButtons.pullRequest ? (
+                  <DetailsGitButton
+                    part="pullRequest"
+                    icon={<PullRequestGlyph.pullRequest />}
+                    label={splitButtons.pullRequest.label}
+                    title={splitButtons.pullRequest.title}
+                    disabledReason={splitButtonDisabledReason(splitButtons.pullRequest)}
+                    onClick={(event) =>
+                      splitButtons.pullRequest && runSplitButton(splitButtons.pullRequest, event)
+                    }
                   />
-                </SharedTooltipTrigger>
-                <MenuPopup align="end" anchor={panelAnchorRef} className="w-(--anchor-width)">
-                  {gitItems}
-                </MenuPopup>
-              </Menu>
-            </>
+                ) : null}
+              </div>
+            </div>
           ) : null}
-          {showsSplitButtons && splitButtons.pullRequest ? (
-            <DetailsGitButton
-              part="pullRequest"
-              icon={<PullRequestGlyph.pullRequest />}
-              label={splitButtons.pullRequest.label}
-              title={splitButtons.pullRequest.title}
-              disabledReason={splitButtonDisabledReason(splitButtons.pullRequest)}
-              onClick={(event) =>
-                splitButtons.pullRequest && runSplitButton(splitButtons.pullRequest, event)
-              }
-            />
+          {!gitActionProgress && visibleInlineSuccess ? (
+            <GitActionSuccessReceipt success={visibleInlineSuccess} />
           ) : null}
         </div>
       )}
@@ -2160,7 +2181,7 @@ function CheckoutGitActionsControl({
       <Dialog
         open={isCommitDialogOpen}
         onOpenChange={(open) => {
-          if (!open) closeCommitDialog();
+          if (!open) dismissCommitDialog();
         }}
       >
         <DialogPopup>
@@ -2287,8 +2308,8 @@ function CheckoutGitActionsControl({
                   </p>
                 ) : (
                   <div className="space-y-2">
-                    <div className="h-44 rounded-lg bg-card ring-1 ring-black/5 dark:bg-white/[0.025] dark:ring-white/5">
-                      <ScrollArea>
+                    <div className="rounded-lg bg-card ring-1 ring-black/5 dark:bg-white/[0.025] dark:ring-white/5">
+                      <ScrollArea className="h-auto max-h-44">
                         <div className="space-y-1 p-1">
                           {allFiles.map((file) => {
                             const isExcluded = excludedFiles.has(file.path);
@@ -2398,14 +2419,14 @@ function CheckoutGitActionsControl({
                 size="sm"
               />
             </div>
-            {reviewBlockedReason || reviewNewBranchUnavailableReason ? (
-              <p role="status" className="text-xs text-warning">
-                {reviewBlockedReason ?? reviewNewBranchUnavailableReason}
-              </p>
-            ) : null}
           </DialogPanel>
+          {reviewBlockedReason || reviewNewBranchUnavailableReason ? (
+            <p role="status" className="shrink-0 px-6 pt-2 text-xs text-warning">
+              {reviewBlockedReason ?? reviewNewBranchUnavailableReason}
+            </p>
+          ) : null}
           <DialogFooter variant="bare">
-            <Button variant="outline" size="sm" onClick={closeCommitDialog}>
+            <Button variant="outline" size="sm" onClick={cancelCommitDialog}>
               <T>Cancel</T>
             </Button>
             {review && reviewCopy ? (

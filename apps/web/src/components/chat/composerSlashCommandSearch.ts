@@ -68,7 +68,6 @@ function scoreSlashCommandItem(item: SlashSearchItem, query: string): number | n
       exactBase: 20,
       prefixBase: 22,
       boundaryBase: 24,
-      includesBase: 26,
     }),
   ].filter((score): score is number => score !== null);
 

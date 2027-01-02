@@ -11,10 +11,7 @@ import {
   type SourceControlDefinition,
 } from "@456code/client-runtime/source-control-clients";
 import { DEFAULT_KEYBINDINGS } from "@456code/shared/keybindings";
-import * as Schema from "effect/Schema";
 import { mSource, msg, useMessages, type Msg } from "gt-react";
-import { TYPOGRAPHY_ADVANCED_STORAGE_KEY } from "../../appearanceFonts";
-import { writeLocalStorageValue } from "../../hooks/useLocalStorage";
 import type { MessageResolver } from "../../i18n/messages";
 import { commandLabel } from "./KeybindingsSettings.logic";
 import type { ResolvedSettingsScope } from "./settingsScope";
@@ -1030,9 +1027,12 @@ const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "legacy-sidebar",
-    title: msg("Projects view"),
-    to: "/settings/labs",
-    searchTerms: [msg("group sidebar by project folders thread tree activity view")],
+    title: msg("Sidebar view"),
+    to: "/settings/general",
+    searchTerms: [
+      msg("Projects view"),
+      msg("group sidebar by project folders thread tree activity view legacy"),
+    ],
   },
   {
     id: "keybindings",
@@ -1592,6 +1592,7 @@ const SPLIT_SETTINGS_PATHS: ReadonlySet<string> = new Set([
   "/settings/appearance",
   "/settings/source-control",
   "/settings/connections",
+  "/settings/labs",
   ...RENAMED_SETTINGS_PATHS.keys(),
 ]);
 // Section anchors that moved but are not search results themselves.
@@ -1792,25 +1793,4 @@ export function searchSettings(
         left.index - right.index,
     )
     .map(({ item }) => item);
-}
-
-// These rows only exist with separate fonts on, so a search jump to one turns them on.
-const ADVANCED_TYPOGRAPHY_TARGET_IDS: ReadonlySet<string> = new Set([
-  "prompt-font",
-  "terminal-font",
-]);
-
-export function isAdvancedTypographyTarget(targetId: string): boolean {
-  return ADVANCED_TYPOGRAPHY_TARGET_IDS.has(targetId);
-}
-
-/**
- * Opens the persisted section a search result lives in before jumping to it, so
- * its row is mounted to scroll to. The terminal reads the same flag, so it must
- * stay on after the jump.
- */
-export function revealSettingsSearchTarget(targetId: string): void {
-  if (isAdvancedTypographyTarget(targetId)) {
-    writeLocalStorageValue(TYPOGRAPHY_ADVANCED_STORAGE_KEY, true, false, Schema.Boolean);
-  }
 }

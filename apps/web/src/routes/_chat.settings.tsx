@@ -1,6 +1,6 @@
 import { workspaceAreaProps } from "../lib/workspaceFocus";
 import { Outlet, createFileRoute, redirect, useLocation, useRouter } from "@tanstack/react-router";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { T, useGT, useMessages, Var } from "gt-react";
 import { RotateCcwIcon } from "lucide-react";
 import { Button } from "../components/ui/button";
@@ -28,6 +28,7 @@ import {
 import { useRenderedSettingsPathname } from "../components/settings/useRenderedSettingsPathname";
 import {
   redirectSettingsEntry,
+  rememberSettingsPage,
   retainSettingsScope,
   validateSettingsRouteSearch,
 } from "../components/settings/settingsScopeNavigation";
@@ -207,6 +208,8 @@ function SettingsRouteLayout() {
   const navigate = Route.useNavigate();
   const router = useRouter();
   const pathname = useRenderedSettingsPathname();
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- remembers the page on screen for the next visit. beforeLoad also runs for a hovered link, without `preload` while Settings is open
+  useEffect(() => rememberSettingsPage(pathname), [pathname]);
   return (
     <SettingsScopeProvider
       search={rawSearch}

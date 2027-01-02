@@ -166,6 +166,10 @@ export const EffortPicker = memo(function EffortPicker(
   // a slider needs a real stop, which prompt-only and unreported values lack
   const segmented = prefersSegments || !level;
   const shownLevel = levels[previewIndex ?? levelIndex] ?? level;
+  const closeCard = () => {
+    setOpen(false);
+    setPreviewIndex(null);
+  };
   const commitLevel = (index: number) => {
     const next = levels[index];
     if (next) selectValue(reasoning, next.id);
@@ -365,6 +369,7 @@ export const EffortPicker = memo(function EffortPicker(
               disabled={levelLocked}
               currentRef={segmentRef}
               onCommit={commitLevel}
+              onEscape={closeCard}
             />
           ) : (
             <EffortSlider
@@ -396,6 +401,7 @@ export const EffortPicker = memo(function EffortPicker(
                       reportedModelSelection,
                     )}
                     onChange={(value) => selectValue(descriptor, value)}
+                    onEscape={closeCard}
                   />
                 </OptionRow>
               ))}
@@ -436,6 +442,7 @@ function SelectOptionControl(props: {
   descriptor: SelectDescriptor;
   value: string | null;
   onChange: (value: string) => void;
+  onEscape: () => void;
 }) {
   const options = selectableProviderOptionChoices(props.descriptor);
   if (options.length <= 3 && options.every((option) => option.label.length <= 8)) {
@@ -449,7 +456,12 @@ function SelectOptionControl(props: {
         }}
       >
         {options.map((option) => (
-          <Tooltip key={option.id}>
+          <Tooltip
+            key={option.id}
+            onOpenChange={(open, { reason }) => {
+              if (!open && reason === "escape-key") props.onEscape();
+            }}
+          >
             <TooltipTrigger render={<Toggle value={option.id} />}>{option.label}</TooltipTrigger>
             {option.description ? (
               <TooltipPopup side="top">{option.description}</TooltipPopup>

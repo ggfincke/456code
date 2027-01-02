@@ -449,9 +449,9 @@ export function SidebarThreadGroup(props: {
               />
               <span className="sr-only">
                 {status.icon === "approval"
-                  ? gt`Waiting for approval`
+                  ? gt`Needs approval`
                   : status.icon === "input"
-                    ? gt`Waiting for your answer`
+                    ? gt`Needs answer`
                     : status.label}
               </span>
             </>

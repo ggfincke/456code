@@ -399,7 +399,7 @@ function cloneRepository(repository: PromptLinkRepository, request: LinkedDraftR
         m,
       ),
       prompt
-        ? m(msg("The prompt opens in a new task once the clone starts."))
+        ? m(msg("The prompt opens in a new thread once the clone starts."))
         : m(msg("Open the link again after the clone to get the prompt.")),
     ].join("\n\n"),
   );

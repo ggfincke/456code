@@ -125,6 +125,27 @@ export function isFailingCheck(check: PullRequestCheck) {
   return check.status === "failure" || check.status === "cancelled";
 }
 
+function formatChecksBreakdown(
+  counts: {
+    readonly failed: number;
+    readonly required: number;
+    readonly pending: number;
+    readonly passed: number;
+    readonly skipped: number;
+    readonly neutral: number;
+  },
+  resolve: MessageResolver,
+) {
+  const parts: string[] = [];
+  if (counts.failed > 0) parts.push(resolve(msg`${{ count: counts.failed }} failed`));
+  if (counts.required > 0) parts.push(resolve(msg`${{ count: counts.required }} awaiting action`));
+  if (counts.pending > 0) parts.push(resolve(msg`${{ count: counts.pending }} pending`));
+  if (counts.passed > 0) parts.push(resolve(msg`${{ count: counts.passed }} passed`));
+  if (counts.skipped > 0) parts.push(resolve(msg`${{ count: counts.skipped }} skipped`));
+  if (counts.neutral > 0) parts.push(resolve(msg`${{ count: counts.neutral }} neutral`));
+  return parts.join(", ");
+}
+
 export function pullRequestChecksSummary(
   pr: Pick<PullRequestDetail, "checks">,
   resolve: MessageResolver = mSource,
@@ -133,8 +154,18 @@ export function pullRequestChecksSummary(
   const required = pr.checks.filter((check) => check.status === "action-required").length;
   const pending = pr.checks.filter((check) => check.status === "pending").length;
   const passed = pr.checks.filter((check) => check.status === "success").length;
+  const skipped = pr.checks.filter((check) => check.status === "skipped").length;
+  const neutral = pr.checks.filter((check) => check.status === "neutral").length;
   const total = pr.checks.length;
-  const count = total ? resolve(msg`${{ passed }} of ${{ total }}`) : undefined;
+  const breakdown = total
+    ? formatChecksBreakdown({ failed, required, pending, passed, skipped, neutral }, resolve)
+    : undefined;
+  const count =
+    total === 0
+      ? undefined
+      : skipped > 0 || neutral > 0
+        ? breakdown
+        : resolve(msg`${{ passed }} of ${{ total }}`);
   if (failed) {
     const failing = resolve(
       msg`${plural(
@@ -146,7 +177,7 @@ export function pullRequestChecksSummary(
       )}`,
     );
     return {
-      label: failing,
+      label: skipped > 0 || neutral > 0 ? (breakdown ?? failing) : failing,
       title: failing,
       count,
       icon: "exclamationmark.circle",
@@ -203,7 +234,10 @@ export function pullRequestChecksSummary(
     } as const;
   if (passed)
     return {
-      label: resolve(msg`${{ passed }} of ${{ total }} passed`),
+      label:
+        passed === total
+          ? resolve(msg("All checks passed"))
+          : (breakdown ?? resolve(msg`${{ passed }} passed`)),
       title:
         passed === total ? resolve(msg("All checks passed")) : resolve(msg("Checks completed")),
       count,
@@ -212,15 +246,7 @@ export function pullRequestChecksSummary(
     } as const;
   return {
     label: total
-      ? resolve(
-          msg`${plural(
-            { count: total },
-            {
-              one: part`${{ count: total }} completed`,
-              other: part`${{ count: total }} completed`,
-            },
-          )}`,
-        )
+      ? (breakdown ?? resolve(msg("Checks completed")))
       : resolve(msg("No checks reported")),
     title: total ? resolve(msg("Checks completed")) : resolve(msg("No checks reported")),
     count,

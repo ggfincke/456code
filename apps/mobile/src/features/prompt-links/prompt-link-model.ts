@@ -48,7 +48,7 @@ export function promptLinkNotice(
       : null,
     input.pullRequestUnavailable != null
       ? resolve(
-          msg`Pull request #${{ number: input.pullRequestUnavailable }} could not be loaded, so this task starts from your default branch.`,
+          msg`Pull request #${{ number: input.pullRequestUnavailable }} could not be loaded, so this thread starts from your default branch.`,
         )
       : null,
   ]

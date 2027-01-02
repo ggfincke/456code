@@ -406,6 +406,10 @@ interface MessagesTimelineProps {
   visitThreadRef?: ScopedThreadRef | null;
   /** The thread's own worktree, whose changes a finished turn can count. */
   worktreePath?: string | null;
+  /** Recorded approval decisions keyed by request id. */
+  approvalDecisions?: ReadonlyMap<string, "approved" | "declined"> | undefined;
+  /** The loaded thread's updatedAt while its host is unreachable. */
+  offlineSince?: string | null;
 }
 
 export interface TimelineTurnNavigation {
@@ -518,6 +522,8 @@ const ConversationTimeline = memo(function ConversationTimeline({
   historyControls,
   visitThreadRef = null,
   worktreePath = null,
+  approvalDecisions,
+  offlineSince = null,
 }: MessagesTimelineProps) {
   const m = useMessages();
   const windowsHost = useAtomValue(
@@ -880,7 +886,15 @@ const ConversationTimeline = memo(function ConversationTimeline({
   // The list can attach twice on a cold open; a restore holding the first viewport would
   // release follow where nothing listens.
   const [attachedViewport, setAttachedViewport] = useState<TimelineViewport | null>(null);
-  const navigateTimeline = () => viewportRef.current?.navigate({ releasesFollow: true });
+  const pendingPreviousJumpRef = useRef<{
+    readonly identity: string;
+    readonly anchorMarkId: string | null;
+    sawLoading: boolean;
+  } | null>(null);
+  const navigateTimeline = () => {
+    pendingPreviousJumpRef.current = null;
+    viewportRef.current?.navigate({ releasesFollow: true });
+  };
   const restoreReady = restoringThreadPosition && rows.length > 0;
   const reportLeftEnd = useStableCallback(() => onIsAtEndChange(false));
   const [heldOpeningTarget, setHeldOpeningTarget] = useState<{
@@ -1005,8 +1019,30 @@ const ConversationTimeline = memo(function ConversationTimeline({
           ...(alwaysRenderKeys.length === 0 ? {} : { keys: alwaysRenderKeys }),
         };
   const minimapRef = useRef<TimelineMinimapHandle>(null);
+  const stepToPreviousUserMessage = useStableCallback((): boolean => {
+    if (minimapRef.current?.step("previous")) {
+      return true;
+    }
+    if (!historyControls?.hasMoreHistory) {
+      return false;
+    }
+    if (historyControls.loading) {
+      return true;
+    }
+    const firstUserMark = threadMarks.find((mark) => mark.kind === "user");
+    pendingPreviousJumpRef.current = {
+      identity: listIdentityKey,
+      anchorMarkId: firstUserMark?.id ?? null,
+      sawLoading: false,
+    };
+    historyControls.onLoadEarlier();
+    return true;
+  });
   useImperativeHandle(turnNavigationRef, () => ({
-    step: (direction) => minimapRef.current?.step(direction) ?? false,
+    step: (direction) =>
+      direction === "previous"
+        ? stepToPreviousUserMessage()
+        : (minimapRef.current?.step("next") ?? false),
   }));
   const handleAnchorReady = (info: { anchorIndex: number | undefined }) => {
     if (anchorMessageId !== null && info.anchorIndex !== undefined) {
@@ -1374,6 +1410,59 @@ const ConversationTimeline = memo(function ConversationTimeline({
   useLayoutEffect(() => {
     if (pendingJump) continueThreadMapJump();
   }, [continueThreadMapJump, pendingJump]);
+  const resolvePendingPreviousJump = useStableCallback(
+    (snapshot: {
+      readonly identity: string;
+      readonly marks: ReadonlyArray<ThreadMapMark>;
+      readonly loading: boolean;
+      readonly error: string | null;
+      readonly hasMore: boolean;
+    }) => {
+      const pending = pendingPreviousJumpRef.current;
+      if (!pending) return;
+      if (pending.identity !== snapshot.identity || snapshot.error !== null) {
+        pendingPreviousJumpRef.current = null;
+        return;
+      }
+      if (snapshot.loading) {
+        pending.sawLoading = true;
+        return;
+      }
+      const userMarks = snapshot.marks.filter((mark) => mark.kind === "user");
+      const targetMark =
+        pending.anchorMarkId === null
+          ? userMarks.at(-1)
+          : (() => {
+              const anchorIndex = userMarks.findIndex((mark) => mark.id === pending.anchorMarkId);
+              return anchorIndex > 0 ? userMarks[anchorIndex - 1] : undefined;
+            })();
+      if (targetMark !== undefined) {
+        pendingPreviousJumpRef.current = null;
+        jumpToThreadMark(targetMark);
+        return;
+      }
+      if (pending.sawLoading || !snapshot.hasMore) {
+        pendingPreviousJumpRef.current = null;
+      }
+    },
+  );
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- jumps to the newly loaded predecessor mark once an earlier history page arrives
+  useLayoutEffect(() => {
+    resolvePendingPreviousJump({
+      identity: listIdentityKey,
+      marks: threadMarks,
+      loading: historyLoading,
+      error: historyError,
+      hasMore: historyHasMore,
+    });
+  }, [
+    resolvePendingPreviousJump,
+    listIdentityKey,
+    threadMarks,
+    historyLoading,
+    historyError,
+    historyHasMore,
+  ]);
   const historyGapsSignature =
     historyControls?.gaps?.map((gap) => `${gap.seamItemId}:${gap.ordinal}`).join(",") ?? "";
   const syncHistoryAutoLoadStable = useStableCallback(
@@ -1579,6 +1668,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   );
   const sharedState: TimelineRowSharedState = {
     pendingApprovals: pendingApprovalsByRequestId,
+    approvalDecisions,
     respondingRequestIds,
     canOperateThread,
     onRespondToApproval,
@@ -1652,6 +1742,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     providerStartingLabel,
     providerStarting,
     latestRunId: latestRun?.runId ?? null,
+    offlineSince,
     liveAnswerPreview:
       isWorking && toolCallVisibility === "zen" ? liveAnswerPreview(timelineEntries) : null,
   };
@@ -2115,14 +2206,18 @@ const ConversationTimeline = memo(function ConversationTimeline({
             {timelineScrollNode ? (
               <TimelineMinimap
                 ref={minimapRef}
+                onScrub={navigateTimeline}
                 scrollNode={timelineScrollNode}
                 width={mapWidth}
                 bottomInset={contentInsetEndAdjustment}
                 marks={threadMarks}
                 rowCount={rows.length}
                 sinceRowIndex={sinceRow?.rowIndex ?? null}
+                hasOlderHistory={historyHasMore}
+                loadingOlderHistory={historyLoading}
                 resolvePreview={previewThreadMark}
                 onSelect={jumpToThreadMark}
+                onPrevious={stepToPreviousUserMessage}
               />
             ) : null}
             <div

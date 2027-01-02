@@ -521,6 +521,11 @@ export interface ChatComposerHandle {
   isModelPickerOpen: () => boolean;
   /** Stops the running turn through the visible Stop button; false when none is mounted. */
   requestStop: () => boolean;
+  /** Clicks the shown approval card's approve or decline button; false when no card is shown. */
+  respondToShownApproval: (
+    action: "approve" | "decline",
+    options?: { readonly repeat?: boolean },
+  ) => boolean;
   isCaretAtStart: () => boolean;
   compactContext: () => void;
   readSnapshot: () => {
@@ -614,6 +619,7 @@ export interface ChatComposerProps {
   sideChatDisabledReason?: string | null;
   /** Runs the picked cross-check; absent where none can start. */
   onCrossCheckPick?: ((pick: CrossCheckPick) => void) | undefined;
+  crossCheckDisabledReason?: string | null | undefined;
   /** Sends the draft's `/consult` or `/debate` with the picked models; absent where none can run. */
   onConsultationPick?: ((pick: ConsultationPick) => void) | undefined;
   /** `$fan-out` starts a run here; otherwise it is sent as typed. */
@@ -670,8 +676,6 @@ export interface ChatComposerProps {
   pullRequestRepository: string | null;
   threadPullRequests: ReadonlyArray<ThreadPullRequestLink> | undefined;
   onComposerOverlayHeightChange: (height: number) => void;
-  /** The new-thread strip names the permissions, so the controls row hides its chip. */
-  permissionsShownInStrip: boolean;
 
   promptRef: React.RefObject<string>;
   composerImagesRef: React.RefObject<ComposerImageAttachment[]>;
@@ -715,7 +719,7 @@ export interface ChatComposerProps {
   onProviderModelSelect: (
     instanceId: ProviderInstanceId,
     model: string,
-    options?: { focusComposer?: boolean },
+    options?: { focusComposer?: boolean; modelOptions?: ModelSelection["options"] },
   ) => void;
   onOpenProviderSetup: (instanceId: ProviderInstanceId) => void;
   getModelDisabledReason: (instanceId: ProviderInstanceId, model: string) => string | null;
@@ -1528,8 +1532,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const hasMultilinePrompt = prompt.includes("\n") || hasWrappedPrompt;
   const turnActive = phase === "running" || phase === "connecting";
   const draftHasContent = composerDraftHasUserContent(composerDraft);
-  // A pending question stays expanded: its card moves into the banner dock,
-  // so collapsing would leave the surface empty and squashed beneath it.
+  // A pending question or ready plan stays expanded: its card moves into the banner dock,
+  // so collapsing would leave the surface empty and hide the plan actions.
   const isComposerCollapsedMobile =
     isMobileViewport &&
     keys.length === 0 &&
@@ -1537,7 +1541,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     !isComposerFocused &&
     !(turnActive && (draftHasContent || messageHasPreparingImages)) &&
     !hasMultilinePrompt &&
-    pendingUserInputs.length === 0;
+    pendingUserInputs.length === 0 &&
+    !(showPlanFollowUpPrompt && activeProposedPlan !== null);
 
   const composerEditorRef = useRef<ComposerPromptEditorHandle>(null);
   const footerStopRef = useRef<ComposerStopHandle>(null);
@@ -1676,6 +1681,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     sideChatAvailable: props.sideChatAvailable === true,
     sideChatDisabledReason: props.sideChatDisabledReason ?? null,
     crossCheckAvailable: props.onCrossCheckPick !== undefined,
+    crossCheckDisabledReason:
+      props.onCrossCheckPick !== undefined ? null : (props.crossCheckDisabledReason ?? null),
     consultationsAvailable: props.onConsultationPick !== undefined,
     fanOutAvailable,
     forkAvailable: props.onForkLatest !== undefined,
@@ -1779,9 +1786,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     attachControls: attachExpandedComposerControls,
     hiddenBlockCount: expandedControlsHiddenBlockCount,
     iconOnlyBlockCount: expandedControlsIconOnlyBlockCount,
-    controlsVisible: expandedControlsFit,
     workControlsStep,
-  } = useRestingComposerControlsLayout(null, true, isNarrowComposer ? null : workControlsElement);
+  } = useRestingComposerControlsLayout(null, true, workControlsElement);
   const hasMessageToSend = composerSendState.hasSendableContent || messageHasPreparingImages;
   const showResumeAction =
     canResume &&
@@ -2511,6 +2517,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       ) {
         if ((item.command === "side" || item.command === "btw") && props.sideChatDisabledReason)
           return;
+        if (
+          item.command === "crosscheck" &&
+          props.onCrossCheckPick === undefined &&
+          props.crossCheckDisabledReason
+        )
+          return;
         const applied = applyPromptReplacement(
           trigger.rangeStart,
           trigger.rangeEnd,
@@ -2770,6 +2782,42 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     },
   ) => {
     const sendIntent = options?.staysInThread ? "foreground" : submissionIntent;
+    if (
+      options?.fromShortcut &&
+      sendIntent === "foreground" &&
+      activePendingUserInput !== null &&
+      activePendingProgress !== null &&
+      !isEditingQueuedMessage &&
+      !composerSendHeld &&
+      promptRef.current.trim().length === 0 &&
+      !composerDraftHasUserContent(getComposerDraft(composerDraftTarget)) &&
+      countPreparingComposerImages(composerDraftTargetKey) === 0
+    ) {
+      const canRespondToQuestion =
+        canOperateThread &&
+        readEnvironmentScope(environmentId, AuthOrchestrationOperateScope) &&
+        activePendingUserInput.responseCapability !== "not_resumable" &&
+        !activePendingIsResponding &&
+        !respondingRequestIds.includes(activePendingUserInput.requestId);
+      const hasExplicitQuestionAnswer =
+        activePendingProgress.selectedOptionValues.length > 0 ||
+        (activePendingProgress.usingCustomAnswer &&
+          activePendingProgress.customAnswer !==
+            activePendingProgress.activeQuestion?.initialAnswer);
+      const canAdvanceQuestion =
+        canRespondToQuestion &&
+        attachmentBlockReason === null &&
+        hasExplicitQuestionAnswer &&
+        (activePendingProgress.isLastQuestion
+          ? activePendingProgress.isComplete
+          : activePendingProgress.canAdvance);
+      if (canAdvanceQuestion) {
+        event?.preventDefault();
+        if (notifyIfDraftWorkPending(attachmentTargetKey, m)) return false;
+        onAdvanceActivePendingUserInput();
+        return true;
+      }
+    }
     if (submissionBlocked || !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)) {
       event?.preventDefault();
       return false;
@@ -2880,6 +2928,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       ...(prefixOnly ? { expandedCursorAfterReplace: Math.max(0, cursor - command.length) } : {}),
       focusEditorAfterReplace: false,
     });
+  });
+  const onFanOutPlanStable = useStableCallback(() => {
+    if (!sendsFanOut) onFanOutArmedChangeStable(true);
+    openFanOutPanelStable();
   });
   const submitMessageAction = (
     alternateModifier: boolean,
@@ -3035,6 +3087,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       composerEditorRef,
       composerMenuItemsRef,
       activeComposerMenuItemRef,
+      isComposerMenuLoading,
       setComposerDraftPrompt: (target, recalled) => {
         setComposerDraftPrompt(target, recalled);
         setComposerDraftFanOutLineup(
@@ -3197,7 +3250,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         handleRuntimeModeChange={handleRuntimeModeChange}
         composerControlsCollapsed={composerControlsCollapsed || isNarrowComposer}
         effortDisplay={settings.effortDisplay}
-        permissionsShownInStrip={props.permissionsShownInStrip}
         composerControlsHidden={composerMenusClosed}
         restingHiddenBlockCount={restingHiddenBlockCount}
         iconOnlyBlockCount={iconOnlyBlockCount}
@@ -4638,6 +4690,17 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         stop?.requestStop();
         return stop !== null;
       },
+      respondToShownApproval: (action, options) => {
+        if (!shownApproval?.requestId || hiddenThread) return false;
+        const card = composerFormRef.current?.querySelector<HTMLElement>("[data-approval-card]");
+        if (!card || card.closest("[inert]")) return false;
+        if (options?.repeat) return true;
+        const button = card.querySelector<HTMLButtonElement>(
+          `button[data-approval-action="${action}"]:not(:disabled)`,
+        );
+        button?.click();
+        return true;
+      },
       isCaretAtStart: () => {
         const range = composerEditorRef.current?.readSelectionRange();
         return range !== undefined && range.start === 0 && range.end === 0;
@@ -4713,15 +4776,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         depth,
         selectedPromptEffort,
         selectedModelSelection,
-        multipleModelSelections:
-          routeKind === "draft" && multipleModelSelections !== null
-            ? multipleModelSelections.map((selection) =>
-                selection.instanceId === selectedModelSelection.instanceId &&
-                selection.model === selectedModelSelection.model
-                  ? selectedModelSelection
-                  : selection,
-              )
-            : null,
+        multipleModelSelections: routeKind === "draft" ? multipleModelSelections : null,
         providerAvailable:
           multipleModelSelections !== null ||
           (!noProviderAvailable && providerSendBlockReason === null),
@@ -4779,6 +4834,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       activePendingProgress,
       pendingApprovals,
       heldRequestIds,
+      hiddenThread,
       shownApproval?.requestId,
       composerTerminalContexts,
       insertComposerDraftTerminalContext,
@@ -4880,13 +4936,21 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         onRemoveFile={removeComposerFileFromDraft}
       />
     ) : null;
-  const composerAttachButton = showComposerAttachAction ? (
-    <ComposerAttachButton
-      onOpenPicker={() => composerAttachInputRef.current?.click()}
-      onPickFolder={canPickLocalFolder ? pickComposerFolderStable : undefined}
-      onAddSecret={canStorePastedSecrets ? () => openAddSecret() : undefined}
-    />
-  ) : null;
+  const attachDisabledReason =
+    fileStagingLimit !== null && !showComposerAttachAction
+      ? supportsQuestionAttachments
+        ? gt`This question only accepts the listed choices`
+        : gt`Attachments aren't available for this question`
+      : null;
+  const composerAttachButton =
+    fileStagingLimit !== null ? (
+      <ComposerAttachButton
+        disabledReason={attachDisabledReason}
+        onOpenPicker={() => composerAttachInputRef.current?.click()}
+        onPickFolder={canPickLocalFolder ? pickComposerFolderStable : undefined}
+        onAddSecret={canStorePastedSecrets ? () => openAddSecret() : undefined}
+      />
+    ) : null;
   const fanOutBlockedReason =
     fanOutLineup === null
       ? gt`Fan-out isn't available with this model or thread`
@@ -4912,8 +4976,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     <ComposerWorkControls
       ref={setWorkControlsElement}
       anchor={composerSurfaceRef}
-      step={isComposerCollapsedMobile || isNarrowComposer ? 2 : workControlsStep}
-      size={isComposerCollapsedMobile ? "xs" : "sm"}
+      step={isComposerCollapsedMobile ? 2 : workControlsStep}
+      size={isComposerCollapsedMobile || isNarrowComposer ? "xs" : "sm"}
       hidden={hiddenThread}
       fanOut={fanOutControl}
       depth={{
@@ -4946,6 +5010,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     : shortcutLabelForCommand(keybindings, "thread.stop", {
         context: { composerEmpty: true, turnRunning: true },
       });
+  const approveShortcutLabel = backgroundThread
+    ? null
+    : shortcutLabelForCommand(keybindings, "composer.approve");
+  const declineShortcutLabel = backgroundThread
+    ? null
+    : shortcutLabelForCommand(keybindings, "composer.decline");
   const composerForm = (
     <form
       ref={composerFormRef}
@@ -5075,6 +5145,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                   onQueueInstead={canQueueInstead ? queueInstead : null}
                   onRespondToApproval={onRespondToApproval}
                   onFocusComposer={focusComposerAfterAnswer}
+                  approveShortcut={approveShortcutLabel}
+                  declineShortcut={declineShortcutLabel}
                 />
               </ComposerBanner.Root>
             </ComposerBanner.Attachment>
@@ -5457,10 +5529,13 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                 className={cn(
                   "flex min-w-0 items-center overflow-visible px-2 pb-2",
                   pendingUserInputs.length > 0 && "pt-2",
-                  isNarrowComposer && "flex-wrap gap-2",
                 )}
               >
-                {composerAttachButton ? <div className="me-2">{composerAttachButton}</div> : null}
+                {composerAttachButton ? (
+                  <div className={isNarrowComposer ? "me-1 shrink-0" : "me-2 shrink-0"}>
+                    {composerAttachButton}
+                  </div>
+                ) : null}
                 {workControls}
                 {keys.length > 0 ? (
                   <Button
@@ -5477,8 +5552,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                 <div
                   data-chat-composer-actions="right"
                   className={cn(
-                    "relative flex min-w-0 flex-1 items-center justify-end gap-2",
-                    isNarrowComposer && "basis-52 flex-wrap",
+                    "relative flex min-w-0 flex-1 items-center justify-end",
+                    isNarrowComposer ? "gap-1.5" : "gap-2",
                   )}
                 >
                   <div
@@ -5487,16 +5562,17 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     data-chat-composer-footer-controls="true"
                     className={cn(
                       "relative flex min-w-0 flex-1 items-center justify-end gap-0.5",
-                      "[&>[data-chat-provider-model-picker]]:min-w-20 [&>button:has([data-composer-control-label])]:shrink-0",
-                      isNarrowComposer && "basis-52",
-                      !expandedControlsFit && "flex-wrap",
+                      "[&>[data-chat-provider-model-picker]]:min-w-13 sm:[&>[data-chat-provider-model-picker]]:min-w-20 [&>button:has([data-composer-control-label])]:shrink-0",
                     )}
                   >
                     {composerControls}
                   </div>
                   <div
                     data-chat-composer-transition-actions="true"
-                    className="flex shrink-0 items-center gap-2"
+                    className={cn(
+                      "flex shrink-0 items-center",
+                      isNarrowComposer ? "gap-1.5" : "gap-2",
+                    )}
                   >
                     <ApprovalSendContext value={sendState}>
                       <ComposerFooterPrimaryActions
@@ -5546,7 +5622,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                         onSubmitAlternate={handleSubmitAlternateStable}
                         onResume={onResume}
                         onInterrupt={handleInterruptPrimaryActionStable}
-                        onFanOutPlan={openFanOutPanelStable}
+                        onFanOutPlan={onFanOutPlanStable}
                         stopRef={footerStopRef}
                         compactBeforeSendTokens={props.resumeCompactionTokens}
                         hideCompactToggle={false}

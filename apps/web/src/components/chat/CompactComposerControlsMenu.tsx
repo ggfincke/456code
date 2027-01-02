@@ -65,7 +65,7 @@ export const CompactComposerControlsMenu = memo(function CompactComposerControls
                 props.onToggleInteractionMode();
               }}
             >
-              <MenuRadioItem value="default">{gt`Chat`}</MenuRadioItem>
+              <MenuRadioItem value="default">{gt`Build`}</MenuRadioItem>
               <MenuRadioItem value="plan">{gt`Plan`}</MenuRadioItem>
             </MenuRadioGroup>
             {props.showPermissions !== false ? <MenuDivider /> : null}

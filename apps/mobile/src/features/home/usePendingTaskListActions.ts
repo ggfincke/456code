@@ -83,7 +83,7 @@ export function usePendingTaskListActions(
         if (!heldByEditor) releaseEditingQueuedMessage(messageId);
       };
       Dialog.confirm({
-        title: m(msg("Delete pending task?")),
+        title: m(msg("Delete pending thread?")),
         message: m(
           msg`“${{ title: pendingTask.title }}” has not been sent yet and will be removed from the outbox.`,
         ),
@@ -106,10 +106,10 @@ export function usePendingTaskListActions(
             .catch((error) => {
               releaseUnlessEditing();
               Dialog.alert(
-                m(msg("Could not delete pending task")),
+                m(msg("Could not delete pending thread")),
                 error instanceof Error
                   ? (errorDisplayMessage(error, m) ?? error.message)
-                  : m(msg("The pending task could not be removed.")),
+                  : m(msg("The pending thread could not be removed.")),
               );
             });
         },

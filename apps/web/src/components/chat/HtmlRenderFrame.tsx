@@ -105,7 +105,11 @@ export function HtmlRenderFrame(props: {
   }, [expanded, onFullscreenChange]);
 
   return (
-    <div ref={observeBox} className="group/html-render relative" style={{ height }}>
+    <div
+      ref={observeBox}
+      className="group/html-render relative"
+      style={failed ? undefined : { height }}
+    >
       {src !== null ? (
         <>
           <HtmlRenderDocument
@@ -174,11 +178,22 @@ export function HtmlRenderFrame(props: {
           ) : null}
         </>
       ) : failed ? (
-        <p className="flex size-full items-center justify-center text-muted-foreground text-xs">
-          <T>
-            Unable to load <Var>{title}</Var>
-          </T>
-        </p>
+        <div className="flex items-center justify-between gap-3 rounded-lg border border-border/60 bg-muted/30 px-3 py-2 text-muted-foreground text-xs">
+          <p className="min-w-0 truncate">
+            <T>
+              Unable to load <Var>{title}</Var>
+            </T>
+          </p>
+          <Button
+            size="xs"
+            variant="outline"
+            onClick={() => {
+              void refresh().catch(() => null);
+            }}
+          >
+            <T>Retry</T>
+          </Button>
+        </div>
       ) : null}
     </div>
   );

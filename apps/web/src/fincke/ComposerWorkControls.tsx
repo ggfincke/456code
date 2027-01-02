@@ -9,6 +9,7 @@ import {
 import type { EnvironmentId, ProjectId, ThreadId } from "@456code/contracts/baseSchemas";
 import {
   DEFAULT_DEPTH_POLICY,
+  FAN_OUT_AGGRESSION_LEVELS,
   type DepthPolicy,
   type DepthSelection,
   type FanOutLineup,
@@ -58,7 +59,11 @@ export function ComposerWorkControls({
   depth: Omit<ComponentProps<typeof DepthControl>, keyof ControlLook>;
 }) {
   return (
-    <div ref={ref} data-composer-work-controls className="me-2 flex shrink-0 items-center gap-0.5">
+    <div
+      ref={ref}
+      data-composer-work-controls
+      className={cn("flex shrink-0 items-center gap-0.5", look.size === "xs" ? "me-1" : "me-2")}
+    >
       <FanOutControl {...fanOut} {...look} />
       <DepthControl {...depth} {...look} />
     </div>
@@ -92,14 +97,20 @@ function FanOutControl({
   const m = useMessages();
   const menuProps = useComposerMenuProps();
   const label = gt`Fan-out`;
-  const value = armed ? fanOutAggressionLabel(lineup.aggression, m) : null;
-  const summary = value ? `${label} · ${value}` : gt`Fan-out, off`;
+  const levelLabel = fanOutAggressionLabel(lineup.aggression, m);
+  const slotLabels = [
+    label,
+    ...FAN_OUT_AGGRESSION_LEVELS.map((level) => fanOutAggressionLabel(level, m)),
+  ];
+  const summary = armed ? `${label} · ${levelLabel}` : gt`Fan-out, off`;
   const control = (
     <WorkControl
       icon={NetworkIcon}
-      label={label}
-      value={value}
+      label={armed ? levelLabel : label}
+      labelSlotOptions={slotLabels}
+      value={null}
       active={armed}
+      aria-pressed={armed}
       accentClassName="[--work-accent:var(--fincke-purple,var(--context-chip-skill))]"
       step={step}
       size={size}
@@ -108,7 +119,26 @@ function FanOutControl({
     />
   );
   return (
-    <Popover open={open && !hidden} onOpenChange={onOpenChange}>
+    <Popover
+      open={open && !hidden}
+      onOpenChange={(nextOpen, details) => {
+        if (details.reason === "trigger-press") {
+          if (blockedReason !== null) {
+            onOpenChange(nextOpen);
+            return;
+          }
+          if (armed) {
+            onArmedChange(false);
+            onOpenChange(false);
+            return;
+          }
+          onArmedChange(true);
+          onOpenChange(true);
+          return;
+        }
+        onOpenChange(nextOpen);
+      }}
+    >
       <Tooltip>
         <TooltipTrigger render={<PopoverTrigger render={control} />} />
         <TooltipPopup side="top">{blockedReason ?? summary}</TooltipPopup>
@@ -120,9 +150,7 @@ function FanOutControl({
         onChange={onChange}
         environmentId={environmentId}
         projectId={projectId}
-        armed={armed}
         blockedReason={blockedReason}
-        onArmedChange={onArmedChange}
       />
     </Popover>
   );
@@ -165,12 +193,18 @@ function DepthControl({
   const testing = gt`Testing: ${{ level: testingLabel(policy.testing, m) }}`;
   const timing = policy.testing === "none" ? null : timingLabel(policy.timing, m);
   const deferred = timing !== null && policy.timing === "before-push";
-  const value =
-    timing && (pending || policy.timing !== DEFAULT_DEPTH_POLICY.timing)
-      ? timing
-      : policy.testing !== DEFAULT_DEPTH_POLICY.testing
-        ? testing
-        : investigation;
+  const investigationChanged = policy.investigation !== DEFAULT_DEPTH_POLICY.investigation;
+  const testingChanged = policy.testing !== DEFAULT_DEPTH_POLICY.testing;
+  const timingChanged = timing !== null && policy.timing !== DEFAULT_DEPTH_POLICY.timing;
+  const changedCount =
+    Number(investigationChanged) +
+    Number(testingChanged) +
+    Number(timingChanged) +
+    Number(outsideJob);
+  const primaryValue =
+    timing && (pending || timingChanged) ? timing : testingChanged ? testing : investigation;
+  const extraChanges = Math.max(0, changedCount - 1);
+  const value = extraChanges > 0 ? `${primaryValue} +${extraChanges}` : primaryValue;
   const status = pending
     ? job.status === "checking"
       ? gt`Tests running`
@@ -298,6 +332,7 @@ function PendingTestsRow({
 function WorkControl({
   icon,
   label,
+  labelSlotOptions,
   value,
   active,
   summary,
@@ -310,6 +345,7 @@ function WorkControl({
 }: Omit<ComponentProps<typeof ComposerControl>, "className" | "size" | "value"> & {
   icon: ComponentType<SVGProps<SVGSVGElement>>;
   label: string;
+  labelSlotOptions?: readonly string[];
   value: string | null;
   active: boolean;
   summary: string;
@@ -330,7 +366,7 @@ function WorkControl({
       className={cn(
         accentClassName,
         active &&
-          "bg-(--work-accent)/10 text-(--work-accent) hover:bg-(--work-accent)/20 hover:text-(--work-accent) dark:text-(--work-accent)",
+          "bg-(--work-accent)/10 text-(--work-accent) hover:bg-(--work-accent)/20 hover:text-(--work-accent) dark:text-(--work-accent) aria-pressed:bg-(--work-accent)/10 aria-pressed:text-(--work-accent) aria-pressed:hover:bg-(--work-accent)/20",
       )}
     >
       <ComposerControlIcon
@@ -338,8 +374,23 @@ function WorkControl({
         size={size}
         className={active ? "text-(--work-accent)" : undefined}
       />
-      <span data-composer-control-label data-work-part="label" className={labelClassName}>
-        {label}
+      <span
+        data-composer-control-label
+        data-work-part="label"
+        className={cn(labelClassName, labelSlotOptions && "inline-grid text-start")}
+      >
+        {labelSlotOptions ? (
+          <>
+            <span className="col-start-1 row-start-1">{label}</span>
+            {labelSlotOptions.map((option) => (
+              <span key={option} aria-hidden="true" className="invisible col-start-1 row-start-1">
+                {option}
+              </span>
+            ))}
+          </>
+        ) : (
+          label
+        )}
       </span>
       {value === null ? null : (
         <span
@@ -347,7 +398,10 @@ function WorkControl({
           data-work-part="value"
           className={step > 0 ? "sr-only" : undefined}
         >
-          · {value}
+          <span aria-hidden="true" className={size === "xs" ? "me-1" : "me-1.5"}>
+            ·
+          </span>
+          {value}
         </span>
       )}
       {showClock ? (

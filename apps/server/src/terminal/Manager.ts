@@ -285,6 +285,11 @@ export class TerminalManager extends Context.Service<
       registerCleanup?: (stop: () => void) => void,
     ) => Effect.Effect<() => void>;
 
+    /** Hears each folder whose files a finished command may have changed. */
+    readonly subscribeCommandSettled: (
+      listener: (cwd: string) => Effect.Effect<void>,
+    ) => Effect.Effect<() => void>;
+
     readonly listMetadata: Effect.Effect<ReadonlyArray<TerminalSummary>>;
 
     readonly subscribeMetadata: (
@@ -379,6 +384,7 @@ interface TerminalSessionState {
   unsubscribeExit: (() => void) | null;
   hasRunningSubprocess: boolean;
   childCommandLabel: string | null;
+  pendingCommandSettle: boolean;
   runtimeEnv: Record<string, string> | null;
   /** Inherited variables the shell must not see, such as an instance secret that did not resolve. */
   runtimeUnsetEnv: ReadonlyArray<string>;
@@ -429,6 +435,9 @@ type DrainProcessEventAction =
       sequence: number;
       exitCode: number | null;
       exitSignal: number | null;
+      hadPendingCommand: boolean;
+      cwd: string;
+      worktreePath: string | null;
     };
 
 interface TerminalManagerState {
@@ -2491,6 +2500,26 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
     options.maxRetainedInactiveSessions ?? DEFAULT_MAX_RETAINED_INACTIVE_SESSIONS;
   const registerTerminalProcesses = options.registerTerminalProcesses ?? (() => Effect.void);
   const unregisterTerminal = options.unregisterTerminal ?? (() => Effect.void);
+  const commandSettledListeners = new Set<(cwd: string) => Effect.Effect<void>>();
+  // Per-settle callback; shares the enclosing poll or exit span.
+  const notifyCommandSettled = Effect.fnUntraced(function* (
+    cwd: string,
+    worktreePath: string | null,
+  ) {
+    const folders = worktreePath && worktreePath !== cwd ? [cwd, worktreePath] : [cwd];
+    for (const folder of folders) {
+      for (const listener of commandSettledListeners) {
+        yield* listener(folder).pipe(
+          Effect.catchCause((cause) =>
+            Effect.logWarning("terminal command settle notification failed", {
+              cwdLength: folder.length,
+              cause,
+            }),
+          ),
+        );
+      }
+    }
+  });
 
   yield* fileSystem.makeDirectory(logsDir, { recursive: true }).pipe(Effect.orDie);
 
@@ -3399,6 +3428,9 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
         }
 
         const process = session.process;
+        const hadPendingCommand = session.pendingCommandSettle || session.hasRunningSubprocess;
+        const cwd = session.cwd;
+        const worktreePath = session.worktreePath;
         cleanupProcessHandles(session);
         session.process = null;
         releasePaste(process);
@@ -3406,6 +3438,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
         session.pid = null;
         session.hasRunningSubprocess = false;
         session.childCommandLabel = null;
+        session.pendingCommandSettle = false;
         session.status = "exited";
         session.pendingHistoryControlSequence = "";
         session.omittedQueries = [];
@@ -3428,6 +3461,9 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
           sequence: eventStamp.sequence,
           exitCode: session.exitCode,
           exitSignal: session.exitSignal,
+          hadPendingCommand,
+          cwd,
+          worktreePath,
         } as const;
       });
 
@@ -3455,6 +3491,9 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
         threadId: action.threadId,
         terminalId: action.terminalId,
       });
+      if (action.hadPendingCommand) {
+        yield* notifyCommandSettled(action.cwd, action.worktreePath);
+      }
       yield* publishEvent({
         type: "exited",
         threadId: action.threadId,
@@ -3772,6 +3811,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
         session.process = null;
         session.hasRunningSubprocess = false;
         session.childCommandLabel = null;
+        session.pendingCommandSettle = false;
         session.pendingProcessEvents = [];
         session.pendingProcessEventIndex = 0;
         session.processEventDrainRunning = false;
@@ -3944,6 +3984,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
         processIds: next.processIds,
       });
       const nextChildLabel = next.hasRunningSubprocess ? next.childCommand : null;
+      let wasRunning = false;
       const event = yield* modifyManagerState((state) => {
         const liveSession: Option.Option<TerminalSessionState> = Option.fromNullishOr(
           state.sessions.get(toSessionKey(session.threadId, session.terminalId)),
@@ -3960,6 +4001,10 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
           return [Option.none(), state] as const;
         }
 
+        wasRunning = liveSession.value.hasRunningSubprocess;
+        if (wasRunning && !next.hasRunningSubprocess) {
+          liveSession.value.pendingCommandSettle = true;
+        }
         liveSession.value.hasRunningSubprocess = next.hasRunningSubprocess;
         liveSession.value.childCommandLabel = nextChildLabel;
         const eventStamp = advanceEventSequence(liveSession.value);
@@ -3993,17 +4038,26 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
         session.process === process &&
         terminalActivityMark(session) === mark
       ) {
+        const nextIdleSnapshots =
+          previous?.process === process &&
+          previous.mark === mark &&
+          previous.processKey === processKey
+            ? 2
+            : 1;
         quietSessions.set(session, {
           process,
           mark,
           processKey,
-          idleSnapshots:
-            previous?.process === process &&
-            previous.mark === mark &&
-            previous.processKey === processKey
-              ? 2
-              : 1,
+          idleSnapshots: nextIdleSnapshots,
         });
+        if (
+          !next.hasRunningSubprocess &&
+          session.pendingCommandSettle &&
+          (wasRunning || nextIdleSnapshots >= 2)
+        ) {
+          session.pendingCommandSettle = false;
+          yield* notifyCommandSettled(session.cwd, session.worktreePath);
+        }
       }
     });
 
@@ -4141,6 +4195,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
         unsubscribeExit: null,
         hasRunningSubprocess: false,
         childCommandLabel: null,
+        pendingCommandSettle: false,
         runtimeEnv: normalizedRuntimeEnv(input.env),
         runtimeUnsetEnv: normalizedRuntimeUnsetEnv(input.unsetEnv, platform),
         stopOnSettle: input.stopOnSettle ?? false,
@@ -4347,6 +4402,16 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
       // Transfer ownership before an interrupt can discard the returned handle.
       registerCleanup?.(stop);
       return stop;
+    });
+
+  const subscribeCommandSettled: TerminalManager["Service"]["subscribeCommandSettled"] = (
+    listener,
+  ) =>
+    Effect.sync(() => {
+      commandSettledListeners.add(listener);
+      return () => {
+        commandSettledListeners.delete(listener);
+      };
     });
 
   // Subscribe after taking the lock so contention cannot accumulate an unbounded replay.
@@ -4775,6 +4840,9 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
       Effect.try({
         try: () => {
           session.inputCount += 1;
+          if (!input.reply && !binary && /[\r\n]/.test(data)) {
+            session.pendingCommandSettle = true;
+          }
           process.write(PtyAdapter.ptyInput(data, binary));
         },
         catch: writeError,
@@ -5182,6 +5250,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
     closeOnSettle,
     hasActiveSubprocess,
     subscribe,
+    subscribeCommandSettled,
     listMetadata,
     subscribeMetadata,
   });

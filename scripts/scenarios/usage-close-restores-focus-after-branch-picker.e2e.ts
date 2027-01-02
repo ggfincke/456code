@@ -12,7 +12,7 @@ test(
       .locator('[data-slot="combobox-trigger"][aria-label^="Branch:"]:visible')
       .first();
     await trigger.click();
-    const search = browser.locator('input[placeholder="Search refs..."]');
+    const search = browser.locator('input[placeholder="Search branches…"]');
     await search.click();
 
     await browser.keyboard.press("ControlOrMeta+u");

@@ -114,8 +114,8 @@ export function WorktreeBaseBranchPicker({
       ? gt`${plural(
           { total },
           {
-            one: part`Showing ${{ shown }} of ${{ total }} refs`,
-            other: part`Showing ${{ shown }} of ${{ total }} refs`,
+            one: part`Showing ${{ shown }} of ${{ total }} branch`,
+            other: part`Showing ${{ shown }} of ${{ total }} branches`,
           },
         )}`
       : null);

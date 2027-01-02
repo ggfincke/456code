@@ -137,7 +137,7 @@ function ChildApproval({
           isResponding={responding}
           canRespond={live}
           disabled={!canRespond}
-          pendingLabel={gt`Awaiting approval`}
+          pendingLabel={gt`Needs approval`}
           options={approval.options}
           focusAfterAnswer={cardRef}
           onRespondToApproval={onRespond}

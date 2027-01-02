@@ -279,14 +279,14 @@ export function startThreadNotifications(
         : notificationMode;
     const title =
       kind === "completion"
-        ? m(msg("Thread completed"))
+        ? m(msg("Finished"))
         : status === "approval"
-          ? m(msg("Approval needed"))
+          ? m(msg("Needs approval"))
           : status === "limited"
             ? m(msg("Usage limit reached"))
             : status === "failed"
               ? m(msg("Thread failed"))
-              : m(msg("Input needed"));
+              : m(msg("Needs answer"));
     if (hasNotificationSound(mode)) {
       void playNotificationSound(kind, () =>
         hasNotificationSound(getClientSettings().notificationMode),

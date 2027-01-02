@@ -776,7 +776,14 @@ export function HomeScreen(props: HomeScreenProps) {
       );
     }
     if (item.type === "list-needs-you") {
-      return <ThreadListNeedsYouHeader count={item.count} pane={rowPane} boxed={projectsView} />;
+      return (
+        <ThreadListNeedsYouHeader
+          count={item.count}
+          waitingCount={item.waitingCount}
+          pane={rowPane}
+          boxed={projectsView}
+        />
+      );
     }
     if (item.type === "list-group") {
       return (
@@ -1128,12 +1135,13 @@ export function HomeScreen(props: HomeScreenProps) {
             buttons would make UIKit dim the wave behind them */}
         <View
           className={cn("flex-row justify-end", listGutter > 0 ? "pr-1" : "pr-4")}
-          style={{ marginTop: -40 - waveTail, marginBottom: waveTail }}
+          style={{ marginTop: -52 - waveTail, marginBottom: waveTail }}
         >
           <SidebarViewToggle
             projectsView={projectsView}
             onChange={sidebarView.setProjectsView}
             ocean={ocean}
+            raised
             theme={themeVariables}
           />
         </View>
@@ -1190,19 +1198,19 @@ export function HomeScreen(props: HomeScreenProps) {
     ) : scopedProjectGroup !== null ? (
       <EmptyState
         title={gt`No threads in ${{ name: scopedProjectGroup.title }}`}
-        detail={gt`Choose another project or create a new task.`}
+        detail={gt`Choose another project or start a new thread.`}
         variant={Platform.OS === "android" ? "plain" : undefined}
       />
     ) : selectedEnvironmentLabel ? (
       <EmptyState
         title={gt`No threads in ${{ name: selectedEnvironmentLabel }}`}
-        detail={gt`Choose another environment or create a new task.`}
+        detail={gt`Choose another environment or start a new thread.`}
         variant={Platform.OS === "android" ? "plain" : undefined}
       />
     ) : (
       <EmptyState
         title={gt`No threads yet`}
-        detail={gt`Create a task to start a new coding session.`}
+        detail={gt`Start a new thread to begin a coding session.`}
         variant={Platform.OS === "android" ? "plain" : undefined}
       />
     );

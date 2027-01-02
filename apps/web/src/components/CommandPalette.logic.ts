@@ -171,13 +171,15 @@ export function reduceCommandPaletteUiState(
       };
     case "BackToCommand":
       return state.open && state.mode !== "command"
-        ? {
-            open: true,
-            mode: "command",
-            openIntent: null,
-            session,
-            ...(state.parentSearch ? { restoredSearch: state.parentSearch } : {}),
-          }
+        ? state.parentSearch
+          ? {
+              open: true,
+              mode: "command",
+              openIntent: null,
+              session,
+              restoredSearch: state.parentSearch,
+            }
+          : { open: false, mode: state.mode, openIntent: null, session }
         : state;
     case "OpenSearch":
       return openWithIntent({

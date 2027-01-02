@@ -247,7 +247,7 @@ function LinkEnvironmentAction({ environmentId }: { readonly environmentId: Envi
       trigger={
         <DialogTrigger
           render={
-            <Button size="xs" variant="default">
+            <Button size="xs" variant="outline">
               <PlusIcon className="size-3" />
               {gt({ context: "verb, links an environment" })`Link`}
             </Button>

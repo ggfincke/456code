@@ -80,6 +80,7 @@ import { PullRequestReviewerPicker } from "./PullRequestReviewerPicker";
 import { PullRequestActivityUnavailableState } from "./PullRequestActivityUnavailableState";
 import {
   filterPullRequestConversationItems,
+  groupPullRequestChecks,
   isFailedPullRequestCheck,
   latestPullRequestReviewOutcomes,
   orderPullRequestComments,
@@ -688,7 +689,6 @@ export function PullRequestPeople({
   );
 }
 
-/** Every check but the failed ones, which the card at the top of the Summary lists. */
 export function PullRequestChecksSection({
   environmentId,
   threadRef,
@@ -696,6 +696,7 @@ export function PullRequestChecksSection({
   checksStale,
   defaultOpen,
   revealCount,
+  includeFailed = false,
   onRefreshChecks,
 }: {
   environmentId: EnvironmentId;
@@ -704,12 +705,42 @@ export function PullRequestChecksSection({
   checksStale: boolean;
   defaultOpen: boolean;
   revealCount: number;
+  includeFailed?: boolean;
   onRefreshChecks: () => void;
 }) {
   const gt = useGT();
   const resolve = useMessages();
   const openCheck = useOpenCheck(threadRef);
-  const otherChecks = detail.checks.filter((check) => !isFailedPullRequestCheck(check));
+  const [showSkipped, setShowSkipped] = useState(false);
+  const grouped = includeFailed ? groupPullRequestChecks(detail.checks) : null;
+  const primaryChecks = grouped
+    ? [
+        ...grouped.attention,
+        ...grouped.running,
+        ...grouped.completed.filter((check) => check.status === "success"),
+      ]
+    : detail.checks.filter((check) => !isFailedPullRequestCheck(check));
+  const skippedChecks = grouped
+    ? grouped.completed.filter((check) => check.status === "skipped" || check.status === "neutral")
+    : [];
+  const renderCheckRow = (check: PullRequestCheck, index: number, prefix: string) => (
+    <button
+      key={`${prefix}:${index}:${check.name}:${check.url ?? ""}`}
+      type="button"
+      disabled={!check.url}
+      onClick={() => check.url && openCheck(check.url)}
+      className={cn(
+        "flex w-full min-w-0 items-start gap-2 rounded-md px-2 py-2 text-left text-xs leading-5 hover:bg-accent/60 [&>svg]:mt-0.5",
+        check.url ? "cursor-pointer" : "cursor-default",
+      )}
+    >
+      <PullRequestCheckStatusIcon status={check.status} />
+      <span className="min-w-0 flex-1 wrap-anywhere">{check.name}</span>
+      <span className="shrink-0 text-muted-foreground">
+        {pullRequestCheckStatusLabel(check, resolve)}
+      </span>
+    </button>
+  );
   return (
     <PullRequestSection
       openKey={`${environmentId}:${detail.url}:checks`}
@@ -727,30 +758,38 @@ export function PullRequestChecksSection({
             <T context="verb, button">Refresh</T>
           </Button>
         </div>
-      ) : otherChecks.length === 0 ? (
+      ) : primaryChecks.length === 0 && skippedChecks.length === 0 ? (
         <p className="text-xs text-muted-foreground">
           {detail.checks.length === 0 ? gt`No checks reported.` : gt`No other checks.`}
         </p>
       ) : (
-        otherChecks.map((check, index) => (
-          <button
-            // oxlint-disable-next-line react/no-array-index-key -- check names & URLs can repeat; these status rows have no local state
-            key={`${index}:${check.name}:${check.url ?? ""}`}
-            type="button"
-            disabled={!check.url}
-            onClick={() => check.url && openCheck(check.url)}
-            className={cn(
-              "flex w-full min-w-0 items-start gap-2 rounded-md px-2 py-2 text-left text-xs leading-5 hover:bg-accent/60 [&>svg]:mt-0.5",
-              check.url ? "cursor-pointer" : "cursor-default",
-            )}
-          >
-            <PullRequestCheckStatusIcon status={check.status} />
-            <span className="min-w-0 flex-1 wrap-anywhere">{check.name}</span>
-            <span className="shrink-0 text-muted-foreground">
-              {pullRequestCheckStatusLabel(check, resolve)}
-            </span>
-          </button>
-        ))
+        <>
+          {primaryChecks.map((check, index) => renderCheckRow(check, index, "primary"))}
+          {skippedChecks.length > 0 ? (
+            <>
+              <Button
+                size="xs"
+                variant="ghost-muted"
+                aria-expanded={showSkipped}
+                className="mt-1"
+                onClick={() => setShowSkipped((value) => !value)}
+              >
+                {showSkipped
+                  ? gt`Hide skipped`
+                  : gt`${plural(
+                      { count: skippedChecks.length },
+                      {
+                        one: part`Show ${{ count: skippedChecks.length }} skipped`,
+                        other: part`Show ${{ count: skippedChecks.length }} skipped`,
+                      },
+                    )}`}
+              </Button>
+              {showSkipped
+                ? skippedChecks.map((check, index) => renderCheckRow(check, index, "skipped"))
+                : null}
+            </>
+          ) : null}
+        </>
       )}
     </PullRequestSection>
   );
@@ -1269,7 +1308,7 @@ export const PullRequestSummaryTab = memo(function PullRequestSummaryTab({
           ) : (
             <div className="flex items-start gap-1" data-pr-description>
               <PullRequestMarkdown
-                className="min-w-0 flex-1"
+                className="min-w-0 max-w-[75ch] flex-1"
                 text={description.trim().length > 0 ? description : gt`_No description provided._`}
                 cwd={detail.workspaceRoot}
                 environmentId={environmentId}

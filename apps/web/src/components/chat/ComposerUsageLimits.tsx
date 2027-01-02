@@ -158,13 +158,7 @@ function UsageLimitsBannerBody({
               {notice ? (
                 <span className="text-xs text-muted-foreground">{notice}</span>
               ) : (
-                <LimitWindows
-                  compact
-                  driver={account.driver}
-                  accentColor={account.accentColor}
-                  limits={account.limits}
-                  now={now}
-                />
+                <LimitWindows compact limits={account.limits} now={now} />
               )}
               {externalUsage ? (
                 <Button

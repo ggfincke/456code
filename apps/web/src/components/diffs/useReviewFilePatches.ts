@@ -8,14 +8,11 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import { useContext, useState } from "react";
 import { useStableCallback } from "~/hooks/useStableCallback";
+import { compareFilePaths } from "~/lib/compare-file-paths";
 import { getRenderablePatch, resolveFileDiffPath, type RenderablePatch } from "~/lib/diffRendering";
 import { useEnvironmentSupportsReviewFileGroups } from "~/state/entities";
 import { reviewEnvironment } from "~/state/review";
 
-const filePathCollator = new Intl.Collator(undefined, {
-  numeric: true,
-  sensitivity: "base",
-});
 const FILE_BATCH_SIZE = 4;
 
 export function useReviewFilePatches({
@@ -184,7 +181,7 @@ export function useReviewFilePatches({
         return [rows.pending[index]!];
       })
     : (preview?.kind === "files" ? preview.files : []).toSorted((a, b) =>
-        filePathCollator.compare(resolveFileDiffPath(a), resolveFileDiffPath(b)),
+        compareFilePaths(resolveFileDiffPath(a), resolveFileDiffPath(b)),
       );
   const fileStates = new Map(
     files.map((file, index) => {
@@ -257,7 +254,7 @@ function createReviewPatchCache() {
     rows(source: ReviewDiffPreviewSource | null, scope: string): ReviewPatchRows {
       const sourceFiles = source?.files;
       if (rows && rows.source === sourceFiles && rows.scope === scope) return rows;
-      const files = sourceFiles?.toSorted((a, b) => filePathCollator.compare(a.path, b.path)) ?? [];
+      const files = sourceFiles?.toSorted((a, b) => compareFilePaths(a.path, b.path)) ?? [];
       rows = {
         source: sourceFiles,
         scope,

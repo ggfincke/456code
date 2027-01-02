@@ -47,7 +47,7 @@ describe("extractKeybindingOverrides", () => {
   it("extracts only overridden commands including unbinds, sibling defaults, and scripts", () => {
     const customOverrides: KeybindingRule[] = [
       { key: "mod+shift+o", command: "chat.new", when: "!terminalFocus" },
-      { key: "mod+alt+y", command: "terminal.toggle" },
+      { key: "mod+alt+k", command: "terminal.toggle" },
       { key: "mod+d", command: "diff.toggle", when: "false" },
       { key: "mod+alt+n", command: "chat.new" },
       { key: "mod+shift+b", command: "script.build.run" },
@@ -102,7 +102,7 @@ describe("extractKeybindingOverrides", () => {
       ...DEFAULT_KEYBINDINGS.filter(
         (rule) => rule.command !== "terminal.toggle" && rule.command !== "diff.toggle",
       ),
-      { key: "mod+alt+y", command: "terminal.toggle" },
+      { key: "mod+alt+k", command: "terminal.toggle" },
       { key: "mod+d", command: "diff.toggle", when: "false" },
       { key: "mod+shift+b", command: "script.build.run" },
     ]);
@@ -252,7 +252,7 @@ describe("extractKeybindingOverrides", () => {
     // Even alongside an unrelated override, reordered default steer rules must still trigger fallback.
     const reorderedSteerWithOtherOverride = mergeWithDefaultKeybindings(
       compileResolvedKeybindingsConfig([
-        { key: "mod+alt+y", command: "terminal.toggle" },
+        { key: "mod+alt+k", command: "terminal.toggle" },
         ...defaultSteerRules,
       ]),
     );

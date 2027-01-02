@@ -41,7 +41,7 @@ const START_CSS = `
 function Mark({ className }: { readonly className: string }) {
   return (
     <svg
-      viewBox="0 0 176 96"
+      viewBox="0 0 184 96"
       preserveAspectRatio="xMinYMax meet"
       aria-hidden="true"
       className={cn("block h-[clamp(132px,33vh,420px)] w-auto max-w-full fill-current", className)}

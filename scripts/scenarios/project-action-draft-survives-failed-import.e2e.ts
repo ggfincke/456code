@@ -74,7 +74,7 @@ test(
     });
 
     await actions.tap();
-    await screen.getByRole("menuitem", "Add project script", { exact: true }).tap();
+    await screen.getByRole("menuitem", "Add action", { exact: true }).tap();
     const draftName = "My local check";
     await browser.locator("#script-name").fill(draftName);
     await browser.locator("#script-command").fill("echo local");

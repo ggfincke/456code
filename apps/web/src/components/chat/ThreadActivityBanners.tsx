@@ -72,7 +72,7 @@ export function childInputNowItem(
       delegated && childThreadInputs.length === 1
         ? first.hasPendingApprovals
           ? resolve(msg("Delegated task needs approval"))
-          : resolve(msg("Delegated task needs input"))
+          : resolve(msg("Delegated task needs an answer"))
         : childThreadInputsTitle(childThreadInputs, resolve),
     waitingLabel: delegated
       ? resolve(msg("Delegated task waiting"))
@@ -300,7 +300,7 @@ function backgroundWorkNowItem(
         aria-hidden="true"
       />
     ),
-    title: forUser ? <T>Waiting on you</T> : presentation.title,
+    title: forUser ? <T>Needs you</T> : presentation.title,
     description: forUser
       ? descriptionItems.map((item, index) => (
           <Fragment key={item.taskId}>

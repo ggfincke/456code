@@ -208,7 +208,12 @@ function SidebarUtilityItem({
     <SidebarMenuItem className="min-w-0 *:max-w-full">
       <SharedTooltipTrigger
         render={
-          <SidebarMenuButton aria-label={label} onClick={onClick} size="icon">
+          <SidebarMenuButton
+            aria-label={label}
+            className="pointer-coarse:size-11"
+            onClick={onClick}
+            size="icon"
+          >
             {icon}
           </SidebarMenuButton>
         }
@@ -224,7 +229,7 @@ function SidebarUtilityLinks() {
   if (isOnUtilityPage) {
     return (
       <SidebarMenuItem className="min-w-0 flex-1">
-        <SidebarMenuButton onClick={back}>
+        <SidebarMenuButton className="pointer-coarse:h-11" onClick={back}>
           <ArrowLeftIcon />
           <span>
             <T>Back</T>
@@ -260,7 +265,7 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
   const { isMobile } = useSidebarMobile();
   return (
     // Keep room for undo and updates at the minimum sidebar width.
-    <SidebarMenu className="flex-row items-center @max-[14.5rem]:has-[[data-host-pressure]]:[&_[data-size=icon]]:max-w-6">
+    <SidebarMenu className="flex-row flex-wrap items-center pointer-fine:@max-[14.5rem]:has-[[data-host-pressure]]:[&_[data-size=icon]]:max-w-6">
       {isMobile ? <SidebarUtilityLinks /> : null}
       <SidebarThreadUndoNotice />
       <SidebarHostPressureWarning />

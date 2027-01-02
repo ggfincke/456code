@@ -5,6 +5,8 @@ import {
   resolveProjectDisplayTitle,
   selectProjectGroupingSettings,
 } from "@456code/client-runtime/state/project-grouping";
+import { resolveCheckoutBranch } from "@456code/client-runtime/checkout-branch";
+import { scopeProjectRef } from "@456code/client-runtime/environment";
 import { scratchProjectDefaultLabel } from "@456code/client-runtime/state/scratch-project-title";
 import {
   closestCenter,
@@ -18,6 +20,9 @@ import {
 import { restrictToFirstScrollableAncestor, restrictToHorizontalAxis } from "@dnd-kit/modifiers";
 import { horizontalListSortingStrategy, SortableContext, useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import type { VcsBranchStatus } from "@456code/contracts/git";
+import { truncate } from "@456code/shared/String";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { T, useGT, useMessages } from "gt-react";
 import {
   CheckIcon,
@@ -39,13 +44,16 @@ import {
   useRef,
   useState,
 } from "react";
+import { useShallow } from "zustand/react/shallow";
 
+import { resolveBranchToolbarValue } from "../components/BranchToolbar.logic";
 import { ProviderInstanceIcon } from "../components/chat/ProviderInstanceIcon";
 import { IssueGlyph, issueStatePresentation } from "../components/issue/issuePresentation";
 import {
   PULL_REQUEST_STATE_PRESENTATION,
   PullRequestGlyph,
 } from "../components/pullRequest/pullRequestIcons";
+import { draftPromptPreview } from "../components/sidebar/SidebarDraftBlock";
 import { SharedTooltipTrigger } from "../components/ui/shared-tooltip";
 import { Button } from "../components/ui/button";
 import {
@@ -58,6 +66,7 @@ import {
   MenuShortcut,
   MenuTrigger,
 } from "../components/ui/menu";
+import { useComposerDraftStore } from "../composerDraftStore";
 import { environmentCatalog } from "../connection/catalog";
 import { contextMenuSourceOf, openContextMenuFromKeyboard } from "../contextMenuSource";
 import { isElectron } from "../env";
@@ -67,8 +76,10 @@ import { shortcutLabelForCommand } from "../keybindings";
 import { observeResize } from "../lib/observeResize";
 import { cn } from "../lib/utils";
 import { readLocalApi } from "../localApi";
-import { useProjects } from "../state/entities";
+import { useProject, useProjects, useQuietThreadShell } from "../state/entities";
+import { useEnvironmentQuerySelector } from "../state/query";
 import { primaryServerKeybindingsAtom } from "../state/server";
+import { vcsEnvironment } from "../state/vcs";
 import { textDirection } from "../textDirection";
 import { COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS } from "../workspaceTitlebar";
 import {
@@ -156,6 +167,7 @@ export interface MiddleTabStripProps extends MiddleTabsSlots {
 function tabTitle(
   { target, look }: MiddleTab,
   name: string | undefined,
+  draftPreview: string | undefined,
   gt: ReturnType<typeof useGT>,
 ): string {
   const resource = middleResourceOf(target);
@@ -169,6 +181,7 @@ function tabTitle(
   }
   switch (target.kind) {
     case "draft":
+      if (draftPreview) return draftPreview;
       return name ? gt`Draft · ${{ name }}` : gt`New thread`;
     case "thread":
       return look.title || gt`Thread`;
@@ -182,7 +195,28 @@ function tabTitle(
 interface TabLabel {
   title: string;
   detail: string;
+  /** `detail` without the folder, for the menu, whose rows show the branch instead. */
+  place: string;
   projectId: string | undefined;
+}
+
+const DRAFT_TITLE_LIMIT = 80;
+
+/** The first line of each draft by its tab's key. Never saved with the tabs. */
+function useDraftPreviews(tabs: ReadonlyArray<MiddleTab>): ReadonlyMap<string, string> {
+  const m = useMessages();
+  const drafts = tabs.flatMap(({ key, target }) =>
+    target.kind === "draft" && !middleResourceOf(target) ? [{ key, draftId: target.draftId }] : [],
+  );
+  const previews = useComposerDraftStore(
+    useShallow((store) =>
+      drafts.map(({ draftId }) => {
+        const composer = store.getComposerDraft(draftId);
+        return composer ? truncate(draftPromptPreview(composer, m), DRAFT_TITLE_LIMIT) : "";
+      }),
+    ),
+  );
+  return new Map(drafts.map(({ key }, index) => [key, previews[index] ?? ""]));
 }
 
 function useTabLabels(tabs: ReadonlyArray<MiddleTab>) {
@@ -191,6 +225,7 @@ function useTabLabels(tabs: ReadonlyArray<MiddleTab>) {
   const projects = useProjects();
   const settings = useClientSettings(selectProjectGroupingSettings);
   const catalog = useAtomValue(environmentCatalog.catalogValueAtom);
+  const draftPreviews = useDraftPreviews(tabs);
   return new Map(
     tabs.map((tab) => {
       const { target, look } = tab;
@@ -215,21 +250,23 @@ function useTabLabels(tabs: ReadonlyArray<MiddleTab>) {
           : resource && resource.kind !== "diff"
             ? resource.resourceId
             : undefined;
-      const detail = [
-        path,
-        resource ? look.title : undefined,
-        name,
-        host,
-        look.checkout ?? project?.workspaceRoot,
-        "host" in target ? target.host : undefined,
-      ]
-        .filter(Boolean)
-        .join(" · ");
+      const describe = (folder?: string) =>
+        [
+          path,
+          resource ? look.title : undefined,
+          name,
+          host,
+          folder,
+          "host" in target ? target.host : undefined,
+        ]
+          .filter(Boolean)
+          .join(" · ");
       return [
         tab.key,
         {
-          title: tabTitle(tab, name, gt),
-          detail,
+          title: tabTitle(tab, name, draftPreviews.get(tab.key), gt),
+          detail: describe(look.checkout ?? project?.workspaceRoot),
+          place: describe(),
           projectId: project?.isScratch ? undefined : projectId,
         },
       ] as const;
@@ -237,41 +274,47 @@ function useTabLabels(tabs: ReadonlyArray<MiddleTab>) {
   );
 }
 
+const NO_STATUS = { label: null, glyph: null, yieldsToClose: false };
+
 function useTabStatus({ target, look }: MiddleTab, active: boolean) {
   const m = useMessages();
   const gt = useGT();
-  if (middleResourceOf(target)) return { label: null, glyph: null };
+  if (middleResourceOf(target)) return NO_STATUS;
   switch (target.kind) {
     case "draft":
-      return { label: gt`Unsent draft`, glyph: null };
+      return { ...NO_STATUS, label: gt`Unsent draft` };
     case "pull-request": {
       const state = look.pullRequestState;
       const name = gt`Pull request ${{ number: target.number }}`;
       return {
+        ...NO_STATUS,
         label: state ? `${name}, ${m(PULL_REQUEST_STATE_PRESENTATION[state].label)}` : name,
-        glyph: null,
       };
     }
     case "issue": {
       const name = gt`Issue ${{ key: target.key }}`;
-      return { label: look.issueState ? `${name}, ${look.issueState.name}` : name, glyph: null };
+      return {
+        ...NO_STATUS,
+        label: look.issueState ? `${name}, ${look.issueState.name}` : name,
+      };
     }
     case "thread": {
       const status = look.status ?? null;
       // the page itself shows a finished run, a plan or a lost connection
       const shownByPage =
-        active &&
-        (status?.kind === "done" ||
-          status?.kind === "unread" ||
-          status?.kind === "plan" ||
-          status?.kind === "connection");
-      if (status === null || shownByPage) return { label: null, glyph: null };
+        status?.kind === "done" ||
+        status?.kind === "unread" ||
+        status?.kind === "plan" ||
+        status?.kind === "connection";
+      if (status === null || (active && shownByPage)) return NO_STATUS;
       const { kind, colorClass } = status;
       const waits = kind === "approval" || kind === "question" || kind === "action";
       const label = m(waits ? SIDEBAR_WAIT_LABELS[kind] : status.label);
       return {
         label,
         glyph: <SidebarStatusGlyph kind={kind} label={label} colorClass={colorClass} />,
+        // selecting the tab drops this mark, so it sits where the close button then shows
+        yieldsToClose: shownByPage,
       };
     }
   }
@@ -333,7 +376,9 @@ function MiddleTabItem(props: MiddleTabItemProps) {
   const { listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: key });
   const gt = useGT();
   const { title, detail, projectId } = props.presentation;
-  const { label, glyph } = useTabStatus(tab, active);
+  const { label, glyph, yieldsToClose } = useTabStatus(tab, active);
+  const markInCloseSlot = yieldsToClose && !tab.dirty;
+  const showsClose = active || (tab.preview && !markInCloseSlot);
   const pending = tab.dirty ? gt`Save or finish your work before closing this tab` : null;
   const detailId = useId();
   const description = [tab.preview ? gt`Preview` : null, pending, detail]
@@ -362,9 +407,9 @@ function MiddleTabItem(props: MiddleTabItemProps) {
       onContextMenu={(event) => onMenu(event, key)}
       style={{ transform: CSS.Translate.toString(transform), transition }}
       className={cn(
-        "group/tab relative flex w-max min-w-32 max-w-68 shrink-0 items-center gap-1.75 border-r border-(--frame-border) px-2.75 text-xs whitespace-nowrap select-none",
+        "group/tab relative flex w-max min-w-32 max-w-68 shrink-0 items-center gap-1.75 border-r border-(--frame-border) pr-1.5 pl-2.75 text-xs whitespace-nowrap select-none pointer-coarse:min-w-36",
         active
-          ? "min-w-32 bg-background pr-1.5 text-foreground forced-colors:outline-2 forced-colors:-outline-offset-2 forced-colors:outline-solid pointer-coarse:min-w-36"
+          ? "bg-background text-foreground forced-colors:outline-2 forced-colors:-outline-offset-2 forced-colors:outline-solid"
           : "text-muted-foreground hover:text-foreground",
         tab.preview && "italic",
         isDragging && "z-20 bg-background shadow-md",
@@ -424,12 +469,16 @@ function MiddleTabItem(props: MiddleTabItemProps) {
         <span
           aria-hidden
           dir={middleResourceOf(tab.target)?.kind === "file" ? "auto" : textDirection(title)}
-          className="pointer-events-none relative min-w-0 flex-1 truncate"
+          className={cn(
+            "pointer-events-none relative min-w-0 flex-1 truncate",
+            // the last italic letter leans past its own width
+            tab.preview && "pe-0.5",
+          )}
         >
           {title}
         </span>
       )}
-      {glyph === null ? null : (
+      {glyph === null || markInCloseSlot ? null : (
         <span aria-hidden className="pointer-events-none relative inline-flex shrink-0">
           {glyph}
         </span>
@@ -451,31 +500,41 @@ function MiddleTabItem(props: MiddleTabItemProps) {
           </Button>
         </div>
       ) : null}
-      {tab.dirty ? (
-        <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-current" />
-      ) : (
-        <button
-          type="button"
-          // Delete on the tab does this, so the row stays one stop for the Tab key
-          tabIndex={-1}
-          aria-label={gt`Close ${{ title }}`}
-          onMouseDown={(event) => {
-            event.stopPropagation();
-            // a click here must not take focus from the page
-            event.preventDefault();
-          }}
-          onTouchStart={(event) => event.stopPropagation()}
-          onClick={() => onClose(key)}
-          className={cn(
-            "flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground hover:bg-accent hover:text-foreground",
-            active || tab.preview
-              ? "relative pointer-coarse:size-7"
-              : "pointer-events-none absolute right-1.5 bg-sidebar opacity-0 group-hover/tab:pointer-events-auto group-hover/tab:opacity-100 pointer-coarse:hidden",
-          )}
-        >
-          <XIcon aria-hidden className="size-3.5" />
-        </button>
-      )}
+      {/* the same width in every state, so selecting a tab never moves the ones after it */}
+      <span className="pointer-events-none relative flex size-5 shrink-0 items-center justify-center pointer-coarse:size-7">
+        {tab.dirty ? (
+          <span aria-hidden className="size-1.5 rounded-full bg-current" />
+        ) : (
+          <>
+            {markInCloseSlot ? (
+              <span aria-hidden className="absolute inline-flex group-hover/tab:opacity-0">
+                {glyph}
+              </span>
+            ) : null}
+            <button
+              type="button"
+              // Delete on the tab does this, so the row stays one stop for the Tab key
+              tabIndex={-1}
+              aria-label={gt`Close ${{ title }}`}
+              onMouseDown={(event) => {
+                event.stopPropagation();
+                // a click here must not take focus from the page
+                event.preventDefault();
+              }}
+              onTouchStart={(event) => event.stopPropagation()}
+              onClick={() => onClose(key)}
+              className={cn(
+                "relative flex size-full cursor-pointer items-center justify-center rounded-sm text-muted-foreground hover:bg-accent hover:text-foreground",
+                showsClose
+                  ? "pointer-events-auto"
+                  : "opacity-0 group-hover/tab:pointer-events-auto group-hover/tab:opacity-100 pointer-coarse:invisible",
+              )}
+            >
+              <XIcon aria-hidden className="size-3.5" />
+            </button>
+          </>
+        )}
+      </span>
     </div>
   );
 }
@@ -553,6 +612,38 @@ function attachStrip(
   };
 }
 
+const selectBranch = (result: AsyncResult.AsyncResult<VcsBranchStatus, unknown>) =>
+  resolveCheckoutBranch(
+    AsyncResult.getOrElse(result, () => null),
+    null,
+  );
+
+/** The branch the breadcrumb would show. Watches Git, so only for rows of the open menu. */
+function useCheckoutBranch({ target }: MiddleTab): string | null {
+  const shell = useQuietThreadShell(target.kind === "thread" ? target : null);
+  const draft = useComposerDraftStore((store) =>
+    target.kind === "draft" ? store.getDraftSession(target.draftId) : null,
+  );
+  const owner = shell ?? draft;
+  const project = useProject(owner && scopeProjectRef(owner.environmentId, owner.projectId));
+  const cwd = owner?.worktreePath ?? project?.workspaceRoot;
+  const currentGitBranch = useEnvironmentQuerySelector(
+    owner && cwd
+      ? vcsEnvironment.branch({ environmentId: owner.environmentId, input: { cwd } })
+      : null,
+    selectBranch,
+  );
+  return (
+    currentGitBranch &&
+    resolveBranchToolbarValue({
+      envMode: draft?.envMode ?? "local",
+      activeWorktreePath: owner?.worktreePath ?? null,
+      activeThreadBranch: owner?.branch ?? null,
+      currentGitBranch,
+    })
+  );
+}
+
 function TabPickerRow({
   tab,
   label,
@@ -564,20 +655,25 @@ function TabPickerRow({
   active?: boolean;
   onPick: (tab: MiddleTab) => void;
 }) {
-  const { title, detail } = label;
+  const { title, detail, place } = label;
+  const branch = useCheckoutBranch(tab);
+  const line = [place, branch].filter(Boolean).join(" · ");
   return (
-    <MenuItem onClick={() => onPick(tab)}>
+    <MenuItem title={detail || undefined} onClick={() => onPick(tab)}>
       <TabIcon tab={tab} />
       <span className="min-w-0 flex-1">
-        <span className={cn("block truncate", tab.preview && "italic")} dir={textDirection(title)}>
+        <span
+          className={cn("block truncate", tab.preview && "pe-0.5 italic")}
+          dir={textDirection(title)}
+        >
           {title}
         </span>
-        {detail ? (
+        {line ? (
           <span
             dir="ltr"
             className="block text-xs wrap-anywhere whitespace-normal text-muted-foreground"
           >
-            {detail}
+            {line}
           </span>
         ) : null}
       </span>

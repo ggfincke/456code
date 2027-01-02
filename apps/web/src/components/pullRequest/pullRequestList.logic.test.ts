@@ -256,8 +256,6 @@ describe("sorting a large list", () => {
     ready: rows.toSorted(
       (left, right) =>
         pullRequestMergeReadinessTier(left) - pullRequestMergeReadinessTier(right) ||
-        Number(measured(right)) - Number(measured(left)) ||
-        size(left) - size(right) ||
         comparePullRequestsByRecency(left, right),
     ),
     largest: rows.toSorted(
@@ -306,7 +304,7 @@ describe("sorting a large list", () => {
         group!.entries.every((row, index) => row === expected[sort][index]),
         sort,
       ).toBe(true);
-      expect(reads, sort).toBe(sort === "newest" || sort === "oldest" ? 0 : rows.length);
+      expect(reads, sort).toBe(sort === "largest" || sort === "smallest" ? rows.length : 0);
       expect(parses, sort).toBeLessThanOrEqual(rows.length * 2);
     }
     parse.mockRestore();

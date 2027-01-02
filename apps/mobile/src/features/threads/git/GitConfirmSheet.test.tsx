@@ -13,6 +13,7 @@ const state = vi.hoisted(() => ({
 }));
 
 vi.mock("react-native", () => ({
+  ActivityIndicator: () => null,
   View: ({ children }: { children: ReactNode }) => children,
 }));
 vi.mock("@react-navigation/native", () => ({

@@ -97,7 +97,7 @@ export function keyboardRect(snapshot: Snapshot): Rect | undefined {
   return snapshot.nodes.find((node) => node.type === "Keyboard" || node.kind === "keyboard")?.rect;
 }
 
-const TAB_LABELS = new Set(["Chats", "Pulls", "Usage", "Settings"]);
+const TAB_LABELS = new Set(["Threads", "Pulls", "Usage", "Settings"]);
 
 /** The bottom tab bar, as a native tab bar node or the union of its tab buttons. */
 export function tabBarRect(snapshot: Snapshot): Rect | undefined {

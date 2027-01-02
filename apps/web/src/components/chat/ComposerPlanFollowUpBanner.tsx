@@ -1,5 +1,7 @@
 import { T } from "gt-react";
+import { ClipboardListIcon } from "lucide-react";
 import { memo } from "react";
+import { STATUS_COLOR } from "../Sidebar.logic";
 import { ComposerBanner } from "./ComposerBanner";
 
 export const ComposerPlanFollowUpBanner = memo(function ComposerPlanFollowUpBanner({
@@ -9,7 +11,9 @@ export const ComposerPlanFollowUpBanner = memo(function ComposerPlanFollowUpBann
 }) {
   return (
     <ComposerBanner.Row>
-      <ComposerBanner.Icon />
+      <ComposerBanner.Icon className={STATUS_COLOR.plan}>
+        <ClipboardListIcon />
+      </ComposerBanner.Icon>
       <ComposerBanner.Content>
         <span className="shrink-0 font-medium text-muted-foreground">
           <T>Plan ready</T>

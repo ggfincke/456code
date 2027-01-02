@@ -4,7 +4,7 @@ import type { ProviderInstanceEntry } from "../../providerInstances";
 import { type AppModelOption } from "../../modelSelection";
 import { RegistryContext } from "@effect/atom-react";
 import { canonicalizeCoralModelSelection } from "@456code/shared/coralModelSettings";
-import { createModelSelection } from "@456code/shared/model";
+import { createModelSelection, normalizeSelectionOptions } from "@456code/shared/model";
 import { getLocale, useGT, useMessages } from "gt-react";
 import { CircleAlertIcon } from "lucide-react";
 import { useContext } from "react";
@@ -69,8 +69,6 @@ export function ComposerControlsBar(props: {
   planModeEnabled: boolean;
   planModeUiEnabled: boolean;
   effortDisplay: EffortDisplay;
-  /** The strip under a new thread names the permissions, so the row does not repeat them. */
-  permissionsShownInStrip: boolean;
   interactionMode: ProviderInteractionMode;
   compatibleRuntimeMode: RuntimeMode;
   defaultRuntimeMode: RuntimeMode | undefined;
@@ -214,6 +212,37 @@ export function ComposerControlsBar(props: {
     void applyRouteThreadModelPick();
   };
   const handleCoralModelOptionsChangeStable = useStableCallback(handleCoralModelOptionsChange);
+  const handleMultiModelPrimaryOptionsChange = (
+    nextOptions: ReadonlyArray<ProviderOptionSelection> | undefined,
+  ) => {
+    const target = routeKind === "draft" && draftId ? draftId : routeThreadRef;
+    useComposerDraftStore
+      .getState()
+      .setProviderModelOptions(target, selectedProvider, nextOptions, {
+        instanceId: selectedInstanceId,
+        model: selectedModel,
+        persistSticky: true,
+      });
+    if (multipleModelSelections !== null) {
+      const entry = providerInstanceEntries.find(
+        (candidate) => candidate.instanceId === selectedInstanceId,
+      );
+      onMultipleModelSelectionsChange(
+        multipleModelSelections.map((selection) =>
+          selection.instanceId === selectedInstanceId && selection.model === selectedModel
+            ? normalizeSelectionOptions(
+                createModelSelection(selection.instanceId, selection.model, nextOptions),
+                entry?.driverKind,
+                entry?.models.find((candidate) => candidate.slug === selection.model)?.capabilities,
+              )
+            : selection,
+        ),
+      );
+    }
+  };
+  const handleMultiModelPrimaryOptionsChangeStable = useStableCallback(
+    handleMultiModelPrimaryOptionsChange,
+  );
   const rawTraitsInput = resolveComposerTraitsInput({
     provider: selectedProvider,
     instanceId: selectedInstanceId,
@@ -231,22 +260,34 @@ export function ComposerControlsBar(props: {
     planModeEnabled,
   });
   const traitsInput =
-    rawTraitsInput &&
-    !("onModelOptionsChange" in rawTraitsInput) &&
-    selectedProvider === "coral" &&
-    routeKind === "server"
-      ? (() => {
-          const {
-            threadRef: _threadRef,
-            draftId: _draftId,
-            onDraftModelOptionsChange: _onDraftModelOptionsChange,
-            ...rest
-          } = rawTraitsInput;
-          return {
-            ...rest,
-            onModelOptionsChange: handleCoralModelOptionsChangeStable,
-          };
-        })()
+    rawTraitsInput && !("onModelOptionsChange" in rawTraitsInput)
+      ? selectedProvider === "coral" && routeKind === "server"
+        ? (() => {
+            const {
+              threadRef: _threadRef,
+              draftId: _draftId,
+              onDraftModelOptionsChange: _onDraftModelOptionsChange,
+              ...rest
+            } = rawTraitsInput;
+            return {
+              ...rest,
+              onModelOptionsChange: handleCoralModelOptionsChangeStable,
+            };
+          })()
+        : multipleModelSelections !== null
+          ? (() => {
+              const {
+                threadRef: _threadRef,
+                draftId: _draftId,
+                onDraftModelOptionsChange: _onDraftModelOptionsChange,
+                ...rest
+              } = rawTraitsInput;
+              return {
+                ...rest,
+                onModelOptionsChange: handleMultiModelPrimaryOptionsChangeStable,
+              };
+            })()
+          : rawTraitsInput
       : rawTraitsInput;
   const restingBlockDefs = showModeBlock
     ? [
@@ -284,6 +325,7 @@ export function ComposerControlsBar(props: {
       multipleModelSelections={multipleModelSelections}
       onMultipleModelSelectionsChange={onMultipleModelSelectionsChange}
       selectedModelSelection={selectedModelSelection}
+      planModeEnabled={planModeEnabled}
       onProviderModelSelect={onProviderModelSelect}
       activeInstanceId={
         providerCatalogPending
@@ -304,7 +346,7 @@ export function ComposerControlsBar(props: {
       triggerClassName={cn(
         "group/model-trigger",
         MODEL_TRIGGER_STATES,
-        composerControlsCollapsed ? "min-w-13 shrink text-xs!" : "min-w-13",
+        composerControlsCollapsed ? "min-w-13 shrink" : "min-w-13",
       )}
       {...(pickerOwnsModeShortcut ? { triggerShortcuts: "composer.mode" } : {})}
       footer={

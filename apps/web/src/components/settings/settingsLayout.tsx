@@ -84,20 +84,19 @@ let pendingTargetScroll: AbortController | undefined;
 function scrollAndFocusSettingsTarget(target: HTMLElement, highlight = true): void {
   pendingTargetScroll?.abort();
   const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const isSection = target.tagName === "SECTION";
   const markedScrollTarget =
     typeof target.querySelector === "function"
       ? target.querySelector<HTMLElement>(":scope > [data-settings-scroll-target]")
       : null;
   const scrollTarget =
     markedScrollTarget ??
-    (target.tagName === "SECTION" && target.firstElementChild
-      ? (target.firstElementChild as HTMLElement)
-      : target);
+    (isSection && target.firstElementChild ? (target.firstElementChild as HTMLElement) : target);
 
   const scroll = () =>
     scrollTarget.scrollIntoView({
       behavior: prefersReducedMotion ? "auto" : "smooth",
-      block: "center",
+      block: isSection ? "start" : "center",
     });
   scroll();
   const panel = target.parentElement?.closest<HTMLElement>(
@@ -780,7 +779,7 @@ export function SettingsPageContainer({
       onTargetHandled={clearTargetHash}
     >
       <div
-        className="topbar-scroll-fade scrollbar-gutter-both flex-1 overflow-y-auto"
+        className="topbar-scroll-fade scrollbar-gutter-both scroll-pt-(--workspace-titlebar-scroll-fade-height) flex-1 overflow-y-auto"
         data-settings-page-scroll
       >
         <WorkspacePageContainer width={width} className={cn("gap-8", className)}>

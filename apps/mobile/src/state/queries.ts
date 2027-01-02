@@ -438,7 +438,7 @@ export function usePaginatedBranches(
           const cause = Cause.squash(failed.cause);
           return cause instanceof Error && cause.message.trim().length > 0
             ? cause.message
-            : resolve(msg("Failed to load refs."));
+            : resolve(msg("Failed to load branches."));
         })()
       : null;
   const refresh = () => {

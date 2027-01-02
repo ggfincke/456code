@@ -45,7 +45,8 @@ export const DiffStatLabel = memo(function DiffStatLabel(props: {
 }) {
   const { additions, deletions, className, layout = "aligned" } = props;
   const gt = useGT();
-  const decimal = compactDiffFormat(useFormattingLocale());
+  const format = useDiffTotalFormat();
+  if (additions === 0 && deletions === 0) return null;
   return (
     <span
       role="group"
@@ -53,15 +54,27 @@ export const DiffStatLabel = memo(function DiffStatLabel(props: {
       className={cn(
         layout === "inline"
           ? "inline-flex items-center gap-1 tabular-nums align-middle"
-          : "inline-grid grid-cols-[4ch_4ch] gap-2 text-right tabular-nums align-middle",
+          : "inline-grid grid-cols-[minmax(4ch,auto)_minmax(4ch,auto)] gap-2 text-right tabular-nums align-middle",
         className,
       )}
     >
-      <span aria-hidden="true" className="font-mono text-diff-addition-foreground">
-        +{formatCompactDiffCount(additions, decimal)}
+      <span
+        aria-hidden="true"
+        className={cn(
+          "font-mono",
+          additions ? "text-diff-addition-foreground" : "text-muted-foreground",
+        )}
+      >
+        +{format(additions)}
       </span>
-      <span aria-hidden="true" className="font-mono text-diff-deletion-foreground">
-        -{formatCompactDiffCount(deletions, decimal)}
+      <span
+        aria-hidden="true"
+        className={cn(
+          "font-mono",
+          deletions ? "text-diff-deletion-foreground" : "text-muted-foreground",
+        )}
+      >
+        -{format(deletions)}
       </span>
     </span>
   );

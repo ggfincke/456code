@@ -6,6 +6,7 @@ import { Button } from "../ui/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { ComposerBanner, type ComposerBannerVariant } from "./ComposerBanner";
 import { observeResize } from "~/lib/observeResize";
+import { cn } from "~/lib/utils";
 
 /**
  * Where a notice sits in the stack. The machine comes first, then what needs you; the
@@ -20,6 +21,7 @@ export interface ComposerBannerStackItem {
   readonly icon: ReactNode;
   readonly title: ReactNode;
   readonly description?: ReactNode;
+  readonly wrapDescriptionOnNarrow?: boolean;
   readonly children?: ReactNode;
   readonly actions?: ReactNode;
   readonly dismissLabel?: string;
@@ -186,7 +188,12 @@ function NoticeCard({
         <ComposerBanner.Icon className="h-(--composer-banner-icon-column) self-start">
           {item.icon}
         </ComposerBanner.Icon>
-        <ComposerBanner.Content className="items-baseline whitespace-nowrap">
+        <ComposerBanner.Content
+          className={cn(
+            "items-baseline whitespace-nowrap",
+            item.wrapDescriptionOnNarrow && "@max-[400px]:flex-wrap @max-[400px]:gap-y-0",
+          )}
+        >
           <NoticeText
             detailsLabel={
               typeof item.title === "string"
@@ -204,7 +211,11 @@ function NoticeCard({
                   ? gt`Show details: ${{ title: item.title }}`
                   : gt`Show notice details`
               }
-              className="w-0 min-w-0 grow truncate text-muted-foreground @max-[400px]:sr-only"
+              className={
+                item.wrapDescriptionOnNarrow
+                  ? "w-0 min-w-0 grow truncate text-muted-foreground @max-[400px]:w-full @max-[400px]:basis-full @max-[400px]:grow-0 @max-[400px]:whitespace-normal @max-[400px]:wrap-anywhere"
+                  : "w-0 min-w-0 grow truncate text-muted-foreground @max-[400px]:sr-only"
+              }
             >
               {item.description}
             </NoticeText>

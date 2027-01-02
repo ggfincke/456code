@@ -13170,10 +13170,6 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
               AND earlier.ordinal < candidate.ordinal
               AND earlier.status <> 'queued'
               AND NOT ${isSilentShellRun("earlier")}
-              AND (
-                earlier.completed_at IS NULL
-                OR julianday(earlier.completed_at) >= julianday(candidate.completed_at)
-              )
             ORDER BY earlier.ordinal DESC
             LIMIT 1
           ) IS NOT NULL
@@ -13275,6 +13271,10 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
     const liveRunThreadIds = sql`
       SELECT r.thread_id FROM orchestration_v2_projection_runs r
       WHERE r.status IN ('queued', 'preparing', 'starting', 'running', 'waiting')
+      UNION ALL
+      SELECT continue_effect.thread_id FROM orchestration_v2_effect_outbox continue_effect
+      WHERE continue_effect.status IN ('pending', 'running')
+        AND continue_effect.effect_type = 'provider-runtime.continue'
     `;
     // Provider-native subagents can work without a run, as in runlessWorkShellColumn.
     const runlessWorkThreadIds = sql`
@@ -13345,7 +13345,20 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 WHERE r.thread_id = t.thread_id
                   AND r.status IN ('preparing', 'queued', 'starting', 'running', 'waiting')
               ) AS handoff_blocked,
-              activity.status AS activity_run_status,
+              CASE
+                WHEN activity.status IS NOT NULL THEN activity.status
+                WHEN presented.status = 'cancelled'
+                  AND json_extract(presented.payload_json, '$.startedAt') IS NOT NULL
+                  AND EXISTS (
+                    SELECT 1 FROM orchestration_v2_effect_outbox continue_effect
+                    WHERE continue_effect.thread_id = t.thread_id
+                      AND continue_effect.status IN ('pending', 'running')
+                      AND continue_effect.effect_type = 'provider-runtime.continue'
+                      AND continue_effect.effect_id = 'effect:restart-continuation:' || presented.run_id
+                  )
+                THEN 'starting'
+                ELSE NULL
+              END AS activity_run_status,
               -- Mirrors orchestrationV2RunWorkStartedAt.
               COALESCE(
                 json_extract(activity.payload_json, '$.workStartedAt'),

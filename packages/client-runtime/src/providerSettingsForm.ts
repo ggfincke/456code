@@ -120,6 +120,10 @@ const PACKAGE_FIELD_TEXT: ReadonlyMap<string, string | Msg> = new Map([
     "Where Claude keeps its settings, sign-in and sessions. Sets CLAUDE_CONFIG_DIR.",
     msg("Where Claude keeps its settings, sign-in and sessions. Sets CLAUDE_CONFIG_DIR."),
   ],
+  [
+    "Custom Coral session, trust, and local telemetry directory. Sets CORAL_HOME.",
+    msg("Custom Coral session, trust, and local telemetry directory. Sets CORAL_HOME."),
+  ],
   ["Separate sign-in for a second account.", msg("Separate sign-in for a second account.")],
   ["Extra arguments for codex app-server.", msg("Extra arguments for codex app-server.")],
   ["Extra arguments for claude.", msg("Extra arguments for claude.")],

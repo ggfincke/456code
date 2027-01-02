@@ -27,12 +27,14 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import { ChevronRightIcon } from "lucide-react";
+import { CheckIcon, ChevronRightIcon } from "lucide-react";
 import { pendingRouteOrder } from "@456code/client-runtime/connection";
 import { CoralModelDetailsBar } from "./CoralModelPickerDetails";
 import { FavoriteModelList } from "./FavoriteModelList";
 import { ModelListRow } from "./ModelListRow";
 import { ModelPickerSidebar } from "./ModelPickerSidebar";
+import { getDisplayModelName } from "./providerIconUtils";
+import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
 import { useProviderWorkspaceSnapshotRefresh } from "./useProviderWorkspaceSnapshotRefresh";
 import { getProviderStatusMessage, hasProviderSetup } from "./ProviderStatusBanner";
 import {
@@ -69,6 +71,7 @@ import {
   useToggleEnvironmentModelFavorite,
   useUpdateEnvironmentModelPreferences,
 } from "~/hooks/useSettings";
+import { useMediaQuery } from "~/hooks/useMediaQuery";
 import { announce } from "~/lib/announce";
 import { cn } from "~/lib/utils";
 import { getVirtualizedScrollFadeClassName } from "../ui/scroll-area";
@@ -189,9 +192,11 @@ function adjacentModelPickerProvider(input: {
 }
 
 const EMPTY_MODEL_JUMP_LABELS = new Map<string, string>();
-const MODEL_LIST_ESTIMATED_ITEM_SIZE = 32;
+const SPACING_PX = 4;
 // Rendered heights in `--spacing` units. Chrome is the search box and list padding, plus a 1px border.
 const ROW_UNITS = 8;
+const COARSE_ROW_UNITS = 11;
+const ACTIVE_MODEL_UNITS = 8;
 const ROW_SEPARATOR_UNITS = 0.5;
 const LIST_CHROME_UNITS = 15.5;
 
@@ -292,12 +297,14 @@ function ModelPickerProviderNotices({
 
 function ModelPickerList({
   listRef,
+  rowUnits,
   itemKeys,
   extraData,
   renderItem,
   onReorder,
 }: {
   listRef: RefObject<LegendListRef | null>;
+  rowUnits: number;
   itemKeys: ReadonlyArray<string>;
   extraData: unknown;
   renderItem: (props: { item: string; index: number }) => ReactNode;
@@ -348,7 +355,7 @@ function ModelPickerList({
             extraData={extraData}
             keyExtractor={(modelKey) => modelKey}
             renderItem={renderItem}
-            estimatedItemSize={MODEL_LIST_ESTIMATED_ITEM_SIZE}
+            estimatedItemSize={rowUnits * SPACING_PX}
             drawDistance={480}
             recycleItems
             contentContainerClassName="pl-2 pr-px"
@@ -434,6 +441,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
   const modelListRef = useRef<LegendListRef | null>(null);
   const pickerContentRef = useRef<HTMLDivElement>(null);
   const view = useOwnerWindow();
+  const rowUnits = useMediaQuery({ pointer: "coarse" }) ? COARSE_ROW_UNITS : ROW_UNITS;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes this picker's mount to global keydown handlers
   useLayoutEffect(() => registerModelPickerContent(view.document), [view]);
   const highlightedModelKeyRef = useRef<string | null>(null);
@@ -697,6 +705,13 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
         : [],
     ),
   );
+  // Favorites may leave out the model in use. Checkbox rows pick a panel, so none is in use there.
+  const pinnedEntry =
+    props.checkboxRows !== true &&
+    activeModelKey !== null &&
+    selectedModelKeySet.has(activeModelKey)
+      ? activeEntry
+      : undefined;
   const isLocked = lockedProvider !== null;
   const isSearching = searchQuery.trim().length > 0;
   // Fit the tallest tab so switching tabs never resizes the popup and moves the rail under the cursor.
@@ -706,7 +721,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
       const previous = unitsByTab.get(tab);
       unitsByTab.set(
         tab,
-        previous === undefined ? ROW_UNITS : previous + ROW_SEPARATOR_UNITS + ROW_UNITS,
+        previous === undefined ? rowUnits : previous + ROW_SEPARATOR_UNITS + rowUnits,
       );
     };
     const tabsWithLegacyRow = new Set<ProviderInstanceId>();
@@ -723,6 +738,10 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
     for (const instanceId of tabsWithLegacyRow) addRow(instanceId);
     for (const [instanceId, subProviders] of subProvidersByInstance) {
       for (const _subProvider of subProviders) addRow(instanceId);
+    }
+    const favoritesUnits = unitsByTab.get("favorites");
+    if (pinnedEntry && favoritesUnits !== undefined) {
+      unitsByTab.set("favorites", favoritesUnits + ACTIVE_MODEL_UNITS);
     }
     return Math.max(0, ...unitsByTab.values());
   })();
@@ -1259,10 +1278,49 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
                 model={selectedEntry.instanceId === props.activeInstanceId ? props.model : null}
                 instanceEntries={instanceEntries}
               />
+            ) : !isSearching && pinnedEntry ? (
+              <div
+                role="group"
+                aria-label={gt`Selected model`}
+                className="shrink-0 border-b border-border/70"
+              >
+                <div className="flex min-h-8 items-center gap-2 px-3 text-sm">
+                  <ProviderInstanceIcon
+                    driverKind={pinnedEntry.driverKind}
+                    displayName={pinnedEntry.displayName}
+                    accentColor={pinnedEntry.accentColor}
+                    acpRegistryAgentId={pinnedEntry.acpRegistryAgentId}
+                    acpRegistryIconUrl={pinnedEntry.acpRegistryIconUrl}
+                    showBadge={badgedInstanceIds.has(pinnedEntry.instanceId)}
+                    badgeText={badgeTextByInstanceId.get(pinnedEntry.instanceId)}
+                    className="h-4"
+                    size="compact"
+                    iconClassName="size-4"
+                    indicatorBackground="var(--popover)"
+                  />
+                  <span className="min-w-0 truncate">
+                    {activeModel ? getDisplayModelName(activeModel) : activeModelSlug}
+                    <span className="sr-only">, {pinnedEntry.displayName}</span>
+                  </span>
+                  <CheckIcon className="size-3.5 shrink-0" aria-hidden="true" />
+                  {activeModel?.isUnavailable ? (
+                    <Badge variant="outline" size="sm">
+                      <T context="badge on a model that cannot be selected">Unavailable</T>
+                    </Badge>
+                  ) : null}
+                </div>
+                <ModelPickerLimitsLine
+                  environmentId={props.environmentId}
+                  entry={pinnedEntry}
+                  model={props.model}
+                  instanceEntries={instanceEntries}
+                />
+              </div>
             ) : null}
 
             <ModelPickerList
               listRef={modelListRef}
+              rowUnits={rowUnits}
               itemKeys={filteredItemKeys}
               extraData={modelListExtraData}
               onReorder={
@@ -1278,7 +1336,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
                       index={index}
                       value={modelKey}
                       aria-expanded={legacySection.isExpanded}
-                      className="group w-full cursor-pointer"
+                      className="group w-full cursor-pointer pointer-coarse:min-h-11"
                     >
                       <span className="text-sm leading-snug text-muted-foreground group-hover:text-foreground group-data-highlighted:text-foreground">
                         {legacySection.isExpanded
@@ -1298,7 +1356,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
                       value={modelKey}
                       disabled={unavailable}
                       aria-expanded={unavailable ? undefined : subProviderSection.isExpanded}
-                      className="group w-full cursor-pointer"
+                      className="group w-full cursor-pointer pointer-coarse:min-h-11"
                     >
                       <div className="min-w-0 flex-1 text-left">
                         <div className="flex min-w-0 items-center gap-2">

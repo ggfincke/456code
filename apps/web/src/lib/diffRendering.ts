@@ -18,13 +18,13 @@ import {
   notifyThemeSyntaxListeners,
   subscribeToThemeSyntax,
 } from "../themePalette";
-import { READABLE_LIGHT_THEME_NAME } from "./readableSyntaxTheme";
+import { READABLE_DARK_THEME_NAME, READABLE_LIGHT_THEME_NAME } from "./readableSyntaxTheme";
 import { MATERIAL_OCEAN_HC_THEME_NAME, usesMaterialOceanSyntax } from "../fincke/oceanSyntaxTheme";
 
-// Light mode uses a darker pierre-light so syntax stays readable on every code surface.
+// Light and dark modes derive from Pierre so syntax stays readable on every diff highlight.
 export const DIFF_THEME_NAMES = {
   light: READABLE_LIGHT_THEME_NAME,
-  dark: "pierre-dark",
+  dark: READABLE_DARK_THEME_NAME,
   readableLight: READABLE_LIGHT_THEME_NAME,
   materialOceanHighContrast: MATERIAL_OCEAN_HC_THEME_NAME,
 } as const;

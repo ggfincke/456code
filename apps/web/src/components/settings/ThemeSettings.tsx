@@ -638,6 +638,30 @@ export function ThemeLibrary({
   const baseCardId = getThemeDefinition(theme)?.id ?? null;
   const lightOwner = themeHalves?.light ?? baseCardId;
   const darkOwner = themeHalves?.dark ?? baseCardId;
+  const lightOwnerDefinition = lightOwner ? getThemeDefinition(lightOwner) : null;
+  const darkOwnerDefinition = darkOwner ? getThemeDefinition(darkOwner) : null;
+  const missingLightOwner =
+    lightOwnerDefinition && !getThemeModes(lightOwnerDefinition).includes("light")
+      ? lightOwnerDefinition
+      : null;
+  const missingDarkOwner =
+    darkOwnerDefinition && !getThemeModes(darkOwnerDefinition).includes("dark")
+      ? darkOwnerDefinition
+      : null;
+  const missingAppearanceNote =
+    appearanceMode === "light"
+      ? missingLightOwner
+        ? gt`${{ label: missingLightOwner.label }} has no light version`
+        : null
+      : appearanceMode === "dark"
+        ? missingDarkOwner
+          ? gt`${{ label: missingDarkOwner.label }} has no dark version`
+          : null
+        : missingLightOwner
+          ? gt`${{ label: missingLightOwner.label }} has no light version`
+          : missingDarkOwner
+            ? gt`${{ label: missingDarkOwner.label }} has no dark version`
+            : null;
 
   const assignHalf = (appearance: ThemeAppearance, cardId: string | null) => {
     const otherAppearance = appearance === "light" ? "dark" : "light";
@@ -872,6 +896,9 @@ export function ThemeLibrary({
         {setting("color-scheme").title}
       </h3>
       {renderModeTiles()}
+      {missingAppearanceNote ? (
+        <p className="px-3 text-xs text-muted-foreground sm:px-4">{missingAppearanceNote}</p>
+      ) : null}
       <div className="flex min-h-8 flex-wrap items-center justify-between gap-3 px-3 pt-5 sm:px-4">
         <h3 className="text-base font-semibold text-foreground">{setting("theme").title}</h3>
         <div className="flex flex-wrap items-center justify-end gap-2">

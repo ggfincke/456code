@@ -453,7 +453,10 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
   const questionHeading = workEntry.questionAnswer
     ? getQuestionTextPreview(workEntry.questionAnswer)
     : "";
-  const previewText =
+  const item = workEntry.projectedItem?.item;
+  const approvalDecision =
+    item?.type === "approval_request" ? ctx.approvalDecisions?.get(item.requestId) : undefined;
+  const basePreviewText =
     isReasoning && expanded
       ? workEntry.toolLifecycleStatus === "inProgress"
         ? gt`Thinking`
@@ -461,10 +464,15 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
       : workEntry.awaitingApproval
         ? liveWorkEntryLabel(workEntry, workspaceRoot, false, m, ctx.windowsHost)
         : questionHeading || (displayLabel ?? workEntryDisplayLabel(workEntry, workspaceRoot, m));
+  const previewText =
+    approvalDecision === "approved"
+      ? gt`Approved · ${{ label: basePreviewText }}`
+      : approvalDecision === "declined"
+        ? gt`Declined · ${{ label: basePreviewText }}`
+        : basePreviewText;
   const thoughtPreview =
     isReasoning && !expanded ? sliceThoughtPreviewSource(workEntry.detail ?? previewText) : null;
-  const item = workEntry.projectedItem?.item;
-  const labelOnly = item !== undefined && inspectorRepeatsLabel(item, previewText);
+  const labelOnly = item !== undefined && inspectorRepeatsLabel(item, basePreviewText);
   // An opened edit row wraps a cut-off file name, since its panel no longer repeats the path.
   const opensFileName = expanded && item?.type === "file_change";
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- only layout knows whether the label fits on one line
@@ -827,7 +835,7 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
               <span
                 dir="auto"
                 className={cn(
-                  "min-w-0 truncate",
+                  "min-w-0 max-w-3/5 shrink-0 truncate",
                   expanded ? "text-muted-foreground" : "text-foreground",
                 )}
               >
@@ -953,7 +961,15 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
       (expandedBody ||
         showsPlainToolOutput ||
         (workEntry.projectedItem && plainOutput === undefined)) ? (
-        <WorkLogDetails kind={item?.type === "file_change" ? "compact-panel" : "panel"}>
+        <WorkLogDetails
+          kind={
+            item?.type === "file_change"
+              ? "compact-panel"
+              : item?.type === "todo_list"
+                ? "text"
+                : "panel"
+          }
+        >
           {workEntry.projectedItem && plainOutput === undefined ? (
             <V2ItemInspector
               projectedItem={workEntry.projectedItem}
@@ -963,7 +979,7 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
               onOpenToolDiff={ctx.onOpenToolDiff}
               onImageExpand={expandImage}
               source={ctx.turnItemSource}
-              rowLabel={previewText}
+              rowLabel={basePreviewText}
             />
           ) : showsPlainToolOutput && workEntry.projectedItem ? (
             <FetchedToolOutput

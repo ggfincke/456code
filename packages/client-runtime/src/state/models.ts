@@ -139,6 +139,8 @@ export interface ThreadRuntimeSummary {
   readonly lastErrorCode?: string | null;
   /** The record `lastError` came from, with its change time so a repeated failure differs. */
   readonly lastErrorSource?: string | null;
+  /** Whether `lastError` already appears as a failure row in the timeline. */
+  readonly threadErrorHasRow?: boolean;
   readonly usageLimitResetAt?: string | null;
   readonly updatedAt: string;
 }

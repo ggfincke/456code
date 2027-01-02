@@ -113,6 +113,12 @@ The approval card says what sending a message will do before you send it:
 If a new request arrives while your message is sending, the message goes back to the composer so you
 can look at the request first.
 
+On web and desktop, press `Cmd+Option+Y` on macOS (`Ctrl+Alt+Y` on Windows and Linux) to approve
+the request on screen, or `Cmd+Option+X` (`Ctrl+Alt+X`) to decline it.
+
+When the agent asks a question, pressing `Enter` in the empty composer moves to the next question
+once you have picked or typed an answer.
+
 ## Queue messages offline on mobile
 
 Mobile keeps local copies of draft attachments, so you can preview them and queue
@@ -158,7 +164,7 @@ to build mode. When a plan is ready, you can implement it with one agent or
 
 On mobile, the effort control sits above the input and opens reasoning settings directly. For models with selectable reasoning
 levels, the slider previews a level while you drag and applies it when you release; the reset
-action returns to the provider's default. Other model and runtime options remain in thread
+action returns to the provider's default. Other model and permission options remain in thread
 settings. These controls are available across mobile themes.
 
 ## Depth
@@ -259,9 +265,10 @@ and iPad, press Space to fill one in.
 ## Edit an earlier prompt
 
 On web and desktop, choose **Edit from here** beneath a sent message to rewind
-the conversation to before that message. Choose **Revert and keep changes** to
-leave workspace files as they are, or **Revert files too** to put the workspace back
-to its checkpoint from before that message. That also undoes edits you made yourself.
+the conversation to before that message. Choose **Edit and keep files** to
+leave workspace files as they are, or **Edit and restore files** (or **Edit and
+restore repositories** in a task folder) to put the workspace back to its
+checkpoint from before that message. That also undoes edits you made yourself.
 File restore is only offered for threads running in a worktree, and it is
 refused when another thread or agent session also uses that directory, a folder
 inside it, or a folder that contains it, since
@@ -322,13 +329,14 @@ composer when it is empty, and is discarded otherwise.
 
 Type `/` for commands or `$` to add a skill from the selected environment and
 provider. On mobile, both are also available before starting a thread on
-**New task**.
+**New thread**.
 
 Type `:skill-name` to use the same skill picker as a text expander on web, desktop, or mobile. Choosing a local skill inserts its instructions into your draft, without the YAML metadata. Edit or remove the text before sending; the skill file stays available for reuse. Unreadable or truncated files leave your draft unchanged. Remote-only skills still use `$` invocation.
 
 - Skills also appear in the `/` menu unless you disable **Settings → Chat → Show skills in slash menu** (under Advanced).
 - Provider commands must start the message. `/model` and `$` skills work on any line.
 - `/fork` opens a new thread with the conversation through the last completed agent reply.
+- `/crosscheck` forks the thread onto another model to review the work, and stays listed with its reason when it isn't available. See [Cross-checks](./thread-sidebar.md#cross-checks).
 - `$fan-out` splits a job between several agents with the models you pick, the same as **Fan-out** in the toolbar. See [Fan out a job](./fan-out.md).
 - `/compact` reduces context usage when supported by the provider.
 - `/clear` starts a fresh provider session in the same thread (earlier messages and diffs stay visible above a **New session** divider).

@@ -393,6 +393,8 @@ export interface ThreadListLayout {
   /** The settled rows the shelf may list, before its visible limit. */
   readonly listedSettledThreads: ReadonlyArray<EnvironmentThreadShell>;
   readonly needsYouCount: number;
+  /** The Needs you threads with an open request, by the threads tab badge's rule. */
+  readonly needsYouWaitingCount: number;
   readonly needsYouHeaderIndex: number | null;
   readonly needsYouEndIndex: number | null;
   readonly needsYouGroupHeadings?: ReadonlyArray<ThreadListGroupHeadingPlacement>;
@@ -443,6 +445,7 @@ export interface ThreadListNeedsYouListItem {
   readonly type: "list-needs-you";
   readonly key: "list-needs-you";
   readonly count: number;
+  readonly waitingCount: number;
 }
 
 export interface ThreadListWorkingShelfListItem {
@@ -538,7 +541,11 @@ export function threadListRowsAreEqual(
         previous.showTrailingDivider === item.showTrailingDivider
       );
     case "list-needs-you":
-      return previous.type === "list-needs-you" && previous.count === item.count;
+      return (
+        previous.type === "list-needs-you" &&
+        previous.count === item.count &&
+        previous.waitingCount === item.waitingCount
+      );
     case "list-project-folder":
     case "list-project-folder-more":
       return projectFolderListItemsAreEqual(previous, item);
@@ -639,6 +646,7 @@ export function buildThreadListRowItems(input: {
   readonly items: ReadonlyArray<ThreadListItem>;
   readonly pendingTasks: ReadonlyArray<PendingNewTask>;
   readonly needsYouCount?: number;
+  readonly needsYouWaitingCount?: number;
   readonly needsYouHeaderIndex?: number | null;
   readonly needsYouEndIndex?: number | null;
   readonly needsYouGroupHeadings?: ThreadListLayout["needsYouGroupHeadings"];
@@ -769,7 +777,12 @@ export function buildThreadListRowItems(input: {
   ];
   let workingEndResultIndex = -1;
   if (needsYouHeaderIndex !== null && needsYouEnd !== null) {
-    result.push({ type: "list-needs-you", key: "list-needs-you", count: needsYouCount });
+    result.push({
+      type: "list-needs-you",
+      key: "list-needs-you",
+      count: needsYouCount,
+      waitingCount: input.needsYouWaitingCount ?? 0,
+    });
     result.push(
       ...withThreadGroupHeadings(
         threadItems,
@@ -985,6 +998,7 @@ export function buildThreadListItems(input: {
       hiddenSettledCount: 0,
       listedSettledThreads: [],
       needsYouCount: 0,
+      needsYouWaitingCount: 0,
       needsYouHeaderIndex: null,
       needsYouEndIndex: null,
       selectedNeedsYouTier: null,
@@ -1173,6 +1187,12 @@ export function buildThreadListItems(input: {
     hiddenSettledCount: shelves.hiddenSettledCount,
     listedSettledThreads: shelves.listedSettledThreads,
     needsYouCount: orderedNeedsYou.length,
+    // read from the thread, since a held open thread keeps its tier after it's answered
+    needsYouWaitingCount: orderedNeedsYou.filter(
+      (thread) =>
+        thread.settledOverride !== "settled" &&
+        resolveThreadNeedsYouTier(thread, null) === "request",
+    ).length,
     needsYouHeaderIndex,
     needsYouEndIndex,
     needsYouGroupHeadings,

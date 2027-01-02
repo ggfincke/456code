@@ -233,6 +233,17 @@ export function getAppModalReturnState(): HistoryState {
   return appModalReturnLocations.at(-1)?.state ?? {};
 }
 
+/** Steps back past the page's own entries, such as its closed items, to the one before it. */
+export function leaveUtilityPage(router: AnyRouter): void {
+  const { pathname, state } = router.state.location;
+  const previous = appModalReturnLocations.findLast(
+    ({ href }) => href.split(/[?#]/)[0] !== pathname,
+  );
+  const steps = state.__TSR_index - (previous?.historyIndex ?? Number.NaN);
+  if (steps > 0) router.history.go(-steps);
+  else void router.navigate({ to: "/" });
+}
+
 export function useNavigateToMainApp() {
   const navigate = useNavigate();
   return () =>

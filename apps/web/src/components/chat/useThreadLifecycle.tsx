@@ -421,17 +421,20 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
       if (updateResult._tag === "Failure") {
         finishRestore();
         if (!isAtomCommandInterrupted(updateResult)) {
-          toastManager.add(
-            stackedThreadToast({
+          toastManager.add({
+            id: `thread-checkout-metadata-sync-failed:${threadKey}`,
+            ...stackedThreadToast({
               type: "error",
               title: messages(msg("Checkout switched, but the thread could not be updated")),
               description: actionErrorMessage(squashAtomCommandFailure(updateResult), messages),
+              timeout: 0,
             }),
-          );
+          });
         }
         gitStatusQuery.refresh();
         return;
       }
+      toastManager.close(`thread-checkout-metadata-sync-failed:${threadKey}`);
     }
     gitStatusQuery.refresh();
     finishRestore();

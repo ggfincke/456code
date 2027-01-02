@@ -135,7 +135,7 @@ export function UsageSidebar({
     return (
       <>
         <span className="shrink-0">{amount}</span>
-        <span className="min-w-0 shrink-[99] truncate"> · {unpriced}</span>
+        <span className="min-w-0 shrink-[99999] truncate"> · {unpriced}</span>
       </>
     );
   };

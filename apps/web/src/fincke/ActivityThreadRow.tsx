@@ -761,7 +761,7 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
   const statusLabel = asksUser
     ? m(SIDEBAR_WAIT_LABELS[kind])
     : kind === "done"
-      ? "Done"
+      ? "Finished"
       : status === "preparing"
         ? "Setting up"
         : status === "working" && thread.goal?.status === "active"
@@ -1369,7 +1369,7 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
   const projectNameClassName = cn(
     !(props.isActive || isSelected) && "text-secondary-label",
     projectHue
-      ? "[html[data-theme-id=fincke-ocean]_&]:text-(--project-hue)"
+      ? "text-(--project-hue)"
       : !(props.isActive || isSelected) &&
           "[html[data-theme-id=fincke-ocean]_&]:text-(--fincke-muted)",
   );
@@ -1588,10 +1588,22 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
                 {issueBadge}
                 {diff ? (
                   <span className="shrink-0 font-mono">
-                    <span className="text-diff-addition-foreground">
+                    <span
+                      className={
+                        diff.insertions > 0
+                          ? "text-diff-addition-foreground"
+                          : "text-muted-foreground"
+                      }
+                    >
                       +{formatDiffCount(diff.insertions)}
                     </span>{" "}
-                    <span className="text-diff-deletion-foreground">
+                    <span
+                      className={
+                        diff.deletions > 0
+                          ? "text-diff-deletion-foreground"
+                          : "text-muted-foreground"
+                      }
+                    >
                       −{formatDiffCount(diff.deletions)}
                     </span>
                   </span>

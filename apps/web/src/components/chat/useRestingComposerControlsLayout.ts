@@ -6,6 +6,7 @@ import {
 } from "./restingComposerControlsMeasurement";
 import { observeResize } from "~/lib/observeResize";
 import {
+  READABLE_MODEL_WIDTH_PX,
   resolveRestingComposerControlsLayout,
   resolveWorkControlsStep,
   type WorkControlsStep,
@@ -45,6 +46,12 @@ export function useRestingComposerControlsLayout(
 
     const work = workControls && measureWorkControls(workControls);
     const rowWidth = ownWidth + (work?.shown ?? 0);
+    const picker = controls.querySelector<HTMLElement>("[data-chat-provider-model-picker]");
+    const pickerMinWidth = picker ? Number.parseFloat(getComputedStyle(picker).minWidth) || 0 : 0;
+    const readableFixedWidth = Math.min(
+      measurement.naturalFixedWidth,
+      measurement.minimumFixedWidth + Math.max(0, READABLE_MODEL_WIDTH_PX - pickerMinWidth),
+    );
 
     setLayout((current) => {
       const workStep = work
@@ -53,10 +60,12 @@ export function useRestingComposerControlsLayout(
             workWidths: work.widths,
             rowWidth,
             previous: current.workStep,
+            fixedWidth: readableFixedWidth,
           })
         : current.workStep;
       const next = resolveRestingComposerControlsLayout({
         ...measurement,
+        ...(work ? { naturalFixedWidth: readableFixedWidth } : {}),
         hostWidth: rowWidth - (work?.widths[workStep] ?? 0),
         previous: current,
       });

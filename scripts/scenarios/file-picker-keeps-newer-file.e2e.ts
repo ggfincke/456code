@@ -139,8 +139,7 @@ test(
     });
     await app.screenshot("active-file-after-citation-search");
     const activeFile = await browser.evaluate(
-      () =>
-        document.querySelector('[data-active-tab="true"] button:last-of-type')?.textContent ?? null,
+      () => document.querySelector('[data-active-tab="true"] [role="tab"]')?.textContent ?? null,
     );
     expect(activeFile).toBe(PICKED);
   },

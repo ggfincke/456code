@@ -6,7 +6,6 @@ import { page, userEvent } from "vite-plus/test/browser";
 
 import { act, render } from "../../../test/render";
 import { OwnerWindowContext } from "../../lib/ownerWindow";
-import { ComposerContextPermissions } from "../ComposerContextPermissions";
 import { Menu, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "../ui/menu";
 import { PortalContainerContext } from "../ui/portal-container";
 import {
@@ -76,43 +75,6 @@ it("reaches Permissions from the mode items with arrow keys, previews, and picks
   await expect
     .element(page.getByRole("menuitemradio", { name: "Supervised" }))
     .not.toBeInTheDocument();
-  await expect.element(trigger).toHaveFocus();
-});
-
-function ContextPermissions() {
-  const [mode, setMode] = useState<RuntimeMode>("full-access");
-  return (
-    <ComposerContextPermissions
-      environmentId={null}
-      runtimeMode={mode}
-      supportedRuntimeModes={["approval-required", "full-access"]}
-      instanceId={undefined}
-      cwd={null}
-      onRuntimeModeChange={setMode}
-    />
-  );
-}
-
-it("opens permissions directly from the context strip and applies a supported mode", async () => {
-  await using screen = await render(<ContextPermissions />, { router: false }); // no routes involved
-  await userEvent.click(screen.getByRole("button", { name: "Permissions: Full access" }));
-  await expect
-    .element(page.getByRole("menuitemradio", { name: "Full access" }))
-    .toHaveAttribute("aria-checked", "true");
-  await expect
-    .element(page.getByRole("menuitemradio", { name: "Auto", exact: true }))
-    .not.toBeInTheDocument();
-  await userEvent.click(page.getByRole("menuitemradio", { name: "Supervised" }));
-  const trigger = screen.getByRole("button", { name: "Permissions: Supervised" });
-  await expect.element(trigger).toBeVisible();
-  await expect
-    .element(page.getByRole("menuitemradio", { name: "Supervised" }))
-    .not.toBeInTheDocument();
-  await userEvent.click(trigger);
-  await expect
-    .element(page.getByRole("menuitemradio", { name: "Supervised" }))
-    .toHaveAttribute("aria-checked", "true");
-  await userEvent.keyboard("{Escape}");
   await expect.element(trigger).toHaveFocus();
 });
 

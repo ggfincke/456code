@@ -45,6 +45,29 @@ function compactRetainedWorkspaceHeight(element: HTMLElement) {
   return total;
 }
 
+function resolveVisibleWorkspaceTargets(anchorElement: Element | null) {
+  const chatColumn = anchorElement?.closest<HTMLElement>("[data-chat-column]") ?? null;
+  const chatColumnVisible = chatColumn !== null && chatColumn.getBoundingClientRect().width > 0;
+  const workspace = chatColumnVisible
+    ? chatColumn
+    : (chatColumn?.parentElement ?? anchorElement?.parentElement ?? null);
+  const header = chatColumnVisible
+    ? anchorElement
+    : (chatColumn?.parentElement?.querySelector("[data-right-panel-tabbar]") ?? anchorElement);
+  return { chatColumn, workspace, header };
+}
+
+function measureVisibleWorkspaceHeight(workspace: Element | null, header: Element | null): number {
+  if (!workspace) return 0;
+  const workspaceRect = workspace.getBoundingClientRect();
+  if (workspaceRect.height <= 0) return 0;
+  const headerRect = header?.getBoundingClientRect();
+  if (headerRect && headerRect.height > 0) {
+    return Math.max(0, workspaceRect.bottom - headerRect.bottom);
+  }
+  return workspaceRect.height;
+}
+
 export function ThreadDetailsCard({
   threadRef,
   anchor,
@@ -76,9 +99,29 @@ export function ThreadDetailsCard({
   });
   const contentHeights =
     measurements.key === measurementKey ? measurements.heights : { full: 0, compact: 0 };
-  const height = Math.max(0, (canvas?.container.height ?? 0) - 52);
-  const density = resolveThreadDetailsCardDensity(height, contentHeights);
   const open = placement === "popup" && popoverOpen;
+  const canvasHeight = canvas?.container.height ?? 0;
+  const needsWorkspaceFallback = open && canvasHeight <= 0;
+  const [fallbackHeight, setFallbackHeight] = useState(0);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- measures the visible workspace when the chat canvas is hidden while the details pop-up is open
+  useLayoutEffect(() => {
+    if (!needsWorkspaceFallback) return;
+    const measure = () => {
+      const { workspace, header } = resolveVisibleWorkspaceTargets(anchor.current);
+      const next = measureVisibleWorkspaceHeight(workspace, header);
+      setFallbackHeight((current) => (current === next ? current : next));
+    };
+    measure();
+    const { chatColumn, workspace, header } = resolveVisibleWorkspaceTargets(anchor.current);
+    const observed = [chatColumn, chatColumn?.parentElement ?? null, workspace, header].filter(
+      (element, index, list): element is Element =>
+        element !== null && list.indexOf(element) === index,
+    );
+    if (observed.length === 0) return;
+    return observeResize(observed, measure);
+  }, [anchor, needsWorkspaceFallback]);
+  const height = Math.max(0, (canvasHeight > 0 ? canvasHeight : fallbackHeight) - 52);
+  const density = resolveThreadDetailsCardDensity(height, contentHeights);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- clear the store flag on resize so narrowing again cannot reopen the pop-up
   useLayoutEffect(() => {
     if (placement === "tab" && popoverOpen) {

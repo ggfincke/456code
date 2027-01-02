@@ -93,6 +93,7 @@ interface AnnotatableCodeViewProps {
     fileKey: string;
     fileVersion: number;
     collapsed: boolean;
+    viewed?: boolean;
   }>;
   pendingFiles: ReadonlyArray<FileDiffMetadata>;
   sectionId: string;
@@ -111,7 +112,7 @@ interface AnnotatableCodeViewProps {
   className?: string;
   renderCodeViewFooter?: () => ReactNode;
   unsafeCSSExtra?: string;
-  renderHeaderMetadata?: (fileDiff: FileDiffMetadata) => ReactNode;
+  renderHeaderMetadata?: (fileDiff: FileDiffMetadata, fileKey: string) => ReactNode;
   renderHeaderFilenameSuffix: (fileDiff: FileDiffMetadata) => ReactNode;
   renderHeaderPrefix: (
     fileDiff: FileDiffMetadata,
@@ -267,7 +268,7 @@ export function AnnotatableCodeView({
     }
   }
   const items: CodeViewDiffItem<DiffCommentAnnotationGroup>[] = files.map(
-    ({ fileDiff, filePath, fileKey, fileVersion, collapsed }) => {
+    ({ fileDiff, filePath, fileKey, fileVersion, collapsed, viewed }) => {
       const fileComments = commentsByFilePath?.get(filePath);
       const fileDrafts = placedDrafts.filter((draft) => draft.fileKey === fileKey);
       const imagePath = imagePreviewPath?.(fileDiff) ?? null;
@@ -307,7 +308,7 @@ export function AnnotatableCodeView({
           });
         }
       }
-      let versionInput = `${fileVersion}:${collapsed ? "1" : "0"}:${imagePath ?? ""}:`;
+      let versionInput = `${fileVersion}:${collapsed ? "1" : "0"}:${viewed ? "1" : "0"}:${imagePath ?? ""}:`;
       if (annotations.length > 0) {
         let firstEntry = true;
         for (const annotation of annotations) {
@@ -422,7 +423,7 @@ export function AnnotatableCodeView({
         {...(renderHeaderMetadata
           ? {
               renderHeaderMetadata: (item: CodeViewItem<DiffCommentAnnotationGroup>) =>
-                item.type === "diff" ? renderHeaderMetadata(item.fileDiff) : null,
+                item.type === "diff" ? renderHeaderMetadata(item.fileDiff, item.id) : null,
             }
           : {})}
         {...(renderCodeViewFooter ? { renderCodeViewFooter } : {})}

@@ -84,7 +84,7 @@ function deriveProjectEmptyState(
   if (!catalogState.hasConnections) {
     return {
       title: resolve(msg("No environments connected")),
-      detail: resolve(msg("Add an environment before creating a task.")),
+      detail: resolve(msg("Add an environment before starting a thread.")),
       loading: false,
     };
   }
@@ -212,7 +212,7 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
               },
             )}`
     : null;
-  const screenTitle = incomingShare ? gt`Start a task` : gt`Choose project`;
+  const screenTitle = incomingShare ? gt`Start a thread` : gt`Choose project`;
   const projectEmptyState = deriveProjectEmptyState(catalogState, m);
   const serverConfigs = useServerConfigs();
   const listScopes = pickableProjectGroups(projectScopes).filter(
@@ -404,7 +404,7 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
                 <NavigationRow
                   className="bg-grouped-card"
                   title={gt`No project`}
-                  subtitle={gt`Start a task without a project`}
+                  subtitle={gt`Start a thread without a project`}
                   disabled={!canStartScratch}
                   onPress={() => void startScratch()}
                   leading={
@@ -442,7 +442,7 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
                       <T>No project</T>
                     </Text>
                     <Text className="text-xs leading-snug text-foreground-muted" numberOfLines={1}>
-                      <T>Start a task without a project</T>
+                      <T>Start a thread without a project</T>
                     </Text>
                   </View>
                   <SymbolView

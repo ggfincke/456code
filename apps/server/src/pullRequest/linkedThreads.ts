@@ -1,4 +1,6 @@
 import {
+  isThreadPullRequestDismissed,
+  legacyThreadPullRequestKey,
   normalizeThreadPullRequestKey,
   threadPullRequestKeyOf,
   threadPullRequestKeysEqual,
@@ -14,30 +16,44 @@ import {
   PullRequestLinkedThreadsResult,
   PullRequestOperationError,
 } from "@456code/contracts/pullRequest";
-import type { ThreadPullRequestKey } from "@456code/contracts/threadPullRequest";
+import {
+  ThreadPullRequestLink,
+  type ThreadPullRequestKey,
+} from "@456code/contracts/threadPullRequest";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as NodeSqliteClient from "@456code/shared/nodeSqliteClient";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 
 const decodeLinkedThreads = Schema.decodeUnknownEffect(PullRequestLinkedThreadsResult);
+const decodePullRequestLinks = Schema.decodeUnknownOption(
+  Schema.fromJsonString(Schema.Array(ThreadPullRequestLink)),
+);
+
+interface LinkedThreadRow {
+  readonly id: string;
+  readonly projectId: string;
+  readonly title: string;
+  readonly archivedAt: string | null;
+  readonly settled: number;
+  readonly updatedAt: string;
+}
 
 export const listLinkedPullRequestThreads = Effect.fn("listLinkedPullRequestThreads")(
   function* (input: ThreadPullRequestKey) {
     const key = normalizeThreadPullRequestKey(input);
     const sql = yield* SqlClient.SqlClient;
-    const rows = yield* sql<{
-      id: string;
-      projectId: string;
-      title: string;
-      archivedAt: string | null;
-      settled: number;
-      host: string;
-      repository: string;
-      number: number;
-      url: string;
-    }>`
+    const rows = yield* sql<
+      LinkedThreadRow & {
+        host: string;
+        repository: string;
+        number: number;
+        url: string;
+        source: string;
+      }
+    >`
       SELECT t.thread_id AS id, t.project_id AS "projectId", t.title,
         t.archived_at AS "archivedAt",
         (json_extract(t.payload_json, '$.settledAt') IS NOT NULL
@@ -46,6 +62,7 @@ export const listLinkedPullRequestThreads = Effect.fn("listLinkedPullRequestThre
         json_extract(link.value, '$.repository') AS repository,
         json_extract(link.value, '$.number') AS number,
         json_extract(link.value, '$.url') AS url,
+        json_extract(link.value, '$.source') AS source,
         t.updated_at AS "updatedAt"
       FROM orchestration_v2_projection_threads AS t
       JOIN json_each(t.payload_json, '$.pullRequests') AS link
@@ -61,17 +78,82 @@ export const listLinkedPullRequestThreads = Effect.fn("listLinkedPullRequestThre
         END
       ORDER BY "updatedAt" DESC, id ASC
     `.pipe(NodeSqliteClient.readOnly);
+    const branchRows = yield* sql<
+      LinkedThreadRow & {
+        worktreePath: string | null;
+        repository: string | null;
+        number: number;
+        url: string | null;
+        pullRequestsJson: string | null;
+      }
+    >`
+      SELECT t.thread_id AS id, t.project_id AS "projectId", t.title,
+        t.archived_at AS "archivedAt",
+        (json_extract(t.payload_json, '$.settledAt') IS NOT NULL
+          OR json_extract(t.payload_json, '$.settledOverride') IS 'settled') AS settled,
+        json_extract(t.payload_json, '$.worktreePath') AS "worktreePath",
+        json_extract(t.payload_json, '$.branchPullRequest.repository') AS repository,
+        json_extract(t.payload_json, '$.branchPullRequest.number') AS number,
+        json_extract(t.payload_json, '$.branchPullRequest.url') AS url,
+        json_extract(t.payload_json, '$.pullRequests') AS "pullRequestsJson",
+        t.updated_at AS "updatedAt"
+      FROM orchestration_v2_projection_threads AS t
+      WHERE t.deleted_at IS NULL
+        AND CASE WHEN json_valid(t.payload_json)
+            THEN json_extract(t.payload_json, '$.branchPullRequest.number')
+            END = ${key.number}
+        AND json_extract(t.payload_json, '$.lineage.sideChat') IS NOT 1
+      ORDER BY "updatedAt" DESC, id ASC
+    `.pipe(NodeSqliteClient.readOnly);
     // Links stored before a forge's key canonicalization widened can name one pull request twice.
-    const matching = new Map(
-      rows.filter((row) => threadPullRequestKeysEqual(row, key)).map((row) => [row.id, row]),
-    );
-    const threads = [...matching.values()].map(({ id, projectId, title, archivedAt, settled }) => ({
-      id,
-      projectId,
-      title,
-      archivedAt,
-      settled: settled === 1,
-    }));
+    const matching = new Map<string, LinkedThreadRow>();
+    const directlyLinkedProjects = new Set<string>();
+    for (const row of rows) {
+      if (!threadPullRequestKeysEqual(row, key)) continue;
+      matching.set(row.id, row);
+      if (row.source !== "stack") directlyLinkedProjects.add(row.projectId);
+    }
+    for (const row of branchRows) {
+      if (matching.has(row.id) || row.repository === null || row.url === null) continue;
+      if (row.worktreePath === null && directlyLinkedProjects.has(row.projectId)) continue;
+      if (
+        !threadPullRequestKeysEqual(
+          legacyThreadPullRequestKey({
+            repository: row.repository,
+            number: row.number,
+            url: row.url,
+          }),
+          key,
+        )
+      ) {
+        continue;
+      }
+      const links =
+        row.pullRequestsJson === null
+          ? []
+          : Option.getOrElse(decodePullRequestLinks(row.pullRequestsJson), () => []);
+      if (isThreadPullRequestDismissed(links, row.url)) continue;
+      matching.set(row.id, row);
+    }
+    const threads = [...matching.values()]
+      .toSorted((left, right) =>
+        left.updatedAt === right.updatedAt
+          ? left.id < right.id
+            ? -1
+            : left.id > right.id
+              ? 1
+              : 0
+          : left.updatedAt > right.updatedAt
+            ? -1
+            : 1,
+      )
+      .map(({ id, projectId, title, archivedAt, settled }) => ({
+        id,
+        projectId,
+        title,
+        archivedAt,
+        settled: settled === 1,
+      }));
     return yield* decodeLinkedThreads({ threads });
   },
   Effect.mapError(
@@ -84,11 +166,22 @@ export const listLinkedPullRequestThreads = Effect.fn("listLinkedPullRequestThre
   ),
 );
 
+function branchPullRequestKey(thread: OrchestrationV2AppThread): string | null {
+  const branchPullRequest = thread.branchPullRequest;
+  if (branchPullRequest == null) return null;
+  if (isThreadPullRequestDismissed(thread.pullRequests ?? [], branchPullRequest.url)) return null;
+  return threadPullRequestKeyOf(legacyThreadPullRequestKey(branchPullRequest));
+}
+
 // Mirrors the rows and filters of `listLinkedPullRequestThreads` and `listLinkedIssueThreads`.
 function linkedKeys(thread: OrchestrationV2AppThread): ReadonlyArray<string> {
   if (thread.deletedAt !== null || thread.lineage.sideChat === true) return [];
+  const branchKey = branchPullRequestKey(thread);
   return [
     ...visibleThreadPullRequests(thread.pullRequests ?? []).map(threadPullRequestKeyOf),
+    ...(branchKey === null
+      ? []
+      : [`branch:${thread.worktreePath === null ? "root" : "worktree"}:${branchKey}`]),
     ...(thread.issues ?? []).map(threadIssueKeyOf),
   ].toSorted();
 }

@@ -15,7 +15,7 @@ test(
     await app.clearState().catch(() => {});
     await t3.open();
 
-    await screen.getByRole("button", "New chat").tap({ timeout: 120_000 });
+    await screen.getByRole("button", "New thread").tap({ timeout: 120_000 });
     const composer = screen.getByRole("textbox", "Ask anything");
     const projectSearch = screen.getByRole("textbox", "Search projects");
     // The project list slides over the draft, which names its project too.

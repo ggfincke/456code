@@ -68,6 +68,9 @@ export function useCommandPaletteThemeItems() {
   const themeCards = useThemeCards();
   const gt = useGT();
   const messages = useMessages();
+  const currentThemeId = themeHalves?.[resolvedTheme] ?? getThemeDefinition(theme)?.id ?? null;
+  const currentThemeItemValue =
+    currentThemeId === null ? "theme:standard" : `theme:palette:${currentThemeId}`;
 
   const changeThemeItem: CommandPaletteSubmenuItem = {
     kind: "submenu",
@@ -95,8 +98,8 @@ export function useCommandPaletteThemeItems() {
           icon: <PaletteIcon className={ITEM_ICON_CLASS} />,
           titleTrailingContent: (
             <span className="flex shrink-0 items-center gap-2">
-              {(themeHalves?.[resolvedTheme] ?? getThemeDefinition(theme)?.id ?? null) === id ? (
-                <span className="text-xs text-muted-foreground/70">
+              {currentThemeId === id ? (
+                <span className="text-xs text-muted-foreground [[data-active]_&]:text-foreground">
                   <T context="the theme or mode in use now">Current</T>
                 </span>
               ) : null}
@@ -144,7 +147,7 @@ export function useCommandPaletteThemeItems() {
           icon: <Icon className={ITEM_ICON_CLASS} />,
           titleTrailingContent:
             appearanceMode === mode ? (
-              <span className="text-xs text-muted-foreground/70">
+              <span className="text-xs text-muted-foreground [[data-active]_&]:text-foreground">
                 <T context="the theme or mode in use now">Current</T>
               </span>
             ) : undefined,
@@ -172,5 +175,5 @@ export function useCommandPaletteThemeItems() {
     },
   };
 
-  return { changeThemeItem, changeAppearanceItem, themeEditorItem };
+  return { changeThemeItem, changeAppearanceItem, themeEditorItem, currentThemeItemValue };
 }

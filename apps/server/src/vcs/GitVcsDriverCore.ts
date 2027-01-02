@@ -3458,6 +3458,37 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
     const roots = new Set(rootsKey.length === 0 ? [] : rootsKey.split("\0"));
     return scannedRootsKey.split("\0").every((root) => roots.has(root));
   };
+  const rememberUntrackedTotalsFailure = Effect.fn("rememberUntrackedTotalsFailure")(function* (
+    cwd: string,
+    rootsKey: string,
+    rootsGeneration: number | undefined,
+    previous: { readonly roots: string; readonly count: number } | undefined,
+    detail: string,
+  ) {
+    const latestRoots = untrackedRootsGenerations.get(cwd);
+    // A listing that overlapped a removed root is stale, even if the root came back.
+    if (
+      latestRoots === undefined ||
+      rootsGeneration === undefined ||
+      latestRoots.keptSince > rootsGeneration ||
+      !untrackedRootsKeyIncludes(latestRoots.roots, rootsKey)
+    ) {
+      return;
+    }
+    const count =
+      previous !== undefined && untrackedRootsKeyIncludes(rootsKey, previous.roots)
+        ? previous.count + 1
+        : 1;
+    const retryAt =
+      (yield* Clock.currentTimeMillis) +
+      Math.min(UNTRACKED_TOTALS_RETRY_MIN_MS * 2 ** (count - 1), UNTRACKED_TOTALS_RETRY_MAX_MS);
+    untrackedTotalsFailures.delete(cwd);
+    untrackedTotalsFailures.set(cwd, { roots: rootsKey, count, retryAt, detail });
+    if (untrackedTotalsFailures.size > STATUS_UPSTREAM_REFRESH_CACHE_CAPACITY) {
+      const oldestKey = untrackedTotalsFailures.keys().next().value;
+      if (oldestKey !== undefined) untrackedTotalsFailures.delete(oldestKey);
+    }
+  });
   // Keyed by cwd: the HEAD and merge base whose totals diff failed, retried after a backoff.
   const branchTotalsDiffFailures = new Map<
     string,
@@ -5413,6 +5444,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
     let hasWorkingTreeChanges = false;
     const changedFilesWithoutNumstat = new Set<string>();
     const untrackedRoots: string[] = [];
+    let hasTrackedDeletions = false;
 
     const statusRecords = statusStdout.split("\0");
     for (let index = 0; index < statusRecords.length; index++) {
@@ -5460,6 +5492,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
         if (pathValue) {
           changedFilesWithoutNumstat.add(pathValue);
           if (line.startsWith("? ")) untrackedRoots.push(pathValue);
+          else if (line.slice(2, 4).includes("D")) hasTrackedDeletions = true;
         }
         // A rename record is followed by its original path as a separate record. Listing it
         // keeps the deletion selectable when committing only some files.
@@ -5549,20 +5582,18 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
       fileStatMap.set(entry.path, stat);
     }
 
+    const trackedPaths = new Set(fileStatMap.keys());
     let insertions = 0;
     let deletions = 0;
-    const files = Array.from(fileStatMap.entries()).map(([filePath, stat]) => {
+    for (const stat of fileStatMap.values()) {
       insertions += stat.insertions;
       deletions += stat.deletions;
-      return { path: filePath, insertions: stat.insertions, deletions: stat.deletions };
-    });
+    }
 
     const isDefaultBranch = isDefaultRefName(refName, defaultBranch);
     const needsFallbackAhead = includeDivergence && !upstreamRef && refName !== null;
     const needsAheadOfDefault = includeDivergence && refName !== null && !isDefaultBranch;
-    const currentFailedTotals = options?.includeBranchChanges
-      ? untrackedTotalsFailures.get(totalsCwd)
-      : undefined;
+    const currentFailedTotals = untrackedTotalsFailures.get(totalsCwd);
     const untrackedTotalsBackingOff =
       currentFailedTotals !== undefined &&
       untrackedRootsKeyIncludes(untrackedRootsKey, currentFailedTotals.roots) &&
@@ -5577,30 +5608,157 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
             ),
             Effect.orElseSucceed(() => WORKSPACE_GIT_HARDENED_CONFIG_ARGS),
           );
+    const needsUntrackedWorkingTree =
+      includeNumstat && untrackedRoots.length > 0 && !untrackedTotalsBackingOff;
+    const needsBranchChanges = options?.includeBranchChanges === true && !untrackedTotalsBackingOff;
     const [baseAheadCount, branchChanges] = yield* Effect.all(
       [
         refName !== null && (needsFallbackAhead || needsAheadOfDefault)
           ? computeAheadCountAgainstBase(cwd, refName).pipe(Effect.orElseSucceed(() => 0))
           : Effect.succeed(0),
-        options?.includeBranchChanges && !untrackedTotalsBackingOff
+        needsUntrackedWorkingTree
           ? withPrivateLfs((env) =>
-              readBranchChangeTotals(totalsCwd, refName, {
-                untrackedRoots,
-                untrackedRootsGeneration: rootsGeneration.generation,
-                headOid,
-                ...(cwd === repositoryPaths?.worktreeRoot && pinnedHead === headOid
-                  ? { workingTreeTotals: { insertions, deletions } }
-                  : {}),
-                ...(index ? { indexPath: index } : {}),
-                ...(env ? { env } : {}),
-                relaxStatCheck,
-                gitConfigArgs: totalsConfig,
-              }),
+              Effect.scoped(
+                Effect.gen(function* () {
+                  const gitConfigArgs = yield* totalsConfig;
+                  const isolated = !needsBranchChanges;
+                  const [resolvedBase, prepared] = yield* Effect.all(
+                    [
+                      needsBranchChanges
+                        ? resolveReviewMergeBase(totalsCwd, refName).pipe(Effect.result)
+                        : Effect.undefined,
+                      prepareUntrackedTotalsIndex(totalsCwd, {
+                        untrackedRoots,
+                        untrackedRootsGeneration: rootsGeneration.generation,
+                        ...(index ? { indexPath: index } : {}),
+                        gitConfigArgs,
+                        isolated,
+                      }),
+                    ],
+                    { concurrency: "unbounded" },
+                  );
+                  if ("unavailable" in prepared) return undefined;
+
+                  let untrackedCounted = false;
+                  if (prepared.env === undefined) {
+                    untrackedCounted = true;
+                  } else {
+                    const diffRef = isolated
+                      ? yield* emptyTreeHashForHead(totalsCwd, headOid)
+                      : (headOid ?? (yield* readEmptyTreeHash(totalsCwd)));
+                    const diffPathspecs = isolated ? [] : untrackedPathspecs(untrackedRoots);
+                    const untrackedDiff = yield* executeGit(
+                      "GitVcsDriver.statusDetails.untrackedNumstat",
+                      totalsCwd,
+                      [
+                        ...gitConfigArgs,
+                        ...pollStatConfig,
+                        "diff-index",
+                        "--numstat",
+                        "-z",
+                        diffRef,
+                        "--",
+                        ...diffPathspecs,
+                      ],
+                      {
+                        allowNonZeroExit: true,
+                        maxOutputBytes: REVIEW_METADATA_MAX_OUTPUT_BYTES,
+                        env: { ...env, ...prepared.env },
+                      },
+                    ).pipe(Effect.orElseSucceed(() => null));
+                    if (untrackedDiff && untrackedDiff.exitCode === 0) {
+                      const untrackedRootSet = new Set(untrackedRoots);
+                      const untrackedDirRoots = untrackedRoots.filter((entry) =>
+                        entry.endsWith("/"),
+                      );
+                      const resolveUntrackedRoot = (filePath: string) => {
+                        if (untrackedRootSet.has(filePath)) return filePath;
+                        const asDir = `${filePath}/`;
+                        if (untrackedRootSet.has(asDir)) return asDir;
+                        for (const dir of untrackedDirRoots) {
+                          if (filePath.startsWith(dir)) return dir;
+                        }
+                        return null;
+                      };
+                      for (const entry of parseReviewNumstatWithMeta(untrackedDiff.stdout).files) {
+                        const target = resolveUntrackedRoot(entry.path);
+                        if (target === null || trackedPaths.has(target)) continue;
+                        const stat = fileStatMap.get(target) ?? { insertions: 0, deletions: 0 };
+                        stat.insertions += entry.additions;
+                        stat.deletions += entry.deletions;
+                        fileStatMap.set(target, stat);
+                        insertions += entry.additions;
+                        deletions += entry.deletions;
+                      }
+                      untrackedCounted = true;
+                    } else {
+                      yield* rememberUntrackedTotalsFailure(
+                        totalsCwd,
+                        untrackedRootsKey,
+                        rootsGeneration.generation,
+                        currentFailedTotals,
+                        "Could not count the lines of new files.",
+                      );
+                    }
+                  }
+
+                  const totals = needsBranchChanges
+                    ? yield* readBranchChangeTotals(totalsCwd, refName, {
+                        untrackedRoots,
+                        untrackedRootsGeneration: rootsGeneration.generation,
+                        headOid,
+                        ...(cwd === repositoryPaths?.worktreeRoot &&
+                        pinnedHead === headOid &&
+                        untrackedCounted &&
+                        // A deleted file and a new one can be one rename in the combined diff.
+                        !hasTrackedDeletions
+                          ? {
+                              workingTreeTotals: { insertions, deletions },
+                              workingTreeIncludesUntracked: true,
+                            }
+                          : {}),
+                        ...(index ? { indexPath: index } : {}),
+                        ...(env ? { env } : {}),
+                        relaxStatCheck,
+                        gitConfigArgs: Effect.succeed(gitConfigArgs),
+                        preparedUntracked: prepared,
+                        ...(resolvedBase !== undefined && Result.isSuccess(resolvedBase)
+                          ? { resolvedBase: resolvedBase.success }
+                          : {}),
+                      }).pipe(Effect.orElseSucceed(() => undefined))
+                    : undefined;
+                  if ("refresh" in prepared && prepared.refresh) {
+                    yield* Fiber.await(prepared.refresh);
+                  }
+                  return totals;
+                }),
+              ),
             ).pipe(Effect.orElseSucceed(() => undefined))
-          : Effect.undefined,
+          : needsBranchChanges
+            ? withPrivateLfs((env) =>
+                readBranchChangeTotals(totalsCwd, refName, {
+                  untrackedRoots,
+                  untrackedRootsGeneration: rootsGeneration.generation,
+                  headOid,
+                  ...(cwd === repositoryPaths?.worktreeRoot && pinnedHead === headOid
+                    ? { workingTreeTotals: { insertions, deletions } }
+                    : {}),
+                  ...(index ? { indexPath: index } : {}),
+                  ...(env ? { env } : {}),
+                  relaxStatCheck,
+                  gitConfigArgs: totalsConfig,
+                }),
+              ).pipe(Effect.orElseSucceed(() => undefined))
+            : Effect.undefined,
       ],
       { concurrency: "unbounded" },
     );
+
+    const files = Array.from(fileStatMap.entries()).map(([filePath, stat]) => ({
+      path: filePath,
+      insertions: stat.insertions,
+      deletions: stat.deletions,
+    }));
 
     if (needsFallbackAhead) {
       aheadCount = baseAheadCount;
@@ -7743,6 +7901,19 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
     return stdout.trim();
   });
 
+  const emptyTreeHashForHead = (cwd: string, headOid: string | null) =>
+    headOid?.length === 40
+      ? Effect.succeed("4b825dc642cb6eb9a060e54bf8d69288fbee4904")
+      : headOid?.length === 64
+        ? Effect.succeed("6ef19b41225c5369f1c104d45d8d85efa9b057b53b14b4b9b939dd74decc5321")
+        : readEmptyTreeHash(cwd);
+
+  // Bound pathspec matching work and stay below Windows' command-line limit.
+  const untrackedPathspecs = (roots: ReadonlyArray<string>) =>
+    roots.length <= 128 && roots.reduce((length, root) => length + root.length + 16, 0) < 8_000
+      ? roots.map((root) => `:(top,literal)${root}`)
+      : [];
+
   const listUntrackedReviewPaths = (
     cwd: string,
     pathArgs: ReadonlyArray<string>,
@@ -7788,10 +7959,14 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
     gitConfigArgs: ReadonlyArray<string> = [],
     /** What `pathArgs` name, when all of it is already listed as untracked. */
     listed?: ReadonlyArray<string>,
+    forceIsolated?: boolean,
   ) {
     // Only the untracked path itself in the pathspec: a rename's tracked previous path needs its
     // real index entry.
-    const isolated = listed !== undefined || (onlyPath !== undefined && pathArgs.length === 1);
+    const isolated =
+      forceIsolated === true ||
+      listed !== undefined ||
+      (onlyPath !== undefined && pathArgs.length === 1);
     const untracked =
       listed ??
       (yield* listUntrackedReviewPaths(cwd, pathArgs, isolated, gitConfigArgs).pipe(
@@ -7896,6 +8071,53 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
     return { baseRef, mergeBase };
   });
 
+  const prepareUntrackedTotalsIndex = Effect.fn("prepareUntrackedTotalsIndex")(function* (
+    cwd: string,
+    options: {
+      readonly untrackedRoots: ReadonlyArray<string>;
+      readonly untrackedRootsGeneration?: number;
+      readonly indexPath?: string;
+      readonly gitConfigArgs: ReadonlyArray<string>;
+      readonly isolated?: boolean;
+    },
+  ) {
+    const roots = options.untrackedRoots;
+    if (roots.length === 0) return { env: undefined, omitted: false };
+    const pathspecs = untrackedPathspecs(roots);
+    // A failed scan keeps its backoff while every root it scanned is still untracked.
+    const rootsKey = roots.join("\0");
+    const remembered = untrackedTotalsFailures.get(cwd);
+    if (
+      remembered !== undefined &&
+      untrackedRootsKeyIncludes(rootsKey, remembered.roots) &&
+      (yield* Clock.currentTimeMillis) < remembered.retryAt
+    ) {
+      return { unavailable: remembered.detail };
+    }
+    const untracked = yield* prepareUntrackedReviewIndexOrReason(
+      cwd,
+      pathspecs,
+      undefined,
+      false,
+      options.indexPath,
+      options.gitConfigArgs,
+      undefined,
+      options.isolated,
+    );
+    if ("unavailable" in untracked) {
+      yield* rememberUntrackedTotalsFailure(
+        cwd,
+        rootsKey,
+        options.untrackedRootsGeneration,
+        remembered,
+        untracked.unavailable,
+      );
+      return untracked;
+    }
+    untrackedTotalsFailures.delete(cwd);
+    return untracked;
+  });
+
   const readBranchChangeTotals = Effect.fn("readBranchChangeTotals")(function* (
     cwd: string,
     branch: string | null,
@@ -7904,13 +8126,20 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
       readonly untrackedRootsGeneration: number;
       readonly headOid: string | null;
       readonly workingTreeTotals?: { readonly insertions: number; readonly deletions: number };
+      readonly workingTreeIncludesUntracked?: boolean;
       readonly indexPath?: string;
       readonly env?: NodeJS.ProcessEnv;
       readonly relaxStatCheck?: boolean;
       readonly gitConfigArgs?: Effect.Effect<readonly string[]>;
+      readonly resolvedBase?: { readonly baseRef: string | null; readonly mergeBase: string };
+      readonly preparedUntracked?: {
+        readonly env: NodeJS.ProcessEnv | undefined;
+        readonly omitted: boolean;
+        readonly refresh?: Fiber.Fiber<void> | undefined;
+      };
     },
   ) {
-    const resolved = yield* resolveReviewMergeBase(cwd, branch);
+    const resolved = options?.resolvedBase ?? (yield* resolveReviewMergeBase(cwd, branch));
     // A rename after `git status` read HEAD moves the base config away, so the base was guessed.
     const { baseRef, mergeBase } =
       branch === null || (yield* branchExists(cwd, branch))
@@ -7919,7 +8148,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
     // Untracked files need a temporary index. Otherwise the same base gives the same totals.
     if (
       options?.workingTreeTotals &&
-      options.untrackedRoots.length === 0 &&
+      (options.untrackedRoots.length === 0 || options.workingTreeIncludesUntracked === true) &&
       (mergeBase === "HEAD" || mergeBase === options.headOid)
     ) {
       return { baseRef, ...options.workingTreeTotals };
@@ -7939,72 +8168,20 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
         detail: diffFailure.detail,
       });
     }
-    const roots = options?.untrackedRoots ?? [];
-    // Bound pathspec matching work and stay below Windows' command-line limit.
-    const pathspecs =
-      roots.length <= 128 && roots.reduce((length, root) => length + root.length + 16, 0) < 8_000
-        ? roots.map((root) => `:(top,literal)${root}`)
-        : [];
-    // A failed scan keeps its backoff while every root it scanned is still untracked.
-    const rootsKey = roots.join("\0");
-    const remembered = untrackedTotalsFailures.get(cwd);
-    if (
-      remembered !== undefined &&
-      untrackedRootsKeyIncludes(rootsKey, remembered.roots) &&
-      (yield* Clock.currentTimeMillis) < remembered.retryAt
-    ) {
-      return yield* new GitCommandError({
-        operation: "GitVcsDriver.readBranchChangeTotals",
-        command: "git ls-files",
-        cwd,
-        detail: remembered.detail,
-      });
-    }
     const gitConfigArgs = yield* (
       options?.gitConfigArgs ?? Effect.succeed(WORKSPACE_GIT_HARDENED_CONFIG_ARGS)
     );
-    // Status always lists untracked files, so no roots means there are none to scan.
     const untracked =
-      roots.length === 0
-        ? { env: undefined, omitted: false }
-        : yield* prepareUntrackedReviewIndexOrReason(
-            cwd,
-            pathspecs,
-            undefined,
-            false,
-            options?.indexPath,
-            gitConfigArgs,
-          );
+      options?.preparedUntracked ??
+      (yield* prepareUntrackedTotalsIndex(cwd, {
+        untrackedRoots: options?.untrackedRoots ?? [],
+        ...(options?.untrackedRootsGeneration === undefined
+          ? {}
+          : { untrackedRootsGeneration: options.untrackedRootsGeneration }),
+        ...(options?.indexPath === undefined ? {} : { indexPath: options.indexPath }),
+        gitConfigArgs,
+      }));
     if ("unavailable" in untracked) {
-      const latestRoots = untrackedRootsGenerations.get(cwd);
-      // A listing that overlapped a removed root is stale, even if the root came back.
-      if (
-        latestRoots !== undefined &&
-        options !== undefined &&
-        latestRoots.keptSince <= options.untrackedRootsGeneration &&
-        untrackedRootsKeyIncludes(latestRoots.roots, rootsKey)
-      ) {
-        const count =
-          remembered !== undefined && untrackedRootsKeyIncludes(rootsKey, remembered.roots)
-            ? remembered.count + 1
-            : 1;
-        untrackedTotalsFailures.delete(cwd);
-        untrackedTotalsFailures.set(cwd, {
-          roots: rootsKey,
-          count,
-          retryAt:
-            (yield* Clock.currentTimeMillis) +
-            Math.min(
-              UNTRACKED_TOTALS_RETRY_MIN_MS * 2 ** (count - 1),
-              UNTRACKED_TOTALS_RETRY_MAX_MS,
-            ),
-          detail: untracked.unavailable,
-        });
-        if (untrackedTotalsFailures.size > STATUS_UPSTREAM_REFRESH_CACHE_CAPACITY) {
-          const oldestKey = untrackedTotalsFailures.keys().next().value;
-          if (oldestKey !== undefined) untrackedTotalsFailures.delete(oldestKey);
-        }
-      }
       return yield* new GitCommandError({
         operation: "GitVcsDriver.readBranchChangeTotals",
         command: "git ls-files",
@@ -8012,7 +8189,6 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
         detail: untracked.unavailable,
       });
     }
-    untrackedTotalsFailures.delete(cwd);
     const pollStatConfig = options?.relaxStatCheck ? ["-c", "core.checkStat=minimal"] : [];
     const readNumstat = (ref: string) =>
       executeGit(
@@ -8069,7 +8245,9 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
       insertions += file.additions;
       deletions += file.deletions;
     }
-    if ("refresh" in untracked && untracked.refresh) yield* Fiber.await(untracked.refresh);
+    if (options?.preparedUntracked === undefined && "refresh" in untracked && untracked.refresh) {
+      yield* Fiber.await(untracked.refresh);
+    }
     return { baseRef, insertions, deletions };
   }, Effect.scoped);
 

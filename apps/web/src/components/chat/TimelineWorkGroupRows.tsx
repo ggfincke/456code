@@ -20,7 +20,8 @@ import { useStableCallback } from "~/hooks/useStableCallback";
 import { observeResize } from "~/lib/observeResize";
 import { tickTextContent } from "~/lib/tickTextContent";
 import { observeVisibleAnimation } from "../../lib/visibleAnimation";
-import { T, useGT, useMessages, plural, part } from "gt-react";
+import { formatRelativeTimeLabel } from "@456code/client-runtime/relative-time";
+import { T, Var, useGT, useMessages, plural, part } from "gt-react";
 import { memo, use, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { LegendList, type LegendListRef } from "@legendapp/list/react";
 import ChatMarkdown from "../ChatMarkdown";
@@ -417,12 +418,23 @@ export function WorkDisclosure({
 }
 
 export function WorkingTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "working" }> }) {
+  const m = useMessages();
   const { onToggleWorkGroup } = use(TimelineRowCtx);
-  const { isCompacting, isPreparingWorktree, backgroundWorktreeSetup, waitingFor } =
+  const { isCompacting, isPreparingWorktree, backgroundWorktreeSetup, waitingFor, offlineSince } =
     use(TimelineRowActivityCtx);
   const compacting = row.compacting === true || isCompacting;
-  const shimmer = isPreparingWorktree || compacting;
-  const label = isPreparingWorktree ? (
+  const offline = offlineSince !== null;
+  const offlineUpdated = offline ? formatRelativeTimeLabel(offlineSince, m) : "";
+  const shimmer = !offline && (isPreparingWorktree || compacting);
+  const label = offline ? (
+    offlineUpdated ? (
+      <T>
+        Working when last updated, <Var>{offlineUpdated}</Var>
+      </T>
+    ) : (
+      <T>Working when last updated</T>
+    )
+  ) : isPreparingWorktree ? (
     <T>Setting up worktree…</T>
   ) : compacting ? (
     <CompactingLabel createdAt={row.createdAt} />
@@ -515,18 +527,18 @@ function WaitingLabel({
   if (waitingFor === "approval") {
     return createdAt ? (
       <T>
-        Waiting for approval · <WorkingTimer createdAt={createdAt} /> elapsed
+        Needs approval · <WorkingTimer createdAt={createdAt} /> elapsed
       </T>
     ) : (
-      <T>Waiting for approval</T>
+      <T>Needs approval</T>
     );
   }
   return createdAt ? (
     <T>
-      Waiting for your answer · <WorkingTimer createdAt={createdAt} /> elapsed
+      Needs answer · <WorkingTimer createdAt={createdAt} /> elapsed
     </T>
   ) : (
-    <T>Waiting for your answer</T>
+    <T>Needs answer</T>
   );
 }
 
@@ -745,7 +757,7 @@ export function LiveWorkEntryTimelineRow({
     ctx.threadRef !== null,
   );
   const label = row.awaitingApproval
-    ? gt`Awaiting approval`
+    ? gt`Needs approval`
     : liveWorkEntryLabel(row.entry, ctx.workspaceRoot, row.active, m, ctx.windowsHost);
   const threadLabel = threadReadLabel(label, row.entry, threadTarget, m);
 

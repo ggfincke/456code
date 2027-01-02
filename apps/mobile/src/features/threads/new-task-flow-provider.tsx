@@ -168,6 +168,7 @@ type NewTaskFlowContextValue = {
   readonly canChooseWorkspace: boolean;
   readonly selectedBranchName: string | null;
   readonly selectedWorktreePath: string | null;
+  readonly awaitsNewWorktree: boolean;
   /** Where the draft's agent will run: the selected worktree, else the project root. */
   readonly workspaceCwd: string | null;
   readonly resolveWorkspaceSelection: (
@@ -445,9 +446,10 @@ export function NewTaskFlowProvider(
   const workspaceMode = workspaceSelection.mode;
   const selectedBranchName = workspaceSelection.branch;
   const selectedWorktreePath = workspaceSelection.worktreePath;
+  const awaitsNewWorktree = canChooseWorkspace && workspaceMode === "worktree";
   // A new worktree does not exist yet, so the project root stands in for it.
   const workspaceCwd =
-    (workspaceMode === "worktree"
+    (awaitsNewWorktree
       ? selectedProject?.workspaceRoot
       : (selectedWorktreePath ?? selectedProject?.workspaceRoot)) || null;
   const selectedEnvironmentServerConfig = serverConfigForCwd(
@@ -1016,6 +1018,7 @@ export function NewTaskFlowProvider(
     canChooseWorkspace,
     selectedBranchName,
     selectedWorktreePath,
+    awaitsNewWorktree,
     workspaceCwd,
     resolveWorkspaceSelection,
     startFromOrigin,

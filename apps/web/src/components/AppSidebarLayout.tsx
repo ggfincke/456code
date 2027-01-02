@@ -46,13 +46,13 @@ import ProjectSidebar from "../fincke/ProjectSidebar";
 import { SidebarWaitingBadge } from "../fincke/SidebarWaitingBadge";
 import { SidebarPageSlotHost, useSidebarPageLabel } from "../fincke/SidebarPageSlot";
 import { WorkbenchRail } from "../fincke/WorkbenchRail";
-import { useIsMobile } from "../hooks/useMediaQuery";
+import { useIsMobile, useMediaQuery } from "../hooks/useMediaQuery";
 import { BackgroundThreadAnnouncer } from "./BackgroundThreadAnnouncer";
 import { HistorySwipeNavigation } from "./HistorySwipeNavigation";
 import { RecentThreadSwitcher } from "./recentThreads/RecentThreadSwitcher";
 import ThreadSidebar from "./Sidebar";
 import { SidebarBrandWidthProbe, useSidebarHeaderHeight } from "./sidebar/SidebarChrome";
-import { isAppModalPage } from "./sidebar/mainAppLocation";
+import { isAppModalPage, leaveUtilityPage } from "./sidebar/mainAppLocation";
 import type { SidebarRouteReveal } from "./sidebar/routeReveal";
 import {
   clampThreadSidebarWidth,
@@ -230,16 +230,23 @@ function registerPullRequestsEscapeCommand(router: AnyRouter): () => void {
     {},
     {
       observe: (event, consumed) => {
-        if (consumed || event.repeat || event.isComposing || event.key !== "Escape") return;
-        if (router.state.location.pathname !== "/pull-requests") return;
+        if (
+          consumed ||
+          event.defaultPrevented ||
+          event.repeat ||
+          event.isComposing ||
+          event.key !== "Escape"
+        ) {
+          return;
+        }
+        const { pathname, search } = router.state.location;
+        if (pathname !== "/pull-requests") return;
+        const params = search as Record<string, unknown>;
+        if (params.repository !== undefined && params.number !== undefined) return;
         event.preventDefault();
         const activeElement = document.activeElement;
         if (activeElement instanceof HTMLElement) activeElement.blur();
-        if (router.state.location.state.__TSR_index !== 0) {
-          window.history.back();
-          return;
-        }
-        void router.navigate({ to: "/" });
+        leaveUtilityPage(router);
       },
     },
   );
@@ -503,6 +510,7 @@ export function AppSidebarLayout({
   const gt = useGT();
   const legacySidebarEnabled = useLegacySidebarEnabled();
   const isMobile = useIsMobile();
+  const isCoarsePointer = useMediaQuery({ pointer: "coarse" });
   const railWidth = showSidebar && !isMobile ? WORKBENCH_RAIL_WIDTH : 0;
   const headerHeight = useSidebarHeaderHeight();
   const openPageLabel = useSidebarPageLabel();
@@ -530,7 +538,11 @@ export function AppSidebarLayout({
   const viewportWidth = useSyncExternalStore(subscribeToViewportWidth, readViewportWidth);
   const [brandWidth, setBrandWidth] = useState(0);
   const interfaceFontSize = useClientSettings((settings) => settings.fontSizeInterface);
-  const sidebarMinimumWidth = resolveThreadSidebarMinimumWidth(brandWidth, interfaceFontSize);
+  const sidebarMinimumWidth = resolveThreadSidebarMinimumWidth(
+    brandWidth,
+    interfaceFontSize,
+    isCoarsePointer,
+  );
   const sidebarMaximumWidth = resolveThreadSidebarMaximumWidth(
     viewportWidth - railWidth,
     sidebarMinimumWidth,

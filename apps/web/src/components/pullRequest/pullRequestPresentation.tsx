@@ -33,7 +33,10 @@ import { textDirection } from "~/textDirection";
 import { Badge } from "../ui/badge";
 import { InlineButton } from "../ui/button";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
-import type { PullRequestReviewOutcome } from "./pullRequestDetail.logic";
+import {
+  formatPullRequestChecksBreakdown,
+  type PullRequestReviewOutcome,
+} from "./pullRequestDetail.logic";
 import { pullRequestLabelColor } from "./pullRequestList.logic";
 import {
   PULL_REQUEST_STATE_PRESENTATION,
@@ -241,7 +244,7 @@ const CHECK_STATUS_PRESENTATION = {
   success: {
     label: msg({ context: "check status" })`Passed`,
     Icon: CircleCheckIcon,
-    toneClassName: "text-emerald-600 dark:text-emerald-300/90",
+    toneClassName: "text-success-foreground",
   },
   failure: {
     label: msg({ context: "check status" })`Failed`,
@@ -341,7 +344,7 @@ const REVIEW_OUTCOME_PRESENTATION = {
       context: "tooltip: this approval was given before the latest commits were pushed",
     })`Approved earlier changes`,
     Icon: CircleCheckIcon,
-    toneClassName: "text-emerald-600 dark:text-emerald-300/90",
+    toneClassName: "text-success-foreground",
     ringClassName: "ring-2 ring-emerald-500 dark:ring-emerald-400",
     staleRingClassName:
       "ring-2 ring-[color-mix(in_srgb,var(--color-emerald-500)_35%,var(--background))] dark:ring-[color-mix(in_srgb,var(--color-emerald-400)_35%,var(--background))]",
@@ -597,10 +600,16 @@ export function PullRequestDiffStat({
       aria-label={gt`${{ additions }} additions, ${{ deletions }} deletions`}
       className={cn("inline-flex items-baseline gap-1 tabular-nums", className)}
     >
-      <span aria-hidden="true" className="text-diff-addition-foreground">
+      <span
+        aria-hidden="true"
+        className={additions > 0 ? "text-diff-addition-foreground" : "text-muted-foreground"}
+      >
         +{formatCount(additions)}
       </span>
-      <span aria-hidden="true" className="text-diff-deletion">
+      <span
+        aria-hidden="true"
+        className={deletions > 0 ? "text-diff-deletion-foreground" : "text-muted-foreground"}
+      >
         -{formatCount(deletions)}
       </span>
     </span>
@@ -698,7 +707,7 @@ export function summarizePullRequestChecks(
   ).length;
   const pending = checks.filter((check) => check.status === "pending").length;
   const passed = checks.filter((check) => check.status === "success").length;
-  if (failed > 0) return resolve(msg`${{ failed }} of ${{ total: checks.length }} failing`);
+  if (failed > 0) return formatPullRequestChecksBreakdown(checks, resolve);
   if (workflowApprovalRequired > 0 && otherActionRequired > 0) {
     return resolve(
       msg`${plural(
@@ -738,8 +747,8 @@ export function summarizePullRequestChecks(
       )}`,
     );
   }
-  if (pending > 0) return resolve(msg`${{ pending }} of ${{ total: checks.length }} running`);
+  if (pending > 0) return formatPullRequestChecksBreakdown(checks, resolve);
   return passed === checks.length
     ? resolve(msg("All checks passed"))
-    : resolve(msg`${{ passed }} of ${{ total: checks.length }} passing`);
+    : formatPullRequestChecksBreakdown(checks, resolve);
 }

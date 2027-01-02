@@ -214,7 +214,7 @@ export function BranchToolbarBranchSelector({
     toastManager.add(
       stackedThreadToast({
         type: "error",
-        title: gt`Failed to switch ref.`,
+        title: gt`Failed to switch branch.`,
         description: toBranchActionErrorMessage(squashAtomCommandFailure(result), messages),
       }),
     );
@@ -446,8 +446,8 @@ export function BranchToolbarBranchSelector({
     ? gt`${plural(
         { total: totalBranchCount },
         {
-          one: part`Showing ${{ shown: refs.length }} of ${{ total: totalBranchCount }} refs`,
-          other: part`Showing ${{ shown: refs.length }} of ${{ total: totalBranchCount }} refs`,
+          one: part`Showing ${{ shown: refs.length }} of ${{ total: totalBranchCount }} branch`,
+          other: part`Showing ${{ shown: refs.length }} of ${{ total: totalBranchCount }} branches`,
         },
       )}`
     : null;
@@ -708,7 +708,7 @@ export function BranchToolbarBranchSelector({
         toastManager.add(
           stackedThreadToast({
             type: "error",
-            title: gt`Failed to create and switch ref.`,
+            title: gt`Failed to create and switch branch.`,
             description: toBranchActionErrorMessage(
               squashAtomCommandFailure(createBranchResult),
               messages,
@@ -900,7 +900,7 @@ export function BranchToolbarBranchSelector({
         >
           <span className="truncate">
             <T>
-              Create new ref &quot;<Var>{newRefName}</Var>&quot;
+              Create new branch &quot;<Var>{newRefName}</Var>&quot;
             </T>
           </span>
         </ComboboxItem>
@@ -970,7 +970,7 @@ export function BranchToolbarBranchSelector({
       }
       popupProps={{
         align: displayMode === "panel" ? "start" : "end",
-        side: displayMode === "panel" ? "bottom" : "top",
+        side: "bottom",
         className: cn("flex flex-col", displayMode === "panel" ? "w-(--anchor-width)" : "w-80"),
         ...(displayMode === "toolbar" ? composerFloatingLayerProps : {}),
       }}

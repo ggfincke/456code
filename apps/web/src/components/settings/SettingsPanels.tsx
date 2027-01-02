@@ -10,7 +10,7 @@ import {
   DEFAULT_RESIZE_IMAGE_ATTACHMENTS,
   useResizeImageAttachments,
 } from "../../hooks/useResizeImageAttachments";
-import { CheckIcon } from "lucide-react";
+import { CheckIcon, ChevronRightIcon } from "lucide-react";
 import { msg, T, useGT, useMessages, type Msg } from "gt-react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useRef, useState } from "react";
@@ -40,6 +40,7 @@ import { resolvePastedPath } from "@456code/shared/path";
 import * as Equal from "effect/Equal";
 import * as Struct from "effect/Struct";
 import * as Schema from "effect/Schema";
+import { TYPOGRAPHY_ADVANCED_STORAGE_KEY } from "../../appearanceFonts";
 import { APP_BASE_NAME } from "../../branding";
 import { AboutVersionTitle } from "./AboutVersionTitle";
 import { CliCommandSettingsRow } from "./CliCommandSettingsRow";
@@ -85,6 +86,7 @@ import {
   resolveThreadDetailsVisibility,
   RESET_THREAD_DETAILS_ITEMS,
 } from "../chat/threadDetailsItems";
+import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { isMacPlatform } from "../../lib/utils";
 import {
   useEnvironmentProvidersIgnoringCheckedAt,
@@ -302,13 +304,16 @@ function AboutVersionSection() {
 const DEVICE_DEFAULT_LABELS = {
   appearanceContrast: msg("Contrast"),
   glassOpacity: msg("Glass opacity"),
+  codeTheme: msg("Code theme"),
   diffColorScheme: msg("Diff colors"),
   chatWidth: msg("Chat width"),
   htmlPreviewWidth: msg("HTML preview width"),
   effortDisplay: msg("Effort display"),
+  effortControl: msg("Effort control"),
   mathRenderingEnabled: msg("Render math"),
   panelAnimationDurationMs: msg("Panel animations"),
   environmentIdentificationMode: msg("Header artwork"),
+  sidebarProjectFolderTint: msg("Color project folders"),
   usageLimitsShowUsed: msg("Show usage consumed"),
   timestampFormat: msg("Time format"),
   notificationMode: msg("Thread notifications"),
@@ -372,6 +377,11 @@ export function useSettingsRestore(onRestored?: () => void) {
   const gt = useGT();
   const [hiddenNavigationEntries, setHiddenNavigationEntries] = useHiddenNavigationEntries();
   const [resizeImageAttachments, setResizeImageAttachments] = useResizeImageAttachments();
+  const [separateFonts, setSeparateFonts] = useLocalStorage(
+    TYPOGRAPHY_ADVANCED_STORAGE_KEY,
+    false,
+    Schema.Boolean,
+  );
   const {
     theme,
     setTheme,
@@ -399,6 +409,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       ? [gt`Resize image attachments`]
       : []),
     ...changedKeys.map((key) => messages(DEVICE_DEFAULT_LABELS[key])),
+    ...(separateFonts ? [gt`Separate fonts`] : []),
     ...typographyLabels,
     ...browserLabels,
     ...(detailsChanged ? [gt`Thread details`] : []),
@@ -411,7 +422,7 @@ export function useSettingsRestore(onRestored?: () => void) {
 Only the preferences listed below will reset on this device. Settings on your hosts and other devices will stay the same.`,
       {
         variant: "destructive",
-        confirmLabel: gt`Restore`,
+        confirmLabel: gt`Restore defaults`,
         details: (
           <ul className="list-disc ps-5 text-sm">
             {changedSettingLabels.map((label) => (
@@ -480,6 +491,7 @@ Only the preferences listed below will reset on this device. Settings on your ho
     if (resizeImageAttachments !== DEFAULT_RESIZE_IMAGE_ATTACHMENTS) {
       setResizeImageAttachments(DEFAULT_RESIZE_IMAGE_ATTACHMENTS);
     }
+    if (separateFonts) setSeparateFonts(false);
     onRestored?.();
   };
 
@@ -552,6 +564,7 @@ export function LegacyFeaturesSection() {
     <SettingsSection id="legacy-features" title={gt`Legacy`}>
       <SettingsRow
         {...setting("legacy-plan-mode")}
+        devicePreference
         description={gt`Enable /plan, the plan mode chip, and Shift+Tab. Off uses build mode.`}
         control={
           <Switch
@@ -560,20 +573,6 @@ export function LegacyFeaturesSection() {
               updateSettings({ planModeEnabled: Boolean(checked) });
             }}
             aria-label={gt`Plan mode (legacy)`}
-          />
-        }
-      />
-      <SettingsRow
-        {...setting("legacy-sidebar")}
-        devicePreference
-        description={gt`Turn off to switch to Activity. Only Activity offers Boring sidebar, two-line folder rows and group colors.`}
-        control={
-          <Switch
-            checked={settings.legacySidebarEnabled}
-            onCheckedChange={(checked) =>
-              updateSettings({ legacySidebarEnabled: Boolean(checked) })
-            }
-            aria-label={gt`Projects view`}
           />
         }
       />
@@ -623,6 +622,34 @@ export function GeneralSettingsPanel() {
         ]}
       />
       <SettingsSection id="sidebar" title={gt`Sidebar`}>
+        <SettingsRow
+          {...setting("legacy-sidebar")}
+          description={gt`Choose Projects to group threads by repository, or Activity for a single feed with Boring sidebar, two-line folder rows and group colors.`}
+          control={
+            <Select
+              value={settings.legacySidebarEnabled ? "projects" : "activity"}
+              onValueChange={(value) => {
+                if (value === "projects" || value === "activity") {
+                  updateSettings({ legacySidebarEnabled: value === "projects" });
+                }
+              }}
+            >
+              <SelectTrigger size="sm" className="w-full sm:w-40" aria-label={gt`Sidebar view`}>
+                <SelectValue>
+                  {settings.legacySidebarEnabled ? gt`Projects` : gt`Activity`}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectPopup align="end" alignItemWithTrigger={false}>
+                <SelectItem hideIndicator value="projects">
+                  <T>Projects</T>
+                </SelectItem>
+                <SelectItem hideIndicator value="activity">
+                  <T>Activity</T>
+                </SelectItem>
+              </SelectPopup>
+            </Select>
+          }
+        />
         <SidebarNavigationSettings />
         <SettingsRow
           {...setting("project-grouping")}
@@ -1124,7 +1151,8 @@ export function ChatSettingsPanel() {
             size="sm"
             variant="ghost"
           >
-            <T>Follow-up shortcut</T>
+            <T>Opposite Queue or Steer</T>
+            <ChevronRightIcon aria-hidden />
           </Button>
         }
       >
@@ -2025,6 +2053,7 @@ export function ThreadsSettingsPanel() {
               variant="ghost"
             >
               <T>New thread permissions</T>
+              <ChevronRightIcon aria-hidden />
             </Button>
           ) : null
         }
@@ -2136,6 +2165,7 @@ export function ThreadsSettingsPanel() {
               variant="ghost"
             >
               <T>Worktree cleanup</T>
+              <ChevronRightIcon aria-hidden />
             </Button>
           }
         >
