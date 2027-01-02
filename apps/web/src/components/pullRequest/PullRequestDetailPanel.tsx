@@ -1908,7 +1908,7 @@ export function PullRequestDetailPanel({
           msg`This deletes ${{ branch: detail.headBranch }} from ${{ repository: detail.headRepositoryNameWithOwner ?? detail.repository }}. Local branches and worktrees are not changed.`,
         ),
       ].join("\n"),
-      { variant: "destructive" },
+      { variant: "destructive", confirmLabel: gt`Delete branch` },
     );
     if (confirmed) void perform("delete-branch");
   };

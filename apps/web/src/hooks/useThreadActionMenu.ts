@@ -23,6 +23,7 @@ import { type M, useMessages, msg } from "gt-react";
 
 import { pickSnoozePreset, resolveSnoozePresets } from "../components/Sidebar.snooze";
 import {
+  buildSidebarThreadMenuItems,
   buildThreadActionMenuItems,
   canMarkLatestRunUnread,
   isThreadTriageAction,
@@ -75,8 +76,7 @@ function failureToast(title: string, error: unknown, m: M) {
   );
 }
 
-export function useThreadActionMenu(input: {
-  readonly threadRef: ScopedThreadRef | null;
+interface ThreadActionMenuTarget {
   /** Null where the caller has no project at hand; the thread's own is then looked up. */
   readonly projectCwd: string | null;
   /** Omitted where no inline title editor is rendered; the rename item is then disabled. */
@@ -84,9 +84,13 @@ export function useThreadActionMenu(input: {
   readonly onFind?: ((threadRef: ScopedThreadRef) => void) | undefined;
   /** Only where the menu belongs to the open thread, which is what the shortcuts act on. */
   readonly shortcutLabel?: ThreadActionMenuState["shortcutLabel"];
-}) {
+  /** A list row gets the shorter menu every thread list shares. */
+  readonly listRow?: boolean;
+}
+
+/** Reads any thread's menu, for a list that holds one reader for all its rows. */
+export function useReadThreadActionMenu() {
   const m = useMessages();
-  const { threadRef, projectCwd, onStartRename, onFind, shortcutLabel } = input;
   const router = useRouter();
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const projectGroupingSettings = useClientSettings(selectProjectGroupingSettings);
@@ -127,8 +131,8 @@ export function useThreadActionMenu(input: {
   });
 
   /** The thread's menu as of now, and a runner for its actions. Null until the thread loads. */
-  const readMenu = (shortcutLabel?: ThreadActionMenuState["shortcutLabel"]) => {
-    if (threadRef === null) return null;
+  return (threadRef: ScopedThreadRef, target: ThreadActionMenuTarget) => {
+    const { projectCwd, onStartRename, onFind, shortcutLabel, listRow = false } = target;
     const thread = readThreadShell(threadRef);
     if (!thread) return null;
     const now = new Date();
@@ -145,36 +149,36 @@ export function useThreadActionMenu(input: {
     const groups = joinableGroups([thread]);
     // The menu item the user reads decides the action, also when the pop-out closes meanwhile.
     const wasPoppedOut = isThreadPoppedOut(threadRef);
-    const items = buildThreadActionMenuItems(
-      {
-        canOperate: readEnvironmentScope(threadRef.environmentId, AuthOrchestrationOperateScope),
-        canTriage: threadTriagePermitted(threadRef.environmentId),
-        canFind: onFind !== undefined,
-        // With Labs off, an open window still offers its way back.
-        canPopout: threadPopoutsSupported && (threadPopoutWindowsEnabled || wasPoppedOut),
-        isPoppedOut: wasPoppedOut,
-        canRename: onStartRename !== undefined,
-        ...(groups ? { grouped: !!thread.group, groups } : {}),
-        branch: thread.branch ?? null,
-        isPinned: thread.pinnedAt != null,
-        isSettled: supports.settlement && thread.settledOverride === "settled",
-        autoSettleEnabled: thread.autoSettleDisabledAt == null,
-        isSnoozed: supports.snooze && effectiveSnoozed(thread, { now: now.toISOString() }),
-        canSnoozeNow: canSnooze(thread, { now: now.toISOString() }),
-        isRegeneratingTitle,
-        isUnread: readThreadUnread(thread),
-        isRunning: !threadRuntimeCanArchive(thread.runtime),
-        hasCompletedRun: canMarkLatestRunUnread(thread.latestRun, thread.source),
-        supports,
-        snoozePresets,
-        canMoveWorkspace: canMoveThreadWorkspace(thread),
-        canContinueElsewhere:
-          threadCanStartHandoff(thread.handoff) && readCanMoveThreads(threadRef.environmentId),
-        canTurnIntoProject: canTurnThreadIntoProject(threadRef),
-        ...(shortcutLabel ? { shortcutLabel } : {}),
-      },
-      m,
-    );
+    const state: ThreadActionMenuState = {
+      canOperate: readEnvironmentScope(threadRef.environmentId, AuthOrchestrationOperateScope),
+      canTriage: threadTriagePermitted(threadRef.environmentId),
+      canFind: onFind !== undefined,
+      // With Labs off, an open window still offers its way back.
+      canPopout: threadPopoutsSupported && (threadPopoutWindowsEnabled || wasPoppedOut),
+      isPoppedOut: wasPoppedOut,
+      canRename: onStartRename !== undefined,
+      ...(groups ? { grouped: !!thread.group, groups } : {}),
+      branch: thread.branch ?? null,
+      isPinned: thread.pinnedAt != null,
+      isSettled: supports.settlement && thread.settledOverride === "settled",
+      autoSettleEnabled: thread.autoSettleDisabledAt == null,
+      isSnoozed: supports.snooze && effectiveSnoozed(thread, { now: now.toISOString() }),
+      canSnoozeNow: canSnooze(thread, { now: now.toISOString() }),
+      isRegeneratingTitle,
+      isUnread: readThreadUnread(thread),
+      isRunning: !threadRuntimeCanArchive(thread.runtime),
+      hasCompletedRun: canMarkLatestRunUnread(thread.latestRun, thread.source),
+      supports,
+      snoozePresets,
+      canMoveWorkspace: canMoveThreadWorkspace(thread),
+      canContinueElsewhere:
+        threadCanStartHandoff(thread.handoff) && readCanMoveThreads(threadRef.environmentId),
+      canTurnIntoProject: canTurnThreadIntoProject(threadRef),
+      ...(shortcutLabel ? { shortcutLabel } : {}),
+    };
+    const items = listRow
+      ? buildSidebarThreadMenuItems({ ...state, confirmsDelete: confirmThreadDelete }, m)
+      : buildThreadActionMenuItems(state, m);
     const run = async (action: ThreadActionMenuId) => {
       const api = readLocalApi();
       if (!api) return;
@@ -396,7 +400,7 @@ export function useThreadActionMenu(input: {
                   m(msg`Delete thread "${{ title: thread.title }}"?`),
                   m(msg("This permanently clears conversation history for this thread.")),
                 ].join("\n"),
-                { variant: "destructive" },
+                { variant: "destructive", confirmLabel: m(msg("Delete")) },
               ),
             );
             if (confirmed._tag === "Failure" || !confirmed.value) return;
@@ -418,6 +422,16 @@ export function useThreadActionMenu(input: {
     };
     return { items, run };
   };
+}
+
+export function useThreadActionMenu(
+  input: ThreadActionMenuTarget & { readonly threadRef: ScopedThreadRef | null },
+) {
+  const m = useMessages();
+  const readThreadMenu = useReadThreadActionMenu();
+  const { threadRef } = input;
+  const readMenu = (shortcutLabel?: ThreadActionMenuState["shortcutLabel"]) =>
+    threadRef === null ? null : readThreadMenu(threadRef, { ...input, shortcutLabel });
 
   const openMenu = (
     position: { x: number; y: number },
@@ -427,7 +441,7 @@ export function useThreadActionMenu(input: {
     void (async () => {
       const api = readLocalApi();
       if (!api || threadRef === null) return;
-      const menu = readMenu(shortcutLabel);
+      const menu = readMenu(input.shortcutLabel);
       if (!menu) {
         failureToast(
           m(msg("Thread actions unavailable")),

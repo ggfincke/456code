@@ -29,6 +29,7 @@ import { formatContextWindowTokens } from "@456code/client-runtime/state/context
 import { cn, isMacPlatform } from "~/lib/utils";
 import { type PlanFanOut, PlanImplementButtons } from "~/fincke/PlanImplementButtons";
 import { FinckeStopRing } from "~/fincke/StopRing";
+import { useArrival } from "~/fincke/useArrival";
 import { EscapeStopArmedContext } from "~/fincke/useEscapeStopArm";
 import { useShortcutModifierState } from "../../shortcutModifierState";
 import { StageBackdropButtonArt, getSidebarStageBackdropVariant } from "../SidebarStageBackdrop";
@@ -86,6 +87,8 @@ interface ComposerPrimaryActionsProps {
 const STOP_PENDING_MAX_MS = 10_000;
 // The action that takes Stop's place ignores clicks this long, so repeat Stop clicks can't resume.
 const STOP_LANDED_CLICK_GUARD_MS = 500;
+
+const SWAPPED_IN_CLASS = "animate-control-swap motion-safe:[--pop-in-from:0.9]";
 
 const preventPointerFocus: PointerEventHandler<HTMLElement> = (event) => {
   event.preventDefault();
@@ -145,19 +148,22 @@ function StopGenerationButton({
   canOperateThread,
   stopShortcutLabel,
   preserveComposerFocusOnPointerDown,
+  arrived,
   onStop,
 }: {
   stopPhase: StopPhase;
   canOperateThread: boolean;
   stopShortcutLabel: string | null;
   preserveComposerFocusOnPointerDown: boolean;
+  /** Took the place of Send, rather than being there when the thread opened. */
+  arrived: boolean;
   onStop: () => void;
 }) {
   const gt = useGT();
   const isStopDisabled = stopPhase === "pending";
   const escapeArmed = use(EscapeStopArmedContext) && stopPhase !== "pending";
   return (
-    <span className="relative flex shrink-0">
+    <span className={cn("relative flex shrink-0", arrived && SWAPPED_IN_CLASS)}>
       <SharedTooltipTrigger
         render={
           <button
@@ -191,7 +197,7 @@ function StopGenerationButton({
         className="pointer-events-none absolute end-0 bottom-full z-10 mb-1.5 whitespace-nowrap"
       >
         {escapeArmed ? (
-          <span className="block rounded-md border border-border bg-popover px-2 py-1 text-xs text-popover-foreground shadow-sm motion-safe:animate-step-in">
+          <span className="block rounded-md border border-border bg-popover px-2 py-1 text-xs text-popover-foreground shadow-sm animate-step-in motion-reduce:animate-pop-in">
             <T>Press Esc again to stop</T>
           </span>
         ) : null}
@@ -233,6 +239,7 @@ export function CollapsedComposerStopAction({
     if (stopPhase === "landed") event.stopPropagation();
   };
   const showStop = canInterrupt || stopPhase === "pending" || stopPhase === "timedOut";
+  const stopArrived = useArrival("", showStop);
   return (
     <>
       {!showStop || hasSendableContent || isEditingQueuedMessage ? (
@@ -251,6 +258,7 @@ export function CollapsedComposerStopAction({
             canOperateThread={canOperateThread}
             stopShortcutLabel={stopShortcutLabel}
             preserveComposerFocusOnPointerDown
+            arrived={stopArrived}
             onStop={() => requestStop(true)}
           />
         </span>
@@ -301,6 +309,9 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
     onInterrupt,
     stopRef,
   });
+  const showStop = canInterrupt || stopPhase === "pending" || stopPhase === "timedOut";
+  const stopArrived = useArrival("", showStop);
+  const sendReturned = useArrival("", !showStop);
   const pointerFocusProps = preserveComposerFocusOnPointerDown
     ? { onPointerDown: preventPointerFocus }
     : undefined;
@@ -360,11 +371,11 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
       canOperateThread={canOperateThread}
       stopShortcutLabel={stopShortcutLabel}
       preserveComposerFocusOnPointerDown={preserveComposerFocusOnPointerDown}
+      arrived={stopArrived}
       onStop={() => requestStop(true)}
     />
   );
 
-  const showStop = canInterrupt || stopPhase === "pending" || stopPhase === "timedOut";
   // keep the clicked target at the right edge even if typing changes the primary action
   const withStopButton = (action: ReactNode) => (
     <>
@@ -389,16 +400,6 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
         }}
       />,
     );
-  }
-
-  if (
-    showStop &&
-    !hasSendableContent &&
-    !implementsPlan &&
-    !isEditingQueuedMessage &&
-    !isSendHeld
-  ) {
-    return withStopButton(null);
   }
 
   const showResume = canResume && !hasSendableContent && !isEditingQueuedMessage;
@@ -484,7 +485,8 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
     !draftFansOutPlan &&
     !compactsBeforeSend &&
     (approvalEffect === "none" || approvalEffect === "queue");
-  const showActionText = touch && plainMessage && hasSendableContent && !isBusyOrHeld;
+  // Beside Stop it stays in place while empty, so the first character moves nothing.
+  const showActionText = touch && plainMessage && (hasSendableContent || showStop) && !isBusyOrHeld;
   const queueText = gt({ context: "verb, queue a follow-up" })`Queue`;
   const steerText = gt({ context: "verb, redirect a running turn" })`Steer`;
   const actionText = isQueuing
@@ -575,7 +577,11 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
         </Button>
       ) : null}
       <Tooltip key="submit">
-        <TooltipTrigger render={<span className="inline-flex" />}>{sendButton}</TooltipTrigger>
+        <TooltipTrigger
+          render={<span className={cn("inline-flex", sendReturned && SWAPPED_IN_CLASS)} />}
+        >
+          {sendButton}
+        </TooltipTrigger>
         <TooltipPopup>{submitTooltip}</TooltipPopup>
       </Tooltip>
     </>

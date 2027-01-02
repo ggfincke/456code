@@ -177,7 +177,9 @@ a shortcut.
 `thread.stop` interrupts the running turn in the focused thread. It defaults to
 `escape` while a turn is running outside the terminal. An open menu, dialog, or
 the composer's command menu takes Escape first, and so does a text field other
-than the composer, so Escape there only closes or cancels it.
+than the composer, so Escape there only closes or cancels it. While you have a
+message typed or are editing a queued one, the first Escape stops nothing: press
+it again within a couple of seconds to stop the turn.
 
 `thread.popout` (desktop only) opens the focused thread in its own window, or
 returns it to the main window. It has no default shortcut. Turn on **Settings →

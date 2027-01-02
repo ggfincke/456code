@@ -83,6 +83,7 @@ function ApprovalCard(
   const title = approvalTitle(approval, m);
   const live = approval.responseCapability === "live";
   const responding = props.respondingRequestIds.includes(approval.requestId);
+  const sending = live && responding;
 
   const handBackFocus = useStableCallback((card: HTMLElement | null) => {
     const doc = card?.ownerDocument;
@@ -158,11 +159,6 @@ function ApprovalCard(
             </p>
           ) : null}
           {live && props.blocked ? <BlockedReason blocked={props.blocked} /> : null}
-          {live && responding ? (
-            <p className="text-muted-foreground">
-              <T>Sending your decision…</T>
-            </p>
-          ) : null}
         </div>
         {props.error ? (
           <p role="alert" className="text-destructive wrap-anywhere">
@@ -170,7 +166,15 @@ function ApprovalCard(
           </p>
         ) : null}
         <div className="flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-2">
-          {sendLine ? (
+          {/* Takes the send line's place, so the card keeps its height under the pointer. */}
+          <span role="status" className="sr-only">
+            {sending ? <T>Sending your decision…</T> : null}
+          </span>
+          {sending ? (
+            <p aria-hidden className="min-w-0 flex-[1_1_14rem] text-muted-foreground">
+              <T>Sending your decision…</T>
+            </p>
+          ) : sendLine ? (
             <p
               className={cn(
                 "min-w-0 flex-[1_1_14rem] [&_[data-slot=inline-button]]:underline",

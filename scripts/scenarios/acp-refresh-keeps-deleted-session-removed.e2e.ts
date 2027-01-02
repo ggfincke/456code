@@ -125,7 +125,7 @@ test(
       }
       await remove.tap();
       const confirm = screen.getByRole("alertdialog");
-      await confirm.getByRole("button", "Confirm", { exact: true }).tap();
+      await confirm.getByRole("button", "Delete", { exact: true }).tap();
       await entry.waitFor({ state: "hidden" });
       expect(await loading.isVisible(), "The refresh is still pending after deletion").toBe(true);
 

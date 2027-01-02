@@ -616,6 +616,7 @@ function ConnectionsSettingsContent({
 Only this session will end. The client will need to pair again to reconnect.`,
       {
         variant: "destructive",
+        confirmLabel: gt`Revoke`,
         details: (
           <p data-broadcast-private dir="auto" className="text-sm">
             {clientSessionName(session)}
@@ -659,6 +660,7 @@ Only this session will end. The client will need to pair again to reconnect.`,
 This session will stay connected. All other clients will need to pair again, and unused pairing links will stop working.`,
       {
         variant: "destructive",
+        confirmLabel: gt`Revoke all`,
         details: others?.length ? (
           <ul data-broadcast-private className="list-disc ps-5 text-sm">
             {others.map((session) => (
@@ -755,7 +757,7 @@ This session will stay connected. All other clients will need to pair again, and
     const confirmed = await requestConfirmDialog(
       gt`Remove ${{ environment: environment.label }} from this device?
 This forgets its pairing, credentials, and cached threads here. Switch it off instead to keep it saved.`,
-      { variant: "destructive" },
+      { variant: "destructive", confirmLabel: gt`Remove` },
     );
     if (confirmed === true) await removeSavedBackend(environment);
   };

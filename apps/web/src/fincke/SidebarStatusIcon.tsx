@@ -10,6 +10,7 @@ import {
   UnplugIcon,
   XIcon,
 } from "lucide-react";
+import { useState } from "react";
 import {
   CircleHelpFilledIcon,
   ShieldAlertFilledIcon,
@@ -36,8 +37,8 @@ export type SidebarStatusKind =
 
 // spoken & tooltip names of the icons that wait on the user
 export const SIDEBAR_WAIT_LABELS = {
-  approval: msg("Waiting for approval"),
-  question: msg("Waiting for your answer"),
+  approval: msg("Needs approval"),
+  question: msg("Needs answer"),
   action: msg("Needs you"),
 };
 
@@ -74,7 +75,7 @@ export function sidebarStatusKindForPill(label: ThreadStatusPill["label"]): Side
 // glyphs draw in currentColor so the caller's status color class (theme-aware)
 // decides the hue. the working ring is a fixed arc on purpose: a spinning ring
 // per running thread repaints the sidebar every frame
-function StatusGlyph({ kind }: { kind: SidebarStatusKind }) {
+function GlyphShape({ kind }: { kind: SidebarStatusKind }) {
   switch (kind) {
     case "working":
       return (
@@ -123,12 +124,35 @@ function StatusGlyph({ kind }: { kind: SidebarStatusKind }) {
   }
 }
 
+/** How often the status changed since the row appeared, so its first glyph doesn't animate. */
+function useStatusChanges(kind: SidebarStatusKind): number {
+  const [shown, setShown] = useState({ kind, changes: 0 });
+  if (shown.kind === kind) return shown.changes;
+  const next = { kind, changes: shown.changes + 1 };
+  setShown(next);
+  return next.changes;
+}
+
+function StatusGlyph({ kind, changes }: { kind: SidebarStatusKind; changes: number }) {
+  return (
+    <span
+      key={changes}
+      className={cn(
+        "inline-flex items-center justify-center",
+        changes > 0 && "animate-pop-in motion-safe:[--pop-in-from:0.7]",
+      )}
+    >
+      <GlyphShape kind={kind} />
+    </span>
+  );
+}
+
 const STATUS_SLOT_CLASS = "inline-flex size-4 shrink-0 items-center justify-center";
 
-function IdleDot() {
+function IdleDot({ changes }: { changes: number }) {
   return (
     <span aria-hidden className={cn(STATUS_SLOT_CLASS, SIDEBAR_MUTED_STATUS_CLASS)}>
-      <StatusGlyph kind="idle" />
+      <StatusGlyph kind="idle" changes={changes} />
     </span>
   );
 }
@@ -143,10 +167,11 @@ export function SidebarStatusGlyph({
   label: string;
   colorClass: string;
 }) {
-  if (kind === "idle") return <IdleDot />;
+  const changes = useStatusChanges(kind);
+  if (kind === "idle") return <IdleDot changes={changes} />;
   return (
     <span role="img" aria-label={label} className={cn(STATUS_SLOT_CLASS, colorClass)}>
-      <StatusGlyph kind={kind} />
+      <StatusGlyph kind={kind} changes={changes} />
     </span>
   );
 }
@@ -161,7 +186,8 @@ export function SidebarStatusIcon({
   colorClass: string;
 }) {
   const m = useMessages();
-  if (kind === "idle") return <IdleDot />;
+  const changes = useStatusChanges(kind);
+  if (kind === "idle") return <IdleDot changes={changes} />;
   const name =
     kind === "approval" || kind === "question" || kind === "action"
       ? m(SIDEBAR_WAIT_LABELS[kind])
@@ -171,7 +197,7 @@ export function SidebarStatusIcon({
       <TooltipTrigger
         render={<span role="img" aria-label={name} className={cn(STATUS_SLOT_CLASS, colorClass)} />}
       >
-        <StatusGlyph kind={kind} />
+        <StatusGlyph kind={kind} changes={changes} />
       </TooltipTrigger>
       <TooltipPopup side="top">{name}</TooltipPopup>
     </Tooltip>

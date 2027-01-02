@@ -7,11 +7,12 @@ import { resolveThreadActivityTimestamp } from "@456code/client-runtime/state/th
 import type { EnvironmentId } from "@456code/contracts/baseSchemas";
 import * as DateTime from "effect/DateTime";
 import { msg, useMessages } from "gt-react";
-import { Fragment } from "react";
+import { Fragment, useSyncExternalStore } from "react";
 
 import { resolveSidebarThreadStatus, resolveWorkingStartedAt } from "../components/Sidebar.logic";
 import { useNowMinute } from "../hooks/useNowMinute";
 import { useNowSecond } from "../hooks/useNowSecond";
+import { getDocumentActivity, subscribeDocumentActivity } from "../lib/documentActivity";
 import { cn } from "../lib/utils";
 import type { SidebarThreadSummary } from "../types";
 import type { SidebarStatusKind } from "./SidebarStatusIcon";
@@ -50,6 +51,26 @@ export function isThreadInterrupted(thread: Pick<SidebarThreadSummary, "latestRu
   const run = thread.latestRun;
   if (run === null) return false;
   return run.status === "interrupted" || (run.status === "cancelled" && run.startedAt !== null);
+}
+
+/**
+ * The open thread's finish is read as it happens, but the server records that visit a moment later
+ * & the row would flash Done until then. A thread marked unread keeps its mark: the server sets
+ * that visit to 1ms before the finish.
+ */
+export function useVisitInView(
+  isOpen: boolean,
+  completedAt: string | null | undefined,
+  lastVisitedAt: string | undefined,
+): string | undefined {
+  const viewed = useSyncExternalStore(subscribeDocumentActivity, () => {
+    if (!isOpen) return false;
+    const activity = getDocumentActivity();
+    return activity.visible && activity.focused;
+  });
+  if (!viewed || !completedAt || lastVisitedAt === undefined) return lastVisitedAt;
+  const unseenMs = Date.parse(completedAt) - Date.parse(lastVisitedAt);
+  return unseenMs > 1 ? completedAt : lastVisitedAt;
 }
 
 export interface SidebarRowReason {
@@ -107,11 +128,11 @@ export function resolveSidebarRowReason(input: {
   const completedAt = thread.latestRun?.completedAt;
   switch (kind) {
     case "approval":
-      return since(msg("Waiting for approval"), requestedAt(thread));
+      return since(msg("Needs approval"), requestedAt(thread));
     case "question":
-      return since(msg("Waiting for your answer"), requestedAt(thread));
+      return since(msg("Needs answer"), requestedAt(thread));
     case "action":
-      return since(msg("Waiting for your action"), requestedAt(thread));
+      return since(msg("Needs you"), requestedAt(thread));
     case "working": {
       const reason = workingReason(thread);
       return reason.at === null ? since(reason.label, null) : reason;
@@ -133,21 +154,23 @@ export function resolveSidebarRowReason(input: {
   }
 }
 
-/** Line two of a promoted row. The reason keeps its room longest; the host gives way first. */
+/** Line two of a promoted row. The project stays whole; a long reason gives way first. */
 export function SidebarRowContextLine(props: {
   reason: SidebarRowReason;
   reasonClassName?: string | undefined;
   projectLabel: string | null;
   projectClassName?: string | undefined;
-  hostLabel: string | null;
   environmentId: EnvironmentId;
 }) {
   const m = useMessages();
-  const { reason, projectLabel, hostLabel } = props;
+  const { reason, projectLabel } = props;
   const parts = [
     { id: "reason", text: reason.label && m(reason.label), className: props.reasonClassName },
-    { id: "project", text: projectLabel, className: cn("shrink-[4]", props.projectClassName) },
-    { id: "host", text: hostLabel, className: "shrink-[8]" },
+    {
+      id: "project",
+      text: projectLabel,
+      className: cn("max-w-3/5 shrink-0", props.projectClassName),
+    },
   ].filter((part) => part.text);
   return (
     <span className="flex min-w-0 flex-1 items-center gap-1">

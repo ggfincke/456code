@@ -224,7 +224,7 @@ function PullRequestRowImpl({
       data-pull-request-key={statsKey}
       data-bulk-close-key={ownerKey ?? undefined}
       className={cn(
-        "flex min-w-0 items-center [content-visibility:auto] [contain-intrinsic-block-size:52px]",
+        "flex min-w-0 items-center [content-visibility:auto] [contain-intrinsic-block-size:auto_72px] @md/pr-list:[contain-intrinsic-block-size:auto_52px]",
         selected
           ? "bg-sidebar-row-selected [overflow-anchor:none] forced-colors:outline-2 forced-colors:outline-solid forced-colors:-outline-offset-2"
           : "hover:bg-sidebar-row-hover",
@@ -277,7 +277,7 @@ function PullRequestRowImpl({
               />
             ) : null}
 
-            <span className="ml-auto hidden shrink-0 @md/pr-row-meta:inline-flex">
+            <span className="ml-auto hidden shrink-0 text-xs @md/pr-row-meta:inline-flex">
               <PullRequestChangeBreakdownStat
                 environmentId={entry.environmentId}
                 reference={{

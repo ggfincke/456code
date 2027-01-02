@@ -79,11 +79,11 @@ export function resolveIosNavRowReason(input: {
 
   switch (tone) {
     case "approval":
-      return asks(msg("Waiting for approval"));
+      return asks(msg("Needs approval"));
     case "input":
-      return asks(msg("Waiting for your answer"));
+      return asks(msg("Needs answer"));
     case "action":
-      return asks(msg("Waiting for your action"));
+      return asks(msg("Needs you"));
     case "preparing":
       return runs(msg("Setting up"), startedAt);
     case "working":

@@ -363,9 +363,9 @@ function lockForReadOnly(
 }
 
 /**
- * The sidebar row menu: text only, in four groups (status, edit and organize, transfer and copy,
- * remove). Header-only actions such as New thread on branch and Auto-archive stay in the thread
- * header and command palette, and project settings and filters stay in the project controls.
+ * The menu of a thread row in every list: text only, in four groups (status, edit and organize,
+ * transfer and copy, remove). Header-only actions such as Auto-archive stay in the thread header
+ * and command palette, and project settings and filters stay in the project controls.
  */
 export function buildSidebarThreadMenuItems(
   state: SidebarThreadMenuState,
@@ -476,6 +476,14 @@ export function buildSidebarThreadMenuItems(
       ),
     ],
     [
+      ...(state.branch
+        ? [
+            {
+              id: "new-thread-on-branch" as const,
+              label: resolve(msg`New thread on ${{ branch: state.branch }}`),
+            },
+          ]
+        : []),
       ...(state.canPopout
         ? [
             {
@@ -519,7 +527,6 @@ export function buildSidebarThreadMenuItems(
 
 const SIDEBAR_MISSING_ACTIONS: ReadonlySet<ThreadActionMenuId> = new Set([
   "find",
-  "new-thread-on-branch",
   "auto-settle",
   "project-settings",
 ]);

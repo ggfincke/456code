@@ -289,6 +289,7 @@ import {
 } from "./ComposerPrimaryActions";
 import { ComposerFooterPrimaryActions } from "./ComposerFooterControls";
 import { type ApprovalBlock, ApprovalDock } from "../../fincke/ApprovalDock";
+import { useArrival } from "../../fincke/useArrival";
 import {
   type ApprovalSendEffect,
   approvalSendEffect,
@@ -737,6 +738,7 @@ const LazyComposerAddProviderDialog = lazy(() =>
 
 const NO_PROVIDER_SKILLS: ServerProvider["skills"] = [];
 const NO_PROVIDER_SLASH_COMMANDS: ServerProvider["slashCommands"] = [];
+const CARD_ARRIVAL_CLASS = "animate-step-in motion-reduce:animate-pop-in";
 const NO_CORAL_QUIET_THREAD_ATOM = Atom.make<EnvironmentThreadStructure | null>(null);
 
 // Component-local cursor clamp cache: avoids re-tokenizing unchanged prompts on caret moves
@@ -3348,6 +3350,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       : threadIsCurrent
         ? null
         : { reason: gt`Checking whether this still needs an answer…`, brief: true };
+  const approvalArrived = useArrival(routeThreadKey, shownApproval !== null);
+  const questionArrived = useArrival(routeThreadKey, pendingUserInputs.length > 0);
   // While requests can't be answered a send that would answer them is refused, so nothing is
   // promised. A message still queues while the thread catches up.
   const approvalLine =
@@ -5051,7 +5055,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                 variant="warning"
                 density="spacious"
                 // Only the card's header is tinted.
-                className="[--chat-composer-attached-tint:transparent]"
+                className={cn(
+                  "[--chat-composer-attached-tint:transparent]",
+                  approvalArrived && CARD_ARRIVAL_CLASS,
+                )}
               >
                 <ApprovalDock
                   environmentId={environmentId}
@@ -5074,7 +5081,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           ) : null}
           {pendingUserInputs.length > 0 ? (
             <ComposerBanner.Attachment>
-              <ComposerBanner.Root data-chat-composer-top-drawer="true" variant="info">
+              <ComposerBanner.Root
+                data-chat-composer-top-drawer="true"
+                variant="info"
+                className={cn(questionArrived && CARD_ARRIVAL_CLASS)}
+              >
                 {/* Shares the window's height with an approval card, so both stay in view. */}
                 <div
                   className={cn(

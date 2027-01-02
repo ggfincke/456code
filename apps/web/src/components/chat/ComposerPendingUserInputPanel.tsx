@@ -433,8 +433,12 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
           {isCollapsed ? (
             <>
               <ComposerBanner.Separator />
+              {/* Waits for the fold below, which still shows the same words. */}
               <span
-                className={cn("min-w-0 flex-1 truncate text-secondary-label", questionTextAlign)}
+                className={cn(
+                  "min-w-0 flex-1 animate-summary-in truncate text-secondary-label",
+                  questionTextAlign,
+                )}
                 dir={markdownProseDirection(activeQuestion.question)}
               >
                 {activeQuestion.question}

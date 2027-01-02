@@ -393,7 +393,7 @@ describe("thread action permissions", () => {
     await useThreadActions().confirmAndDeleteThread(target, "Archived release notes");
     expect(state.confirm).toHaveBeenCalledWith(
       expect.stringContaining('Delete thread "Archived release notes"?'),
-      { variant: "destructive" },
+      expect.objectContaining({ variant: "destructive" }),
     );
     expect(state.requests).toEqual([]);
   });

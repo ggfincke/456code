@@ -7,6 +7,7 @@ import { plural, part, useGT } from "gt-react";
 import { useSidebar } from "../components/ui/sidebar";
 import { useThreadRouteRef } from "../hooks/useThreadRouteTarget";
 import { buildThreadRouteParams } from "../threadRoutes";
+import { NeedsYouCount } from "./NeedsYouCount";
 import { useNeedsYouThreads } from "./useSidebarAttention";
 
 /** Opens the first waiting thread, most urgent first. The open thread shows its own request. */
@@ -42,12 +43,10 @@ export function SidebarWaitingBadge() {
       }}
       className="pointer-events-auto grid h-8 min-w-8 cursor-pointer place-items-center rounded-md outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset pointer-coarse:h-11 pointer-coarse:min-w-11 [-webkit-app-region:no-drag]"
     >
-      <span
-        aria-hidden
+      <NeedsYouCount
         className="h-4.5 min-w-4.5 rounded-full bg-(--fincke-yellow,var(--warning)) px-1 text-center text-2xs leading-4.5 font-bold text-black tabular-nums"
-      >
-        {count > 99 ? "99+" : count}
-      </span>
+        count={count}
+      />
     </button>
   );
 }

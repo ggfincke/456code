@@ -148,6 +148,7 @@ import {
   RelativeTimeLabel,
   resolveSidebarRowReason,
   SidebarRowContextLine,
+  useVisitInView,
 } from "./sidebar-row-context";
 
 export { RelativeTimeLabel };
@@ -742,8 +743,9 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
     : null;
 
   const status = resolveSidebarThreadStatus(thread);
+  const visitInView = useVisitInView(props.isActive, thread.latestRun?.completedAt, lastVisitedAt);
   const pill = resolveThreadStatusPill({
-    thread: { ...thread, lastVisitedAt },
+    thread: { ...thread, lastVisitedAt: visitInView },
     wokeAt: props.wokeAt,
   });
   const kind = pill
@@ -1565,7 +1567,6 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
                     reasonClassName={asksUser ? pill?.colorClass : undefined}
                     projectLabel={projectName}
                     projectClassName={projectNameClassName}
-                    hostLabel={hostLabel}
                     environmentId={thread.environmentId}
                   />
                 ) : (
@@ -1595,7 +1596,7 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
                     </span>
                   </span>
                 ) : null}
-                {isRemote && !showsScratchMachine && hostLabel === null ? (
+                {isRemote && !showsScratchMachine ? (
                   <EnvironmentMachineIcon
                     aria-hidden
                     kind={props.environmentMachine}

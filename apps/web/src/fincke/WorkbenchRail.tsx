@@ -10,6 +10,7 @@ import { useThreadRouteRef } from "../hooks/useThreadRouteTarget";
 import { shortcutLabelForCommand } from "../keybindings";
 import { cn } from "../lib/utils";
 import { primaryServerKeybindingsAtom } from "../state/server";
+import { NeedsYouCount } from "./NeedsYouCount";
 import { useNeedsYouCount } from "./useSidebarAttention";
 import { useWorkbenchNavigation, type WorkbenchNavigationEntry } from "./useWorkbenchNavigation";
 import { useWorkbenchTools, type WorkbenchTool } from "./workbench-tools";
@@ -18,6 +19,9 @@ type RailItem = Omit<WorkbenchNavigationEntry, "id"> & {
   readonly id: WorkbenchNavigationEntry["id"] | WorkbenchTool["id"];
   readonly disabledReason?: string | null;
 };
+
+const BADGE_CLASS =
+  "absolute top-px right-px h-[15px] min-w-[15px] rounded-full px-0.75 text-center text-3xs leading-3.75 font-bold tabular-nums";
 
 function useToolItems(): RailItem[] {
   const tools = useWorkbenchTools();
@@ -154,16 +158,13 @@ function RailControl({
       }
     >
       <item.Icon aria-hidden className="size-[20px]" />
-      {item.badge ? (
-        <span
-          aria-hidden
-          className={cn(
-            "absolute top-px right-px h-[15px] min-w-[15px] rounded-full px-0.75 text-center text-3xs leading-3.75 font-bold tabular-nums",
-            item.badge.attention
-              ? "bg-(--fincke-yellow,var(--warning)) text-black"
-              : "bg-muted text-foreground",
-          )}
-        >
+      {item.badge?.attention ? (
+        <NeedsYouCount
+          className={cn(BADGE_CLASS, "bg-(--fincke-yellow,var(--warning)) text-black")}
+          count={item.badge.count}
+        />
+      ) : item.badge ? (
+        <span aria-hidden className={cn(BADGE_CLASS, "bg-muted text-foreground")}>
           {item.badge.count > 99 ? "99+" : item.badge.count}
         </span>
       ) : null}
@@ -186,8 +187,10 @@ export function WorkbenchRail() {
   const tools = useToolItems();
   const [focused, setFocused] = useState<RailItem["id"]>("threads");
   const top: RailItem[] = [];
+  // tools come & go with the page, so they sit last & nothing above them moves
   const middle: RailItem[] = [];
   const bottom: RailItem[] = [];
+  let showsTools = false;
   for (const entry of entries) {
     if (entry.id === "scheduled" || entry.id === "usage") {
       middle.push(entry);
@@ -195,9 +198,10 @@ export function WorkbenchRail() {
       bottom.push(entry);
     } else {
       top.push(entry);
-      if (entry.id === "threads" && entry.active) middle.push(...tools);
+      if (entry.id === "threads") showsTools = entry.active;
     }
   }
+  if (showsTools) middle.push(...tools);
   const tabStop = [...top, ...middle, ...bottom].some((item) => item.id === focused)
     ? focused
     : "threads";

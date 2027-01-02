@@ -99,7 +99,7 @@ test(
     await screen.getByRole("menuitem", "Delete", { exact: true }).tap();
     const dialog = screen.getByRole("alertdialog");
     await dialog.getByText(`Delete thread "Active thread"?`, { exact: false }).waitFor();
-    await dialog.getByRole("button", "Confirm", { exact: true }).tap();
+    await dialog.getByRole("button", "Delete", { exact: true }).tap();
 
     // The archived thread still owns the checkout, so nothing may offer to remove it.
     const offer = screen.getByText("Delete the worktree too?", { exact: false });

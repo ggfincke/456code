@@ -69,7 +69,7 @@ test(
     await screen.getByRole("menuitem", "Delete", { exact: true }).tap();
     const dialog = screen.getByRole("alertdialog");
     await dialog.getByText(`Delete thread "${title}"?`, { exact: false }).waitFor();
-    await dialog.getByRole("button", "Confirm", { exact: true }).tap();
+    await dialog.getByRole("button", "Delete", { exact: true }).tap();
     await dialog.getByText("Delete the worktree too?", { exact: false }).waitFor();
     await dialog.getByRole("button", "Delete both", { exact: true }).tap();
 

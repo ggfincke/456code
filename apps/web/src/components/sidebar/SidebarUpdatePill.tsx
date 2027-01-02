@@ -219,6 +219,7 @@ export async function confirmAndInstallLocalUpdate(
       getDesktopUpdateInstallConfirmationMessage(state, m),
       {
         initialFocus: "confirm",
+        confirmLabel: m(msg("Install and restart")),
         details:
           state.releaseNotes.length > 0 ? (
             <section aria-label={m(msg("Update release notes"))} className="border-t pt-3">
