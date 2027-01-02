@@ -3,6 +3,7 @@ import * as Schema from "effect/Schema";
 import { EnvironmentId, NonBlankString, ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
 import {
   PREVIEW_VIEWPORT_MAX_AREA,
+  PreviewNeedsHuman,
   PreviewRenderedViewportSize,
   PreviewTabId,
   PreviewViewportPresetId,
@@ -51,6 +52,7 @@ export const PREVIEW_AUTOMATION_SERVER_OPERATIONS = [
   "hover",
   "select",
   "drag",
+  "handOff",
 ] as const;
 export const PreviewAutomationOperation = Schema.Literals(PREVIEW_AUTOMATION_SERVER_OPERATIONS);
 export type PreviewAutomationOperation = typeof PreviewAutomationOperation.Type;
@@ -138,6 +140,7 @@ export const PreviewAutomationStatus = Schema.Struct({
         ownedByCaller: Schema.optional(Schema.Boolean),
         visible: Schema.optional(Schema.Boolean.annotate({ description: VISIBLE_DESCRIPTION })),
         profileId: Schema.optional(BrowserProfileId),
+        needsHuman: Schema.optional(PreviewNeedsHuman),
       }),
     ),
   ),
@@ -153,6 +156,14 @@ export const PreviewAutomationDialogInput = Schema.Struct({
   authChallengeId: Schema.optional(Schema.String),
 });
 export type PreviewAutomationDialogInput = typeof PreviewAutomationDialogInput.Type;
+
+export const PreviewAutomationHandOffInput = Schema.Struct({
+  ...PreviewAutomationTabTargetFields,
+  reason: PreviewNeedsHuman.fields.reason.annotate({
+    description: "What the user must do, such as `Solve the CAPTCHA, then submit`. 200 characters.",
+  }),
+});
+export type PreviewAutomationHandOffInput = typeof PreviewAutomationHandOffInput.Type;
 
 export const PreviewAutomationOpenInput = Schema.Struct({
   ...PreviewAutomationTabTargetFields,
@@ -836,17 +847,17 @@ export class PreviewAutomationControlInterruptedError extends Schema.TaggedError
 ) {
   override get message(): string {
     if (this.reason === "agentMismatch")
-      return "This browser tab belongs to another agent session or a human. Open your own tab.";
+      return "This browser tab belongs to another thread or a human. Open your own tab.";
     if (this.reason === "unclaimedTab")
       return "This tab has no agent owner. Ask the user to close it in the browser panel.";
     if (this.reason === "humanControl")
       return "A human controls this browser tab. Wait until they release control.";
     if (this.reason === "tabRequired")
-      return "Multiple browser tabs belong to this session. Pass a tabId from preview_open or from the tabs listed by preview_status.";
+      return "Multiple browser tabs belong to this thread, or the only one is waiting for the user. Pass a tabId from preview_open or from the tabs listed by preview_status.";
     if (this.reason === "dialogPending")
       return "A browser dialog is pending. Read preview_status and resolve it with preview_dialog.";
     if (this.reason === "tabLimit")
-      return "Too many server browser tabs are open. Close one with t3_preview_close, or reuse a tabId from preview_status tabs.";
+      return "Too many server browser tabs are open. Close one with t3_preview_close, or reuse a tabId from preview_status tabs. Tabs waiting for the user count too, and stay open until the user is done or you close them.";
     if (this.reason === "closed") return "This browser tab is closed. Call preview_open.";
     if (this.reason === "interrupted")
       return "Browser control changed. Take a fresh snapshot before trying again.";

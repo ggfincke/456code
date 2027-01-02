@@ -362,6 +362,7 @@ import {
   ConfiguredLocalServerUrls,
   HtmlPreviewTheme,
   PreviewCloseInput,
+  PreviewDismissNeedsHumanInput,
   PreviewError,
   PreviewEvent,
   PreviewListInput,
@@ -376,6 +377,7 @@ import {
   PreviewResizeInput,
   PreviewAdjustInput,
   PreviewSessionSnapshot,
+  PreviewSubagentLookupError,
 } from "./preview.ts";
 import {
   DeviceActionInput,
@@ -572,6 +574,7 @@ export const WS_METHODS = {
   previewResize: "preview.resize",
   previewAdjust: "preview.adjust",
   previewClose: "preview.close",
+  previewDismissNeedsHuman: "preview.dismissNeedsHuman",
   previewList: "preview.list",
   previewClearProfile: "preview.clearProfile",
   previewReportProfiles: "preview.reportProfiles",
@@ -2124,10 +2127,16 @@ const WsPreviewCloseRpc = Rpc.make(WS_METHODS.previewClose, {
   error: Schema.Union([PreviewError, EnvironmentAuthorizationError]),
 });
 
+const WsPreviewDismissNeedsHumanRpc = Rpc.make(WS_METHODS.previewDismissNeedsHuman, {
+  payload: PreviewDismissNeedsHumanInput,
+  success: PreviewSessionSnapshot,
+  error: Schema.Union([PreviewError, EnvironmentAuthorizationError]),
+});
+
 const WsPreviewListRpc = Rpc.make(WS_METHODS.previewList, {
   payload: PreviewListInput,
   success: PreviewListResult,
-  error: EnvironmentAuthorizationError,
+  error: Schema.Union([PreviewSubagentLookupError, EnvironmentAuthorizationError]),
 });
 
 const WsPreviewClearProfileRpc = Rpc.make(WS_METHODS.previewClearProfile, {
@@ -2745,6 +2754,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsPreviewResizeRpc,
   WsPreviewAdjustRpc,
   WsPreviewCloseRpc,
+  WsPreviewDismissNeedsHumanRpc,
   WsPreviewListRpc,
   WsPreviewClearProfileRpc,
   WsPreviewReportProfilesRpc,

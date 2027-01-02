@@ -701,7 +701,7 @@ export const layerExecutor: Layer.Layer<
               ),
             );
           case "preview.cleanup":
-            return resourceCleanup.cleanupPreviews(effect.threadId).pipe(
+            return resourceCleanup.cleanupPreviews(effect.threadId, effect.request.closedAt).pipe(
               Effect.mapError(
                 (cause) =>
                   new OrchestrationEffectExecutionError({

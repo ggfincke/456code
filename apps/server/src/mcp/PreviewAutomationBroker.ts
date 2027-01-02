@@ -47,6 +47,12 @@ const HOST_RESPONSE_GRACE_MS = 1_000;
 // Carry an explicit preview_open reveal through navigation only on the in-process host.
 export const explicitReveal = Symbol("explicitReveal");
 
+// Same channel: `preview_open` left no mark on the tab, so its follow-up navigation must not clear one.
+export const continuesOpen = Symbol("continuesOpen");
+
+// Same channel: a parent closes a tab its finished subagent left, which must still be a leftover.
+export const leftoverClose = Symbol("leftoverClose");
+
 export interface PreviewAutomationInvokeInput {
   readonly scope: McpInvocationContext.McpThreadInvocationScope;
   readonly operation: PreviewAutomationOperation;
@@ -166,9 +172,16 @@ const selectorDiagnosticsFromInput = (
   return {};
 };
 
-/** Codex/OpenCode share sessions across threads; include thread id to isolate tabs and ownership. */
+/**
+ * Routes calls and remembers the current tab for one provider session. Codex/OpenCode share
+ * sessions across threads, so the thread id keeps their tabs apart.
+ */
 const hostAssignmentKey = (scope: McpInvocationContext.McpThreadInvocationScope): string =>
   `${scope.environmentId}\u0000${scope.thread.providerSessionId}\u0000${scope.thread.threadId}`;
+
+/** Owns tabs. Leaves out the provider session, which changes when a thread restarts or idles. */
+const tabOwnerKey = (scope: McpInvocationContext.McpThreadInvocationScope): string =>
+  `${scope.environmentId}\u0000${scope.thread.threadId}`;
 
 const isPreviewTabId = Schema.is(PreviewTabId);
 const decodeControlReason = Schema.decodeUnknownOption(PreviewAutomationControlReason);
@@ -654,7 +667,7 @@ export const make = Effect.gen(function* PreviewAutomationBrokerMake() {
             threadId: input.scope.thread.threadId,
             tabId: requestContext.tabId,
             tabIdExplicit: input.tabId !== undefined,
-            agentSessionId: hostAssignmentKey(input.scope),
+            agentSessionId: tabOwnerKey(input.scope),
             operation: input.operation,
             input: input.input,
             timeoutMs,
@@ -730,8 +743,8 @@ export const make = Effect.gen(function* PreviewAutomationBrokerMake() {
       }),
     );
     if (input.updateCurrentTab === false) return result;
-    if (input.operation === "close") {
-      // A closed tab never becomes current; closing the current one leaves none.
+    if (input.operation === "close" || input.operation === "handOff") {
+      // A closed or handed-off tab never becomes current; if it was current, none is.
       if (requestContext.tabId !== undefined) yield* rememberCurrentTab(null, requestContext.tabId);
       return result;
     }

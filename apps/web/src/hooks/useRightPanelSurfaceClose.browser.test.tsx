@@ -68,6 +68,7 @@ vi.mock("../state/use-atom-command", () => ({
 vi.mock("../state/terminal", () => ({ terminalEnvironment: { open: {}, close: {}, write: {} } }));
 vi.mock("../state/preview", () => ({ previewEnvironment: { close: {} } }));
 vi.mock("../state/threads", () => ({ threadEnvironment: { delete: {} } }));
+vi.mock("../state/subagentPreviews", () => ({ subagentPreviewSummaryAtom: {} }));
 vi.mock("../state/shell", () => ({ environmentShell: { stateValueAtom: () => null } }));
 vi.mock("@456code/client-runtime/state/runtime", () => ({
   isAtomCommandInterrupted: () => false,

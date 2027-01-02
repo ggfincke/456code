@@ -25,6 +25,7 @@ import {
   type PreviewReportStatusInput,
   type PreviewEvent,
   type PreviewNavStatus,
+  type PreviewNeedsHuman,
   type PreviewSessionSnapshot,
   type PreviewViewportSetting,
   type PreviewAppearancePreference,
@@ -38,6 +39,7 @@ import {
   type PreviewAutomationConsoleEntry,
   type PreviewAutomationDragInput,
   type PreviewAutomationEvaluateInput,
+  type PreviewAutomationHandOffInput,
   type PreviewAutomationHoverInput,
   type PreviewAutomationLoadError,
   type PreviewAutomationNavigateInput,
@@ -451,6 +453,9 @@ interface ServerTab {
   copyKeyedUntil: number;
   readonly createdAt: number;
   usedAt: number;
+  needsHuman: PreviewNeedsHuman | undefined;
+  /** Goes up with each new hand-off, so older work cannot clear a newer one. */
+  handOffCount: number;
   readonly viewers: Set<ViewerState>;
   onViewerActive: (() => void) | null;
   readonly consoleEntries: Array<PreviewAutomationConsoleEntry>;
@@ -1220,6 +1225,15 @@ const make = Effect.gen(function* () {
   };
 
   const unloadingTabs = new WeakMap<ServerTab, Promise<void>>();
+  yield* manager.registerAttended((snapshot) => {
+    const tab = tabs.get(tabKey(snapshot.threadId, snapshot.tabId));
+    return (
+      tab !== undefined &&
+      (tab.viewers.size > 0 ||
+        tab.control.controller !== null ||
+        (tab.desktop !== null && desktopChannel.isShown(tab, false)))
+    );
+  });
   yield* manager.registerBeforeClose((snapshots) =>
     Effect.suspend(() =>
       Effect.forEach(
@@ -1406,6 +1420,8 @@ const make = Effect.gen(function* () {
       copyKeyedUntil: 0,
       createdAt: Date.now(),
       usedAt: Date.now(),
+      needsHuman: snapshot.needsHuman,
+      handOffCount: 0,
       viewers: new Set(),
       onViewerActive: null,
       consoleEntries: [],
@@ -1699,6 +1715,12 @@ const make = Effect.gen(function* () {
     page.on("crash", () => reopenCrashedTab(tab));
     tabs.set(key, tab);
     reportLiveTabs();
+    // The user can press Done while the tab is set up, before its events reach it.
+    if (tab.needsHuman !== undefined)
+      void runPromise(manager.list({ threadId: tab.threadId })).then(({ sessions }) => {
+        const current = sessions.find((session) => session.tabId === tab.tabId);
+        if (current?.needsHuman === undefined) tab.needsHuman = undefined;
+      }, Function.constVoid);
     // Desktop pages and popups navigate on their own and can finish loading before these listeners attach.
     if (desktop || adopted)
       void page.waitForLoadState("load").then(() => reportLoaded(tab), Function.constVoid);
@@ -2116,7 +2138,7 @@ const make = Effect.gen(function* () {
   const assertTabCapacity = (agentSessionId: string) => {
     if (atTabLimit(agentSessionId))
       throw new BrowserControlInterrupted({
-        message: `Too many server browser tabs are open (${AGENT_TAB_LIMIT} per agent session, ${SERVER_TAB_LIMIT} per server). Close one with t3_preview_close or reuse one from preview_status tabs.`,
+        message: `Too many server browser tabs are open (${AGENT_TAB_LIMIT} per thread, ${SERVER_TAB_LIMIT} per server). Close one with t3_preview_close or reuse one from preview_status tabs.`,
         reason: "tabLimit",
       });
   };
@@ -2126,17 +2148,23 @@ const make = Effect.gen(function* () {
   const isVisible = (tab: ServerTab, explicitReveal = false) =>
     hasActiveViewer(tab) || (tab.desktop !== null && desktopChannel.isShown(tab, !explicitReveal));
 
+  const lastActiveAt = (tab: ServerTab) => {
+    const hiddenAt = tab.desktop ? desktopChannel.hiddenAt(tab) : undefined;
+    return hiddenAt === undefined ? tab.usedAt : Math.max(tab.usedAt, hiddenAt);
+  };
+
   const reclaimingTabs = new Set<ServerTab>();
   const idleAgentTabs = () => {
     const cutoff = Date.now() - AGENT_TAB_IDLE_MS;
     return [...tabs.values()].filter(
       (tab) =>
         tab.control.agentId !== null &&
+        tab.needsHuman === undefined &&
         !reclaimingTabs.has(tab) &&
         // A paused viewer still holds the tab open.
         tab.viewers.size === 0 &&
         !isVisible(tab) &&
-        tab.usedAt < cutoff,
+        lastActiveAt(tab) < cutoff,
     );
   };
 
@@ -2145,7 +2173,9 @@ const make = Effect.gen(function* () {
   // only when an agent needs one and has room for it.
   const freeIdleAgentSlot = async (agentSessionId: string) => {
     if (!serverAtTabLimit() || agentAtTabLimit(agentSessionId)) return;
-    const longestIdle = idleAgentTabs().sort((left, right) => left.usedAt - right.usedAt)[0];
+    const longestIdle = idleAgentTabs().sort(
+      (left, right) => lastActiveAt(left) - lastActiveAt(right),
+    )[0];
     if (longestIdle) {
       reclaimingTabs.add(longestIdle);
       try {
@@ -2262,8 +2292,10 @@ const make = Effect.gen(function* () {
     }
   };
 
-  const latestThreadTab = (threadId: string, agentSessionId?: string) => {
-    const threadTabs = [...tabs.values()].filter((tab) => tab.threadId === threadId);
+  const latestThreadTab = (threadId: string, agentSessionId?: string, excludeMarked = false) => {
+    const threadTabs = [...tabs.values()].filter(
+      (tab) => tab.threadId === threadId && (!excludeMarked || tab.needsHuman === undefined),
+    );
     return (
       threadTabs
         .filter((tab) => tab.control.agentId === agentSessionId)
@@ -2534,6 +2566,7 @@ const make = Effect.gen(function* () {
           ownedByCaller: candidate.control.agentId === agentSessionId,
           visible: candidate === tab ? visible : isVisible(candidate),
           ...(candidate.profileId === undefined ? {} : { profileId: candidate.profileId }),
+          ...(candidate.needsHuman === undefined ? {} : { needsHuman: candidate.needsHuman }),
         })),
       ...profileStatus(),
       downloads: tab.downloads.map(({ fileName, path, sizeBytes, url, completedAt }) => ({
@@ -3026,26 +3059,73 @@ const make = Effect.gen(function* () {
     );
   };
 
+  const clearNeedsHuman = async (tab: ServerTab, agentSessionId: string) => {
+    if (tab.needsHuman === undefined || tab.control.agentId !== agentSessionId) return;
+    const { handOffCount } = tab;
+    await runPromise(
+      manager
+        .setNeedsHuman({ threadId: tab.threadId, tabId: tab.tabId, reason: null })
+        .pipe(Effect.ignore),
+    );
+    if (tab.needsHuman !== undefined && tab.handOffCount === handOffCount) {
+      tab.needsHuman = undefined;
+      tab.usedAt = Date.now();
+    }
+  };
+
+  /** The agent may have handed the tab over while this action waited its turn. */
+  const assertNotHandedOff = (tab: ServerTab, handOffCount: number | null) => {
+    if (tab.needsHuman !== undefined && tab.handOffCount !== handOffCount)
+      throw new BrowserControlInterrupted({
+        message:
+          "This tab was handed to the user before this action ran. Pass its tabId explicitly to act on it, or open a new tab.",
+        reason: "tabRequired",
+      });
+  };
+
   const requireTab = async (request: PreviewAutomationRequest) => {
     if (!request.agentSessionId)
       throw new BrowserControlInterrupted({
         message: "The agent session is missing. Reconnect the provider.",
       });
-    const owned = [...tabs.values()].filter(
+    const excludeMarked = !READ_OPERATIONS.has(request.operation) && !request.tabIdExplicit;
+    const allOwned = [...tabs.values()].filter(
       (tab) => tab.threadId === request.threadId && tab.control.agentId === request.agentSessionId,
     );
+    const owned = excludeMarked ? allOwned.filter((tab) => tab.needsHuman === undefined) : allOwned;
     if (!request.tabIdExplicit && owned.length > 1)
       throw new BrowserControlInterrupted({
         message:
-          "Multiple tabs belong to this agent session. Pass a tabId from preview_open or preview_status tabs.",
+          "Multiple tabs belong to this thread. Pass a tabId from preview_open or preview_status tabs.",
         reason: "tabRequired",
       });
-    const tab =
+    if (excludeMarked && owned.length === 0 && allOwned.length > 0)
+      throw new BrowserControlInterrupted({
+        message:
+          "This thread's tab is waiting for the user. Pass its tabId explicitly to act on it, or open a new tab.",
+        reason: "tabRequired",
+      });
+    const requested =
       request.tabId === undefined
-        ? latestThreadTab(request.threadId, request.agentSessionId)
+        ? undefined
         : await runPromise(
             findTab(request.threadId, request.tabId).pipe(Effect.orElseSucceed(Function.constVoid)),
           );
+    if (
+      excludeMarked &&
+      requested?.needsHuman !== undefined &&
+      requested.control.agentId === request.agentSessionId &&
+      owned.length === 0
+    )
+      throw new BrowserControlInterrupted({
+        message:
+          "This thread's tab is waiting for the user. Pass its tabId explicitly to act on it, or open a new tab.",
+        reason: "tabRequired",
+      });
+    const tab =
+      request.tabId === undefined || (excludeMarked && requested?.needsHuman !== undefined)
+        ? latestThreadTab(request.threadId, request.agentSessionId, excludeMarked)
+        : requested;
     if (!tab) {
       throw new ServerBrowserPage.ServerBrowserOperationError({
         tag: "PreviewAutomationTabNotFoundError",
@@ -3055,7 +3135,7 @@ const make = Effect.gen(function* () {
     if (!READ_OPERATIONS.has(request.operation) && !tab.control.agentMayAct(request.agentSessionId))
       throw new BrowserControlInterrupted({
         message:
-          "This tab belongs to another agent session. You can read it, but open your own tab to act.",
+          "This tab belongs to another thread. You can read it, but open your own tab to act.",
         reason: "agentMismatch",
       });
     return tab;
@@ -3093,14 +3173,13 @@ const make = Effect.gen(function* () {
         const open = input as PreviewAutomationOpenInput;
         const url = open.url === undefined ? undefined : normalizePreviewUrl(open.url);
         const reuse = open.reuseExistingTab ?? true;
-        if (
-          reuse &&
-          !request.tabIdExplicit &&
-          [...tabs.values()].filter(
-            (tab) =>
-              tab.threadId === request.threadId && tab.control.agentId === request.agentSessionId,
-          ).length > 1
-        )
+        const owned = [...tabs.values()].filter(
+          (tab) =>
+            tab.threadId === request.threadId &&
+            tab.control.agentId === request.agentSessionId &&
+            tab.needsHuman === undefined,
+        );
+        if (reuse && !request.tabIdExplicit && owned.length > 1)
           throw new BrowserControlInterrupted({
             message: "Multiple tabs are open. Pass tabId or reuseExistingTab=false.",
             reason: "tabRequired",
@@ -3130,11 +3209,18 @@ const make = Effect.gen(function* () {
               : "The requested server preview tab does not exist.",
           });
         }
-        // Reusing another session's tab requires explicit tabId; reading it grants no implicit takeover.
+        // Reusing another thread's or a marked tab requires explicit tabId; reading it grants no implicit takeover.
         const existing =
-          found && (request.tabIdExplicit || found.control.agentId === request.agentSessionId)
+          found &&
+          (request.tabIdExplicit ||
+            (found.control.agentId === request.agentSessionId && found.needsHuman === undefined))
             ? found
-            : undefined;
+            : reuse &&
+                !request.tabIdExplicit &&
+                found?.needsHuman !== undefined &&
+                owned.length === 1
+              ? owned[0]
+              : undefined;
         const navigationTimeout = Math.min(request.timeoutMs, NAVIGATION_TIMEOUT_MS);
         const profileId = existing ? undefined : resolveOpenProfile(open.profileId);
         if (!existing) closeIdleAgentTabs();
@@ -3159,9 +3245,11 @@ const make = Effect.gen(function* () {
               "A browser dialog is pending. Read preview_status and use preview_dialog first.",
             reason: "dialogPending",
           });
+        const { handOffCount } = tab;
         return tab.control.agent(
           request.agentSessionId,
           async () => {
+            if (existing) assertNotHandedOff(tab, handOffCount);
             // A new tab's first page may already show a dialog; report it.
             if (tab.dialog && existing)
               throw new BrowserControlInterrupted({
@@ -3170,6 +3258,7 @@ const make = Effect.gen(function* () {
                 reason: "dialogPending",
               });
             if (existing) {
+              await clearNeedsHuman(tab, request.agentSessionId!);
               if (url) await navigate(tab, url, "load", navigationTimeout);
             } else {
               // A failed open returns no tabId; a leftover hidden tab would block later reuse.
@@ -3190,8 +3279,10 @@ const make = Effect.gen(function* () {
                   if (cause instanceof Error && cause.message.includes("Download is starting")) {
                     throw cause;
                   }
-                  await runPromise(manager.close({ threadId: tab.threadId, tabId: tab.tabId }));
-                  dropTab(tab, false);
+                  if (tab.needsHuman === undefined && tab.control.controller === null) {
+                    await runPromise(manager.close({ threadId: tab.threadId, tabId: tab.tabId }));
+                    dropTab(tab, false);
+                  }
                   throw cause;
                 });
             }
@@ -3233,27 +3324,42 @@ const make = Effect.gen(function* () {
         );
       }
       case "recordingStop": {
-        if (
-          !request.tabIdExplicit &&
-          [...tabs.values()].filter(
-            (candidate) =>
-              candidate.threadId === request.threadId &&
-              candidate.control.agentId === request.agentSessionId,
-          ).length > 1
-        )
+        const excludeMarked = !request.tabIdExplicit;
+        const allOwned = [...tabs.values()].filter(
+          (candidate) =>
+            candidate.threadId === request.threadId &&
+            candidate.control.agentId === request.agentSessionId,
+        );
+        const owned = excludeMarked
+          ? allOwned.filter((candidate) => candidate.needsHuman === undefined)
+          : allOwned;
+        if (!request.tabIdExplicit && owned.length > 1)
           throw new BrowserControlInterrupted({
             message:
-              "Multiple tabs belong to this agent session. Pass a tabId from preview_open or preview_status tabs.",
+              "Multiple tabs belong to this thread. Pass a tabId from preview_open or preview_status tabs.",
+            reason: "tabRequired",
+          });
+        if (excludeMarked && owned.length === 0 && allOwned.length > 0)
+          throw new BrowserControlInterrupted({
+            message:
+              "This thread's tab is waiting for the user. Pass its tabId explicitly to act on it, or open a new tab.",
             reason: "tabRequired",
           });
         const recordings = [...tabs.values()].filter(
           (candidate) =>
             candidate.threadId === request.threadId &&
             candidate.control.agentMayAct(request.agentSessionId ?? "") &&
+            (!excludeMarked || candidate.needsHuman === undefined) &&
             (candidate.recording || candidate.recordingStart),
         );
+        const requested =
+          request.tabId === undefined
+            ? undefined
+            : tabs.get(tabKey(request.threadId, request.tabId));
         const targetTabId =
-          request.tabId ?? latestThreadTab(request.threadId, request.agentSessionId)?.tabId;
+          request.tabId === undefined || (excludeMarked && requested?.needsHuman !== undefined)
+            ? latestThreadTab(request.threadId, request.agentSessionId, excludeMarked)?.tabId
+            : request.tabId;
         const tab =
           recordings.find((candidate) => candidate.tabId === targetTabId) ??
           (!request.tabIdExplicit && recordings.length === 1 ? recordings[0] : undefined);
@@ -3265,9 +3371,26 @@ const make = Effect.gen(function* () {
         }
         // A stop cannot act twice (a retry finds no recording);
         // dropping a late one would leave capture running.
-        return tab.control.agent(request.agentSessionId ?? "", () => stopRecording(tab));
+        const { handOffCount } = tab;
+        return tab.control.agent(request.agentSessionId ?? "", async () => {
+          if (tab.handOffCount === handOffCount)
+            await clearNeedsHuman(tab, request.agentSessionId ?? "");
+          return stopRecording(tab);
+        });
       }
     }
+    const closesLeftover =
+      request.operation === "close" &&
+      PreviewAutomationBroker.leftoverClose in (request.input as object);
+    // Waiting for the tab to reattach would outlast the caller's check that its agent is idle.
+    if (
+      closesLeftover &&
+      request.tabId !== undefined &&
+      !tabs.has(tabKey(request.threadId, request.tabId))
+    )
+      throw new BrowserControlInterrupted({
+        message: "This tab is reconnecting. Try again in a few seconds.",
+      });
     const tab = await requireTab(request);
     // Closing must unblock an action waiting on a dialog, without queueing behind it.
     if (request.operation === "close") {
@@ -3281,9 +3404,56 @@ const make = Effect.gen(function* () {
           message: "A human controls this tab.",
           reason: "humanControl",
         });
+      if (closesLeftover && tab.needsHuman !== undefined)
+        throw new BrowserControlInterrupted({
+          message: "This tab waits for the user. Only the user or that subagent can close it.",
+        });
       await runPromise(manager.close({ threadId: tab.threadId, tabId: tab.tabId }));
       dropTab(tab, false);
       return {};
+    }
+    // Handing off must work even while a dialog is open, without queueing behind it.
+    if (request.operation === "handOff") {
+      if (tab.control.agentId === null)
+        throw new BrowserControlInterrupted({
+          message: "This tab has no agent owner.",
+          reason: "unclaimedTab",
+        });
+      if (tab.control.agentId !== request.agentSessionId)
+        throw new BrowserControlInterrupted({
+          message:
+            "This tab belongs to another thread. You can read it, but open your own tab to act.",
+          reason: "agentMismatch",
+        });
+      if (tab.control.controller !== null)
+        throw new BrowserControlInterrupted({
+          message: "A human controls this tab.",
+          reason: "humanControl",
+        });
+      const key = tabKey(tab.threadId, tab.tabId);
+      if (tabs.get(key) !== tab || tab.closing || !tab.control.isOpen || reclaimingTabs.has(tab))
+        throw new BrowserControlInterrupted({
+          message: "This browser tab is closed.",
+          reason: "closed",
+        });
+      const { reason } = input as PreviewAutomationHandOffInput;
+      const previous = tab.needsHuman;
+      const optimistic: PreviewNeedsHuman = {
+        reason,
+        markedAt: previous?.reason === reason ? previous.markedAt : new Date().toISOString(),
+      };
+      tab.needsHuman = optimistic;
+      if (previous?.reason !== reason) tab.handOffCount++;
+      try {
+        const snapshot = await runPromise(
+          manager.setNeedsHuman({ threadId: tab.threadId, tabId: tab.tabId, reason }),
+        );
+        tab.needsHuman = snapshot.needsHuman;
+      } catch (cause) {
+        if (tab.needsHuman === optimistic) tab.needsHuman = previous;
+        throw cause;
+      }
+      return statusWithTitle(tab, request.agentSessionId);
     }
     // Resolve dialogs outside the queue, with ownership checked, to unblock waiting clicks.
     if (request.operation === "dialog") {
@@ -3299,7 +3469,9 @@ const make = Effect.gen(function* () {
           reason: "dialogPending",
         });
       const { accept, promptText, authChallengeId } = response;
+      const { handOffCount } = tab;
       await resolveDialog(tab, { accept, promptText, authChallengeId });
+      if (tab.handOffCount === handOffCount) await clearNeedsHuman(tab, request.agentSessionId!);
       return statusWithTitle(tab, request.agentSessionId);
     }
     const agentSessionId = request.agentSessionId!;
@@ -3314,9 +3486,12 @@ const make = Effect.gen(function* () {
         return executeTabOperation(tab, request, deadlineMs);
       });
     }
+    const handOffCount =
+      PreviewAutomationBroker.continuesOpen in (input as object) ? null : tab.handOffCount;
     return tab.control.agent(
       agentSessionId,
       async () => {
+        if (!READ_OPERATIONS.has(request.operation)) assertNotHandedOff(tab, handOffCount);
         if (tab.dialog)
           throw new BrowserControlInterrupted({
             message:
@@ -3327,6 +3502,9 @@ const make = Effect.gen(function* () {
         tab.agentOperating = !READ_OPERATIONS.has(request.operation);
         updateFileChooserInterception(tab);
         try {
+          if (!READ_OPERATIONS.has(request.operation)) {
+            await clearNeedsHuman(tab, agentSessionId);
+          }
           return await executeTabOperation(tab, request, deadlineMs);
         } finally {
           tab.agentOperating = false;
@@ -3578,6 +3756,19 @@ const make = Effect.gen(function* () {
             runFork(Effect.logWarning("server preview could not apply a tab setting", { cause })),
           );
       }
+    });
+
+  // Apart from `mirrorManagerEvent`, which can wait behind another tab's agent and would leave
+  // a tab refused after the user pressed Done.
+  const mirrorNeedsHuman = (event: PreviewEvent) =>
+    Effect.sync(() => {
+      if (event.type !== "navigated" && event.type !== "resized") return;
+      const tab = tabs.get(tabKey(event.threadId, event.tabId));
+      if (!tab) return;
+      const wasMarked = tab.needsHuman !== undefined;
+      tab.needsHuman = event.snapshot.needsHuman;
+      // oxlint-disable-next-line effecttsgo/global-date-in-effect -- Matches tab.usedAt's Date.now() idle clock.
+      if (wasMarked && tab.needsHuman === undefined) tab.usedAt = Date.now();
     });
 
   const releaseViewerInput = async (viewer: ViewerState, session: CDPSession) => {
@@ -3907,6 +4098,8 @@ const make = Effect.gen(function* () {
     "ServerBrowser.attachViewer",
   )(function* (input) {
     const tab = yield* findTab(input.threadId, input.tabId);
+    // oxlint-disable-next-line effecttsgo/global-date-in-effect -- Matches tab.usedAt's Date.now() idle clock.
+    tab.usedAt = Date.now();
     const output = yield* Queue.make<ServerBrowserViewerOutput>({
       capacity: VIEWER_OUTPUT_LIMIT,
       strategy: "dropping",
@@ -4152,6 +4345,8 @@ const make = Effect.gen(function* () {
       }),
       () =>
         Effect.promise(async () => {
+          // oxlint-disable-next-line effecttsgo/global-date-in-effect -- Matches tab.usedAt's Date.now() idle clock.
+          tab.usedAt = Date.now();
           tab.viewers.delete(viewer);
           await tab.control.disconnect(viewer.id, async () => {
             await releaseViewerInput(viewer, session);
@@ -4393,6 +4588,11 @@ const make = Effect.gen(function* () {
 
   // Subscribe before forking: a forked stream subscribes only once it runs, so a tab opened
   // right after startup would publish its `opened` event to no one and never load.
+  const needsHumanEvents = yield* manager.subscribeEvents;
+  yield* Stream.fromSubscription(needsHumanEvents).pipe(
+    Stream.runForEach(mirrorNeedsHuman),
+    Effect.forkScoped,
+  );
   const managerEvents = yield* manager.subscribeEvents;
   yield* Stream.fromSubscription(managerEvents).pipe(
     Stream.runForEach(mirrorManagerEvent),

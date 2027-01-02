@@ -65,6 +65,8 @@ export function BrowserChrome(props: {
   readonly waitingThread?:
     | { readonly environmentId: EnvironmentId; readonly threadId: ThreadId }
     | undefined;
+  /** What to know about the page on screen, under the bar. */
+  readonly notice?: ReactNode;
   readonly children: (page: {
     readonly topInset: number;
     readonly onScrollDirection: (direction: "up" | "down") => void;
@@ -84,7 +86,7 @@ export function BrowserChrome(props: {
   // The page stays inset by the whole bar, so the bar shrinking never moves it, like Safari's.
   const fullBarHeight = useBrowserBarLayout(props.placement).height;
   const [barHeight, setBarHeight] = useState(fullBarHeight);
-  const [waitingHeight, setWaitingHeight] = useState(0);
+  const [stripsHeight, setStripsHeight] = useState(0);
   if (!compact && fullBarHeight !== barHeight) setBarHeight(fullBarHeight);
 
   const bar = (
@@ -96,20 +98,24 @@ export function BrowserChrome(props: {
       placement={props.placement}
     />
   );
-  const waitingReturn = props.waitingThread ? (
-    <View onLayout={(event) => setWaitingHeight(event.nativeEvent.layout.height)}>
-      <NativeToolsWaitingReturn {...props.waitingThread} className="px-3 py-2" />
-    </View>
-  ) : null;
+  const strips =
+    props.notice || props.waitingThread ? (
+      <View onLayout={(event) => setStripsHeight(event.nativeEvent.layout.height)}>
+        {props.notice}
+        {props.waitingThread ? (
+          <NativeToolsWaitingReturn {...props.waitingThread} className="px-3 py-2" />
+        ) : null}
+      </View>
+    ) : null;
   const page = props.children({
-    topInset: overlay ? barHeight + (waitingReturn ? waitingHeight : 0) : 0,
+    topInset: overlay ? barHeight + (strips ? stripsHeight : 0) : 0,
     onScrollDirection: (direction) => setScrolledDown(direction === "down"),
   });
   if (!overlay) {
     return (
       <>
         {bar}
-        {waitingReturn}
+        {strips}
         <View className="flex-1">{page}</View>
       </>
     );
@@ -119,7 +125,7 @@ export function BrowserChrome(props: {
       {page}
       <View pointerEvents="box-none" className="absolute inset-x-0 top-0">
         {bar}
-        {waitingReturn}
+        {strips}
       </View>
     </View>
   );

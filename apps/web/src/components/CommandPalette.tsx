@@ -117,6 +117,8 @@ import {
 } from "react";
 import type { LegendListRef } from "@legendapp/list/react";
 import { useAtomValue } from "@effect/atom-react";
+import * as Atom from "effect/reactivity/Atom";
+import type { SubagentPreviewSummary } from "@456code/client-runtime/state/preview";
 import { useStore } from "zustand";
 
 import { type DraftId, useComposerDraftStore } from "../composerDraftStore";
@@ -142,6 +144,7 @@ import { filesystemEnvironment, useFilesystemReadAccess } from "../state/filesys
 import { projectEnvironment } from "../state/projects";
 import { useEnvironmentQuery } from "../state/query";
 import { serverEnvironment } from "../state/server";
+import { subagentPreviewSummaryAtom } from "../state/subagentPreviews";
 import { threadEnvironment } from "../state/threads";
 import { readEnvironmentScope, useEnvironmentScope } from "~/state/session";
 import { sourceControlEnvironment } from "../state/sourceControl";
@@ -565,6 +568,11 @@ function useWorkbenchToolItems(hasThread: boolean): CommandPaletteActionItem[] {
   });
 }
 
+const NO_SUBAGENT_PREVIEW_SUMMARY = Atom.make<SubagentPreviewSummary>({
+  count: 0,
+  needsHumanCount: 0,
+});
+
 function OpenCommandPaletteDialog(props: {
   readonly openIntent: CommandPaletteOpenIntent | null;
   readonly setOpen: (open: boolean) => void;
@@ -756,6 +764,9 @@ function OpenCommandPaletteDialog(props: {
     ? scopeThreadRef(activeThread.environmentId, activeThread.id)
     : null;
   const activeThreadHasSubagents = useThreadHasSubagents(activeThreadRef);
+  const activeThreadSubagentPreviewSummary = useAtomValue(
+    activeThreadRef ? subagentPreviewSummaryAtom(activeThreadRef) : NO_SUBAGENT_PREVIEW_SUMMARY,
+  );
   const activeThreadRuns = useThreadStructureValue(activeThreadRef, selectActiveThreadRuns);
   const canOperateActiveThread = useEnvironmentScope(
     activeThread?.environmentId ?? null,
@@ -1928,6 +1939,18 @@ function OpenCommandPaletteDialog(props: {
         useRightPanelStore.getState().open(threadRef, "subagents");
       },
     });
+    if (activeThreadSubagentPreviewSummary.count > 0) {
+      actionItems.push({
+        kind: "action",
+        value: "action:open-thread-subagent-tabs",
+        searchTerms: ["browser", "tabs", "subagents", "captcha", "preview", "agents", "panel"],
+        title: gt`Show subagent tabs`,
+        icon: <GlobeIcon className={ITEM_ICON_CLASS} />,
+        run: async () => {
+          useRightPanelStore.getState().open(threadRef, "subagent-tabs");
+        },
+      });
+    }
   }
 
   if (

@@ -7094,6 +7094,26 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         } satisfies PendingOrchestrationEffectV2,
       ]);
     }
+
+    const closedAt =
+      origin !== "direct"
+        ? null
+        : command.type === "thread.archive"
+          ? updatedThread.archivedAt
+          : command.type === "thread.settle"
+            ? updatedThread.settledAt
+            : null;
+    if (closedAt !== null) {
+      yield* Ref.update(effects, (existing) => [
+        ...existing,
+        {
+          id: `effect:${command.commandId}:preview.cleanup`,
+          commandId: command.commandId,
+          threadId: command.threadId,
+          request: { type: "preview.cleanup", closedAt },
+        } satisfies PendingOrchestrationEffectV2,
+      ]);
+    }
   });
 
   const dispatchProviderSessionDetach = Effect.fn("orchestrationV2.dispatch.providerSessionDetach")(

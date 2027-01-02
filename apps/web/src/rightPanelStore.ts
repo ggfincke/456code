@@ -35,6 +35,7 @@ const RIGHT_PANEL_KINDS = [
   "pull-request",
   "pull-requests",
   "subagents",
+  "subagent-tabs",
   "issue",
   "thread",
   "linked-thread",
@@ -50,6 +51,11 @@ export interface DeviceTabTarget {
   deviceId: string;
   platform: "ios" | "android";
   name: string;
+}
+
+export interface SubagentTabSelection {
+  threadId: ThreadId;
+  tabId: string;
 }
 
 export type RightPanelSurface =
@@ -101,6 +107,7 @@ export type RightPanelSurface =
     }
   | { id: "pull-requests"; kind: "pull-requests" }
   | { id: "subagents"; kind: "subagents" }
+  | { id: "subagent-tabs"; kind: "subagent-tabs"; selected?: SubagentTabSelection }
   /**
    * An issue opened in the issues list's shared panel, or beside a thread. Like `pull-request`,
    * the reference lives in the id so several issues can stay open as peer tabs.
@@ -125,6 +132,8 @@ export type RightPanelSurface =
   | LinkedThreadSurface;
 
 export type ThreadSurface = { id: `thread:${string}`; kind: "thread"; threadId: ThreadId };
+
+export type SubagentTabsSurface = Extract<RightPanelSurface, { kind: "subagent-tabs" }>;
 
 const threadSurface = (threadId: ThreadId): ThreadSurface => ({
   id: `thread:${threadId}`,
@@ -229,6 +238,7 @@ interface RightPanelStoreState {
   ) => void;
   renameDevice: (ref: ScopedThreadRef, surfaceId: string, title: string, fallback: string) => void;
   openBrowser: (ref: ScopedThreadRef, tabId: string | null) => void;
+  selectSubagentTab: (ref: ScopedThreadRef, selection: SubagentTabSelection | null) => void;
   openFile: (
     ref: ScopedThreadRef,
     relativePath: string,
@@ -386,6 +396,8 @@ const singletonSurface = (
       return { id: "pull-requests", kind };
     case "subagents":
       return { id: "subagents", kind };
+    case "subagent-tabs":
+      return { id: "subagent-tabs", kind };
     case "device":
       return { id: "device", kind };
   }
@@ -528,11 +540,17 @@ export function pullRequestSurface(target: {
   };
 }
 
-/** A pending link belongs to the click that made it, not to a reload or a reopen. */
-const withoutReveal = (surface: RightPanelSurface): RightPanelSurface => {
-  if (surface.kind !== "pull-request" || surface.revealUrl === undefined) return surface;
-  const { revealUrl: _pending, ...rest } = surface;
-  return rest;
+/** Pending links and in-panel subagent tab picks belong to the live session, not reloads or reopens. */
+const withoutTransientState = (surface: RightPanelSurface): RightPanelSurface => {
+  if (surface.kind === "pull-request" && surface.revealUrl !== undefined) {
+    const { revealUrl: _pending, ...rest } = surface;
+    return rest;
+  }
+  if (surface.kind === "subagent-tabs" && surface.selected !== undefined) {
+    const { selected: _selected, ...rest } = surface;
+    return rest;
+  }
+  return surface;
 };
 
 const deviceSurfaceId = (device: Pick<DeviceTabTarget, "hostId" | "deviceId">) =>
@@ -1023,6 +1041,9 @@ export function migratePersistedRightPanelState(persistedState: unknown): {
                         }),
                       ];
                     }
+                    if (surface.kind === "subagent-tabs") {
+                      return [singletonSurface("subagent-tabs")];
+                    }
                     if (surface.kind !== "terminal") return [surface];
                     if (
                       !("resourceId" in surface) ||
@@ -1387,6 +1408,37 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
             return upsertSurface({ ...current, surfaces: withoutPlaceholder }, surface);
           }),
         ),
+      selectSubagentTab: (ref, selection) =>
+        set((state) => {
+          const threadKey = scopedThreadKey(rightPanelHostRef(ref));
+          const existing = state.byThreadKey[threadKey]?.surfaces.find(
+            (surface) => surface.id === "subagent-tabs",
+          );
+          if (existing?.kind !== "subagent-tabs") return state;
+          if (selection === null) {
+            if (existing.selected === undefined) return state;
+            return automaticUpdate(state, threadKey, (current) => ({
+              ...current,
+              surfaces: current.surfaces.map((surface) =>
+                surface.id === "subagent-tabs" ? withoutTransientState(surface) : surface,
+              ),
+            }));
+          }
+          if (
+            existing.selected?.threadId === selection.threadId &&
+            existing.selected.tabId === selection.tabId
+          ) {
+            return state;
+          }
+          return automaticUpdate(state, threadKey, (current) => ({
+            ...current,
+            surfaces: current.surfaces.map((surface) =>
+              surface.id === "subagent-tabs" && surface.kind === "subagent-tabs"
+                ? { ...surface, selected: selection }
+                : surface,
+            ),
+          }));
+        }),
       openPullRequest: (ref, target) =>
         set((state) =>
           userAction(state, scopedThreadKey(ref), (current) => {
@@ -1447,7 +1499,7 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
           return automaticUpdate(state, threadKey, (current) => ({
             ...current,
             surfaces: current.surfaces.map((surface) =>
-              surface.id === surfaceId ? withoutReveal(surface) : surface,
+              surface.id === surfaceId ? withoutTransientState(surface) : surface,
             ),
           }));
         }),
@@ -1933,7 +1985,7 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
               : withoutDefaultDetails(threadState);
             return saved === null
               ? []
-              : [[threadKey, { ...saved, surfaces: saved.surfaces.map(withoutReveal) }]];
+              : [[threadKey, { ...saved, surfaces: saved.surfaces.map(withoutTransientState) }]];
           }),
         ),
         threadPanelVisibilityByThreadKey: Object.fromEntries(
@@ -1977,7 +2029,7 @@ useRightPanelStore.subscribe((next, previous) => {
       ...removed.filter((surface) => surface.id !== before.activeSurfaceId),
       ...removed.filter((surface) => surface.id === before.activeSurfaceId),
     ];
-    for (const surface of closedInOrder.map(withoutReveal)) {
+    for (const surface of closedInOrder.map(withoutTransientState)) {
       if (
         surface.kind === "terminal" ||
         (surface.kind === "preview" && surface.resourceId !== null)

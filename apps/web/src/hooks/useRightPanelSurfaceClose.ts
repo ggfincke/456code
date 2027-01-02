@@ -16,6 +16,7 @@ import { useOwnerWindow } from "~/lib/ownerWindow";
 import { confirmTerminalClose } from "../lib/terminalCloseConfirm";
 import { focusPanelTerminalAfterClose } from "../lib/terminalFocus";
 import { readLocalApi } from "../localApi";
+import { appAtomRegistry } from "../rpc/atomRegistry";
 import { readThreadPreviewState, setActivePreviewTab } from "../previewStateStore";
 import {
   selectActiveRightPanelSurface,
@@ -25,6 +26,7 @@ import {
 } from "../rightPanelStore";
 import { readThreadShell, waitForThreadShellRemoval } from "../state/entities";
 import { previewEnvironment } from "../state/preview";
+import { subagentPreviewSummaryAtom } from "../state/subagentPreviews";
 import { readEnvironmentScope, useEnvironmentScope } from "../state/session";
 import { threadEnvironment } from "../state/threads";
 import { useAtomCommand } from "../state/use-atom-command";
@@ -129,9 +131,16 @@ export function useRightPanelSurfaceClose(input: {
     );
     if (closingSurfaces.length === 0) return;
     // Close the tabs before releasing sessions, which can prune the tabs during reconciliation.
+    // An empty Subagent tabs tab is hidden, and would show again as the next active one.
+    const hiddenSurfaces = surfaces.filter(
+      (surface) =>
+        surface.kind === "subagent-tabs" &&
+        surface.id !== activeSurfaceId &&
+        appAtomRegistry.get(subagentPreviewSummaryAtom(threadRef)).count === 0,
+    );
     store.closeSurfaces(
       threadRef,
-      closingSurfaces.map((surface) => surface.id),
+      [...closingSurfaces, ...hiddenSurfaces].map((surface) => surface.id),
     );
     // The active tab's session closes last so reopening restores it first.
     const releaseOrder = closingSurfaces.toSorted(

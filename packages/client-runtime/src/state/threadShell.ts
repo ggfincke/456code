@@ -1378,6 +1378,18 @@ export function createEnvironmentThreadShellAtoms(input: {
     }).pipe(Atom.withLabel(`environment-subagent-children-by-parent:${environmentId}`));
   });
 
+  const directSubagentsAtomFamily = Atom.family((key: string) => {
+    const ref = parseThreadKey(key);
+    return Atom.make(
+      (get) =>
+        get(subagentChildrenByParentAtomFamily(ref.environmentId)).get(ref.threadId) ??
+        EMPTY_THREADS,
+    ).pipe(
+      Atom.withEquality(arrayElementsEqual<OrchestrationV2ThreadShell>),
+      Atom.withLabel(`environment-direct-subagents:${key}`),
+    );
+  });
+
   // Descendant subagent shells under a thread (direct children and nested sub-subagents).
   const descendantSubagentsAtomFamily = Atom.family((key: string) => {
     const ref = parseThreadKey(key);
@@ -1424,6 +1436,7 @@ export function createEnvironmentThreadShellAtoms(input: {
     quietThreadShellAtom: (ref: ScopedThreadRef) => quietThreadShellAtomFamily(threadKey(ref)),
     threadWorkspaceAtom: (ref: ScopedThreadRef) => threadWorkspaceAtomFamily(threadKey(ref)),
     childThreadInputsAtom: (ref: ScopedThreadRef) => childThreadInputsAtomFamily(threadKey(ref)),
+    directSubagentsAtom: (ref: ScopedThreadRef) => directSubagentsAtomFamily(threadKey(ref)),
     descendantSubagentsAtom: (ref: ScopedThreadRef) =>
       descendantSubagentsAtomFamily(threadKey(ref)),
     sideChatsAtom: (ref: ScopedThreadRef) => sideChatsAtomFamily(threadKey(ref)),

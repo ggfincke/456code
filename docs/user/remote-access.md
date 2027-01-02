@@ -205,6 +205,8 @@ start.
 Agent tabs have separate storage and share a Chromium process. Take control before
 typing into an agent's tab, then release control when you want the agent to
 continue. Read-only connections can watch without changing the page.
+Agent tabs stay open when the agent restarts. They close after 30 minutes without
+use unless you're viewing them or they're marked **Needs you**.
 
 While you have control, the tab works with your device: text you copy or cut
 goes to your clipboard, a file picker on the page opens your device's picker, a

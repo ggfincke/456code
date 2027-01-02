@@ -1125,6 +1125,23 @@ const T3_TOOL_SENTENCES: ReadonlyMap<string, T3ToolSentence> = new Map<string, T
     },
   ],
   [
+    "Hand\nHanding\nHanded\na browser tab to you",
+    {
+      detail: ({ status }: { status: string }) =>
+        msg`${select(
+          { status },
+          {
+            inProgress: "Handing a browser tab to you",
+            completed: "Handed a browser tab to you",
+            failed: "Failed to hand a browser tab to you",
+            declined: "Declined to hand a browser tab to you",
+            stopped: "Stopped handing a browser tab to you",
+            other: "Handing a browser tab to you",
+          },
+        )}`,
+    },
+  ],
+  [
     "List\nListing\nListed\nsimulators and emulators",
     {
       detail: ({ status }: { status: string }) =>

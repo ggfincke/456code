@@ -1,4 +1,4 @@
-import { NonNegativeInt } from "@456code/contracts/baseSchemas";
+import { NonNegativeInt, ThreadId } from "@456code/contracts/baseSchemas";
 import { clampedPositiveInt, OrchestratorMcpFailure } from "@456code/contracts/orchestratorMcp";
 import { PreviewListResult, PreviewTabId } from "@456code/contracts/preview";
 import { PreviewAutomationError } from "@456code/contracts/previewAutomation";
@@ -24,8 +24,9 @@ const shared = {
 const PreviewListTool = Tool.make("t3_preview_list", {
   ...shared,
   description:
-    "List this thread's preview tabs. Only `runtime:'server'` entries can be automated here. Others are in the user's local desktop app. Never pass a non-server `tabId` to a `preview_*` tool. Tell the user that tab is on their local desktop and this environment cannot reach it.",
+    "List this thread's preview tabs. Only `runtime:'server'` entries can be automated here. Others are in the user's local desktop app. Never pass a non-server `tabId` to a `preview_*` tool. Tell the user that tab is on their local desktop and this environment cannot reach it. Pass `threadId` to list the tabs of a subagent you started.",
   parameters: Schema.Struct({
+    threadId: Schema.optional(ThreadId),
     cursor: Schema.optional(NonNegativeInt),
     limit: Schema.optional(clampedPositiveInt(50)),
   }),
@@ -40,8 +41,11 @@ const PreviewListTool = Tool.make("t3_preview_list", {
 const PreviewCloseTool = Tool.make("t3_preview_close", {
   ...shared,
   description:
-    "Close one preview tab this thread owns. Use it on a tab you opened for your own check when you finish.",
-  parameters: Schema.Struct({ tabId: PreviewTabId }),
+    "Close one preview tab this thread owns, or, with `threadId`, one left by a subagent you started that has finished. Use it on a tab you opened for your own check when you finish.",
+  parameters: Schema.Struct({
+    tabId: PreviewTabId,
+    threadId: Schema.optional(ThreadId),
+  }),
   success: Schema.Struct({}),
 })
   .annotate(Tool.Destructive, true)

@@ -17,6 +17,7 @@ To split a whole job between several agents with a lineup of models you choose, 
 
 - **Inspect**: Click a subagent card in the conversation or open **Agents** in the thread to view its timeline.
 - **Side panel vs. main view**: On web and desktop, subagents open as a tab in the right panel by default (`Cmd`/`Ctrl`-click or middle-click opens in the main view). Change the default in **Settings → Chat & alerts → Open subagents and side chats in**.
+- **Browser tabs**: View, control, or close the tabs your subagents have open from the parent thread: in the right panel's **Subagent tabs** on web and desktop, or the browser's **Tabs** menu on iPhone.
 - **Stopping & archiving**: Pressing **Stop** on a parent thread also stops its delegated subagents. Wait for or cancel active delegated tasks before archiving the parent thread.
 - **Permissions**: A delegated subagent can never exceed its parent thread's [permission mode](./permission-modes.md).
 - **PR watching**: Subagents cannot watch pull requests—the parent thread watches PRs instead.

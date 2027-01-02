@@ -8,7 +8,7 @@ import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 
 import { useContentTopInset } from "../../components/ui/useBarInset";
 
-import { useThreadServerBrowserTabs } from "../../state/preview";
+import { useThreadBrowserTabGroups } from "../../state/subagentPreviews";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { BrowserPreviewBody } from "./BrowserPreviewBody";
 
@@ -66,11 +66,16 @@ function BrowserPreviewScreen({
 }) {
   const { themeVariables } = useAppearancePreferences();
   const focused = useIsFocused();
-  const { tabs, loaded } = useThreadServerBrowserTabs({ environmentId, threadId, enabled: true });
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- closes the focused route through the navigator once the thread has no browser tabs left
+  const { own, subagents, loaded } = useThreadBrowserTabGroups({
+    environmentId,
+    threadId,
+    enabled: true,
+  });
+  const empty = loaded && own.length === 0 && subagents.length === 0;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- closes the focused route through the navigator once neither the thread nor its subagents have browser tabs left
   useEffect(() => {
-    if (focused && loaded && tabs.length === 0) onClose();
-  }, [focused, loaded, tabs.length, onClose]);
+    if (focused && empty) onClose();
+  }, [focused, empty, onClose]);
 
   return (
     // The route spans the Duo's rail, so the screen insets its own sides.

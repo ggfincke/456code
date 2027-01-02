@@ -14,6 +14,13 @@ import {
   createEnvironmentRpcSubscriptionAtomFamily,
 } from "./runtime.ts";
 
+export {
+  createSubagentPreviewAtoms,
+  type SubagentPreviewGroup,
+  type SubagentPreviews,
+  type SubagentPreviewSummary,
+} from "./subagentPreviews.ts";
+
 const idleHtmlPreviewTheme = Atom.make(null);
 const isHtmlPreviewColor = Schema.is(HtmlPreviewColor);
 
@@ -51,8 +58,8 @@ export function createPreviewEnvironmentAtoms<R, E>(
     list: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:preview:list",
       tag: WS_METHODS.previewList,
-      // Web's `previewSessionSyncAtom` and mobile/Nitro's `threadPreviewTabsAtom` keep this mounted
-      // while live preview events keep state current.
+      // Web's `previewSessionSyncAtom`, mobile/Nitro's `threadPreviewTabsAtom` and
+      // `subagentPreviewsAtom` keep this mounted while live preview events keep state current.
       idleTtlMs: 0,
       staleTimeMs: 5 * 60_000,
     }),
@@ -90,6 +97,12 @@ export function createPreviewEnvironmentAtoms<R, E>(
     close: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:preview:close",
       tag: WS_METHODS.previewClose,
+      scheduler: lifecycleScheduler,
+      concurrency: lifecycleConcurrency,
+    }),
+    dismissNeedsHuman: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:preview:dismiss-needs-human",
+      tag: WS_METHODS.previewDismissNeedsHuman,
       scheduler: lifecycleScheduler,
       concurrency: lifecycleConcurrency,
     }),
