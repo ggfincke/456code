@@ -269,7 +269,7 @@ const T3_MCP_TOOL_DEFINITIONS = {
     "thread-interrupt",
   ),
   t3_thread_force_stop: tool(
-    ["Interrupt", "Interrupting", "Requested an interrupt of", "a T3 thread"],
+    ["Interrupt", "Interrupting", "Requested an interrupt of", "a 456code thread"],
     "thread-interrupt",
   ),
   t3_worktree_handoff: tool(
@@ -491,8 +491,8 @@ const T3_MCP_TOOL_DEFINITIONS = {
   html_preview: tool(["Preview", "Previewing", "Previewed", "an HTML page"], "html-preview"),
   html_render: tool(["Render", "Rendering", "Rendered", "an HTML page"], "html-render"),
   send_to_user: tool(["Send", "Sending", "Sent", "a message"], "send-to-user"),
-  t3_feedback: tool(["Write", "Writing", "Wrote", "T3 feedback"], "feedback"),
-  tool_search: tool(["Search", "Searching", "Searched", "T3 tools"], "tool-search"),
+  t3_feedback: tool(["Write", "Writing", "Wrote", "456code feedback"], "feedback"),
+  tool_search: tool(["Search", "Searching", "Searched", "456code tools"], "tool-search"),
 } satisfies Record<string, T3McpToolDefinition>;
 
 /** Every T3 MCP tool with row and summary copy; the server type-checks its toolkits against it. */

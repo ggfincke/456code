@@ -59,7 +59,7 @@ if (
     // Write /proc/self/comm instead of setting process.title so /proc/self/cmdline and
     // `ps -ww -o args=` keep the full command line for monitors.
     try {
-      NodeFS.writeFileSync("/proc/self/comm", "t3");
+      NodeFS.writeFileSync("/proc/self/comm", "456code");
     } catch {}
   }
 

@@ -8,11 +8,11 @@
   <name>456code</name>
   <summary>Desktop GUI for coding agents</summary>
   <developer id="com.ggfincke">
-    <name>ggfincke</name>
+    <name>Garrett Fincke</name>
   </developer>
   <description>
     <p>
-      456code is an open-source desktop app for coding agents based on T3 Code.
+      456code is an open-source desktop app for coding agents.
       Work with your existing agent subscriptions, review code changes, and
       run commands in your projects.
     </p>

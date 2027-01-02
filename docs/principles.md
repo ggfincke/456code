@@ -63,12 +63,12 @@ Remove unwanted product flows and their dedicated machinery. Keep useful shared 
 - Onboarding must serve my hosts and providers. Account promotion and marketing that do not support that workflow have no product role.
 - Architecture review, repository maps, and diff analysis may remain useful supporting capabilities. They do not define the product's scope.
 - Do not remove useful networking, authentication, shared runtime code, or provider support merely because it originated in T3.
-- Use **456code** throughout onboarding and the everyday user experience. Preserve T3 attribution and required license notices.
+- Use **456code** throughout onboarding and the everyday user experience. Keep required license notices.
 - Internal package names, commands, and technical identifiers may retain upstream names when renaming them provides little benefit and increases integration work.
 
 ## 7. Continue integrating T3 improvements
 
-Regular upstream merges remain the maintenance strategy. Most functionality should continue to come from T3 Code, with deliberate fork changes where its product choices do not fit my setup.
+Bring over upstream improvements when they're useful. Compatibility isn't guaranteed.
 
 - Keep upstream history and record the exact upstream commit used for each integration in its Git or PR record.
 - Prefer existing service, adapter, contract, and client boundaries. Make direct changes where needed; do not build an extension framework solely to avoid touching upstream files.
