@@ -968,6 +968,7 @@ interface ResolvedBuildOptions {
 
 interface StagePackageJson {
   readonly name: string;
+  readonly productName: string;
   readonly version: string;
   readonly buildVersion: string;
   readonly t3codeCommitHash: string;
@@ -2771,7 +2772,7 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
       icon: "icons",
       category: "Development",
       synopsis: "Desktop GUI for coding agents",
-      maintainer: "T3 Tools <hello@t3.codes>",
+      maintainer: `${finckeDesktop.owner} <ggfincke@users.noreply.github.com>`,
       protocols: [
         {
           name: "456code",
@@ -2791,7 +2792,7 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
       // select metadata for the same identity as the packaged desktop entry
       fpm: [
         `${path.join(repoRoot, "apps/desktop/resources/linux", `${appStreamId}.metainfo.xml`)}=/usr/share/metainfo/${appStreamId}.metainfo.xml`,
-        `${path.join(repoRoot, "LICENSE")}=/usr/share/doc/t3code/copyright`,
+        `${path.join(repoRoot, "LICENSE")}=/usr/share/doc/${finckeDesktop.name}/copyright`,
       ],
       // Debian 13 and Ubuntu 24.04 use 64-bit-time names; retain old-name fallbacks.
       depends: [
@@ -2858,6 +2859,17 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
             : protocol,
         ) ?? [forkProtocol];
       }
+    }
+    if (platform === "mac" && signed) {
+      // a stable signature lets macOS keep keychain & privacy approvals across updates.
+      // these builds never leave my Macs, so they skip notarization & the hardened runtime,
+      // which would also need camera, microphone & automation entitlements.
+      Object.assign(buildConfig.mac as Record<string, unknown>, {
+        identity: `${finckeDesktop.owner} (${finckeDesktop.macSigningTeam})`,
+        hardenedRuntime: false,
+        notarize: false,
+        timestamp: "none",
+      });
     }
     if (platform === "linux") {
       const linux = buildConfig.linux as Record<string, unknown>;
@@ -3847,10 +3859,11 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
   const stageProdResourcesDir = path.join(stageAppDir, "apps/desktop/prod-resources");
   yield* fs.copy(stageResourcesDir, stageProdResourcesDir);
 
+  const repoEnv = loadRepoEnv({ repoRoot });
   const configuredMacPasskeySigning =
-    options.platform === "mac" && options.signed
+    options.platform === "mac" && options.signed && repoEnv.T3CODE_MACOS_PROVISIONING_PROFILE
       ? yield* Effect.try({
-          try: () => resolveMacPasskeySigningConfiguration(loadRepoEnv({ repoRoot })),
+          try: () => resolveMacPasskeySigningConfiguration(repoEnv),
           catch: MacPasskeySigningConfigurationResolutionError.fromCause,
         })
       : undefined;
@@ -3905,7 +3918,8 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
       ? path.join(stageAppDir, WINDOWS_SERVER_RESOURCE_SOURCE_DIR, WINDOWS_SERVER_ASAR_RESOURCE)
       : undefined;
   const stagePackageJson: StagePackageJson = {
-    name: "t3code",
+    name: finckeDesktop.name,
+    productName: finckeDesktop.safeStorageName,
     version: appVersion,
     buildVersion: appVersion,
     t3codeCommitHash: commitHash,
@@ -3916,7 +3930,7 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
     description: "456code personal agent orchestration desktop app.",
     license: "MIT",
     homepage: "https://github.com/ggfincke/456code",
-    author: "T3 Tools",
+    author: finckeDesktop.owner,
     main: "apps/desktop/dist-electron/boot.cjs",
     build: yield* createBuildConfig(
       options.platform,

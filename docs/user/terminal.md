@@ -4,7 +4,7 @@
 
 ## Choose a shell
 
-Set `T3CODE_TERMINAL_SHELL` in the T3 server's environment to an executable name or full path (no quotes or arguments) to override the platform default shell for new terminals. This does not affect agent commands or project setup/settle scripts.
+Set `T3CODE_TERMINAL_SHELL` in the 456code server's environment to an executable name or full path (no quotes or arguments) to override the platform default shell for new terminals. This does not affect agent commands or project setup/settle scripts.
 
 Example for Git Bash on Windows (PowerShell, then fully quit and reopen 456code):
 

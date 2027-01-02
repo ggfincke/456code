@@ -283,6 +283,7 @@ function stageDesktop(
       NodeOS.arch() === "arm64" ? "arm64" : "x64",
       "--build-version",
       version,
+      ...(platform === "mac" ? ["--signed"] : []),
     ],
     worktree,
     env,
@@ -299,6 +300,12 @@ function stageDesktop(
     run("ditto", ["-x", "-k", findReleaseFile(releaseDir, ".zip"), unpackDir]);
     const app = NodeFS.readdirSync(unpackDir).find((name) => name.endsWith(".app"));
     if (!app) throw new Error("the mac zip holds no .app bundle");
+    // electron-builder ships an unsigned app w/o failing when it finds no certificate
+    run("codesign", [
+      "--verify",
+      `-R=anchor apple generic and certificate leaf[subject.OU] = "${finckeDesktop.macSigningTeam}"`,
+      NodePath.join(unpackDir, app),
+    ]);
     NodeFS.renameSync(NodePath.join(unpackDir, app), stagedPath);
     NodeFS.rmSync(unpackDir, { recursive: true, force: true });
   } else {

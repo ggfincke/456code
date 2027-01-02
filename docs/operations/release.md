@@ -28,8 +28,8 @@ macOS. The Linux packaging command and its prerequisites are listed in `package.
 Build from a clean, pinned source revision. Do not use `--skip-build` when validating a new
 revision. The builder validates package self-containment and writes the source commit prefix to
 `app.asar`'s `package.json` as `t3codeCommitHash`. Confirm the bundle identifier, architecture and
-embedded revision against the intended source, then verify the generated artifact. The fork
-keeps its existing unsigned packaging policy; packaging success is not signing or notarization.
+embedded revision against the intended source, then verify the generated artifact. Packaging
+success is not signing or notarization.
 
 ## Validate and install locally
 
@@ -52,6 +52,11 @@ connected clients (`hostAppUpdate` on the server config stream), so the sidebar 
 web and desktop, and the environment screen on iOS, can start the remote install. Installing
 moves the staged build over the running AppImage or `.app` once the app has quit, then relaunches
 it; clients reconnect on their own. There is no recovery copy: rebuild an older commit instead.
+
+Staged Mac builds are signed with the Developer ID Application certificate in the login keychain.
+macOS ties keychain and privacy approvals to that signature, so an unsigned build would ask for
+them again after every update. The stager rejects a build without it. The first signed build may
+ask for access to the certificate's key; choose **Always Allow** so later ones run unattended.
 
 Set up each host once. The timer runs the stager from its own checkout, which it moves to
 `origin/main` before every run, so a feature branch in the main checkout never changes it:

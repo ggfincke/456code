@@ -26,17 +26,17 @@ The first time you open Usage, choose which enabled provider instances may read 
 
 The server keeps scanned usage history for 92 days by default. Claude Code deletes its own
 transcripts after 30 days, so for older Claude usage this history is the only record left. To keep
-it longer, set `usageHistoryRetentionDays` in `<T3 home>/userdata/settings.json` to a number of days
+it longer, set `usageHistoryRetentionDays` in `<456code home>/userdata/settings.json` to a number of days
 such as `365`, or to `"unlimited"`. **All time** shows everything still kept. Lowering the value
 prunes older history on the next refresh, and raising it again does not bring pruned history back.
 While `settings.json` cannot be read, nothing is pruned.
 
-History imported into `<T3 home>/userdata/usage-archive.json` is added to these totals and is not
+History imported into `<456code home>/userdata/usage-archive.json` is added to these totals and is not
 affected by this setting. Transcripts on disk that were also imported count once, as do environments
 holding the same file.
 
 OpenCode reads its SQLite database and older JSON history. Antigravity reads local conversation
-databases, including T3-managed profiles. Set `OPENCODE_DATA_DIR` or `ANTIGRAVITY_DATA_DIR` on the
+databases, including 456code-managed profiles. Set `OPENCODE_DATA_DIR` or `ANTIGRAVITY_DATA_DIR` on the
 server to read a different data directory; comma-separated paths read multiple directories.
 
 Usage includes each configured account's history, including disabled accounts. Custom homes follow
@@ -49,8 +49,8 @@ Use absolute paths or `~/` paths in the account's environment settings; relative
 depend on each project's working directory and cannot be reliably discovered by Usage. Accounts
 sharing a history directory count once.
 
-The server saves its first hostname in `<T3 home>/usage-host-id`, so a recreated container keeps
-its usage identity when T3 home is persisted. Set `T3CODE_HOST_ID` to choose the identity
+The server saves its first hostname in `<456code home>/usage-host-id`, so a recreated container keeps
+its usage identity when 456code home is persisted. Set `T3CODE_HOST_ID` to choose the identity
 explicitly.
 
 When your app and server support different providers, usage totals may cover only the providers
@@ -241,7 +241,7 @@ binding still appear in **Usage → Limits**.
 
 Add **Subscription usage** from your iOS widget gallery to see remaining Codex and Claude quotas.
 Tap it to open **Usage → Limits**. Use **Edit Widget** to choose Session, Weekly, or both for each
-provider. Reopen T3 to refresh expired readings.
+provider. Reopen 456code to refresh expired readings.
 
 On iOS, add **456code Dense** for plan limits, threads that need a decision, and running agents
 in one widget. Choose Extra Large Portrait on iOS 27 for more activity and larger text.

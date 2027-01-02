@@ -40,14 +40,14 @@ Configure an authenticated provider on the host that will run your threads. The 
 ### Provider check timeouts
 
 If a provider works in its CLI but 456code reports a timeout while checking it,
-allow more time in the T3 server's environment. For example, give Codex and
+allow more time in the 456code server's environment. For example, give Codex and
 Claude readiness checks 60 seconds:
 
 ```bash
 T3CODE_CODEX_PROBE_TIMEOUT_MS=60000 T3CODE_CLAUDE_PROBE_TIMEOUT_MS=60000 t3 serve
 ```
 
-For a remote environment, set these on the machine running the T3 server.
+For a remote environment, set these on the machine running the 456code server.
 Keep them in your launcher or service configuration to retain them across
 updates, then restart the server. For systemd, add
 `Environment=T3CODE_CODEX_PROBE_TIMEOUT_MS=60000` under `[Service]` in a service

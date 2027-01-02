@@ -467,7 +467,8 @@ describe("AgentScope service", () => {
         const memoryLimits = () =>
           calls
             .filter(
-              ([, verb, , slice]) => verb === "set-property" && slice === "app-t3code-agents.slice",
+              ([, verb, , slice]) =>
+                verb === "set-property" && slice === "app-456code-agents.slice",
             )
             .map((args) => args.slice(4));
         yield* launch;
@@ -512,7 +513,7 @@ describe("AgentScope service", () => {
             name: "terminal",
             survivesRestart: true,
           });
-          expect(sliceOf(terminal)).toBe("app-t3code-agents.slice");
+          expect(sliceOf(terminal)).toBe("app-456code-agents.slice");
           expect(terminal.args).toContain("--no-ask-password");
           expect(terminal.args).toContain("--property=OOMPolicy=stop");
           expect(stopsOf(calls)).toHaveLength(1);
@@ -525,8 +526,8 @@ describe("AgentScope service", () => {
     withFakeSystemd(
       ({ completed }) =>
         Effect.sync(() =>
-          // The state check and the stop. The scope probe and slice limits can finish later.
-          expect(completed.length, "systemd calls awaited before startup").toBe(2),
+          // A state check per slice name and the stop. The scope probe and slice limits can finish later.
+          expect(completed.length, "systemd calls awaited before startup").toBe(3),
         ),
       { leftovers: true, slow: true },
     ),
@@ -552,7 +553,7 @@ describe("AgentScope service", () => {
           yield* Fiber.interrupt(interrupted);
 
           expect(yield* Fiber.join(reading)).toBe(3);
-          expect(unitOf(yield* Fiber.join(launching))).toMatch(/^t3code-t-/);
+          expect(unitOf(yield* Fiber.join(launching))).toMatch(/^456code-t-/);
           expect(setupOf(calls)).toHaveLength(3);
         }),
       { slow: true },

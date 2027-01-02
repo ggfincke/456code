@@ -1,8 +1,8 @@
 # 456code
 
-456code is my personal agent orchestration platform, an unofficial fork of T3 Code. I'm building it around directing agents on furnace from my Mac desktop app, native iPhone app, or browser over a private network or tailnet. Local Mac hosting is an explicit option; iPad support follows useful upstream work.
+456code is my personal agent orchestration platform. I'm building it around directing agents on furnace from my Mac desktop app, native iPhone app, or browser over a private network or tailnet. Local Mac hosting is an explicit option.
 
-[Guiding principles](docs/principles.md) define product scope, privacy requirements, provider priorities, and how regular T3 updates are evaluated. They describe the intended product; the current application still contains upstream behavior that needs separate implementation work.
+[Guiding principles](docs/principles.md) define product scope, privacy requirements, provider priorities, and how upstream changes are evaluated. They describe the intended product; the current application still contains upstream behavior that needs separate implementation work.
 
 ## Builds
 
@@ -33,8 +33,10 @@ Full docs live in [docs/](./docs).
 
 For local development, use the [development runbook](docs/operations/development.md). Fork integration details are in the [fork operations record](docs/operations/thin-fork.md), and architecture starts at [docs/internals/01_architecture.md](./docs/internals/01_architecture.md).
 
-## T3 Code
+## Relationship to T3 Code
 
-456code is derived from [T3 Code](https://github.com/pingdotgg/t3code) by T3 Tools Inc. and merges its improvements regularly. It keeps T3 Code's MIT license; see [LICENSE](./LICENSE).
+456code started from T3 Code and still uses parts of its backend. Everything else follows my own preferences, and the two have grown far enough apart that they aren't interchangeable. Don't expect to switch between them or share data, clients or servers. I may bring over upstream changes when they're useful to me, but compatibility and upstream updates aren't guaranteed.
 
-456code is an independent project. It isn't affiliated with or endorsed by T3 Tools Inc., and building on their code isn't an endorsement of the company or the people behind it.
+## License
+
+MIT. See [LICENSE](./LICENSE).
