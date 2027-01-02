@@ -1,7 +1,7 @@
 // apps/web/src/components/RightPanelTabs.tsx
 // manages thread review and preview surfaces
 import { useAtomValue } from "@effect/atom-react";
-import { mSource, msg, T, useGT, useMessages } from "gt-react";
+import { mSource, msg, part, plural, T, useGT, useMessages } from "gt-react";
 import { contextMenuSourceOf, openContextMenuFromKeyboard } from "../contextMenuSource";
 import {
   preloadPullRequestDetailPanel,
@@ -10,14 +10,17 @@ import {
 } from "./chat/rightPanelSurfacePreload";
 import type { MessageResolver } from "../i18n/messages";
 import { scopeThreadRef } from "@456code/client-runtime/environment";
+import type { SubagentPreviewSummary } from "@456code/client-runtime/state/preview";
 import {
   threadRuntimeIsActive,
   type EnvironmentThreadShell,
 } from "@456code/client-runtime/state/shell";
 import * as Atom from "effect/reactivity/Atom";
 import { useProjects, useServerConfigs } from "~/state/entities";
+import { subagentPreviewSummaryAtom } from "~/state/subagentPreviews";
 import { environmentThreadShells } from "~/state/threads";
 import type { EnvironmentId, ProjectId, ThreadId } from "@456code/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@456code/contracts/environment";
 import type { ContextMenuItem } from "@456code/contracts/ipc";
 import type { IssueTrackerKind } from "@456code/contracts/issue";
 import type { ResolvedKeybindingsConfig } from "@456code/contracts/keybindings";
@@ -80,7 +83,11 @@ import {
 import { isElectron } from "~/env";
 import type { DesktopPreviewOverlay } from "~/previewStateStore";
 import { linkedThreadTitle } from "~/linkedThreadSurface";
-import { isPreviewFileSurface, type RightPanelSurface } from "~/rightPanelStore";
+import {
+  isPreviewFileSurface,
+  useRightPanelStore,
+  type RightPanelSurface,
+} from "~/rightPanelStore";
 import { cn } from "~/lib/utils";
 import { issueStatePresentation } from "~/components/issue/issuePresentation";
 import { issueEnvironment } from "~/state/issues";
@@ -156,6 +163,7 @@ export interface RightPanelTabsProps {
   selectionScope?: string | null;
   surfaces: readonly RightPanelSurface[];
   environmentId: EnvironmentId | null;
+  threadRef?: ScopedThreadRef | null | undefined;
   activeSurfaceId: string | null;
   pendingSurfaceIds: ReadonlySet<string>;
   previewSessions: Readonly<Record<string, PreviewSessionSnapshot>>;
@@ -745,6 +753,8 @@ function surfaceTitle(
       return resolve(msg("Linked items"));
     case "subagents":
       return resolve(msg("Subagents"));
+    case "subagent-tabs":
+      return resolve(msg("Subagent tabs"));
     case "issue":
       // A git host numbers its issues; a tracker with keys of its own, such as Linear, names them.
       return /^\d+$/.test(surface.key) ? `#${surface.key}` : surface.key;
@@ -865,6 +875,8 @@ function SurfaceIcon({
           ) : null}
         </>
       );
+    case "subagent-tabs":
+      return <Globe className="size-3 shrink-0" />;
     case "issue":
       return <IssueSurfaceIcon surface={surface} environmentId={environmentId} />;
     case "thread":
@@ -901,6 +913,10 @@ function sideChatTabState(shell: EnvironmentThreadShell | null) {
 }
 
 const NO_THREAD_SHELL = Atom.make<EnvironmentThreadShell | null>(null);
+const NO_SUBAGENT_PREVIEW_SUMMARY = Atom.make<SubagentPreviewSummary>({
+  count: 0,
+  needsHumanCount: 0,
+});
 const selectIsSubagentTab = (shell: EnvironmentThreadShell | null) =>
   shell !== null && shell.lineage.sideChat !== true;
 const selectSideChatTabTitle = (shell: EnvironmentThreadShell | null) =>
@@ -1144,6 +1160,8 @@ function RightPanelTab(
     environmentId: EnvironmentId | null;
     pullRequestStatusSeed: PullRequestTabStatusSeed | undefined;
     subagentsStatus?: "approval" | "user_input" | "running" | null | undefined;
+    /** Browser tabs behind this tab that wait for the user. */
+    needsHumanCount: number;
     renaming: boolean;
     canRename: boolean;
     ownsDesktopTitleBar: boolean;
@@ -1204,6 +1222,21 @@ function RightPanelTab(
           ? "needs answer"
           : "running";
   const tabActivityState = sideChatState ?? subagentsTabState;
+  const { needsHumanCount } = props;
+  const tabAriaLabel =
+    needsHumanCount > 0
+      ? surface.kind === "preview"
+        ? gt`${{ title }}, needs you`
+        : gt`${{ title }}, ${plural(
+            { count: needsHumanCount },
+            {
+              one: part`${{ count: needsHumanCount }} needs you`,
+              other: part`${{ count: needsHumanCount }} need you`,
+            },
+          )}`
+      : tabActivityState === null
+        ? undefined
+        : gt`${{ title }}, ${{ state: messages(SIDE_CHAT_STATE_LABELS[tabActivityState]) }}`;
   const content = (
     <>
       <span aria-hidden className="pointer-events-none relative inline-flex shrink-0">
@@ -1216,6 +1249,12 @@ function RightPanelTab(
           pullRequestStatusSeed={props.pullRequestStatusSeed}
           subagentsStatus={props.subagentsStatus}
         />
+        {needsHumanCount > 0 ? (
+          <span
+            className="absolute -top-0.5 -right-0.5 size-1.5 rounded-full bg-(--fincke-yellow,var(--warning))"
+            aria-hidden
+          />
+        ) : null}
         {props.pending ? (
           <span
             className="absolute -right-0.5 -bottom-0.5 size-1.5 rounded-full bg-current"
@@ -1290,11 +1329,7 @@ function RightPanelTab(
                 }
               }}
               className="cursor-pointer flex min-w-0 items-center outline-none before:absolute before:inset-0 before:-z-10 before:rounded-md focus-visible:before:ring-2 focus-visible:before:ring-ring focus-visible:before:ring-inset"
-              aria-label={
-                tabActivityState === null
-                  ? undefined
-                  : gt`${{ title }}, ${{ state: messages(SIDE_CHAT_STATE_LABELS[tabActivityState]) }}`
-              }
+              aria-label={tabAriaLabel}
               onPointerEnter={
                 props.active ? undefined : () => preloadRightPanelSurface(surface.kind)
               }
@@ -1379,6 +1414,46 @@ function RightPanelTab(
 export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
   const gt = useGT();
   const messages = useMessages();
+  const subagentTabsSummary = useAtomValue(
+    props.threadRef ? subagentPreviewSummaryAtom(props.threadRef) : NO_SUBAGENT_PREVIEW_SUMMARY,
+  );
+  const visibleSurfaces = props.surfaces.filter(
+    (surface) =>
+      surface.kind !== "subagent-tabs" ||
+      subagentTabsSummary.count > 0 ||
+      surface.id === props.activeSurfaceId,
+  );
+  const hasSubagentTabsSurface = props.surfaces.some((surface) => surface.kind === "subagent-tabs");
+  const showSubagentTabsPill =
+    props.open !== false &&
+    props.threadRef != null &&
+    subagentTabsSummary.count > 0 &&
+    !hasSubagentTabsSurface;
+  const subagentTabsCount = subagentTabsSummary.count;
+  const subagentTabsNeedsHumanCount = subagentTabsSummary.needsHumanCount;
+  const subagentTabsPillLabel = !showSubagentTabsPill
+    ? undefined
+    : subagentTabsNeedsHumanCount > 0
+      ? gt`Subagent tabs, ${plural(
+          { tabCount: subagentTabsCount },
+          {
+            one: part`${{ tabCount: subagentTabsCount }} tab`,
+            other: part`${{ tabCount: subagentTabsCount }} tabs`,
+          },
+        )}, ${plural(
+          { waitingCount: subagentTabsNeedsHumanCount },
+          {
+            one: part`${{ waitingCount: subagentTabsNeedsHumanCount }} needs you`,
+            other: part`${{ waitingCount: subagentTabsNeedsHumanCount }} need you`,
+          },
+        )}`
+      : gt`Subagent tabs, ${plural(
+          { tabCount: subagentTabsCount },
+          {
+            one: part`${{ tabCount: subagentTabsCount }} tab`,
+            other: part`${{ tabCount: subagentTabsCount }} tabs`,
+          },
+        )}`;
   const focusedSurface = props.surfaces.find((surface) => surface.id === props.activeSurfaceId);
   const movableBrowserId = (surface: RightPanelSurface | undefined) =>
     surface && props.browserAvailable && props.onMoveBrowserToCenter
@@ -1406,10 +1481,10 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
     canScrollRight: false,
   });
   const anchorIndex = selection
-    ? props.surfaces.findIndex((surface) => surface.id === selection.anchorId)
+    ? visibleSurfaces.findIndex((surface) => surface.id === selection.anchorId)
     : -1;
   const endIndex = selection
-    ? props.surfaces.findIndex((surface) => surface.id === selection.endId)
+    ? visibleSurfaces.findIndex((surface) => surface.id === selection.endId)
     : -1;
   const hasSelection =
     selection !== null &&
@@ -1420,7 +1495,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
     endIndex >= 0;
   if (selection !== null && !hasSelection) setSelection(null);
   const selectedSurfaces = hasSelection
-    ? props.surfaces.slice(Math.min(anchorIndex, endIndex), Math.max(anchorIndex, endIndex) + 1)
+    ? visibleSurfaces.slice(Math.min(anchorIndex, endIndex), Math.max(anchorIndex, endIndex) + 1)
     : [];
   const selectedIds = selectedSurfaces.map((surface) => surface.id);
   const clearSelection = useStableCallback(() => setSelection(null));
@@ -1634,7 +1709,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
     const api = readLocalApi();
     if (!api) return;
 
-    const surfaceIndex = props.surfaces.findIndex((entry) => entry.id === surface.id);
+    const surfaceIndex = visibleSurfaces.findIndex((entry) => entry.id === surface.id);
     if (surfaceIndex < 0) return;
 
     const items: ContextMenuItem<TabContextMenuAction>[] = [];
@@ -1679,17 +1754,17 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
       {
         id: "close-others",
         label: gt`Close others`,
-        disabled: props.surfaces.length <= 1,
+        disabled: visibleSurfaces.length <= 1,
       },
       {
         id: "close-to-right",
         label: gt`Close to the right`,
-        disabled: surfaceIndex >= props.surfaces.length - 1,
+        disabled: surfaceIndex >= visibleSurfaces.length - 1,
       },
       {
         id: "close-all",
         label: gt`Close all`,
-        disabled: props.surfaces.length === 0,
+        disabled: visibleSurfaces.length === 0,
       },
     );
 
@@ -1782,7 +1857,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
       void handleTabContextMenu(event, surface);
     },
   );
-  const surfaceIds = props.surfaces.map((surface) => surface.id);
+  const surfaceIds = visibleSurfaces.map((surface) => surface.id);
   const tabStopId =
     [focusedSurfaceId, props.activeSurfaceId].find(
       (id) => id !== null && surfaceIds.some((surfaceId) => surfaceId === id),
@@ -1977,12 +2052,12 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
               >
                 <SortableTabList
                   key={props.selectionScope}
-                  surfaces={props.surfaces}
+                  surfaces={visibleSurfaces}
                   selectedIds={selectedIds}
                   onClearSelection={clearSelection}
                   onMove={props.onMoveSurfaces}
                 >
-                  {props.surfaces.map((surface) => {
+                  {visibleSurfaces.map((surface) => {
                     const previewTabId = previewTabIdOf(surface, props.previewSessions);
                     const favicon = previewFaviconOf(
                       surface,
@@ -2018,6 +2093,13 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
                         environmentId={props.environmentId}
                         pullRequestStatusSeed={props.pullRequestStatusSeeds?.[surface.id]}
                         subagentsStatus={props.subagentsStatus}
+                        needsHumanCount={
+                          surface.kind === "subagent-tabs"
+                            ? subagentTabsNeedsHumanCount
+                            : previewTabId && props.previewSessions[previewTabId]?.needsHuman
+                              ? 1
+                              : 0
+                        }
                         renaming={renamingDevice === surface.id}
                         canRename={props.onRenameDevice !== undefined}
                         ownsDesktopTitleBar={ownsDesktopTitleBar}
@@ -2177,6 +2259,37 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
             </div>
           ) : null}
         </div>
+        {showSubagentTabsPill ? (
+          <button
+            type="button"
+            data-subagent-tabs-pill
+            aria-label={subagentTabsPillLabel}
+            onClick={() => {
+              if (props.threadRef) {
+                useRightPanelStore.getState().open(props.threadRef, "subagent-tabs");
+              }
+            }}
+            className={cn(
+              "inline-flex h-6 shrink-0 cursor-pointer items-center gap-1.5 rounded-md bg-accent/60 px-2 text-xs text-muted-foreground outline-none hover:bg-accent hover:text-foreground active:bg-accent active:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+              ownsDesktopTitleBar && "[-webkit-app-region:no-drag]",
+            )}
+          >
+            <span className="whitespace-nowrap">
+              <T>Subagent tabs</T>
+            </span>
+            <span
+              aria-hidden
+              className={cn(
+                "inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full px-1 font-mono text-3xs leading-none font-medium tabular-nums",
+                subagentTabsNeedsHumanCount > 0
+                  ? "bg-(--fincke-yellow,var(--warning)) text-black"
+                  : "bg-foreground/10 text-foreground",
+              )}
+            >
+              {subagentTabsCount}
+            </span>
+          </button>
+        ) : null}
         {focusedBrowserId && props.open !== false ? (
           <SharedTooltipTrigger
             render={

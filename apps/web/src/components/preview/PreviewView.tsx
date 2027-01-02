@@ -81,6 +81,7 @@ import { isHiddenFromPanel } from "./agentOpenedPreviews";
 import { closePreviewSession } from "./closePreviewSession";
 import { openPreviewSession } from "./openPreviewSession";
 import { showPreviewPopup } from "./showPreviewPopup";
+import { PreviewNeedsYouStrip } from "~/fincke/PreviewNeedsYouStrip";
 import { PreviewChromeRow } from "./PreviewChromeRow";
 import { PreviewEmptyState } from "./PreviewEmptyState";
 import { PreviewMoreMenu, type PreviewMoreMenuActions } from "./PreviewMoreMenu";
@@ -1115,6 +1116,15 @@ export function PreviewView({
           ) : null
         }
       />
+      {snapshot?.needsHuman ? (
+        <PreviewNeedsYouStrip
+          key={snapshot.tabId}
+          threadRef={threadRef}
+          tabId={snapshot.tabId}
+          needsHuman={snapshot.needsHuman}
+          surfaceRef={serverSurfaceRef}
+        />
+      ) : null}
 
       <div ref={serverBodyRef} className="relative min-h-0 flex-1 overflow-hidden">
         {runtimeTabId && snapshot && isServerTab ? (

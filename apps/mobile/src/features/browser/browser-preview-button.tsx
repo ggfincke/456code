@@ -6,6 +6,7 @@ import { SymbolView } from "../../components/ui/AppSymbol";
 
 export function BrowserPreviewButton(props: {
   readonly count: number;
+  readonly needsHuman?: boolean;
   readonly onPress: () => void;
   readonly compact?: boolean;
 }) {
@@ -14,14 +15,24 @@ export function BrowserPreviewButton(props: {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={gt`${plural(
-        { count: props.count },
-        {
-          "=1": "View browser",
-          other: part`View ${{ count: props.count }} browser tabs`,
-        },
-      )}`}
-      accessibilityHint={gt`Watch and control browser tabs open in this thread`}
+      accessibilityLabel={
+        props.needsHuman
+          ? gt`${plural(
+              { count: props.count },
+              {
+                "=1": "View browser, needs you",
+                other: part`View ${{ count: props.count }} browser tabs, needs you`,
+              },
+            )}`
+          : gt`${plural(
+              { count: props.count },
+              {
+                "=1": "View browser",
+                other: part`View ${{ count: props.count }} browser tabs`,
+              },
+            )}`
+      }
+      accessibilityHint={gt`Watch and control browser tabs for this thread and its subagents`}
       onPress={props.onPress}
       className={
         compact
@@ -29,7 +40,16 @@ export function BrowserPreviewButton(props: {
           : "h-11 shrink-0 flex-row items-center justify-center gap-2 rounded-full px-4 active:bg-subtle"
       }
     >
-      <SymbolView name="globe" size={20} tintColorClassName="accent-icon" type="monochrome" />
+      <View>
+        <SymbolView name="globe" size={20} tintColorClassName="accent-icon" type="monochrome" />
+        {props.needsHuman ? (
+          <View
+            accessibilityElementsHidden
+            importantForAccessibility="no"
+            className="absolute -bottom-0.5 -right-0.5 size-2 rounded-full bg-warning-foreground"
+          />
+        ) : null}
+      </View>
       {!compact ? (
         <AppText className="font-t3-medium text-xs text-foreground">
           <T>

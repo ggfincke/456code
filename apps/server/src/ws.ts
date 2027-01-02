@@ -274,6 +274,7 @@ import * as ServerBrowser from "./preview/ServerBrowser.ts";
 import * as DeviceService from "./device/DeviceService.ts";
 import { remoteSshDeviceHosts } from "./device/localSshDeviceHost.ts";
 import * as PreviewManager from "./preview/Manager.ts";
+import * as PreviewListService from "./preview/PreviewListService.ts";
 import { issueAssetUrl } from "./assets/AssetAccess.ts";
 import {
   attachmentRelativePath,
@@ -3348,6 +3349,7 @@ const layerWsRpc = (
         const vcsProvisioning = yield* VcsProvisioningService.VcsProvisioningService;
         const vcsStatusBroadcaster = yield* VcsStatusBroadcaster.VcsStatusBroadcaster;
         const previewManager = yield* PreviewManager.PreviewManager;
+        const previewList = yield* PreviewListService.PreviewListService;
         const portDiscovery = yield* PortScanner.PortDiscovery;
         const providerRegistry = yield* ProviderRegistry.ProviderRegistry;
         const providerInstances = yield* ProviderInstanceRegistry.ProviderInstanceRegistry;
@@ -4728,7 +4730,9 @@ const layerWsRpc = (
           [WS_METHODS.previewResize]: (input) => previewManager.resize(input),
           [WS_METHODS.previewAdjust]: (input) => previewManager.adjust(input),
           [WS_METHODS.previewClose]: (input) => previewManager.close(input),
-          [WS_METHODS.previewList]: (input) => previewManager.list(input),
+          [WS_METHODS.previewDismissNeedsHuman]: (input) =>
+            previewManager.setNeedsHuman({ ...input, reason: null }),
+          [WS_METHODS.previewList]: (input) => previewList.list(input),
           [WS_METHODS.previewClearProfile]: (input) => serverBrowser.clearProfile(input.profileId),
           [WS_METHODS.previewReportProfiles]: (input) => reportProfiles(input),
           [WS_METHODS.previewReportStatus]: (input) => previewManager.reportStatus(input),

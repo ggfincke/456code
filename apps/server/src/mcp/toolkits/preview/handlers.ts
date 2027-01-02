@@ -209,6 +209,7 @@ const handlers = {
       return yield* invokeTargeted<PreviewAutomationStatus>("navigate", {
         target,
         tabId: opened.tabId,
+        [PreviewAutomationBroker.continuesOpen]: true,
         ...((input.open ?? input.show) === true
           ? { [PreviewAutomationBroker.explicitReveal]: true }
           : {}),
@@ -290,6 +291,9 @@ const handlers = {
       const artifact = yield* claimPreviewRecording(scope.thread.threadId, response.result);
       return { ...artifact, ...(response.toolIcon ? { toolIcon: response.toolIcon } : {}) };
     }),
+  ),
+  preview_hand_off: McpToolAccess.actsAsCaller((input) =>
+    invokeTargeted<PreviewAutomationStatus>("handOff", input),
   ),
 } satisfies McpToolAccess.Handlers<typeof PreviewToolkit.tools>;
 

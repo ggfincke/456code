@@ -945,6 +945,10 @@ export interface ProjectionStoreV2Shape {
     ReadonlyArray<{ readonly threadId: ThreadId; readonly parentThreadId: ThreadId }>,
     ProjectionStoreV2Error
   >;
+  /** Undeleted direct subagents by lineage, archived or not, whichever provider runs them. */
+  readonly listDirectSubagentThreadIds: (
+    threadId: ThreadId,
+  ) => Effect.Effect<ReadonlyArray<ThreadId>, ProjectionStoreV2Error>;
   readonly hasPendingDelegatedCompletion: (
     childThreadId: ThreadId,
   ) => Effect.Effect<boolean, ProjectionStoreV2Error>;
@@ -10390,6 +10394,25 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         ),
         Effect.mapError(controlReadError(threadId)),
       );
+    const listDirectSubagentThreadIds: ProjectionStoreV2Shape["listDirectSubagentThreadIds"] = (
+      threadId,
+    ) =>
+      sql<{ readonly thread_id: string }>`SELECT t.thread_id
+        FROM orchestration_v2_projection_threads t
+        WHERE CASE WHEN json_valid(t.payload_json)
+            THEN json_extract(t.payload_json, '$.lineage.rootThreadId') END = (
+            SELECT json_extract(member.payload_json, '$.lineage.rootThreadId')
+            FROM orchestration_v2_projection_threads member
+            WHERE member.thread_id = ${threadId}
+          )
+          AND t.deleted_at IS NULL
+          AND json_extract(t.payload_json, '$.lineage.parentThreadId') = ${threadId}
+          AND json_extract(t.payload_json, '$.lineage.relationshipToParent') = 'subagent'
+          AND COALESCE(json_extract(t.payload_json, '$.lineage.sideChat'), 0) = 0
+        ORDER BY t.thread_id`.pipe(
+        Effect.map((rows) => rows.map((row) => ThreadId.make(row.thread_id))),
+        Effect.mapError(controlReadError(threadId)),
+      );
     const hasPendingDelegatedCompletion: ProjectionStoreV2Shape["hasPendingDelegatedCompletion"] =
       Effect.fn("ProjectionStore.hasPendingDelegatedCompletion")((childThreadId) =>
         sql`SELECT 1 FROM orchestration_v2_projection_subagents AS task
@@ -15043,6 +15066,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       listIdleAppOwnedChildThreadIds: readOnReader(listIdleAppOwnedChildThreadIds),
       findAppOwnedTaskThreadId: readOnReader(findAppOwnedTaskThreadId),
       listLiveNestedThreads: readOnReader(listLiveNestedThreads),
+      listDirectSubagentThreadIds: readOnReader(listDirectSubagentThreadIds),
       hasPendingDelegatedCompletion: readOnReader(hasPendingDelegatedCompletion),
       getNextTurnItemOrdinal: readOnReader(getNextTurnItemOrdinal),
       getTurnItem: readOnReader(getTurnItem),

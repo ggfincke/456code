@@ -1,3 +1,8 @@
+import { useAtomValue } from "@effect/atom-react";
+import { scopedThreadKey } from "@456code/client-runtime/environment";
+import type { SubagentPreviewSummary } from "@456code/client-runtime/state/preview";
+import type { ScopedThreadRef } from "@456code/contracts/environment";
+import * as Atom from "effect/reactivity/Atom";
 import {
   PanelBottomIcon,
   PanelRightIcon,
@@ -11,6 +16,8 @@ import { memo, type ReactNode, useLayoutEffect, useRef } from "react";
 import { cn } from "~/lib/utils";
 import { useOwnerWindow } from "~/lib/ownerWindow";
 import { requestWorkspaceContentFocus } from "~/lib/workspaceFocus";
+import { previewStateAtom, type ThreadPreviewState } from "~/previewStateStore";
+import { subagentPreviewSummaryAtom } from "~/state/subagentPreviews";
 
 import type { ThreadPanelPresentation } from "../../rightPanelLayout";
 import { PopoverCreateHandle, PopoverTrigger } from "../ui/popover";
@@ -22,7 +29,101 @@ import { preloadThreadTerminalDrawer } from "../PersistentThreadTerminals";
 /** Matches the right inset of `ThreadPanelHeaderControl`. */
 const THREAD_PANEL_HEADER_INSET_PX = 12;
 
+const NO_PREVIEW_SESSIONS: Atom.Atom<Pick<ThreadPreviewState, "sessions">> = Atom.make({
+  sessions: {},
+});
+const NO_SUBAGENT_PREVIEW_SUMMARY = Atom.make<SubagentPreviewSummary>({
+  count: 0,
+  needsHumanCount: 0,
+});
+
+function hasOwnPreviewNeedingHuman(state: Pick<ThreadPreviewState, "sessions">): boolean {
+  for (const session of Object.values(state.sessions)) {
+    if (session.needsHuman !== undefined) return true;
+  }
+  return false;
+}
+
+function hasSubagentPreviewNeedingHuman(summary: SubagentPreviewSummary): boolean {
+  return summary.needsHumanCount > 0;
+}
+
+// leaf subscription keeps preview updates from re-rendering PanelLayoutControls or ChatView.
+function RightPanelToggle({
+  threadRef,
+  available,
+  open,
+  shortcutLabel,
+  unavailableLabel,
+  onRememberPanelFocus,
+  onToggleFromHeader,
+  onToggle,
+}: {
+  threadRef?: ScopedThreadRef | null | undefined;
+  available: boolean;
+  open: boolean;
+  shortcutLabel: string | null;
+  unavailableLabel?: string | undefined;
+  onRememberPanelFocus: (closing: boolean) => void;
+  onToggleFromHeader: (event: Event, toggle: () => void) => void;
+  onToggle: () => void;
+}) {
+  const gt = useGT();
+  const watchedThreadRef = available && !open ? (threadRef ?? null) : null;
+  const ownTabWaiting = useAtomValue(
+    watchedThreadRef ? previewStateAtom(scopedThreadKey(watchedThreadRef)) : NO_PREVIEW_SESSIONS,
+    hasOwnPreviewNeedingHuman,
+  );
+  const subagentTabWaiting = useAtomValue(
+    watchedThreadRef ? subagentPreviewSummaryAtom(watchedThreadRef) : NO_SUBAGENT_PREVIEW_SUMMARY,
+    hasSubagentPreviewNeedingHuman,
+  );
+  const showWaitingDot = watchedThreadRef !== null && (ownTabWaiting || subagentTabWaiting);
+
+  const ariaLabel = showWaitingDot
+    ? gt`Toggle right panel, a tab needs you`
+    : gt`Toggle right panel`;
+  const tooltipLabel = available
+    ? showWaitingDot
+      ? shortcutLabel
+        ? gt`Toggle right panel, a tab needs you (${{ shortcut: shortcutLabel }})`
+        : gt`Toggle right panel, a tab needs you`
+      : shortcutLabel
+        ? gt`Toggle right panel (${{ shortcut: shortcutLabel }})`
+        : gt`Toggle right panel`
+    : (unavailableLabel ?? gt`Right panel is unavailable`);
+
+  return (
+    <SharedTooltipTrigger
+      render={<span className="flex shrink-0" />}
+      label={tooltipLabel}
+      side="bottom"
+    >
+      <Toggle
+        className="shrink-0 [-webkit-app-region:no-drag]"
+        pressed={open}
+        onPointerDown={() => onRememberPanelFocus(open)}
+        onPressedChange={(_pressed, { event }) => onToggleFromHeader(event, onToggle)}
+        aria-label={ariaLabel}
+        data-right-panel-toggle
+        variant="ghost"
+        size="sm"
+        disabled={!available}
+      >
+        <PanelRightIcon className="size-4" />
+        {showWaitingDot ? (
+          <span
+            className="pointer-events-none absolute top-1.5 right-1.5 size-1.5 rounded-full bg-(--fincke-yellow,var(--warning)) sm:top-1 sm:right-1"
+            aria-hidden
+          />
+        ) : null}
+      </Toggle>
+    </SharedTooltipTrigger>
+  );
+}
+
 export interface PanelLayoutControlsProps {
+  threadRef?: ScopedThreadRef | null | undefined;
   showThreadPanelControl?: boolean;
   showTerminalControl?: boolean;
   showRightPanelControl?: boolean;
@@ -43,6 +144,7 @@ export interface PanelLayoutControlsProps {
 }
 
 export const PanelLayoutControls = memo(function PanelLayoutControls({
+  threadRef,
   showThreadPanelControl = true,
   showTerminalControl = true,
   showRightPanelControl = true,
@@ -149,31 +251,16 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
         </SharedTooltipTrigger>
       ) : null}
       {showRightPanelControl ? (
-        <SharedTooltipTrigger
-          render={<span className="flex shrink-0" />}
-          label={
-            rightPanelAvailable
-              ? rightPanelShortcutLabel
-                ? gt`Toggle right panel (${{ shortcut: rightPanelShortcutLabel }})`
-                : gt`Toggle right panel`
-              : (rightPanelUnavailableLabel ?? gt`Right panel is unavailable`)
-          }
-          side="bottom"
-        >
-          <Toggle
-            className="shrink-0 [-webkit-app-region:no-drag]"
-            pressed={rightPanelOpen}
-            onPointerDown={() => rememberPanelFocus(rightPanelOpen)}
-            onPressedChange={(_pressed, { event }) => toggleFromHeader(event, onToggleRightPanel)}
-            aria-label={gt`Toggle right panel`}
-            data-right-panel-toggle
-            variant="ghost"
-            size="sm"
-            disabled={!rightPanelAvailable}
-          >
-            <PanelRightIcon className="size-4" />
-          </Toggle>
-        </SharedTooltipTrigger>
+        <RightPanelToggle
+          threadRef={threadRef}
+          available={rightPanelAvailable}
+          open={rightPanelOpen}
+          shortcutLabel={rightPanelShortcutLabel}
+          unavailableLabel={rightPanelUnavailableLabel}
+          onRememberPanelFocus={rememberPanelFocus}
+          onToggleFromHeader={toggleFromHeader}
+          onToggle={onToggleRightPanel}
+        />
       ) : null}
     </div>
   );

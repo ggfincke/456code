@@ -1,7 +1,7 @@
 import * as Dialog from "../../components/ui/Dialog";
 import { useAtomValue } from "@effect/atom-react";
 import type { MenuAction } from "@react-native-menu/menu";
-import type { EnvironmentId } from "@456code/contracts/baseSchemas";
+import type { EnvironmentId, ThreadId } from "@456code/contracts/baseSchemas";
 import {
   DEFAULT_PREVIEW_ZOOM_FACTOR,
   FILL_PREVIEW_VIEWPORT,
@@ -56,6 +56,7 @@ const VIEWPORTS = [
 
 export function BrowserTabMenu({
   environmentId,
+  threadId,
   tab,
   streaming,
   pictureInPicture,
@@ -63,6 +64,8 @@ export function BrowserTabMenu({
   onReleaseControl,
 }: {
   readonly environmentId: EnvironmentId;
+  /** The thread the browser was opened from, which a subagent's tab does not belong to. */
+  readonly threadId: ThreadId;
   readonly tab: PreviewSessionSnapshot;
   readonly streaming: boolean;
   /** Where the bar has no room for its button. */
@@ -180,7 +183,7 @@ export function BrowserTabMenu({
       return;
     }
     if (id === "open-on-device" && deviceUrl) {
-      const open = () => openLocalPreview({ environmentId, threadId: tab.threadId }, deviceUrl);
+      const open = () => openLocalPreview({ environmentId, threadId }, deviceUrl);
       if (closeInspectorSheet) closeInspectorSheet(open);
       else open();
       return;

@@ -44,7 +44,7 @@ ${themeRouting ? THEME_ROUTING : ""}- T3 tools may load late. Try the name once 
   `### Visuals and preview
 
 - Answer data with a trend or comparison with a chart and show any visual asked for here: pass an HTML file or inline HTML to \`html_preview\`, then \`html_render\`. A screenshot file or text reply doesn't show it. Never start a server for it. Local images: absolute paths, unresized. Page tools write only on user request. Never use them to show results. An image to post, send or use elsewhere: a \`.png\` file path, never \`html_render\`.
-- Never use \`preview_*\` unasked to verify or show your own edit. Use them when the current request asks for browser work, including recording edits, or names a page or tab. Don't repeat preview calls from an earlier turn. Public pages: web fetch or search unless browser work was asked; then preview tools only, no web fetch. Close a tab you opened before you reply, unless the user asked for it or uses it.`,
+- Never use \`preview_*\` unasked to verify or show your own edit. Use them when the current request asks for browser work, including recording edits, or names a page or tab. Don't repeat preview calls from an earlier turn. Public pages: web fetch or search unless browser work was asked; then preview tools only, no web fetch. Close a tab you opened, or a finished subagent left (\`t3_preview_close\` with its \`threadId\`), before you reply, unless the user asked for it or needs it.`,
 ];
 
 export const t3CodeOrchestrationInstructions = (options: T3CodeOrchestrationOptions = {}) => `
@@ -58,7 +58,7 @@ export const T3_CODE_BROWSER_TOOL_INSTRUCTIONS = `
 
 ## 456code browser
 
-When browser work was asked, \`preview_*\` is the browser you share with the user: \`preview_status\` first, then \`preview_open\` if no tab can be automated. Prefer snapshot locators over coordinates. Switch browsers only if the tools are absent or \`preview_open\` says unsupported, the user asks, or two preview calls fail on one step. Then quote the error and switch.
+When browser work was asked, \`preview_*\` is the browser you share with the user: \`preview_status\` first, then \`preview_open\` if no tab can be automated. Prefer snapshot locators over coordinates. If a page needs the user (CAPTCHA, SSO, review), leave it open and call \`preview_hand_off\` with the reason. Switch browsers only if the tools are absent or \`preview_open\` says unsupported, the user asks, or two preview calls fail on one step. Then quote the error and switch.
 `;
 
 const T3_CODE_DEVICE_TOOLS = ["device_list", "device_open", "device_screenshot", "device_close"];
@@ -95,7 +95,7 @@ const T3_CODE_ACP_PLAN_MODE_INSTRUCTIONS = `## 456code interaction mode: Plan
 
 Investigate with read-only actions and do not edit files or otherwise execute the implementation. Resolve discoverable facts before asking questions. When the requirements are decision complete, return a concrete implementation plan and do not start implementing it. Treat this mode as active until 456code supplies a different interaction-mode instruction.`;
 
-const COMPACT_BROWSER = `Browser/recording requested or tab/page named: preview_* only. Otherwise search/fetch, never preview edits unasked or repeat old calls. preview_status then preview_open if needed. Prefer locators. Switch only if absent, unsupported open, asked or two failures per step. Quote errors. Close your tabs unless asked/in use.`;
+const COMPACT_BROWSER = `Browser/recording requested or tab/page named: preview_* only. Otherwise search/fetch, never preview edits unasked or repeat old calls. preview_status then preview_open if needed. Prefer locators. Switch only if absent, unsupported open, asked or two failures per step. Quote errors. Close your and finished children's tabs (t3_preview_close, threadId) unless asked/needed. CAPTCHA, SSO, review: preview_hand_off with reason.`;
 
 const COMPACT_DEVICES = `Local/remote Simulator/Emulator: device_list for unknown hostId/deviceId, device_open with both (repeat if command lost). Use its agent-device for launches, links, input, alerts, settings, screenshots and recordings. open <app> first. View via device_screenshot.
 Overrides docs, memory and task recipes. SSH/simctl/adb only for builds, installs, sync, Metro, forwards, logs, tests or unsupported actions. No idb or wrappers. Other routes/sessions only if user asks. Quote errors, follow advice once, then report and stop. Give children both IDs and device_open.`;

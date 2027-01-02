@@ -320,6 +320,7 @@ export function resolveActiveReferenceCopyTarget(
       case "pull-requests":
       case "details":
       case "subagents":
+      case "subagent-tabs":
       case "device":
       case "terminal":
         break;

@@ -92,7 +92,10 @@ it.effect("preview_open navigates the opened tab to a dev server in one tool cal
     expect(results.at(-1)?.result).toEqual(status);
     expect(requests.map(({ operation, input }) => ({ operation, input }))).toEqual([
       { operation: "open", input: { open: false, show: false, reuseExistingTab: false } },
-      { operation: "navigate", input: { target } },
+      {
+        operation: "navigate",
+        input: { target, [PreviewAutomationBroker.continuesOpen]: true },
+      },
     ]);
     expect(requests[1]?.tabId).toBe(tabId);
     expect(requests[1]?.tabIdExplicit).toBe(true);

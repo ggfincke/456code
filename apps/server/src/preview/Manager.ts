@@ -1,5 +1,6 @@
 import {
   type PreviewCloseInput,
+  type PreviewDismissNeedsHumanInput,
   type PreviewEvent,
   type PreviewError,
   type PreviewListInput,
@@ -60,12 +61,33 @@ export class PreviewManager extends Context.Service<
     readonly adjust: (
       input: PreviewAdjustInput,
     ) => Effect.Effect<PreviewSessionSnapshot, PreviewError>;
-    readonly close: (input: PreviewCloseInput) => Effect.Effect<void, PreviewError>;
+    /**
+     * Marks the tab as waiting for the user. A `null` reason clears the mark, or only the one from
+     * `markedAt` when given.
+     */
+    readonly setNeedsHuman: (
+      input: Omit<PreviewDismissNeedsHumanInput, "markedAt"> & {
+        readonly reason: string | null;
+        readonly markedAt?: string;
+      },
+    ) => Effect.Effect<PreviewSessionSnapshot, PreviewError>;
+    /** `keepAttended` spares tabs that wait for the user, or that the user sees or controls. */
+    readonly close: (
+      input: PreviewCloseInput & { readonly keepAttended?: boolean },
+    ) => Effect.Effect<void, PreviewError>;
+    /** Lets the browser host say that the user sees or controls a tab. */
+    readonly registerAttended: (
+      isAttended: (snapshot: PreviewSessionSnapshot) => boolean,
+    ) => Effect.Effect<void, never, Scope.Scope>;
     /** Runs before closed events publish, while clients still own their page surfaces. */
     readonly registerBeforeClose: (
       handler: (snapshots: ReadonlyArray<PreviewSessionSnapshot>) => Effect.Effect<void>,
     ) => Effect.Effect<void, never, Scope.Scope>;
+    /** Lists this thread's own tabs. `PreviewListService` handles `includeSubagents`. */
     readonly list: (input: PreviewListInput) => Effect.Effect<PreviewListResult>;
+    /** One snapshot of several threads' tabs, under a single revision. */
+    readonly listThreads: (threadIds: ReadonlySet<string>) => Effect.Effect<PreviewListResult>;
+    readonly threadIdsWithTabs: Effect.Effect<ReadonlySet<string>>;
     readonly events: Stream.Stream<PreviewEvent>;
     readonly subscribeEvents: Effect.Effect<PubSub.Subscription<PreviewEvent>, never, Scope.Scope>;
   }
@@ -86,16 +108,11 @@ type PreviewEventDraft = PreviewEvent extends infer Event
 
 const compositeKey = (threadId: string, tabId: string): string => `${threadId}\u0000${tabId}`;
 
-const sessionsForThread = (
+const sessionsForThreads = (
   state: ManagerState,
-  threadId: string,
-): ReadonlyArray<PreviewSessionSnapshot> => {
-  const out: PreviewSessionSnapshot[] = [];
-  for (const session of state.sessions.values()) {
-    if (session.threadId === threadId) out.push(session);
-  }
-  return out;
-};
+  threadIds: ReadonlySet<string>,
+): ReadonlyArray<PreviewSessionSnapshot> =>
+  [...state.sessions.values()].filter((session) => threadIds.has(session.threadId));
 
 const normalizeUrl = (rawUrl: string): Effect.Effect<string, PreviewInvalidUrlError> =>
   Effect.try({
@@ -134,6 +151,13 @@ export const make = Effect.gen(function* PreviewManagerMake() {
     Effect.acquireRelease(
       Effect.sync(() => beforeClose.add(handler)),
       () => Effect.sync(() => beforeClose.delete(handler)),
+    ).pipe(Effect.asVoid);
+
+  const attended = new Set<(snapshot: PreviewSessionSnapshot) => boolean>();
+  const registerAttended: PreviewManager["Service"]["registerAttended"] = (isAttended) =>
+    Effect.acquireRelease(
+      Effect.sync(() => attended.add(isAttended)),
+      () => Effect.sync(() => attended.delete(isAttended)),
     ).pipe(Effect.asVoid);
 
   /** Publish inside the lock to preserve state-transition order. */
@@ -389,15 +413,62 @@ export const make = Effect.gen(function* PreviewManagerMake() {
     },
   );
 
+  const setNeedsHuman: PreviewManager["Service"]["setNeedsHuman"] = Effect.fn(
+    "PreviewManager.setNeedsHuman",
+  )(function* (input) {
+    return yield* mutateExistingSession(
+      input.threadId,
+      input.tabId,
+      Effect.fn("PreviewManager.setSessionNeedsHuman")(function* (session) {
+        if (
+          input.reason === (session.needsHuman?.reason ?? null) ||
+          (input.markedAt !== undefined && input.markedAt !== session.needsHuman?.markedAt)
+        )
+          return { next: session, emit: null, result: session };
+        const updatedAt = yield* currentIsoTimestamp;
+        const { needsHuman: _needsHuman, ...unmarked } = session;
+        const snapshot: PreviewSessionSnapshot = {
+          ...unmarked,
+          ...(input.reason === null
+            ? {}
+            : // A tab opened in the background has to show up for the user to act on it.
+              { needsHuman: { reason: input.reason, markedAt: updatedAt }, reveal: true }),
+          updatedAt,
+        };
+        return {
+          next: snapshot,
+          // `resized` would make the browser host apply the tab's settings again.
+          emit: {
+            type: "navigated",
+            threadId: session.threadId,
+            tabId: session.tabId,
+            createdAt: updatedAt,
+            snapshot,
+          },
+          result: snapshot,
+        };
+      }),
+    );
+  });
+
   const close: PreviewManager["Service"]["close"] = Effect.fn("PreviewManager.close")(
     function* (input) {
       // Unload runs outside the state lock; tabs opened meanwhile belong to a later close.
       const current = yield* SynchronizedRef.get(stateRef);
-      const targets = input.tabId
+      const requested = input.tabId
         ? [current.sessions.get(compositeKey(input.threadId, input.tabId))].filter(
             (entry): entry is PreviewSessionSnapshot => entry !== undefined,
           )
-        : sessionsForThread(current, input.threadId);
+        : sessionsForThreads(current, new Set([input.threadId]));
+      const targets = input.keepAttended
+        ? requested.filter(
+            (session) =>
+              // Nothing reports whether the user sees a tab that a desktop app runs by itself.
+              session.runtime === "server" &&
+              session.needsHuman === undefined &&
+              ![...attended].some((isAttended) => isAttended(session)),
+          )
+        : requested;
       yield* Effect.forEach([...beforeClose], (handler) => handler(targets), { discard: true });
       const createdAt = yield* currentIsoTimestamp;
       yield* SynchronizedRef.modifyEffect(stateRef, (state) => {
@@ -429,19 +500,24 @@ export const make = Effect.gen(function* PreviewManagerMake() {
     },
   );
 
-  const list: PreviewManager["Service"]["list"] = Effect.fn("PreviewManager.list")(
-    function* (input) {
-      return yield* SynchronizedRef.get(stateRef).pipe(
-        Effect.map((state): PreviewListResult => ({
-          sessions: sessionsForThread(state, input.threadId).toSorted((a, b) =>
-            a.updatedAt.localeCompare(b.updatedAt),
-          ),
-          serverEpoch,
-          revision: state.revision,
-        })),
-      );
-    },
-  );
+  const listThreads: PreviewManager["Service"]["listThreads"] = Effect.fn(
+    "PreviewManager.listThreads",
+  )(function* (threadIds) {
+    const state = yield* SynchronizedRef.get(stateRef);
+    return {
+      sessions: sessionsForThreads(state, threadIds).toSorted((a, b) =>
+        a.updatedAt.localeCompare(b.updatedAt),
+      ),
+      serverEpoch,
+      revision: state.revision,
+    };
+  });
+
+  const list: PreviewManager["Service"]["list"] = (input) => listThreads(new Set([input.threadId]));
+
+  const threadIdsWithTabs: PreviewManager["Service"]["threadIdsWithTabs"] = SynchronizedRef.get(
+    stateRef,
+  ).pipe(Effect.map((state) => new Set([...state.sessions.values()].map((tab) => tab.threadId))));
 
   const requestReveal: PreviewManager["Service"]["requestReveal"] = Effect.fn(
     "PreviewManager.requestReveal",
@@ -482,9 +558,13 @@ export const make = Effect.gen(function* PreviewManagerMake() {
     announce,
     resize,
     adjust,
+    setNeedsHuman,
     close,
     registerBeforeClose,
+    registerAttended,
     list,
+    listThreads,
+    threadIdsWithTabs,
     events,
     subscribeEvents: PubSub.subscribe(eventsPubSub),
   });

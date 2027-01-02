@@ -230,4 +230,29 @@ it.layer(layer)("PreviewManager", (it) => {
       expect(list.sessions.map((s) => s.tabId)).toEqual([b.tabId]);
     }),
   );
+
+  it.effect("close with keepAttended spares tabs the user must act on or sees", () =>
+    Effect.gen(function* () {
+      const threadId = freshThreadId();
+      const manager = yield* PreviewManager.PreviewManager;
+      const marked = yield* manager.open({
+        threadId,
+        url: "http://localhost:5173",
+        runtime: "server",
+      });
+      const shown = yield* manager.open({
+        threadId,
+        url: "http://localhost:3000",
+        runtime: "server",
+      });
+      yield* manager.open({ threadId, url: "http://localhost:4000", runtime: "server" });
+      yield* manager.setNeedsHuman({ threadId, tabId: marked.tabId, reason: "Sign in" });
+      yield* manager.registerAttended((tab) => tab.tabId === shown.tabId);
+
+      yield* manager.close({ threadId, keepAttended: true });
+
+      const { sessions } = yield* manager.list({ threadId });
+      expect(new Set(sessions.map((s) => s.tabId))).toEqual(new Set([marked.tabId, shown.tabId]));
+    }),
+  );
 });

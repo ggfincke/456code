@@ -75,6 +75,9 @@ const DiffPanel = lazyPanel(() => import("../DiffPanel"));
 const DevicePanel = lazyPanel(async () => ({
   default: (await import("../device/DevicePanel")).DevicePanel,
 }));
+const SubagentPreviewSurface = lazyPanel(async () => ({
+  default: (await import("../../fincke/ChildPreviewTabs")).SubagentPreviewSurface,
+}));
 const FilePreviewPanel = lazyPanel(() => import("../files/FilePreviewPanel"));
 const CartographerPanel = lazyPanel(() => import("../../cartographer/CartographerPanel"));
 const PullRequestDetailPanel = lazy(() => trackRequiredChunkLoad(loadPullRequestDetailPanel));
@@ -455,6 +458,17 @@ function SelectedSurface(props: RightPanelSurfaceContentProps) {
       );
     case "subagents":
       return <ThreadSubagentsPanel key={scopedThreadKey(threadRef)} threadRef={threadRef} />;
+    case "subagent-tabs":
+      return (
+        <Suspense fallback={null}>
+          <SubagentPreviewSurface
+            key={scopedThreadKey(threadRef)}
+            threadRef={threadRef}
+            surface={surface}
+            visible={visible && props.activeSurfaceId === surface.id}
+          />
+        </Suspense>
+      );
     case "thread":
       // Not lazy: revealing a suspended tiptap editor tears down its view and crashes the composer.
       return (

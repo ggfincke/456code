@@ -309,7 +309,9 @@ active work and prevents automatic archiving until new activity resumes the usua
 Manually archiving an idle thread dismisses unanswered async questions without
 sending an answer or restarting the agent. Archiving also closes the thread's
 terminals that wait at an idle prompt, and keeps their output. A terminal that
-runs a command, such as a dev server, stays open. New activity in an archived thread
+runs a command, such as a dev server, stays open. Archiving by hand also closes browser
+tabs left open by the thread's agent and its finished subagents, except tabs marked
+**Needs you** and tabs you're viewing or controlling. New activity in an archived thread
 moves it back to the active list.
 
 You can archive or snooze a thread while its environment is offline. The thread shows

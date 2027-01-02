@@ -12,6 +12,7 @@ import { HiddenThreadContext } from "./backgroundThread";
 type ChatRightPanelProps = Omit<
   RightPanelTabsProps,
   | "mode"
+  | "threadRef"
   | "inlineSize"
   | "maximized"
   | "previewSessions"
@@ -67,6 +68,7 @@ export function ChatRightPanel(props: ChatRightPanelProps) {
     return (
       <RightPanelTabs
         {...tabs}
+        threadRef={threadRef}
         mode="inline"
         maximized={maximized}
         inlineSize={inlineSize}
@@ -86,6 +88,7 @@ export function ChatRightPanel(props: ChatRightPanelProps) {
     >
       <RightPanelTabs
         {...tabs}
+        threadRef={threadRef}
         mode="sheet"
         inlineSize={inlineSize}
         layoutControls={layoutControls}

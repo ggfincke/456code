@@ -97,7 +97,11 @@ export function FloatingWorkingControl(props: {
   readonly status: FloatingWorkingStatus | null;
   readonly extensionStatus?: { readonly label: string; readonly onPress: () => void } | null;
   readonly devicePreview: { readonly count: number; readonly onPress: () => void } | null;
-  readonly browserPreview: { readonly count: number; readonly onPress: () => void } | null;
+  readonly browserPreview: {
+    readonly count: number;
+    readonly needsHuman?: boolean;
+    readonly onPress: () => void;
+  } | null;
   readonly showScrollToEnd: boolean;
   readonly onScrollToEnd: () => void;
   /** Previous and next beside Scroll to end; null while the chat has nowhere to step to. */

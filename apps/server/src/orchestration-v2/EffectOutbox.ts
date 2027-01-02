@@ -128,6 +128,8 @@ export const OrchestrationEffectRequestV2 = Schema.Union([
   }),
   Schema.Struct({
     type: Schema.Literal("preview.cleanup"),
+    /** When the user archived or settled the thread. Without it, every tab closes. */
+    closedAt: Schema.optional(Schema.DateTimeUtcFromString),
   }),
   Schema.Struct({
     type: Schema.Literal("attachment.cleanup"),

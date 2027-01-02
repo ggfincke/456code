@@ -217,7 +217,8 @@ import { editPendingThreadMessage } from "../../state/edit-pending-thread-messag
 import { environmentCatalog } from "../../connection/catalog";
 import { useThreadDevicePreviewCount } from "../../state/device";
 import { ThreadBrowserFloat } from "../browser/ThreadBrowserFloat";
-import { previewEnvironment, useThreadServerBrowserTabCount } from "../../state/preview";
+import { previewEnvironment } from "../../state/preview";
+import { readWaitingBrowserTabId, useThreadBrowserSummary } from "../../state/subagentPreviews";
 import { useHtmlRenderTheme } from "./HtmlRenderWebView";
 import type { QueuedThreadMessage } from "../../state/thread-outbox-model";
 import { scopedThreadKey } from "../../lib/scopedEntities";
@@ -908,7 +909,7 @@ function ThreadDetailBody(
   };
   const serverBrowserEnabled =
     !props.draftMode && props.serverConfig?.environment.capabilities.serverBrowser === true;
-  const browserTabCount = useThreadServerBrowserTabCount({
+  const browserSummary = useThreadBrowserSummary({
     environmentId: props.environmentId,
     threadId: props.selectedThread.id,
     enabled: serverBrowserEnabled,
@@ -1493,7 +1494,7 @@ function ThreadDetailBody(
     queuedCount > 0 ||
     pillAgents !== null ||
     devicePreviewCount > 0 ||
-    browserTabCount > 0;
+    browserSummary.count > 0;
   const selectedThreadFeed = props.selectedThreadFeed;
   const rowsRef = selectedThreadFeed === undefined ? props.selectedThreadDetailRef : null;
   // A palette message result opens the thread at that message: earlier
@@ -2745,8 +2746,18 @@ function ThreadDetailBody(
                         : null
                     }
                     browserPreview={
-                      browserTabCount > 0
-                        ? { count: browserTabCount, onPress: () => openBrowserPreview() }
+                      browserSummary.count > 0
+                        ? {
+                            count: browserSummary.count,
+                            needsHuman: browserSummary.needsHuman,
+                            onPress: () =>
+                              openBrowserPreview(
+                                readWaitingBrowserTabId({
+                                  environmentId: props.environmentId,
+                                  threadId: props.selectedThread.id,
+                                }) ?? undefined,
+                              ),
+                          }
                         : null
                     }
                     showScrollToEnd={showScrollToEndButton}

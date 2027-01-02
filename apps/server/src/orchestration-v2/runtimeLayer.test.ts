@@ -494,10 +494,11 @@ const layerProjectDeletionTest = Layer.mergeAll(
   Layer.provideMerge(
     ResourceCleanupService.layer.pipe(
       Layer.provide(layerScheduledTasksForCleanup),
-      Layer.provide(PreviewManager.layer),
+      Layer.provide(ProjectionStore.layer),
       Layer.provide(layerTerminalManagerTest),
     ),
   ),
+  Layer.provideMerge(PreviewManager.layer),
   Layer.provideMerge(
     Layer.effect(
       DeviceService.DeviceService,
@@ -690,6 +691,161 @@ it.layer(layerProjectDeletionTest)("project deletion during thread commands", (i
         assert.deepEqual(yield* devices.sessionsForThread(threadId), []);
         assert.deepEqual(yield* devices.sessionsForThread(otherThreadId), otherSessions);
         assert.isTrue((yield* devices.state).devices[0]?.booted);
+      }),
+  );
+
+  it.effect(
+    "archiving a thread closes leftover server tabs for it and idle direct subagents, and ignores stale retries",
+    () =>
+      Effect.gen(function* () {
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
+        const eventSink = yield* EventSink.EventSinkV2;
+        const worker = yield* EffectWorker.OrchestrationEffectWorkerV2;
+        const previews = yield* PreviewManager.PreviewManager;
+        const cleanup = yield* ResourceCleanupService.ResourceCleanupService;
+        const projectId = ProjectId.make("preview-cleanup-project");
+        const parentId = ThreadId.make("preview-cleanup-parent");
+        const finishedSubagentId = ThreadId.make("preview-cleanup-subagent-finished");
+        const workingSubagentId = ThreadId.make("preview-cleanup-subagent-working");
+        const otherId = ThreadId.make("preview-cleanup-unrelated");
+
+        for (const id of [parentId, otherId]) {
+          yield* orchestrator.dispatch({
+            type: "thread.create",
+            commandId: CommandId.make(`preview-cleanup-create:${id}`),
+            createdBy: "user",
+            creationSource: "web",
+            threadId: id,
+            projectId,
+            title: id,
+            modelSelection,
+            runtimeMode: "full-access",
+            interactionMode: "default",
+            branch: null,
+            worktreePath: null,
+          });
+        }
+        const now = yield* DateTime.now;
+        const parent = (yield* orchestrator.getThreadProjection(parentId)).thread;
+        const subagentEvents = (id: ThreadId, status: "completed" | "running") => {
+          const runId = RunId.make(`preview-cleanup-run:${id}`);
+          return [
+            {
+              id: EventId.make(`preview-cleanup-created:${id}`),
+              type: "thread.created" as const,
+              threadId: id,
+              occurredAt: now,
+              payload: {
+                ...parent,
+                id,
+                creationSource: "provider" as const,
+                lineage: {
+                  parentThreadId: parentId,
+                  rootThreadId: parentId,
+                  relationshipToParent: "subagent" as const,
+                },
+              },
+            },
+            {
+              id: EventId.make(`preview-cleanup-run:${id}`),
+              type: "run.created" as const,
+              threadId: id,
+              runId,
+              occurredAt: now,
+              payload: {
+                id: runId,
+                threadId: id,
+                ordinal: 1,
+                providerInstanceId: modelSelection.instanceId,
+                modelSelection,
+                providerThreadId: null,
+                userMessageId: MessageId.make(`preview-cleanup-msg:${id}`),
+                rootNodeId: null,
+                activeAttemptId: null,
+                status,
+                requestedAt: now,
+                startedAt: now,
+                completedAt: status === "completed" ? now : null,
+                checkpointId: null,
+                contextHandoffId: null,
+              },
+            },
+          ];
+        };
+        yield* eventSink.write({
+          events: [
+            ...subagentEvents(finishedSubagentId, "completed"),
+            ...subagentEvents(workingSubagentId, "running"),
+          ],
+        });
+
+        const openServerTab = (threadId: ThreadId, port: number) =>
+          previews.open({ threadId, url: `http://localhost:${port}`, runtime: "server" });
+        yield* openServerTab(parentId, 3000);
+        const parentNeedsHuman = yield* openServerTab(parentId, 3001);
+        yield* previews.setNeedsHuman({
+          threadId: parentId,
+          tabId: parentNeedsHuman.tabId,
+          reason: "Sign in",
+        });
+        yield* openServerTab(finishedSubagentId, 3002);
+        const workingSubagentTab = yield* openServerTab(workingSubagentId, 3003);
+        const otherTab = yield* openServerTab(otherId, 3004);
+        const watchedThreads = new Set<string>([
+          parentId,
+          finishedSubagentId,
+          workingSubagentId,
+          otherId,
+        ]);
+        const openTabIds = () =>
+          previews
+            .listThreads(watchedThreads)
+            .pipe(Effect.map((list) => list.sessions.map((session) => session.tabId)));
+
+        yield* TestClock.adjust("1 minute");
+        yield* orchestrator.dispatch({
+          type: "thread.archive",
+          commandId: CommandId.make("preview-cleanup-archive"),
+          threadId: parentId,
+        });
+        const archivedAt = (yield* orchestrator.getThreadShell(parentId))?.archivedAt ?? null;
+        assert.isNotNull(archivedAt);
+        yield* worker.drain();
+
+        assert.sameMembers(yield* openTabIds(), [
+          parentNeedsHuman.tabId,
+          workingSubagentTab.tabId,
+          otherTab.tabId,
+        ]);
+
+        // reopen and auto-settle later so a retry with the old closedAt sees a different close
+        yield* orchestrator.dispatch({
+          type: "thread.unarchive",
+          commandId: CommandId.make("preview-cleanup-unarchive"),
+          threadId: parentId,
+        });
+        const reopenedTab = yield* openServerTab(parentId, 3005);
+        yield* TestClock.adjust("1 minute");
+        const autoSettleAt = yield* DateTime.now;
+        yield* orchestrator.dispatch({
+          type: "thread.auto-settle",
+          commandId: CommandId.make("preview-cleanup-auto-settle"),
+          threadId: parentId,
+          snapshotAt: autoSettleAt,
+        });
+        yield* worker.drain();
+        const settledAt = (yield* orchestrator.getThreadShell(parentId))?.settledAt ?? null;
+        assert.isNotNull(settledAt);
+        assert.isFalse(DateTime.Equivalence(settledAt, archivedAt));
+
+        yield* cleanup.cleanupPreviews(parentId, archivedAt);
+
+        assert.sameMembers(yield* openTabIds(), [
+          parentNeedsHuman.tabId,
+          workingSubagentTab.tabId,
+          otherTab.tabId,
+          reopenedTab.tabId,
+        ]);
       }),
   );
 

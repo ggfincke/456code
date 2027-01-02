@@ -173,6 +173,15 @@ export const PREVIEW_STREAM_HOST_SETUP_CLOSE_CODE = 4503;
 /** The server's browser cannot start (not installed, still installing, unsupported). Preceded by an `unavailable` message with its reason. */
 export const PREVIEW_STREAM_UNAVAILABLE_CLOSE_CODE = 4500;
 
+const PREVIEW_NEEDS_HUMAN_REASON_MAX_LENGTH = 200;
+
+/** An agent's request that the user do something in this tab, such as a login or a CAPTCHA. */
+export const PreviewNeedsHuman = Schema.Struct({
+  reason: TrimmedNonEmptyString.check(Schema.isMaxLength(PREVIEW_NEEDS_HUMAN_REASON_MAX_LENGTH)),
+  markedAt: Schema.String,
+});
+export type PreviewNeedsHuman = typeof PreviewNeedsHuman.Type;
+
 export const PreviewSessionSnapshot = Schema.Struct({
   threadId: TrimmedNonEmptyString,
   tabId: PreviewTabId,
@@ -192,6 +201,8 @@ export const PreviewSessionSnapshot = Schema.Struct({
   revealRequest: Schema.optional(Schema.Struct({ id: Schema.String, force: Schema.Boolean })),
   /** The tab whose page opened this one as a popup; clients return to it when the popup closes. */
   openerTabId: Schema.optional(PreviewTabId),
+  /** Set while the tab waits for the user. Idle cleanup leaves it open until this clears. */
+  needsHuman: Schema.optional(PreviewNeedsHuman),
   updatedAt: Schema.String,
 });
 export type PreviewSessionSnapshot = typeof PreviewSessionSnapshot.Type;
@@ -241,6 +252,14 @@ export const PreviewCloseInput = Schema.Struct({
 });
 export type PreviewCloseInput = typeof PreviewCloseInput.Type;
 
+export const PreviewDismissNeedsHumanInput = Schema.Struct({
+  threadId: ThreadId,
+  tabId: PreviewTabId,
+  /** The mark the user saw. A newer one stays, and is still set in the result. */
+  markedAt: PreviewNeedsHuman.fields.markedAt,
+});
+export type PreviewDismissNeedsHumanInput = typeof PreviewDismissNeedsHumanInput.Type;
+
 export const BROWSER_RECORDING_FRAME_RATES = [30, 60] as const;
 export const BrowserRecordingFrameRate = Schema.Literals(BROWSER_RECORDING_FRAME_RATES);
 export type BrowserRecordingFrameRate = typeof BrowserRecordingFrameRate.Type;
@@ -261,6 +280,8 @@ export type PreviewClearProfileInput = typeof PreviewClearProfileInput.Type;
 
 export const PreviewListInput = Schema.Struct({
   threadId: ThreadId,
+  /** Also returns the tabs of the thread's direct subagents. Each session names its own thread. */
+  includeSubagents: Schema.optional(Schema.Boolean),
 });
 export type PreviewListInput = typeof PreviewListInput.Type;
 
@@ -394,6 +415,16 @@ export class PreviewSessionLookupError extends Schema.TaggedError<PreviewSession
 ) {
   override get message() {
     return `Unknown preview session: thread=${this.threadId}, tab=${this.tabId}`;
+  }
+}
+
+/** The thread's subagents could not be read, so their tabs are unknown rather than closed. */
+export class PreviewSubagentLookupError extends Schema.TaggedError<PreviewSubagentLookupError>()(
+  "PreviewSubagentLookupError",
+  { threadId: Schema.String, cause: Schema.Defect() },
+) {
+  override get message() {
+    return "The environment could not read this thread's subagents.";
   }
 }
 
