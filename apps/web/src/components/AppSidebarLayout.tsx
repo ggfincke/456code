@@ -448,34 +448,48 @@ function SidebarControl({ showSidebar }: { readonly showSidebar: boolean }) {
       node === null ? undefined : registerAppShellCommands(router, node),
   );
 
+  const controlsHidden = mobileSidebarSheetMounted || wrappedOpen;
+
   return (
-    <div
-      ref={appShellCommandsRef}
-      className={cn(
-        "pointer-events-none fixed left-[var(--workspace-controls-left)] top-[var(--workspace-controls-top)] z-50 flex h-[var(--workspace-topbar-height)] items-center",
-        (mobileSidebarSheetMounted || wrappedOpen) && "hidden",
-      )}
-      data-sidebar-control=""
-    >
+    <>
+      <div
+        ref={appShellCommandsRef}
+        className={cn(
+          "pointer-events-none fixed left-[var(--workspace-controls-left)] top-[var(--workspace-controls-top)] z-50 flex h-[var(--workspace-topbar-height)] items-center",
+          controlsHidden && "hidden",
+        )}
+        data-sidebar-control=""
+      >
+        {showSidebar && !pageOwnsSheet ? (
+          <SharedTooltipTrigger
+            render={
+              <SidebarTrigger
+                variant="ghost"
+                className="pointer-events-auto"
+                aria-label={gt`Toggle main sidebar`}
+              />
+            }
+            label={
+              shortcutLabel
+                ? gt`Toggle main sidebar (${{ shortcut: shortcutLabel }})`
+                : gt`Toggle main sidebar`
+            }
+            side="bottom"
+          />
+        ) : null}
+      </div>
       {showSidebar && !pageOwnsSheet ? (
-        <SharedTooltipTrigger
-          render={
-            <SidebarTrigger
-              variant="ghost"
-              className="pointer-events-auto"
-              aria-label={gt`Toggle main sidebar`}
-            />
-          }
-          label={
-            shortcutLabel
-              ? gt`Toggle main sidebar (${{ shortcut: shortcutLabel }})`
-              : gt`Toggle main sidebar`
-          }
-          side="bottom"
-        />
+        // Under the sheets, unlike the toggle: on a phone it would cover the panel's first tab.
+        <div
+          className={cn(
+            "pointer-events-none fixed left-[calc(var(--workspace-controls-left)+var(--workspace-titlebar-control-size))] top-[var(--workspace-controls-top)] z-[calc(var(--z-sheet)-1)] flex h-[var(--workspace-topbar-height)] items-center",
+            controlsHidden && "hidden",
+          )}
+        >
+          <SidebarWaitingBadge />
+        </div>
       ) : null}
-      {showSidebar && !pageOwnsSheet ? <SidebarWaitingBadge /> : null}
-    </div>
+    </>
   );
 }
 

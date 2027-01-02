@@ -327,17 +327,20 @@ function clampCamera(
   const minimumY = availableHeight - ARCHITECTURE_CAMERA_MARGIN - bounds.bottom * scale;
   const maximumY = ARCHITECTURE_CAMERA_MARGIN - bounds.y * scale;
 
-  return {
-    scale,
-    translateX:
-      contentWidth <= viewport.width - ARCHITECTURE_CAMERA_MARGIN * 2
-        ? centeredX
-        : clamp(camera.translateX, minimumX, maximumX),
-    translateY:
-      contentHeight <= availableHeight - ARCHITECTURE_CAMERA_MARGIN * 2
-        ? centeredY
-        : clamp(camera.translateY, minimumY, maximumY),
-  };
+  const translateX =
+    contentWidth <= viewport.width - ARCHITECTURE_CAMERA_MARGIN * 2
+      ? centeredX
+      : clamp(camera.translateX, minimumX, maximumX);
+  const translateY =
+    contentHeight <= availableHeight - ARCHITECTURE_CAMERA_MARGIN * 2
+      ? centeredY
+      : clamp(camera.translateY, minimumY, maximumY);
+  // A new object for the same view would re-render, and the clamping effect would run again.
+  return camera.scale === scale &&
+    camera.translateX === translateX &&
+    camera.translateY === translateY
+    ? camera
+    : { scale, translateX, translateY };
 }
 
 function fitCamera(

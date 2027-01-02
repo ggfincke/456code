@@ -6,7 +6,7 @@ import * as FileSystem from "effect/FileSystem";
 import { runPromise, test, WEB } from "./t3.ts";
 
 test(
-  "Escape from a diff comment button cancels the comment and keeps the panel open over the chat",
+  "Escape from a diff comment button keeps the typed comment and the panel open over the chat",
   WEB,
   async ({ t3, app, browser, screen }) => {
     await browser.setViewport({ width: 900, height: 800 });
@@ -57,10 +57,13 @@ test(
       browser.evaluate(
         () => document.querySelectorAll('[data-preview-panel-maximized="true"]').length,
       );
-    await expect
-      .poll(() => browser.evaluate((draft) => document.querySelectorAll(draft).length, draft))
-      .toBe(0);
     await app.screenshot("after-escape");
     expect(await coveringPanels()).toBe(1);
+    expect(
+      await browser.evaluate(
+        (draft) => document.querySelector<HTMLTextAreaElement>(draft)?.value ?? null,
+        draft,
+      ),
+    ).toBe("Please rename this");
   },
 );

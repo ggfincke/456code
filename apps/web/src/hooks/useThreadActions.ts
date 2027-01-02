@@ -684,20 +684,26 @@ export function useThreadActions() {
       : false;
     if (canDeleteWorktree && localApi && !automaticWorktreeCleanup) {
       const confirmationResult = await settlePromise(() =>
-        localApi.dialogs.confirm(
+        localApi.dialogs.choose(
           [
             m(msg("This thread is the only one linked to this worktree:")),
             displayWorktreePath ?? orphanedWorktreePath,
             "",
             m(msg("Delete the worktree too?")),
           ].join("\n"),
-          { variant: "destructive" },
+          {
+            variant: "destructive",
+            confirmLabel: m(msg("Delete both")),
+            alternativeLabel: m(msg("Keep worktree")),
+          },
         ),
       );
       if (confirmationResult._tag === "Failure") {
         return confirmationResult;
       }
-      shouldDeleteWorktree = confirmationResult.value;
+      // Callers stay quiet about an interrupted delete, and a bulk delete stops there.
+      if (confirmationResult.value === false) return AsyncResult.failure(Cause.interrupt());
+      shouldDeleteWorktree = confirmationResult.value === true;
     }
 
     // Not awaited: a thread's commands run in order, and the delete hides the row at once.

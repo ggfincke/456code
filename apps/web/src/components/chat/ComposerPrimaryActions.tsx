@@ -12,7 +12,7 @@ import {
   type ReactNode,
   type Ref,
 } from "react";
-import { select, useGT } from "gt-react";
+import { select, T, useGT } from "gt-react";
 import {
   CheckIcon,
   Minimize2Icon,
@@ -29,6 +29,7 @@ import { formatContextWindowTokens } from "@456code/client-runtime/state/context
 import { cn, isMacPlatform } from "~/lib/utils";
 import { type PlanFanOut, PlanImplementButtons } from "~/fincke/PlanImplementButtons";
 import { FinckeStopRing } from "~/fincke/StopRing";
+import { EscapeStopArmedContext } from "~/fincke/useEscapeStopArm";
 import { useShortcutModifierState } from "../../shortcutModifierState";
 import { StageBackdropButtonArt, getSidebarStageBackdropVariant } from "../SidebarStageBackdrop";
 import { Button } from "../ui/button";
@@ -154,34 +155,48 @@ function StopGenerationButton({
 }) {
   const gt = useGT();
   const isStopDisabled = stopPhase === "pending";
+  const escapeArmed = use(EscapeStopArmedContext) && stopPhase !== "pending";
   return (
-    <SharedTooltipTrigger
-      render={
-        <button
-          type="button"
-          className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-(--danger-fill) text-white shadow-xs shadow-(color:--danger-fill)/24 inset-shadow-control-highlight transition-colors duration-150 hover:bg-(--danger-fill)/90 active:inset-shadow-control-pressed active:shadow-none disabled:cursor-default disabled:opacity-64 disabled:hover:bg-(--danger-fill) [&_svg]:pointer-events-none"
-          data-slot="composer-stop-button"
-          data-stop-phase={stopPhase ?? undefined}
-          onPointerDown={preserveComposerFocusOnPointerDown ? preventPointerFocus : undefined}
-          disabled={!canOperateThread || isStopDisabled}
-          aria-busy={isStopDisabled || undefined}
-          onClick={onStop}
-          aria-label={stopPhase === "pending" ? gt`Stopping` : gt`Stop generation`}
-        />
-      }
-      label={
-        stopPhase === "pending"
-          ? gt`Stopping…`
-          : stopShortcutLabel
-            ? gt`Interrupt (${{ shortcut: stopShortcutLabel }})`
-            : gt({ context: "verb, stops the running agent" })`Interrupt`
-      }
-    >
-      <FinckeStopRing />
-      <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true">
-        <rect x="2" y="2" width="8" height="8" rx="1.5" />
-      </svg>
-    </SharedTooltipTrigger>
+    <span className="relative flex shrink-0">
+      <SharedTooltipTrigger
+        render={
+          <button
+            type="button"
+            className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-(--danger-fill) text-white shadow-xs shadow-(color:--danger-fill)/24 inset-shadow-control-highlight transition-colors duration-150 hover:bg-(--danger-fill)/90 active:inset-shadow-control-pressed active:shadow-none disabled:cursor-default disabled:opacity-64 disabled:hover:bg-(--danger-fill) [&_svg]:pointer-events-none"
+            data-slot="composer-stop-button"
+            data-stop-phase={stopPhase ?? undefined}
+            onPointerDown={preserveComposerFocusOnPointerDown ? preventPointerFocus : undefined}
+            disabled={!canOperateThread || isStopDisabled}
+            aria-busy={isStopDisabled || undefined}
+            onClick={onStop}
+            aria-label={stopPhase === "pending" ? gt`Stopping` : gt`Stop generation`}
+          />
+        }
+        label={
+          stopPhase === "pending"
+            ? gt`Stopping…`
+            : stopShortcutLabel
+              ? gt`Interrupt (${{ shortcut: stopShortcutLabel }})`
+              : gt({ context: "verb, stops the running agent" })`Interrupt`
+        }
+      >
+        <FinckeStopRing />
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true">
+          <rect x="2" y="2" width="8" height="8" rx="1.5" />
+        </svg>
+      </SharedTooltipTrigger>
+      {/* Floats over the text, so the controls stay where they are. */}
+      <span
+        role="status"
+        className="pointer-events-none absolute end-0 bottom-full z-10 mb-1.5 whitespace-nowrap"
+      >
+        {escapeArmed ? (
+          <span className="block rounded-md border border-border bg-popover px-2 py-1 text-xs text-popover-foreground shadow-sm motion-safe:animate-step-in">
+            <T>Press Esc again to stop</T>
+          </span>
+        ) : null}
+      </span>
+    </span>
   );
 }
 

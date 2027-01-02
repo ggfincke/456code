@@ -77,7 +77,7 @@ test(
     await runPromise(
       Effect.flatMap(FileSystem.FileSystem, (fs) => fs.writeFileString(notes, "keep me\n")),
     );
-    await dialog.getByRole("button", "Confirm", { exact: true }).tap();
+    await dialog.getByRole("button", "Delete both", { exact: true }).tap();
     await screen
       .getByRole("button", "Thread actions for Work to delete")
       .waitFor({ state: "hidden" });

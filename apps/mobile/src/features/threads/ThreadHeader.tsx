@@ -72,7 +72,10 @@ export function ThreadHeader(props: {
   const usesNativeWorkspaceColumns = useNativeWorkspaceColumnsSupported();
   const deviceType = useDeviceType();
   const usesDuoHeader = usesNativeWorkspaceColumns && isDuoDevice(deviceType);
-  const { toggleAuxiliaryPane } = useAdaptiveWorkspaceLayout();
+  const { layout, toggleAuxiliaryPane } = useAdaptiveWorkspaceLayout();
+  // An iPhone's bar has no room for the title beside four buttons. Details opens both tools.
+  const toolsInDetails =
+    props.onOpenDetails !== undefined && !layout.usesSplitView && !isDuoDevice(deviceType);
   const { panes } = useWorkspacePaneState();
   const gitMenu = useThreadGitMenuDefinition(props.gitControls);
   const terminalMenu = threadTerminalMenu(props.gitControls, m);
@@ -152,7 +155,7 @@ export function ThreadHeader(props: {
       onPress: () => dispatchHardwareKeyboardCommand("threadSettings"),
     });
   }
-  if (props.hasThreadCwd) {
+  if (props.hasThreadCwd && !toolsInDetails) {
     actions.push({
       accessibilityLabel: filesVisible ? gt`Close files` : gt`Open files`,
       icon: "folder",
@@ -191,15 +194,32 @@ export function ThreadHeader(props: {
       },
     });
   }
-  const threadMenu =
+  const baseMenu =
     gitMenu && props.activityMenu
       ? { ...gitMenu, items: [...props.activityMenu.items, ...gitMenu.items] }
       : (gitMenu ?? props.activityMenu);
+  // Details opens a terminal but runs no project scripts, so those move next to Git.
+  const scripts =
+    toolsInDetails && props.gitControls.projectScripts.length > 0
+      ? terminalMenu?.items.find(({ id }) => id === "scripts")
+      : undefined;
+  const threadMenu =
+    baseMenu && scripts && "items" in scripts
+      ? {
+          ...baseMenu,
+          items: [
+            ...baseMenu.items,
+            { id: "scripts", title: gt`Run a script`, icon: "play", items: scripts.items },
+          ],
+        }
+      : baseMenu;
   const menus = [
     threadMenu,
     terminalMenu && usesDuoHeader
       ? { ...terminalMenu, identifier: DUO_RAIL_TOOL_IDENTIFIER }
-      : terminalMenu,
+      : toolsInDetails && threadMenu
+        ? null
+        : terminalMenu,
   ].filter((menu): menu is AppBarMenu => menu != null);
 
   const bar = (

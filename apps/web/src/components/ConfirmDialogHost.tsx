@@ -1,4 +1,4 @@
-import { msg, T, useMessages } from "gt-react";
+import { msg, T, useGT, useMessages } from "gt-react";
 import { useSyncExternalStore } from "react";
 
 import { confirmDialogsFor } from "../confirmDialog";
@@ -59,6 +59,7 @@ export function resolveConfirmDialogCopy(
 }
 
 export function ConfirmDialogHost() {
+  const gt = useGT();
   const m = useMessages();
   const queue = confirmDialogsFor(useOwnerWindow());
   const state = useSyncExternalStore(queue.subscribe, queue.read, queue.read);
@@ -67,6 +68,8 @@ export function ConfirmDialogHost() {
   const confirmVariant = state.status === "idle" ? "default" : state.variant;
   const focusConfirm = state.status !== "idle" && state.initialFocus === "confirm";
   const details = state.status === "idle" ? null : state.details;
+  const confirmLabel = (state.status === "idle" ? undefined : state.confirmLabel) ?? gt`Confirm`;
+  const alternativeLabel = state.status === "idle" ? undefined : state.alternativeLabel;
   const onCancel = () => queue.respond(state, false);
   const onConfirm = () => queue.respond(state, true);
 
@@ -98,13 +101,16 @@ export function ConfirmDialogHost() {
           <AlertDialogClose render={<Button variant="outline" />}>
             <T>Cancel</T>
           </AlertDialogClose>
+          {alternativeLabel ? (
+            <Button variant="outline" onClick={() => queue.respond(state, "alternative")}>
+              {alternativeLabel}
+            </Button>
+          ) : null}
           {focusConfirm && confirmVariant === "default" ? (
-            <AlertDialogAction onClick={onConfirm}>
-              <T>Confirm</T>
-            </AlertDialogAction>
+            <AlertDialogAction onClick={onConfirm}>{confirmLabel}</AlertDialogAction>
           ) : (
             <Button variant={confirmVariant} onClick={onConfirm}>
-              <T>Confirm</T>
+              {confirmLabel}
             </Button>
           )}
         </AlertDialogFooter>

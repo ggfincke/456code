@@ -1297,12 +1297,22 @@ export interface ConfirmDialogOptions {
   readonly variant?: ConfirmDialogVariant;
   /** Which button takes focus on open. Defaults to Cancel; destructive confirms always keep Cancel. */
   readonly initialFocus?: "confirm" | "cancel";
+  /** Names the action on the confirming button. Defaults to "Confirm". */
+  readonly confirmLabel?: string;
 }
+
+/** A question with a second way forward besides cancelling. */
+export interface ChoiceDialogOptions extends ConfirmDialogOptions {
+  readonly alternativeLabel: string;
+}
+
+export type ChoiceDialogAnswer = boolean | "alternative";
 
 export interface LocalApi {
   dialogs: {
     pickFolder: (options?: PickFolderOptions) => Promise<string | null>;
     confirm: (message: string, options?: ConfirmDialogOptions) => Promise<boolean>;
+    choose: (message: string, options: ChoiceDialogOptions) => Promise<ChoiceDialogAnswer>;
   };
   shell: {
     openExternal: (url: string) => Promise<void>;

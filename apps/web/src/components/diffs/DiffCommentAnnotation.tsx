@@ -130,7 +130,9 @@ export function DiffCommentAnnotation({
         }
         event.preventDefault();
         event.stopPropagation();
-        onCancel();
+        // Escape leaves a written comment open; only Cancel throws its text away.
+        if (trimmedText && event.target instanceof HTMLElement) event.target.blur();
+        else onCancel();
       }}
     >
       <PullRequestMarkdownTextarea

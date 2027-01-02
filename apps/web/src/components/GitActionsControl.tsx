@@ -1295,7 +1295,8 @@ function CheckoutGitActionsControl({
   const publishTarget = reviewRefs.data?.publishTarget;
   const reviewBlockedReason =
     review && isCommitDialogOpen
-      ? reviewRefs.isPending
+      ? // the ref list stays subscribed, so it is pending even once it has answered
+        reviewRefs.isPending && reviewRefs.data === null
         ? gt`Checking the publish destination…`
         : resolveGitReviewBlockedReason(
             {

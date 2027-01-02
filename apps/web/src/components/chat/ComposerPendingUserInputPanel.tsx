@@ -3,7 +3,7 @@
 import type { RuntimeRequestId } from "@456code/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@456code/contracts/environment";
 import { markdownProseDirection, textDirection } from "~/textDirection";
-import { useGT } from "gt-react";
+import { T, useGT } from "gt-react";
 import { CheckIcon, ChevronDownIcon } from "lucide-react";
 import {
   memo,
@@ -26,7 +26,7 @@ import {
   type PendingUserInputDraftAnswer,
 } from "@456code/client-runtime/state/pending-user-input";
 import { derivePendingUserInputProgress } from "../../pendingUserInput";
-import { Button } from "../ui/button";
+import { Button, InlineButton } from "../ui/button";
 import { CheckboxMark } from "../ui/checkbox";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
 import { Input } from "../ui/input";
@@ -52,6 +52,9 @@ interface PendingUserInputPanelProps {
   answers: Record<string, PendingUserInputDraftAnswer>;
   questionIndex: number;
   attachmentBlockReason: string | null;
+  /** The composer holds a message that would interrupt this question instead of answering it. */
+  sendSkipsQuestion?: boolean;
+  onQueueInstead?: (() => void) | null;
   onToggleOption: (questionId: string, optionValue: string) => void;
   onChangeCustomAnswer: (questionId: string, value: string) => void;
   onPasteFiles: (files: File[]) => void;
@@ -91,6 +94,8 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
   answers,
   questionIndex,
   attachmentBlockReason,
+  sendSkipsQuestion = false,
+  onQueueInstead = null,
   onToggleOption,
   onChangeCustomAnswer,
   onPasteFiles,
@@ -465,6 +470,22 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
           ) : null}
         </ComposerBanner.Actions>
       </ComposerBanner.Row>
+      {sendSkipsQuestion ? (
+        <p
+          role="status"
+          className="px-4 pt-0.5 pb-1 text-xs text-warning-foreground sm:ps-5.5 [&_[data-slot=inline-button]]:underline"
+        >
+          <T>Sending skips this question.</T>
+          {onQueueInstead ? (
+            <>
+              {" "}
+              <InlineButton touchTarget="padded" onClick={onQueueInstead}>
+                <T>Queue it instead</T>
+              </InlineButton>
+            </>
+          ) : null}
+        </p>
+      ) : null}
       <CollapsiblePanel>
         {/* A new question starts at the top, not at the previous question's scroll offset. */}
         <ComposerBanner.Scroll key={activeQuestion.id}>

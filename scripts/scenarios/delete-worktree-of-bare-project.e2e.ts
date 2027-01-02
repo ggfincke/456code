@@ -71,7 +71,7 @@ test(
     await dialog.getByText(`Delete thread "${title}"?`, { exact: false }).waitFor();
     await dialog.getByRole("button", "Confirm", { exact: true }).tap();
     await dialog.getByText("Delete the worktree too?", { exact: false }).waitFor();
-    await dialog.getByRole("button", "Confirm", { exact: true }).tap();
+    await dialog.getByRole("button", "Delete both", { exact: true }).tap();
 
     const worktreeExists = () =>
       runPromise(Effect.flatMap(FileSystem.FileSystem, (fs) => fs.exists(worktree)));

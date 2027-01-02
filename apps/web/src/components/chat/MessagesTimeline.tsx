@@ -1302,12 +1302,37 @@ const ConversationTimeline = memo(function ConversationTimeline({
     setExpandedWorkGroupIds((ids) => new Set(ids).add(groupId));
     return true;
   };
-  const scrollToRow = (index: number) =>
-    void listRef.current?.scrollToIndex({
-      index,
-      animated: !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
-      viewOffset: TIMELINE_MINIMAP_TARGET_OFFSET,
+  const stopRowScrollRef = useRef<(() => void) | null>(null);
+  const readRowIndex = useStableCallback((rowId: string, identity: string) =>
+    identity === listIdentityKey ? rows.findIndex(({ id }) => id === rowId) : -1,
+  );
+  const scrollToRow = (rowId: string) => {
+    stopRowScrollRef.current?.();
+    const list = listRef.current;
+    if (!list) return;
+    // Our own upward scroll arrives as "scroll"; anything else is the reader moving away.
+    const unsubscribe = viewportRef.current?.subscribe(({ source }) => {
+      if (source !== "scroll") stop();
     });
+    const stop = () => {
+      unsubscribe?.();
+      if (stopRowScrollRef.current === stop) stopRowScrollRef.current = null;
+    };
+    stopRowScrollRef.current = stop;
+    const move = (animated: boolean) => {
+      const index = readRowIndex(rowId, listIdentityKey);
+      if (index < 0) return stop();
+      void list
+        .scrollToIndex({ index, animated, viewOffset: TIMELINE_MINIMAP_TARGET_OFFSET })
+        .then(() => {
+          if (stopRowScrollRef.current !== stop) return;
+          // History that loads on the way puts rows above the target, and the list only knew its index.
+          if (readRowIndex(rowId, listIdentityKey) === index) stop();
+          else move(false);
+        });
+    };
+    move(!window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  };
   const jumpToThreadMark = useStableCallback((mark: ThreadMapMark) => {
     navigateTimeline();
     const row = rows[mark.rowIndex];
@@ -1316,7 +1341,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     }
     if (mark.kind === "user" || !row || !openRow(row, mark.sourceId)) {
       setPendingJump(null);
-      scrollToRow(mark.rowIndex);
+      if (row) scrollToRow(row.id);
       return;
     }
     setPendingJump({
@@ -1343,7 +1368,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
       return;
     }
     setPendingJump(null);
-    scrollToRow(index >= 0 ? index : rows.findIndex(({ id }) => id === fallbackRowId));
+    scrollToRow(row?.id ?? fallbackRowId);
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a jump into closed work can only scroll once the list holds the rows it opened
   useLayoutEffect(() => {
