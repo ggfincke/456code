@@ -437,6 +437,16 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
     );
   }
 
+  if (
+    showStop &&
+    !hasSendableContent &&
+    !implementsPlan &&
+    !isEditingQueuedMessage &&
+    !isSendHeld
+  ) {
+    return withStopButton(null);
+  }
+
   const showResume = canResume && !hasSendableContent && !isEditingQueuedMessage;
 
   const compactTokens =
