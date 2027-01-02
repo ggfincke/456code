@@ -1342,6 +1342,7 @@ const SidebarProjectItem = memo(function SidebarProjectItem(props: SidebarProjec
             jumpLabelByDraftId={drafts.jumpLabelByDraftId}
             projectDisplayNameByKey={EMPTY_DRAFT_PROJECT_NAMES}
             navigationParent={rowKey}
+            nested
             routeDraftId={drafts.routeDraftId}
             onNavigateToDraft={drafts.onNavigateToDraft}
             onDraftContextMenu={drafts.onDraftContextMenu}

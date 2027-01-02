@@ -87,10 +87,16 @@ function FolderDiffStat(props: { environmentId: EnvironmentId; cwd: string }) {
       >
         {hasLines ? (
           <>
-            <span aria-hidden className="text-diff-addition-foreground">
+            <span
+              aria-hidden
+              className={insertions > 0 ? "text-diff-addition-foreground" : "text-secondary-label"}
+            >
               +{added}
             </span>
-            <span aria-hidden className="text-diff-deletion-foreground">
+            <span
+              aria-hidden
+              className={deletions > 0 ? "text-diff-deletion-foreground" : "text-secondary-label"}
+            >
               -{removed}
             </span>
           </>

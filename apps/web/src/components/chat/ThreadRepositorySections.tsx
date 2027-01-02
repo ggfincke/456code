@@ -175,10 +175,24 @@ const RepositorySection = memo(function RepositorySection(props: {
                   aria-label={gt`${{ additions: summary.insertions }} additions, ${{ deletions: summary.deletions }} deletions`}
                   className="flex items-baseline gap-2"
                 >
-                  <span aria-hidden="true" className="text-diff-addition-foreground">
+                  <span
+                    aria-hidden="true"
+                    className={
+                      summary.insertions > 0
+                        ? "text-diff-addition-foreground"
+                        : "text-muted-foreground"
+                    }
+                  >
                     +{formatDiffTotal(summary.insertions)}
                   </span>
-                  <span aria-hidden="true" className="text-diff-deletion-foreground">
+                  <span
+                    aria-hidden="true"
+                    className={
+                      summary.deletions > 0
+                        ? "text-diff-deletion-foreground"
+                        : "text-muted-foreground"
+                    }
+                  >
                     -{formatDiffTotal(summary.deletions)}
                   </span>
                 </span>

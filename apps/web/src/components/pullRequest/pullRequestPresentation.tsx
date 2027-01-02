@@ -600,10 +600,16 @@ export function PullRequestDiffStat({
       aria-label={gt`${{ additions }} additions, ${{ deletions }} deletions`}
       className={cn("inline-flex items-baseline gap-1 tabular-nums", className)}
     >
-      <span aria-hidden="true" className="text-diff-addition-foreground">
+      <span
+        aria-hidden="true"
+        className={additions > 0 ? "text-diff-addition-foreground" : "text-muted-foreground"}
+      >
         +{formatCount(additions)}
       </span>
-      <span aria-hidden="true" className="text-diff-deletion-foreground">
+      <span
+        aria-hidden="true"
+        className={deletions > 0 ? "text-diff-deletion-foreground" : "text-muted-foreground"}
+      >
         -{formatCount(deletions)}
       </span>
     </span>

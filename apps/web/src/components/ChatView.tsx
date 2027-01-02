@@ -4926,7 +4926,7 @@ export default function ChatView(props: ChatViewProps) {
               {!isDraftHeroState ? (
                 <div
                   aria-hidden
-                  className="pointer-events-none absolute inset-x-0 bottom-0 h-[calc(env(safe-area-inset-bottom)+3rem)] bg-linear-to-t from-background via-background/80 to-transparent"
+                  className="pointer-events-none absolute inset-x-0 bottom-0 h-[calc(env(safe-area-inset-bottom)*2+2.5rem)] bg-linear-to-t from-background from-50% to-transparent"
                 />
               ) : null}
               <div ref={draftHeroTransitionGroupRef} className="chat-composer-lane w-full">

@@ -1480,8 +1480,20 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
       {issueBadge}
       {diff ? (
         <span className="shrink-0 font-mono">
-          <span className="text-diff-addition-foreground">+{formatDiffCount(diff.insertions)}</span>{" "}
-          <span className="text-diff-deletion-foreground">−{formatDiffCount(diff.deletions)}</span>
+          <span
+            className={
+              diff.insertions > 0 ? "text-diff-addition-foreground" : "text-muted-foreground"
+            }
+          >
+            +{formatDiffCount(diff.insertions)}
+          </span>{" "}
+          <span
+            className={
+              diff.deletions > 0 ? "text-diff-deletion-foreground" : "text-muted-foreground"
+            }
+          >
+            −{formatDiffCount(diff.deletions)}
+          </span>
         </span>
       ) : null}
       <span
