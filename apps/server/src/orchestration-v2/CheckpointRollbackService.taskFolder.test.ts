@@ -252,7 +252,6 @@ const taskFolderThread = Effect.fn(function* (state: State, options: Options) {
       branch,
       projectStart: { refName: "main", baseRefName: "main" },
       startFromOrigin: false,
-      projectCommands: "permitted",
     })
     .pipe(Effect.provide(TestClock.layer()));
   const worktreePath = taskFolder.projectPath;
@@ -658,7 +657,6 @@ it.live("restores a task folder storage cleanup removed before rewinding it", ()
         root: taskFolder.root,
         force: true,
         forget: false,
-        projectCommands: "permitted",
       });
       assert.deepEqual(removal.kept, []);
       assert.isFalse(yield* fileSystem.exists(taskFolder.root));

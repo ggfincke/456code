@@ -1,5 +1,9 @@
 import { idleCompactionModeLabel } from "@456code/client-runtime/contract-labels";
-import type { WorktreeSubmodules } from "@456code/contracts/environment";
+import {
+  DEFAULT_THREAD_ENV_MODE,
+  DEFAULT_WORKTREE_SUBMODULES,
+  type WorktreeSubmodules,
+} from "@456code/contracts/environment";
 import { resolveEnvironmentMachineKind } from "@456code/contracts/server";
 import {
   DEFAULT_SERVER_SETTINGS,
@@ -8,10 +12,6 @@ import {
   type ServerSettings,
   type ServerSettingsPatch,
 } from "@456code/contracts/settings";
-import {
-  PROJECT_FILE_BACKED_SETTINGS,
-  type ProjectFileBackedSettingKey,
-} from "@456code/contracts/t3ProjectFile";
 import { CheckIcon, ChevronRightIcon, LayersIcon } from "lucide-react";
 import * as Equal from "effect/Equal";
 import { mSource, msg, T, useGT, useMessages, plural, part, type Msg } from "gt-react";
@@ -38,7 +38,7 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { textDirection } from "../../textDirection";
 
 interface InheritanceLayer {
-  readonly key: "project" | "environment" | "t3.json" | "built-in";
+  readonly key: "project" | "environment" | "built-in";
   readonly label: string;
   readonly value: string;
   readonly effective: boolean;
@@ -187,7 +187,6 @@ export function settingInheritanceLayers(
       ? "environment"
       : keySource;
   const environmentSet = !Equal.equals(environmentValue, defaultValue);
-  const fileBacked = isProjectFileBackedSettingKey(key);
   const layers: InheritanceLayer[] = [];
   if (target.projectId !== null && isProjectScopedSettingKey(key)) {
     layers.push({
@@ -208,20 +207,13 @@ export function settingInheritanceLayers(
     effective: source === "environment" && environmentSet,
     set: environmentSet,
   });
-  if (fileBacked && target.projectId !== null) {
-    layers.push({
-      key: "t3.json",
-      label: "t3.json",
-      value:
-        source === "t3.json"
-          ? formatValue(key, pick(target.settings[key]), resolve)
-          : resolve(msg("Inherits")),
-      effective: source === "t3.json",
-      set: source === "t3.json",
-    });
-  }
-  // File-backed defaults come from the resolver, not the schema's decoded null.
-  const builtIn = fileBacked ? pick(PROJECT_FILE_BACKED_SETTINGS[key].builtIn) : defaultValue;
+  // A stored null means these defaults, so show what it does instead of "None".
+  const builtIn =
+    key === "defaultThreadEnvMode"
+      ? DEFAULT_THREAD_ENV_MODE
+      : key === "worktreeSubmodules"
+        ? DEFAULT_WORKTREE_SUBMODULES
+        : defaultValue;
   layers.push({
     key: "built-in",
     label: resolve(msg({ context: "built-in default value" })`Default`),
@@ -230,12 +222,6 @@ export function settingInheritanceLayers(
     set: true,
   });
   return layers;
-}
-
-function isProjectFileBackedSettingKey(
-  key: keyof ServerSettings,
-): key is ProjectFileBackedSettingKey {
-  return Object.hasOwn(PROJECT_FILE_BACKED_SETTINGS, key);
 }
 
 export type SettingInheritanceState =

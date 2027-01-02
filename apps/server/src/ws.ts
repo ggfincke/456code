@@ -22,7 +22,6 @@ import {
   AuthAccessStreamError,
   type AuthAccessStreamEvent,
   AuthOrchestrationOperateScope,
-  AuthTerminalOperateScope,
   AuthProvidersManageScope,
   AuthSettingsWriteScope,
   type AuthEnvironmentScope,
@@ -286,7 +285,6 @@ import { deletePendingAttachment, issueAttachmentUploadUrl } from "./assets/Atta
 import * as PortScanner from "./preview/PortScanner.ts";
 import * as WorkspaceEntries from "./workspace/WorkspaceEntries.ts";
 import * as WorkspaceFolders from "./workspace/WorkspaceFolders.ts";
-import * as LayoutCommandApprovalWrites from "./workspace/LayoutCommandApprovalWrites.ts";
 import * as TaskFolders from "./workspace/TaskFolders.ts";
 import * as KnownWorkspaces from "./workspace/KnownWorkspaces.ts";
 import * as WorkspaceFileSystem from "./workspace/WorkspaceFileSystem.ts";
@@ -2092,15 +2090,6 @@ export const subscribeOrchestrationV2Shell = Effect.fn("ws.orchestrationV2.subsc
   },
 );
 
-// A project's layout command is its owner's code: only a session that may already run
-// commands on the host has it run from a worktree request.
-export const projectCommandsForScopes = (
-  scopes: ReadonlyArray<AuthEnvironmentScope>,
-): TaskFolders.ProjectCommands =>
-  scopes.includes(AuthOrchestrationOperateScope) || scopes.includes(AuthTerminalOperateScope)
-    ? "permitted"
-    : "request-not-permitted";
-
 export const resolveSearchThreadInput = Effect.fn("ws.orchestrationV2.resolveSearchThreadInput")(
   function* (input: OrchestrationV2SearchThreadInput) {
     if (input.skills !== undefined) return input;
@@ -3385,8 +3374,6 @@ const layerWsRpc = (
         const workspaceEntries = yield* WorkspaceEntries.WorkspaceEntries;
         const workspaceFolders = yield* WorkspaceFolders.WorkspaceFolders;
         const taskFolders = yield* TaskFolders.TaskFolders;
-        const layoutCommandApprovalWrites =
-          yield* LayoutCommandApprovalWrites.LayoutCommandApprovalWrites;
         const workspaceFileSystem = yield* WorkspaceFileSystem.WorkspaceFileSystem;
         const usageLimitSources = yield* UsageLimitSources.UsageLimitSources;
         const sourceControlDiscovery = yield* SourceControlDiscovery.SourceControlDiscovery;
@@ -3410,7 +3397,6 @@ const layerWsRpc = (
         const processDiagnostics = yield* ProcessDiagnostics.ProcessDiagnostics;
         const hostResources = yield* HostResources.HostResources;
         const processResourceMonitor = yield* ProcessResourceMonitor.ProcessResourceMonitor;
-        const projectCommands = projectCommandsForScopes(currentSession.scopes);
         const authorizeEffect = <A, E, R>(
           requiredScope: AuthEnvironmentScope,
           effect: Effect.Effect<A, E, R>,
@@ -4476,16 +4462,6 @@ const layerWsRpc = (
             taskFolders.find(input.worktreePath).pipe(Effect.map((taskFolder) => ({ taskFolder }))),
           [WS_METHODS.workspaceAddTaskFolderRepository]: (input) =>
             taskFolders.addRepository(input),
-          [WS_METHODS.workspaceLayoutCommands]: (input) =>
-            taskFolders.layoutCommands(input.projectId),
-          // The one place an approval is recorded: a person's client session, behind the scope.
-          [WS_METHODS.workspaceApproveLayoutCommands]: (input) =>
-            Effect.forEach(
-              input.approvals,
-              (approval) =>
-                layoutCommandApprovalWrites.set({ projectId: input.projectId, ...approval }),
-              { discard: true },
-            ).pipe(Effect.andThen(taskFolders.layoutCommands(input.projectId))),
           [WS_METHODS.attachmentsCreateUploadUrl]: (input) => issueAttachmentUploadUrl(input),
           [WS_METHODS.attachmentsDelete]: (input) => deletePendingAttachment(input.attachmentId),
           [WS_METHODS.agentSessionsScan]: () => agentSessionScanner.scan,
@@ -4679,10 +4655,7 @@ const layerWsRpc = (
           [WS_METHODS.vcsListRefs]: (input) => gitWorkflow.listRefs(input),
           [WS_METHODS.vcsCreateWorktree]: (input) =>
             // A project that tracks repositories gets a task folder, as its new worktree threads do.
-            (input.ahead
-              ? Effect.succeed(null)
-              : taskFolders.createForProjectFolder(input, { projectCommands })
-            ).pipe(
+            (input.ahead ? Effect.succeed(null) : taskFolders.createForProjectFolder(input)).pipe(
               Effect.mapError(
                 (cause) =>
                   new GitCommandError({
@@ -4704,7 +4677,6 @@ const layerWsRpc = (
                 cwd: input.cwd,
                 path: input.path,
                 force: input.force === true,
-                projectCommands,
               })
               .pipe(
                 Effect.mapError((cause) =>

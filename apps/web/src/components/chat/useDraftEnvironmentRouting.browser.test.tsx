@@ -5,9 +5,8 @@ import { chooseLoadBalancedEnvironment } from "@456code/client-runtime/load-bala
 import * as Option from "effect/Option";
 import { EnvironmentId, ProjectId, ThreadId } from "@456code/contracts/baseSchemas";
 import type { VcsListRefsInput, VcsRef } from "@456code/contracts/git";
-import type { ProjectReadFileResult } from "@456code/contracts/project";
 import { ProviderDriverKind, ProviderInstanceId } from "@456code/contracts/providerInstance";
-import type { ServerProvider } from "@456code/contracts/server";
+import type { ServerConfig, ServerProvider } from "@456code/contracts/server";
 import {
   type ServerSettings,
   DEFAULT_UNIFIED_SETTINGS,
@@ -32,6 +31,7 @@ import { act, render } from "../../../test/render";
 import { DraftId, useComposerDraftStore } from "../../composerDraftStore";
 import { useDraftEnvironmentRouting } from "./useDraftEnvironmentRouting";
 import { appAtomRegistry, AppAtomRegistryProvider } from "../../rpc/atomRegistry";
+import { environmentServerConfigsAtom } from "../../state/server";
 import { draftFanoutSelectionsAtom } from "./chatViewSend";
 
 const resources = vi.hoisted(() => ({
@@ -42,13 +42,6 @@ const resources = vi.hoisted(() => ({
   listRefs: vi.fn(),
   beforeRefs: vi.fn<() => Promise<void>>(),
   projectListeners: new Set<(projects: readonly EnvironmentProject[]) => void>(),
-  getProjectFileQueryAtom:
-    vi.fn<
-      (
-        environmentId: EnvironmentId,
-        root: string,
-      ) => Atom.Atom<AsyncResult.AsyncResult<ProjectReadFileResult, never>>
-    >(),
   refreshSelection: vi.fn<(ids: readonly EnvironmentId[]) => Promise<EnvironmentId | null>>(),
   links: new Map<EnvironmentId, ReadonlyMap<EnvironmentId, string>>(),
 }));
@@ -152,36 +145,27 @@ vi.mock(import("../../state/vcs"), async (original) => {
     },
   };
 });
-vi.mock(import("../files/projectFilesQueryState"), async (original) => ({
-  ...(await original()),
-  getProjectFileQueryAtom: resources.getProjectFileQueryAtom,
-}));
+vi.mock(import("../../state/server"), async (original) => {
+  const Atom = await import("effect/reactivity/Atom");
+  return {
+    ...(await original()),
+    environmentServerConfigsAtom: Atom.keepAlive(
+      Atom.make<ReadonlyMap<EnvironmentId, ServerConfig>>(new Map()),
+    ),
+  };
+});
 
-function projectFileResult(contents: string) {
-  return AsyncResult.success<ProjectReadFileResult>({
-    relativePath: "t3.json",
-    byteLength: new TextEncoder().encode(contents).byteLength,
-    contents,
-    truncated: false,
-  });
-}
-
-function projectFileAtom(contents: string) {
-  return Atom.make(projectFileResult(contents));
-}
-
-function holdProjectFile() {
-  const pending = Atom.make<AsyncResult.AsyncResult<ProjectReadFileResult, never>>(
-    AsyncResult.initial(),
+/** Machines whose settings have arrived. `readEnvironment` above supplies the settings. */
+function setConfiguredMachines(...ids: ReadonlyArray<EnvironmentId>) {
+  appAtomRegistry.set(
+    environmentServerConfigsAtom as Atom.Writable<ReadonlyMap<EnvironmentId, ServerConfig>>,
+    new Map(ids.map((id) => [id, {} as ServerConfig])),
   );
-  resources.getProjectFileQueryAtom.mockReturnValue(pending);
-  return (contents: string) => appAtomRegistry.set(pending, projectFileResult(contents));
 }
 
 function setup() {
   resources.refreshSelection.mockReset();
   resources.listRefs.mockReset();
-  resources.getProjectFileQueryAtom.mockReset().mockReturnValue(projectFileAtom("{}"));
   resources.refs = [];
   resources.refsEnvironment = "machine-b";
   resources.beforeRefs.mockReset().mockResolvedValue(undefined);
@@ -191,6 +175,7 @@ function setup() {
   resources.links.clear();
   const a = EnvironmentId.make("machine-a");
   const b = EnvironmentId.make("machine-b");
+  setConfiguredMachines(a, b);
   const draftId = DraftId.make("fresh-routing-draft");
   const projectId = ProjectId.make("project");
   const store = useComposerDraftStore.getState();
@@ -572,7 +557,8 @@ it.each([
       worktreePath: null,
     },
   ];
-  const resolveFile = holdProjectFile();
+  // The destination was just paired: its settings have not arrived.
+  setConfiguredMachines(a);
   const onPrepared = vi.fn();
   await using screen = await render(
     <Harness
@@ -582,9 +568,10 @@ it.each([
   );
 
   await screen.getByRole("button", { name: "Send" }).click();
-  await vi.waitFor(() => expect(resources.getProjectFileQueryAtom).toHaveBeenCalled());
+  await vi.waitFor(() => expect(resources.refreshSelection).toHaveBeenCalled());
   expect(onPrepared).not.toHaveBeenCalled();
-  await act(async () => resolveFile('{"defaultThreadEnvMode":"worktree"}'));
+  resources.settings.set(b, { ...DEFAULT_SERVER_SETTINGS, defaultThreadEnvMode: "worktree" });
+  await act(async () => setConfiguredMachines(a, b));
   await vi.waitFor(() => expect(onPrepared).toHaveBeenCalledWith(true));
   expect(store.getDraftSession(draftId)).toMatchObject({
     environmentId: b,

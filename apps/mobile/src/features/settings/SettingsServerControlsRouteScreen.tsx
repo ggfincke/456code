@@ -8,7 +8,12 @@ import { SettingsSelectRow } from "./components/SettingsSelectRow";
 import { SettingsRow } from "./components/SettingsRow";
 import { AuthSettingsWriteScope } from "@456code/contracts/auth";
 import type { EnvironmentId } from "@456code/contracts/baseSchemas";
-import type { ThreadEnvMode, WorktreeSubmodules } from "@456code/contracts/environment";
+import {
+  DEFAULT_THREAD_ENV_MODE,
+  DEFAULT_WORKTREE_SUBMODULES,
+  type ThreadEnvMode,
+  type WorktreeSubmodules,
+} from "@456code/contracts/environment";
 import type { DepthPolicy, FanOutLineup } from "@456code/contracts/fanOut";
 import {
   codexMcpToolApprovalKey,
@@ -77,15 +82,10 @@ const PAGE_TITLES: Record<ServerSettingsPage, string | Msg> = {
 };
 
 const SUBMODULE_CHOICES: ReadonlyArray<{
-  readonly mode: WorktreeSubmodules | null;
+  readonly mode: WorktreeSubmodules;
   readonly label: string | Msg;
   readonly description: string;
 }> = [
-  {
-    mode: null,
-    label: msg({ context: "use the inherited value" })`Inherit`,
-    description: msg("Use the repository's t3.json, or initialize recursively."),
-  },
   {
     mode: "recursive",
     label: msg({ context: "initialize submodules recursively" })`Recursive`,
@@ -104,15 +104,10 @@ const SUBMODULE_CHOICES: ReadonlyArray<{
 ];
 
 const WORKSPACE_CHOICES: ReadonlyArray<{
-  readonly mode: ThreadEnvMode | null;
+  readonly mode: ThreadEnvMode;
   readonly label: string | Msg;
   readonly description: string;
 }> = [
-  {
-    mode: null,
-    label: msg({ context: "use the inherited value" })`Inherit`,
-    description: msg("Use the repository's t3.json, or the current checkout."),
-  },
   {
     mode: "local",
     label: msg("Current checkout"),
@@ -420,7 +415,7 @@ function ServerSettingsDetail(props: { readonly page: ServerSettingsPage }) {
                         value={
                           isMixed("defaultThreadEnvMode")
                             ? undefined
-                            : uniform("defaultThreadEnvMode")
+                            : (uniform("defaultThreadEnvMode") ?? DEFAULT_THREAD_ENV_MODE)
                         }
                         disabled={disabledFor("defaultThreadEnvMode")}
                         onChange={(defaultThreadEnvMode) => write({ defaultThreadEnvMode })}
@@ -699,16 +694,15 @@ function ServerSettingsDetail(props: { readonly page: ServerSettingsPage }) {
                     ) : null
                   }
                 >
-                  {SUBMODULE_CHOICES.filter(
-                    (choice) => choice.mode !== null || !projectSelected,
-                  ).map((choice, index) => (
+                  {SUBMODULE_CHOICES.map((choice, index) => (
                     <SettingsChoiceRow
-                      key={choice.mode ?? "inherit"}
+                      key={choice.mode}
                       label={m(choice.label)}
                       description={m(choice.description)}
                       selected={
                         !isMixed("worktreeSubmodules") &&
-                        uniform("worktreeSubmodules") === choice.mode
+                        (uniform("worktreeSubmodules") ?? DEFAULT_WORKTREE_SUBMODULES) ===
+                          choice.mode
                       }
                       separated={index > 0}
                       disabled={disabledFor("worktreeSubmodules")}

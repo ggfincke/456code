@@ -76,7 +76,7 @@ export function carryFanoutSelections(
   carryDetailsPanel(draft, environmentId);
 }
 
-// A send waits on this; a read stuck on a reconnecting machine falls back to no project file.
+// A send waits on this; a machine whose settings never load falls back to the defaults.
 function readDestinationWorkspace(draft: DraftSessionState, projectRef: ScopedProjectRef) {
   return retargetDraftWorkspace(draft, projectRef, AbortSignal.timeout(5_000));
 }

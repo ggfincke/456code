@@ -391,7 +391,7 @@ it.layer(layerTest, { excludeTestServices: true })("WorkspaceFileSystemLive", (i
 
           const missing = yield* workspaceFileSystem.readFile({
             cwd,
-            relativePath: "_files/missing/t3.json",
+            relativePath: "_files/missing/settings.json",
             allowMissing: true,
           });
           expect(missing.exists).toBe(false);

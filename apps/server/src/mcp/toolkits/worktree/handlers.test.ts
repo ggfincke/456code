@@ -20,7 +20,6 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
-import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
 
 import * as McpToolkitSupport from "../../../../testkit/McpToolkitSupport.ts";
@@ -35,7 +34,6 @@ import * as DesktopTelemetryReceiver from "../../../resourceTelemetry/DesktopTel
 import * as ServerSettings from "../../../serverSettings.ts";
 import * as GitVcsDriver from "../../../vcs/GitVcsDriver.ts";
 import * as VcsStatusBroadcaster from "../../../vcs/VcsStatusBroadcaster.ts";
-import * as LayoutCommandApprovals from "../../../workspace/LayoutCommandApprovals.ts";
 import * as TaskFolders from "../../../workspace/TaskFolders.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
@@ -68,7 +66,7 @@ type HandoffServices =
 
 /**
  * A project folder that is one repository, and the handoff tool as a live thread in `modes`
- * calls it. `layout` writes a `worktreeLayout` whose create command leaves a marker file.
+ * calls it.
  */
 const handoffFrom = <A, E>(
   modes: Modes,
@@ -78,9 +76,6 @@ const handoffFrom = <A, E>(
       never,
       HandoffServices
     >;
-    readonly writeLayout: Effect.Effect<void>;
-    readonly approveLayout: Effect.Effect<void, never, HandoffServices>;
-    readonly layoutRan: Effect.Effect<boolean>;
     readonly setupScriptRuns: ReadonlyArray<string>;
   }) => Effect.Effect<A, E, HandoffServices>,
   managedPolicy?: ManagedPolicySummary,
@@ -99,7 +94,6 @@ const handoffFrom = <A, E>(
     issuedAt: 0,
   };
   const setupScriptRuns: Array<string> = [];
-  const approvedRef = Ref.makeUnsafe(false);
   const policyDocument =
     managedPolicy === undefined
       ? undefined
@@ -121,21 +115,9 @@ const handoffFrom = <A, E>(
     },
     ...(policyDocument === undefined ? {} : { managedPolicy: policyDocument }),
   });
-  const layerApprovals = Layer.effect(
-    LayoutCommandApprovals.LayoutCommandApprovals,
-    Effect.map(LayoutCommandApprovals.LayoutCommandApprovals, (real) =>
-      LayoutCommandApprovals.LayoutCommandApprovals.of({
-        isApproved: (input) =>
-          Ref.get(approvedRef).pipe(
-            Effect.flatMap((isSet) => (isSet ? Effect.succeed(true) : real.isApproved(input))),
-          ),
-      }),
-    ),
-  ).pipe(Layer.provide(layerSupport));
   const layerTaskFolders = Layer.merge(
     layerSupport,
     Layer.fresh(TaskFolders.layer).pipe(
-      Layer.provide(layerApprovals),
       Layer.provide(ManagedPolicy.layerTest(policyDocument)),
       Layer.provide(layerSupport),
       Layer.provide(NodeServices.layer),
@@ -261,8 +243,6 @@ const handoffFrom = <A, E>(
     ];
     yield* eventSink.write({ events });
 
-    const marker = path.join(tmp, "ran");
-
     const toolkit = yield* WorktreeToolkit.pipe(
       Effect.provide(McpToolAccess.HandlersLayer.layer(WorktreeHandlers.layer)),
     );
@@ -278,40 +258,10 @@ const handoffFrom = <A, E>(
           ),
           Effect.orDie,
         ),
-      writeLayout: fileSystem
-        .writeFileString(
-          path.join(project, "t3.json"),
-          JSON.stringify({
-            worktreeLayout: {
-              create: `touch "${marker}" && git worktree add -q -b "$T3_WORKTREE_BRANCH" "$T3_WORKTREE_PROJECT_PATH"`,
-            },
-          }),
-        )
-        .pipe(Effect.orDie),
-      approveLayout: Ref.set(approvedRef, true),
-      layoutRan: fileSystem.exists(marker).pipe(Effect.orDie),
       setupScriptRuns,
     });
   }).pipe(Effect.provide(layerWorktree), Effect.scoped);
 };
-
-it.live.each(belowFullAccess)(
-  "t3_worktree_handoff from a $runtimeMode/$interactionMode thread leaves an approved layout command unrun",
-  (modes) =>
-    handoffFrom(modes, ({ handoff, writeLayout, approveLayout, layoutRan, setupScriptRuns }) =>
-      Effect.gen(function* () {
-        yield* writeLayout;
-        yield* approveLayout;
-
-        const result = yield* handoff;
-
-        assert.include(result.message, "only have run from a thread in Full access");
-        assert.isUndefined(result.worktreePath);
-        assert.isFalse(yield* layoutRan);
-        assert.deepEqual(setupScriptRuns, []);
-      }),
-    ),
-);
 
 it.live.each(belowFullAccess)(
   "t3_worktree_handoff from a $runtimeMode/$interactionMode thread leaves the setup script unrun",
@@ -328,74 +278,20 @@ it.live.each(belowFullAccess)(
     ),
 );
 
-it.live("t3_worktree_handoff from a Full access thread runs an approved layout command", () =>
+it.live("t3_worktree_handoff from a Full access thread runs the setup script", () =>
   handoffFrom(
     { runtimeMode: "full-access", interactionMode: "default" },
-    ({ handoff, writeLayout, approveLayout, layoutRan, setupScriptRuns }) =>
+    ({ handoff, setupScriptRuns }) =>
       Effect.gen(function* () {
-        yield* writeLayout;
-        yield* approveLayout;
-
         const result = yield* handoff;
 
-        assert.isTrue(yield* layoutRan, JSON.stringify(result));
+        assert.isString(result.worktreePath, result.message);
         assert.deepEqual(setupScriptRuns, [result.worktreePath]);
       }),
   ),
 );
 
 const fullAccess: Modes = { runtimeMode: "full-access", interactionMode: "default" };
-const limitedToAuto: ManagedPolicySummary = {
-  organization: "Example Corp",
-  lockedSettings: [],
-  limits: { maxRuntimeMode: "auto" },
-};
-
-it.live(
-  "t3_worktree_handoff from a Full access thread above the administrator's limit leaves an approved layout command unrun",
-  () =>
-    handoffFrom(
-      fullAccess,
-      ({ handoff, writeLayout, approveLayout, layoutRan }) =>
-        Effect.gen(function* () {
-          yield* writeLayout;
-          yield* approveLayout;
-
-          const result = yield* handoff;
-
-          assert.include(
-            result.message,
-            "only have run from a thread in Full access. Example Corp limits threads to Auto. Start the worktree thread yourself.",
-          );
-          assert.isFalse(yield* layoutRan);
-        }),
-      limitedToAuto,
-    ),
-);
-
-it.live("t3_worktree_handoff neither runs nor approves a layout command nobody approved", () =>
-  handoffFrom(
-    { runtimeMode: "full-access", interactionMode: "default" },
-    ({ handoff, writeLayout, layoutRan }) =>
-      Effect.gen(function* () {
-        yield* writeLayout;
-
-        const result = yield* handoff;
-
-        assert.include(result.message, "nobody has approved as it is written now");
-        assert.isFalse(yield* layoutRan);
-        const { commands } = yield* (yield* TaskFolders.TaskFolders).layoutCommands(projectId);
-        assert.deepEqual(
-          commands.map((command) => command.approved),
-          [false],
-        );
-        // Asking again changes nothing: the request itself is never what approves.
-        assert.include((yield* handoff).message, "nobody has approved as it is written now");
-        assert.isFalse(yield* layoutRan);
-      }),
-  ),
-);
-
 it.live(
   "t3_worktree_handoff in a plain folder with more than 8 repositories checks out all of them",
   () =>

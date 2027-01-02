@@ -6,7 +6,7 @@ import type {
   McpServers,
 } from "@456code/contracts/agentTools";
 import type { ProjectId } from "@456code/contracts/baseSchemas";
-import type { ThreadEnvMode } from "@456code/contracts/environment";
+import { DEFAULT_THREAD_ENV_MODE, type ThreadEnvMode } from "@456code/contracts/environment";
 import type { ModelSelection } from "@456code/contracts/modelSelection";
 import {
   PROJECT_SCOPED_SERVER_SETTING_KEYS,
@@ -17,23 +17,17 @@ import {
   type ServerSettings,
   type WorktreeCleanupRules,
 } from "@456code/contracts/settings";
-import {
-  PROJECT_FILE_BACKED_SETTINGS,
-  type ProjectFileBackedSettingKey,
-  type ResolvedServerSettings,
-  type T3ProjectFile,
-} from "@456code/contracts/t3ProjectFile";
 import { isWindowsAbsolutePath, normalizeProjectPathForComparison } from "./path.ts";
 import { fallbackTextGenerationModelSelection } from "./serverSettings.ts";
 
-export type ProjectSettingSource = "environment" | "project" | "t3.json";
+export type ProjectSettingSource = "environment" | "project";
 
 export type ProjectSettingSources = Readonly<
-  Record<ProjectScopedServerSettingKey | ProjectFileBackedSettingKey, ProjectSettingSource>
+  Record<ProjectScopedServerSettingKey, ProjectSettingSource>
 >;
 
-export interface ResolvedProjectSettings<Settings extends ServerSettings = ServerSettings> {
-  readonly settings: Settings;
+export interface ResolvedProjectSettings {
+  readonly settings: ServerSettings;
   readonly sources: ProjectSettingSources;
   readonly overrides: ProjectSettingsOverrides;
 }
@@ -41,9 +35,7 @@ export interface ResolvedProjectSettings<Settings extends ServerSettings = Serve
 const EMPTY_OVERRIDES: ProjectSettingsOverrides = {};
 
 const ENVIRONMENT_SOURCES: ProjectSettingSources = Object.fromEntries(
-  [...PROJECT_SCOPED_SERVER_SETTING_KEYS, ...Object.keys(PROJECT_FILE_BACKED_SETTINGS)].map(
-    (key) => [key, "environment"],
-  ),
+  PROJECT_SCOPED_SERVER_SETTING_KEYS.map((key) => [key, "environment"]),
 ) as ProjectSettingSources;
 
 export function hasProjectSettingsOverrides(
@@ -57,59 +49,6 @@ export function hasProjectSettingsOverrides(
 }
 
 export function resolveProjectSettings(
-  settings: ServerSettings,
-  projectId: ProjectId | null,
-): ResolvedProjectSettings;
-/** With the repository's `t3.json`, or null for a project without one, file-backed settings resolve too. */
-export function resolveProjectSettings(
-  settings: ServerSettings,
-  projectId: ProjectId | null,
-  projectFile: T3ProjectFile | null,
-): ResolvedProjectSettings<ResolvedServerSettings>;
-export function resolveProjectSettings(
-  settings: ServerSettings,
-  projectId: ProjectId | null,
-  projectFile?: T3ProjectFile | null,
-): ResolvedProjectSettings {
-  const resolved = resolveProjectOverrides(settings, projectId);
-  return projectFile === undefined ? resolved : applyProjectFile(resolved, projectFile);
-}
-
-function applyProjectFile(
-  resolved: ResolvedProjectSettings,
-  projectFile: T3ProjectFile | null,
-): ResolvedProjectSettings {
-  let effective: Record<string, unknown> | null = null;
-  let sources: Record<keyof ProjectSettingSources, ProjectSettingSource> | null = null;
-  for (const key of Object.keys(PROJECT_FILE_BACKED_SETTINGS) as ProjectFileBackedSettingKey[]) {
-    if (resolved.settings[key] !== null) continue;
-    const { value, source } = resolveProjectFileBackedSetting(key, null, projectFile);
-    effective ??= { ...resolved.settings };
-    sources ??= { ...resolved.sources };
-    effective[key] = value;
-    sources[key] = source;
-  }
-  return effective === null || sources === null
-    ? resolved
-    : { ...resolved, settings: effective as ServerSettings, sources };
-}
-
-export function resolveProjectFileBackedSetting<K extends ProjectFileBackedSettingKey>(
-  key: K,
-  setting: ServerSettings[K],
-  projectFile: T3ProjectFile | null,
-): { value: ResolvedServerSettings[K]; source: ProjectSettingSource } {
-  if (setting !== null) {
-    return { value: setting as ResolvedServerSettings[K], source: "environment" };
-  }
-  const { field, builtIn } = PROJECT_FILE_BACKED_SETTINGS[key];
-  const fromFile = projectFile?.[field] as ResolvedServerSettings[K] | undefined;
-  return fromFile === undefined
-    ? { value: builtIn as ResolvedServerSettings[K], source: "environment" }
-    : { value: fromFile, source: "t3.json" };
-}
-
-function resolveProjectOverrides(
   settings: ServerSettings,
   projectId: ProjectId | null,
 ): ResolvedProjectSettings {
@@ -210,16 +149,15 @@ export function mergeProjectDisabledSkills(
 
 /** New name-only projects use their checkout until the first thread, even when the default is worktree. */
 export function resolveNewThreadEnvMode(input: {
-  readonly projectSettings: ResolvedProjectSettings<ResolvedServerSettings>;
+  readonly projectSettings: ResolvedProjectSettings;
   readonly workspaceRoot: string | null;
   readonly newProjectsRoot: string | null | undefined;
   readonly projectHasThreads: boolean;
 }): ThreadEnvMode {
-  const configured = input.projectSettings.settings.defaultThreadEnvMode;
+  const configured = input.projectSettings.settings.defaultThreadEnvMode ?? DEFAULT_THREAD_ENV_MODE;
   if (
     configured === "local" ||
     input.projectHasThreads ||
-    input.projectSettings.sources.defaultThreadEnvMode !== "environment" ||
     input.workspaceRoot === null ||
     input.newProjectsRoot == null
   ) {

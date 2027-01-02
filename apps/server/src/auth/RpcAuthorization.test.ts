@@ -10,7 +10,6 @@ import {
   AuthSourceControlWriteScope,
   AuthTerminalReadScope,
   AuthTerminalOperateScope,
-  mcpClientScopes,
 } from "@456code/contracts/auth";
 import { DEFAULT_SERVER_SETTINGS } from "@456code/contracts/settings";
 import {
@@ -33,7 +32,6 @@ import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
 import * as RpcTest from "effect/rpc/RpcTest";
 
-import { projectCommandsForScopes } from "../ws.ts";
 import {
   RPC_REQUIRED_SCOPES,
   requiredScopeForRpcMethod,
@@ -65,23 +63,6 @@ describe("RPC authorization scopes", () => {
 
   it("still lets readers load settings the way installed Swift clients ask", () => {
     expect(requiredScopeForRpcMethod("server.getSettings")).toBe(AuthOrchestrationReadScope);
-  });
-
-  it("permits project layout commands only for sessions that may operate threads or terminals", () => {
-    expect(projectCommandsForScopes([AuthSourceControlWriteScope])).toBe("request-not-permitted");
-    expect(
-      projectCommandsForScopes([AuthSourceControlWriteScope, AuthOrchestrationOperateScope]),
-    ).toBe("permitted");
-    expect(projectCommandsForScopes([AuthSourceControlWriteScope, AuthTerminalOperateScope])).toBe(
-      "permitted",
-    );
-  });
-
-  it("requires terminal operate scope to approve layout commands, excluding broad agent sessions", () => {
-    expect(requiredScopeForRpcMethod(WS_METHODS.workspaceApproveLayoutCommands)).toBe(
-      AuthTerminalOperateScope,
-    );
-    expect(mcpClientScopes("full-access")).not.toContain(AuthTerminalOperateScope);
   });
 });
 

@@ -7,7 +7,6 @@ import {
   type ProjectReadFileResult,
   ProjectReadFileError,
 } from "@456code/contracts/project";
-import { T3_PROJECT_FILE_NAME } from "@456code/contracts/t3ProjectFile";
 import * as Cause from "effect/Cause";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -82,11 +81,7 @@ export function getProjectFileQueryAtom(
 ) {
   return projectEnvironment.readFile({
     environmentId,
-    input: {
-      cwd,
-      relativePath: relativePath ?? EMPTY_PROJECT_FILE_PATH,
-      ...(relativePath === T3_PROJECT_FILE_NAME ? { allowMissing: true } : {}),
-    },
+    input: { cwd, relativePath: relativePath ?? EMPTY_PROJECT_FILE_PATH },
   });
 }
 

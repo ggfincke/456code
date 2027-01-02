@@ -129,31 +129,16 @@ edit environment defaults or project overrides depending on the project crumb.
 
 **Projects & Git** holds the project's name, icon, actions,
 checkouts and removal. Actions belong to a project: editing them creates the project's own list
-on each selected environment, and reset returns to the environment's shared list. A project's
-`t3.json` actions can be imported there. When a project has several checkouts on one environment,
+on each selected environment, and reset returns to the environment's shared list. When a project has several checkouts on one environment,
 choose one in the scope line at the top to see or change only that checkout's settings.
 
-A repository can also declare the workspace for new threads in its
-[`t3.json`](./t3-json.md#inheritance-order). That value applies only until you set the environment's
-**Workspace**. To let the repository decide again, reset that setting on web and desktop, or choose
-**Inherit** on mobile.
 Browser access changes apply when an agent session next starts.
 
 New worktrees initialize git submodules recursively. If that step is slow because the repository
 declares many nested submodules, set **Submodules** in **Settings → Projects & Git → Worktrees** under Advanced (with the project
 selected to override it there) to **Top level only** to stop at the ones the repository declares
 itself, or **Skip** to leave them for a setup script. A project override comes first, then the
-environment setting. A `"worktreeSubmodules"` value in the `t3.json` of the branch being checked out
-applies when the project and environment are both on **Inherit**.
-
-New worktrees check out every file. For a large repository, set `"worktreeSparsePatternsPath"` in
-`t3.json` to a repository-relative file of git sparse-checkout patterns in non-cone syntax. New
-worktrees then check out only the matching files, before any other file is written. Both files are
-read from the branch being checked out, so the patterns can leave out `t3.json` and `.gitmodules`.
-If the pattern file is missing, creating the worktree fails instead of checking out everything.
-Submodules still follow **Submodules** above, also under excluded paths; set it to **Skip** to leave
-them empty. The first sparse worktree turns on Git's `extensions.worktreeConfig` for the repository.
-This needs Git 2.35 or newer.
+environment setting.
 
 ## Worktree location
 

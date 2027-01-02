@@ -12,7 +12,6 @@ import {
   type ProjectSettingsOverrides,
   type ServerSettingsPatch,
 } from "@456code/contracts/settings";
-import type { T3ProjectFile } from "@456code/contracts/t3ProjectFile";
 import type { EnvironmentConnectionPhase } from "@456code/client-runtime/connection";
 import { isSettingsConfigPending } from "@456code/client-runtime/state/shared-settings";
 import { resolveServerBackgroundActivitySettings } from "@456code/shared/backgroundActivitySettings";
@@ -165,8 +164,6 @@ export interface ScopedSettingsTarget {
 export function resolveScopedSettingsTargets(
   scope: ResolvedSettingsScope,
   connectedEnvironments: readonly ScopedSettingsEnvironment[],
-  // A member absent here has no file tier yet; null is a missing or invalid file.
-  projectFiles?: ReadonlyMap<string, T3ProjectFile | null>,
 ): readonly ScopedSettingsTarget[] {
   const byId = new Map(
     connectedEnvironments.map((environment) => [environment.environmentId, environment]),
@@ -175,11 +172,7 @@ export function resolveScopedSettingsTargets(
     return scope.members.flatMap((member) => {
       const environment = byId.get(member.environmentId);
       if (!environment?.serverConfig) return [];
-      const projectFile = projectFiles?.get(member.physicalProjectKey);
-      const resolved =
-        projectFile === undefined
-          ? resolveProjectSettings(environment.serverConfig.settings, member.id)
-          : resolveProjectSettings(environment.serverConfig.settings, member.id, projectFile);
+      const resolved = resolveProjectSettings(environment.serverConfig.settings, member.id);
       return [
         {
           environmentId: member.environmentId,
@@ -254,13 +247,7 @@ export function scopedSettingsSource(
   const scoped = keys.filter(isProjectScopedSettingKey);
   if (scoped.length === 0 || targets.length === 0) return "environment";
   const sources = new Set(targets.flatMap((target) => scoped.map((key) => target.sources[key])));
-  return sources.size > 1
-    ? "mixed"
-    : sources.has("project")
-      ? "project"
-      : sources.has("t3.json")
-        ? "t3.json"
-        : "environment";
+  return sources.size > 1 ? "mixed" : sources.has("project") ? "project" : "environment";
 }
 
 interface ScopedServerWrite {

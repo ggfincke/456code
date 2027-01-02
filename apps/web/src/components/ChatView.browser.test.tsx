@@ -182,9 +182,6 @@ it("a first New worktree send reaches launch while Git status is pending", async
       totalCount: 0,
     }),
   );
-  using _layoutCommands = answerRpc(WS_METHODS.workspaceLayoutCommands, () =>
-    Effect.succeed({ commands: [] }),
-  );
   using launch = holdRpc<OrchestrationV2ThreadLaunchInput>(
     ORCHESTRATION_V2_WS_METHODS.launchThread,
     Effect.fail(new LaunchRefused()),
@@ -224,10 +221,6 @@ it("reports a first send that stopped because the user left, and keeps the draft
     envMode: "local" | "worktree";
     startFromOrigin: boolean;
   }>();
-  // A worktree launch waits for the project's layout commands.
-  using _layoutCommands = answerRpc(WS_METHODS.workspaceLayoutCommands, () =>
-    Effect.succeed({ commands: [] }),
-  );
   const draftId = DraftId.make("draft-leave-after-send");
   const projectRef = scopeProjectRef(ENVIRONMENT_ID, PROJECT_ID);
   const other = threadWithHistory("leave-after-send-other", 1);
@@ -350,15 +343,6 @@ it("a waiting send follows Auto balance to another machine, but not a project sw
   await vi.waitFor(() => expect(launchedOn).toEqual([other]));
   expect(page.getByText("Message not sent").query()).toBeNull();
 
-  using _files = answerRpc(WS_METHODS.projectsReadFile, () =>
-    Effect.succeed({
-      relativePath: "t3.json",
-      contents: "",
-      byteLength: 0,
-      truncated: false,
-      exists: false,
-    }),
-  );
   const projectRef = scopeProjectRef(ENVIRONMENT_ID, PROJECT_ID);
   const store = useComposerDraftStore.getState();
   const changedNotice = page.getByText(/^Draft changed while preparing this message/);

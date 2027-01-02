@@ -8,9 +8,7 @@ test(
   "An open branch picker can find a branch the background fetch downloaded",
   WEB,
   async ({ t3, app, browser, screen }) => {
-    const project = await t3.project("demo", {
-      "t3.json": JSON.stringify({ defaultThreadEnvMode: "local" }),
-    });
+    const project = await t3.project("demo");
     const upstream = `${project}-upstream.git`;
     const updater = `${project}-updater`;
     const git = (...args: string[]) => runPromise(run("git", args, { cwd: project }));

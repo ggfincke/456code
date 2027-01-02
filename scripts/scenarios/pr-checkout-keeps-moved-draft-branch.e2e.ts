@@ -18,18 +18,14 @@ test(
   "A pull request checkout cannot change the branch after the draft moves to another project",
   WEB,
   async ({ t3, app, browser, screen }) => {
-    const project = await t3.project("demo", {
-      "t3.json": JSON.stringify({ defaultThreadEnvMode: "local" }),
-    });
+    const project = await t3.project("demo");
     await runPromise(
       run("git", ["remote", "add", "origin", "https://github.com/example/demo.git"], {
         cwd: project,
       }),
     );
 
-    await t3.project("other-project", {
-      "t3.json": JSON.stringify({ defaultThreadEnvMode: "local" }),
-    });
+    await t3.project("other-project");
     const worktree = `${project}-review`;
     await runPromise(
       run("git", ["worktree", "add", "--quiet", "-b", "review-42", worktree], { cwd: project }),

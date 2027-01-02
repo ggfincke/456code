@@ -149,8 +149,7 @@ export function filterNewTaskBranches<T extends { readonly name: string }>(
 /**
  * A worktree with no chosen base starts from the default branch, and a local
  * selection the user just switched to follows the current checkout until refs
- * load. Both are derived, never written back, so a late ref list or t3.json
- * default still wins.
+ * load. Both are derived, never written back, so a late ref list still wins.
  */
 export function fillNewTaskWorkspaceBranch(input: {
   readonly selection: ComposerDraftWorkspaceSelection;
@@ -162,7 +161,6 @@ export function fillNewTaskWorkspaceBranch(input: {
     readonly worktreePath?: string | null;
   }>;
   readonly projectCwd: string | null;
-  readonly worktreeDefaultSettled: boolean;
 }): ComposerDraftWorkspaceSelection {
   const { selection } = input;
   if (selection.branch !== null) return selection;
@@ -172,9 +170,7 @@ export function fillNewTaskWorkspaceBranch(input: {
       input.branches.find((branch) => branch.isDefault) ??
       input.branches.find((branch) => !branch.isRemote && branch.current) ??
       null;
-    return input.worktreeDefaultSettled && base
-      ? { ...selection, branch: base.name, worktreePath: null }
-      : selection;
+    return base ? { ...selection, branch: base.name, worktreePath: null } : selection;
   }
   if (!selection.followsCurrentCheckout || input.projectCwd === null) return selection;
   const local = resolveNewTaskLocalWorkspaceSelection({
@@ -196,7 +192,6 @@ export function resolveNewTaskDraftWorkspace(input: {
   readonly selection: ComposerDraftWorkspaceSelection | undefined;
   readonly canChooseWorkspace: boolean;
   readonly defaultMode: WorkspaceMode;
-  readonly defaultModeSettled: boolean;
   readonly isGitRepo: boolean;
   readonly tracksGitRepositories?: boolean | undefined;
   readonly branches: Parameters<typeof fillNewTaskWorkspaceBranch>[0]["branches"];
@@ -212,6 +207,5 @@ export function resolveNewTaskDraftWorkspace(input: {
     }),
     branches: input.branches,
     projectCwd: input.projectCwd,
-    worktreeDefaultSettled: selection?.mode !== undefined || input.defaultModeSettled,
   });
 }

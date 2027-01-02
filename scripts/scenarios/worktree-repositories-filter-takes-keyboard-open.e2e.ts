@@ -5,7 +5,7 @@ import * as Path from "effect/Path";
 
 import { T3_HOME } from "../e2e.config.ts";
 import { run } from "./shell.ts";
-import { makeState, runPromise, test, WEB } from "./t3.ts";
+import { makeState, runPromise, setWorkspaceDefault, test, WEB } from "./t3.ts";
 
 const AUTHOR = ["-c", "user.name=Scenario", "-c", "user.email=scenario@example.invalid"];
 
@@ -33,10 +33,6 @@ test(
           yield* git(["add", "--all"]);
           yield* git([...AUTHOR, "commit", "--quiet", "--message", "Initial commit"]);
         }
-        yield* fs.writeFileString(
-          path.join(folder, "t3.json"),
-          '{ "defaultThreadEnvMode": "worktree" }',
-        );
         return folder;
       }),
     );
@@ -44,14 +40,18 @@ test(
     const projectId = /Added project (\S+) /.exec(added.stdout)?.[1];
     if (!projectId) throw new Error("The fixture project was not added.");
     t3.trackProject(projectId);
-
-    await t3.open();
-    await screen.getByRole("button", /^Repositories in the new worktree/).focus();
-    await browser.keyboard.press("Enter");
-    const filter = browser.locator('[placeholder="Filter repositories"]');
-    await filter.waitFor();
-    await browser.keyboard.type("repo-9");
-    await app.screenshot("typed-after-keyboard-open");
-    await expect(filter).toHaveValue("repo-9");
+    await runPromise(setWorkspaceDefault(app.baseUrl ?? "", "worktree"));
+    try {
+      await t3.open();
+      await screen.getByRole("button", /^Repositories in the new worktree/).focus();
+      await browser.keyboard.press("Enter");
+      const filter = browser.locator('[placeholder="Filter repositories"]');
+      await filter.waitFor();
+      await browser.keyboard.type("repo-9");
+      await app.screenshot("typed-after-keyboard-open");
+      await expect(filter).toHaveValue("repo-9");
+    } finally {
+      await runPromise(setWorkspaceDefault(app.baseUrl ?? "", null));
+    }
   },
 );

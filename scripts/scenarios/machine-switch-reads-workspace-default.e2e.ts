@@ -1,11 +1,12 @@
 import { expect } from "e2e";
+import * as Effect from "effect/Effect";
 
 import { SECOND_HOME, startSecondServer } from "./second-server.ts";
 import { run } from "./shell.ts";
-import { makeState, runPromise, test, WEB } from "./t3.ts";
+import { makeState, rpcClient, runPromise, test, WEB } from "./t3.ts";
 
 test(
-  "The first switch to another machine uses that checkout's project file workspace default",
+  "The first switch to another machine uses that machine's workspace default",
   WEB,
   async ({ t3, app, screen, browser }) => {
     const repository = {
@@ -16,11 +17,16 @@ test(
     const server = startSecondServer(app.baseUrl ?? "");
     try {
       const { host, token } = await server.ready;
-      const remoteProject = await second.state.project("demo", {
-        ...repository,
-        "t3.json": JSON.stringify({ defaultThreadEnvMode: "worktree" }),
-      });
+      const remoteProject = await second.state.project("demo", repository);
       await runPromise(run("git", ["branch", "-m", "remote-base"], { cwd: remoteProject }));
+      await runPromise(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const client = yield* rpcClient(SECOND_HOME, host);
+            yield* client["server.updateSettings"]({ patch: { defaultThreadEnvMode: "worktree" } });
+          }),
+        ),
+      );
 
       await t3.open();
       // Beside Details in a smaller window, the workspace control is a menu.

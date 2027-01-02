@@ -49,19 +49,11 @@ The environment issues its own sessions and enforces their capabilities.
   [peer links](./05_remote.md#peer-links)). Every MCP tool must statically declare its access level in
   [`McpToolAccess.ts`](../../apps/server/src/mcp/McpToolAccess.ts), and thread-only tools must still
   refuse outside callers in handlers. Hiding a tool from listings only affects discovery.
-- **A project's worktree layout commands run only as a person approved them.** The commands come
-  from the project folder's `t3.json` and run as the server's OS user, so each runs only after a
-  client session holding `terminal:operate` approved its exact text for that project.
-  [`TaskFolders`](../../apps/server/src/workspace/TaskFolders.ts) is the only place they run and
-  checks the approval, managed policy, and who asked at every run. Recording an approval is a
-  client RPC only: `t3code/no-layout-command-approval-writes` keeps the write side out of every
-  other module, MCP tools included. For an agent's own worktree request, a thread below Full access
-  gets neither these commands nor the project's setup script, approved or not. The asking thread's
-  modes are read when each is about to run, a thread recorded above the administrator's
+- **An agent below Full access never triggers the project's setup script.** The script runs as the
+  server's OS user, so a worktree such a thread asks for is created without it. The asking thread's
+  modes are read when the script is about to run, a thread recorded above the administrator's
   `maxRuntimeMode` is not in Full access, and neither is an asking thread that can no longer be
-  read. A command that waited for another one's turn is checked again, who asked, file and
-  approval, before it starts; one refused then ran nothing, so the project's `remove` does not run
-  for it either.
+  read.
 - **A repository's push hooks run for an agent below Full access only as a person approved
   them.** `pull_request_create` pushes as the server's OS user, and Git would run the checkout's
   `pre-push` and `reference-transaction` hooks, which the agent may have written. By the rule

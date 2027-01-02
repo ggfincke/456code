@@ -340,6 +340,18 @@ export const rpcClient = Effect.fn("scenario.rpcClient")(function* (home: string
   return yield* RpcClient.make(WsRpcGroup).pipe(Effect.provideContext(protocol));
 });
 
+/**
+ * Sets where new threads start on the shared server. It outlives the test, so a scenario that
+ * sets a mode puts null back when it ends.
+ */
+export const setWorkspaceDefault = Effect.fn("scenario.setWorkspaceDefault")(function* (
+  origin: string,
+  defaultThreadEnvMode: "worktree" | null,
+) {
+  const client = yield* rpcClient(T3_HOME, origin);
+  yield* client["server.updateSettings"]({ patch: { defaultThreadEnvMode } });
+}, Effect.scoped);
+
 export const test = base.extend<{ t3: T3 }>({
   t3: async ({ app, browser }, use) => {
     const { state, cleanup, trackProject } = makeState(T3_HOME);

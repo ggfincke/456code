@@ -51,7 +51,6 @@ function composerDraftHasUserContent(draft: ComposerDraft): boolean {
 export interface PendingDraftProjectDefaults {
   readonly canChooseWorkspace: boolean;
   readonly defaultMode: "local" | "worktree";
-  readonly defaultModeSettled: boolean;
 }
 
 /**
@@ -78,7 +77,6 @@ export function resolvePendingDraftBranch(input: {
     selection: input.draft.workspaceSelection,
     canChooseWorkspace: input.defaults.canChooseWorkspace,
     defaultMode: input.defaults.defaultMode,
-    defaultModeSettled: input.defaults.defaultModeSettled,
     isGitRepo: input.isGitRepo,
     branches: input.branches,
     projectCwd: input.projectCwd,

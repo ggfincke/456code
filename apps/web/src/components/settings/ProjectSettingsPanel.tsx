@@ -42,7 +42,6 @@ import {
 import { ProjectActionsSettings } from "./ProjectActionsSettings";
 import { GitSettingsLinks } from "./settings-links";
 import { ProjectRepositoriesSettings } from "./ProjectRepositoriesSettings";
-import { ProjectWorktreeLayoutSettings } from "./ProjectWorktreeLayoutSettings";
 import {
   defaultProjectIcon,
   hasDefaultProjectIcon,
@@ -628,7 +627,6 @@ function ProjectDetail({
         <GitSettingsLinks />
         <ProjectActionsSettings />
         <ProjectRepositoriesSettings members={group.memberProjects} />
-        <ProjectWorktreeLayoutSettings members={group.memberProjects} />
         <SettingsSection title={gt`Danger`}>
           <SettingsRow
             title={

@@ -31,47 +31,6 @@ const state = vi.hoisted(() => ({
   commitHook: Promise.withResolvers<{ createdBranch?: string }>(),
 }));
 
-// The read of t3.json is a cache: a re-read is the only way to see what is on disk now.
-const t3File = vi.hoisted(() => ({
-  disk: "",
-  cached: "",
-  listeners: new Set<() => void>(),
-}));
-
-vi.mock(import("~/components/files/projectFilesQueryState"), async (importOriginal) => {
-  const actual = await importOriginal();
-  const { useSyncExternalStore } = await import("react");
-  return {
-    ...actual,
-    useProjectFileQuery: ((_environmentId: unknown, _cwd: string, relativePath: string | null) => {
-      const contents = useSyncExternalStore(
-        (listener) => {
-          t3File.listeners.add(listener);
-          return () => t3File.listeners.delete(listener);
-        },
-        () => t3File.cached,
-      );
-      const refresh = () => {
-        t3File.cached = t3File.disk;
-        for (const listener of t3File.listeners) listener();
-      };
-      const data =
-        relativePath === "t3.json" && contents !== ""
-          ? { relativePath, contents, byteLength: contents.length, truncated: false }
-          : null;
-      return {
-        data,
-        error: null,
-        isPending: false,
-        readError: null,
-        isNotFile: false,
-        isFile: data !== null,
-        refresh,
-      };
-    }) as never,
-  };
-});
-
 vi.mock(import("~/state/entities"), async (importOriginal) => {
   const threadShell = (ref: unknown) =>
     ref === null || !state.hasServerThread

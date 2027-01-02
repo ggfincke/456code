@@ -3,9 +3,6 @@ import type { EnvironmentId, ProjectId } from "@456code/contracts/baseSchemas";
 import type { RuntimeMode } from "@456code/contracts/providerPolicy";
 
 const testState = vi.hoisted(() => {
-  type ProjectFile = { readonly defaultThreadEnvMode?: "local" | "worktree" } | null;
-  let completeProjectFileRead: (value: ProjectFile) => void = () => undefined;
-  let projectFileRead = Promise.resolve<ProjectFile>(null);
   let draftSession = {
     environmentId: "environment-ssh",
     projectId: "project-remote",
@@ -67,10 +64,6 @@ const testState = vi.hoisted(() => {
   };
 
   return {
-    completeProjectFileRead: (value: ProjectFile) => completeProjectFileRead(value),
-    discoverBranch(branch: string) {
-      draftSession = { ...draftSession, branch };
-    },
     keepEarlierManualChoice() {
       draftSession = { ...draftSession, environmentSelection: "manual" };
     },
@@ -81,9 +74,6 @@ const testState = vi.hoisted(() => {
       draftSession = { ...draftSession, environmentId: "environment-primary" };
     },
     draftStore,
-    get projectFileRead() {
-      return projectFileRead;
-    },
     get connectedEnvironmentIds() {
       return connectedEnvironmentIds;
     },
@@ -139,9 +129,6 @@ const testState = vi.hoisted(() => {
       draftStore.setPrompt.mockClear();
       draftStore.applyStickyState.mockClear();
       draftStore.setModelSelection.mockClear();
-      projectFileRead = new Promise<ProjectFile>((resolve) => {
-        completeProjectFileRead = resolve;
-      });
     },
     router,
   };
@@ -183,19 +170,8 @@ vi.mock("@456code/client-runtime/environment", () => ({
   scopeThreadRef: (environmentId: string, threadId: string) => ({ environmentId, threadId }),
 }));
 vi.mock("@456code/shared/projectSettings", () => ({
-  resolveProjectSettings: (
-    settings: Record<string, unknown>,
-    _projectId: unknown,
-    projectFile?: { defaultThreadEnvMode?: "local" | "worktree" } | null,
-  ) => ({
-    settings:
-      projectFile === undefined
-        ? settings
-        : {
-            ...settings,
-            defaultThreadEnvMode:
-              settings.defaultThreadEnvMode ?? projectFile?.defaultThreadEnvMode ?? "local",
-          },
+  resolveProjectSettings: (settings: Record<string, unknown>) => ({
+    settings,
     sources: { defaultModelSelection: "environment", defaultThreadEnvMode: "environment" },
     overrides: {},
   }),
@@ -231,10 +207,6 @@ vi.mock("../lib/chatThreadActions", async (importOriginal) => ({
   resolveNewThreadModelSelectionOverride: () => ({ instanceId: "codex", model: "project-model" }),
 }));
 vi.mock("../providerInstances", () => ({ resolveDefaultProviderModelSelection: () => null }));
-vi.mock("../lib/t3ProjectFileDefaults", () => ({
-  readT3ProjectFile: () => testState.projectFileRead,
-  peekT3ProjectFile: () => undefined,
-}));
 vi.mock("../lib/workspaceFocus", () => ({ requestWorkspaceFocus: () => undefined }));
 vi.mock("../lib/utils", () => ({
   newDraftId: () => "draft-delayed",
@@ -283,7 +255,6 @@ import {
   addPreparingComposerImages,
   cancelPreparingComposerImages,
 } from "../components/chat/preparingComposerImages";
-import { readPendingWorkspaceDefault } from "../lib/draftWorkspaceDefaults";
 import { resolveDefaultProjectRef, useNewThreadHandler } from "./useHandleNewThread";
 
 describe.each([
@@ -298,8 +269,8 @@ describe.each([
     },
   ],
 ])("useNewThreadHandler with a %s draft", (_, draft) => {
-  it("opens the draft before the project file is read, then applies its workspace default", async () => {
-    testState.reset(draft, { envMode: null, startFromOrigin: false });
+  it("opens the draft on the project's workspace default", async () => {
+    testState.reset(draft, { envMode: "worktree", startFromOrigin: false });
     const opened = await useNewThreadHandler()({
       environmentId: "environment-ssh",
       projectId: "project-remote",
@@ -310,22 +281,8 @@ describe.each([
       "remote-project",
       expect.anything(),
       opened?.draftId,
-      expect.objectContaining({ envMode: "local" }),
+      expect.objectContaining({ envMode: "worktree", startFromOrigin: false }),
     );
-    testState.draftStore.setDraftThreadContext.mockClear();
-
-    testState.discoverBranch("main");
-    const pendingDefault = readPendingWorkspaceDefault(opened!.draftId);
-    expect(pendingDefault).not.toBeNull();
-    testState.completeProjectFileRead({ defaultThreadEnvMode: "worktree" });
-    await pendingDefault;
-
-    expect(readPendingWorkspaceDefault(opened!.draftId)).toBeNull();
-
-    expect(testState.draftStore.setDraftThreadContext).toHaveBeenCalledWith(opened?.draftId, {
-      envMode: "worktree",
-      startFromOrigin: false,
-    });
   });
 });
 

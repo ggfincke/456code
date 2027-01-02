@@ -11,7 +11,9 @@ test(
   WEB,
   async ({ t3, app, browser, screen }) => {
     const project = await t3.project("failed-checkout", {
-      "t3.json": JSON.stringify({ worktreeSparsePatternsPath: "missing-patterns.txt" }),
+      // Git cannot write this file out, so adding the worktree fails.
+      ".git/config": '[filter "broken"]\n\tclean = cat\n\tsmudge = false\n\trequired = true\n',
+      ".gitattributes": "README.md filter=broken\n",
     });
     await runPromise(
       Effect.gen(function* () {

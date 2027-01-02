@@ -82,7 +82,6 @@ import * as ProjectFaviconResolver from "../src/project/ProjectFaviconResolver.t
 import * as ProjectService from "../src/project/ProjectService.ts";
 import * as ProjectSetupScriptRunner from "../src/project/ProjectSetupScriptRunner.ts";
 import * as RepositoryIdentityResolver from "../src/project/RepositoryIdentityResolver.ts";
-import * as T3ProjectFileLoader from "../src/project/T3ProjectFileLoader.ts";
 import * as WorktreeSetupTracker from "../src/project/WorktreeSetupTracker.ts";
 import * as DocumentText from "../src/provider/DocumentText.ts";
 import * as ProviderInstallationGate from "../src/provider/ProviderInstallationGate.ts";
@@ -114,7 +113,6 @@ import * as VcsProcess from "../src/vcs/VcsProcess.ts";
 import * as VcsProjectConfig from "../src/vcs/VcsProjectConfig.ts";
 import * as VcsStatusBroadcaster from "../src/vcs/VcsStatusBroadcaster.ts";
 import * as KnownWorkspaces from "../src/workspace/KnownWorkspaces.ts";
-import * as LayoutCommandApprovals from "../src/workspace/LayoutCommandApprovals.ts";
 import { layerThreadWorktreeRestore } from "../src/workspace/restoreMissingWorktree.ts";
 import * as TaskFolders from "../src/workspace/TaskFolders.ts";
 import * as TaskFolderStore from "../src/workspace/TaskFolderStore.ts";
@@ -229,7 +227,6 @@ export function makeWireBenchmarkServicesLayer(input: WireBenchmarkServicesInput
     DesktopTelemetryReceiver.layerTest(),
     ProcessRunner.layer,
     WorkspacePaths.layer,
-    T3ProjectFileLoader.layer,
     McpProviderSessions.layer,
     EventLoopMonitor.layer,
     ServerLifecycleEvents.layer,
@@ -241,7 +238,6 @@ export function makeWireBenchmarkServicesLayer(input: WireBenchmarkServicesInput
     PullRequestReadCache.layer,
     VcsProjectConfig.layer,
     TaskFolderStore.layer,
-    LayoutCommandApprovals.layer,
     Layer.succeed(
       VcsProcess.VcsProcess,
       VcsProcess.VcsProcess.of({

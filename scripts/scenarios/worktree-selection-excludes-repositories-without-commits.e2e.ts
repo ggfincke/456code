@@ -5,7 +5,7 @@ import * as Path from "effect/Path";
 
 import { T3_HOME } from "../e2e.config.ts";
 import { run } from "./shell.ts";
-import { makeState, runPromise, test, WEB } from "./t3.ts";
+import { makeState, runPromise, setWorkspaceDefault, test, WEB } from "./t3.ts";
 
 test(
   "The worktree checklist excludes a repository that has no commits",
@@ -22,10 +22,6 @@ test(
         const scratch = path.join(folder, "scratch");
         yield* fs.makeDirectory(api);
         yield* fs.makeDirectory(scratch);
-        yield* fs.writeFileString(
-          path.join(folder, "t3.json"),
-          '{"defaultThreadEnvMode":"worktree"}',
-        );
         yield* run("git", ["init", "--quiet", "--initial-branch=main"], { cwd: api });
         yield* run("git", ["init", "--quiet", "--initial-branch=main"], { cwd: scratch });
         yield* run(
@@ -50,13 +46,17 @@ test(
     const projectId = /Added project (\S+) /.exec(added.stdout)?.[1];
     if (!projectId) throw new Error("The fixture project was not added.");
     t3.trackProject(projectId);
-
-    await t3.open();
-    await screen.getByRole("button", /^Repositories in the new worktree/).click();
-    await screen.getByRole("menuitemcheckbox", "api").waitFor();
-    await app.screenshot("default-repositories");
-    await expect(
-      browser.locator('[role="menuitemcheckbox"][aria-checked="true"]').getByText("scratch"),
-    ).toBeHidden();
+    await runPromise(setWorkspaceDefault(app.baseUrl ?? "", "worktree"));
+    try {
+      await t3.open();
+      await screen.getByRole("button", /^Repositories in the new worktree/).click();
+      await screen.getByRole("menuitemcheckbox", "api").waitFor();
+      await app.screenshot("default-repositories");
+      await expect(
+        browser.locator('[role="menuitemcheckbox"][aria-checked="true"]').getByText("scratch"),
+      ).toBeHidden();
+    } finally {
+      await runPromise(setWorkspaceDefault(app.baseUrl ?? "", null));
+    }
   },
 );

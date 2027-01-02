@@ -39,7 +39,6 @@ import {
   type VcsCreateWorktreeInput,
   type VcsRef,
 } from "@456code/contracts/git";
-import { T3_PROJECT_FILE_NAME } from "@456code/contracts/t3ProjectFile";
 import {
   type ReviewBranchCommitsInput,
   type ReviewDiffChangeType,
@@ -49,6 +48,7 @@ import {
   type ReviewDiffPreviewSource,
   type ReviewDiffFileInput,
 } from "@456code/contracts/review";
+import { DEFAULT_WORKTREE_SUBMODULES } from "@456code/contracts/environment";
 import { trimAsciiWhitespace } from "@456code/contracts/baseSchemas";
 import { createLegacyTextEncodingDetector } from "@456code/shared/filePreview";
 import { isOriginRefShadowedByLocal, refSearchMatcher } from "@456code/shared/git";
@@ -59,8 +59,6 @@ import * as KeyedLock from "@456code/shared/KeyedLock";
 import { compactTraceAttributes } from "@456code/shared/observability";
 import { decodeJsonResult } from "@456code/shared/schemaJson";
 import { resolveSpawnCommand, runsGitWithoutConsole } from "@456code/shared/shell";
-import { parseT3ProjectFile } from "@456code/shared/t3ProjectFile";
-import { resolveProjectFileBackedSetting } from "@456code/shared/projectSettings";
 import { gitCommandDuration, gitCommandsTotal, withMetrics } from "../observability/Metrics.ts";
 import { collapseBinaryFormatPatches, isBinaryFormat } from "./binaryFormatDiff.ts";
 import { gitBool } from "./checkpointCaptureIndex.ts";
@@ -10625,47 +10623,6 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
     },
   );
 
-  // A new worktree has no files yet, so t3.json and its pattern file come from the ref itself.
-  const readWorktreeSparsePatterns = Effect.fn("readWorktreeSparsePatterns")(function* (
-    cwd: string,
-    refName: string,
-  ) {
-    // `git show` does not read a lone - as the previous checkout either.
-    const ref = refName === "-" ? "@{-1}" : refName;
-    const projectFile = yield* executeGit(
-      "GitVcsDriver.createWorktree.readProjectFile",
-      cwd,
-      ["show", `${ref}:${T3_PROJECT_FILE_NAME}`],
-      { allowNonZeroExit: true },
-    );
-    if (projectFile.exitCode !== 0) return null;
-    const file = parseT3ProjectFile(projectFile.stdout);
-    if (file === null) {
-      yield* Effect.logWarning("t3.json is invalid; checking out the full worktree", { cwd, ref });
-      return null;
-    }
-    if (file.worktreeSparsePatternsPath === undefined) return null;
-    // Git reads <ref>:./path from the working directory, so keep the path repository-relative.
-    const patternsPath = file.worktreeSparsePatternsPath.replace(/^(?:\.\/)+/, "");
-    const patterns = patternsPath.split("/").includes("..")
-      ? null
-      : yield* executeGit(
-          "GitVcsDriver.createWorktree.readSparsePatterns",
-          cwd,
-          ["cat-file", "blob", `${ref}:${patternsPath}`],
-          { allowNonZeroExit: true },
-        );
-    if (patterns === null || patterns.exitCode !== 0) {
-      return yield* new GitCommandError({
-        operation: "GitVcsDriver.createWorktree",
-        command: "git worktree add",
-        cwd,
-        detail: `t3.json names the sparse-checkout pattern file "${file.worktreeSparsePatternsPath}", which is not a file in ${refName}.`,
-      });
-    }
-    return patterns.stdout;
-  });
-
   // A checkout stamps most files in the second it writes the index, and Git re-reads every file
   // stamped in the index's own second or later ("racily clean") on each status, diff and add.
   // T3's own git calls never rewrite a worktree's index, so refresh it once.
@@ -10830,38 +10787,13 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
     const probe = yield* hasGitmodules(worktreePath).pipe(Effect.option);
     if (probe._tag === "None") return;
     const hasSubmodules = probe.value;
-    const submoduleMode = !hasSubmodules
-      ? { value: "none" as const, source: "environment" as const }
-      : resolveProjectFileBackedSetting(
-          "worktreeSubmodules",
-          options?.submodules ?? null,
-          options?.submodules != null
-            ? null
-            : // Read HEAD for the same reason: sparse patterns can leave t3.json out too.
-              yield* executeGit(
-                "GitVcsDriver.createWorktree.readProjectFile",
-                worktreePath,
-                ["show", `HEAD:${T3_PROJECT_FILE_NAME}`],
-                { allowNonZeroExit: true },
-              ).pipe(
-                Effect.flatMap((result) => {
-                  if (result.exitCode !== 0) return Effect.succeed(null);
-                  const file = parseT3ProjectFile(result.stdout);
-                  return file === null
-                    ? Effect.logWarning("t3.json is invalid; initializing submodules recursively", {
-                        worktreePath,
-                      }).pipe(Effect.as(null))
-                    : Effect.succeed(file);
-                }),
-                Effect.orElseSucceed(() => null),
-              ),
-        );
-    if (hasSubmodules && submoduleMode.value === "none" && progress?.onSubmodulesDisabled) {
-      yield* progress.onSubmodulesDisabled({
-        source: submoduleMode.source === "t3.json" ? "t3.json" : "settings",
-      });
+    const submoduleMode = hasSubmodules
+      ? (options?.submodules ?? DEFAULT_WORKTREE_SUBMODULES)
+      : "none";
+    if (hasSubmodules && submoduleMode === "none" && progress?.onSubmodulesDisabled) {
+      yield* progress.onSubmodulesDisabled();
     }
-    if (submoduleMode.value !== "none") {
+    if (submoduleMode !== "none") {
       if (progress?.onSubmodulesStarted) {
         yield* progress.onSubmodulesStarted();
       }
@@ -10874,7 +10806,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
             "submodule",
             "update",
             "--init",
-            ...(submoduleMode.value === "recursive" ? ["--recursive"] : []),
+            ...(submoduleMode === "recursive" ? ["--recursive"] : []),
             // Git reports transfer progress to a pipe only when forced.
             ...(onSubmoduleLine ? ["--progress"] : []),
             // A clone left by a failed update already has HEAD at the gitlink, so Git would skip it.
@@ -11007,7 +10939,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
         if (uncheckedPaths.length > 0) {
           yield* updateSubmodules(uncheckedPaths, repositoryPath);
         }
-        if (submoduleMode.value === "recursive") {
+        if (submoduleMode === "recursive") {
           yield* Effect.forEach(
             states.filter(({ state }) => state === "checkedOut"),
             ({ submoduleDir }) => checkOutUncheckedSubmodules(submoduleDir),
@@ -11140,12 +11072,10 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
       return basePath;
     });
     const newRefName = input.newRefName;
-    // Read sparse patterns before the branch exists so a missing pattern file leaves nothing behind.
     // Older Git still creates worktrees normally, but cannot prove ownership for cancellation.
-    const { rawWorktreePath, sparsePatterns, addHelp } = yield* Effect.all(
+    const { rawWorktreePath, addHelp } = yield* Effect.all(
       {
         rawWorktreePath: resolveWorktreePath,
-        sparsePatterns: readWorktreeSparsePatterns(input.cwd, input.refName),
         addHelp: newRefName
           ? executeGit(
               "GitVcsDriver.createWorktree.capabilities",
@@ -11190,9 +11120,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
       { concurrency: "unbounded" },
     );
     const checkoutWorkers = configuredCheckoutWorkers ?? defaultCheckoutWorkers(hostPlatform);
-    // The cache clones a full checkout, so a sparse worktree uses Git's own checkout.
-    const fastCheckout =
-      checkoutCache !== undefined && options?.fastCheckout === true && sparsePatterns === null;
+    const fastCheckout = checkoutCache !== undefined && options?.fastCheckout === true;
     const cacheGeneration = fastCheckout ? yield* checkoutCache.currentGeneration : 0;
     // Each is set inside the uninterruptible step it records: a pending cancel surfaces as it ends,
     // so the cleanup below never deletes a branch this call did not create.
@@ -11260,7 +11188,6 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
             `checkout.workers=${checkoutWorkers}`,
             "worktree",
             "add",
-            ...(sparsePatterns === null ? [] : ["--no-checkout"]),
             ...(lockReason ? ["--lock", "--reason", lockReason] : []),
             "--",
             worktreePath,
@@ -11275,42 +11202,9 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
             // Hooks and filter drivers may print without bound; only progress lines are read.
             appendTruncationMarker: true,
             keepLineCallbacksAfterTruncation: true,
-            ...(sparsePatterns === null ? checkoutProgressOptions : {}),
+            ...checkoutProgressOptions,
           },
         );
-        const sparseCheckout =
-          sparsePatterns === null
-            ? Effect.void
-            : Effect.gen(function* () {
-                // The first sparse-checkout in a repository enables extensions.worktreeConfig.
-                yield* runGit(
-                  "GitVcsDriver.createWorktree.sparseCheckout",
-                  worktreePath,
-                  ["sparse-checkout", "set", "--no-cone", "--stdin"],
-                  { stdin: sparsePatterns, writesSharedConfig: true },
-                );
-                yield* executeGitWithStableDiagnostics(
-                  "GitVcsDriver.createWorktree.checkout",
-                  worktreePath,
-                  ["-c", `checkout.workers=${checkoutWorkers}`, "checkout"],
-                  {
-                    fallbackErrorDetail: "git checkout failed",
-                    timeoutMs: null,
-                    appendTruncationMarker: true,
-                    keepLineCallbacksAfterTruncation: true,
-                    ...checkoutProgressOptions,
-                  },
-                );
-              }).pipe(
-                // A worktree without its files is no use. removeWorktree refuses a locked worktree,
-                // so one that carries the lock reason is unlocked first.
-                Effect.onError(() =>
-                  (lockReason
-                    ? releaseWorktreeRegistration(input.cwd, resolveCommonDir, lockReason, true)
-                    : removeWorktree({ cwd: input.cwd, path: worktreePath, force: true })
-                  ).pipe(Effect.ignore),
-                ),
-              );
         const cloned = yield* (
           fastCheckout
             ? checkoutCache
@@ -11330,7 +11224,6 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
                 )
             : stockCheckout.pipe(Effect.as(null))
         ).pipe(
-          Effect.tap(sparseCheckout),
           Effect.tap(
             fastCheckout
               ? checkoutCache.schedule(worktreePath, cacheGeneration, checkoutWorkers)

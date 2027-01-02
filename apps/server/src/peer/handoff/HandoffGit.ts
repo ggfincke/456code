@@ -1,11 +1,11 @@
-import type { WorktreeSubmodules } from "@456code/contracts/environment";
+import {
+  DEFAULT_WORKTREE_SUBMODULES,
+  type WorktreeSubmodules,
+} from "@456code/contracts/environment";
 import { MAX_HANDOFF_SUBAGENT_BRANCHES } from "@456code/contracts/orchestratorMcp";
-import { T3_PROJECT_FILE_NAME } from "@456code/contracts/t3ProjectFile";
 import { VcsProcessTimeoutError } from "@456code/contracts/vcs";
 import * as HostProcess from "@456code/shared/HostProcess";
 import * as KeyedLock from "@456code/shared/KeyedLock";
-import { resolveProjectFileBackedSetting } from "@456code/shared/projectSettings";
-import { parseT3ProjectFile } from "@456code/shared/t3ProjectFile";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -187,7 +187,7 @@ export class HandoffGit extends Context.Service<
       readonly branch: string | null;
       readonly tip: string;
       readonly snapshot: string;
-      /** Project's saved worktreeSubmodules setting; null falls back to repoRoot's HEAD:t3.json. */
+      /** Project's saved worktreeSubmodules setting; null checks out recursively. */
       readonly submodules?: WorktreeSubmodules | null | undefined;
       /** True when the move arrived over a non-full-access peer link. */
       readonly fenced?: boolean | undefined;
@@ -1600,30 +1600,6 @@ const make = Effect.gen(function* () {
     return remote?.url ?? null;
   });
 
-  const resolveDestinationSubmoduleMode = Effect.fn("HandoffGit.resolveDestinationSubmoduleMode")(
-    function* (repoRoot: string, savedSetting: WorktreeSubmodules | null | undefined) {
-      const projectFile =
-        savedSetting != null
-          ? null
-          : // Read repoRoot's own HEAD so incoming bundle content cannot override destination policy.
-            yield* git(repoRoot, ["show", `HEAD:${T3_PROJECT_FILE_NAME}`], {
-              allowNonZeroExit: true,
-            }).pipe(
-              Effect.map((result) =>
-                result.exitCode === 0 && !result.stdoutTruncated
-                  ? parseT3ProjectFile(result.stdout)
-                  : null,
-              ),
-              Effect.orElseSucceed(() => null),
-            );
-      return resolveProjectFileBackedSetting(
-        "worktreeSubmodules",
-        savedSetting ?? null,
-        projectFile,
-      ).value;
-    },
-  );
-
   const lstatIfExists = (targetPath: string) =>
     fileSystem.lstat(targetPath).pipe(
       Effect.map((info) => info as FileSystem.File.Info | null),
@@ -2100,7 +2076,7 @@ const make = Effect.gen(function* () {
       if (snapshotGitlinks.size > 0) {
         const tipGitlinks = yield* listTreeGitlinks(repoRoot, input.tip);
         const declaredByPath = yield* readGitmodules(repoRoot, input.snapshot);
-        submoduleMode = yield* resolveDestinationSubmoduleMode(repoRoot, input.submodules);
+        submoduleMode = input.submodules ?? DEFAULT_WORKTREE_SUBMODULES;
         const fenced = input.fenced === true;
         const trustedHeadModules = fenced
           ? yield* readGitmodules(repoRoot, "HEAD")

@@ -46,9 +46,9 @@ fingerprints, and recovery.
 Flags go directly after the task name, for example `vp run dev --home-dir /tmp/t3code-dev`.
 Add `--browser` to open a browser automatically.
 
-To stop a worktree's dev stack when its thread settles, import the **Dev** action from
-`t3.json` in Settings > Projects > Actions and start it through the action menu or its
-keybinding. Its `stopOnSettle` option lets T3 stop the terminal and its child processes.
+To stop a worktree's dev stack when its thread is archived, add an action that runs `vp run dev`
+in Settings > Projects & Git > Actions, turn on **Stop this action when the thread is archived**,
+and start it through the action menu or its keybinding.
 Running `vp run dev` through an agent's own shell tool does not attach it to this lifecycle.
 
 ### State and ports
@@ -167,7 +167,7 @@ Put that value in the main checkout's gitignored `.env`:
 T3CODE_DEV_AUTH_TOKEN=<the value generated above>
 ```
 
-The `t3.json` Setup Worktree action links that file to each worktree's `.env`. The dev runner reads repository env files at startup. `.env.local` and inherited process
+`node scripts/setup-worktree.ts`, run as a project action on worktree creation, links that file to each worktree's `.env`. The dev runner reads repository env files at startup. `.env.local` and inherited process
 environment values override `.env`, so no per-worktree export is needed after setup.
 
 For a manual worktree or launcher without that link, export the same fixed value instead:

@@ -17,9 +17,7 @@ test(
   "A prompt submitted during a failed pull request checkout stays in the composer",
   WEB,
   async ({ t3, app, browser, screen }) => {
-    const project = await t3.project("demo", {
-      "t3.json": JSON.stringify({ defaultThreadEnvMode: "local" }),
-    });
+    const project = await t3.project("demo");
     await runPromise(
       run("git", ["remote", "add", "origin", "https://github.com/example/demo.git"], {
         cwd: project,

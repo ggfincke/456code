@@ -17,8 +17,6 @@ import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
 import * as VcsProcess from "../vcs/VcsProcess.ts";
-import * as LayoutCommandApprovals from "./LayoutCommandApprovals.ts";
-import * as LayoutCommandApprovalWrites from "./LayoutCommandApprovalWrites.ts";
 import * as TaskFolders from "./TaskFolders.ts";
 import * as TaskFolderStore from "./TaskFolderStore.ts";
 
@@ -29,8 +27,6 @@ export interface TaskFoldersTestState {
   workspaceRoot: string;
   trackedFolders: ReadonlyArray<ProjectTrackedFolder>;
   thread: { worktreePath: string | null; branch: string | null } | null;
-  /** Runs after each read of an approval, in the fiber that asked. */
-  onApprovalRead?: Effect.Effect<void>;
   /** Runs once the thread worktree query has returned its snapshot. */
   onWorktreePathsRead?: Effect.Effect<void>;
   /** Runs after each listing of a repository's branches, in the fiber that asked. */
@@ -42,8 +38,6 @@ export interface TaskFoldersTestState {
    * index.lock at some later moment, and a Git command that meets it fails.
    */
   refreshIndexBeforeReturning?: boolean;
-  /** Runs before each layout command starts, while it holds the project's turn. */
-  onLayoutCommand?: Effect.Effect<void>;
   /** Runs in place of forgetting a task folder's record. */
   onForget?: Effect.Effect<void, TaskFolderError>;
   /** Folders of other registered projects. */
@@ -161,25 +155,6 @@ export const layerTaskFoldersWithGit = (
         ),
       ).pipe(Layer.provide(TaskFolderStore.layer)),
     ),
-    // The write side too: a test approves a command the way a person's client does.
-    Layer.provideMerge(
-      Layer.merge(
-        Layer.effect(
-          LayoutCommandApprovals.LayoutCommandApprovals,
-          Effect.map(LayoutCommandApprovals.LayoutCommandApprovals, (approvals) =>
-            LayoutCommandApprovals.LayoutCommandApprovals.of({
-              isApproved: (input) =>
-                approvals
-                  .isApproved(input)
-                  .pipe(
-                    Effect.tap(() => Effect.suspend(() => state.onApprovalRead ?? Effect.void)),
-                  ),
-            }),
-          ),
-        ).pipe(Layer.provide(LayoutCommandApprovals.layer)),
-        LayoutCommandApprovalWrites.layer,
-      ),
-    ),
     Layer.provide(ManagedPolicy.layerTest(policy)),
     Layer.provide(layerWorkflow),
     Layer.provide(
@@ -188,41 +163,8 @@ export const layerTaskFoldersWithGit = (
         layerProjectionStore,
         ServerSettings.layerTest(),
         sqlite,
-        Layer.effect(
-          VcsProcess.VcsProcess,
-          Effect.map(VcsProcess.VcsProcess, (processes) =>
-            VcsProcess.VcsProcess.of({
-              run: (input) =>
-                Effect.suspend(() =>
-                  input.operation === "TaskFolders.worktreeLayout"
-                    ? (state.onLayoutCommand ?? Effect.void)
-                    : Effect.void,
-                ).pipe(Effect.andThen(processes.run(input))),
-            }),
-          ),
-        ).pipe(Layer.provide(VcsProcess.layer.pipe(Layer.provide(NodeServices.layer)))),
+        VcsProcess.layer.pipe(Layer.provide(NodeServices.layer)),
       ),
     ),
   );
 };
-
-/**
- * Approves the project's layout commands as its file holds them now, the way the client RPC
- * records a person's approval.
- */
-export const approveLayoutCommands = Effect.gen(function* () {
-  const taskFolders = yield* TaskFolders.TaskFolders;
-  const writes = yield* LayoutCommandApprovalWrites.LayoutCommandApprovalWrites;
-  const { commands } = yield* taskFolders.layoutCommands(taskFoldersTestProjectId);
-  yield* Effect.forEach(
-    commands,
-    ({ kind, command }) => writes.set({ projectId: taskFoldersTestProjectId, kind, command }),
-    { discard: true },
-  );
-});
-
-/** Withdraws the approval of the project's `create` command, as Revoke in its settings does. */
-export const revokeCreateCommand = Effect.flatMap(
-  LayoutCommandApprovalWrites.LayoutCommandApprovalWrites,
-  (writes) => writes.set({ projectId: taskFoldersTestProjectId, kind: "create", command: null }),
-);

@@ -19,7 +19,6 @@ import { OrchestratorMcpFailure } from "@456code/contracts/orchestratorMcp";
 import { type TaskFolderError } from "@456code/contracts/workspaceFolders";
 import { type Project as ProjectRecord } from "@456code/contracts/project";
 import { type ServerProvider } from "@456code/contracts/server";
-import { T3_PROJECT_FILE_NAME } from "@456code/contracts/t3ProjectFile";
 import type * as Tool from "effect/ai/Tool";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -46,12 +45,8 @@ import * as ProviderInstanceRegistry from "../../../provider/ProviderInstanceReg
 import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
 import * as DateTime from "effect/DateTime";
 import { resolveNewThreadModelSelection } from "@456code/shared/usageLimits";
-import {
-  resolveProjectFileBackedSetting,
-  resolveProjectSettings,
-} from "@456code/shared/projectSettings";
+import { resolveProjectSettings } from "@456code/shared/projectSettings";
 import { resolveProjectScripts } from "@456code/shared/projectScripts";
-import { parseT3ProjectFile } from "@456code/shared/t3ProjectFile";
 import {
   providerOptionDescriptors,
   refuseAgentModePick,
@@ -143,21 +138,6 @@ const projectWorktreePath = Effect.fn("mcp.assertProjectWorktree")(function* (
     message:
       "worktreePath must be one of the project's git worktrees. t3_worktree_list shows them.",
   });
-});
-
-/** The composer falls back to the project's t3.json when no setting picks the mode. */
-const projectFileThreadEnvMode = Effect.fn("mcp.projectFileThreadEnvMode")(function* (
-  workspaceRoot: string,
-) {
-  const fileSystem = yield* FileSystem.FileSystem;
-  const contents = yield* fileSystem
-    .readFileString(`${workspaceRoot}/${T3_PROJECT_FILE_NAME}`)
-    .pipe(Effect.orElseSucceed(() => null));
-  return resolveProjectFileBackedSetting(
-    "defaultThreadEnvMode",
-    null,
-    contents === null ? null : parseT3ProjectFile(contents),
-  ).value;
 });
 
 // Anchored to the fatal line: other diagnostics, such as a dubious-ownership refusal, quote the path.
@@ -601,8 +581,7 @@ const launchesThread = McpToolAccess.startsThreads(
         caller === undefined &&
         project !== undefined &&
         projectSettings !== undefined &&
-        (projectSettings.defaultThreadEnvMode ??
-          (yield* projectFileThreadEnvMode(project.workspaceRoot))) === "worktree"
+        projectSettings.defaultThreadEnvMode === "worktree"
           ? yield* defaultWorktreeStrategy(project.workspaceRoot)
           : workspaceStrategy;
       // An omitted startFromOrigin follows the new-worktree setting, as the composer and
