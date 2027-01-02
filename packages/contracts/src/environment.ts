@@ -61,9 +61,13 @@ export const ExecutionEnvironmentPlatform = Schema.Struct({
 // Kept outside settings.ts to avoid an orchestration import cycle.
 export const ThreadEnvMode = Schema.Literals(["local", "worktree"]);
 export type ThreadEnvMode = typeof ThreadEnvMode.Type;
+/** Where new threads start when no setting picks a workspace. */
+export const DEFAULT_THREAD_ENV_MODE: ThreadEnvMode = "local";
 
 export const WorktreeSubmodules = Schema.Literals(["recursive", "top-level", "none"]);
 export type WorktreeSubmodules = typeof WorktreeSubmodules.Type;
+/** How new worktrees fill submodules when no setting says. */
+export const DEFAULT_WORKTREE_SUBMODULES: WorktreeSubmodules = "recursive";
 export type ExecutionEnvironmentPlatform = typeof ExecutionEnvironmentPlatform.Type;
 
 export const ServerSelfUpdateMethod = Schema.Literals(["boot-service", "respawn", "desktop-app"]);

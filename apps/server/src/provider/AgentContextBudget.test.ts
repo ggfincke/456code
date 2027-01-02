@@ -77,7 +77,6 @@ import * as ProjectCloneTracker from "../project/ProjectCloneTracker.ts";
 import * as ProjectEnrichmentService from "../project/ProjectEnrichmentService.ts";
 import * as ProjectFaviconResolver from "../project/ProjectFaviconResolver.ts";
 import * as RepositoryIdentityResolver from "../project/RepositoryIdentityResolver.ts";
-import * as T3ProjectFileLoader from "../project/T3ProjectFileLoader.ts";
 import * as WorktreeSetupTracker from "../project/WorktreeSetupTracker.ts";
 import * as PullRequestProviderRegistry from "../pullRequest/PullRequestProviderRegistry.ts";
 import * as PullRequestReadCache from "../pullRequest/PullRequestReadCache.ts";
@@ -97,7 +96,6 @@ import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
 import * as VcsProcess from "../vcs/VcsProcess.ts";
 import * as VcsProjectConfig from "../vcs/VcsProjectConfig.ts";
 import * as VcsStatusBroadcaster from "../vcs/VcsStatusBroadcaster.ts";
-import * as LayoutCommandApprovals from "../workspace/LayoutCommandApprovals.ts";
 import * as TaskFolders from "../workspace/TaskFolders.ts";
 import * as TaskFolderStore from "../workspace/TaskFolderStore.ts";
 import * as WorkspaceFolders from "../workspace/WorkspaceFolders.ts";
@@ -180,7 +178,6 @@ const layerSecrets = Layer.mergeAll(
   ServerSecretStore.layer,
   VcsProcess.layer,
   WorkspacePaths.layer,
-  T3ProjectFileLoader.layer,
 ).pipe(Layer.provideMerge(layerBase));
 
 const layerIdentityAndStores = Layer.mergeAll(
@@ -200,7 +197,6 @@ const layerIdentityAndStores = Layer.mergeAll(
   PreviewAgentActivity.layer,
   VcsProjectConfig.layer,
   TaskFolderStore.layer,
-  LayoutCommandApprovals.layer,
   SourceControlRateLimit.layer,
   PullRequestFilesViewed.layer,
   PullRequestReadCache.layer,

@@ -45,7 +45,6 @@ describe("resolveProjectSettings", () => {
     expect(resolved.settings.defaultThreadEnvMode).toBe(settings.defaultThreadEnvMode);
     expect(resolved.sources.defaultAutoPull).toBe("project");
     expect(resolved.sources.sidebarAutoSettleAfterDays).toBe("project");
-    expect(resolved.sources.defaultThreadEnvMode).toBe("environment");
     expect(resolveProjectSettings(settings, otherProjectId).settings.defaultAutoPull).toBe(true);
   });
 
@@ -67,35 +66,10 @@ describe("resolveProjectSettings", () => {
   });
 });
 
-describe("resolveProjectSettings with a t3.json", () => {
-  it("walks environment value, file, then built-in for file-backed keys", () => {
-    const file = { defaultThreadEnvMode: "worktree" as const };
-    const fromEnvironment = resolveProjectSettings(
-      { ...DEFAULT_SERVER_SETTINGS, defaultThreadEnvMode: "local" },
-      projectId,
-      file,
-    );
-    expect(fromEnvironment.settings.defaultThreadEnvMode).toBe("local");
-    expect(fromEnvironment.sources.defaultThreadEnvMode).toBe("environment");
-
-    const fromFile = resolveProjectSettings(DEFAULT_SERVER_SETTINGS, projectId, file);
-    expect(fromFile.settings.defaultThreadEnvMode).toBe("worktree");
-    expect(fromFile.sources.defaultThreadEnvMode).toBe("t3.json");
-
-    const builtIn = resolveProjectSettings(DEFAULT_SERVER_SETTINGS, projectId, null);
-    expect(builtIn.settings.defaultThreadEnvMode).toBe("local");
-    expect(builtIn.sources.defaultThreadEnvMode).toBe("environment");
-    expect(
-      resolveProjectSettings(DEFAULT_SERVER_SETTINGS, projectId, {}).sources.defaultThreadEnvMode,
-    ).toBe("environment");
-  });
-});
-
 describe("resolveNewThreadEnvMode", () => {
   const worktreeEnvironment = resolveProjectSettings(
     { ...DEFAULT_SERVER_SETTINGS, defaultThreadEnvMode: "worktree" },
     projectId,
-    null,
   );
   const newProject = {
     projectSettings: worktreeEnvironment,

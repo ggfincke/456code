@@ -327,14 +327,10 @@ const make = Effect.gen(function* () {
                       projectStart: { refName: worktreeBaseRef, baseRefName },
                       baseBranch: input.baseRef,
                       startFromOrigin,
-                      projectCommands: projectCommandsNow,
                     })
                     .pipe(
                       Effect.map((created) => {
-                        // A layout command is handed the branch name, not the fetched commit.
-                        startedFromOrigin =
-                          !created.laidOutByProject &&
-                          (startedFromOrigin || created.repositoriesStartedFromOrigin);
+                        startedFromOrigin ||= created.repositoriesStartedFromOrigin;
                         leftOutDetail = TaskFolders.leftOutRepositoriesDetail(
                           created.skippedRepositories,
                         );
@@ -380,7 +376,6 @@ const make = Effect.gen(function* () {
                   root: createdTaskFolder,
                   force: true,
                   forget: true,
-                  projectCommands: projectCommandsNow,
                   deleteBranch: worktree.refName,
                 }),
         ).pipe(withRepositoryHooksNow, Effect.ignoreCause({ log: true }));

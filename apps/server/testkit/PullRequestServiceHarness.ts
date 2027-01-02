@@ -35,7 +35,6 @@ import * as ProjectEnrichmentService from "../src/project/ProjectEnrichmentServi
 import * as ProjectFaviconResolver from "../src/project/ProjectFaviconResolver.ts";
 import * as ProjectService from "../src/project/ProjectService.ts";
 import * as RepositoryIdentityResolver from "../src/project/RepositoryIdentityResolver.ts";
-import * as T3ProjectFileLoader from "../src/project/T3ProjectFileLoader.ts";
 import * as PullRequestProviderRegistry from "../src/pullRequest/PullRequestProviderRegistry.ts";
 import * as PullRequestReadCache from "../src/pullRequest/PullRequestReadCache.ts";
 import * as PullRequestService from "../src/pullRequest/PullRequestService.ts";
@@ -131,13 +130,7 @@ export function makePullRequestServiceHarness(
         Layer.mergeAll(
           layerIdentityResolver,
           ProjectFaviconResolver.layer.pipe(
-            Layer.provide(
-              Layer.mergeAll(
-                layerWorkspacePaths,
-                T3ProjectFileLoader.layer.pipe(Layer.provide(NodeServices.layer)),
-                NodeServices.layer,
-              ),
-            ),
+            Layer.provide(Layer.mergeAll(layerWorkspacePaths, NodeServices.layer)),
           ),
         ),
       ),

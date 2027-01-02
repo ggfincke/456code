@@ -166,7 +166,6 @@ A few settings need care:
     "connect": false,
     "browserCookieImport": false,
     "previewTunnel": false,
-    "worktreeLayoutCommands": false,
     "telemetry": false,
     "providers": {
       "allowedDrivers": ["claudeAgent", "codex"],
@@ -246,11 +245,8 @@ so restart 456code after that.
   Browser tabs stream from it instead, and port forwarding and **Open on this device** are
   unavailable. This wins over the user's
   [Preview tunnel setting](./remote-access.md#browser-on-a-remote-environment).
-- `worktreeLayoutCommands: false`: 456code does not run the
-  [worktree layout commands](./multi-repo-projects.md#custom-worktree-layout) a project's
-  `t3.json` declares, whether or not a user approved them. Such a project gets no new worktree
-  threads; existing thread folders are restored as plain checkouts and removed without the
-  project's `remove` command.
+- `worktreeLayoutCommands` has no effect. 456code no longer runs worktree layout commands, and the
+  key is still accepted so that existing policies keep loading.
 - `linkedEnvironments: false`: turns off [linked environments](./remote-access.md#link-another-environment),
   existing links included. 456code stops reading, waiting on, or interrupting threads through them
   and stops checking whether linked machines are reachable. Users can still unlink and revoke

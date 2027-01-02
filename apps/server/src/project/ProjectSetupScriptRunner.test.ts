@@ -43,7 +43,6 @@ import * as ProjectFaviconResolver from "./ProjectFaviconResolver.ts";
 import * as ProjectService from "./ProjectService.ts";
 import * as ProjectSetupScriptRunner from "./ProjectSetupScriptRunner.ts";
 import * as RepositoryIdentityResolver from "./RepositoryIdentityResolver.ts";
-import * as T3ProjectFileLoader from "./T3ProjectFileLoader.ts";
 
 const threadId = "thread-1";
 const terminalId = "setup-setup";
@@ -255,13 +254,7 @@ const makeHarness = Effect.fn(function* (options: {
                 resolve: () => Effect.succeed(null),
               }),
               ProjectFaviconResolver.layer.pipe(
-                Layer.provide(
-                  Layer.mergeAll(
-                    layerWorkspacePaths,
-                    T3ProjectFileLoader.layer.pipe(Layer.provide(NodeServices.layer)),
-                    NodeServices.layer,
-                  ),
-                ),
+                Layer.provide(Layer.mergeAll(layerWorkspacePaths, NodeServices.layer)),
               ),
             ),
           ),

@@ -57,14 +57,12 @@ import * as ProjectEnrichmentService from "../project/ProjectEnrichmentService.t
 import * as ProjectFaviconResolver from "../project/ProjectFaviconResolver.ts";
 import * as ProjectSetupScriptRunner from "../project/ProjectSetupScriptRunner.ts";
 import * as RepositoryIdentityResolver from "../project/RepositoryIdentityResolver.ts";
-import * as T3ProjectFileLoader from "../project/T3ProjectFileLoader.ts";
 import * as TerminalManager from "./Manager.ts";
 import * as GitWorkflowService from "../git/GitWorkflowService.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
 import * as VcsProcess from "../vcs/VcsProcess.ts";
 import * as VcsProjectConfig from "../vcs/VcsProjectConfig.ts";
-import * as LayoutCommandApprovals from "../workspace/LayoutCommandApprovals.ts";
 import {
   layerThreadWorktreeRestore,
   makePrepareTerminalLaunch,
@@ -335,7 +333,7 @@ const createManager = (
 
 const layerProjectMetadata = ProjectEnrichmentService.layer.pipe(
   Layer.provide(RepositoryIdentityResolver.layer),
-  Layer.provide(ProjectFaviconResolver.layer.pipe(Layer.provide(T3ProjectFileLoader.layer))),
+  Layer.provide(ProjectFaviconResolver.layer),
   Layer.provideMerge(WorkspacePaths.layer),
 );
 
@@ -584,13 +582,7 @@ it.layer(
           ),
           Layer.provideMerge(
             TaskFolders.layer.pipe(
-              Layer.provide(
-                Layer.mergeAll(
-                  TaskFolderStore.layer,
-                  ProjectionStore.layer,
-                  LayoutCommandApprovals.layer,
-                ),
-              ),
+              Layer.provide(Layer.mergeAll(TaskFolderStore.layer, ProjectionStore.layer)),
               Layer.provide(ManagedPolicy.layerTest()),
             ),
           ),

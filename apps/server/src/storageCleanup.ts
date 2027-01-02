@@ -455,8 +455,6 @@ const make = Effect.gen(function* () {
     function* (
       worktreePath: string,
       inspectRepositories: boolean | "plain-folder" = false,
-      /** Relative paths of checkouts inspected and measured on their own; the walk skips them. */
-      nestedCheckouts: ReadonlySet<string> = new Set(),
       /** Measure only these folders inside the worktree. They must not hold any repository. */
       folders?: ReadonlyArray<string>,
     ) {
@@ -470,9 +468,6 @@ const make = Effect.gen(function* () {
         });
       // A plain folder is not a checkout, so a repository at its root counts like one below it.
       const repositories = new Set(inspectRepositories === "plain-folder" ? [] : [pathKey(root)]);
-      const ownCheckouts = new Set(
-        Array.from(nestedCheckouts, (checkout) => pathKey(path.join(root, checkout))),
-      );
       const moduleStores: string[] = [];
       if (inspectRepositories === true && (yield* fs.exists(path.join(root, ".gitmodules")))) {
         const submodules = yield* git.execute({
@@ -660,7 +655,7 @@ const make = Effect.gen(function* () {
           for (const name of children) {
             const child = path.join(result.target, name);
             if (!inside(root, child)) return yield* incomplete("outside_worktree");
-            if (ownCheckouts.size === 0 || !ownCheckouts.has(pathKey(child))) pending.push(child);
+            pending.push(child);
           }
         }
       }
@@ -1351,7 +1346,7 @@ const make = Effect.gen(function* () {
       );
       const fingerprint = [activityAt, ...modified].join("\0");
       if (trigger === "automatic" && keptRebuildable.get(group[0]!) === fingerprint) continue;
-      const { bytes, reason } = yield* measureWorktree(root, "plain-folder", undefined, group);
+      const { bytes, reason } = yield* measureWorktree(root, "plain-folder", group);
       const worthIt =
         bytes === null ||
         bytes >= REBUILDABLE_MIN_BYTES ||
@@ -1437,12 +1432,7 @@ const make = Effect.gen(function* () {
   });
 
   const submoduleRemoval = Effect.fn("StorageCleanup.submoduleRemoval")(
-    function* (
-      cwd: string,
-      rules: WorktreeCleanupRules,
-      gitlinks: Gitlink[],
-      nestedCheckouts?: ReadonlySet<string>,
-    ) {
+    function* (cwd: string, rules: WorktreeCleanupRules, gitlinks: Gitlink[]) {
       const inspect = (args: string[]) =>
         git.execute({
           operation: "StorageCleanup.submodules",
@@ -1530,7 +1520,6 @@ const make = Effect.gen(function* () {
           const submodule = path.resolve(repository === cwd ? root : repository, file);
           if (file.includes("\uFFFD") || !inside(root, submodule))
             return { force: false, reason: "submodules could not be inspected" };
-          if (repository === cwd && nestedCheckouts?.has(file)) continue;
           if (!populatedPaths.has(pathKey(submodule)) && (yield* fs.exists(submodule)))
             unchecked.push(submodule);
         }
@@ -1796,7 +1785,6 @@ const make = Effect.gen(function* () {
     const inspectCheckout = Effect.fn("StorageCleanup.inspectCheckout")(
       function* (
         checkoutPath: string,
-        phase: "teardown" | "remove",
         rules: WorktreeCleanupRules,
         settingsChanged: Effect.Effect<boolean, ServerSettingsError>,
         /** Under the merge and unchanged rules, why this checkout's commits would be lost. */
@@ -1824,22 +1812,13 @@ const make = Effect.gen(function* () {
         }
         const unshipped = yield* unshippedReason;
         if (unshipped !== null) return { keep: unshipped, force: false, bytes: null };
-        const { bytes, reason: measureReason } = yield* measureWorktreeBounded(
-          checkoutPath,
-          true,
-          phase === "teardown" ? nestedCheckouts : undefined,
-        );
+        const { bytes, reason: measureReason } = yield* measureWorktreeBounded(checkoutPath, true);
         if (measureReason !== null) return { keep: measureReason, force: false, bytes };
         // Measuring takes time, and what follows deletes ignored files under these rules.
         if (yield* settingsChanged)
           return { keep: "settings changed since check", force: false, bytes };
         // Before anything is deleted: a submodule may be the reason this checkout stays whole.
-        const submodules = yield* submoduleRemoval(
-          checkoutPath,
-          rules,
-          gitlinks,
-          phase === "teardown" ? nestedCheckouts : undefined,
-        );
+        const submodules = yield* submoduleRemoval(checkoutPath, rules, gitlinks);
         if (submodules.reason !== null)
           return { keep: submodules.reason, force: submodules.force, bytes };
         const force =
@@ -2417,15 +2396,13 @@ const make = Effect.gen(function* () {
                 root: taskFolder.root,
                 force: false,
                 forget: deleted,
-                projectCommands: TaskFolders.projectCommandsForLink(thread.linkOrigin),
-                inspect: (checkout, phase) =>
+                inspect: (checkout) =>
                   worktreeAdminDir(checkout.worktreePath).pipe(
                     Effect.map((adminDir) => adminDirs.set(checkout.worktreePath, adminDir)),
                     Effect.ignore,
                     Effect.andThen(
                       inspectCheckout(
                         checkout.worktreePath,
-                        phase,
                         settings,
                         settingsChangedSinceCheck,
                         projectHead === null

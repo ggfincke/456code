@@ -30,7 +30,6 @@ import * as ProjectFaviconResolver from "../src/project/ProjectFaviconResolver.t
 import * as ProjectService from "../src/project/ProjectService.ts";
 import * as ProjectSetupScriptRunner from "../src/project/ProjectSetupScriptRunner.ts";
 import * as RepositoryIdentityResolver from "../src/project/RepositoryIdentityResolver.ts";
-import * as T3ProjectFileLoader from "../src/project/T3ProjectFileLoader.ts";
 import * as ProviderInstallationGate from "../src/provider/ProviderInstallationGate.ts";
 import * as ProviderInstanceRegistry from "../src/provider/ProviderInstanceRegistry.ts";
 import * as ProviderRegistry from "../src/provider/ProviderRegistry.ts";
@@ -44,7 +43,6 @@ import * as GitVcsDriver from "../src/vcs/GitVcsDriver.ts";
 import * as VcsDriverRegistry from "../src/vcs/VcsDriverRegistry.ts";
 import * as VcsProcess from "../src/vcs/VcsProcess.ts";
 import * as VcsProjectConfig from "../src/vcs/VcsProjectConfig.ts";
-import * as LayoutCommandApprovals from "../src/workspace/LayoutCommandApprovals.ts";
 import * as TaskFolders from "../src/workspace/TaskFolders.ts";
 import * as TaskFolderStore from "../src/workspace/TaskFolderStore.ts";
 import * as WorkspacePaths from "../src/workspace/WorkspacePaths.ts";
@@ -117,9 +115,7 @@ const makeIsolatedSupport = (prefix: string) => {
     Layer.provide(
       Layer.mergeAll(
         layerEmptyIdentityResolver,
-        ProjectFaviconResolver.layer.pipe(
-          Layer.provide(Layer.mergeAll(layerWorkspacePaths, T3ProjectFileLoader.layer)),
-        ),
+        ProjectFaviconResolver.layer.pipe(Layer.provide(layerWorkspacePaths)),
       ),
     ),
     Layer.provide(layerNode),
@@ -187,7 +183,6 @@ const makeIsolatedSupport = (prefix: string) => {
     Layer.provide(
       Layer.mergeAll(
         TaskFolderStore.layer,
-        LayoutCommandApprovals.layer,
         layerProjectStore,
         layerProjectionStore,
         layerGitWorkflow,

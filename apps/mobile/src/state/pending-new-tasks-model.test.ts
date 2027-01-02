@@ -21,7 +21,6 @@ const projectCwd = "/repo";
 const localDefault: PendingDraftProjectDefaults = {
   canChooseWorkspace: true,
   defaultMode: "local",
-  defaultModeSettled: true,
 };
 const worktreeDefault: PendingDraftProjectDefaults = { ...localDefault, defaultMode: "worktree" };
 const resolve = (
@@ -54,15 +53,6 @@ describe("resolvePendingDraftBranch", () => {
     expect(resolve({ draft: untouched, defaults: worktreeDefault, branches, projectCwd })).toBe(
       "origin/main",
     );
-    // Until t3.json settles, the environment default may still be replaced.
-    expect(
-      resolve({
-        draft: untouched,
-        defaults: { ...worktreeDefault, defaultModeSettled: false },
-        branches,
-        projectCwd,
-      }),
-    ).toBeNull();
     // A local default starts on the checkout without naming a branch, as on main.
     expect(pendingDraftBranchNeedsRefs(untouched, localDefault)).toBe(false);
     expect(resolve({ draft: untouched, branches, projectCwd })).toBeNull();

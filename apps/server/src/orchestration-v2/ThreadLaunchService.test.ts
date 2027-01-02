@@ -25,7 +25,6 @@ import * as TextGeneration from "../textGeneration/TextGeneration.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as TaskFolders from "../workspace/TaskFolders.ts";
 import {
-  approveLayoutCommands,
   layerTaskFoldersWithGit,
   type TaskFoldersTestState,
 } from "../workspace/TaskFolders.testkit.ts";
@@ -464,166 +463,81 @@ it.live("a run asked for a result stores what its agent submits once it fits the
 );
 
 it.live(
-  "a worktree launch runs setup scripts and layout commands only with full-access permission",
+  "a worktree launch skips project setup scripts for links and askers below full access",
   () =>
-    withGitRepo("launch-layout-auth-", ({ tmp, repo }) =>
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const path = yield* Path.Path;
-        const ran = path.join(tmp, "ran");
-        yield* fs.writeFileString(
-          path.join(repo, "t3.json"),
-          JSON.stringify({
-            worktreeLayout: {
-              create: `echo create >> "${ran}" && git worktree add -q -b "$T3_WORKTREE_BRANCH" "$T3_WORKTREE_PROJECT_PATH"`,
-            },
+    withGitRepo("launch-plain-setup-auth-", ({ repo }) => {
+      const fixture = makeLaunchFixture({ workspaceRoot: repo });
+      return Effect.gen(function* () {
+        const launches = yield* ThreadLaunch.ThreadLaunchService;
+        const limited = yield* launches.launch({
+          ...launchInput({
+            command: "launch:plain-limited",
+            thread: "thread:plain-limited",
+            message: "Start",
+            workspace: { type: "worktree", baseRef: "main", branch: "feature/plain-limited" },
           }),
-        );
-        const state: TaskFoldersTestState = {
-          workspaceRoot: repo,
-          trackedFolders: [],
-          thread: null,
-        };
-        const layerGit = GitVcsDriver.layer.pipe(
-          Layer.provideMerge(ServerConfig.layerTest(repo, { prefix: "t3-launch-layout-" })),
-          Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
-        );
-        const layerTaskFolders = layerTaskFoldersWithGit(state).pipe(
-          Layer.provide(layerGit),
-          Layer.orDie,
-        );
-        const readRan = fs.readFileString(ran).pipe(Effect.orElseSucceed(() => ""));
+          createdBy: "agent",
+          creationSource: "mcp",
+          linkOrigin: {
+            sessionId: "mcp-session:linked",
+            label: "Linked laptop",
+            access: "auto-accept-edits",
+          },
+        });
+        assert.equal((yield* preparationSettled(limited.threadId)).runs[0]?.status, "starting");
+        assert.equal(fixture.setupCalls.length, 0);
 
-        yield* Effect.gen(function* () {
-          yield* approveLayoutCommands;
-          const fixture = makeLaunchFixture({
-            workspaceRoot: repo,
-            taskFolders: Layer.succeed(TaskFolders.TaskFolders, yield* TaskFolders.TaskFolders),
-          });
-          yield* Effect.gen(function* () {
-            const launches = yield* ThreadLaunch.ThreadLaunchService;
-            const threads = yield* ThreadManagement.ThreadManagementService;
-
-            // Link below full access is refused before running the layout command.
-            const limitedLink = yield* launches.launch({
-              ...launchInput({
-                command: "launch:limited-link",
-                thread: "thread:limited-link",
-                message: "Start",
-                workspace: { type: "worktree", baseRef: "main", branch: "feature/limited-link" },
-              }),
-              createdBy: "agent",
-              creationSource: "mcp",
-              linkOrigin: {
-                sessionId: "mcp-session:linked",
-                label: "Linked laptop",
-                access: "auto-accept-edits",
-              },
-            });
-            const limitedResult = yield* preparationSettled(limitedLink.threadId);
-            assert.equal(limitedResult.runs[0]?.status, "failed");
-            assert.isNull(limitedResult.thread.worktreePath);
-            assert.equal(yield* readRan, "");
-
-            // Agent asker below full access is also refused even when requesting full-access child.
-            const askerId = ThreadId.make("thread:asker-auto");
-            yield* threads.dispatch({
-              type: "thread.create",
-              commandId: CommandId.make("asker:auto"),
-              threadId: askerId,
-              projectId,
-              title: "Asker",
-              modelSelection,
-              runtimeMode: "auto",
-              interactionMode: "default",
-              branch: null,
-              worktreePath: null,
-              createdBy: "user",
-              creationSource: "web",
-            });
-            const belowInput = launchInput({
-              command: "launch:below-asker",
-              thread: "thread:below-asker",
-              message: "Start",
-              workspace: { type: "worktree", baseRef: "main", branch: "feature/below-asker" },
-            });
-            const below = yield* launches.launch({
-              ...belowInput,
-              initialMessage: { ...belowInput.initialMessage!, senderThreadId: askerId },
-              createdBy: "agent",
-              creationSource: "mcp",
-            });
-            assert.equal((yield* preparationSettled(below.threadId)).runs[0]?.status, "failed");
-            assert.equal(yield* readRan, "");
-
-            // Full-access link runs both the approved layout command and setup script.
-            const full = yield* launches.launch({
-              ...launchInput({
-                command: "launch:full",
-                thread: "thread:full",
-                message: "Start",
-                workspace: { type: "worktree", baseRef: "main", branch: "feature/full" },
-              }),
-              createdBy: "agent",
-              creationSource: "mcp",
-              linkOrigin: {
-                sessionId: "mcp-session:linked",
-                label: "Linked laptop",
-                access: "full-access",
-              },
-            });
-            const fullSettled = yield* preparationSettled(full.threadId);
-            assert.equal(fullSettled.runs[0]?.status, "starting");
-            assert.equal(yield* readRan, "create\n");
-            assert.equal(fixture.setupCalls.length, 1);
-          }).pipe(Effect.provide(fixture.layer));
-        }).pipe(Effect.provide(layerTaskFolders));
-      }),
-    ),
-);
-
-it.live("a plain worktree checkout skips project setup scripts for links below full access", () =>
-  withGitRepo("launch-plain-setup-auth-", ({ repo }) => {
-    const fixture = makeLaunchFixture({ workspaceRoot: repo });
-    return Effect.gen(function* () {
-      const launches = yield* ThreadLaunch.ThreadLaunchService;
-      const limited = yield* launches.launch({
-        ...launchInput({
-          command: "launch:plain-limited",
-          thread: "thread:plain-limited",
+        // The child asks for full access; what its asker may do decides.
+        const threads = yield* ThreadManagement.ThreadManagementService;
+        const askerId = ThreadId.make("thread:asker-auto");
+        yield* threads.dispatch({
+          type: "thread.create",
+          commandId: CommandId.make("asker:auto"),
+          threadId: askerId,
+          projectId,
+          title: "Asker",
+          modelSelection,
+          runtimeMode: "auto",
+          interactionMode: "default",
+          branch: null,
+          worktreePath: null,
+          createdBy: "user",
+          creationSource: "web",
+        });
+        const belowInput = launchInput({
+          command: "launch:below-asker",
+          thread: "thread:below-asker",
           message: "Start",
-          workspace: { type: "worktree", baseRef: "main", branch: "feature/plain-limited" },
-        }),
-        createdBy: "agent",
-        creationSource: "mcp",
-        linkOrigin: {
-          sessionId: "mcp-session:linked",
-          label: "Linked laptop",
-          access: "auto-accept-edits",
-        },
-      });
-      assert.equal((yield* preparationSettled(limited.threadId)).runs[0]?.status, "starting");
-      assert.equal(fixture.setupCalls.length, 0);
+          workspace: { type: "worktree", baseRef: "main", branch: "feature/below-asker" },
+        });
+        const below = yield* launches.launch({
+          ...belowInput,
+          initialMessage: { ...belowInput.initialMessage!, senderThreadId: askerId },
+          createdBy: "agent",
+          creationSource: "mcp",
+        });
+        assert.equal((yield* preparationSettled(below.threadId)).runs[0]?.status, "starting");
+        assert.equal(fixture.setupCalls.length, 0);
 
-      const full = yield* launches.launch({
-        ...launchInput({
-          command: "launch:plain-full",
-          thread: "thread:plain-full",
-          message: "Start",
-          workspace: { type: "worktree", baseRef: "main", branch: "feature/plain-full" },
-        }),
-        createdBy: "agent",
-        creationSource: "mcp",
-        linkOrigin: {
-          sessionId: "mcp-session:linked",
-          label: "Linked laptop",
-          access: "full-access",
-        },
-      });
-      assert.equal((yield* preparationSettled(full.threadId)).runs[0]?.status, "starting");
-      assert.equal(fixture.setupCalls.length, 1);
-    }).pipe(Effect.provide(fixture.layer));
-  }),
+        const full = yield* launches.launch({
+          ...launchInput({
+            command: "launch:plain-full",
+            thread: "thread:plain-full",
+            message: "Start",
+            workspace: { type: "worktree", baseRef: "main", branch: "feature/plain-full" },
+          }),
+          createdBy: "agent",
+          creationSource: "mcp",
+          linkOrigin: {
+            sessionId: "mcp-session:linked",
+            label: "Linked laptop",
+            access: "full-access",
+          },
+        });
+        assert.equal((yield* preparationSettled(full.threadId)).runs[0]?.status, "starting");
+        assert.equal(fixture.setupCalls.length, 1);
+      }).pipe(Effect.provide(fixture.layer));
+    }),
 );
 
 it.live(
@@ -777,7 +691,6 @@ const launchInExistingTaskFolder = <E>(
           branch,
           projectStart: { refName: "main", baseRefName: "main" },
           startFromOrigin: false,
-          projectCommands: "permitted",
         });
         const current = (cwd: string) =>
           git.execute({ operation: "launch-test", cwd, args: ["branch", "--show-current"] }).pipe(
@@ -1049,14 +962,6 @@ it.live(
             assert.deepStrictEqual(
               Exit.isSuccess(exit) ? exit.value?.map((repository) => repository.path) : null,
               repositories,
-            );
-            // A layout command chooses its own checkouts from an empty selection.
-            yield* fs.writeFileString(
-              path.join(umbrella, "t3.json"),
-              JSON.stringify({ worktreeLayout: { create: "true" } }),
-            );
-            assert.isUndefined(
-              yield* launches.childWorktreeRepositories({ projectId, parentWorktreePath: null }),
             );
           }).pipe(Effect.provide(fixture.layer));
         }).pipe(Effect.provide(layerTaskFolders));

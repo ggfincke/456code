@@ -60,14 +60,16 @@ const program = Effect.gen(function* () {
     yield* fs.writeFile(path.join(root, "assets/fincke", name), contents);
   }
   for (const [source, target] of [
-    ["ocean-web-favicon.ico", "favicon.ico"],
-    ["ocean-web-favicon-16x16.png", "favicon-16x16.png"],
-    ["ocean-web-favicon-32x32.png", "favicon-32x32.png"],
-    ["ocean-web-apple-touch-180.png", "apple-touch-icon.png"],
+    ["ocean-web-favicon.ico", "apps/web/public/favicon.ico"],
+    ["ocean-web-favicon-16x16.png", "apps/web/public/favicon-16x16.png"],
+    ["ocean-web-favicon-32x32.png", "apps/web/public/favicon-32x32.png"],
+    ["ocean-web-apple-touch-180.png", "apps/web/public/apple-touch-icon.png"],
+    // 456code shows this one as the repository's own project icon.
+    ["ocean-web-apple-touch-180.png", "assets/icon.png"],
   ] as const) {
     const contents = outputs.get(source);
     if (!contents) throw new Error(`Missing generated icon: ${source}`);
-    yield* fs.writeFile(path.join(root, "apps/web/public", target), contents);
+    yield* fs.writeFile(path.join(root, target), contents);
   }
   yield* Console.log(`Exported ${outputs.size} Fincke icons and updated web public assets.`);
 });

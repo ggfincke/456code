@@ -352,8 +352,6 @@ export const makeRestoreMissingWorktree = Effect.fn("makeRestoreMissingWorktree"
       yield* taskFolders
         .restore({
           taskFolder,
-          branch,
-          projectCommands: TaskFolders.projectCommandsForLink(thread.linkOrigin),
           recreate: (checkout) =>
             Effect.logWarning("recreating missing worktree", {
               threadId: thread.id,

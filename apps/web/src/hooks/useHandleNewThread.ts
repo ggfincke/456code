@@ -7,7 +7,6 @@ import type { ThreadId } from "@456code/contracts/baseSchemas";
 import type { ScopedProjectRef } from "@456code/contracts/environment";
 import type { ThreadGroup } from "@456code/contracts/orchestrationV2";
 import { DEFAULT_SERVER_SETTINGS } from "@456code/contracts/settings";
-import type { T3ProjectFile } from "@456code/contracts/t3ProjectFile";
 import { type AnyRouter, useRouter } from "@tanstack/react-router";
 import {
   composerDraftHasUserContent,
@@ -46,11 +45,8 @@ import {
   threadHasStarted,
 } from "../lib/chatThreadActions";
 import type { EnvironmentProject } from "@456code/client-runtime/state/shell";
-import { trackPendingWorkspaceDefault } from "../lib/draftWorkspaceDefaults";
 import { requestWorkspaceFocus } from "../lib/workspaceFocus";
-import { peekT3ProjectFile, readT3ProjectFile } from "../lib/t3ProjectFileDefaults";
 import { appAtomRegistry } from "../rpc/atomRegistry";
-import { environmentSummaries } from "../state/presentation";
 import { environmentServerConfigsAtom } from "../state/server";
 import { resolveThreadRouteTarget } from "../threadRoutes";
 import { legacyProjectCwdPreferenceKey, useUiStateStore } from "../uiStateStore";
@@ -222,13 +218,9 @@ export function createNewThreadHandler(router: AnyRouter) {
           currentRouteTarget?.kind === "draft" ? currentRouteTarget.draftId : null,
         destinationDraftId,
       });
-    const envModeFor = (projectFile: T3ProjectFile | null): DraftThreadEnvMode =>
+    const resolveDefaultEnvMode = (): DraftThreadEnvMode =>
       resolveNewThreadEnvMode({
-        projectSettings: resolveProjectSettings(
-          targetServerSettings,
-          project?.id ?? null,
-          projectFile,
-        ),
+        projectSettings,
         workspaceRoot: project?.workspaceRoot ?? null,
         newProjectsRoot: environmentServerConfigs.get(projectRef.environmentId)?.newProjectsRoot,
         projectHasThreads:
@@ -247,36 +239,6 @@ export function createNewThreadHandler(router: AnyRouter) {
         envMode,
         newWorktreesStartFromOrigin: projectSettings.settings.newWorktreesStartFromOrigin,
       });
-    // The draft opens without waiting on t3.json: a cold read takes seconds on a loaded host.
-    // Its workspace default lands afterwards unless the user picked a workspace or sent first.
-    const resolveDefaultEnvMode = () => {
-      // Environment queries wait for a connection, so an offline machine's file is never read.
-      const consultProjectFile =
-        project !== undefined &&
-        targetServerSettings.defaultThreadEnvMode === null &&
-        appAtomRegistry
-          .get(environmentSummaries.connectedEnvironmentIdsAtom)
-          .includes(project.environmentId);
-      if (!consultProjectFile) return { envMode: envModeFor(null), applyProjectFile: () => {} };
-      const projectFileRead = readT3ProjectFile(project.environmentId, project.workspaceRoot);
-      const cachedProjectFile = peekT3ProjectFile(project.environmentId, project.workspaceRoot);
-      if (cachedProjectFile !== undefined) {
-        return { envMode: envModeFor(cachedProjectFile), applyProjectFile: () => {} };
-      }
-      const envMode = envModeFor(null);
-      const applyProjectFile = (draftId: DraftId) => {
-        trackPendingWorkspaceDefault(
-          draftId,
-          projectRef,
-          { envMode, startFromOrigin: startFromOriginFor(envMode) },
-          projectFileRead.then((projectFile) => {
-            const envMode = envModeFor(projectFile);
-            return { envMode, startFromOrigin: startFromOriginFor(envMode) };
-          }),
-        );
-      };
-      return { envMode, applyProjectFile };
-    };
     const logicalProjectKey = project
       ? deriveLogicalProjectKeyFromSettings(project, projectGroupingSettings)
       : scopedProjectKey(projectRef);
@@ -316,17 +278,15 @@ export function createNewThreadHandler(router: AnyRouter) {
         const hasExplicitWorkspaceOption =
           hasBranchOption || hasWorktreePathOption || hasEnvModeOption || hasStartFromOriginOption;
         let workspaceContext: NewThreadWorkspaceOptions | null = null;
-        let applyProjectFile: ((draftId: DraftId) => void) | null = null;
         if (hasExplicitWorkspaceOption) {
           workspaceContext = pickExplicitWorkspaceOptions(options);
         } else if (!isDraftAlreadyOpen) {
           const defaultEnvMode = resolveDefaultEnvMode();
-          applyProjectFile = defaultEnvMode.applyProjectFile;
           workspaceContext = {
             branch: null,
             worktreePath: null,
-            envMode: defaultEnvMode.envMode,
-            startFromOrigin: startFromOriginFor(defaultEnvMode.envMode),
+            envMode: defaultEnvMode,
+            startFromOrigin: startFromOriginFor(defaultEnvMode),
             workspaceExplicit: false,
           };
         }
@@ -370,7 +330,6 @@ export function createNewThreadHandler(router: AnyRouter) {
           threadId: emptyStoredDraftThread.threadId,
         };
         seedPrompt(emptyStoredDraftThread.draftId);
-        applyProjectFile?.(emptyStoredDraftThread.draftId);
         const routeTargetAfterWrites = getCurrentRouteTarget();
         if (
           routeTargetAfterWrites?.kind === "draft" &&
@@ -424,8 +383,7 @@ export function createNewThreadHandler(router: AnyRouter) {
     const threadId = newThreadId();
     const createdAt = new Date().toISOString();
     return (async () => {
-      const defaultEnvMode = options?.envMode === undefined ? resolveDefaultEnvMode() : null;
-      const initialEnvMode = options?.envMode ?? defaultEnvMode?.envMode ?? "local";
+      const initialEnvMode = options?.envMode ?? resolveDefaultEnvMode();
       setLogicalProjectDraftThreadId(logicalProjectKey, projectRef, draftId, {
         threadId,
         createdAt,
@@ -446,7 +404,6 @@ export function createNewThreadHandler(router: AnyRouter) {
         setModelSelection(draftId, modelSelectionOverride, { replaceOptions: true });
       }
       seedPrompt(draftId);
-      defaultEnvMode?.applyProjectFile(draftId);
       await router.navigate({
         to: "/draft/$draftId",
         params: { draftId },

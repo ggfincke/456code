@@ -27,7 +27,6 @@ import * as ServerSettings from "../serverSettings.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
 import * as VcsProcess from "../vcs/VcsProcess.ts";
-import * as LayoutCommandApprovals from "../workspace/LayoutCommandApprovals.ts";
 import * as TaskFolderStore from "../workspace/TaskFolderStore.ts";
 import * as TaskFolders from "../workspace/TaskFolders.ts";
 import * as WorkspacePaths from "../workspace/WorkspacePaths.ts";
@@ -210,7 +209,6 @@ describe("assertCheckoutIdle", () => {
     );
     const layerTaskFolders = TaskFolders.layer.pipe(
       Layer.provideMerge(TaskFolderStore.layer),
-      Layer.provideMerge(LayoutCommandApprovals.layer),
       Layer.provideMerge(ProjectStore.layer),
       Layer.provideMerge(ProjectionStore.layer),
       Layer.provideMerge(ManagedPolicy.layerTest()),
@@ -500,19 +498,9 @@ describe("assertCheckoutIdle", () => {
       const otherWorkspace = path.join(tempRoot, "other-workspace");
       const newRepo = path.join(workspace, "new-repo");
       const newRepoSrc = path.join(newRepo, "src");
-      const ignoredRepo = path.join(workspace, "ignored-repo");
-      for (const dir of [
-        otherWorkspace,
-        newRepoSrc,
-        path.join(newRepo, ".git"),
-        path.join(ignoredRepo, ".git"),
-      ]) {
+      for (const dir of [otherWorkspace, newRepoSrc, path.join(newRepo, ".git")]) {
         yield* fileSystem.makeDirectory(dir, { recursive: true });
       }
-      yield* fileSystem.writeFileString(
-        path.join(workspace, "t3.json"),
-        JSON.stringify({ ignoreRepositories: ["ignored-repo"] }),
-      );
 
       const projects = [
         { id: trackedProjectId, workspaceRoot: workspace, trackedFolders: [] },
@@ -534,16 +522,6 @@ describe("assertCheckoutIdle", () => {
         ),
       );
       expect(error.detail).toMatch(/^'workspace local running' is still working/);
-
-      yield* assertCheckoutIdle("test", ignoredRepo).pipe(
-        Effect.provide(
-          guardLayer({
-            repositoryRoot: ignoredRepo,
-            projects,
-            threads,
-          }),
-        ),
-      );
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 

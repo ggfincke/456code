@@ -319,8 +319,7 @@ the meantime, the environment's state wins and your change is dropped. A thread 
 pending archive cannot be snoozed until it syncs.
 
 To reclaim disk space from archived work, turn on **Run in the thread's worktree when the
-thread is archived** for one of the project's actions, or set `"runOnSettle": true` on a
-`t3.json` script, for example `cargo clean`. It runs each time a thread in its own
+thread is archived** for one of the project's actions, for example `cargo clean`. It runs each time a thread in its own
 worktree is archived, manually or automatically, even if a terminal there still runs a
 command such as a dev server. Threads in the project's main checkout skip it. Its terminal
 closes when the command succeeds and stays open when it fails.

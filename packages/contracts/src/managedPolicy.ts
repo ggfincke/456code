@@ -82,7 +82,7 @@ export const ManagedPolicyLimits = Schema.Struct({
   browserCookieImport: Schema.optionalKey(Schema.Boolean),
   /** `false` turns the preview tunnel off: no client reaches this machine's loopback ports. */
   previewTunnel: Schema.optionalKey(Schema.Boolean),
-  /** `false` turns a project's `worktreeLayout` commands off: none runs, approved or not. */
+  /** Retired with no effect; still accepted so a policy that sets it keeps loading. */
   worktreeLayoutCommands: Schema.optionalKey(Schema.Boolean),
   /** `false` turns links to other environments off, existing ones included; they can still be unlinked. */
   linkedEnvironments: Schema.optionalKey(Schema.Boolean),
@@ -102,7 +102,6 @@ export const ManagedPolicySummaryLimits = Schema.Struct({
   telemetry: Schema.optionalKey(Schema.Boolean),
   browserCookieImport: Schema.optionalKey(Schema.Boolean),
   previewTunnel: Schema.optionalKey(Schema.Boolean),
-  worktreeLayoutCommands: Schema.optionalKey(Schema.Boolean),
   linkedEnvironments: Schema.optionalKey(Schema.Boolean),
   mcpGateway: Schema.optionalKey(Schema.Boolean),
   providers: Schema.optionalKey(
@@ -239,7 +238,6 @@ const CAPABILITY_LABELS = {
   connect: "T3 Connect",
   browserCookieImport: "importing browser cookies",
   previewTunnel: "opening this machine's local servers on other devices",
-  worktreeLayoutCommands: "project worktree layout commands",
   linkedEnvironments: "linked environments",
   mcpGateway: "the MCP gateway",
 } as const;

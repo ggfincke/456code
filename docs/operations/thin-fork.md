@@ -98,6 +98,12 @@ Upstream distribution and community tooling with no role in this fork was remove
 
 Kept: `build-desktop-artifact.ts` with its Windows internals, `update-release-package-versions.ts`, `sign-macos.ts`, `smoke-desktop-app.ts`, the mock update server, the staged-update tooling, the GNOME extension (bundled for SnapShot), mobile scripts, evals, CI and mobile fingerprint workflows, and the `test-t3-app` and `test-t3-mobile` skills.
 
+## January 1 project file removal
+
+456code does not read a project file from repositories. Upstream's `t3.json` support is gone: the schema and loader, action import, icon path, ignored repositories, sparse checkout patterns, and worktree layout commands with their approvals. Workspace and submodule defaults come only from Settings. Future upstream merges should drop these again rather than restore them.
+
+Kept: migration 112 and its table, and the `worktreeLayoutCommands` policy key, which is accepted without effect so that existing policies keep loading.
+
 ## November 1 Android client removal
 
 456code no longer ships an Android client (principles §3, amended with Garrett's approval). Removed:
@@ -717,7 +723,7 @@ git merge "$(node scripts/fincke-rename-upstream.ts mirror v0.1.19)"
 - Merge these PRs with a merge commit. A squash loses the link to the previous copy, and the next update then conflicts in thousands of files.
 - Never merge or cherry-pick upstream directly. Everything from upstream comes through a renamed copy.
 - Change names in the script's rules, not by hand in upstream files. A hand edit conflicts again on the next update.
-- The rules skip attribution, licenses, and names that saved data or old threads still use. `T3CODE_` variables, `~/.t3`, `t3.json`, the `t3` command, MCP tool names, and storage keys keep their names because the installed app, agents, or saved data depend on them.
+- The rules skip attribution, licenses, and names that saved data or old threads still use. `T3CODE_` variables, `~/.t3`, the `t3` command, MCP tool names, and storage keys keep their names because the installed app, agents, or saved data depend on them.
 - `mirror` refuses a target that does not contain the last merged upstream commit, such as a stable tag that lacks an earlier nightly.
 - `adopt <current upstream base>` is the one-time step that renames the fork. Merge or close open branches first; nothing converts an older branch.
 

@@ -966,8 +966,8 @@ const make = Effect.gen(function* () {
             setupTracker
               .stageStatus(threadId, "checkout", "done")
               .pipe(Effect.andThen(setupTracker.stageStatus(threadId, "submodules", "running"))),
-          onSubmodulesDisabled: ({ source }) =>
-            setupTracker.stageStatus(threadId, "submodules", "skipped", `disabled in ${source}`),
+          onSubmodulesDisabled: () =>
+            setupTracker.stageStatus(threadId, "submodules", "skipped", "disabled in settings"),
           onSubmoduleLine: (line) => {
             // Paths may contain quotes; git closes the path with "': ".
             const submodulePath = /^\s*Submodule path '(.+)': /.exec(line)?.[1];
@@ -1028,7 +1028,6 @@ const make = Effect.gen(function* () {
                   projectStart: { refName: startRef, baseRefName },
                   baseBranch: input.workspaceStrategy.baseRef,
                   startFromOrigin: input.workspaceStrategy.startFromOrigin === true,
-                  projectCommands: projectCommandsNow,
                   projectProgress: progress,
                   onClaimed: (taskFolder, claimedBranch) =>
                     Effect.sync(() => {
@@ -1051,9 +1050,6 @@ const make = Effect.gen(function* () {
                     leftOutDetail = TaskFolders.leftOutRepositoriesDetail(
                       created.skippedRepositories,
                     );
-                    if (created.existingBranchIn?.size) {
-                      launchRepositories = launchRepositories.difference(created.existingBranchIn);
-                    }
                     return {
                       path: created.taskFolder.projectPath,
                       refName: created.branch,
@@ -1398,7 +1394,6 @@ const make = Effect.gen(function* () {
                         root: removedTaskFolder,
                         force: true,
                         forget: true,
-                        projectCommands: projectCommandsNow,
                         deleteBranch: removedBranch ?? undefined,
                         deleteBranchIn: launchRepositories,
                       })
@@ -2122,11 +2117,8 @@ const make = Effect.gen(function* () {
       // delegate_task cannot name repositories, so the agent cannot choose them for its child.
       const plan = yield* taskFolders.plan({ projectId: input.projectId, uncapped: true });
       yield* TaskFolders.requireSomeRepository(plan);
-      // Past the cap, the launch's own default selection would take none of them. A layout
-      // command picks its own checkouts from an empty selection, so it keeps that.
-      return plan !== null &&
-        !plan.laysOutFolder &&
-        plan.repositories.length > TASK_FOLDER_DEFAULT_REPOSITORIES_MAX
+      // Past the cap, the launch's own default selection would take none of them.
+      return plan !== null && plan.repositories.length > TASK_FOLDER_DEFAULT_REPOSITORIES_MAX
         ? plan.repositories.map((repository) => ({ path: repository.path }))
         : undefined;
     });

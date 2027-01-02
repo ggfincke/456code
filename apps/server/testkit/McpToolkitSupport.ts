@@ -55,7 +55,6 @@ import * as ProjectFaviconResolver from "../src/project/ProjectFaviconResolver.t
 import * as ProjectService from "../src/project/ProjectService.ts";
 import * as ProjectSetupScriptRunner from "../src/project/ProjectSetupScriptRunner.ts";
 import * as RepositoryIdentityResolver from "../src/project/RepositoryIdentityResolver.ts";
-import * as T3ProjectFileLoader from "../src/project/T3ProjectFileLoader.ts";
 import * as WorktreeSetupTracker from "../src/project/WorktreeSetupTracker.ts";
 import * as ProviderInstallationGate from "../src/provider/ProviderInstallationGate.ts";
 import * as ProviderInstanceRegistry from "../src/provider/ProviderInstanceRegistry.ts";
@@ -74,7 +73,6 @@ import * as GitVcsDriver from "../src/vcs/GitVcsDriver.ts";
 import * as VcsDriverRegistry from "../src/vcs/VcsDriverRegistry.ts";
 import * as VcsProcess from "../src/vcs/VcsProcess.ts";
 import * as VcsProjectConfig from "../src/vcs/VcsProjectConfig.ts";
-import * as LayoutCommandApprovals from "../src/workspace/LayoutCommandApprovals.ts";
 import * as TaskFolders from "../src/workspace/TaskFolders.ts";
 import * as TaskFolderStore from "../src/workspace/TaskFolderStore.ts";
 import * as WorkspacePaths from "../src/workspace/WorkspacePaths.ts";
@@ -98,13 +96,11 @@ const layerFoundation = Layer.mergeAll(
   VcsProcess.layer,
   VcsProjectConfig.layer,
   WorkspacePaths.layer,
-  T3ProjectFileLoader.layer,
   IdAllocator.layer,
   ProjectStore.layer,
   LegacyV1ThreadImporter.layer,
   WorktreeSetupTracker.layer,
   TaskFolderStore.layer,
-  LayoutCommandApprovals.layer,
   ProviderInstanceRegistry.layerEmpty,
   ProviderRegistry.layerEmpty,
   ProviderAdapterRegistry.layerFromAdapters([]),

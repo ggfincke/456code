@@ -1,36 +1,42 @@
+import type { EnvironmentId } from "@456code/contracts/baseSchemas";
 import type { ScopedProjectRef } from "@456code/contracts/environment";
 import { DEFAULT_SERVER_SETTINGS } from "@456code/contracts/settings";
-import type { T3ProjectFile } from "@456code/contracts/t3ProjectFile";
 import { resolveNewThreadEnvMode, resolveProjectSettings } from "@456code/shared/projectSettings";
 
 import type { DraftSessionState } from "../composerDraftStore";
 import { readProject, readThreadShells } from "../state/entities";
 import { readEnvironment } from "../state/environments";
 import { readUnloadedThreadCount } from "../state/olderSettledShelf";
+import { appAtomRegistry } from "../rpc/atomRegistry";
+import { environmentServerConfigsAtom } from "../state/server";
 import { resolveNewDraftStartFromOrigin } from "./chatThreadActions";
-import { peekT3ProjectFile, readT3ProjectFile } from "./t3ProjectFileDefaults";
 
-function readWorkspaceContext(projectRef: ScopedProjectRef) {
-  const project = readProject(projectRef);
-  const serverConfig = readEnvironment(projectRef.environmentId)?.serverConfig;
-  return { project, serverConfig, settings: serverConfig?.settings ?? DEFAULT_SERVER_SETTINGS };
+/** A just-paired project can appear before its machine's settings do. */
+function waitForServerConfig(environmentId: EnvironmentId, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    const finish = () => {
+      unsubscribe();
+      signal.removeEventListener("abort", finish);
+      resolve();
+    };
+    const unsubscribe = appAtomRegistry.subscribe(environmentServerConfigsAtom, (configs) => {
+      if (configs.has(environmentId)) finish();
+    });
+    signal.addEventListener("abort", finish);
+    if (signal.aborted || appAtomRegistry.get(environmentServerConfigsAtom).has(environmentId)) {
+      finish();
+    }
+  });
 }
 
 async function newThreadWorkspace(projectRef: ScopedProjectRef, signal: AbortSignal) {
-  let { project, serverConfig, settings } = readWorkspaceContext(projectRef);
-  let projectFile: T3ProjectFile | null = null;
-  const workspaceRoot = project?.workspaceRoot;
-  if (workspaceRoot && settings.defaultThreadEnvMode === null) {
-    const cached = peekT3ProjectFile(projectRef.environmentId, workspaceRoot);
-    if (cached === undefined) {
-      // A paired project can appear before its connection summary reports connected.
-      projectFile = await readT3ProjectFile(projectRef.environmentId, workspaceRoot, signal);
-      ({ project, serverConfig, settings } = readWorkspaceContext(projectRef));
-    } else {
-      projectFile = cached;
-    }
-  }
-  const projectSettings = resolveProjectSettings(settings, projectRef.projectId, projectFile);
+  await waitForServerConfig(projectRef.environmentId, signal);
+  const project = readProject(projectRef);
+  const serverConfig = readEnvironment(projectRef.environmentId)?.serverConfig;
+  const projectSettings = resolveProjectSettings(
+    serverConfig?.settings ?? DEFAULT_SERVER_SETTINGS,
+    projectRef.projectId,
+  );
   const envMode = resolveNewThreadEnvMode({
     projectSettings,
     workspaceRoot: project?.workspaceRoot ?? null,

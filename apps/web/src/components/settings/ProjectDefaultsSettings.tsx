@@ -1,5 +1,9 @@
 import { managedRuntimeModeDenial } from "@456code/client-runtime/contract-labels";
-import type { WorktreeSubmodules } from "@456code/contracts/environment";
+import {
+  DEFAULT_THREAD_ENV_MODE,
+  DEFAULT_WORKTREE_SUBMODULES,
+  type WorktreeSubmodules,
+} from "@456code/contracts/environment";
 import type { ModelSelection } from "@456code/contracts/modelSelection";
 import { DEFAULT_SERVER_SETTINGS } from "@456code/contracts/settings";
 import { createModelSelection, pickModelSelection } from "@456code/shared/model";
@@ -231,7 +235,6 @@ export function ProjectDefaultsSettings({ category }: { category: "general" | "s
       mixed={mixedWorkspace}
       id={searchableSetting("new-threads").id}
       title={gt`Workspace`}
-      description={gt`Use the repository’s t3.json for new threads, or pick a workspace for all projects on the selected hosts. Without a repository preference, threads start in the project folder.`}
       resetAction={
         settings.defaultThreadEnvMode !== null ? (
           <SettingResetButton
@@ -243,11 +246,12 @@ export function ProjectDefaultsSettings({ category }: { category: "general" | "s
       control={
         <Select
           value={
-            mixedWorkspace || unavailable ? null : (settings.defaultThreadEnvMode ?? "inherit")
+            mixedWorkspace || unavailable
+              ? null
+              : (settings.defaultThreadEnvMode ?? DEFAULT_THREAD_ENV_MODE)
           }
           onValueChange={(value) => {
-            if (value === "inherit") updateSettings({ defaultThreadEnvMode: null });
-            else if (value === "local" || value === "worktree")
+            if (value === "local" || value === "worktree")
               updateSettings({ defaultThreadEnvMode: value });
           }}
         >
@@ -256,16 +260,13 @@ export function ProjectDefaultsSettings({ category }: { category: "general" | "s
               {(value: string | null) =>
                 value === "local" || value === "worktree"
                   ? resolveEnvModeLabel(value, m)
-                  : value === "inherit"
-                    ? gt`Use t3.json`
-                    : unavailable
-                      ? gt({ context: "setting value cannot be read" })`Unavailable`
-                      : gt({ context: "values differ across targets" })`Mixed`
+                  : unavailable
+                    ? gt({ context: "setting value cannot be read" })`Unavailable`
+                    : gt({ context: "values differ across targets" })`Mixed`
               }
             </SelectValue>
           </SelectTrigger>
           <SelectPopup align="end" alignItemWithTrigger={false}>
-            <SelectItem value="inherit">{gt`Use t3.json`}</SelectItem>
             <SelectItem value="local">{resolveEnvModeLabel("local", m)}</SelectItem>
             <SelectItem value="worktree">{resolveEnvModeLabel("worktree", m)}</SelectItem>
           </SelectPopup>
@@ -592,8 +593,9 @@ export function WorktreeSubmodulesRow() {
   const mixedSubmodules = useScopedSettingsMixed(["worktreeSubmodules"]);
   const isProjectScope = scope.kind === "project" || scope.kind === "checkout";
   const unavailable = connectedEnvironments.length === 0;
-  const submodules = target?.settings.worktreeSubmodules ?? null;
-  const selection = isProjectScope || submodules !== null ? submodules : "inherit";
+  const submodules = target
+    ? (target.settings.worktreeSubmodules ?? DEFAULT_WORKTREE_SUBMODULES)
+    : null;
 
   return (
     <SettingsRow
@@ -601,11 +603,6 @@ export function WorktreeSubmodulesRow() {
       settingKeys={["worktreeSubmodules"]}
       mixed={mixedSubmodules}
       {...searchableSetting("worktree-submodules")}
-      description={
-        isProjectScope
-          ? gt`A project override takes priority over the host. If neither sets a value, new worktrees use the branch’s t3.json, then recursive checkout.`
-          : gt`Project overrides take priority. Use t3.json to follow each branch’s settings and check out submodules recursively when no preference is set.`
-      }
       resetAction={
         !isProjectScope && settings.worktreeSubmodules !== null ? (
           <SettingResetButton
@@ -616,30 +613,25 @@ export function WorktreeSubmodulesRow() {
       }
       control={
         <Select
-          value={mixedSubmodules || unavailable ? null : selection}
+          value={mixedSubmodules || unavailable ? null : submodules}
           onValueChange={(value) => {
-            if (!isProjectScope && value === "inherit")
-              updateSettings({ worktreeSubmodules: null });
-            else if (isWorktreeSubmodules(value)) updateSettings({ worktreeSubmodules: value });
+            if (isWorktreeSubmodules(value)) updateSettings({ worktreeSubmodules: value });
           }}
         >
           <SelectTrigger size="sm" aria-label={gt`Worktree submodules`}>
             <SelectValue>
               {(value: string | null) =>
-                value === "inherit"
-                  ? gt`Use t3.json`
-                  : isWorktreeSubmodules(value)
-                    ? m(WORKTREE_SUBMODULES_LABELS[value])
-                    : unavailable
-                      ? gt({ context: "setting value cannot be read" })`Unavailable`
-                      : mixedSubmodules
-                        ? gt({ context: "values differ across targets" })`Mixed`
-                        : gt`Loading…`
+                isWorktreeSubmodules(value)
+                  ? m(WORKTREE_SUBMODULES_LABELS[value])
+                  : unavailable
+                    ? gt({ context: "setting value cannot be read" })`Unavailable`
+                    : mixedSubmodules
+                      ? gt({ context: "values differ across targets" })`Mixed`
+                      : gt`Loading…`
               }
             </SelectValue>
           </SelectTrigger>
           <SelectPopup align="end" alignItemWithTrigger={false}>
-            {!isProjectScope ? <SelectItem value="inherit">{gt`Use t3.json`}</SelectItem> : null}
             {WORKTREE_SUBMODULES_OPTIONS.map((option) => (
               <SelectItem key={option} value={option}>
                 {m(WORKTREE_SUBMODULES_LABELS[option])}

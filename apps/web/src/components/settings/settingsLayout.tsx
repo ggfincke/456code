@@ -463,19 +463,17 @@ export function SettingsRow({
     ? { state: "mixed", summary: gt`Mixed across selected environments` }
     : source === "project"
       ? { state: "overridden", summary: gt`Overridden for this project` }
-      : source === "t3.json"
-        ? { state: "inherited", summary: gt`Inherited from the repository's t3.json` }
-        : source === "environment" && scopedKeys.length > 0
-          ? {
-              state: "inherited",
-              summary:
-                inheritedFrom === null
-                  ? gt`Inherited from environment`
-                  : gt`Inherited from ${{ environment: inheritedFrom }}`,
-            }
-          : customized
-            ? { state: "environment", summary: gt`Set on the environment` }
-            : { state: "default", summary: gt`Built-in default` };
+      : source === "environment" && scopedKeys.length > 0
+        ? {
+            state: "inherited",
+            summary:
+              inheritedFrom === null
+                ? gt`Inherited from environment`
+                : gt`Inherited from ${{ environment: inheritedFrom }}`,
+          }
+        : customized
+          ? { state: "environment", summary: gt`Set on the environment` }
+          : { state: "default", summary: gt`Built-in default` };
   const renderedInheritance =
     context && serverScoped && settingKeys.length > 0 ? (
       <SettingInheritance

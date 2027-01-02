@@ -10,7 +10,6 @@ import { isScratchProject } from "@456code/client-runtime/state/projects";
 
 import type { ComposerThreadTarget, DraftId } from "../../composerDraftStore";
 import { DetailsLimits } from "../../fincke/DetailsLimits";
-import { useT3ProjectFileState } from "../../hooks/useT3ProjectFileScripts";
 import { type EnvMode, type EnvironmentOption } from "../BranchToolbar.logic";
 import { BranchToolbar } from "../BranchToolbar";
 import GitActionsControl from "../GitActionsControl";
@@ -192,10 +191,6 @@ function ThreadDetailsContent(
   const visible = useClientSettings(resolveThreadDetailsVisibility);
   const order = useClientSettings(resolveThreadDetailsOrder);
   const [menuPosition, setMenuPosition] = useState<{ x: number; y: number } | null>(null);
-  const t3File = useT3ProjectFileState(
-    props.environmentId,
-    props.activeProjectScripts && visible.scripts ? props.gitCwd : null,
-  );
   const activeThreadRef = { environmentId: props.environmentId, threadId: props.threadId };
   const project = useProject(scopeProjectRef(props.environmentId, props.projectId));
   const scratchWorkspaceRoot = useAtomValue(scratchWorkspaceRootAtomFamily(props.environmentId));
@@ -313,8 +308,6 @@ function ThreadDetailsContent(
           environmentId={props.environmentId}
           displayMode="panel"
           scripts={props.activeProjectScripts}
-          fileScripts={t3File.scripts}
-          onActionsMenuOpen={t3File.refresh}
           preferredScriptId={props.preferredScriptId}
           onRunScript={props.onRunProjectScript}
           onAddScript={props.onAddProjectScript}

@@ -150,11 +150,7 @@ export function providerRuntimeModeLimitMessage(
   }
 }
 
-export type ManagedCapability =
-  | "remoteClients"
-  | "browserCookieImport"
-  | "previewTunnel"
-  | "worktreeLayoutCommands";
+export type ManagedCapability = "remoteClients" | "browserCookieImport" | "previewTunnel";
 
 function managedCapabilityDeniedMessage(
   organization: string,
@@ -171,10 +167,6 @@ function managedCapabilityDeniedMessage(
     case "previewTunnel":
       return resolve(
         msg`${{ organization }}'s policy does not allow opening this machine's local servers on other devices.`,
-      );
-    case "worktreeLayoutCommands":
-      return resolve(
-        msg`${{ organization }}'s policy does not allow project worktree layout commands.`,
       );
   }
 }

@@ -323,8 +323,6 @@ export const layer: Layer.Layer<
         // Cleanup can remove any of the folder's checkouts; the linked project folder has none.
         yield* taskFolders.restore({
           taskFolder,
-          branch,
-          projectCommands: TaskFolders.projectCommandsForLink(context.thread.linkOrigin),
           recreate: (checkout) =>
             gitWorkflow
               .pruneWorktrees({
