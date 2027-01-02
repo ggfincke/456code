@@ -210,7 +210,7 @@ function StopGenerationButton({
   );
 }
 
-/** Keep Stop at the trailing edge while the collapsed composer has a draft. */
+/** The collapsed mobile composer's Stop, shown in place of `children` until there is a draft to send. */
 export function CollapsedComposerStopAction({
   children,
   stopShortcutLabel = null,
@@ -242,32 +242,33 @@ export function CollapsedComposerStopAction({
   const guardLandedClick: MouseEventHandler = (event) => {
     if (stopPhase === "landed") event.stopPropagation();
   };
-  const showStop = canInterrupt || stopPhase === "pending" || stopPhase === "timedOut";
+  const showStop =
+    (canInterrupt || stopPhase === "pending" || stopPhase === "timedOut") &&
+    !hasSendableContent &&
+    !isEditingQueuedMessage;
   const stopArrived = useArrival("", showStop);
+  if (!showStop) {
+    return (
+      <span className="contents" onClickCapture={guardLandedClick}>
+        {children}
+      </span>
+    );
+  }
   return (
-    <>
-      {!showStop || hasSendableContent || isEditingQueuedMessage ? (
-        <span className="contents" onClickCapture={guardLandedClick}>
-          {children}
-        </span>
-      ) : null}
-      {showStop ? (
-        <span
-          data-chat-composer-transition-actions="true"
-          data-chat-composer-collapsed-controls="true"
-          className="flex shrink-0"
-        >
-          <StopGenerationButton
-            stopPhase={stopPhase}
-            canOperateThread={canOperateThread}
-            stopShortcutLabel={stopShortcutLabel}
-            preserveComposerFocusOnPointerDown
-            arrived={stopArrived}
-            onStop={() => requestStop(true)}
-          />
-        </span>
-      ) : null}
-    </>
+    <span
+      data-chat-composer-transition-actions="true"
+      data-chat-composer-collapsed-controls="true"
+      className="flex shrink-0"
+    >
+      <StopGenerationButton
+        stopPhase={stopPhase}
+        canOperateThread={canOperateThread}
+        stopShortcutLabel={stopShortcutLabel}
+        preserveComposerFocusOnPointerDown
+        arrived={stopArrived}
+        onStop={() => requestStop(true)}
+      />
+    </span>
   );
 }
 
@@ -313,8 +314,15 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
     onInterrupt,
     stopRef,
   });
-  const showStop = canInterrupt || stopPhase === "pending" || stopPhase === "timedOut";
-  const stopArrived = useArrival("", showStop);
+  const stopUnsettled = stopPhase === "pending" || stopPhase === "timedOut";
+  const implementsPlan = showPlanFollowUpPrompt && !promptHasText && !canResume;
+  const showStop =
+    (canInterrupt || stopUnsettled) &&
+    !hasSendableContent &&
+    !implementsPlan &&
+    !isEditingQueuedMessage &&
+    !isSendHeld;
+  const stopArrived = useArrival("", showStop || stopUnsettled);
   const sendReturned = useArrival("", !showStop);
   const pointerFocusProps = preserveComposerFocusOnPointerDown
     ? { onPointerDown: preventPointerFocus }
@@ -411,15 +419,14 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
     />
   );
 
-  // keep the clicked target at the right edge even if typing changes the primary action
+  // A clicked Stop stays beside a draft until it settles, so a stop that timed out can be retried.
   const withStopButton = (action: ReactNode) => (
     <>
       {action}
-      {showStop ? renderStopGenerationButton() : null}
+      {stopUnsettled ? renderStopGenerationButton() : null}
     </>
   );
 
-  const implementsPlan = showPlanFollowUpPrompt && !promptHasText && !canResume;
   if (implementsPlan && planFanOut !== null && onFanOutPlan !== undefined) {
     return withStopButton(
       <PlanImplementButtons
@@ -437,15 +444,7 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
     );
   }
 
-  if (
-    showStop &&
-    !hasSendableContent &&
-    !implementsPlan &&
-    !isEditingQueuedMessage &&
-    !isSendHeld
-  ) {
-    return withStopButton(null);
-  }
+  if (showStop) return <>{renderStopGenerationButton()}</>;
 
   const showResume = canResume && !hasSendableContent && !isEditingQueuedMessage;
 
